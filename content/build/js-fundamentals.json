@@ -1,0 +1,979 @@
+{
+ "id": "js-fundamentals",
+ "order": 1,
+ "title": "JavaScript Fundamentals",
+ "description": "Variables, types, numbers, strings, control flow, and functions — the bedrock under every webapp.",
+ "modules": [
+  {
+   "id": "values",
+   "title": "Values & Variables",
+   "lessons": [
+    {
+     "id": "variables",
+     "title": "let, const, and var",
+     "explanation": "\n## Declaring variables\n\nJavaScript has three ways to declare a variable — you will use two of them:\n\n- `const` — the default. The binding cannot be reassigned.\n- `let` — when you genuinely need to reassign.\n- `var` — legacy; function-scoped and hoisted in confusing ways. Don't use it in new code.\n\n### Worked example\n\n```js\nconst price = 25;        // can never be reassigned\nlet quantity = 2;        // we expect this to change\nquantity = 3;            // fine\n// price = 30;           // TypeError: Assignment to constant variable\nconst user = { name: 'Ada' };\nuser.name = 'Grace';     // fine! const freezes the BINDING, not the object\n```\n\nLine by line: `price` is bound once and forever. `quantity` is declared with `let` because we reassign it on the next line. The last two lines show the classic gotcha: `const` prevents **reassignment of the variable**, not **mutation of the value**. `user` still points at the same object; changing a property inside it is allowed.\n\n### Common mistakes\n\n- Using `let` everywhere \"just in case\". Default to `const`; it documents intent.\n- Thinking `const` makes objects immutable. It doesn't — use `Object.freeze` if you need that.\n",
+     "exercises": [
+      {
+       "id": "js-fundamentals/values/variables/quiz-const-reassign",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "What happens when you run:\n```js\nconst x = 1;\nx = 2;\n```",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`x` becomes 2",
+        "A `TypeError` is thrown at runtime",
+        "`x` stays 1 and the assignment is silently ignored",
+        "A syntax error at parse time"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "Reassigning a `const` binding throws `TypeError: Assignment to constant variable` at runtime. It is not a parse-time syntax error, and it is never silently ignored in modules (which run in strict mode)."
+      },
+      {
+       "id": "js-fundamentals/values/variables/quiz-const-mutate",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Which line throws?\n```js\nconst cart = [];\ncart.push(\"apple\");   // A\ncart = [\"banana\"];    // B\n```",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Line A",
+        "Line B",
+        "Both",
+        "Neither"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "`const` locks the *binding*, not the value. `push` mutates the array `cart` already points to — allowed. Line B rebinds `cart` to a new array — that reassignment throws."
+      },
+      {
+       "id": "js-fundamentals/values/variables/output-let-reassign",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "let score = 10;\nscore = score + 5;\nlet bonus = score * 2;\nconsole.log(score);\nconsole.log(bonus);",
+       "expected": "15\n30",
+       "hints": [],
+       "explanation": "`score` starts at 10, is reassigned to 15, then `bonus` is computed from the *current* value of `score` (15 × 2 = 30). Reassignment replaces the value; later reads see the new one."
+      },
+      {
+       "id": "js-fundamentals/values/variables/swap",
+       "type": "code",
+       "title": "Swap two values",
+       "prompt": "Export a function `swap` that returns the two-element array `[b, a]` — the inputs swapped.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function swap(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function swap(a, b) {\n  return [b, a];\n}",
+       "tests": [
+        {
+         "name": "swap(1, 2) → [2,1]",
+         "code": "\n      assert.equal(typeof mod.swap, 'function', 'export a function named swap');\n      const got = mod.swap(...[1,2]);\n      assert.deepStrictEqual(got, [2,1]);\n    "
+        },
+        {
+         "name": "swap(\"x\", \"y\") → [\"y\",\"x\"]",
+         "code": "\n      assert.equal(typeof mod.swap, 'function', 'export a function named swap');\n      const got = mod.swap(...[\"x\",\"y\"]);\n      assert.deepStrictEqual(got, [\"y\",\"x\"]);\n    "
+        },
+        {
+         "name": "swap(0, 0) → [0,0]",
+         "code": "\n      assert.equal(typeof mod.swap, 'function', 'export a function named swap');\n      const got = mod.swap(...[0,0]);\n      assert.deepStrictEqual(got, [0,0]);\n    "
+        }
+       ],
+       "hints": [
+        "Return a new array literal with the arguments in reverse order."
+       ],
+       "explanation": "Returning `[b, a]` builds a brand-new array whose first element is the second argument. No temporary variable is needed because the arguments are already independent bindings."
+      },
+      {
+       "id": "js-fundamentals/values/variables/increment",
+       "type": "code",
+       "title": "Increment a counter",
+       "prompt": "Export a function `increment` that returns the number plus one.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function increment(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function increment(n) {\n  return n + 1;\n}",
+       "tests": [
+        {
+         "name": "increment(0) → 1",
+         "code": "\n      assert.equal(typeof mod.increment, 'function', 'export a function named increment');\n      const got = mod.increment(...[0]);\n      assert.deepStrictEqual(got, 1);\n    "
+        },
+        {
+         "name": "increment(41) → 42",
+         "code": "\n      assert.equal(typeof mod.increment, 'function', 'export a function named increment');\n      const got = mod.increment(...[41]);\n      assert.deepStrictEqual(got, 42);\n    "
+        },
+        {
+         "name": "increment(-1) → 0",
+         "code": "\n      assert.equal(typeof mod.increment, 'function', 'export a function named increment');\n      const got = mod.increment(...[-1]);\n      assert.deepStrictEqual(got, 0);\n    "
+        }
+       ],
+       "hints": [
+        "One expression: the parameter plus one."
+       ],
+       "explanation": "Numbers are passed by value, so `n + 1` computes a new number and returns it; the caller’s variable is untouched."
+      },
+      {
+       "id": "js-fundamentals/values/variables/double-then-add",
+       "type": "code",
+       "title": "Double then add ten",
+       "prompt": "Export a function `doubleThenAddTen` that doubles the number, then adds 10.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function doubleThenAddTen(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function doubleThenAddTen(n) {\n  const doubled = n * 2;\n  return doubled + 10;\n}",
+       "tests": [
+        {
+         "name": "doubleThenAddTen(5) → 20",
+         "code": "\n      assert.equal(typeof mod.doubleThenAddTen, 'function', 'export a function named doubleThenAddTen');\n      const got = mod.doubleThenAddTen(...[5]);\n      assert.deepStrictEqual(got, 20);\n    "
+        },
+        {
+         "name": "doubleThenAddTen(0) → 10",
+         "code": "\n      assert.equal(typeof mod.doubleThenAddTen, 'function', 'export a function named doubleThenAddTen');\n      const got = mod.doubleThenAddTen(...[0]);\n      assert.deepStrictEqual(got, 10);\n    "
+        },
+        {
+         "name": "doubleThenAddTen(-5) → 0",
+         "code": "\n      assert.equal(typeof mod.doubleThenAddTen, 'function', 'export a function named doubleThenAddTen');\n      const got = mod.doubleThenAddTen(...[-5]);\n      assert.deepStrictEqual(got, 0);\n    "
+        }
+       ],
+       "hints": [
+        "Store the doubled value in a `const`, then return it plus 10."
+       ],
+       "explanation": "Breaking the computation into a named `const` makes each step readable and gives the intermediate value a meaningful name. `(n * 2) + 10` in one line is equally correct."
+      },
+      {
+       "id": "js-fundamentals/values/variables/fix-const-bug",
+       "type": "code",
+       "title": "Fix the reassignment bug",
+       "prompt": "This code throws when run. Fix it by changing **only the declarations** (keep the logic identical) so `nextLevel` computes correctly.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function nextLevel(xp) {\n  const level = 1;\n  const threshold = 100;\n  while (xp >= threshold) {\n    xp = xp - threshold;\n    level = level + 1;        // throws!\n    threshold = threshold * 2; // throws!\n  }\n  return level;\n}",
+       "solution": "export function nextLevel(xp) {\n  let level = 1;\n  let threshold = 100;\n  while (xp >= threshold) {\n    xp = xp - threshold;\n    level = level + 1;\n    threshold = threshold * 2;\n  }\n  return level;\n}",
+       "tests": [
+        {
+         "name": "nextLevel(50) → 1",
+         "code": "assert.equal(typeof mod.nextLevel, 'function', 'export nextLevel'); assert.equal(mod.nextLevel(50), 1);"
+        },
+        {
+         "name": "nextLevel(100) → 2",
+         "code": "assert.equal(mod.nextLevel(100), 2);"
+        },
+        {
+         "name": "nextLevel(300) → 3",
+         "code": "assert.equal(mod.nextLevel(300), 3);"
+        },
+        {
+         "name": "nextLevel(0) → 1",
+         "code": "assert.equal(mod.nextLevel(0), 1);"
+        }
+       ],
+       "hints": [
+        "Which variables are *reassigned* inside the loop?",
+        "Any variable that gets a new value after declaration must be `let`, not `const`."
+       ],
+       "explanation": "`level` and `threshold` are both reassigned inside the loop, so they must be declared with `let`. The parameter `xp` is already reassignable. This is the practical rule: write `const`, and the moment you need to reassign, switch that one declaration to `let`."
+      },
+      {
+       "id": "js-fundamentals/values/variables/shadowing-challenge",
+       "type": "code",
+       "title": "Block scope challenge",
+       "prompt": "Export a function `countDown(n)` that returns an array counting down from `n` to 1 (e.g. `countDown(3)` → `[3, 2, 1]`). Use a loop. For `n <= 0` return an empty array.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function countDown(n) {\n  // your code here\n}\n",
+       "solution": "export function countDown(n) {\n  const result = [];\n  for (let i = n; i >= 1; i--) {\n    result.push(i);\n  }\n  return result;\n}",
+       "tests": [
+        {
+         "name": "countDown(3) → [3,2,1]",
+         "code": "assert.equal(typeof mod.countDown, 'function', 'export countDown'); assert.deepStrictEqual(mod.countDown(3), [3, 2, 1]);"
+        },
+        {
+         "name": "countDown(1) → [1]",
+         "code": "assert.deepStrictEqual(mod.countDown(1), [1]);"
+        },
+        {
+         "name": "countDown(0) → []",
+         "code": "assert.deepStrictEqual(mod.countDown(0), []);"
+        },
+        {
+         "name": "countDown(-5) → []",
+         "code": "assert.deepStrictEqual(mod.countDown(-5), []);"
+        }
+       ],
+       "hints": [
+        "Start a `for` loop at `n` and decrement while `i >= 1`.",
+        "Declare the result array with `const` — you mutate it with push, never reassign it."
+       ],
+       "explanation": "The accumulator `result` is `const` (mutated, never reassigned) while the loop counter `i` is `let` inside the `for` head — each is the loosest declaration that still works. Looping from `n` down to 1 handles `n <= 0` for free: the condition is false immediately, so the empty array is returned."
+      }
+     ]
+    },
+    {
+     "id": "primitive-types",
+     "title": "Primitive Types & typeof",
+     "explanation": "\n## The seven primitives (and the one weird operator)\n\nJavaScript values are either **primitives** or **objects**. The primitives: `string`, `number`, `boolean`, `undefined`, `null`, `bigint`, `symbol`. Everything else — arrays, functions, plain objects — is an object.\n\n`typeof` tells you what you're holding:\n\n```js\ntypeof 'hi'        // 'string'\ntypeof 42          // 'number'\ntypeof true        // 'boolean'\ntypeof undefined   // 'undefined'\ntypeof null        // 'object'   ← famous historical bug, kept forever\ntypeof []          // 'object'   ← arrays are objects; use Array.isArray\ntypeof (() => {})  // 'function' ← the one non-primitive with its own typeof\n```\n\n### Worked example: a type guard\n\n```js\nfunction describe(value) {\n  if (value === null) return 'null';          // check null FIRST\n  if (Array.isArray(value)) return 'array';   // before typeof === 'object'\n  return typeof value;\n}\n```\n\nOrder matters: `null` and arrays both report `'object'` from `typeof`, so you must test for them explicitly before falling back to `typeof`.\n\n### Common mistakes\n\n- `typeof x === 'null'` — never true. Compare `x === null` directly.\n- Using `typeof` to detect arrays. Use `Array.isArray`.\n",
+     "exercises": [
+      {
+       "id": "js-fundamentals/values/primitive-types/quiz-typeof-null",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "What does `typeof null` evaluate to?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`'null'`",
+        "`'object'`",
+        "`'undefined'`",
+        "It throws"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "`typeof null` returns `'object'` — a bug from JavaScript's first implementation that can never be fixed without breaking the web. Check for null with `value === null`."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/quiz-typeof-array",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "How do you reliably check that `v` is an array?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`typeof v === 'array'`",
+        "`Array.isArray(v)`",
+        "`v instanceof 'Array'`",
+        "`v.isArray()`"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "`typeof` reports `'object'` for arrays, so there is no `'array'` result. `Array.isArray(v)` is the standard, cross-realm-safe check."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/output-typeof-chain",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "console.log(typeof 'hello');\nconsole.log(typeof 99);\nconsole.log(typeof undefined);\nconsole.log(typeof null);\nconsole.log(typeof {});",
+       "expected": "string\nnumber\nundefined\nobject\nobject",
+       "hints": [],
+       "explanation": "Strings, numbers and undefined report themselves. The surprises: `typeof null` is `'object'` (historical bug) and plain objects are also `'object'` — which is why null checks must come before object checks."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/is-string",
+       "type": "code",
+       "title": "Type check: string",
+       "prompt": "Export a function `isString(v)` that returns `true` when `v` is a string primitive, else `false`. Use `typeof`.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function isString(v) {\n  // your code here\n}\n",
+       "solution": "export function isString(v) {\n  return typeof v === 'string';\n}",
+       "tests": [
+        {
+         "name": "isString(\"hi\") → true",
+         "code": "\n      assert.equal(typeof mod.isString, 'function', 'export a function named isString');\n      const got = mod.isString(...[\"hi\"]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isString(42) → false",
+         "code": "\n      assert.equal(typeof mod.isString, 'function', 'export a function named isString');\n      const got = mod.isString(...[42]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isString(\"\") → true",
+         "code": "\n      assert.equal(typeof mod.isString, 'function', 'export a function named isString');\n      const got = mod.isString(...[\"\"]);\n      assert.deepStrictEqual(got, true);\n    "
+        }
+       ],
+       "hints": [
+        "Compare `typeof v` against the string `'string'`."
+       ],
+       "explanation": "`typeof` returns a *string*, so the check is a string comparison: `typeof v === 'string'`. The result of `===` is already a boolean, so you return the comparison directly — no if/else needed."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/is-number",
+       "type": "code",
+       "title": "Type check: number",
+       "prompt": "Export a function `isNumber(v)` that returns `true` when `v` is a number primitive, else `false`. Use `typeof`.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function isNumber(v) {\n  // your code here\n}\n",
+       "solution": "export function isNumber(v) {\n  return typeof v === 'number';\n}",
+       "tests": [
+        {
+         "name": "isNumber(3.14) → true",
+         "code": "\n      assert.equal(typeof mod.isNumber, 'function', 'export a function named isNumber');\n      const got = mod.isNumber(...[3.14]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isNumber(\"3.14\") → false",
+         "code": "\n      assert.equal(typeof mod.isNumber, 'function', 'export a function named isNumber');\n      const got = mod.isNumber(...[\"3.14\"]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isNumber(0) → true",
+         "code": "\n      assert.equal(typeof mod.isNumber, 'function', 'export a function named isNumber');\n      const got = mod.isNumber(...[0]);\n      assert.deepStrictEqual(got, true);\n    "
+        }
+       ],
+       "hints": [
+        "Compare `typeof v` against the string `'number'`."
+       ],
+       "explanation": "`typeof` returns a *string*, so the check is a string comparison: `typeof v === 'number'`. The result of `===` is already a boolean, so you return the comparison directly — no if/else needed."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/is-boolean",
+       "type": "code",
+       "title": "Type check: boolean",
+       "prompt": "Export a function `isBoolean(v)` that returns `true` when `v` is a boolean primitive, else `false`. Use `typeof`.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function isBoolean(v) {\n  // your code here\n}\n",
+       "solution": "export function isBoolean(v) {\n  return typeof v === 'boolean';\n}",
+       "tests": [
+        {
+         "name": "isBoolean(false) → true",
+         "code": "\n      assert.equal(typeof mod.isBoolean, 'function', 'export a function named isBoolean');\n      const got = mod.isBoolean(...[false]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isBoolean(0) → false",
+         "code": "\n      assert.equal(typeof mod.isBoolean, 'function', 'export a function named isBoolean');\n      const got = mod.isBoolean(...[0]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isBoolean(true) → true",
+         "code": "\n      assert.equal(typeof mod.isBoolean, 'function', 'export a function named isBoolean');\n      const got = mod.isBoolean(...[true]);\n      assert.deepStrictEqual(got, true);\n    "
+        }
+       ],
+       "hints": [
+        "Compare `typeof v` against the string `'boolean'`."
+       ],
+       "explanation": "`typeof` returns a *string*, so the check is a string comparison: `typeof v === 'boolean'`. The result of `===` is already a boolean, so you return the comparison directly — no if/else needed."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/is-undefined",
+       "type": "code",
+       "title": "Type check: undefined",
+       "prompt": "Export a function `isUndefined(v)` that returns `true` when `v` is a undefined primitive, else `false`. Use `typeof`.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function isUndefined(v) {\n  // your code here\n}\n",
+       "solution": "export function isUndefined(v) {\n  return typeof v === 'undefined';\n}",
+       "tests": [
+        {
+         "name": "isUndefined(null) → false",
+         "code": "\n      assert.equal(typeof mod.isUndefined, 'function', 'export a function named isUndefined');\n      const got = mod.isUndefined(...[null]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isUndefined(\"undefined\") → false",
+         "code": "\n      assert.equal(typeof mod.isUndefined, 'function', 'export a function named isUndefined');\n      const got = mod.isUndefined(...[\"undefined\"]);\n      assert.deepStrictEqual(got, false);\n    "
+        }
+       ],
+       "hints": [
+        "Compare `typeof v` against the string `'undefined'`."
+       ],
+       "explanation": "`typeof` returns a *string*, so the check is a string comparison: `typeof v === 'undefined'`. The result of `===` is already a boolean, so you return the comparison directly — no if/else needed."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/is-undefined-extra",
+       "type": "code",
+       "title": "undefined vs null",
+       "prompt": "Export `isMissing(v)` that returns `true` when `v` is either `null` **or** `undefined`, and `false` for everything else (including `0`, `\"\"`, `false`, and `NaN`).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function isMissing(v) {\n  // your code here\n}\n",
+       "solution": "export function isMissing(v) {\n  return v === null || v === undefined;\n}",
+       "tests": [
+        {
+         "name": "isMissing(null) → true",
+         "code": "\n      assert.equal(typeof mod.isMissing, 'function', 'export a function named isMissing');\n      const got = mod.isMissing(...[null]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isMissing(0) → false",
+         "code": "\n      assert.equal(typeof mod.isMissing, 'function', 'export a function named isMissing');\n      const got = mod.isMissing(...[0]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isMissing(\"\") → false",
+         "code": "\n      assert.equal(typeof mod.isMissing, 'function', 'export a function named isMissing');\n      const got = mod.isMissing(...[\"\"]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isMissing(false) → false",
+         "code": "\n      assert.equal(typeof mod.isMissing, 'function', 'export a function named isMissing');\n      const got = mod.isMissing(...[false]);\n      assert.deepStrictEqual(got, false);\n    "
+        }
+       ],
+       "hints": [
+        "Two strict comparisons joined with `||` — or one loose one…",
+        "Fun fact: `v == null` is the single case where `==` is idiomatic: it matches exactly null and undefined."
+       ],
+       "explanation": "Strict equality against each of the two \"missing\" values is the explicit version. The idiomatic shortcut is `v == null`, the one place loose equality is conventionally accepted, because `==` considers `null` and `undefined` equal to each other and to nothing else — crucially NOT to `0`, `\"\"`, or `false`."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/describe-value",
+       "type": "code",
+       "title": "Describe any value",
+       "prompt": "Export `describe(v)` returning: `'null'` for null, `'array'` for arrays, otherwise whatever `typeof v` returns.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function describe(v) {\n  // your code here\n}\n",
+       "solution": "export function describe(v) {\n  if (v === null) return 'null';\n  if (Array.isArray(v)) return 'array';\n  return typeof v;\n}",
+       "tests": [
+        {
+         "name": "describe(null) → \"null\"",
+         "code": "\n      assert.equal(typeof mod.describe, 'function', 'export a function named describe');\n      const got = mod.describe(...[null]);\n      assert.deepStrictEqual(got, \"null\");\n    "
+        },
+        {
+         "name": "describe([1,2]) → \"array\"",
+         "code": "\n      assert.equal(typeof mod.describe, 'function', 'export a function named describe');\n      const got = mod.describe(...[[1,2]]);\n      assert.deepStrictEqual(got, \"array\");\n    "
+        },
+        {
+         "name": "describe(\"x\") → \"string\"",
+         "code": "\n      assert.equal(typeof mod.describe, 'function', 'export a function named describe');\n      const got = mod.describe(...[\"x\"]);\n      assert.deepStrictEqual(got, \"string\");\n    "
+        },
+        {
+         "name": "describe(5) → \"number\"",
+         "code": "\n      assert.equal(typeof mod.describe, 'function', 'export a function named describe');\n      const got = mod.describe(...[5]);\n      assert.deepStrictEqual(got, \"number\");\n    "
+        },
+        {
+         "name": "describe({}) → \"object\"",
+         "code": "\n      assert.equal(typeof mod.describe, 'function', 'export a function named describe');\n      const got = mod.describe(...[{}]);\n      assert.deepStrictEqual(got, \"object\");\n    "
+        }
+       ],
+       "hints": [
+        "Handle the two special cases before the general one.",
+        "Both null and arrays would otherwise fall into typeof’s \"object\" bucket."
+       ],
+       "explanation": "The two values `typeof` lies about (null and arrays both say `'object'`) are peeled off first with precise checks; everything else is delegated to `typeof`. Guard-clause ordering like this — most specific first — is the standard shape for classification functions."
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/safe-type-report",
+       "type": "code",
+       "title": "Challenge: type census",
+       "prompt": "Export `typeCensus(values)` that takes an array and returns an object counting values by `describe`-style type, e.g. `typeCensus([1, \"a\", null, 2])` → `{ number: 2, string: 1, null: 1 }`. Treat arrays as `\"array\"` and null as `\"null\"`.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function typeCensus(values) {\n  // your code here\n}\n",
+       "solution": "export function typeCensus(values) {\n  const counts = {};\n  for (const v of values) {\n    let kind;\n    if (v === null) kind = 'null';\n    else if (Array.isArray(v)) kind = 'array';\n    else kind = typeof v;\n    counts[kind] = (counts[kind] ?? 0) + 1;\n  }\n  return counts;\n}",
+       "tests": [
+        {
+         "name": "mixed census",
+         "code": "assert.equal(typeof mod.typeCensus, 'function', 'export typeCensus'); assert.deepStrictEqual(mod.typeCensus([1, 'a', null, 2]), { number: 2, string: 1, null: 1 });"
+        },
+        {
+         "name": "arrays counted as array",
+         "code": "assert.deepStrictEqual(mod.typeCensus([[1], [2], {}]), { array: 2, object: 1 });"
+        },
+        {
+         "name": "empty input → empty object",
+         "code": "assert.deepStrictEqual(mod.typeCensus([]), {});"
+        }
+       ],
+       "hints": [
+        "Loop over the values; classify each one like `describe` did.",
+        "Increment with `counts[kind] = (counts[kind] ?? 0) + 1` so the first hit starts from 0."
+       ],
+       "explanation": "This combines classification with the counting-into-an-object pattern you will use constantly in CRUD code (grouping rows, tallying statuses). `counts[kind] ?? 0` handles the first occurrence of each type: property access on a missing key gives `undefined`, and `?? 0` turns that into a starting count."
+      }
+     ]
+    },
+    {
+     "id": "numbers-math",
+     "title": "Numbers, Math, and Floating Point",
+     "explanation": "\n## One number type (mostly)\n\nJavaScript has a single `number` type: 64-bit IEEE-754 floating point. Integers and decimals are the same type, which is convenient right up until it isn't:\n\n```js\n0.1 + 0.2            // 0.30000000000000004\n(0.1 + 0.2) === 0.3  // false!\n```\n\n### Worked example: money\n\nNever store money as fractional dollars. Store **integer cents** and format at the edge:\n\n```js\nconst priceCents = 1999;                      // $19.99\nconst total = priceCents * 3;                 // 5997 — exact\nconst display = (total / 100).toFixed(2);     // '59.97' — string for display\n```\n\n`toFixed(2)` returns a **string**, which is fine: by the time you format, you are done doing math.\n\n### The toolbox\n\n- `Math.round / floor / ceil` — nearest / down / up\n- `Math.min(...arr)` / `Math.max(...arr)` — spread an array in\n- `Math.abs`, `Math.trunc`, `n % m` (remainder, sign follows the left operand)\n- `Number.parseInt(s, 10)`, `Number.parseFloat(s)`, `Number(s)` — string → number\n- `Number.isInteger(n)`, `Number.isNaN(n)` — the safe checks\n\n### Common mistakes\n\n- `parseInt` without a radix on user input.\n- Comparing floats with `===` after arithmetic. Compare against an epsilon, or work in integers.\n- `NaN === NaN` is `false` — use `Number.isNaN`.\n",
+     "exercises": [
+      {
+       "id": "js-fundamentals/values/numbers-math/quiz-float",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "What is `0.1 + 0.2 === 0.3`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`true`",
+        "`false`",
+        "`NaN`",
+        "It throws"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "0.1 and 0.2 have no exact binary representation; their sum is 0.30000000000000004. For money, work in integer cents; for science, compare with a tolerance (epsilon)."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/quiz-nan",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Which expression reliably checks whether `x` is `NaN`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`x === NaN`",
+        "`Number.isNaN(x)`",
+        "`x == NaN`",
+        "`typeof x === 'NaN'`"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "NaN is the only JavaScript value not equal to itself, so `x === NaN` is always false. `Number.isNaN(x)` checks without coercion (unlike the global `isNaN`, which coerces strings first)."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/output-intdiv",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "console.log(7 % 3);\nconsole.log(Math.floor(7 / 3));\nconsole.log(Math.round(2.5));\nconsole.log(Math.round(-2.5));",
+       "expected": "1\n2\n3\n-2",
+       "hints": [
+        "Math.round goes to the *nearest* integer, and halves round toward +∞ in JS."
+       ],
+       "explanation": "Remainder: 7 = 2×3 + 1 → 1. Integer division: floor(2.33) → 2. The tricky pair: JS `Math.round` rounds halves toward positive infinity, so 2.5 → 3 but −2.5 → −2 (not −3)."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/cents-to-display",
+       "type": "code",
+       "title": "centsToDisplay",
+       "prompt": "Export a function `centsToDisplay` that converts integer cents to a display string with two decimals, e.g. `1999` → `'19.99'`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function centsToDisplay(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function centsToDisplay(cents) {\n  return (cents / 100).toFixed(2);\n}",
+       "tests": [
+        {
+         "name": "centsToDisplay(1999) → \"19.99\"",
+         "code": "\n      assert.equal(typeof mod.centsToDisplay, 'function', 'export a function named centsToDisplay');\n      const got = mod.centsToDisplay(...[1999]);\n      assert.deepStrictEqual(got, \"19.99\");\n    "
+        },
+        {
+         "name": "centsToDisplay(5) → \"0.05\"",
+         "code": "\n      assert.equal(typeof mod.centsToDisplay, 'function', 'export a function named centsToDisplay');\n      const got = mod.centsToDisplay(...[5]);\n      assert.deepStrictEqual(got, \"0.05\");\n    "
+        },
+        {
+         "name": "centsToDisplay(100) → \"1.00\"",
+         "code": "\n      assert.equal(typeof mod.centsToDisplay, 'function', 'export a function named centsToDisplay');\n      const got = mod.centsToDisplay(...[100]);\n      assert.deepStrictEqual(got, \"1.00\");\n    "
+        }
+       ],
+       "hints": [
+        "Divide by 100, then `toFixed(2)`."
+       ],
+       "explanation": "`toFixed(2)` pads and rounds to exactly two decimals and returns a string — ideal at the display edge. The arithmetic stays in integers until this final step, so no float drift can accumulate."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/total-cents",
+       "type": "code",
+       "title": "totalCents",
+       "prompt": "Export a function `totalCents` that takes unit price in cents and a quantity, returns the exact total in cents.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function totalCents(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function totalCents(priceCents, qty) {\n  return priceCents * qty;\n}",
+       "tests": [
+        {
+         "name": "totalCents(1999, 3) → 5997",
+         "code": "\n      assert.equal(typeof mod.totalCents, 'function', 'export a function named totalCents');\n      const got = mod.totalCents(...[1999,3]);\n      assert.deepStrictEqual(got, 5997);\n    "
+        },
+        {
+         "name": "totalCents(1, 0) → 0",
+         "code": "\n      assert.equal(typeof mod.totalCents, 'function', 'export a function named totalCents');\n      const got = mod.totalCents(...[1,0]);\n      assert.deepStrictEqual(got, 0);\n    "
+        },
+        {
+         "name": "totalCents(250, 4) → 1000",
+         "code": "\n      assert.equal(typeof mod.totalCents, 'function', 'export a function named totalCents');\n      const got = mod.totalCents(...[250,4]);\n      assert.deepStrictEqual(got, 1000);\n    "
+        }
+       ],
+       "hints": [
+        "Integer times integer is exact (within safe-integer range)."
+       ],
+       "explanation": "Because both operands are integers, the product is exact — IEEE-754 represents all integers up to 2⁵³ − 1 precisely. This is the whole argument for storing money in cents."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/clamp",
+       "type": "code",
+       "title": "clamp",
+       "prompt": "Export a function `clamp` that clamps `n` into the inclusive range `[min, max]` (args: n, min, max).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function clamp(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function clamp(n, min, max) {\n  return Math.min(max, Math.max(min, n));\n}",
+       "tests": [
+        {
+         "name": "clamp(5, 0, 10) → 5",
+         "code": "\n      assert.equal(typeof mod.clamp, 'function', 'export a function named clamp');\n      const got = mod.clamp(...[5,0,10]);\n      assert.deepStrictEqual(got, 5);\n    "
+        },
+        {
+         "name": "clamp(-3, 0, 10) → 0",
+         "code": "\n      assert.equal(typeof mod.clamp, 'function', 'export a function named clamp');\n      const got = mod.clamp(...[-3,0,10]);\n      assert.deepStrictEqual(got, 0);\n    "
+        },
+        {
+         "name": "clamp(99, 0, 10) → 10",
+         "code": "\n      assert.equal(typeof mod.clamp, 'function', 'export a function named clamp');\n      const got = mod.clamp(...[99,0,10]);\n      assert.deepStrictEqual(got, 10);\n    "
+        }
+       ],
+       "hints": [
+        "Combine Math.max (to enforce the floor) and Math.min (the ceiling)."
+       ],
+       "explanation": "`Math.max(min, n)` raises anything below the floor up to it; wrapping that in `Math.min(max, …)` caps anything above the ceiling. Clamp shows up everywhere: pagination bounds, volume sliders, scroll offsets."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/average",
+       "type": "code",
+       "title": "average",
+       "prompt": "Export a function `average` that returns the mean of an array of numbers, and `0` for an empty array.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function average(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function average(nums) {\n  if (nums.length === 0) return 0;\n  let sum = 0;\n  for (const n of nums) sum += n;\n  return sum / nums.length;\n}",
+       "tests": [
+        {
+         "name": "average([2,4,6]) → 4",
+         "code": "\n      assert.equal(typeof mod.average, 'function', 'export a function named average');\n      const got = mod.average(...[[2,4,6]]);\n      assert.deepStrictEqual(got, 4);\n    "
+        },
+        {
+         "name": "average([]) → 0",
+         "code": "\n      assert.equal(typeof mod.average, 'function', 'export a function named average');\n      const got = mod.average(...[[]]);\n      assert.deepStrictEqual(got, 0);\n    "
+        },
+        {
+         "name": "average([5]) → 5",
+         "code": "\n      assert.equal(typeof mod.average, 'function', 'export a function named average');\n      const got = mod.average(...[[5]]);\n      assert.deepStrictEqual(got, 5);\n    "
+        }
+       ],
+       "hints": [
+        "Guard the empty case first — dividing by zero gives NaN, not an error."
+       ],
+       "explanation": "The empty-array guard matters because `0 / 0` is `NaN` in JavaScript, not an exception — the bug would travel silently downstream. Guard first, then a simple sum-and-divide."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/parse-quantity",
+       "type": "code",
+       "title": "parseQuantity",
+       "prompt": "Export a function `parseQuantity` that parses a string into a whole number with `Number.parseInt(s, 10)`; returns `1` if the result is `NaN` or less than 1, e.g. `'3'` → 3, `'abc'` → 1, `'-2'` → 1.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function parseQuantity(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function parseQuantity(s) {\n  const n = Number.parseInt(s, 10);\n  if (Number.isNaN(n) || n < 1) return 1;\n  return n;\n}",
+       "tests": [
+        {
+         "name": "parseQuantity(\"3\") → 3",
+         "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"3\"]);\n      assert.deepStrictEqual(got, 3);\n    "
+        },
+        {
+         "name": "parseQuantity(\"abc\") → 1",
+         "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"abc\"]);\n      assert.deepStrictEqual(got, 1);\n    "
+        },
+        {
+         "name": "parseQuantity(\"-2\") → 1",
+         "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"-2\"]);\n      assert.deepStrictEqual(got, 1);\n    "
+        },
+        {
+         "name": "parseQuantity(\"10 items\") → 10",
+         "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"10 items\"]);\n      assert.deepStrictEqual(got, 10);\n    "
+        }
+       ],
+       "hints": [
+        "parseInt, then validate: NaN or below 1 → fall back to 1."
+       ],
+       "explanation": "This is the defensive-parse pattern every form handler needs: parse with an explicit radix, then validate the result (`Number.isNaN` — remember `NaN < 1` is false, so check NaN explicitly). `parseInt` reads leading digits, so `'10 items'` → 10."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/approximately-equal",
+       "type": "code",
+       "title": "Float comparison done right",
+       "prompt": "Export `approxEqual(a, b)` that returns `true` when `a` and `b` differ by less than `1e-9`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function approxEqual(a, b) {\n  // your code here\n}\n",
+       "solution": "export function approxEqual(a, b) {\n  return Math.abs(a - b) < 1e-9;\n}",
+       "tests": [
+        {
+         "name": "approxEqual(0.30000000000000004, 0.3) → true",
+         "code": "\n      assert.equal(typeof mod.approxEqual, 'function', 'export a function named approxEqual');\n      const got = mod.approxEqual(...[0.30000000000000004,0.3]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "approxEqual(1, 2) → false",
+         "code": "\n      assert.equal(typeof mod.approxEqual, 'function', 'export a function named approxEqual');\n      const got = mod.approxEqual(...[1,2]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "approxEqual(5, 5) → true",
+         "code": "\n      assert.equal(typeof mod.approxEqual, 'function', 'export a function named approxEqual');\n      const got = mod.approxEqual(...[5,5]);\n      assert.deepStrictEqual(got, true);\n    "
+        }
+       ],
+       "hints": [
+        "Take the absolute difference and compare it to the tolerance."
+       ],
+       "explanation": "Instead of asking \"are they identical bit patterns?\" you ask \"are they within tolerance of each other?\" `Math.abs(a - b)` makes the check symmetric. `1e-9` is scientific notation for 0.000000001."
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/price-breakdown",
+       "type": "code",
+       "title": "Challenge: order totals",
+       "prompt": "Export `orderTotal(items, taxRate)` where `items` is an array of `{ priceCents, qty }` and `taxRate` is e.g. `0.08`.\nReturn `{ subtotalCents, taxCents, totalCents }` where tax is **rounded to the nearest cent** with `Math.round`.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function orderTotal(items, taxRate) {\n  // your code here\n}\n",
+       "solution": "export function orderTotal(items, taxRate) {\n  let subtotalCents = 0;\n  for (const item of items) {\n    subtotalCents += item.priceCents * item.qty;\n  }\n  const taxCents = Math.round(subtotalCents * taxRate);\n  return { subtotalCents, taxCents, totalCents: subtotalCents + taxCents };\n}",
+       "tests": [
+        {
+         "name": "two items with 8% tax",
+         "code": "assert.equal(typeof mod.orderTotal, 'function', 'export orderTotal'); assert.deepStrictEqual(mod.orderTotal([{ priceCents: 1999, qty: 2 }, { priceCents: 500, qty: 1 }], 0.08), { subtotalCents: 4498, taxCents: 360, totalCents: 4858 });"
+        },
+        {
+         "name": "empty order",
+         "code": "assert.deepStrictEqual(mod.orderTotal([], 0.1), { subtotalCents: 0, taxCents: 0, totalCents: 0 });"
+        },
+        {
+         "name": "tax rounds to nearest cent",
+         "code": "assert.deepStrictEqual(mod.orderTotal([{ priceCents: 333, qty: 1 }], 0.05), { subtotalCents: 333, taxCents: 17, totalCents: 350 });"
+        }
+       ],
+       "hints": [
+        "Sum `priceCents * qty` across items first.",
+        "Tax: `Math.round(subtotal * rate)` — round once, at the end, never per item."
+       ],
+       "explanation": "All arithmetic stays in integer cents except one controlled multiplication by the tax rate, which is immediately rounded back to an integer. Rounding exactly once (on the subtotal, not per line item) is standard practice — per-item rounding can drift a cent from what an auditor computes."
+      }
+     ]
+    },
+    {
+     "id": "strings",
+     "title": "Strings & Template Literals",
+     "explanation": "\n## Strings\n\nStrings are immutable: every \"modification\" produces a new string. Three quote styles — `'single'`, `\"double\"`, and `\\`backticks\\`` (template literals). Prefer template literals when interpolating:\n\n```js\nconst name = 'Ada';\nconst greeting = `Hello, ${name}! You have ${2 + 3} messages.`;\n// 'Hello, Ada! You have 5 messages.'\n```\n\n### The methods you will actually use\n\n```js\n'  hi  '.trim()                 // 'hi'\n'abc'.toUpperCase()             // 'ABC'\n'hello'.includes('ell')         // true\n'hello'.slice(1, 3)             // 'el'   (end exclusive; negatives from the end)\n'a,b,c'.split(',')              // ['a', 'b', 'c']\n['a', 'b'].join(' - ')          // 'a - b'\n'hello'.replaceAll('l', 'L')    // 'heLLo'\n'7'.padStart(3, '0')            // '007'\n'abc'.at(-1)                    // 'c'\n```\n\n### Worked example: a slug function\n\n```js\nfunction slugify(title) {\n  return title\n    .trim()                      // kill outer whitespace first\n    .toLowerCase()               // normalize case\n    .replaceAll(' ', '-');       // spaces → dashes\n}\nslugify('  Hello World  ')       // 'hello-world'\n```\n\nEach step returns a **new** string, so the calls chain naturally. Order matters: trim before replacing spaces, or the outer spaces become stray dashes.\n\n### Common mistakes\n\n- `str.replace('a', 'b')` only replaces the **first** occurrence — use `replaceAll`.\n- Forgetting `slice`'s end index is exclusive.\n- Comparing user input without `.trim().toLowerCase()` normalization.\n",
+     "exercises": [
+      {
+       "id": "js-fundamentals/values/strings/quiz-immutable",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "After running:\n```js\nlet s = \"hello\";\ns.toUpperCase();\nconsole.log(s);\n```\nwhat prints?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`HELLO`",
+        "`hello`",
+        "`Hello`",
+        "undefined"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "Strings are immutable — `toUpperCase()` returns a NEW string and the original is unchanged. Since the return value is discarded, `s` still holds `\"hello\"`. You must assign: `s = s.toUpperCase()`."
+      },
+      {
+       "id": "js-fundamentals/values/strings/output-slice",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "const s = 'javascript';\nconsole.log(s.slice(0, 4));\nconsole.log(s.slice(4));\nconsole.log(s.slice(-6));\nconsole.log(s.at(-1));",
+       "expected": "java\nscript\nscript\nt",
+       "hints": [
+        "slice(start, end) — end is exclusive. Negative indexes count from the end."
+       ],
+       "explanation": "`slice(0, 4)` takes indexes 0-3 → 'java'. `slice(4)` goes to the end → 'script'. `slice(-6)` starts six from the end → 'script'. `at(-1)` is the last character → 't'."
+      },
+      {
+       "id": "js-fundamentals/values/strings/shout",
+       "type": "code",
+       "title": "shout",
+       "prompt": "Export a function `shout` that upper-cases the text and appends '!', e.g. `'hi'` → `'HI!'`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function shout(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function shout(s) {\n  return s.toUpperCase() + '!';\n}",
+       "tests": [
+        {
+         "name": "shout(\"hi\") → \"HI!\"",
+         "code": "\n      assert.equal(typeof mod.shout, 'function', 'export a function named shout');\n      const got = mod.shout(...[\"hi\"]);\n      assert.deepStrictEqual(got, \"HI!\");\n    "
+        },
+        {
+         "name": "shout(\"\") → \"!\"",
+         "code": "\n      assert.equal(typeof mod.shout, 'function', 'export a function named shout');\n      const got = mod.shout(...[\"\"]);\n      assert.deepStrictEqual(got, \"!\");\n    "
+        },
+        {
+         "name": "shout(\"Stop\") → \"STOP!\"",
+         "code": "\n      assert.equal(typeof mod.shout, 'function', 'export a function named shout');\n      const got = mod.shout(...[\"Stop\"]);\n      assert.deepStrictEqual(got, \"STOP!\");\n    "
+        }
+       ],
+       "hints": [
+        "toUpperCase, then concatenate."
+       ],
+       "explanation": "Method call then concatenation. `toUpperCase()` returns a new string; `+` joins it with the literal. A template literal works identically."
+      },
+      {
+       "id": "js-fundamentals/values/strings/initials",
+       "type": "code",
+       "title": "initials",
+       "prompt": "Export a function `initials` that returns the upper-case initials of a two-word name, e.g. `'ada lovelace'` → `'AL'`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function initials(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function initials(name) {\n  const parts = name.split(' ');\n  return (parts[0][0] + parts[1][0]).toUpperCase();\n}",
+       "tests": [
+        {
+         "name": "initials(\"ada lovelace\") → \"AL\"",
+         "code": "\n      assert.equal(typeof mod.initials, 'function', 'export a function named initials');\n      const got = mod.initials(...[\"ada lovelace\"]);\n      assert.deepStrictEqual(got, \"AL\");\n    "
+        },
+        {
+         "name": "initials(\"grace hopper\") → \"GH\"",
+         "code": "\n      assert.equal(typeof mod.initials, 'function', 'export a function named initials');\n      const got = mod.initials(...[\"grace hopper\"]);\n      assert.deepStrictEqual(got, \"GH\");\n    "
+        }
+       ],
+       "hints": [
+        "Split on the space, take each word's first character."
+       ],
+       "explanation": "`split` turns the string into an array of words; indexing `[0]` on each word gives its first character; upper-casing once at the end handles both letters together."
+      },
+      {
+       "id": "js-fundamentals/values/strings/mask-email",
+       "type": "code",
+       "title": "maskEmail",
+       "prompt": "Export a function `maskEmail` that masks everything before the @ except the first character, e.g. `'ada@example.com'` → `'a**@example.com'` (one `*` per hidden character).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function maskEmail(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function maskEmail(email) {\n  const at = email.indexOf('@');\n  const local = email.slice(0, at);\n  return local[0] + '*'.repeat(local.length - 1) + email.slice(at);\n}",
+       "tests": [
+        {
+         "name": "maskEmail(\"ada@example.com\") → \"a**@example.com\"",
+         "code": "\n      assert.equal(typeof mod.maskEmail, 'function', 'export a function named maskEmail');\n      const got = mod.maskEmail(...[\"ada@example.com\"]);\n      assert.deepStrictEqual(got, \"a**@example.com\");\n    "
+        },
+        {
+         "name": "maskEmail(\"bob@x.io\") → \"b**@x.io\"",
+         "code": "\n      assert.equal(typeof mod.maskEmail, 'function', 'export a function named maskEmail');\n      const got = mod.maskEmail(...[\"bob@x.io\"]);\n      assert.deepStrictEqual(got, \"b**@x.io\");\n    "
+        }
+       ],
+       "hints": [
+        "Find the @ with indexOf, slice the local part, rebuild with \"*\".repeat(...)."
+       ],
+       "explanation": "Three-part rebuild: first char, `'*'.repeat(n)` for the hidden chars, then the untouched `@domain` tail via `slice(at)`. `repeat` is the clean way to generate n copies of a character."
+      },
+      {
+       "id": "js-fundamentals/values/strings/count-char",
+       "type": "code",
+       "title": "countChar",
+       "prompt": "Export a function `countChar` that counts occurrences of character `c` in string `s` (args: s, c).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function countChar(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function countChar(s, c) {\n  let count = 0;\n  for (const ch of s) {\n    if (ch === c) count++;\n  }\n  return count;\n}",
+       "tests": [
+        {
+         "name": "countChar(\"banana\", \"a\") → 3",
+         "code": "\n      assert.equal(typeof mod.countChar, 'function', 'export a function named countChar');\n      const got = mod.countChar(...[\"banana\",\"a\"]);\n      assert.deepStrictEqual(got, 3);\n    "
+        },
+        {
+         "name": "countChar(\"hello\", \"z\") → 0",
+         "code": "\n      assert.equal(typeof mod.countChar, 'function', 'export a function named countChar');\n      const got = mod.countChar(...[\"hello\",\"z\"]);\n      assert.deepStrictEqual(got, 0);\n    "
+        },
+        {
+         "name": "countChar(\"\", \"x\") → 0",
+         "code": "\n      assert.equal(typeof mod.countChar, 'function', 'export a function named countChar');\n      const got = mod.countChar(...[\"\",\"x\"]);\n      assert.deepStrictEqual(got, 0);\n    "
+        }
+       ],
+       "hints": [
+        "Loop over the string with for...of and compare each character."
+       ],
+       "explanation": "Strings are iterable, so `for...of` visits each character. An alternative one-liner is `s.split(c).length - 1` — splitting on a character produces one more piece than there are separators."
+      },
+      {
+       "id": "js-fundamentals/values/strings/title-case",
+       "type": "code",
+       "title": "titleCase",
+       "prompt": "Export a function `titleCase` that capitalizes the first letter of each space-separated word, lower-casing the rest, e.g. `'hello world'` → `'Hello World'`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function titleCase(/* ... */) {\n  // your code here\n}\n",
+       "solution": "export function titleCase(s) {\n  return s\n    .toLowerCase()\n    .split(' ')\n    .map((w) => (w.length ? w[0].toUpperCase() + w.slice(1) : w))\n    .join(' ');\n}",
+       "tests": [
+        {
+         "name": "titleCase(\"hello world\") → \"Hello World\"",
+         "code": "\n      assert.equal(typeof mod.titleCase, 'function', 'export a function named titleCase');\n      const got = mod.titleCase(...[\"hello world\"]);\n      assert.deepStrictEqual(got, \"Hello World\");\n    "
+        },
+        {
+         "name": "titleCase(\"JAVASCRIPT\") → \"Javascript\"",
+         "code": "\n      assert.equal(typeof mod.titleCase, 'function', 'export a function named titleCase');\n      const got = mod.titleCase(...[\"JAVASCRIPT\"]);\n      assert.deepStrictEqual(got, \"Javascript\");\n    "
+        }
+       ],
+       "hints": [
+        "Lowercase everything, split into words, fix each word, join back."
+       ],
+       "explanation": "The split→map→join pipeline is THE string transformation pattern: turn the string into pieces, transform each piece, reassemble. The `w.length` guard protects against double spaces producing empty words."
+      },
+      {
+       "id": "js-fundamentals/values/strings/slugify",
+       "type": "code",
+       "title": "Slugify",
+       "prompt": "Export `slugify(title)`: trim, lowercase, replace each space with `-`. `'  Hello World  '` → `'hello-world'`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function slugify(title) {\n  // your code here\n}\n",
+       "solution": "export function slugify(title) {\n  return title.trim().toLowerCase().replaceAll(' ', '-');\n}",
+       "tests": [
+        {
+         "name": "slugify(\"  Hello World  \") → \"hello-world\"",
+         "code": "\n      assert.equal(typeof mod.slugify, 'function', 'export a function named slugify');\n      const got = mod.slugify(...[\"  Hello World  \"]);\n      assert.deepStrictEqual(got, \"hello-world\");\n    "
+        },
+        {
+         "name": "slugify(\"My First Post\") → \"my-first-post\"",
+         "code": "\n      assert.equal(typeof mod.slugify, 'function', 'export a function named slugify');\n      const got = mod.slugify(...[\"My First Post\"]);\n      assert.deepStrictEqual(got, \"my-first-post\");\n    "
+        },
+        {
+         "name": "slugify(\"one\") → \"one\"",
+         "code": "\n      assert.equal(typeof mod.slugify, 'function', 'export a function named slugify');\n      const got = mod.slugify(...[\"one\"]);\n      assert.deepStrictEqual(got, \"one\");\n    "
+        }
+       ],
+       "hints": [
+        "Chain three methods. Trim FIRST (why?).",
+        "replace() only does the first match — use replaceAll()."
+       ],
+       "explanation": "Order is load-bearing: trimming after replacing would leave the outer spaces converted into leading/trailing dashes. And `replaceAll` (not `replace`) is needed because titles have many spaces. You will write this exact function for every blog/CMS CRUD app."
+      },
+      {
+       "id": "js-fundamentals/values/strings/template-receipt",
+       "type": "code",
+       "title": "Challenge: receipt line",
+       "prompt": "Export `receiptLine(name, qty, priceCents)` returning a fixed-width line:\n- name left-padded... no — name padded on the RIGHT to 12 chars (`padEnd`)\n- then `qty x` and the total (`qty * priceCents`) formatted as dollars with two decimals\n- Example: `receiptLine('Coffee', 2, 350)` → `'Coffee      2 x $7.00'`\n(name padded to 12, single spaces between the rest)",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function receiptLine(name, qty, priceCents) {\n  // your code here\n}\n",
+       "solution": "export function receiptLine(name, qty, priceCents) {\n  const total = ((qty * priceCents) / 100).toFixed(2);\n  return name.padEnd(12) + qty + ' x $' + total;\n}",
+       "tests": [
+        {
+         "name": "coffee line",
+         "code": "assert.equal(typeof mod.receiptLine, 'function', 'export receiptLine'); assert.equal(mod.receiptLine('Coffee', 2, 350), 'Coffee      2 x $7.00');"
+        },
+        {
+         "name": "long name still padded",
+         "code": "assert.equal(mod.receiptLine('Tea', 1, 125), 'Tea         1 x $1.25');"
+        }
+       ],
+       "hints": [
+        "padEnd(12) pads the name with spaces to width 12.",
+        "Compute cents first (exact), divide by 100 and toFixed(2) only for display."
+       ],
+       "explanation": "`padEnd` handles column alignment, and the money rule from the numbers lesson reappears: multiply in integer cents, convert to dollars only inside `toFixed(2)` at the display edge. Composing small known tools is the whole game."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

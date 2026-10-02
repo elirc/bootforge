@@ -1,0 +1,40 @@
+{
+  "name": "bootforge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal boot.dev-style learning platform for CRUD webapp development (JS/TS/Node/React)",
+  "scripts": {
+    "dev": "concurrently -n server,client -c yellow,cyan \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:client": "vite client",
+    "build:content": "node tools/generate.mjs",
+    "validate:content": "node tools/validate.mjs",
+    "stats:content": "node tools/stats.mjs",
+    "build": "vite build client",
+    "test": "vitest run",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.2",
+    "@uiw/react-codemirror": "^4.23.6",
+    "express": "^4.21.2",
+    "marked": "^15.0.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.9.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "concurrently": "^9.1.0",
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.5"
+  }
+}
