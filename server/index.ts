@@ -166,6 +166,7 @@ app.post('/api/reveal', (req, res) => {
 app.post('/api/run', async (req, res) => {
   const { code, language } = req.body as { code?: string; language?: 'js' | 'ts' };
   if (typeof code !== 'string') return res.status(400).json({ error: 'code required' });
+  // @ts-ignore - plain JS module shared with tooling
   const { runSnippet } = await import('./grade-core.mjs');
   try {
     const r = await runSnippet(code, language === 'ts' ? 'ts' : 'js');

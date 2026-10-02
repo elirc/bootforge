@@ -13,6 +13,7 @@
     "stats:content": "node tools/stats.mjs",
     "build": "vite build client",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p client/tsconfig.json",
     "smoke": "node tools/smoke.mjs"
   },
   "dependencies": {
