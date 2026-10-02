@@ -186,7 +186,13 @@ export function ExercisePanel({
 
       {result && (
         <div className={`grade-result ${result.pass ? 'pass' : 'fail'}`}>
-          <strong>{result.pass ? `Passed! +${result.xpAwarded} XP` : 'Not yet.'}</strong>
+          <strong>
+            {result.pass
+              ? result.xpAwarded > 0
+                ? `Passed! +${result.xpAwarded} XP`
+                : 'Passed! (no XP — solution was revealed or already solved)'
+              : 'Not yet.'}
+          </strong>
           <ul>
             {result.results.map((r, i) => (
               <li key={i} className={r.pass ? 'pass' : 'fail'}>

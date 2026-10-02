@@ -9,15 +9,39 @@ const PORT = 8921;
 const BASE = `http://localhost:${PORT}`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bootforge-smoke-'));
 
-const server = spawn(
-  process.platform === 'win32' ? 'npx.cmd' : 'npx',
-  ['tsx', 'server/index.ts'],
-  {
-    env: { ...process.env, PORT: String(PORT), BOOTFORGE_DATA: dataDir },
-    stdio: 'pipe',
-    shell: process.platform === 'win32',
-  }
-);
+// Refuse to run against a stale server: the port must be free before we spawn.
+let portBusy = false;
+try {
+  await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(3000) });
+  portBusy = true;
+} catch {
+  // port free (or holder unresponsive within 3s) — good
+}
+if (portBusy) {
+  console.error(
+    `FATAL: something is already listening on port ${PORT} (stale server from an earlier run?). Kill it first.`
+  );
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  process.exit(1);
+}
+
+// Expected exercise count straight from the built content (same dir the server
+// reads), so a stale or partially-loaded server can never pass.
+const buildDir = path.resolve(process.env.BOOTFORGE_CONTENT ?? 'content/build');
+let expectedExercises = 0;
+for (const f of fs.readdirSync(buildDir).filter((f) => f.endsWith('.json'))) {
+  const course = JSON.parse(fs.readFileSync(path.join(buildDir, f), 'utf8'));
+  for (const m of course.modules) for (const l of m.lessons) expectedExercises += l.exercises.length;
+}
+
+// Run the server IN the spawned node process itself (`node --import tsx`), not via
+// tsx's CLI wrapper: the wrapper re-spawns the real server as a grandchild, and on
+// Windows kill() is TerminateProcess with no signal relay — the grandchild survives
+// as a zombie on the port. That exact bug once left a stale server passing smokes.
+const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+  env: { ...process.env, PORT: String(PORT), BOOTFORGE_DATA: dataDir },
+  stdio: 'pipe',
+});
 server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
 
 let failures = 0;
@@ -41,7 +65,11 @@ async function waitFor(url, ms = 90000) {
 try {
   const health = await (await waitFor(`${BASE}/api/health`)).json();
   check('health ok', health.ok === true);
-  check('exercises loaded', health.exercises > 0, JSON.stringify(health));
+  check(
+    `all built exercises loaded (${expectedExercises})`,
+    health.exercises === expectedExercises,
+    `server reports ${health.exercises}, build has ${expectedExercises}`
+  );
 
   const courses = await (await fetch(`${BASE}/api/courses`)).json();
   check('courses list non-empty', courses.length > 0);
@@ -91,6 +119,149 @@ try {
     check('reference solution passes grader', good.pass === true, JSON.stringify(good.results?.slice(0, 2)));
     check('no xp after reveal (anti-cheese)', good.xpAwarded === 0);
   }
+
+  // Walk EVERY course: detail + first lesson of every module loads
+  let walked = 0;
+  let walkFails = 0;
+  for (const c of courses) {
+    const detail = await (await fetch(`${BASE}/api/courses/${c.id}`)).json();
+    if (!detail.modules?.length) {
+      walkFails++;
+      console.log(`  ✗ ${c.id}: no modules`);
+      continue;
+    }
+    for (const mod of detail.modules) {
+      const first = mod.lessons?.[0];
+      if (!first) {
+        walkFails++;
+        console.log(`  ✗ ${c.id}/${mod.id}: module has no lessons`);
+        continue;
+      }
+      const les = await (
+        await fetch(`${BASE}/api/lessons/${c.id}/${mod.id}/${first.id}`)
+      ).json();
+      if (!les.lesson?.exercises?.length || !(les.lesson.explanation?.length > 100)) {
+        walkFails++;
+        console.log(`  ✗ ${c.id}/${mod.id}/${first.id}: bad lesson payload`);
+      }
+      walked++;
+    }
+  }
+  check(`walked first lesson of every module across ${courses.length} courses (${walked} lessons)`, walkFails === 0);
+
+  // Find and grade a quiz exercise (wrong then right via reveal-free search)
+  let quizEx = null;
+  let outputEx = null;
+  outer: for (const c of courses) {
+    const detail = await (await fetch(`${BASE}/api/courses/${c.id}`)).json();
+    for (const mod of detail.modules) {
+      for (const l of mod.lessons) {
+        const les = await (
+          await fetch(`${BASE}/api/lessons/${c.id}/${mod.id}/${l.id}`)
+        ).json();
+        for (const e of les.lesson.exercises) {
+          if (!quizEx && e.type === 'quiz') quizEx = e;
+          if (!outputEx && e.type === 'output') outputEx = e;
+        }
+        if (quizEx && outputEx) break outer;
+      }
+    }
+  }
+  check('found quiz + output exercises', Boolean(quizEx && outputEx));
+
+  if (quizEx) {
+    check('quiz answer stripped from payload', !('answerIndex' in quizEx));
+    // brute-force the options; exactly one must pass and award xp once
+    let passes = 0;
+    let xpTotal = 0;
+    for (let i = 0; i < quizEx.options.length; i++) {
+      const r = await (
+        await fetch(`${BASE}/api/grade-quiz`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ exerciseId: quizEx.id, answerIndex: i }),
+        })
+      ).json();
+      if (r.pass) {
+        passes++;
+        xpTotal += r.xpAwarded;
+        check('quiz pass returns explanation', typeof r.explanation === 'string' && r.explanation.length > 0);
+      }
+    }
+    check('exactly one quiz option passes', passes === 1, `${passes} passed`);
+    check('quiz awards xp once', xpTotal > 0);
+  }
+
+  if (outputEx) {
+    check('expected stripped from output exercise', !('expected' in outputEx));
+    const wrongO = await (
+      await fetch(`${BASE}/api/grade-output`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exerciseId: outputEx.id, answer: '___definitely wrong___' }),
+      })
+    ).json();
+    check('wrong output prediction fails', wrongO.pass === false);
+    const sol = await (
+      await fetch(`${BASE}/api/reveal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exerciseId: outputEx.id }),
+      })
+    ).json();
+    const rightO = await (
+      await fetch(`${BASE}/api/grade-output`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exerciseId: outputEx.id, answer: sol.solution + '\r\n' }),
+      })
+    ).json();
+    check('revealed output passes (CRLF-tolerant)', rightO.pass === true);
+  }
+
+  // TS grading path end to end: find a ts code exercise and grade its revealed solution
+  let tsEx = null;
+  outerTs: for (const c of courses) {
+    if (!c.id.startsWith('ts-')) continue;
+    const detail = await (await fetch(`${BASE}/api/courses/${c.id}`)).json();
+    for (const mod of detail.modules) {
+      for (const l of mod.lessons) {
+        const les = await (
+          await fetch(`${BASE}/api/lessons/${c.id}/${mod.id}/${l.id}`)
+        ).json();
+        tsEx = les.lesson.exercises.find((e) => e.type === 'code' && e.language === 'ts');
+        if (tsEx) break outerTs;
+      }
+    }
+  }
+  check('found a TypeScript code exercise', Boolean(tsEx));
+  if (tsEx) {
+    const sol = await (
+      await fetch(`${BASE}/api/reveal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exerciseId: tsEx.id }),
+      })
+    ).json();
+    const r = await (
+      await fetch(`${BASE}/api/grade`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exerciseId: tsEx.id, code: sol.solution }),
+      })
+    ).json();
+    check('TS exercise grades end to end', r.pass === true, JSON.stringify(r.results?.slice(0, 2)));
+  }
+
+  // 404 paths
+  const miss = await fetch(`${BASE}/api/lessons/nope/nope/nope`);
+  check('missing lesson → 404', miss.status === 404);
+  const missEx = await fetch(`${BASE}/api/grade`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ exerciseId: 'nope/nope/nope/nope', code: 'x' }),
+  });
+  check('missing exercise grade → 404', missEx.status === 404);
 
   // run endpoint
   const run = await (
