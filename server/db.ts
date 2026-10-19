@@ -1,6 +1,11 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ExerciseState, GradeResult, LessonLocation, Mastery, ProjectEvidence, Submission } from '../shared/types.ts';
+
+// Load this recent Node built-in directly; older Vite versions do not recognize
+// node:sqlite in their built-in module list when running the backend tests.
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
 const DATA_DIR = path.resolve(process.env.BOOTFORGE_DATA ?? 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -23,6 +28,42 @@ db.exec(`
   );
 `);
 
+// Additive migration: keep existing progress and XP, without claiming old solves
+// were independent when the previous application did not record assistance.
+const columns = new Set((db.prepare('PRAGMA table_info(progress)').all() as { name: string }[]).map((column) => column.name));
+if (!columns.has('mastery')) {
+  db.exec("ALTER TABLE progress ADD COLUMN mastery TEXT; UPDATE progress SET mastery = 'legacy' WHERE status = 'solved';");
+}
+if (!columns.has('hints_used')) db.exec('ALTER TABLE progress ADD COLUMN hints_used INTEGER NOT NULL DEFAULT 0;');
+if (!columns.has('revealed')) db.exec("ALTER TABLE progress ADD COLUMN revealed INTEGER NOT NULL DEFAULT 0; UPDATE progress SET revealed = 1 WHERE status = 'revealed';");
+db.exec(`
+  CREATE TABLE IF NOT EXISTS submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exercise_id TEXT NOT NULL,
+    submitted_at TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    pass INTEGER NOT NULL,
+    assisted INTEGER NOT NULL,
+    result_json TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS submissions_exercise ON submissions(exercise_id, id DESC);
+  CREATE TABLE IF NOT EXISTS learning_state (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS bookmarks (lesson_key TEXT PRIMARY KEY, location_json TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS project_evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, skill_id TEXT NOT NULL, title TEXT NOT NULL,
+    artifact TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS reviews (
+    skill_id TEXT PRIMARY KEY, source_exercise_id TEXT NOT NULL, exercise_id TEXT NOT NULL,
+    due_at TEXT NOT NULL, reason TEXT NOT NULL, interval_days INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE TABLE IF NOT EXISTS review_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, skill_id TEXT NOT NULL, exercise_id TEXT NOT NULL, cleared_at TEXT NOT NULL
+  );
+`);
+const submissionColumns = new Set((db.prepare('PRAGMA table_info(submissions)').all() as { name: string }[]).map((column) => column.name));
+if (!submissionColumns.has('miss_reason')) db.exec('ALTER TABLE submissions ADD COLUMN miss_reason TEXT;');
+
 export function recordAttempt(exerciseId: string): void {
   db.prepare(
     `INSERT INTO progress (exercise_id, attempts) VALUES (?, 1)
@@ -31,16 +72,17 @@ export function recordAttempt(exerciseId: string): void {
 }
 
 /** Marks solved; returns xp awarded (0 if already solved/revealed). */
-export function recordSolve(exerciseId: string, xp: number): number {
+export function recordSolve(exerciseId: string, xp: number, assisted = false): number {
   const row = db
-    .prepare(`SELECT status FROM progress WHERE exercise_id = ?`)
-    .get(exerciseId) as { status: string } | undefined;
-  if (row && row.status !== 'attempted') return 0;
+    .prepare(`SELECT status, mastery, revealed, hints_used FROM progress WHERE exercise_id = ?`)
+    .get(exerciseId) as { status: string; mastery: Mastery; revealed: number; hints_used: number } | undefined;
   const now = new Date().toISOString();
+  const mastery = row?.mastery === 'independent' ? 'independent' : assisted || row?.revealed || row?.hints_used ? 'assisted' : 'independent';
   db.prepare(
-    `INSERT INTO progress (exercise_id, status, attempts, solved_at) VALUES (?, 'solved', 1, ?)
-     ON CONFLICT(exercise_id) DO UPDATE SET status = 'solved', solved_at = ?`
-  ).run(exerciseId, now, now);
+    `INSERT INTO progress (exercise_id, status, attempts, solved_at, mastery) VALUES (?, 'solved', 1, ?, ?)
+     ON CONFLICT(exercise_id) DO UPDATE SET status = 'solved', solved_at = COALESCE(progress.solved_at, excluded.solved_at), mastery = excluded.mastery`
+  ).run(exerciseId, now, mastery);
+  if (row?.status === 'solved' || row?.revealed || row?.status === 'revealed') return 0;
   db.prepare(`INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)`).run(
     now,
     exerciseId,
@@ -50,14 +92,15 @@ export function recordSolve(exerciseId: string, xp: number): number {
 }
 
 export function recordReveal(exerciseId: string): void {
-  const row = db
-    .prepare(`SELECT status FROM progress WHERE exercise_id = ?`)
-    .get(exerciseId) as { status: string } | undefined;
-  if (row?.status === 'solved') return;
   db.prepare(
-    `INSERT INTO progress (exercise_id, status, attempts) VALUES (?, 'revealed', 0)
-     ON CONFLICT(exercise_id) DO UPDATE SET status = 'revealed'`
+    `INSERT INTO progress (exercise_id, status, attempts, revealed) VALUES (?, 'revealed', 0, 1)
+     ON CONFLICT(exercise_id) DO UPDATE SET status = CASE WHEN progress.status = 'solved' THEN 'solved' ELSE 'revealed' END, revealed = 1`
   ).run(exerciseId);
+}
+
+export function recordHint(exerciseId: string, maxHints: number): void {
+  db.prepare(`INSERT INTO progress (exercise_id, hints_used) VALUES (?, ?)
+    ON CONFLICT(exercise_id) DO UPDATE SET hints_used = MIN(hints_used + 1, ?)`).run(exerciseId, Math.min(1, maxHints), maxHints);
 }
 
 export interface ProgressRow {
@@ -65,10 +108,112 @@ export interface ProgressRow {
   status: string;
   attempts: number;
   solved_at: string | null;
+  mastery: Mastery;
+  hints_used: number;
+  revealed: number;
 }
 
 export function allProgress(): ProgressRow[] {
   return db.prepare(`SELECT * FROM progress`).all() as unknown as ProgressRow[];
+}
+
+export function exerciseState(exerciseId: string): ExerciseState {
+  const row = db.prepare('SELECT * FROM progress WHERE exercise_id = ?').get(exerciseId) as unknown as ProgressRow | undefined;
+  const submissions = db.prepare('SELECT * FROM submissions WHERE exercise_id = ? ORDER BY id DESC').all(exerciseId) as {
+    id: number; submitted_at: string; answer: string; pass: number; assisted: number; result_json: string; miss_reason: string | null;
+  }[];
+  return {
+    attempts: row?.attempts ?? 0,
+    hintsUsed: row?.hints_used ?? 0, revealed: Boolean(row?.revealed), mastery: row?.mastery ?? null,
+    submissions: submissions.map((submission): Submission => ({
+      id: submission.id, submittedAt: submission.submitted_at, answer: submission.answer,
+      pass: Boolean(submission.pass), assisted: Boolean(submission.assisted), result: JSON.parse(submission.result_json),
+      ...(submission.miss_reason ? { missReason: submission.miss_reason as Submission['missReason'] } : {}),
+    })),
+  };
+}
+
+export function saveSubmission(exerciseId: string, answer: string, result: GradeResult, xp: number): GradeResult {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const progress = db.prepare('SELECT hints_used, revealed FROM progress WHERE exercise_id = ?').get(exerciseId) as { hints_used: number; revealed: number } | undefined;
+    const assisted = Boolean(progress?.hints_used || progress?.revealed || result.selfAssessed);
+    recordAttempt(exerciseId);
+    const out = { ...result };
+    out.xpAwarded = result.pass ? recordSolve(exerciseId, xp, assisted) : 0;
+    out.mastery = (db.prepare('SELECT mastery FROM progress WHERE exercise_id = ?').get(exerciseId) as { mastery: Mastery }).mastery;
+    const insert = db.prepare(`INSERT INTO submissions (exercise_id, submitted_at, answer, pass, assisted, result_json) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(exerciseId, new Date().toISOString(), answer, Number(result.pass), Number(assisted), JSON.stringify(out));
+    out.submissionId = Number(insert.lastInsertRowid);
+    db.prepare('UPDATE submissions SET result_json = ? WHERE id = ?').run(JSON.stringify(out), out.submissionId);
+    db.exec('COMMIT');
+    return out;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function saveResume(location: LessonLocation): void {
+  db.prepare(`INSERT INTO learning_state (key, value_json) VALUES ('resume', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`).run(JSON.stringify(location));
+}
+
+export function getResume(): LessonLocation | null {
+  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'resume'").get() as { value_json: string } | undefined;
+  return row ? JSON.parse(row.value_json) : null;
+}
+
+function lessonKey(location: Pick<LessonLocation, 'courseId' | 'moduleId' | 'lessonId'>): string {
+  return `${location.courseId}/${location.moduleId}/${location.lessonId}`;
+}
+
+export function setBookmark(location: LessonLocation, bookmarked: boolean): void {
+  if (bookmarked) db.prepare('INSERT OR IGNORE INTO bookmarks (lesson_key, location_json, created_at) VALUES (?, ?, ?)').run(lessonKey(location), JSON.stringify(location), new Date().toISOString());
+  else db.prepare('DELETE FROM bookmarks WHERE lesson_key = ?').run(lessonKey(location));
+}
+
+export function allBookmarks(): LessonLocation[] {
+  return (db.prepare('SELECT location_json FROM bookmarks ORDER BY created_at DESC').all() as { location_json: string }[]).map((row) => JSON.parse(row.location_json));
+}
+
+export function isBookmarked(courseId: string, moduleId: string, lessonId: string): boolean {
+  return Boolean(db.prepare('SELECT lesson_key FROM bookmarks WHERE lesson_key = ?').get(lessonKey({ courseId, moduleId, lessonId })));
+}
+
+export function addProjectEvidence(skillId: string, title: string, artifact: string, note: string): ProjectEvidence {
+  const createdAt = new Date().toISOString();
+  const result = db.prepare('INSERT INTO project_evidence (skill_id, title, artifact, note, created_at) VALUES (?, ?, ?, ?, ?)').run(skillId, title, artifact, note, createdAt);
+  return { id: Number(result.lastInsertRowid), skillId, title, artifact, note, createdAt, selfReported: true };
+}
+
+export function allProjectEvidence(): ProjectEvidence[] {
+  return (db.prepare('SELECT * FROM project_evidence ORDER BY id DESC').all() as { id: number; skill_id: string; title: string; artifact: string; note: string; created_at: string }[]).map((row) => ({
+    id: row.id, skillId: row.skill_id, title: row.title, artifact: row.artifact, note: row.note, createdAt: row.created_at, selfReported: true,
+  }));
+}
+
+export interface ReviewRow {
+  skill_id: string;
+  source_exercise_id: string;
+  exercise_id: string;
+  due_at: string;
+  reason: string;
+  interval_days: number;
+}
+
+export function allReviews(): ReviewRow[] {
+  return db.prepare('SELECT * FROM reviews ORDER BY due_at').all() as unknown as ReviewRow[];
+}
+
+export function saveReview(review: ReviewRow): void {
+  db.prepare(`INSERT INTO reviews (skill_id, source_exercise_id, exercise_id, due_at, reason, interval_days) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(skill_id) DO UPDATE SET source_exercise_id = excluded.source_exercise_id, exercise_id = excluded.exercise_id,
+    due_at = excluded.due_at, reason = excluded.reason, interval_days = excluded.interval_days`)
+    .run(review.skill_id, review.source_exercise_id, review.exercise_id, review.due_at, review.reason, review.interval_days);
+}
+
+export function removeReview(skillId: string): void {
+  db.prepare('DELETE FROM reviews WHERE skill_id = ?').run(skillId);
 }
 
 export function stats() {
@@ -78,31 +223,63 @@ export function stats() {
     (db.prepare(`SELECT COUNT(*) AS c FROM progress WHERE status = 'solved'`).get() as {
       c: number;
     }).c;
-  // Streak: consecutive days (ending today or yesterday) with at least one solve.
-  const days = (
-    db.prepare(`SELECT DISTINCT substr(ts, 1, 10) AS d FROM xp_events ORDER BY d DESC`).all() as {
-      d: string;
-    }[]
-  ).map((r) => r.d);
-  let streak = 0;
-  if (days.length > 0) {
-    const today = new Date();
-    const dayStr = (offset: number) => {
-      const d = new Date(today);
-      d.setDate(d.getDate() - offset);
-      return d.toISOString().slice(0, 10);
-    };
-    let offset = days[0] === dayStr(0) ? 0 : days[0] === dayStr(1) ? 1 : -1;
-    if (offset >= 0) {
-      for (const d of days) {
-        if (d === dayStr(offset)) {
-          streak++;
-          offset++;
-        } else break;
-      }
-    }
-  }
+  const { streak, bestStreak } = streaks(activityDays().map((day) => day.date));
   const level = Math.floor(Math.sqrt(totalXp / 50)) + 1;
   const nextLevelXp = 50 * level * level;
-  return { totalXp, solved, streak, level, nextLevelXp };
+  return { totalXp, solved, streak, bestStreak, level, nextLevelXp };
+}
+
+/** Calendar day in the server's local time zone (the learner's machine), as YYYY-MM-DD. */
+export function localDay(value: string | Date): string {
+  const d = typeof value === 'string' ? new Date(value) : value;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export interface ActivityDay { date: string; solves: number; xp: number }
+
+/**
+ * Per-day activity, oldest first. A day counts when any exercise was passed (including
+ * reviews and assisted completions) or XP was earned; XP-only rows cover data recorded
+ * before submission history existed.
+ */
+export function activityDays(): ActivityDay[] {
+  const solves = new Map<string, Set<string>>();
+  const xp = new Map<string, number>();
+  const passes = db.prepare('SELECT exercise_id, submitted_at FROM submissions WHERE pass = 1').all() as { exercise_id: string; submitted_at: string }[];
+  const events = db.prepare('SELECT exercise_id, ts, xp FROM xp_events').all() as { exercise_id: string; ts: string; xp: number }[];
+  const touch = (day: string, exerciseId: string) => {
+    if (!solves.has(day)) solves.set(day, new Set());
+    solves.get(day)!.add(exerciseId);
+  };
+  for (const row of passes) touch(localDay(row.submitted_at), row.exercise_id);
+  for (const row of events) {
+    const day = localDay(row.ts);
+    touch(day, row.exercise_id);
+    xp.set(day, (xp.get(day) ?? 0) + row.xp);
+  }
+  return [...solves.keys()].sort().map((date) => ({ date, solves: solves.get(date)!.size, xp: xp.get(date) ?? 0 }));
+}
+
+/** Current streak (ending today or yesterday) and best-ever run of consecutive active days. */
+export function streaks(days: string[], today = new Date()): { streak: number; bestStreak: number } {
+  const active = new Set(days);
+  const shift = (date: Date, offset: number) => { const d = new Date(date); d.setDate(d.getDate() + offset); return d; };
+  let streak = 0;
+  let cursor = active.has(localDay(today)) ? today : shift(today, -1);
+  while (active.has(localDay(cursor))) { streak++; cursor = shift(cursor, -1); }
+  let bestStreak = 0;
+  for (const day of active) {
+    const [y, m, d] = day.split('-').map(Number);
+    const date = new Date(y, m - 1, d, 12);
+    if (active.has(localDay(shift(date, -1)))) continue; // only count runs from their first day
+    let run = 0;
+    for (let c = date; active.has(localDay(c)); c = shift(c, 1)) run++;
+    bestStreak = Math.max(bestStreak, run);
+  }
+  return { streak, bestStreak };
+}
+
+/** Review clearances, counted once per exercise per day. */
+export function reviewsCleared(): number {
+  return (db.prepare("SELECT COUNT(DISTINCT exercise_id || '@' || substr(cleared_at, 1, 10)) AS c FROM review_log").get() as { c: number }).c;
 }

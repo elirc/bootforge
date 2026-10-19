@@ -16,7 +16,7 @@ export function tsCodeEx(opts) {
  * TypeScript fnEx that also asserts no argument was mutated, plus optional
  * fresh-reference checks. cases: [{ args, expect, freshRef?: number }]
  */
-export function tsPureFnEx({ slug, title, prompt, fn, cases, difficulty = 2, starter, solution, hints = [], explanation, xp }) {
+export function tsPureFnEx({ slug, title, prompt, fn, cases, difficulty = 2, starter, solution, hints = [], explanation, xp, ...meta }) {
   const tests = cases.map((c) => ({
     name: `${fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) → ${JSON.stringify(c.expect)} (inputs untouched)`,
     code: `
@@ -29,7 +29,7 @@ export function tsPureFnEx({ slug, title, prompt, fn, cases, difficulty = 2, sta
       ${typeof c.freshRef === 'number' ? `assert.notStrictEqual(got, args[${c.freshRef}], 'return a NEW object/array, not the input reference');` : ''}
     `,
   }));
-  return codeEx({ slug, title, prompt, difficulty, language: 'ts', starter, solution, tests, hints, explanation, xp });
+  return codeEx({ slug, title, prompt, difficulty, language: 'ts', starter, solution, tests, hints, explanation, xp, ...meta });
 }
 
 /** The element-tree + TS conventions blurb, restated in lessons. */

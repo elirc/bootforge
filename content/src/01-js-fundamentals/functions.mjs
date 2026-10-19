@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import systemsViewLesson from './systems-view.mjs';
 
 // ---------- Lesson: declaring functions ----------
 
@@ -93,6 +94,8 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -136,6 +139,8 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
     }),
     codeEx({
       slug: 'pass-function-as-value',
+      skills: ['higher-order-functions'],
+      reviewOf: 'js-fundamentals/functions/declaring-functions/ops-table-challenge',
       title: 'Functions as values',
       prompt: code`
         Export \`applyTwice(fn, x)\` that calls the function \`fn\` on \`x\`, then calls it again on the result, and returns that: \`applyTwice(double, 3)\` → \`12\`.
@@ -157,6 +162,7 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
     }),
     codeEx({
       slug: 'ops-table-challenge',
+      skills: ['higher-order-functions'],
       title: 'Challenge: operation picker',
       prompt: code`
         Export \`makeOps()\` that returns an object with three function properties:
@@ -287,17 +293,19 @@ A function may have many \`return\` statements; the first one reached wins. Retu
       [
         { slug: 'greet-default', fn: 'greetUser', desc: "returns `'Hello, NAME!'`, defaulting the name to `'Guest'` when no argument (or undefined) is passed", cases: [{ args: ['Ada'], expect: 'Hello, Ada!' }, { args: [], expect: 'Hello, Guest!' }], sol: "export function greetUser(name = 'Guest') {\n  return `Hello, ${name}!`;\n}", hint: 'Put the fallback in the parameter list: name = "Guest".', why: 'The default lives in the signature, so the body never worries about missing input. This is cleaner than `name = name || "Guest"` inside the body, which would also clobber legitimate falsy values.' },
         { slug: 'power-default', fn: 'power', desc: 'returns `base` raised to `exponent`, with the exponent defaulting to 2', cases: [{ args: [3], expect: 9 }, { args: [2, 10], expect: 1024 }, { args: [5, 1], expect: 5 }], sol: 'export function power(base, exponent = 2) {\n  return base ** exponent;\n}', hint: 'The ** operator does exponentiation; default the second parameter.', why: 'Defaulting the LAST parameter is the ergonomic order: the common call `power(3)` just omits it. `**` is the exponentiation operator (Math.pow in older code).' },
-        { slug: 'sum-all', fn: 'sumAll', desc: 'accepts ANY number of numeric arguments (rest parameter) and returns their sum; zero arguments → 0', cases: [{ args: [1, 2, 3], expect: 6 }, { args: [], expect: 0 }, { args: [5], expect: 5 }, { args: [1, -1, 10], expect: 10 }], sol: 'export function sumAll(...nums) {\n  let total = 0;\n  for (const n of nums) total += n;\n  return total;\n}', hint: 'Gather with ...nums, then loop the array.', why: 'The rest parameter turns a variable-length call into a fixed problem: an array to fold. With no arguments, `nums` is simply `[]` and the accumulator comes back untouched — the edge case handles itself.' },
+        { slug: 'sum-all', skills: ['data-transformation'], fn: 'sumAll', desc: 'accepts ANY number of numeric arguments (rest parameter) and returns their sum; zero arguments → 0', cases: [{ args: [1, 2, 3], expect: 6 }, { args: [], expect: 0 }, { args: [5], expect: 5 }, { args: [1, -1, 10], expect: 10 }], sol: 'export function sumAll(...nums) {\n  let total = 0;\n  for (const n of nums) total += n;\n  return total;\n}', hint: 'Gather with ...nums, then loop the array.', why: 'The rest parameter turns a variable-length call into a fixed problem: an array to fold. With no arguments, `nums` is simply `[]` and the accumulator comes back untouched — the edge case handles itself.' },
         { slug: 'count-args', fn: 'countArgs', desc: 'returns how many arguments it was called with (use a rest parameter)', cases: [{ args: [1, 2, 3], expect: 3 }, { args: [], expect: 0 }, { args: [null], expect: 1 }], sol: 'export function countArgs(...args) {\n  return args.length;\n}', hint: 'Rest gathers into an array; arrays have .length.', why: '`...args` is a genuine array, so `.length` answers the question directly. Note that `null` still counts as one argument — rest counts positions, not truthiness.' },
-        { slug: 'longest-word', fn: 'longestWord', desc: 'accepts any number of string arguments (rest) and returns the longest one (first wins ties); no arguments → empty string', cases: [{ args: ['a', 'abc', 'ab'], expect: 'abc' }, { args: [], expect: '' }, { args: ['xx', 'yy'], expect: 'xx' }], sol: "export function longestWord(...words) {\n  let longest = '';\n  for (const w of words) {\n    if (w.length > longest.length) longest = w;\n  }\n  return longest;\n}", hint: 'Running champion over the rest array, comparing .length.', why: 'Rest + running champion: the comparison is strictly `>` so an equal-length later word cannot dethrone the earlier one — that single character is what implements "first wins ties".' },
-        { slug: 'join-words', fn: 'joinWords', desc: 'accepts a separator as the FIRST argument and any number of words after it (rest), returning the words joined by the separator', cases: [{ args: ['-', 'a', 'b', 'c'], expect: 'a-b-c' }, { args: [', ', 'x', 'y'], expect: 'x, y' }, { args: ['-'], expect: '' }], sol: 'export function joinWords(sep, ...words) {\n  return words.join(sep);\n}', hint: 'Normal parameter first, rest parameter after.', why: 'Fixed parameters and a rest parameter coexist: `sep` claims the first argument, rest sweeps up everything after. Since rest is a real array, `.join` finishes the job in one call.' },
+        { slug: 'longest-word', skills: ['data-transformation'], fn: 'longestWord', desc: 'accepts any number of string arguments (rest) and returns the longest one (first wins ties); no arguments → empty string', cases: [{ args: ['a', 'abc', 'ab'], expect: 'abc' }, { args: [], expect: '' }, { args: ['xx', 'yy'], expect: 'xx' }], sol: "export function longestWord(...words) {\n  let longest = '';\n  for (const w of words) {\n    if (w.length > longest.length) longest = w;\n  }\n  return longest;\n}", hint: 'Running champion over the rest array, comparing .length.', why: 'Rest + running champion: the comparison is strictly `>` so an equal-length later word cannot dethrone the earlier one — that single character is what implements "first wins ties".' },
+        { slug: 'join-words', reviewOf: 'js-fundamentals/functions/parameters-and-returns/build-url-challenge', fn: 'joinWords', desc: 'accepts a separator as the FIRST argument and any number of words after it (rest), returning the words joined by the separator', cases: [{ args: ['-', 'a', 'b', 'c'], expect: 'a-b-c' }, { args: [', ', 'x', 'y'], expect: 'x, y' }, { args: ['-'], expect: '' }], sol: 'export function joinWords(sep, ...words) {\n  return words.join(sep);\n}', hint: 'Normal parameter first, rest parameter after.', why: 'Fixed parameters and a rest parameter coexist: `sep` claims the first argument, rest sweeps up everything after. Since rest is a real array, `.join` finishes the job in one call.' },
         { slug: 'price-with-defaults', fn: 'finalPrice', desc: 'returns `price × (1 + taxRate) − discount`, where taxRate defaults to 0.25 and discount defaults to 0', cases: [{ args: [100], expect: 125 }, { args: [100, 0.5], expect: 150 }, { args: [100, 0.5, 20], expect: 130 }], sol: 'export function finalPrice(price, taxRate = 0.25, discount = 0) {\n  return price * (1 + taxRate) - discount;\n}', hint: 'Two defaulted parameters after the required one.', why: 'Defaults stack left to right: `finalPrice(100)` uses both, `finalPrice(100, 0.5)` overrides only the first. To override just the discount you would pass `undefined` for the rate — which is why the most-commonly-overridden default should sit leftmost among the defaults.' },
-        { slug: 'max-of-rest', fn: 'maxOf', desc: 'accepts any number of numeric arguments and returns the largest; with no arguments return `null`', cases: [{ args: [3, 9, 2], expect: 9 }, { args: [], expect: null }, { args: [-5, -2], expect: -2 }], sol: 'export function maxOf(...nums) {\n  if (nums.length === 0) return null;\n  let max = nums[0];\n  for (const n of nums) {\n    if (n > max) max = n;\n  }\n  return max;\n}', hint: 'Guard the empty call, seed the champion from nums[0].', why: 'The empty-call guard must come first: there is no honest maximum of nothing (`Math.max()` returns -Infinity, which is rarely what anyone wants). Seeding from the data keeps all-negative inputs correct, as in the loops lesson.' },
-        { slug: 'clamp-with-defaults', fn: 'clampTo', desc: 'clamps `n` into [min, max] where min defaults to 0 and max defaults to 100', cases: [{ args: [150], expect: 100 }, { args: [-5], expect: 0 }, { args: [50], expect: 50 }, { args: [5, 1, 3], expect: 3 }], sol: 'export function clampTo(n, min = 0, max = 100) {\n  return Math.min(max, Math.max(min, n));\n}', hint: 'Same clamp as before, but the bounds have defaults.', why: 'Defaults encode the common case (percent-style 0-100) while keeping the general form reachable. The clamp itself is the min-of-max sandwich from the numbers lesson — tools composing across lessons.' },
+        { slug: 'max-of-rest', skills: ['data-transformation'], fn: 'maxOf', desc: 'accepts any number of numeric arguments and returns the largest; with no arguments return `null`', cases: [{ args: [3, 9, 2], expect: 9 }, { args: [], expect: null }, { args: [-5, -2], expect: -2 }], sol: 'export function maxOf(...nums) {\n  if (nums.length === 0) return null;\n  let max = nums[0];\n  for (const n of nums) {\n    if (n > max) max = n;\n  }\n  return max;\n}', hint: 'Guard the empty call, seed the champion from nums[0].', why: 'The empty-call guard must come first: there is no honest maximum of nothing (`Math.max()` returns -Infinity, which is rarely what anyone wants). Seeding from the data keeps all-negative inputs correct, as in the loops lesson.' },
+        { slug: 'clamp-with-defaults', skills: ['crud-validation'], fn: 'clampTo', desc: 'clamps `n` into [min, max] where min defaults to 0 and max defaults to 100', cases: [{ args: [150], expect: 100 }, { args: [-5], expect: 0 }, { args: [50], expect: 50 }, { args: [5, 1, 3], expect: 3 }], sol: 'export function clampTo(n, min = 0, max = 100) {\n  return Math.min(max, Math.max(min, n));\n}', hint: 'Same clamp as before, but the bounds have defaults.', why: 'Defaults encode the common case (percent-style 0-100) while keeping the general form reachable. The clamp itself is the min-of-max sandwich from the numbers lesson — tools composing across lessons.' },
       ],
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -336,6 +344,7 @@ A function may have many \`return\` statements; the first one reached wins. Retu
     }),
     fnEx({
       slug: 'safe-divide',
+      skills: ['crud-validation'],
       title: 'Early return: safe division',
       prompt:
         'Export `safeDivide(a, b)` that returns `a / b`, but returns `null` early when `b` is `0` (checked first, as a guard clause).',
@@ -354,6 +363,7 @@ A function may have many \`return\` statements; the first one reached wins. Retu
     }),
     fnEx({
       slug: 'avg-of-rest',
+      skills: ['data-transformation'],
       title: 'Average of any count',
       prompt:
         'Export `avgOf(...nums)` returning the mean of all numeric arguments, or `0` when called with none.',
@@ -480,6 +490,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
     }),
     outputEx({
       slug: 'output-arrow-map',
+      skills: ['higher-order-functions', 'data-transformation'],
       code: code`
         const nums = [1, 2, 3];
         const squared = nums.map((n) => n * n);
@@ -508,6 +519,8 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -561,6 +574,8 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
     }),
     codeEx({
       slug: 'arrow-callbacks',
+      skills: ['higher-order-functions', 'data-transformation'],
+      reviewOf: 'js-fundamentals/functions/arrow-functions/arrow-pipeline-challenge',
       title: 'Arrows as callbacks',
       prompt: code`
         Export \`labelNumbers(nums)\` that uses \`.map\` with an inline arrow to turn each number into the string \`'#N'\`, e.g. \`[1, 2]\` → \`['#1', '#2']\`.
@@ -600,6 +615,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
     }),
     codeEx({
       slug: 'arrow-pipeline-challenge',
+      skills: ['higher-order-functions', 'closures'],
       title: 'Challenge: tiny pipeline',
       prompt: code`
         Export \`pipeline(...fns)\` that returns a NEW function. The returned function takes one value and feeds it through each \`fn\` left to right:
@@ -718,6 +734,7 @@ next(); // 2 — count persisted between calls!
     }),
     outputEx({
       slug: 'output-closure-counter',
+      skills: ['closures'],
       code: code`
         function makeCounter() {
           let count = 0;
@@ -739,15 +756,17 @@ next(); // 2 — count persisted between calls!
     }),
     ...variants(
       [
-        { slug: 'make-adder', fn: 'makeAdder', desc: 'returns a function: `makeAdder(5)` gives a function that adds 5 to its argument', tests: [{ name: 'adds the captured amount', code: "assert.equal(typeof mod.makeAdder, 'function', 'export makeAdder'); const add5 = mod.makeAdder(5); assert.equal(typeof add5, 'function', 'makeAdder must return a function'); assert.equal(add5(10), 15);" }, { name: 'independent adders', code: 'const add2 = mod.makeAdder(2); const add10 = mod.makeAdder(10); assert.equal(add2(1), 3); assert.equal(add10(1), 11);' }, { name: 'negative amounts', code: 'assert.equal(mod.makeAdder(-3)(10), 7);' }], sol: 'export function makeAdder(amount) {\n  return (n) => n + amount;\n}', starter: 'export function makeAdder(amount) {\n  // return a function that uses amount\n}\n', hints: ['Return an arrow that references the parameter `amount`.', 'The returned arrow closes over amount — it remembers it forever.'], why: 'The returned arrow closes over `amount`: the parameter outlives the call because the inner function still references it. Every makeAdder call captures its own amount, which is why add2 and add10 do not interfere.' },
-        { slug: 'make-greeter', fn: 'makeGreeter', desc: "returns a function: `makeGreeter('Hi')` gives a function so that calling it with `'Ada'` returns `'Hi, Ada!'`", tests: [{ name: 'uses the captured greeting', code: "assert.equal(typeof mod.makeGreeter, 'function', 'export makeGreeter'); const hi = mod.makeGreeter('Hi'); assert.equal(hi('Ada'), 'Hi, Ada!');" }, { name: 'different greeting captured', code: "const yo = mod.makeGreeter('Yo'); assert.equal(yo('Bob'), 'Yo, Bob!');" }], sol: 'export function makeGreeter(greeting) {\n  return (name) => `${greeting}, ${name}!`;\n}', starter: 'export function makeGreeter(greeting) {\n  // return a function taking a name\n}\n', hints: ['The outer function captures the greeting; the inner one supplies the name.'], why: 'A two-stage function: configuration (the greeting) is captured first, data (the name) arrives later. This configure-now-use-later split is the practical face of closures — loggers with prefixes, formatters with locales, handlers with ids.' },
-        { slug: 'make-toggle', fn: 'makeToggle', desc: 'returns a function that alternates between `true` and `false`, starting with `true` on the first call', tests: [{ name: 'alternates true/false', code: "assert.equal(typeof mod.makeToggle, 'function', 'export makeToggle'); const t = mod.makeToggle(); assert.strictEqual(t(), true); assert.strictEqual(t(), false); assert.strictEqual(t(), true);" }, { name: 'independent toggles', code: 'const a = mod.makeToggle(); const b = mod.makeToggle(); a(); assert.strictEqual(b(), true);' }], sol: 'export function makeToggle() {\n  let on = false;\n  return () => {\n    on = !on;\n    return on;\n  };\n}', starter: 'export function makeToggle() {\n  // your code here\n}\n', hints: ['Keep a boolean in the closure; flip it with ! on every call.', 'Start it at false so the first flip returns true.'], why: 'The closure variable `on` persists between calls, and `on = !on` flips it each time. Starting at `false` makes the first call flip to `true` — initializing closure state to "one step before the first desired output" is a recurring trick.' },
-        { slug: 'make-multiplier', fn: 'makeMultiplier', desc: 'returns a function: `makeMultiplier(3)` gives a function that multiplies its argument by 3', tests: [{ name: 'multiplies by the captured factor', code: "assert.equal(typeof mod.makeMultiplier, 'function', 'export makeMultiplier'); const by3 = mod.makeMultiplier(3); assert.equal(by3(4), 12);" }, { name: 'independent multipliers', code: 'const by2 = mod.makeMultiplier(2); const by10 = mod.makeMultiplier(10); assert.equal(by2(5), 10); assert.equal(by10(5), 50);' }], sol: 'export function makeMultiplier(factor) {\n  return (n) => n * factor;\n}', starter: 'export function makeMultiplier(factor) {\n  // return a function\n}\n', hints: ['Same shape as makeAdder with × instead of +.'], why: 'Structurally identical to makeAdder — the factory pattern is operation-agnostic. Seeing the same closure shape twice with different operations is how the pattern becomes recognizable on sight.' },
-        { slug: 'make-id-gen', fn: 'makeIdGenerator', desc: 'returns a function producing sequential ids: first call → 1, then 2, 3, …', tests: [{ name: 'sequential ids', code: "assert.equal(typeof mod.makeIdGenerator, 'function', 'export makeIdGenerator'); const next = mod.makeIdGenerator(); assert.equal(next(), 1); assert.equal(next(), 2); assert.equal(next(), 3);" }, { name: 'generators do not share state', code: 'const a = mod.makeIdGenerator(); const b = mod.makeIdGenerator(); a(); a(); assert.equal(b(), 1);' }], sol: 'export function makeIdGenerator() {\n  let id = 0;\n  return () => {\n    id++;\n    return id;\n  };\n}', starter: 'export function makeIdGenerator() {\n  // your code here\n}\n', hints: ['A counter closure that returns the incremented value.', 'Increment BEFORE returning so the first call yields 1.'], why: 'Identical machinery to makeCounter, applied to the single most common real need for it: unique sequential ids for list keys, DOM elements and optimistic records. Increment-then-return makes the sequence start at 1.' },
+        { slug: 'make-adder', skills: ['closures'], fn: 'makeAdder', desc: 'returns a function: `makeAdder(5)` gives a function that adds 5 to its argument', tests: [{ name: 'adds the captured amount', code: "assert.equal(typeof mod.makeAdder, 'function', 'export makeAdder'); const add5 = mod.makeAdder(5); assert.equal(typeof add5, 'function', 'makeAdder must return a function'); assert.equal(add5(10), 15);" }, { name: 'independent adders', code: 'const add2 = mod.makeAdder(2); const add10 = mod.makeAdder(10); assert.equal(add2(1), 3); assert.equal(add10(1), 11);' }, { name: 'negative amounts', code: 'assert.equal(mod.makeAdder(-3)(10), 7);' }], sol: 'export function makeAdder(amount) {\n  return (n) => n + amount;\n}', starter: 'export function makeAdder(amount) {\n  // return a function that uses amount\n}\n', hints: ['Return an arrow that references the parameter `amount`.', 'The returned arrow closes over amount — it remembers it forever.'], why: 'The returned arrow closes over `amount`: the parameter outlives the call because the inner function still references it. Every makeAdder call captures its own amount, which is why add2 and add10 do not interfere.' },
+        { slug: 'make-greeter', skills: ['closures'], fn: 'makeGreeter', desc: "returns a function: `makeGreeter('Hi')` gives a function so that calling it with `'Ada'` returns `'Hi, Ada!'`", tests: [{ name: 'uses the captured greeting', code: "assert.equal(typeof mod.makeGreeter, 'function', 'export makeGreeter'); const hi = mod.makeGreeter('Hi'); assert.equal(hi('Ada'), 'Hi, Ada!');" }, { name: 'different greeting captured', code: "const yo = mod.makeGreeter('Yo'); assert.equal(yo('Bob'), 'Yo, Bob!');" }], sol: 'export function makeGreeter(greeting) {\n  return (name) => `${greeting}, ${name}!`;\n}', starter: 'export function makeGreeter(greeting) {\n  // return a function taking a name\n}\n', hints: ['The outer function captures the greeting; the inner one supplies the name.'], why: 'A two-stage function: configuration (the greeting) is captured first, data (the name) arrives later. This configure-now-use-later split is the practical face of closures — loggers with prefixes, formatters with locales, handlers with ids.' },
+        { slug: 'make-toggle', skills: ['closures'], fn: 'makeToggle', desc: 'returns a function that alternates between `true` and `false`, starting with `true` on the first call', tests: [{ name: 'alternates true/false', code: "assert.equal(typeof mod.makeToggle, 'function', 'export makeToggle'); const t = mod.makeToggle(); assert.strictEqual(t(), true); assert.strictEqual(t(), false); assert.strictEqual(t(), true);" }, { name: 'independent toggles', code: 'const a = mod.makeToggle(); const b = mod.makeToggle(); a(); assert.strictEqual(b(), true);' }], sol: 'export function makeToggle() {\n  let on = false;\n  return () => {\n    on = !on;\n    return on;\n  };\n}', starter: 'export function makeToggle() {\n  // your code here\n}\n', hints: ['Keep a boolean in the closure; flip it with ! on every call.', 'Start it at false so the first flip returns true.'], why: 'The closure variable `on` persists between calls, and `on = !on` flips it each time. Starting at `false` makes the first call flip to `true` — initializing closure state to "one step before the first desired output" is a recurring trick.' },
+        { slug: 'make-multiplier', skills: ['closures'], fn: 'makeMultiplier', desc: 'returns a function: `makeMultiplier(3)` gives a function that multiplies its argument by 3', tests: [{ name: 'multiplies by the captured factor', code: "assert.equal(typeof mod.makeMultiplier, 'function', 'export makeMultiplier'); const by3 = mod.makeMultiplier(3); assert.equal(by3(4), 12);" }, { name: 'independent multipliers', code: 'const by2 = mod.makeMultiplier(2); const by10 = mod.makeMultiplier(10); assert.equal(by2(5), 10); assert.equal(by10(5), 50);' }], sol: 'export function makeMultiplier(factor) {\n  return (n) => n * factor;\n}', starter: 'export function makeMultiplier(factor) {\n  // return a function\n}\n', hints: ['Same shape as makeAdder with × instead of +.'], why: 'Structurally identical to makeAdder — the factory pattern is operation-agnostic. Seeing the same closure shape twice with different operations is how the pattern becomes recognizable on sight.' },
+        { slug: 'make-id-gen', skills: ['closures'], reviewOf: 'js-fundamentals/functions/scope-basics/bank-account-challenge', fn: 'makeIdGenerator', desc: 'returns a function producing sequential ids: first call → 1, then 2, 3, …', tests: [{ name: 'sequential ids', code: "assert.equal(typeof mod.makeIdGenerator, 'function', 'export makeIdGenerator'); const next = mod.makeIdGenerator(); assert.equal(next(), 1); assert.equal(next(), 2); assert.equal(next(), 3);" }, { name: 'generators do not share state', code: 'const a = mod.makeIdGenerator(); const b = mod.makeIdGenerator(); a(); a(); assert.equal(b(), 1);' }], sol: 'export function makeIdGenerator() {\n  let id = 0;\n  return () => {\n    id++;\n    return id;\n  };\n}', starter: 'export function makeIdGenerator() {\n  // your code here\n}\n', hints: ['A counter closure that returns the incremented value.', 'Increment BEFORE returning so the first call yields 1.'], why: 'Identical machinery to makeCounter, applied to the single most common real need for it: unique sequential ids for list keys, DOM elements and optimistic records. Increment-then-return makes the sequence start at 1.' },
       ],
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export \`${p.fn}\` that ${p.desc}. The returned function must keep its state/configuration in a closure.`,
           difficulty: 2,
@@ -760,6 +779,7 @@ next(); // 2 — count persisted between calls!
     ),
     fnEx({
       slug: 'no-shadow-sum',
+      skills: ['data-transformation'],
       title: 'Spot the shadowing',
       prompt: code`
         Export \`sumPositive(nums)\` that sums only the positive numbers in the array. Careful: declare the accumulator ONCE, outside the loop — declaring it inside would reset it every iteration.
@@ -787,6 +807,7 @@ next(); // 2 — count persisted between calls!
     }),
     codeEx({
       slug: 'fix-shadow-bug',
+      skills: ['data-transformation'],
       title: 'Fix the shadowing bug',
       prompt:
         'This function should collect names of items that are in stock, but it always returns an empty array. The bug: an inner declaration shadows the outer `found`. Fix it (change ONE line).',
@@ -827,6 +848,7 @@ next(); // 2 — count persisted between calls!
     }),
     codeEx({
       slug: 'bank-account-challenge',
+      skills: ['closures'],
       title: 'Challenge: closure bank account',
       prompt: code`
         Export \`makeAccount(initial)\` returning an object with three function properties sharing ONE private balance:
@@ -880,4 +902,5 @@ export default module_('functions', 'Functions', [
   parametersLesson,
   arrowsLesson,
   scopeLesson,
+  systemsViewLesson,
 ]);

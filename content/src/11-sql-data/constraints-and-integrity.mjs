@@ -1,5 +1,6 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { ddlEx } from './_sql.mjs';
+import { outputConstraintErrors } from './outputs.mjs';
 
 export default lesson(
   'constraints-and-integrity',
@@ -89,6 +90,7 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       explanation:
         'CASCADE propagates the delete down the reference: children go with the parent, atomically. The default behavior (no ON DELETE clause) is the second option — the delete is refused while children exist. SET NULL gives the third. Pick per relationship, deliberately.',
     }),
+    outputConstraintErrors,
     ...variants(
       [
         {

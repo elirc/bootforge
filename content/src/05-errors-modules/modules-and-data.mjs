@@ -41,6 +41,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
   [
     quiz({
       slug: 'quiz-named-vs-default',
+      skills: ['modules'],
       prompt: 'What is the key difference between importing a named export and a default export?',
       options: [
         'Named imports can be renamed; default imports cannot',
@@ -75,6 +76,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     }),
     quiz({
       slug: 'quiz-namespace-import',
+      skills: ['modules'],
       prompt: "After `import * as utils from './utils.js'`, where is the module's default export?",
       options: [
         'It is lost — namespace imports skip the default',
@@ -88,6 +90,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     }),
     quiz({
       slug: 'quiz-reexport',
+      skills: ['modules'],
       prompt: "What does `export { slugify } from './strings.js';` do in an `index.js`?",
       options: [
         'Imports slugify for local use only',
@@ -127,6 +130,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     }),
     outputEx({
       slug: 'output-module-scope',
+      skills: ['modules'],
       code: code`
         const secret = 'module-private';
         export function reveal() {
@@ -160,6 +164,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       [
         {
           slug: 'export-named-constant',
+          skills: ['modules'],
           title: 'Export named constants',
           promptBody: "Export two named constants: `APP_NAME` with the string `'bootforge'` and `MAX_USERS` with the number `50`.",
           starter: '// export APP_NAME and MAX_USERS\n',
@@ -173,6 +178,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
         },
         {
           slug: 'export-default-fn',
+          skills: ['modules'],
           title: 'Export a default function',
           promptBody: 'Export a **default** function that takes a number and returns it squared. (It needs no name — defaults are imported by position, not name.)',
           starter: '// export default ...\n',
@@ -186,6 +192,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
         },
         {
           slug: 'export-mixed',
+          skills: ['modules'],
           title: 'Mix named and default',
           promptBody: "Export a named function `add(a, b)` returning the sum, a named function `sub(a, b)` returning the difference, and a **default** function `mul(a, b)` returning the product.",
           starter: '// named: add, sub — default: multiply\n',
@@ -200,6 +207,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
         },
         {
           slug: 'export-default-object',
+          skills: ['modules'],
           title: 'Default-export a config object',
           promptBody: "Export a default object `{ port: 3000, host: 'localhost', debug: false }`, plus a named constant `VERSION` set to `'1.0.0'`.",
           starter: '// default: config object — named: VERSION\n',
@@ -213,6 +221,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
         },
         {
           slug: 'export-renamed',
+          skills: ['modules'],
           title: 'Export under a different name',
           promptBody: "Declare a function `internalFormat(s)` that returns the string wrapped in `[` and `]` (e.g. `'hi'` → `'[hi]'`), but export it under the PUBLIC name `format` using an export list with `as`. Do NOT export the name `internalFormat`.",
           starter: "function internalFormat(s) {\n  // your code here\n}\n// export it as 'format'\n",
@@ -251,6 +260,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
         },
         {
           slug: 'export-helpers-private',
+          skills: ['modules'],
           title: 'Public API, private helper',
           promptBody: "Write a module where a helper `cap(s)` (upper-cases the first character) exists but is NOT exported, while `titleize(s)` IS exported and uses it to capitalize every space-separated word: `'hello brave world'` → `'Hello Brave World'` (assume already-lowercase input).",
           starter: "function cap(s) {\n  // not exported\n}\n\nexport function titleize(s) {\n  // uses cap\n}\n",
@@ -275,6 +285,8 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.promptBody,
           starter: p.starter,
@@ -286,6 +298,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     ),
     outputEx({
       slug: 'output-module-singleton',
+      skills: ['modules'],
       difficulty: 2,
       code: code`
         const registry = [];
@@ -303,6 +316,8 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     }),
     codeEx({
       slug: 'module-facade',
+      reviewOf: 'errors-modules/modules-and-data/esm-imports-exports/stats-module-challenge',
+      skills: ['modules'],
       title: 'Shape a public API',
       prompt: code`
         Build a tiny "user formatting" module with exactly this public shape:
@@ -341,6 +356,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     }),
     quiz({
       slug: 'quiz-live-bindings',
+      skills: ['modules'],
       prompt: 'Module A does `export let count = 0; export function inc() { count++; }`. Module B imports both, calls `inc()`, then reads `count`. What does B see?',
       difficulty: 2,
       options: [
@@ -364,6 +380,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
     }),
     codeEx({
       slug: 'stats-module-challenge',
+      skills: ['modules'],
       title: 'Challenge: a stats module',
       prompt: code`
         Export named functions \`min(nums)\`, \`max(nums)\`, and \`mean(nums)\` (mean of an empty array is \`0\`; min/max may assume non-empty input), plus a **default** export \`summarize(nums)\` that returns \`{ min, max, mean }\` for the array — computed by calling your three named functions, and returning \`{ min: 0, max: 0, mean: 0 }\` for an empty array.
@@ -462,6 +479,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
   [
     quiz({
       slug: 'quiz-closure-def',
+      skills: ['closures'],
       prompt: 'What exactly does a returned inner function "close over"?',
       options: [
         'A copy of the outer variables, frozen at return time',
@@ -488,6 +506,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     quiz({
       slug: 'quiz-truly-private',
+      skills: ['closures'],
       prompt: 'A counter is built as `function makeCounter() { let count = 0; return { inc: () => ++count }; }`. How can outside code set `count` to 999?',
       options: [
         '`counter.count = 999`',
@@ -527,6 +546,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     outputEx({
       slug: 'output-two-counters',
+      skills: ['closures'],
       code: code`
         function makeCounter() {
           let count = 0;
@@ -547,6 +567,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     outputEx({
       slug: 'output-shared-closure',
+      skills: ['closures'],
       difficulty: 2,
       code: code`
         function makeScore() {
@@ -570,6 +591,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
       [
         {
           slug: 'make-adder',
+          skills: ['closures', 'higher-order-functions'],
           title: 'makeAdder',
           promptBody: "Export `makeAdder(n)` that returns a NEW function which adds `n` to its argument: `const add5 = makeAdder(5); add5(3)` → `8`.",
           starter: 'export function makeAdder(n) {\n  // return a function\n}\n',
@@ -612,6 +634,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
         },
         {
           slug: 'make-id-gen',
+          skills: ['closures'],
           title: 'ID generator',
           promptBody: "Export `makeIdGen(prefix)` returning a function that yields `'<prefix>-1'`, `'<prefix>-2'`, ... on successive calls.",
           starter: 'export function makeIdGen(prefix) {\n  // your code here\n}\n',
@@ -659,6 +682,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
         },
         {
           slug: 'make-accumulator',
+          skills: ['closures'],
           title: 'Running total',
           promptBody: 'Export `makeAccumulator()` returning a function that adds its argument to a running total and returns the new total: first call `acc(10)` → 10, then `acc(5)` → 15.',
           starter: 'export function makeAccumulator() {\n  // your code here\n}\n',
@@ -680,6 +704,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
         },
         {
           slug: 'make-limiter',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Limited attempts',
           promptBody: "Export `makeLimiter(maxCalls, fn)` returning a wrapped function: the first `maxCalls` calls run `fn(arg)` and return its result; every call after that returns the string `'limit reached'` without calling `fn`.",
           starter: 'export function makeLimiter(maxCalls, fn) {\n  // your code here\n}\n',
@@ -719,6 +744,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
         },
         {
           slug: 'make-stack',
+          skills: ['closures'],
           title: 'Stack with closure state',
           promptBody: 'Export `makeStack()` returning `{ push, pop, size }`: `push(v)` adds to the top, `pop()` removes and returns the top value (or `undefined` when empty), `size()` returns the count. The backing array must not be exposed.',
           starter: 'export function makeStack() {\n  // your code here\n}\n',
@@ -750,6 +776,8 @@ This **factory function** pattern is the module pattern in miniature: expose a s
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.promptBody,
           starter: p.starter,
@@ -761,6 +789,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     ),
     codeEx({
       slug: 'make-store',
+      skills: ['closures'],
       title: 'Key-value store',
       prompt:
         "Export `makeStore()` returning an object with `set(key, value)` (stores, returns nothing in particular), `get(key)` (returns the value or `undefined`), and `has(key)` (boolean). The backing object must be private — no `data` property on the returned object.",
@@ -797,6 +826,8 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     codeEx({
       slug: 'make-bank',
+      reviewOf: 'errors-modules/modules-and-data/closures-for-encapsulation/todo-store-challenge',
+      skills: ['closures', 'crud-validation'],
       title: 'Guarded mutations',
       prompt: code`
         Export \`makeBank(openingCents)\` returning \`{ deposit, withdraw, balance }\`:
@@ -847,6 +878,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     codeEx({
       slug: 'make-once',
+      skills: ['closures', 'higher-order-functions'],
       title: 'Run only once',
       prompt:
         'Export `once(fn)` returning a wrapped function: the first call runs `fn` with the same arguments and caches the result; every later call returns the cached result WITHOUT calling `fn` again.',
@@ -879,6 +911,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     outputEx({
       slug: 'output-closure-in-loop',
+      skills: ['closures'],
       difficulty: 2,
       code: code`
         const fns = [];
@@ -895,6 +928,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     codeEx({
       slug: 'memoize-unary',
+      skills: ['memoization', 'closures'],
       title: 'Memoize a function',
       prompt:
         'Export `memoize(fn)` for single-argument functions: return a wrapper that calls `fn(arg)` the FIRST time each distinct argument is seen, caches the result (an object keyed by the argument works), and returns the cached value on repeats.',
@@ -925,6 +959,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
     }),
     codeEx({
       slug: 'todo-store-challenge',
+      skills: ['closures', 'immutability'],
       title: 'Challenge: encapsulated todo store',
       prompt: code`
         Export \`makeTodoStore()\` returning \`{ add, complete, list, stats }\`:
@@ -1044,6 +1079,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
     }),
     quiz({
       slug: 'quiz-date-now-tests',
+      skills: ['timestamps'],
       prompt: 'Why should `dueInDays(task)` take a `nowIso` parameter instead of calling `Date.now()` inside?',
       options: [
         '`Date.now()` is slow',
@@ -1093,6 +1129,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
     }),
     outputEx({
       slug: 'output-date-math',
+      skills: ['date-math'],
       difficulty: 2,
       code: code`
         const MS_PER_DAY = 86400000;
@@ -1123,6 +1160,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
         },
         {
           slug: 'format-ymd',
+          skills: ['timestamps'],
           fn: 'formatYMD',
           desc: "takes an ISO datetime string and returns just the UTC calendar date as `'YYYY-MM-DD'`, e.g. `'2024-03-05T14:30:00Z'` → `'2024-03-05'`",
           cases: [
@@ -1176,6 +1214,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
         },
         {
           slug: 'days-between',
+          skills: ['date-math'],
           fn: 'daysBetween',
           desc: 'takes two ISO date strings and returns the whole number of days from the first to the second (positive when the second is later). Use getTime() and 86400000 ms per day with Math.round',
           cases: [
@@ -1198,6 +1237,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
         },
         {
           slug: 'add-days',
+          skills: ['date-math'],
           fn: 'addDays',
           desc: "takes an ISO date string and a day count (possibly negative) and returns the resulting UTC date as `'YYYY-MM-DD'`, e.g. `('2024-01-30T00:00:00Z', 3)` → `'2024-02-02'`",
           cases: [
@@ -1218,6 +1258,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
         },
         {
           slug: 'compare-dates',
+          skills: ['timestamps'],
           fn: 'earliest',
           desc: 'takes an array of ISO date strings and returns the earliest one (the original string). Assume non-empty input',
           cases: [
@@ -1257,6 +1298,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
         },
         {
           slug: 'last-day-of-month',
+          skills: ['date-math'],
           fn: 'lastDayOfMonth',
           desc: "takes an ISO date string and returns the number of days in that UTC month, e.g. February 2024 → `29` (leap year). Hint: `Date.UTC(year, month + 1, 0)` is the timestamp of the LAST day of `month`",
           cases: [
@@ -1278,6 +1320,8 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -1340,6 +1384,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
     }),
     fnEx({
       slug: 'sort-dates-asc',
+      skills: ['timestamps', 'immutability'],
       title: 'Sort ISO dates',
       prompt:
         'Export `sortDatesAsc(isoDates)` returning a NEW array of the ISO strings sorted earliest-first (do not mutate the input). Compare via `getTime()`.',
@@ -1365,6 +1410,8 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
     }),
     fnEx({
       slug: 'age-in-days',
+      reviewOf: 'errors-modules/modules-and-data/dates/due-status-challenge',
+      skills: ['date-math'],
       title: 'Age of a record',
       prompt:
         "Export `ageInDays(createdIso, nowIso)` returning how many whole days old a record is — `Math.floor` of the millisecond difference divided by 86400000. A record created 36 hours ago is 1 day old.",
@@ -1389,6 +1436,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
     }),
     codeEx({
       slug: 'due-status-challenge',
+      skills: ['date-math'],
       title: 'Challenge: due-date status',
       prompt: code`
         Export \`dueStatus(dueIso, nowIso)\` comparing a task's due date to an injected "now" (both full ISO strings with Z). Compute the whole-day difference (due minus now, via getTime and 86400000, Math.round) and return:
@@ -1481,6 +1529,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     }),
     quiz({
       slug: 'quiz-anchors',
+      skills: ['regex-basics'],
       prompt: 'Why does `/\\d+/.test("item42")` return `true`, and how do you make a pattern that only accepts ALL-digit strings?',
       options: [
         'It is a bug; `test` always checks the whole string',
@@ -1502,6 +1551,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     }),
     quiz({
       slug: 'quiz-global-flag',
+      skills: ['regex-basics'],
       prompt: "What is the difference between `'a1b2'.replace(/\\d/, '#')` and `'a1b2'.replace(/\\d/g, '#')`?",
       options: [
         'No difference',
@@ -1541,6 +1591,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     }),
     outputEx({
       slug: 'output-capture-group',
+      skills: ['regex-basics'],
       difficulty: 2,
       code: code`
         const m = 'order-2024-0042'.match(/order-(\\d{4})-(\\d+)/);
@@ -1571,6 +1622,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
         },
         {
           slug: 'is-digits-only',
+          skills: ['regex-basics'],
           fn: 'isDigitsOnly',
           desc: 'returns `true` when the string is non-empty and consists ONLY of digits',
           cases: [
@@ -1585,6 +1637,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
         },
         {
           slug: 'extract-digits',
+          skills: ['regex-basics'],
           fn: 'extractDigits',
           desc: "returns all digits of the string concatenated, e.g. `'a1b22c'` → `'122'`, and `''` when there are none",
           cases: [
@@ -1603,6 +1656,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
         },
         {
           slug: 'is-emailish',
+          skills: ['regex-basics', 'crud-validation'],
           fn: 'isEmailish',
           desc: "loosely validates an email with ONE regex: one or more non-space/non-@ characters, then `@`, then more such characters, a literal dot, and more such characters. Use the pattern `/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/`",
           cases: [
@@ -1618,6 +1672,8 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
         },
         {
           slug: 'id-from-slug',
+          reviewOf: 'errors-modules/modules-and-data/regex-basics/parse-route-challenge',
+          skills: ['regex-basics'],
           fn: 'idFromSlug',
           desc: "extracts the trailing numeric id from a slug as a NUMBER: `'post-123'` → `123`. Return `null` when the slug does not end in digits",
           cases: [
@@ -1650,6 +1706,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
         },
         {
           slug: 'normalize-spaces',
+          skills: ['regex-basics'],
           fn: 'normalizeSpaces',
           desc: "collapses every run of whitespace to a single space and trims the ends: `'  a   b  '` → `'a b'`",
           cases: [
@@ -1696,6 +1753,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
         },
         {
           slug: 'extract-hashtags',
+          skills: ['regex-basics'],
           fn: 'extractHashtags',
           desc: "returns an array of all hashtags in the text WITHOUT their `#`, e.g. `'love #js and #regex'` → `['js', 'regex']`, and `[]` when there are none. A hashtag is `#` followed by one or more letters/digits (pattern `/#([a-z0-9]+)/g` on lowercase input; assume lowercase)",
           cases: [
@@ -1729,6 +1787,8 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -1741,6 +1801,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     ),
     fnEx({
       slug: 'valid-slug',
+      skills: ['regex-basics', 'crud-validation'],
       title: 'Validate a URL slug',
       prompt:
         "Export `isValidSlug(s)` returning `true` when `s` consists only of lowercase letters, digits, and hyphens, does not start or end with a hyphen, and is non-empty. Suggested pattern: `/^[a-z0-9]+(-[a-z0-9]+)*$/`.",
@@ -1766,6 +1827,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     }),
     fnEx({
       slug: 'swap-name-order',
+      skills: ['regex-basics'],
       title: 'Rearrange with capture groups',
       prompt:
         "Export `swapNameOrder(s)` converting `'Last, First'` to `'First Last'` using `replace` with capture groups: pattern `/^(\\w+), (\\w+)$/` and replacement `'$2 $1'`. Return the input unchanged when it doesn't match the pattern.",
@@ -1784,6 +1846,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     }),
     fnEx({
       slug: 'redact-emails',
+      skills: ['regex-basics'],
       title: 'Redact every email',
       prompt:
         "Export `redactEmails(text)` replacing every email-looking token (pattern `/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/g`) with `'[email]'`.",
@@ -1801,6 +1864,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
     }),
     codeEx({
       slug: 'parse-route-challenge',
+      skills: ['regex-basics'],
       title: 'Challenge: parse a route',
       prompt: code`
         Export \`parseRoute(path)\` for URL paths shaped like \`'/posts/123'\` or \`'/users/7/comments'\`. Match with the pattern \`/^\\/([a-z]+)\\/(\\d+)(?:\\/([a-z]+))?$/\` (or equivalent) and return:

@@ -4,14 +4,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { AUTO } from '../content/src/_lib.mjs';
+import { AUTO, EXERCISE_FORMATS } from '../content/src/_lib.mjs';
 import { runSnippet, normalizeOutput } from '../server/grade-core.mjs';
+import { INTERACTIVE_TYPES } from '../server/interactive-core.mjs';
 
 const SRC = path.resolve('content/src');
 const OUT = path.resolve('content/build');
 const only = process.argv.includes('--course')
   ? process.argv[process.argv.indexOf('--course') + 1]
   : null;
+const concurrency = process.argv.includes('--concurrency')
+  ? Number(process.argv[process.argv.indexOf('--concurrency') + 1])
+  : 8;
+if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 32)
+  throw new Error('--concurrency must be an integer from 1 to 32');
 
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -37,6 +43,9 @@ async function pool(items, limit, worker) {
 }
 
 for (const f of files) {
+  // With --course, skip other specs before importing them, so one course's half-edited
+  // file cannot break another course's build.
+  if (only && !f.endsWith(`-${only}.course.mjs`)) continue;
   const spec = (await import(url.pathToFileURL(path.join(SRC, f)).href)).default;
   if (only && spec.id !== only) continue;
 
@@ -46,6 +55,16 @@ for (const f of files) {
     for (const l of m.lessons) {
       for (const ex of l.exercises) {
         ex.id = `${spec.id}/${m.id}/${l.id}/${ex.id}`;
+        // Every exercise carries its module skill first; explicit concept skill ids
+        // (see CONTENT_GUIDE "Concept skills") connect related exercises across courses.
+        ex.skills = [...new Set([`${spec.id}/${m.id}`, ...(ex.skills ?? [])])];
+        if (!['code', 'quiz', 'output', 'written', ...INTERACTIVE_TYPES].includes(ex.type))
+          failures.push(`unknown exercise type ${ex.type}: ${ex.id}`);
+        if (ex.format !== undefined && !EXERCISE_FORMATS.includes(ex.format))
+          failures.push(`unknown exercise format ${ex.format}: ${ex.id}`);
+        if (ex.type === 'written' && (!ex.solution || !ex.rubric?.length))
+          failures.push(`written exercise needs a model answer and rubric: ${ex.id}`);
+        // Keep rubric, format, skills, reviewOf, and test input metadata in JSON.
         if (ids.has(ex.id)) {
           failures.push(`duplicate id ${ex.id}`);
         }
@@ -58,7 +77,7 @@ for (const f of files) {
 
   if (autos.length) {
     process.stdout.write(`  running ${autos.length} AUTO output snippets for ${spec.id}...\n`);
-    await pool(autos, 8, async (ex) => {
+    await pool(autos, concurrency, async (ex) => {
       const r = await runSnippet(ex.code, ex.language ?? 'js');
       if (r.timedOut || r.stderr) {
         failures.push(`AUTO output failed for ${ex.id}: ${(r.stderr || 'timeout').slice(0, 200)}`);

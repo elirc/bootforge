@@ -1,0 +1,75 @@
+/* ---- Stats page: heatmap, breakdowns, achievements ---- */
+.heatmap-wrap { --cell: 13px; --gap: 3px; }
+.heatmap-scroll { overflow-x: auto; padding-bottom: 4px; }
+.heatmap-months { display: grid; column-gap: var(--gap); font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; min-width: max-content; }
+.heatmap-months span { white-space: nowrap; }
+.heatmap { display: flex; gap: var(--gap); min-width: max-content; }
+.heatmap-week { display: flex; flex-direction: column; gap: var(--gap); }
+.heat-cell { display: inline-block; width: var(--cell); height: var(--cell); border-radius: 3px; background: var(--bg3); outline: 1px solid rgba(127, 127, 127, 0.08); outline-offset: -1px; }
+.heat-cell.l1 { background: rgba(63, 185, 80, 0.3); }
+.heat-cell.l2 { background: rgba(63, 185, 80, 0.55); }
+.heat-cell.l3 { background: rgba(63, 185, 80, 0.8); }
+.heat-cell.l4 { background: var(--green); }
+.heat-cell.future { visibility: hidden; }
+[data-theme='light'] .heat-cell.l1 { background: #aceebb; }
+[data-theme='light'] .heat-cell.l2 { background: #6fdd8b; }
+[data-theme='light'] .heat-cell.l3 { background: #2da44e; }
+[data-theme='light'] .heat-cell.l4 { background: #116329; }
+.heatmap-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
+.heatmap-legend .heat-cell { width: 11px; height: 11px; }
+
+.stats-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.stats-two-col h2 { margin-top: 0; }
+.breakdown-heading { margin-top: 22px; }
+.breakdown { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.breakdown-label { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.breakdown-bar.xpbar.wide { max-width: none; }
+
+.course-progress-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.course-progress-list li { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; align-items: center; gap: 12px; }
+.course-progress-list li.untouched { opacity: 0.6; }
+.course-progress-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.course-progress-count { white-space: nowrap; min-width: 110px; text-align: right; }
+
+.badge-category h3 { margin: 18px 0 10px; color: var(--muted); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.badge-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.badge-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
+.badge-card .badge-icon { flex: 0 0 2.2rem; min-width: 0; text-align: center; font-size: 1.8rem; line-height: 1; filter: grayscale(1); opacity: 0.45; }
+.badge-card.earned { border-color: var(--gold); }
+.badge-card.earned .badge-icon { filter: none; opacity: 1; }
+.badge-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.badge-tag { color: var(--green); }
+.badge-progress { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.badge-progress .xpbar.wide { max-width: none; flex: 1; }
+
+@media (max-width: 1000px) {
+  .stats-two-col { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .course-progress-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .course-progress-list li .xpbar { grid-column: 1 / -1; grid-row: 2; }
+  /* Phones: titles wrap instead of truncating, and the link gets a taller tap area. */
+  .course-progress-title { white-space: normal; overflow-wrap: anywhere; padding: 4px 0; }
+  .course-progress-count { min-width: 0; }
+  /* The year scrolls sideways inside its card (momentum scroll), never the page. */
+  .heatmap-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 8px; }
+  .breakdown-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .breakdown-label > span:last-child { flex-shrink: 0; white-space: nowrap; }
+  /* stats.css can load before styles.css, so overrides of shared classes are scoped under .stats-page. */
+  .stats-page .page-heading > .btn { align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 44px; }
+}
+/* Badges: two compact stacked cards per row on phones, one row-style card per row on the narrowest. */
+@media (max-width: 560px) {
+  .badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .badge-card { flex-direction: column; gap: 8px; padding: 12px; overflow-wrap: anywhere; }
+  .badge-card .badge-icon { flex: none; text-align: left; font-size: 1.6rem; }
+  .badge-body { width: 100%; }
+  .badge-progress > .small { white-space: nowrap; }
+}
+@media (max-width: 370px) {
+  .badge-grid { grid-template-columns: 1fr; }
+  .badge-card { flex-direction: row; gap: 12px; }
+  .badge-card .badge-icon { flex: 0 0 2.2rem; text-align: center; }
+  .stats-page .stats-metrics .surface-card { padding: 12px; }
+  .stats-page .stats-metrics strong { font-size: 1.4rem; }
+}

@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, variants, code } from '../_lib.mjs';
 import { immutEx } from './_react.mjs';
+import { outputFormEvents } from './outputs.mjs';
 
 export default lesson(
   'controlled-forms-logic',
@@ -92,6 +93,7 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
       explanation:
         'Two separate derivations: whether a field IS invalid (from form) and whether to SAY so (from touched). Submit-only validation loses live feedback; the touched gate keeps feedback immediate but polite. visibleErrors(errors, touched) below implements exactly this.',
     }),
+    outputFormEvents,
     ...variants(
       [
         {

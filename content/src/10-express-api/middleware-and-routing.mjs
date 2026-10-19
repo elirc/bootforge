@@ -1,4 +1,4 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, variants, code } from '../_lib.mjs';
 
 const RES =
   'const res = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } };';
@@ -423,6 +423,65 @@ Line by line: for each middleware we hand in a tiny \`next\` that just flips a f
       hints: ['Gatekeeper shape; includes over the closed-over list.'],
       explanation:
         'The same gatekeeper skeleton as blockMethods, keyed on path — proof that once you own the shape, new policies are parameter changes. Edge proxies run exactly such lists to keep internal endpoints (metrics, debug, admin) off the public internet even when the app ships them.',
+    }),
+    codeEx({
+      slug: 'daily-quota-mw',
+      title: 'Plan-based quota middleware',
+      prompt: code`
+        A different kind of limiter: quotas per authenticated USER and PLAN, not per raw client header. Export \`makeQuota(usage, quotas)\`:
+        - \`usage\` is a \`Map\` of user id → requests already used this period (missing = 0)
+        - \`quotas\` is a plain object of plan name → allowed requests, e.g. \`{ free: 2, pro: 5 }\`
+
+        The returned middleware:
+        1. no \`req.user\` → \`401\` \`{ error: { code: 'UNAUTHORIZED', message: 'authentication required' } }\` (auth must run first)
+        2. the limit is \`quotas[req.user.plan]\`, falling back to \`quotas.free\` for unknown plans
+        3. if the user has ALREADY used \`>= limit\` requests → \`429\` \`{ error: { code: 'QUOTA_EXCEEDED', message: 'quota of <limit> requests used' } }\`, and the rejected request is NOT counted
+        4. otherwise record one more use, set \`req.quotaRemaining\` to how many requests are left after this one, and call \`next()\`
+      ` + CONV,
+      difficulty: 2,
+      starter: 'export function makeQuota(usage, quotas) {\n  return (req, res, next) => {\n    // your code here\n  };\n}\n',
+      solution: code`
+        export function makeQuota(usage, quotas) {
+          return (req, res, next) => {
+            if (!req.user) {
+              return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'authentication required' } });
+            }
+            const limit = quotas[req.user.plan] ?? quotas.free;
+            const used = usage.get(req.user.id) ?? 0;
+            if (used >= limit) {
+              return res.status(429).json({ error: { code: 'QUOTA_EXCEEDED', message: 'quota of ' + limit + ' requests used' } });
+            }
+            usage.set(req.user.id, used + 1);
+            req.quotaRemaining = limit - (used + 1);
+            next();
+          };
+        }
+      `,
+      tests: [
+        {
+          name: 'free plan: two pass, the third is rejected and not counted',
+          code: `assert.equal(typeof mod.makeQuota, 'function', 'export makeQuota'); const usage = new Map(); const mw = mod.makeQuota(usage, { free: 2, pro: 5 }); const mk = () => ({ statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } }); const seen = []; for (let i = 0; i < 3; i++) { const req = { headers: {}, user: { id: 'u1', plan: 'free' } }; const r = mk(); let passed = false; mw(req, r, () => { passed = true; }); seen.push(passed ? 'next:' + req.quotaRemaining : r.statusCode); if (!passed) assert.deepStrictEqual(r.body, { error: { code: 'QUOTA_EXCEEDED', message: 'quota of 2 requests used' } }); } assert.deepStrictEqual(seen, ['next:1', 'next:0', 429]); assert.equal(usage.get('u1'), 2, 'rejected requests must not be counted');`,
+        },
+        {
+          name: 'plans and users are independent',
+          code: `const usage = new Map([['p1', 4]]); const mw = mod.makeQuota(usage, { free: 1, pro: 5 }); const mk = () => ({ statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } }); const pro = { headers: {}, user: { id: 'p1', plan: 'pro' } }; let ok = false; mw(pro, mk(), () => { ok = true; }); assert.equal(ok, true); assert.equal(pro.quotaRemaining, 0); const other = { headers: {}, user: { id: 'f1', plan: 'free' } }; let ok2 = false; mw(other, mk(), () => { ok2 = true; }); assert.equal(ok2, true); assert.equal(usage.get('f1'), 1); assert.equal(usage.get('p1'), 5);`,
+        },
+        {
+          name: 'unknown plan falls back to free',
+          code: `const usage = new Map([['x', 1]]); const mw = mod.makeQuota(usage, { free: 1, pro: 9 }); ${RES} let called = false; mw({ headers: {}, user: { id: 'x', plan: 'legacy' } }, res, () => { called = true; }); assert.equal(called, false); assert.equal(res.statusCode, 429); assert.deepStrictEqual(res.body, { error: { code: 'QUOTA_EXCEEDED', message: 'quota of 1 requests used' } });`,
+        },
+        {
+          name: 'no req.user → 401, nothing counted',
+          code: `const usage = new Map(); const mw = mod.makeQuota(usage, { free: 3 }); ${RES} let called = false; mw({ headers: {} }, res, () => { called = true; }); assert.equal(called, false); assert.equal(res.statusCode, 401); assert.deepStrictEqual(res.body, { error: { code: 'UNAUTHORIZED', message: 'authentication required' } }); assert.equal(usage.size, 0);`,
+        },
+      ],
+      hints: [
+        'Compare BEFORE incrementing: `used >= limit` rejects without touching the Map.',
+        '`quotas[plan] ?? quotas.free` handles unknown plans in one expression.',
+        'Remaining after this request is `limit - (used + 1)`.',
+      ],
+      explanation:
+        'Compare this with the rate limiter: that one counts every request, rejected ones included, keyed on a header the client controls. A quota is keyed on authenticated identity, so it has to run after auth (hence the 401 guard), and it is usually billed, so rejected requests should not use up the allowance. Decorating `req.quotaRemaining` lets a later handler send a header such as `X-Quota-Remaining` without recomputing anything.',
     }),
     codeEx({
       slug: 'compose-two-mw',
@@ -1528,6 +1587,43 @@ The router itself is then just: walk a route table in order, first match wins, s
       explanation:
         'The 404/405 distinction requires remembering partial evidence: a pattern that matched under the wrong method proves the PATH exists, so if the walk ends without a full match, 405 beats 404. One boolean carries that memory through the loop. APIs that always 404 instead are merely less helpful — this is the polish difference.',
     }),
+    fnEx({
+      slug: 'allowed-methods',
+      title: 'The Allow header',
+      prompt: code`
+        A 405 response should say which methods WOULD work, in an \`Allow\` header. Export \`allowedMethods(routes, path)\` where \`routes\` is an array of \`{ method, pattern }\`. Return the methods of every route whose pattern matches \`path\` (matchRoute rules: same number of non-empty segments, \`:name\` matches any segment, literals must be equal), **deduplicated and sorted alphabetically**. Additionally, whenever \`'GET'\` is allowed, \`'HEAD'\` is allowed too (servers answer HEAD with GET's headers). No matching pattern → \`[]\`.
+      `,
+      fn: 'allowedMethods',
+      cases: [
+        { args: [[{ method: 'GET', pattern: '/users/:id' }, { method: 'DELETE', pattern: '/users/:id' }, { method: 'POST', pattern: '/users' }], '/users/4'], expect: ['DELETE', 'GET', 'HEAD'] },
+        { args: [[{ method: 'POST', pattern: '/users' }, { method: 'PUT', pattern: '/users/:id' }], '/users'], expect: ['POST'] },
+        { args: [[{ method: 'PATCH', pattern: '/users/:id' }, { method: 'PATCH', pattern: '/users/me' }], '/users/me'], expect: ['PATCH'] },
+        { args: [[{ method: 'GET', pattern: '/health' }], '/users'], expect: [] },
+        { args: [[{ method: 'GET', pattern: '/a/:x' }, { method: 'GET', pattern: '/a/:x/b' }], '/a/1/'], expect: ['GET', 'HEAD'] },
+      ],
+      difficulty: 2,
+      starter: 'export function allowedMethods(routes, path) {\n  // your code here\n}\n',
+      solution: code`
+        function matches(pattern, path) {
+          const ps = pattern.split('/').filter((s) => s !== '');
+          const xs = path.split('/').filter((s) => s !== '');
+          return ps.length === xs.length && ps.every((p, i) => p.startsWith(':') || p === xs[i]);
+        }
+
+        export function allowedMethods(routes, path) {
+          const methods = new Set();
+          for (const r of routes) if (matches(r.pattern, path)) methods.add(r.method);
+          if (methods.has('GET')) methods.add('HEAD');
+          return [...methods].sort();
+        }
+      `,
+      hints: [
+        'Only the pattern matters here, not the request method.',
+        'A Set removes duplicates. Spread it into an array and call sort().',
+      ],
+      explanation:
+        'routeDecision only needed to know that some pattern matched. The Allow header needs the full list, so you collect every method instead of stopping at the first match. Deduplicating matters because overlapping patterns (`/users/:id` and `/users/me`) can both permit PATCH. The answer for a path depends only on the route table, so the same function can serve 405 responses and `OPTIONS` requests.',
+    }),
     outputEx({
       slug: 'output-pathfor-roundtrip',
       difficulty: 2,
@@ -2517,6 +2613,60 @@ Two more rules carried in from earlier lessons:
         'Array stores need `findIndex` + `splice` where the Map had `delete` — same semantics, clunkier tool (one more argument for Maps keyed by id, or a real database). The response discipline holds: 400 for unparseable identity, 404 for absent, 204 with silence for success.',
     }),
     codeEx({
+      slug: 'secured-stats-handler',
+      title: 'GET /todos/stats, scoped to the caller',
+      prompt: code`
+        Export \`makeSecuredStats(todos, usersByToken)\` returning a handler for \`GET /todos/stats\`. Todos look like \`{ id, title, done, createdBy }\`.
+        1. Authentication: \`Authorization\` must be exactly \`'Bearer <token>'\` with a token present in \`usersByToken\` → else \`401\` \`{ error: { code: 'UNAUTHORIZED', message: 'authentication required' } }\`.
+        2. Scope: an \`'admin'\` sees stats over ALL todos; anyone else only over todos whose \`createdBy\` equals their \`user.id\`.
+        3. Respond \`200\` with \`{ data: { total, done, open } }\` for that scope.
+
+        A query parameter must NOT widen the scope: \`?all=true\` from a non-admin is ignored.
+      ` + CONV,
+      difficulty: 2,
+      starter: 'export function makeSecuredStats(todos, usersByToken) {\n  return (req, res) => {\n    // your code here\n  };\n}\n',
+      solution: code`
+        export function makeSecuredStats(todos, usersByToken) {
+          return (req, res) => {
+            const value = req.headers.authorization;
+            const parts = typeof value === 'string' ? value.split(' ') : [];
+            const user = parts.length === 2 && parts[0] === 'Bearer' && parts[1] !== '' ? usersByToken[parts[1]] : undefined;
+            if (!user) {
+              return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'authentication required' } });
+            }
+            const scope = user.role === 'admin' ? todos : todos.filter((t) => t.createdBy === user.id);
+            const done = scope.filter((t) => t.done).length;
+            res.status(200).json({ data: { total: scope.length, done, open: scope.length - done } });
+          };
+        }
+      `,
+      tests: [
+        {
+          name: 'missing or malformed auth → 401',
+          code: `assert.equal(typeof mod.makeSecuredStats, 'function', 'export makeSecuredStats'); const h = mod.makeSecuredStats([], { t1: { id: 'u1', role: 'viewer' } }); for (const authorization of [undefined, 'Bearer', 'Basic t1', 'Bearer nope', 'bearer t1']) { ${RES} h({ method: 'GET', path: '/todos/stats', params: {}, query: {}, headers: authorization === undefined ? {} : { authorization }, body: null }, res); assert.equal(res.statusCode, 401, String(authorization)); assert.deepStrictEqual(res.body, { error: { code: 'UNAUTHORIZED', message: 'authentication required' } }); }`,
+        },
+        {
+          name: 'non-admin sees only their own todos, even with ?all=true',
+          code: `const todos = [{ id: 1, title: 'a', done: true, createdBy: 'u1' }, { id: 2, title: 'b', done: false, createdBy: 'u2' }, { id: 3, title: 'c', done: false, createdBy: 'u1' }]; const h = mod.makeSecuredStats(todos, { t1: { id: 'u1', role: 'editor' } }); ${RES} h({ method: 'GET', path: '/todos/stats', params: {}, query: { all: 'true' }, headers: { authorization: 'Bearer t1' }, body: null }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { data: { total: 2, done: 1, open: 1 } });`,
+        },
+        {
+          name: 'admin sees everything',
+          code: `const todos = [{ id: 1, title: 'a', done: true, createdBy: 'u1' }, { id: 2, title: 'b', done: false, createdBy: 'u2' }, { id: 3, title: 'c', done: true, createdBy: 'u3' }]; const h = mod.makeSecuredStats(todos, { ta: { id: 'boss', role: 'admin' } }); ${RES} h({ method: 'GET', path: '/todos/stats', params: {}, query: {}, headers: { authorization: 'Bearer ta' }, body: null }, res); assert.deepStrictEqual(res.body, { data: { total: 3, done: 2, open: 1 } });`,
+        },
+        {
+          name: 'user with no todos gets zeros; store untouched',
+          code: `const todos = [{ id: 1, title: 'a', done: true, createdBy: 'u1' }]; const snap = JSON.stringify(todos); const h = mod.makeSecuredStats(todos, { t9: { id: 'u9', role: 'viewer' } }); ${RES} h({ method: 'GET', path: '/todos/stats', params: {}, query: {}, headers: { authorization: 'Bearer t9' }, body: null }, res); assert.deepStrictEqual(res.body, { data: { total: 0, done: 0, open: 0 } }); assert.equal(JSON.stringify(todos), snap);`,
+        },
+      ],
+      hints: [
+        'Authenticate first. No user means stop with 401.',
+        'Pick the scope from the authenticated role only. Never read it from req.query.',
+        'Then count done in that scope; open is total minus done.',
+      ],
+      explanation:
+        'The capstone gates an action (create) by role. This handler instead uses role to scope the data: everyone may call it, but the rows they can see differ. The scope comes only from the authenticated identity. A client-controlled `?all=true` that widened the scope would be a textbook broken-object-level-authorization bug, and the second test checks exactly that.',
+    }),
+    codeEx({
       slug: 'todos-api-capstone',
       title: 'Capstone: the secured /todos API',
       prompt: code`
@@ -2606,6 +2756,70 @@ Two more rules carried in from earlier lessons:
       ],
       explanation:
         'The whole course in one factory: shared auth as a private closure helper, the 401→403→400→201 gauntlet in canonical order (identity before permission before validity — each check meaningless without the previous), the viewer/editor split showing role granularity, and `createdBy` sourced from the authenticated identity rather than the body (clients do not get to claim authorship). You have now built every layer of a backend web API as pure, tested functions — Express will feel like familiar furniture when you meet the real thing.',
+    }),
+    writtenEx({
+      slug: 'review-todo-update',
+      title: 'Checkpoint: review a PATCH /todos/:id pull request',
+      format: 'pr-review',
+      prompt: code`
+        A teammate opens PR #57, "Add todo editing". The app already has the pieces from this course: \`makeAuth\` sets \`req.user = { id, role }\` from a Bearer token, todos are \`{ id, title, done, priority, createdBy }\`, and every other endpoint uses the error envelope \`{ error: { code, message } }\`.
+
+        **Product contract:** the creator of a todo or an \`admin\` may edit it. Only \`title\` (non-empty string, at most 100 chars), \`done\` (boolean) and \`priority\` (integer 1-5) are editable. \`id\` and \`createdBy\` never change. Unknown ids → 404.
+
+        \`\`\`diff
+        --- a/src/todos/routes.js
+        +++ b/src/todos/routes.js
+        @@ -40,6 +40,24 @@ router.post('/todos', auth, requireAnyRole(['editor', 'admin']), createTodo);
+         router.delete('/todos/:id', auth, removeTodo);
+        +
+        +router.patch('/todos/:id', auth, (req, res) => {
+        +  const todo = todos.find((t) => t.id == req.params.id);
+        +  if (!todo) {
+        +    return res.status(200).json({ ok: false, message: 'no such todo' });
+        +  }
+        +  try {
+        +    if (req.body.title.length > 100) {
+        +      return res.status(400).json({ message: 'title too long' });
+        +    }
+        +    Object.assign(todo, req.body);
+        +    res.json({ data: todo });
+        +  } catch (err) {
+        +    res.status(500).json({ error: { code: 'INTERNAL', message: err.stack } });
+        +  }
+        +});
+        \`\`\`
+
+        **PR description:** "Tested manually: editing my own todo's title works and returns 200."
+
+        Write the review: your merge recommendation, each blocking finding tied to a line of the diff (with a concrete request that shows the problem), the corrected handler logic in prose or code, and the regression tests you would require.
+      `,
+      starter: 'Recommendation:\n\nFindings (line → problem → example request):\n\nCorrected logic:\n\nRegression tests:\n',
+      solution: code`
+        Request changes. The happy path works, but the handler breaks the authorization, validation, and error contracts that every other endpoint follows.
+
+        1. Authorization is missing. The route runs auth but never compares req.user.id with todo.createdBy. Any logged-in viewer can PATCH /todos/3 and edit another user's todo. Add: if (todo.createdBy !== req.user.id && req.user.role !== 'admin') respond 403 FORBIDDEN (or 404 if we decide to hide existence). That check goes after the lookup and before any write.
+        2. Mass assignment. Object.assign(todo, req.body) copies every field, so { "createdBy": "me", "id": 99 } reassigns ownership and identity. Build the update from an allowlist (title, done, priority) and reject or ignore id and createdBy consistently.
+        3. Validation is incomplete and crashes. req.body.title.length throws a TypeError when title is absent, so a valid { "done": true } request returns 500, and a null body does too. Validate each provided field: title is a trimmed non-empty string of at most 100 chars, done is a boolean (false must stay allowed), and priority is an integer from 1 to 5. Collect the errors and answer 400 VALIDATION before mutating anything.
+        4. The error contract is broken. Not-found returns 200 with { ok: false } instead of 404 NOT_FOUND, the 400 body lacks the { error: { code, message } } envelope, and the 500 leaks err.stack to the client. Use the shared error helpers or wrapper: 404 NOT_FOUND, 400 VALIDATION, and a generic 500 'internal error' with the stack only in the server logs.
+        5. Minor: t.id == req.params.id relies on loose equality. Parse the id with Number.parseInt and answer 400 for NaN, as the other /todos/:id handlers do.
+
+        Required tests: a non-owner viewer gets 403 and the todo is unchanged; an admin may edit; { createdBy, id } in the body cannot change them; { done: true } alone succeeds (no 500); { done: false } is accepted; an empty title, a 101-char title, priority 0 or 2.5 each give 400 with no mutation; an unknown id gives 404 with the envelope; a forced internal error gives 500 without a stack in the body.
+      `,
+      rubric: [
+        { id: 'ownership-check', label: 'Identifies that any authenticated user can edit any todo and adds a creator-or-admin check before the write, with a cross-user example request.' },
+        { id: 'mass-assignment', label: 'Flags Object.assign(todo, req.body) as mass assignment that can change createdBy/id and replaces it with an allowlist of title, done and priority.' },
+        { id: 'field-validation', label: 'Notes that req.body.title.length crashes when title is absent and specifies per-field validation (title length, boolean done including false, integer priority 1-5) that runs before mutation.' },
+        { id: 'error-envelope', label: 'Points out the 200-for-not-found, the missing { error: { code, message } } envelope on 400, and the stack trace leaked in the 500, and gives the correct statuses and codes.' },
+        { id: 'regression-tests', label: 'Lists at least four concrete regression tests, including a non-owner rejection and a protected-field attempt, each asserting that the stored todo is unchanged.' },
+        { id: 'recommendation', label: 'Gives an explicit request-changes recommendation grounded in the findings, not in style preferences.' },
+      ],
+      hints: [
+        'Who is allowed to change this todo, and where does the handler check it?',
+        'Read Object.assign(todo, req.body) as an attacker who controls every key in the body.',
+        'Compare every response in the diff with the error contract used by the rest of the API.',
+      ],
+      explanation:
+        'This checkpoint combines the three concerns the course drilled separately. Authentication answers who is calling; the object-level check answers whether they may touch this row. Mass assignment turns a valid session into control over fields the client should never set. A consistent error contract (correct status, stable code, no internal detail) is what lets clients and monitoring rely on the API. The PR\'s manual test covered only the one path where none of these problems show up, which is why a review should ask for tests aimed at the trust boundaries.',
     }),
   ]
 );

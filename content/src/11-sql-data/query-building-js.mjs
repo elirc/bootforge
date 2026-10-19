@@ -1,4 +1,4 @@
-import { lesson, quiz, fnEx, codeEx, variants, code } from '../_lib.mjs';
+import { lesson, quiz, fnEx, codeEx, writtenEx, variants, code } from '../_lib.mjs';
 import { TASKS_SEED, TASKS_MD } from './_sql.mjs';
 
 export default lesson(
@@ -670,6 +670,69 @@ assert.deepStrictEqual(rows, [ { id: 4, title: 'Deploy', status: 'todo', priorit
       ],
       explanation:
         'The whole module in one function: filters become a parameterized WHERE, pagination becomes LIMIT ? OFFSET ? with clamped math, and the sql/params pair is built in lockstep so arity can never drift. The tests close the loop by executing your built query against a real SQLite database — the proof that a string you assembled in JavaScript is also correct SQL.',
+    }),
+    writtenEx({
+      slug: 'review-schema-change',
+      title: 'Checkpoint: review a schema migration',
+      format: 'pr-review',
+      prompt: code`
+        PR #88, "Link orders to customers", adds one migration file and one query. Current production schema (SQLite, and the app always runs \`PRAGMA foreign_keys = ON\`):
+
+        \`\`\`sql
+        CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT NOT NULL, total_cents INTEGER NOT NULL CHECK (total_cents >= 0), placed_at TEXT NOT NULL);
+        \`\`\`
+
+        The migration runner executes each file with \`db.exec(sql)\` (no transaction) and then records the file name in a \`migrations\` ledger table. The currently deployed app version still reads \`orders.customer\`. \`orders\` has about 2 million rows. Two different customers can share a name.
+
+        \`\`\`diff
+        +++ b/migrations/0012_orders_customer_fk.sql
+        +ALTER TABLE orders ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+        +UPDATE orders SET customer_id = (SELECT id FROM customers WHERE customers.name = orders.customer);
+        +ALTER TABLE orders DROP COLUMN customer;
+        +
+        +-- tidy up customers while we are here
+        +CREATE TABLE customers_new (id INTEGER PRIMARY KEY, name TEXT, email TEXT);
+        +INSERT INTO customers_new (id, name, email) SELECT id, name, email FROM customers;
+        +DROP TABLE customers;
+        +ALTER TABLE customers_new RENAME TO customers;
+
+        +++ b/src/orders/repo.js
+        +export const recentOrdersFor = (db, customerId) =>
+        +  db.prepare('SELECT * FROM orders WHERE customer_id = ? ORDER BY placed_at DESC LIMIT 20').all(customerId);
+        \`\`\`
+
+        **PR description:** "Ran it against a fresh empty database and it worked."
+
+        Write the review: a merge recommendation, each blocking finding tied to a statement in the diff (with what actually happens to production data), a corrected rollout plan, and the checks or tests you would require.
+      `,
+      starter: 'Recommendation:\n\nFindings (statement → what happens):\n\nCorrected rollout:\n\nChecks / tests before merging:\n',
+      solution: code`
+        Request changes. Testing on an empty database hides every problem here, because all of them depend on existing rows.
+
+        1. The backfill matches on name, which is not unique. When two customers are both called Sam, the subquery picks one of them, so orders get attributed to the wrong customer. Names with no matching customer get NULL without any error. Backfill on a real unique key (customer email, or a mapping table), then run SELECT COUNT(*) FROM orders WHERE customer_id IS NULL and stop if it is not 0. Only then make the column NOT NULL. In SQLite that requires a table rebuild.
+        2. DROP COLUMN customer in the same release is destructive and breaks the running app, which still reads orders.customer. Use expand/contract: add and backfill customer_id, deploy code that writes both columns and reads customer_id, verify, and drop the old column in a later migration once nothing reads it. The drop also cannot be undone without a backup.
+        3. The customers rebuild silently removes NOT NULL on name and email and UNIQUE on email, so duplicate or empty emails become possible. Copy the constraints exactly, or better, leave this "tidy up" out of the PR because it is unrelated.
+        4. With foreign_keys = ON, DROP TABLE customers fails with "FOREIGN KEY constraint failed", because orders rows now reference it. The runner has no transaction, so the ADD COLUMN, UPDATE and DROP COLUMN are already applied, the ledger row is not written, and a retry fails with "duplicate column name: customer_id". Wrap the whole file in a transaction (SQLite supports transactional DDL). For a table rebuild, follow SQLite's documented procedure: foreign_keys OFF before the transaction, rebuild, PRAGMA foreign_key_check, commit, foreign_keys back ON.
+        5. There is no index on orders(customer_id). recentOrdersFor scans 2 million rows for every call, and every delete or update of a customer's id scans orders to check the foreign key. Add CREATE INDEX orders_customer_placed ON orders(customer_id, placed_at), which also serves the ORDER BY. Also select explicit columns rather than *.
+
+        Checks: run the migration on a production-sized copy that includes duplicate names and an orphan name; assert zero NULL customer_id values and correct attribution for the duplicate-name case; inject a failure midway and confirm the schema and ledger are unchanged and a rerun succeeds; check that EXPLAIN QUERY PLAN for recentOrdersFor uses the index; confirm customers still rejects a duplicate email.
+      `,
+      rubric: [
+        { id: 'ambiguous-backfill', label: 'Explains that matching on the non-unique name misattributes orders and leaves unmatched rows NULL, and requires a unique key plus a zero-NULL check before enforcing NOT NULL.' },
+        { id: 'expand-contract', label: 'Flags DROP COLUMN customer as destructive and incompatible with the deployed app version, and proposes an expand/contract rollout across separate releases.' },
+        { id: 'constraint-loss', label: 'Notices that customers_new drops the NOT NULL and UNIQUE constraints on email/name, and asks to preserve them or remove the unrelated rebuild.' },
+        { id: 'atomicity', label: 'Explains that the DROP TABLE fails under foreign_keys = ON and, without a transaction, leaves a half-applied schema with no ledger entry that cannot be rerun; requires a transaction and SQLite\'s rebuild procedure.' },
+        { id: 'index', label: 'Requires an index on orders(customer_id), ideally (customer_id, placed_at), for the new query and for foreign-key checks, with a way to verify it is used.' },
+        { id: 'evidence', label: 'Lists concrete pre-merge checks on realistic data (duplicates, orphans, injected failure and rerun) and gives an explicit request-changes recommendation.' },
+      ],
+      hints: [
+        'Run the migration in your head against rows that already exist: two customers named Sam, and an order for a name with no customer.',
+        'What is the state of the database if statement 6 fails, given the runner has no transaction?',
+        'Compare the constraints on customers_new with the original customers table.',
+      ],
+      explanation:
+        'Schema reviews are about existing data and the time while a migration is running. The checkpoint pulls together the course\'s constraint lessons: a constraint dropped during a rebuild is lost without warning, a backfill is only as good as the key it joins on, and a missing index turns a foreign key into a full table scan. On top of that are the operational rules: keep each migration atomic, and never remove something the running code still uses in the same release. You can check these claims yourself with node:sqlite: the DROP TABLE really does fail with a foreign key error once orders reference customers.',
     }),
   ]
 );

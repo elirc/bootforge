@@ -1,5 +1,6 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { queryEx, USERS_SEED, USERS_MD } from './_sql.mjs';
+import { outputOrderLimit } from './outputs.mjs';
 
 const CONVENTION = `
 **How SQL exercises are graded here:** you export your SQL as a plain string named \`query\`:
@@ -92,6 +93,7 @@ The database treats parameters as pure values — they can never change the shap
       explanation:
         'Page 1 is OFFSET 0, page 2 is OFFSET 10, page 3 is OFFSET 20 — the general formula is `OFFSET (page - 1) * pageSize`. LIMIT stays at the page size.',
     }),
+    outputOrderLimit,
     ...variants(
       [
         {

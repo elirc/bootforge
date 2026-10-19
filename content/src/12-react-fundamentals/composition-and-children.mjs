@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, codeEx, variants, code } from '../_lib.mjs';
 import { el, ELEMENT_SPEC } from './_react.mjs';
+import { outputChildrenSlot } from './outputs.mjs';
 
 export default lesson(
   'composition-and-children',
@@ -89,6 +90,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
       explanation:
         'Placing {children} inside an element adopts the whole array as that node\'s children (arrays are flattened — the hFlat behavior from lesson one). In our object model: `{ type: "div", props: { className: "card-body" }, children }` — the array just slots in.',
     }),
+    outputChildrenSlot,
     ...variants(
       [
         {

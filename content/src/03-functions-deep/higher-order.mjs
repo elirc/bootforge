@@ -1,4 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { onceSuite } from './test-drills.mjs';
+import warmupBridge from './warmup.mjs';
 
 // ---------- Lesson: functions-as-values ----------
 
@@ -100,6 +102,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
     }),
     outputEx({
       slug: 'output-dispatch-table',
+      skills: ['design-patterns'],
       code: code`
         const ops = {
           loud: (s) => s.toUpperCase(),
@@ -133,6 +136,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
       [
         {
           slug: 'apply-fn',
+          skills: ['higher-order-functions'],
           title: 'Apply a function',
           prompt: 'Export `applyFn(fn, x)` that calls `fn` with `x` and returns the result.',
           starter: 'export function applyFn(fn, x) {\n  // your code here\n}\n',
@@ -146,6 +150,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'apply-twice',
+          skills: ['higher-order-functions'],
           title: 'Apply twice',
           prompt: 'Export `applyTwice(fn, x)` that applies `fn` to `x`, then applies `fn` to that result: `fn(fn(x))`.',
           starter: 'export function applyTwice(fn, x) {\n  // your code here\n}\n',
@@ -160,6 +165,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'call-both',
+          skills: ['higher-order-functions'],
           title: 'Call both',
           prompt: 'Export `callBoth(f, g, x)` that returns the two-element array `[f(x), g(x)]`.',
           starter: 'export function callBoth(f, g, x) {\n  // your code here\n}\n',
@@ -173,6 +179,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'pick-and-call',
+          skills: ['higher-order-functions'],
           title: 'Pick a function, then call it',
           prompt: 'Export `pickAndCall(flag, f, g, x)` that calls `f(x)` when `flag` is true, else `g(x)`.',
           starter: 'export function pickAndCall(flag, f, g, x) {\n  // your code here\n}\n',
@@ -186,6 +193,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'run-all',
+          skills: ['higher-order-functions'],
           title: 'Run every function',
           prompt: 'Export `runAll(fns, x)` where `fns` is an array of functions; return the array of results of calling each with `x`, in order.',
           starter: 'export function runAll(fns, x) {\n  // your code here\n}\n',
@@ -199,6 +207,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'call-n-times',
+          skills: ['higher-order-functions'],
           title: 'Call n times',
           prompt: 'Export `callNTimes(fn, n)` that calls `fn(i)` for `i` from `0` to `n - 1` and returns the array of results. For `n <= 0` return `[]`.',
           starter: 'export function callNTimes(fn, n) {\n  // your code here\n}\n',
@@ -212,6 +221,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'count-functions',
+          skills: ['type-narrowing'],
           title: 'Count the callables',
           prompt: 'Export `countFunctions(arr)` that returns how many elements of `arr` are functions.',
           starter: 'export function countFunctions(arr) {\n  // your code here\n}\n',
@@ -227,6 +237,8 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -241,6 +253,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
       [
         {
           slug: 'get-operation',
+          skills: ['higher-order-functions', 'design-patterns'],
           title: 'Look up a function',
           prompt:
             "Export `getOperation(name)` with an internal table of functions: `'add'` → adds two numbers, `'sub'` → subtracts the second from the first, `'mul'` → multiplies. Return the matching **function** (do not call it); return `null` for unknown names.",
@@ -257,6 +270,8 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'calculate-dispatch',
+          skills: ['higher-order-functions', 'design-patterns'],
+          reviewOf: 'functions-deep/higher-order/functions-as-values/route-challenge',
           title: 'Dispatch and call',
           prompt:
             "Export `calculate(op, a, b)` supporting ops `'add'`, `'sub'`, `'mul'` (same meanings as before), but this time **call** the looked-up function and return the number. Unknown op → return `null`.",
@@ -273,6 +288,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'make-constant',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Return a function',
           prompt: 'Export `makeConstant(v)` that returns a **function**; every call of that function returns `v`.',
           starter: 'export function makeConstant(v) {\n  // return a function\n}\n',
@@ -286,6 +302,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'safe-call',
+          skills: ['higher-order-functions', 'type-narrowing'],
           title: 'Call only if callable',
           prompt: 'Export `safeCall(maybeFn, fallback)`: if `maybeFn` is a function return `maybeFn()`, otherwise return `fallback`.',
           starter: 'export function safeCall(maybeFn, fallback) {\n  // your code here\n}\n',
@@ -300,6 +317,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'invoke-method',
+          skills: ['higher-order-functions'],
           title: 'Invoke by name',
           prompt: 'Export `invokeMethod(obj, name, arg)` that calls the function stored at `obj[name]` with `arg` and returns the result. Assume the property exists and is a function.',
           starter: 'export function invokeMethod(obj, name, arg) {\n  // your code here\n}\n',
@@ -313,6 +331,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         },
         {
           slug: 'swap-args',
+          skills: ['higher-order-functions'],
           title: 'Flip the arguments',
           prompt: 'Export `swapArgs(fn)` that returns a **new function** taking `(a, b)` and returning `fn(b, a)`.',
           starter: 'export function swapArgs(fn) {\n  // return a new function\n}\n',
@@ -328,6 +347,8 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -340,6 +361,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
     ),
     codeEx({
       slug: 'first-result',
+      skills: ['higher-order-functions'],
       title: 'First useful answer',
       prompt:
         'Export `firstResult(fns, x)`: call each function in `fns` with `x`, in order, and return the first result that is not `null` and not `undefined`. If none qualifies, return `null`.',
@@ -368,6 +390,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
     }),
     codeEx({
       slug: 'apply-or-default',
+      skills: ['higher-order-functions', 'type-narrowing'],
       title: 'Optional hook',
       prompt:
         'Export `applyOrDefault(fn, x, fallback)`: when `fn` is a function return `fn(x)`; for any non-function `fn` (null, undefined, a string...) return `fallback`.',
@@ -385,6 +408,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
     }),
     codeEx({
       slug: 'route-challenge',
+      skills: ['higher-order-functions', 'design-patterns'],
       title: 'Challenge: a tiny router',
       prompt:
         "Export `route(routes, path, req)`. `routes` is an object mapping path strings to handler functions; it always contains a `'*'` fallback handler. Call the handler registered for `path` with `req` and return its result; if `path` has no handler, call the `'*'` handler instead.",
@@ -545,6 +569,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       [
         {
           slug: 'my-map',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Reimplement map',
           prompt: 'Export `myMap(arr, fn)` returning a new array of `fn(element, index)` for each element. Do not use the built-in `.map`.',
           sol: 'export function myMap(arr, fn) {\n  const out = [];\n  for (let i = 0; i < arr.length; i++) {\n    out.push(fn(arr[i], i));\n  }\n  return out;\n}',
@@ -558,6 +583,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-filter',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Reimplement filter',
           prompt: 'Export `myFilter(arr, fn)` returning a new array of the elements for which `fn(element)` is truthy. Do not use the built-in `.filter`.',
           sol: 'export function myFilter(arr, fn) {\n  const out = [];\n  for (const item of arr) {\n    if (fn(item)) out.push(item);\n  }\n  return out;\n}',
@@ -571,6 +597,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-find',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Reimplement find',
           prompt: 'Export `myFind(arr, fn)` returning the **first** element for which `fn(element)` is truthy, or `null` if none matches.',
           sol: 'export function myFind(arr, fn) {\n  for (const item of arr) {\n    if (fn(item)) return item;\n  }\n  return null;\n}',
@@ -583,6 +610,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-every',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Reimplement every',
           prompt: 'Export `myEvery(arr, fn)` returning `true` when `fn(element)` is truthy for ALL elements (and `true` for an empty array).',
           sol: 'export function myEvery(arr, fn) {\n  for (const item of arr) {\n    if (!fn(item)) return false;\n  }\n  return true;\n}',
@@ -596,6 +624,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-some',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Reimplement some',
           prompt: 'Export `mySome(arr, fn)` returning `true` when `fn(element)` is truthy for AT LEAST one element (and `false` for an empty array).',
           sol: 'export function mySome(arr, fn) {\n  for (const item of arr) {\n    if (fn(item)) return true;\n  }\n  return false;\n}',
@@ -609,6 +638,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-reduce',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Reimplement reduce',
           prompt: 'Export `myReduce(arr, fn, init)`: start an accumulator at `init`, then for each element set it to `fn(acc, element)`; return the final accumulator.',
           sol: 'export function myReduce(arr, fn, init) {\n  let acc = init;\n  for (const item of arr) {\n    acc = fn(acc, item);\n  }\n  return acc;\n}',
@@ -622,6 +652,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-count',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Count matches',
           prompt: 'Export `myCount(arr, fn)` returning how many elements make `fn(element)` truthy.',
           sol: 'export function myCount(arr, fn) {\n  let count = 0;\n  for (const item of arr) {\n    if (fn(item)) count++;\n  }\n  return count;\n}',
@@ -634,6 +665,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'my-reject',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'The opposite of filter',
           prompt: 'Export `myReject(arr, fn)` returning a new array of the elements for which `fn(element)` is **falsy** (the ones filter would drop).',
           sol: 'export function myReject(arr, fn) {\n  const out = [];\n  for (const item of arr) {\n    if (!fn(item)) out.push(item);\n  }\n  return out;\n}',
@@ -648,6 +680,8 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -662,6 +696,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       [
         {
           slug: 'sum-by',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Sum by callback',
           prompt: 'Export `sumBy(items, fn)` returning the sum of `fn(item)` across all items (0 for an empty array).',
           starter: 'export function sumBy(items, fn) {\n  // your code here\n}\n',
@@ -675,6 +710,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'max-by',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Max by callback',
           prompt: 'Export `maxBy(items, fn)` returning the **item** with the highest `fn(item)` score, or `null` for an empty array. On ties return the first winner.',
           starter: 'export function maxBy(items, fn) {\n  // your code here\n}\n',
@@ -689,6 +725,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'zip-with',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Zip two arrays',
           prompt: 'Export `zipWith(a, b, fn)` returning `[fn(a[0], b[0]), fn(a[1], b[1]), ...]` up to the length of the **shorter** array.',
           starter: 'export function zipWith(a, b, fn) {\n  // your code here\n}\n',
@@ -702,6 +739,8 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'partition',
+          skills: ['higher-order-functions', 'data-transformation'],
+          reviewOf: 'functions-deep/higher-order/callbacks/process-pipeline-challenge',
           title: 'Partition',
           prompt: 'Export `partition(arr, fn)` returning a two-element array `[passed, failed]`: elements where `fn(element)` is truthy, then the rest. Preserve order within each group.',
           starter: 'export function partition(arr, fn) {\n  // your code here\n}\n',
@@ -715,6 +754,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
         },
         {
           slug: 'repeat-call',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Build by index',
           prompt: 'Export `buildArray(n, fn)` returning an array of length `n` where element `i` is `fn(i)`.',
           starter: 'export function buildArray(n, fn) {\n  // your code here\n}\n',
@@ -730,6 +770,8 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -742,6 +784,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
     ),
     codeEx({
       slug: 'count-by',
+      skills: ['higher-order-functions', 'data-transformation'],
       title: 'Group counts by callback',
       prompt:
         "Export `countBy(items, fn)` returning an object that counts items by the key `fn(item)` returns. Example: `countBy(['a', 'bb', 'cc'], (s) => s.length)` → `{ 1: 1, 2: 2 }`.",
@@ -771,6 +814,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
     }),
     codeEx({
       slug: 'sort-with',
+      skills: ['higher-order-functions', 'immutability'],
       title: 'Sort without mutating',
       prompt:
         'Export `sortWith(arr, cmp)` that returns a **new** array sorted by the comparator `cmp`, leaving the input array untouched.',
@@ -791,6 +835,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
     }),
     codeEx({
       slug: 'process-pipeline-challenge',
+      skills: ['higher-order-functions', 'crud-validation'],
       title: 'Challenge: hooks pipeline',
       prompt: code`
         Export \`processItems(items, hooks)\` where \`hooks\` is \`{ validate, transform, onError }\` (all functions).
@@ -923,6 +968,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     quiz({
       slug: 'quiz-memoize-safe',
+      skills: ['memoization'],
       prompt: 'Why is memoize (cache results per argument) only safe to apply to functions that always return the same output for the same input?',
       options: [
         'Because Map keys must be strings',
@@ -936,6 +982,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     outputEx({
       slug: 'output-two-counters',
+      skills: ['closures'],
       code: code`
         function makeCounter() {
           let count = 0;
@@ -956,6 +1003,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     outputEx({
       slug: 'output-let-loop',
+      skills: ['closures'],
       code: code`
         const fns = [];
         for (let i = 0; i < 3; i++) {
@@ -972,6 +1020,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     outputEx({
       slug: 'output-var-loop',
+      skills: ['closures'],
       code: code`
         const fns = [];
         for (var i = 0; i < 3; i++) {
@@ -990,6 +1039,7 @@ The variable stays alive because the returned function still references it; the 
       [
         {
           slug: 'make-counter',
+          skills: ['closures'],
           title: 'Counter factory',
           prompt: 'Export `makeCounter()` returning a function that returns 1 on its first call, 2 on its second, and so on.',
           starter: 'export function makeCounter() {\n  // declare state here, return a function that uses it\n}\n',
@@ -1003,6 +1053,7 @@ The variable stays alive because the returned function still references it; the 
         },
         {
           slug: 'make-step-counter',
+          skills: ['closures'],
           title: 'Configurable counter',
           prompt: 'Export `makeStepCounter(start, step)` returning a function that returns `start` on the first call, then `start + step`, `start + 2*step`, ...',
           starter: 'export function makeStepCounter(start, step) {\n  // your code here\n}\n',
@@ -1016,6 +1067,7 @@ The variable stays alive because the returned function still references it; the 
         },
         {
           slug: 'make-toggle',
+          skills: ['closures'],
           title: 'Toggle factory',
           prompt: 'Export `makeToggle(initial)` returning a function that flips a boolean each call and returns the **new** value. The first call returns `!initial`.',
           starter: 'export function makeToggle(initial) {\n  // your code here\n}\n',
@@ -1029,6 +1081,7 @@ The variable stays alive because the returned function still references it; the 
         },
         {
           slug: 'make-accumulator',
+          skills: ['closures'],
           title: 'Accumulator',
           prompt: 'Export `makeAccumulator(start)` returning a function `add(n)` that adds `n` to a running total and returns the new total.',
           starter: 'export function makeAccumulator(start) {\n  // your code here\n}\n',
@@ -1042,6 +1095,7 @@ The variable stays alive because the returned function still references it; the 
         },
         {
           slug: 'make-id-generator',
+          skills: ['closures'],
           title: 'ID generator',
           prompt: "Export `makeIdGenerator(prefix)` returning a function that yields `prefix + '-1'`, then `prefix + '-2'`, etc.",
           starter: 'export function makeIdGenerator(prefix) {\n  // your code here\n}\n',
@@ -1055,6 +1109,7 @@ The variable stays alive because the returned function still references it; the 
         },
         {
           slug: 'make-secret',
+          skills: ['closures'],
           title: 'Secret keeper',
           prompt: code`
         Export \`makeSecret(secret)\` returning an object \`{ guess, hint }\`:
@@ -1074,6 +1129,7 @@ The variable stays alive because the returned function still references it; the 
         },
         {
           slug: 'make-limiter',
+          skills: ['closures'],
           title: 'Call limiter',
           prompt: 'Export `makeLimiter(n)` returning a function that returns `true` for its first `n` calls and `false` forever after.',
           starter: 'export function makeLimiter(n) {\n  // your code here\n}\n',
@@ -1089,6 +1145,8 @@ The variable stays alive because the returned function still references it; the 
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1101,6 +1159,7 @@ The variable stays alive because the returned function still references it; the 
     ),
     codeEx({
       slug: 'once',
+      skills: ['closures', 'higher-order-functions'],
       title: 'once(fn)',
       prompt:
         'Export `once(fn)` returning a wrapped function: the first call runs `fn` with the given arguments and caches the result; every later call returns the cached result WITHOUT calling `fn` again.',
@@ -1132,6 +1191,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     codeEx({
       slug: 'memoize',
+      skills: ['closures', 'memoization'],
       title: 'memoize(fn)',
       prompt:
         'Export `memoize(fn)` for single-argument functions: return a wrapped function that calls `fn(arg)` the first time it sees each distinct `arg` and returns the cached result on repeats.',
@@ -1161,6 +1221,8 @@ The variable stays alive because the returned function still references it; the 
     }),
     codeEx({
       slug: 'with-counter',
+      skills: ['closures', 'higher-order-functions'],
+      reviewOf: 'functions-deep/higher-order/closures/make-spy-challenge',
       title: 'Count the calls',
       prompt:
         'Export `withCounter(fn)` returning an object `{ call, count }`: `call(x)` invokes `fn(x)` and returns its result; `count()` returns how many times `call` has been invoked.',
@@ -1188,6 +1250,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     codeEx({
       slug: 'fix-shared-counter',
+      skills: ['closures'],
       title: 'Fix: counters that leak into each other',
       prompt:
         'This `makeCounter` is buggy: all counters it creates share one count. Fix it so each counter is independent. (Tests check both counting and independence.)',
@@ -1224,6 +1287,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     codeEx({
       slug: 'make-stack',
+      skills: ['closures'],
       title: 'Closure stack',
       prompt:
         'Export `makeStack()` returning `{ push, pop, size }`: `push(v)` adds a value and returns the new size; `pop()` removes and returns the most recent value (or `null` when empty); `size()` returns the count. The underlying array must not be reachable from outside.',
@@ -1253,6 +1317,7 @@ The variable stays alive because the returned function still references it; the 
     }),
     codeEx({
       slug: 'make-spy-challenge',
+      skills: ['closures', 'higher-order-functions'],
       title: 'Challenge: build a test spy',
       prompt: code`
         Export \`makeSpy(fn)\` returning a function that behaves exactly like \`fn\` (same arguments in, same result out) but also records every call:
@@ -1283,6 +1348,7 @@ The variable stays alive because the returned function still references it; the 
       explanation:
         'The spy closes over the `calls` array and ALSO exposes it as a property — closures and function-as-object working together. Rest/spread forwards any arity transparently, so the wrapped function is indistinguishable from the original except for the recording. This is, almost line for line, how vitest’s `vi.fn()` works.',
     }),
+    onceSuite,
   ]
 );
 
@@ -1430,6 +1496,7 @@ addTen(5);  // 15
       [
         {
           slug: 'make-adder',
+          skills: ['closures', 'higher-order-functions'],
           title: 'makeAdder',
           prompt: 'Export `makeAdder(n)` returning a function that adds `n` to its argument.',
           starter: 'export function makeAdder(n) {\n  // your code here\n}\n',
@@ -1443,6 +1510,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-greeter',
+          skills: ['closures', 'higher-order-functions'],
           title: 'makeGreeter',
           prompt: "Export `makeGreeter(greeting)` returning a function `fn(name)` producing `greeting + ', ' + name + '!'` — e.g. `makeGreeter('Hello')('Ada')` → `'Hello, Ada!'`.",
           starter: 'export function makeGreeter(greeting) {\n  // your code here\n}\n',
@@ -1456,6 +1524,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-between',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Range checker factory',
           prompt: 'Export `makeBetween(min, max)` returning a predicate `fn(n)` that is `true` when `min <= n <= max` (inclusive).',
           starter: 'export function makeBetween(min, max) {\n  // your code here\n}\n',
@@ -1469,6 +1538,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-suffixer',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Suffixer',
           prompt: "Export `makeSuffixer(suffix)` returning `fn(s)` that appends the suffix — e.g. `makeSuffixer('.md')('notes')` → `'notes.md'`.",
           starter: 'export function makeSuffixer(suffix) {\n  // your code here\n}\n',
@@ -1482,6 +1552,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-prop-getter',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Property getter factory',
           prompt: 'Export `makePropGetter(key)` returning `fn(obj)` → `obj[key]`.',
           starter: 'export function makePropGetter(key) {\n  // your code here\n}\n',
@@ -1495,6 +1566,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-comparator',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Comparator factory',
           prompt: 'Export `makeComparator(key)` returning a comparator `(a, b) => a[key] - b[key]` suitable for sorting objects ascending by a numeric field.',
           starter: 'export function makeComparator(key) {\n  // your code here\n}\n',
@@ -1508,6 +1580,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-discount',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Discount factory',
           prompt: 'Export `makeDiscount(pct)` (e.g. `10` for 10%) returning `fn(cents)` → the discounted price in cents, rounded with `Math.round`.',
           starter: 'export function makeDiscount(pct) {\n  // your code here\n}\n',
@@ -1522,6 +1595,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-repeater',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Repeater factory',
           prompt: "Export `makeRepeater(sep)` returning `fn(s, n)` that joins `n` copies of `s` with the separator — e.g. `makeRepeater('-')('ab', 3)` → `'ab-ab-ab'`.",
           starter: 'export function makeRepeater(sep) {\n  // your code here\n}\n',
@@ -1537,6 +1611,8 @@ addTen(5);  // 15
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1551,6 +1627,7 @@ addTen(5);  // 15
       [
         {
           slug: 'partial-one',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Partial: fix the first argument',
           prompt: 'Export `partialOne(fn, a)` returning a function `(b) => fn(a, b)`.',
           starter: 'export function partialOne(fn, a) {\n  // your code here\n}\n',
@@ -1564,6 +1641,7 @@ addTen(5);  // 15
         },
         {
           slug: 'partial-args',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Partial: fix any number of arguments',
           prompt: 'Export `partialArgs(fn, ...preset)` returning a function that calls `fn` with the preset arguments followed by any new ones: `fn(...preset, ...rest)`.',
           starter: 'export function partialArgs(fn, ...preset) {\n  // your code here\n}\n',
@@ -1577,6 +1655,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-tax',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Tax calculator factory',
           prompt: 'Export `makeTax(rate)` (e.g. `0.08`) returning `fn(cents)` → `cents + Math.round(cents * rate)` — the total including tax.',
           starter: 'export function makeTax(rate) {\n  // your code here\n}\n',
@@ -1590,6 +1669,7 @@ addTen(5);  // 15
         },
         {
           slug: 'make-clamp',
+          skills: ['closures', 'higher-order-functions'],
           title: 'Clamp factory',
           prompt: 'Export `makeClamp(min, max)` returning `fn(n)` that clamps `n` into `[min, max]`.',
           starter: 'export function makeClamp(min, max) {\n  // your code here\n}\n',
@@ -1605,6 +1685,8 @@ addTen(5);  // 15
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1617,6 +1699,7 @@ addTen(5);  // 15
     ),
     codeEx({
       slug: 'make-cycler',
+      skills: ['closures', 'higher-order-functions'],
       title: 'Cycler factory',
       prompt:
         "Export `makeCycler(items)` (non-empty array) returning a function that yields the items one at a time in order, wrapping back to the start forever: for `['a', 'b']` the calls return 'a', 'b', 'a', 'b', ...",
@@ -1645,6 +1728,8 @@ addTen(5);  // 15
     }),
     codeEx({
       slug: 'make-formatter',
+      skills: ['closures', 'higher-order-functions'],
+      reviewOf: 'functions-deep/higher-order/function-factories/make-url-builder',
       title: 'Configured formatter',
       prompt: code`
         Export \`makeFormatter(options)\` where options is \`{ trim, upper, prefix }\` (trim/upper booleans, prefix a string or absent).
@@ -1677,6 +1762,7 @@ addTen(5);  // 15
     }),
     codeEx({
       slug: 'make-validator',
+      skills: ['closures', 'crud-validation'],
       title: 'Validator factory',
       prompt: code`
         Export \`makeValidator(rules)\` where rules is \`{ required, minLength, maxLength }\` (any may be absent).
@@ -1714,6 +1800,7 @@ addTen(5);  // 15
     }),
     codeEx({
       slug: 'make-url-builder',
+      skills: ['closures', 'data-transformation'],
       title: 'Challenge: URL builder factory',
       prompt: code`
         Export \`makeUrlBuilder(base)\` returning \`fn(path, params)\`:
@@ -1751,6 +1838,7 @@ addTen(5);  // 15
 );
 
 export default module_('higher-order', 'Higher-Order Functions', [
+  warmupBridge,
   functionsAsValuesLesson,
   callbacksLesson,
   closuresLesson,

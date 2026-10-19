@@ -1,5 +1,13 @@
+import type { LearningOverview, SearchResult, ProjectEvidence, Submission, LessonLocation, ActivityStats, Achievement, PracticeSet, PracticeMode, MissReason } from '../../shared/types';
+export type { LearningOverview, SearchResult, ProjectEvidence, Submission, LessonLocation, ActivityStats, Achievement, PracticeSet, PracticeMode, MissReason, WeakSkill } from '../../shared/types';
+
 async function j<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    const text = await res.text();
+    let message = text;
+    try { message = JSON.parse(text).error ?? text; } catch { /* Plain-text error response. */ }
+    throw new Error(`${res.status}: ${String(message).slice(0, 500)}`);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -11,6 +19,8 @@ export interface CourseSummary {
   moduleCount: number;
   total: number;
   solved: number;
+  track: string;
+  types: string[];
 }
 
 export interface CourseDetail {
@@ -20,11 +30,14 @@ export interface CourseDetail {
   modules: {
     id: string;
     title: string;
-    lessons: { id: string; title: string; total: number; solved: number }[];
+    lessons: { id: string; title: string; total: number; solved: number; types: string[] }[];
   }[];
 }
 
 export interface LessonPayload {
+  bookmarked: boolean;
+  previousLesson: LessonLocation | null;
+  nextLesson: LessonLocation | null;
   courseTitle: string;
   moduleTitle: string;
   lesson: {
@@ -37,7 +50,12 @@ export interface LessonPayload {
 
 export interface PublicExercise {
   id: string;
-  type: 'code' | 'quiz' | 'output';
+  type: 'code' | 'quiz' | 'output' | 'written' | 'parsons' | 'fill' | 'spot' | 'match' | 'flashcard' | 'steps';
+  format?: 'debugging' | 'test-writing' | 'pr-review' | 'schema-migration' | 'incident' | 'project';
+  skills?: string[];
+  reviewOf?: string;
+  mastery?: string | null;
+  rubric?: { id: string; label: string }[];
   title: string;
   prompt: string;
   difficulty: 1 | 2 | 3;
@@ -50,13 +68,36 @@ export interface PublicExercise {
   testNames?: string[];
   // quiz
   options?: string[];
-  // output
+  // output, spot
   code?: string;
+  // parsons
+  pieces?: string[];
+  lineCount?: number;
+  // fill
+  template?: string;
+  blankCount?: number;
+  mode?: 'code' | 'text';
+  // spot
+  bugCount?: number;
+  // match
+  left?: string[];
+  right?: string[];
+  // flashcard
+  back?: string;
+  // steps
+  steps?: { text: string; question?: string; options?: string[] }[];
 }
 
 export interface GradeResult {
   pass: boolean;
-  results: { name: string; pass: boolean; message?: string }[];
+  results: { name: string; pass: boolean; message?: string; input?: string; expected?: string; actual?: string; operator?: string }[];
+  mastery?: string | null;
+  submissionId?: number;
+  selfAssessed?: boolean;
+  stdout?: string;
+  stderr?: string;
+  reviewCleared?: boolean;
+  reviewXp?: number;
   xpAwarded: number;
   explanation?: string;
   solution?: string;
@@ -66,12 +107,46 @@ export interface Stats {
   totalXp: number;
   solved: number;
   streak: number;
+  bestStreak: number;
   level: number;
   nextLevelXp: number;
   totalExercises: number;
 }
 
+export interface ExerciseState {
+  hintsUsed: number; revealed: boolean; mastery: string | null; submissions: Submission[]; attempts: number;
+}
+export interface RunResult {
+  stdout: string; stderr: string; timedOut: boolean; exitCode?: number | null; error?: string;
+}
+type LocationInput = { courseId: string; moduleId: string; lessonId: string; exerciseId?: string };
+const get = <T,>(url: string) => fetch(url).then(j<T>);
+const post = <T,>(url: string, body: unknown) => fetch(url, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+}).then(j<T>);
+
 export const api = {
+  exerciseState: (exerciseId: string) => get<ExerciseState>(`/api/exercise-state?exerciseId=${encodeURIComponent(exerciseId)}`),
+  learning: () => get<LearningOverview>('/api/learning'),
+  activity: () => get<ActivityStats>('/api/activity'),
+  achievements: () => get<Achievement[]>('/api/achievements'),
+  missReason: (submissionId: number, reason: MissReason) => post<{ ok: true }>('/api/miss-reason', { submissionId, reason }),
+  practice: (filters: { mode: PracticeMode; courseId?: string; difficulty?: string; type?: string; skill?: string; count: number }) => {
+    const params = new URLSearchParams({ mode: filters.mode, count: String(filters.count) });
+    if (filters.courseId) params.set('courseId', filters.courseId);
+    if (filters.difficulty) params.set('difficulty', filters.difficulty);
+    if (filters.type) params.set('type', filters.type);
+    if (filters.skill) params.set('skill', filters.skill);
+    return get<PracticeSet>(`/api/practice?${params}`);
+  },
+  deferReview: (skillId: string) => post<{ ok: boolean }>('/api/reviews/defer', { skillId }),
+  search: (q: string) => get<SearchResult[]>(`/api/search?q=${encodeURIComponent(q)}`),
+  saveResume: (location: LocationInput) => post<void>('/api/resume', location),
+  bookmark: (location: LocationInput & { bookmarked: boolean }) => post<void>('/api/bookmarks', location),
+  projectEvidence: (evidence: { skillId: string; title: string; artifact: string; note: string }) => post<ProjectEvidence>('/api/project-evidence', evidence),
+  hint: (exerciseId: string) => post<{ hintsUsed: number }>('/api/hint', { exerciseId }),
+  gradeWritten: (exerciseId: string, answer: string, criteria: string[]) => post<GradeResult>('/api/grade-written', { exerciseId, answer, criteria }),
+  gradeInteractive: (exerciseId: string, answer: unknown) => post<GradeResult>('/api/grade-interactive', { exerciseId, answer }),
   courses: () => fetch('/api/courses').then((r) => j<CourseSummary[]>(r)),
   course: (id: string) => fetch(`/api/courses/${id}`).then((r) => j<CourseDetail>(r)),
   lesson: (c: string, m: string, l: string) =>
@@ -106,5 +181,5 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, language }),
-    }).then((r) => j<{ stdout: string; stderr: string; timedOut: boolean }>(r)),
+    }).then((r) => j<RunResult>(r)),
 };

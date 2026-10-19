@@ -76,6 +76,8 @@ Line by line: \`price\` is bound once and forever. \`quantity\` is declared with
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -129,6 +131,40 @@ Line by line: \`price\` is bound once and forever. \`quantity\` is declared with
       ],
       explanation:
         '`level` and `threshold` are both reassigned inside the loop, so they must be declared with `let`. The parameter `xp` is already reassignable. This is the practical rule: write `const`, and the moment you need to reassign, switch that one declaration to `let`.',
+    }),
+    fnEx({
+      slug: 'running-totals',
+      title: 'Running totals',
+      prompt:
+        'Export `runningTotals(nums)` returning a NEW array where entry i is the sum of `nums[0]` through `nums[i]`, e.g. `[3, 1, 4]` → `[3, 4, 8]`. An empty array gives `[]`. Choose `const` or `let` deliberately: one binding must be reassigned, the result array must not be.',
+      fn: 'runningTotals',
+      cases: [
+        { args: [[3, 1, 4]], expect: [3, 4, 8] },
+        { args: [[]], expect: [] },
+        { args: [[5]], expect: [5] },
+        { args: [[2, -2, 7]], expect: [2, 0, 7] },
+      ],
+      difficulty: 2,
+      skills: ['data-transformation'],
+      reviewOf: 'js-fundamentals/values/variables/shadowing-challenge',
+      starter: 'export function runningTotals(nums) {\n  // your code here\n}\n',
+      solution: code`
+        export function runningTotals(nums) {
+          const totals = [];
+          let sum = 0;
+          for (const n of nums) {
+            sum = sum + n;
+            totals.push(sum);
+          }
+          return totals;
+        }
+      `,
+      hints: [
+        'Keep a running sum that changes on every iteration — that one needs `let`.',
+        'The result array is only pushed to, never reassigned, so it can be `const`.',
+      ],
+      explanation:
+        'Two bindings, two different jobs: `sum` is reassigned each pass so it must be `let`, while `totals` is mutated with push but never rebound, so `const` is correct. This is the same declaration judgment as the countdown challenge, but the reassigned value is an accumulator rather than a loop counter.',
     }),
     codeEx({
       slug: 'shadowing-challenge',
@@ -204,6 +240,7 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
   [
     quiz({
       slug: 'quiz-typeof-null',
+      skills: ['type-narrowing'],
       prompt: 'What does `typeof null` evaluate to?',
       options: ["`'null'`", "`'object'`", "`'undefined'`", 'It throws'],
       answer: 1,
@@ -212,6 +249,7 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
     }),
     quiz({
       slug: 'quiz-typeof-array',
+      skills: ['type-narrowing'],
       prompt: 'How do you reliably check that `v` is an array?',
       options: ["`typeof v === 'array'`", '`Array.isArray(v)`', "`v instanceof 'Array'`", '`v.isArray()`'],
       answer: 1,
@@ -220,6 +258,7 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
     }),
     outputEx({
       slug: 'output-typeof-chain',
+      skills: ['type-narrowing'],
       code: code`
         console.log(typeof 'hello');
         console.log(typeof 99);
@@ -232,14 +271,16 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
     }),
     ...variants(
       [
-        { slug: 'is-string', fn: 'isString', type: 'string', cases: [{ args: ['hi'], expect: true }, { args: [42], expect: false }, { args: [''], expect: true }] },
-        { slug: 'is-number', fn: 'isNumber', type: 'number', cases: [{ args: [3.14], expect: true }, { args: ['3.14'], expect: false }, { args: [0], expect: true }] },
-        { slug: 'is-boolean', fn: 'isBoolean', type: 'boolean', cases: [{ args: [false], expect: true }, { args: [0], expect: false }, { args: [true], expect: true }] },
-        { slug: 'is-undefined', fn: 'isUndefined', type: 'undefined', cases: [{ args: [null], expect: false }, { args: ['undefined'], expect: false }] },
+        { slug: 'is-string', skills: ['type-narrowing'], fn: 'isString', type: 'string', cases: [{ args: ['hi'], expect: true }, { args: [42], expect: false }, { args: [''], expect: true }] },
+        { slug: 'is-number', skills: ['type-narrowing'], fn: 'isNumber', type: 'number', cases: [{ args: [3.14], expect: true }, { args: ['3.14'], expect: false }, { args: [0], expect: true }] },
+        { slug: 'is-boolean', skills: ['type-narrowing'], fn: 'isBoolean', type: 'boolean', cases: [{ args: [false], expect: true }, { args: [0], expect: false }, { args: [true], expect: true }] },
+        { slug: 'is-undefined', skills: ['type-narrowing'], fn: 'isUndefined', type: 'undefined', cases: [{ args: [null], expect: false }, { args: ['undefined'], expect: false }] },
       ],
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: `Type check: ${p.type}`,
           prompt: `Export a function \`${p.fn}(v)\` that returns \`true\` when \`v\` is a ${p.type} primitive, else \`false\`. Use \`typeof\`.`,
           fn: p.fn,
@@ -253,6 +294,7 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
     ),
     fnEx({
       slug: 'is-undefined-extra',
+      skills: ['type-narrowing'],
       title: 'undefined vs null',
       prompt:
         'Export `isMissing(v)` that returns `true` when `v` is either `null` **or** `undefined`, and `false` for everything else (including `0`, `""`, `false`, and `NaN`).',
@@ -279,6 +321,8 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
     }),
     fnEx({
       slug: 'describe-value',
+      skills: ['type-narrowing'],
+      reviewOf: 'js-fundamentals/values/primitive-types/safe-type-report',
       title: 'Describe any value',
       prompt:
         "Export `describe(v)` returning: `'null'` for null, `'array'` for arrays, otherwise whatever `typeof v` returns.",
@@ -308,6 +352,7 @@ Order matters: \`null\` and arrays both report \`'object'\` from \`typeof\`, so 
     }),
     codeEx({
       slug: 'safe-type-report',
+      skills: ['type-narrowing', 'data-transformation'],
       title: 'Challenge: type census',
       prompt:
         'Export `typeCensus(values)` that takes an array and returns an object counting values by `describe`-style type, e.g. `typeCensus([1, "a", null, 2])` → `{ number: 2, string: 1, null: 1 }`. Treat arrays as `"array"` and null as `"null"`.',
@@ -393,6 +438,7 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
     }),
     quiz({
       slug: 'quiz-nan',
+      skills: ['type-narrowing'],
       prompt: 'Which expression reliably checks whether `x` is `NaN`?',
       options: ['`x === NaN`', '`Number.isNaN(x)`', '`x == NaN`', "`typeof x === 'NaN'`"],
       answer: 1,
@@ -415,9 +461,9 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
     ...variants(
       [
         { slug: 'cents-to-display', fn: 'centsToDisplay', desc: "converts integer cents to a display string with two decimals, e.g. `1999` → `'19.99'`", cases: [{ args: [1999], expect: '19.99' }, { args: [5], expect: '0.05' }, { args: [100], expect: '1.00' }], sol: "export function centsToDisplay(cents) {\n  return (cents / 100).toFixed(2);\n}", hint: 'Divide by 100, then `toFixed(2)`.', why: '`toFixed(2)` pads and rounds to exactly two decimals and returns a string — ideal at the display edge. The arithmetic stays in integers until this final step, so no float drift can accumulate.' },
-        { slug: 'total-cents', fn: 'totalCents', desc: 'takes unit price in cents and a quantity, returns the exact total in cents', cases: [{ args: [1999, 3], expect: 5997 }, { args: [1, 0], expect: 0 }, { args: [250, 4], expect: 1000 }], sol: 'export function totalCents(priceCents, qty) {\n  return priceCents * qty;\n}', hint: 'Integer times integer is exact (within safe-integer range).', why: 'Because both operands are integers, the product is exact — IEEE-754 represents all integers up to 2⁵³ − 1 precisely. This is the whole argument for storing money in cents.' },
-        { slug: 'clamp', fn: 'clamp', desc: 'clamps `n` into the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 0, 10], expect: 5 }, { args: [-3, 0, 10], expect: 0 }, { args: [99, 0, 10], expect: 10 }], sol: 'export function clamp(n, min, max) {\n  return Math.min(max, Math.max(min, n));\n}', hint: 'Combine Math.max (to enforce the floor) and Math.min (the ceiling).', why: '`Math.max(min, n)` raises anything below the floor up to it; wrapping that in `Math.min(max, …)` caps anything above the ceiling. Clamp shows up everywhere: pagination bounds, volume sliders, scroll offsets.' },
-        { slug: 'average', fn: 'average', desc: 'returns the mean of an array of numbers, and `0` for an empty array', cases: [{ args: [[2, 4, 6]], expect: 4 }, { args: [[]], expect: 0 }, { args: [[5]], expect: 5 }], sol: code`
+        { slug: 'total-cents', reviewOf: 'js-fundamentals/values/numbers-math/price-breakdown', fn: 'totalCents', desc: 'takes unit price in cents and a quantity, returns the exact total in cents', cases: [{ args: [1999, 3], expect: 5997 }, { args: [1, 0], expect: 0 }, { args: [250, 4], expect: 1000 }], sol: 'export function totalCents(priceCents, qty) {\n  return priceCents * qty;\n}', hint: 'Integer times integer is exact (within safe-integer range).', why: 'Because both operands are integers, the product is exact — IEEE-754 represents all integers up to 2⁵³ − 1 precisely. This is the whole argument for storing money in cents.' },
+        { slug: 'clamp', skills: ['crud-validation'], fn: 'clamp', desc: 'clamps `n` into the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 0, 10], expect: 5 }, { args: [-3, 0, 10], expect: 0 }, { args: [99, 0, 10], expect: 10 }], sol: 'export function clamp(n, min, max) {\n  return Math.min(max, Math.max(min, n));\n}', hint: 'Combine Math.max (to enforce the floor) and Math.min (the ceiling).', why: '`Math.max(min, n)` raises anything below the floor up to it; wrapping that in `Math.min(max, …)` caps anything above the ceiling. Clamp shows up everywhere: pagination bounds, volume sliders, scroll offsets.' },
+        { slug: 'average', skills: ['data-transformation'], fn: 'average', desc: 'returns the mean of an array of numbers, and `0` for an empty array', cases: [{ args: [[2, 4, 6]], expect: 4 }, { args: [[]], expect: 0 }, { args: [[5]], expect: 5 }], sol: code`
           export function average(nums) {
             if (nums.length === 0) return 0;
             let sum = 0;
@@ -425,7 +471,7 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
             return sum / nums.length;
           }
         `, hint: 'Guard the empty case first — dividing by zero gives NaN, not an error.', why: 'The empty-array guard matters because `0 / 0` is `NaN` in JavaScript, not an exception — the bug would travel silently downstream. Guard first, then a simple sum-and-divide.' },
-        { slug: 'parse-quantity', fn: 'parseQuantity', desc: "parses a string into a whole number with `Number.parseInt(s, 10)`; returns `1` if the result is `NaN` or less than 1, e.g. `'3'` → 3, `'abc'` → 1, `'-2'` → 1", cases: [{ args: ['3'], expect: 3 }, { args: ['abc'], expect: 1 }, { args: ['-2'], expect: 1 }, { args: ['10 items'], expect: 10 }], sol: code`
+        { slug: 'parse-quantity', skills: ['crud-validation'], fn: 'parseQuantity', desc: "parses a string into a whole number with `Number.parseInt(s, 10)`; returns `1` if the result is `NaN` or less than 1, e.g. `'3'` → 3, `'abc'` → 1, `'-2'` → 1", cases: [{ args: ['3'], expect: 3 }, { args: ['abc'], expect: 1 }, { args: ['-2'], expect: 1 }, { args: ['10 items'], expect: 10 }], sol: code`
           export function parseQuantity(s) {
             const n = Number.parseInt(s, 10);
             if (Number.isNaN(n) || n < 1) return 1;
@@ -436,6 +482,8 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title ?? p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -467,6 +515,7 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
     }),
     codeEx({
       slug: 'price-breakdown',
+      skills: ['data-transformation'],
       title: 'Challenge: order totals',
       prompt: code`
         Export \`orderTotal(items, taxRate)\` where \`items\` is an array of \`{ priceCents, qty }\` and \`taxRate\` is e.g. \`0.08\`.
@@ -579,7 +628,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
     ...variants(
       [
         { slug: 'shout', fn: 'shout', desc: "upper-cases the text and appends '!', e.g. `'hi'` → `'HI!'`", cases: [{ args: ['hi'], expect: 'HI!' }, { args: [''], expect: '!' }, { args: ['Stop'], expect: 'STOP!' }], sol: "export function shout(s) {\n  return s.toUpperCase() + '!';\n}", hint: 'toUpperCase, then concatenate.', why: 'Method call then concatenation. `toUpperCase()` returns a new string; `+` joins it with the literal. A template literal works identically.' },
-        { slug: 'initials', fn: 'initials', desc: "returns the upper-case initials of a two-word name, e.g. `'ada lovelace'` → `'AL'`", cases: [{ args: ['ada lovelace'], expect: 'AL' }, { args: ['grace hopper'], expect: 'GH' }], sol: code`
+        { slug: 'initials', skills: ['data-transformation'], fn: 'initials', desc: "returns the upper-case initials of a two-word name, e.g. `'ada lovelace'` → `'AL'`", cases: [{ args: ['ada lovelace'], expect: 'AL' }, { args: ['grace hopper'], expect: 'GH' }], sol: code`
           export function initials(name) {
             const parts = name.split(' ');
             return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -592,7 +641,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
             return local[0] + '*'.repeat(local.length - 1) + email.slice(at);
           }
         `, hint: 'Find the @ with indexOf, slice the local part, rebuild with "*".repeat(...).', why: "Three-part rebuild: first char, `'*'.repeat(n)` for the hidden chars, then the untouched `@domain` tail via `slice(at)`. `repeat` is the clean way to generate n copies of a character." },
-        { slug: 'count-char', fn: 'countChar', desc: 'counts occurrences of character `c` in string `s` (args: s, c)', cases: [{ args: ['banana', 'a'], expect: 3 }, { args: ['hello', 'z'], expect: 0 }, { args: ['', 'x'], expect: 0 }], sol: code`
+        { slug: 'count-char', skills: ['data-transformation'], fn: 'countChar', desc: 'counts occurrences of character `c` in string `s` (args: s, c)', cases: [{ args: ['banana', 'a'], expect: 3 }, { args: ['hello', 'z'], expect: 0 }, { args: ['', 'x'], expect: 0 }], sol: code`
           export function countChar(s, c) {
             let count = 0;
             for (const ch of s) {
@@ -601,7 +650,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
             return count;
           }
         `, hint: 'Loop over the string with for...of and compare each character.', why: 'Strings are iterable, so `for...of` visits each character. An alternative one-liner is `s.split(c).length - 1` — splitting on a character produces one more piece than there are separators.' },
-        { slug: 'title-case', fn: 'titleCase', desc: "capitalizes the first letter of each space-separated word, lower-casing the rest, e.g. `'hello world'` → `'Hello World'`", cases: [{ args: ['hello world'], expect: 'Hello World' }, { args: ['JAVASCRIPT'], expect: 'Javascript' }], sol: code`
+        { slug: 'title-case', skills: ['data-transformation'], fn: 'titleCase', desc: "capitalizes the first letter of each space-separated word, lower-casing the rest, e.g. `'hello world'` → `'Hello World'`", cases: [{ args: ['hello world'], expect: 'Hello World' }, { args: ['JAVASCRIPT'], expect: 'Javascript' }], sol: code`
           export function titleCase(s) {
             return s
               .toLowerCase()
@@ -614,6 +663,8 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -627,6 +678,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
     ),
     fnEx({
       slug: 'slugify',
+      skills: ['crud-validation'],
       title: 'Slugify',
       prompt:
         "Export `slugify(title)`: trim, lowercase, replace each space with `-`. `'  Hello World  '` → `'hello-world'`.",
@@ -643,12 +695,42 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
       explanation:
         'Order is load-bearing: trimming after replacing would leave the outer spaces converted into leading/trailing dashes. And `replaceAll` (not `replace`) is needed because titles have many spaces. You will write this exact function for every blog/CMS CRUD app.',
     }),
+    fnEx({
+      slug: 'menu-line',
+      title: 'Dotted menu line',
+      prompt:
+        "Export `menuLine(item, priceCents, width)` returning a line of EXACTLY `width` characters: the item name, then dots, then the price formatted as dollars like `$2.50`. Example: `menuLine('Tea', 250, 12)` → `'Tea....$2.50'`. If the name and price leave no room, put a single dot between them anyway (the line is then longer than `width`).",
+      fn: 'menuLine',
+      cases: [
+        { args: ['Tea', 250, 12], expect: 'Tea....$2.50' },
+        { args: ['Espresso', 1099, 16], expect: 'Espresso..$10.99' },
+        { args: ['Hot chocolate', 400, 10], expect: 'Hot chocolate.$4.00' },
+        { args: ['Ice', 5, 10], expect: 'Ice..$0.05' },
+      ],
+      difficulty: 2,
+      reviewOf: 'js-fundamentals/values/strings/template-receipt',
+      starter: 'export function menuLine(item, priceCents, width) {\n  // your code here\n}\n',
+      solution: code`
+        export function menuLine(item, priceCents, width) {
+          const price = '$' + (priceCents / 100).toFixed(2);
+          const dots = Math.max(1, width - item.length - price.length);
+          return item + '.'.repeat(dots) + price;
+        }
+      `,
+      hints: [
+        'Format the price string first; its length depends on the amount.',
+        'The number of dots is whatever width remains after the name and the price.',
+        "Use Math.max(1, ...) so there is always at least one dot, then '.'.repeat(n).",
+      ],
+      explanation:
+        'Unlike the receipt challenge, the padding here depends on the formatted price, so the price must be built first and then measured. `toFixed(2)` converts cents only at the display edge, and `repeat` fills the gap. Clamping the dot count with Math.max keeps long names readable instead of passing a negative count to repeat, which would throw a RangeError.',
+    }),
     codeEx({
       slug: 'template-receipt',
       title: 'Challenge: receipt line',
       prompt: code`
         Export \`receiptLine(name, qty, priceCents)\` returning a fixed-width line:
-        - name left-padded... no — name padded on the RIGHT to 12 chars (\`padEnd\`)
+        - the name padded on the RIGHT with spaces to 12 chars (\`padEnd\`)
         - then \`qty x\` and the total (\`qty * priceCents\`) formatted as dollars with two decimals
         - Example: \`receiptLine('Coffee', 2, 350)\` → \`'Coffee      2 x $7.00'\`
         (name padded to 12, single spaces between the rest)

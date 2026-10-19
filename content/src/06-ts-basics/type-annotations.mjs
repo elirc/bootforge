@@ -1,9 +1,12 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import warmupLesson from './warmup.mjs';
 
 // All code exercises in this course use language: 'ts'.
 const tsFn = (p) =>
   fnEx({
     slug: p.slug,
+    skills: p.skills,
+    reviewOf: p.reviewOf,
     title: p.title ?? p.fn,
     prompt: p.prompt ?? `Export a function \`${p.sig}\` that ${p.desc}.`,
     fn: p.fn,
@@ -243,6 +246,7 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
         },
         {
           slug: 'ts-apply-discount',
+          reviewOf: 'ts-basics/type-annotations/primitives-and-annotations/ts-price-label-challenge',
           fn: 'applyDiscount',
           sig: 'applyDiscount(priceCents: number, percent: number): number',
           desc: 'returns the discounted price in cents, rounded with `Math.round`: `(2000, 25)` → `1500`',
@@ -300,35 +304,35 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
       ],
       (p) => tsFn(p)
     ),
-    codeEx({
+    // Annotation-only fixes cannot be graded at runtime (TS is transpiled, not type-checked), so this is a judgment quiz.
+    quiz({
       slug: 'ts-fix-annotations',
       title: 'Fix the types, keep the logic',
-      language: 'ts',
-      prompt:
-        "This function's annotations are wrong — the logic treats `qty` as a number and returns a string, but the signature says otherwise. Fix ONLY the annotations so they describe what the code actually does (`qty: number`, returns `string`). Keep the body identical.",
-      starter: code`
+      prompt: code`
+        This function's annotations disagree with what its body does:
+
+        \`\`\`ts
         export function lineTotal(item: string, qty: string, priceCents: number): number {
           const total = (qty * priceCents) / 100;
           return item + ': $' + total.toFixed(2);
         }
+        \`\`\`
+
+        Keeping the body identical, which signature describes what the code actually does?
       `,
-      solution: code`
-        export function lineTotal(item: string, qty: number, priceCents: number): string {
-          const total = (qty * priceCents) / 100;
-          return item + ': $' + total.toFixed(2);
-        }
-      `,
-      tests: [
-        { name: 'exports lineTotal', code: "assert.equal(typeof mod.lineTotal, 'function', 'export lineTotal');" },
-        { name: 'computes a formatted line', code: "assert.equal(mod.lineTotal('mug', 3, 450), 'mug: $13.50');" },
-        { name: 'single item', code: "assert.equal(mod.lineTotal('pen', 1, 199), 'pen: $1.99');" },
+      options: [
+        'lineTotal(item: string, qty: number, priceCents: number): string',
+        'lineTotal(item: string, qty: string, priceCents: number): string',
+        'lineTotal(item: string, qty: number, priceCents: number): number',
+        'lineTotal(item: number, qty: number, priceCents: number): string',
       ],
+      answer: 0,
       hints: [
-        'What does the body DO with qty? Multiply — so its annotation must be number.',
-        'What does the body return? A concatenated string — so the return annotation must be string.',
+        'What does the body DO with qty? It multiplies, so its annotation must be number.',
+        'What does the body return? A concatenated string.',
       ],
       explanation:
-        'Annotations are claims, and wrong claims are worse than none — every caller would be forced to pass a string qty and expect a number back. Reading the body to determine the true types is a daily TypeScript skill: the compiler checks consistency, but a human decides which side (annotation or implementation) is wrong.',
+        'Annotations are claims, and wrong claims are worse than none: every caller would be forced to pass a string qty and expect a number back. Read the body to find the true types: qty is multiplied (number) and the result is string concatenation (string). The compiler checks consistency, but a human decides which side, annotation or implementation, is wrong.',
     }),
     codeEx({
       slug: 'ts-price-label-challenge',
@@ -440,6 +444,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
     }),
     quiz({
       slug: 'quiz-readonly',
+      skills: ['immutability'],
       prompt: 'What does `readonly id: number` in an interface actually enforce?',
       difficulty: 2,
       options: [
@@ -454,6 +459,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
     }),
     quiz({
       slug: 'quiz-structural',
+      skills: ['type-narrowing'],
       prompt: 'Function `save(user: User)` expects `interface User { id: number; name: string }`. You call it with a variable holding `{ id: 1, name: "Ada", role: "admin" }`. What happens?',
       difficulty: 2,
       options: [
@@ -529,6 +535,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-display-name',
+          skills: ['type-narrowing'],
           fn: 'displayName',
           prompt: "Define `User { id: number; name: string; nickname?: string }` and export `displayName(u: User): string` returning the nickname when present, otherwise the name.",
           cases: [
@@ -598,6 +605,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-update-email',
+          skills: ['immutability'],
           fn: 'updateEmail',
           prompt: "Define `Account { id: number; email: string; verified: boolean }` and export `updateEmail(acc: Account, email: string): Account` returning a NEW account object with the new email and `verified` reset to `false` (changing email requires re-verification). Do not mutate the input.",
           cases: [
@@ -620,6 +628,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-task-line',
+          skills: ['type-narrowing'],
           fn: 'taskLine',
           prompt: "Define `Task { title: string; done: boolean; dueDate?: string }` and export `taskLine(t: Task): string` returning `'[x] <title>'` when done or `'[ ] <title>'` when not, appending `' (due <dueDate>)'` when dueDate is present. E.g. `{title:'ship', done:false, dueDate:'2024-04-01'}` → `'[ ] ship (due 2024-04-01)'`.",
           cases: [
@@ -645,6 +654,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-move-point',
+          skills: ['immutability'],
           fn: 'moveBy',
           prompt: "Define `Point { x: number; y: number }` and export `moveBy(p: Point, dx: number, dy: number): Point` returning a NEW point shifted by the deltas.",
           cases: [
@@ -667,6 +677,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-contact-card',
+          skills: ['type-narrowing'],
           fn: 'contactCard',
           prompt: "Define `Contact { name: string; email?: string; phone?: string }` and export `contactCard(c: Contact): string` returning the name, then `' · <email>'` if present, then `' · <phone>'` if present: `{name:'Ada', email:'a@x.io'}` → `'Ada · a@x.io'`.",
           cases: [
@@ -694,6 +705,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-cart-item-total',
+          reviewOf: 'ts-basics/type-annotations/interfaces-and-object-types/ts-invoice-challenge',
           fn: 'itemTotal',
           prompt: "Define `CartItem { sku: string; priceCents: number; qty: number }` and export `itemTotal(item: CartItem): number` returning `priceCents * qty`.",
           cases: [
@@ -765,6 +777,8 @@ TypeScript is **structural**: any object with the right properties satisfies the
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           language: 'ts',
           prompt: p.prompt,
@@ -810,6 +824,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
     }),
     codeEx({
       slug: 'ts-no-mutation',
+      skills: ['immutability'],
       title: 'Immutability check',
       language: 'ts',
       prompt:
@@ -836,6 +851,7 @@ TypeScript is **structural**: any object with the right properties satisfies the
     }),
     codeEx({
       slug: 'ts-invoice-challenge',
+      skills: ['data-transformation'],
       title: 'Challenge: invoice totals',
       language: 'ts',
       difficulty: 3,
@@ -988,6 +1004,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
     }),
     quiz({
       slug: 'quiz-map-type-flow',
+      skills: ['data-transformation'],
       prompt: 'Given `const words: string[]`, what is the type of `words.map(w => w.length)`?',
       options: ['`string[]`', '`number[]` — map transforms the element type', '`any[]`', '`[string, number]`'],
       answer: 1,
@@ -996,6 +1013,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
     }),
     outputEx({
       slug: 'output-typed-transform',
+      skills: ['data-transformation'],
       language: 'ts',
       code: code`
         const prices: number[] = [900, 1500, 250];
@@ -1030,6 +1048,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
       [
         {
           slug: 'ts-sum-all',
+          skills: ['data-transformation'],
           fn: 'sumAll',
           sig: 'sumAll(nums: number[]): number',
           desc: 'returns the sum of all numbers (0 for an empty array)',
@@ -1041,6 +1060,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-longest-word',
+          skills: ['data-transformation'],
           fn: 'longestWord',
           sig: 'longestWord(words: string[]): string',
           desc: "returns the longest string (first wins on ties). Assume a non-empty array",
@@ -1060,6 +1080,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-evens-only',
+          skills: ['data-transformation'],
           fn: 'evensOnly',
           sig: 'evensOnly(nums: number[]): number[]',
           desc: 'returns a new array with only the even numbers, preserving order',
@@ -1071,6 +1092,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-word-lengths',
+          skills: ['data-transformation'],
           fn: 'wordLengths',
           sig: 'wordLengths(words: string[]): number[]',
           desc: 'maps each word to its length',
@@ -1127,6 +1149,8 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-entries-to-object',
+          reviewOf: 'ts-basics/type-annotations/arrays-and-tuples/ts-scoreboard-challenge',
+          skills: ['data-transformation'],
           fn: 'entriesToObject',
           sig: 'entriesToObject(entries: [string, number][]): Record<string, number>',
           desc: "converts an array of `[key, value]` tuples into an object: `[['a', 1], ['b', 2]]` → `{ a: 1, b: 2 }` (later duplicates overwrite earlier ones)",
@@ -1162,6 +1186,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-reverse-copy',
+          skills: ['immutability'],
           fn: 'reverseCopy',
           sig: 'reverseCopy(items: string[]): string[]',
           desc: 'returns a NEW array with the elements in reverse order, leaving the input unchanged',
@@ -1173,6 +1198,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-top-n',
+          skills: ['data-transformation', 'immutability'],
           fn: 'topN',
           sig: 'topN(scores: number[], n: number): number[]',
           desc: 'returns the `n` largest scores in descending order, without mutating the input',
@@ -1188,6 +1214,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-range-pairs',
+          skills: ['data-transformation'],
           fn: 'indexPairs',
           sig: 'indexPairs(words: string[]): [number, string][]',
           desc: "pairs each word with its index: `['a', 'b']` → `[[0, 'a'], [1, 'b']]`",
@@ -1222,6 +1249,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
     }),
     codeEx({
       slug: 'ts-scoreboard-challenge',
+      skills: ['data-transformation'],
       title: 'Challenge: scoreboard',
       language: 'ts',
       difficulty: 3,
@@ -1301,6 +1329,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
   [
     quiz({
       slug: 'quiz-callback-type',
+      skills: ['higher-order-functions'],
       prompt: 'Which annotation says "fn takes a string and returns a number"?',
       options: [
         'fn: (s: string) => number',
@@ -1381,6 +1410,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
     }),
     outputEx({
       slug: 'output-callback-use',
+      skills: ['higher-order-functions'],
       language: 'ts',
       code: code`
         function twice(fn: (n: number) => number, start: number): number {
@@ -1413,6 +1443,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       [
         {
           slug: 'ts-apply-twice',
+          skills: ['higher-order-functions'],
           fn: 'applyTwice',
           prompt: 'Export `applyTwice(fn: (n: number) => number, n: number): number` that applies `fn` to `n`, then applies it again to the result.',
           starter: 'export function applyTwice(fn: (n: number) => number, n: number): number {\n  // your code here\n}\n',
@@ -1426,6 +1457,8 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
         },
         {
           slug: 'ts-count-matching',
+          reviewOf: 'ts-basics/type-annotations/functions-and-signatures/ts-filter-map-challenge',
+          skills: ['higher-order-functions'],
           fn: 'countMatching',
           prompt: 'Export `countMatching(nums: number[], predicate: (n: number) => boolean): number` counting how many elements satisfy the predicate.',
           starter: 'export function countMatching(nums: number[], predicate: (n: number) => boolean): number {\n  // your code here\n}\n',
@@ -1440,6 +1473,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
         },
         {
           slug: 'ts-transform-all',
+          skills: ['higher-order-functions', 'data-transformation'],
           fn: 'transformAll',
           prompt: 'Export `transformAll(words: string[], fn: (s: string) => string): string[]` applying `fn` to every element and returning the new array.',
           starter: 'export function transformAll(words: string[], fn: (s: string) => string): string[] {\n  // your code here\n}\n',
@@ -1498,6 +1532,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
         },
         {
           slug: 'ts-make-multiplier',
+          skills: ['higher-order-functions', 'closures'],
           fn: 'makeMultiplier',
           prompt: 'Export `makeMultiplier(factor: number): (n: number) => number` returning a function that multiplies its argument by `factor`. Note the RETURN type is itself a function type.',
           starter: 'export function makeMultiplier(factor: number): (n: number) => number {\n  // your code here\n}\n',
@@ -1511,6 +1546,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
         },
         {
           slug: 'ts-tally-with',
+          skills: ['higher-order-functions'],
           fn: 'tallyWith',
           prompt: 'Export `tallyWith(items: string[], score: (item: string) => number): number` that sums `score(item)` across all items.',
           starter: 'export function tallyWith(items: string[], score: (item: string) => number): number {\n  // your code here\n}\n',
@@ -1533,6 +1569,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
         },
         {
           slug: 'ts-any-match',
+          skills: ['higher-order-functions'],
           fn: 'anyMatch',
           prompt: 'Export `anyMatch(nums: number[], predicate: (n: number) => boolean): boolean` returning `true` when at least one element satisfies the predicate, stopping at the first hit.',
           starter: 'export function anyMatch(nums: number[], predicate: (n: number) => boolean): boolean {\n  // your code here\n}\n',
@@ -1548,6 +1585,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
         },
         {
           slug: 'ts-repeat-call',
+          skills: ['higher-order-functions'],
           fn: 'collectCalls',
           prompt: 'Export `collectCalls(times: number, fn: (i: number) => string): string[]` calling `fn` with each index `0 .. times-1` and collecting the results in order.',
           starter: 'export function collectCalls(times: number, fn: (i: number) => string): string[] {\n  // your code here\n}\n',
@@ -1571,6 +1609,8 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           language: 'ts',
           prompt: p.prompt,
@@ -1586,6 +1626,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
     ),
     codeEx({
       slug: 'ts-fail-never',
+      skills: ['error-handling'],
       title: 'A never-returning helper',
       language: 'ts',
       prompt:
@@ -1624,6 +1665,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
     }),
     codeEx({
       slug: 'ts-compose',
+      skills: ['higher-order-functions'],
       title: 'Compose two functions',
       language: 'ts',
       prompt:
@@ -1641,6 +1683,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
     }),
     codeEx({
       slug: 'ts-filter-map-challenge',
+      skills: ['higher-order-functions', 'data-transformation'],
       title: 'Challenge: filterMap',
       language: 'ts',
       difficulty: 3,
@@ -1678,6 +1721,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
 );
 
 export default module_('type-annotations', 'Type Annotations', [
+  warmupLesson,
   primitivesLesson,
   interfacesLesson,
   arraysLesson,

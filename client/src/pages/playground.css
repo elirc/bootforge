@@ -1,0 +1,12 @@
+/* ---- Playground: phone layout (desktop is unchanged) ----
+   Scoped under .playground so the lesson/exercise editors are never affected. */
+@media (max-width: 700px) {
+  .playground { min-width: 0; }
+  .playground .playground-toolbar select, .playground .playground-toolbar .btn { flex: 1 1 140px; min-height: 44px; }
+  .playground .cm-theme, .playground .cm-editor { max-width: 100%; }
+  .playground .run-output { overflow-wrap: anywhere; }
+}
+/* iOS zooms the page when a focused field's text is under 16px. */
+@media (pointer: coarse) {
+  .playground .cm-editor { font-size: 16px; }
+}

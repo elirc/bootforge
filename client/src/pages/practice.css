@@ -1,0 +1,35 @@
+/* ---- Practice page: phone layout (desktop styles live in styles.css) ----
+   Rules are scoped under .practice-page / .practice-session so they beat the equal-specificity
+   base rules regardless of stylesheet order. */
+@media (max-width: 700px) {
+  /* Setup form: roomy mode options and a full-width start button. */
+  .practice-page .practice-modes .quiz-opt { padding: 12px 14px; min-height: 44px; }
+  .practice-page .practice-modes .quiz-opt input { width: 20px; height: 20px; margin: 2px 0 0; flex-shrink: 0; }
+  .practice-page .practice-form { gap: 16px; }
+  .practice-page .practice-form > .btn { align-self: stretch; min-height: 44px; }
+
+  /* Session progress: one sideways-scrolling row instead of a tall wrapped block.
+     The padding keeps the active tab's focus/outline ring from being clipped by the scroller. */
+  .practice-session .practice-progress {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin; padding: 4px 4px 8px; margin: 0 -4px 8px;
+  }
+  .practice-session .practice-progress > li { flex: 0 0 auto; }
+  .practice-session .breadcrumb .link-button { padding: 6px 2px; }
+
+  /* Context row: long course/lesson titles wrap instead of pushing the page sideways. */
+  .practice-session .practice-context { gap: 4px 12px; }
+  .practice-session .practice-context-text { min-width: 0; overflow-wrap: anywhere; }
+  .practice-session .practice-context-link { flex-shrink: 0; padding: 6px 0; }
+
+  /* Prev / Skip / Next: thumb-sized buttons sharing the row, Next a little wider. */
+  .practice-session .practice-nav { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .practice-session .practice-nav .spacer { display: none; }
+  .practice-session .practice-nav .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 10px 8px; }
+  .practice-session .practice-nav .btn.secondary { flex-grow: 1.4; }
+
+  /* Summary: stacked full-width actions. */
+  .practice-session .practice-summary h1 { font-size: 1.5rem; }
+  .practice-session .practice-summary .review-actions { flex-direction: column; align-items: stretch; }
+  .practice-session .practice-summary .review-actions .btn { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+}

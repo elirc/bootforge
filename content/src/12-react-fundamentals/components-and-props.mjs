@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, variants, code } from '../_lib.mjs';
 import { el, ELEMENT_SPEC } from './_react.mjs';
+import { outputComponentDefaults } from './outputs.mjs';
 
 export default lesson(
   'components-and-props',
@@ -101,6 +102,7 @@ In this course you write components exactly as the compiler sees them: exported 
       explanation:
         'React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.',
     }),
+    outputComponentDefaults,
     ...variants(
       [
         {

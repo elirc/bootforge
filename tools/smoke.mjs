@@ -98,6 +98,13 @@ try {
       })
     ).json();
     check('wrong code fails', bad.pass === false);
+    const tag = await fetch(`${BASE}/api/miss-reason`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ submissionId: bad.submissionId, reason: 'concept' }) });
+    const badTag = await fetch(`${BASE}/api/miss-reason`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ submissionId: bad.submissionId, reason: 'bogus' }) });
+    check('miss reason tags a failed submission', tag.status === 200 && badTag.status === 400);
+    const failedState = await (await fetch(`${BASE}/api/exercise-state?exerciseId=${encodeURIComponent(pub.id)}`)).json();
+    check('failed submission and diagnostic details survive in history',
+      failedState.attempts === 1 && failedState.submissions[0]?.answer === 'export const nothing = 1;' &&
+      JSON.stringify(failedState.submissions[0]?.result.results) === JSON.stringify(bad.results));
 
     // correct submission: fetch the real solution via reveal on a COPY exercise? Instead use reveal then grade.
     const sol = await (
@@ -118,6 +125,14 @@ try {
     ).json();
     check('reference solution passes grader', good.pass === true, JSON.stringify(good.results?.slice(0, 2)));
     check('no xp after reveal (anti-cheese)', good.xpAwarded === 0);
+    const completedState = await (await fetch(`${BASE}/api/exercise-state?exerciseId=${encodeURIComponent(pub.id)}`)).json();
+    check('revealed exercise still completes with assisted mastery and both submissions',
+      completedState.mastery === 'assisted' && completedState.attempts === 2 && completedState.submissions.length === 2);
+    const updatedLesson = await (await fetch(`${BASE}/api/lessons/${course.id}/${m.id}/${l.id}`)).json();
+    check('assisted completion persists in lesson navigation', updatedLesson.lesson.exercises.find((e) => e.id === pub.id)?.status === 'solved');
+    const learning = await (await fetch(`${BASE}/api/learning`)).json();
+    check('alternate review is scheduled with a different exercise',
+      [...learning.reviews, ...(learning.upcomingReviews ?? [])].some((review) => review.sourceExerciseId === pub.id && review.exerciseId !== pub.id));
   }
 
   // Walk EVERY course: detail + first lesson of every module loads
@@ -274,7 +289,17 @@ try {
   check('playground run works', run.stdout.trim() === '42', JSON.stringify(run));
 
   const stats = await (await fetch(`${BASE}/api/stats`)).json();
-  check('stats endpoint works', typeof stats.totalXp === 'number');
+  check('stats endpoint works', typeof stats.totalXp === 'number' && typeof stats.bestStreak === 'number');
+
+  const activity = await (await fetch(`${BASE}/api/activity`)).json();
+  check('activity covers every course', activity.courses?.length === courses.length && activity.totals.solved >= 1, JSON.stringify(activity.totals));
+  const badges = await (await fetch(`${BASE}/api/achievements`)).json();
+  check('achievements derived from progress', badges.find((b) => b.id === 'first-solve')?.earned === true);
+  const daily = await (await fetch(`${BASE}/api/practice?mode=daily&count=10`)).json();
+  check('daily review returns tagged items', Array.isArray(daily.items) && daily.items.every((i) => i.reason === 'review' || i.reason === 'refresh'));
+  const practice = await (await fetch(`${BASE}/api/practice?mode=unsolved&count=5`)).json();
+  check('practice set returns stripped exercises', practice.items.length === 5 &&
+    practice.items.every((i) => !('solution' in i.exercise) && !('answerIndex' in i.exercise) && !('expected' in i.exercise) && !('tests' in i.exercise)));
 
   console.log(failures === 0 ? '\nSMOKE PASS' : `\nSMOKE FAIL (${failures})`);
 } catch (err) {

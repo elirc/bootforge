@@ -1,5 +1,6 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import { ELEMENT_CONVENTION } from './_shared.mjs';
+import reviewComponentRefactor, { fixPresenceEffect } from './review-checkpoint.mjs';
 
 export default lesson(
   'lifting-state',
@@ -769,5 +770,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       explanation:
         'Lifting too high causes needless re-renders and prop-drilling through components that do not care. The rule is minimal sufficient ownership: the lowest component from which the value can flow down to all its consumers. Going global (context/store) is a later, deliberate step — not the default.',
     }),
+    fixPresenceEffect,
+    reviewComponentRefactor,
   ]
 );

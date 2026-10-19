@@ -1,5 +1,6 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { queryEx, ORDERS_SEED, ORDERS_MD } from './_sql.mjs';
+import { outputGroupHaving } from './outputs.mjs';
 
 export default lesson(
   'grouping',
@@ -65,6 +66,7 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
       explanation:
         "A group for customer 'ada' contains both shipped and pending orders — there is no single `status` for the row to show. SQLite silently picks one arbitrary value; PostgreSQL and most others reject the query. Either add `status` to the GROUP BY or wrap it in an aggregate.",
     }),
+    outputGroupHaving,
     ...variants(
       [
         {

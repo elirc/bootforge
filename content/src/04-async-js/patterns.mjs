@@ -1,4 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import testWritingDrills from './test-writing.mjs';
+import systemsViewLesson from './systems-view.mjs';
 
 // ---------- Lesson: parallel-vs-sequential ----------
 
@@ -51,6 +53,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
     }),
     quiz({
       slug: 'quiz-all-fail-fast',
+      skills: ['async-control-flow'],
       prompt: 'One of five promises passed to `Promise.all` rejects after 10ms; the others fulfill later. What does the combined promise do?',
       options: [
         'Waits for all five, then fulfills with four values and one error',
@@ -124,6 +127,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
     }),
     outputEx({
       slug: 'output-all-order',
+      skills: ['async-control-flow'],
       code: code`
         const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), 30));
         const fast = Promise.resolve('fast');
@@ -149,6 +153,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
     }),
     outputEx({
       slug: 'output-all-rejects',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         const good = Promise.resolve('good');
         const bad = Promise.reject(new Error('one failure'));
@@ -163,6 +168,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
     }),
     outputEx({
       slug: 'output-map-promises',
+      skills: ['async-control-flow'],
       code: code`
         const mapped = [1, 2].map(async (n) => n * 10);
         console.log(Array.isArray(mapped));
@@ -178,6 +184,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
       [
         {
           slug: 'fetch-all-parallel',
+          skills: ['async-control-flow'],
           title: 'Parallel fetch by ids',
           prompt:
             'The starter has async `fetchItem(id)`. Export async `fetchAll(ids)` that fetches ALL ids in parallel (start every call before awaiting) and returns the array of items in the same order as `ids`.',
@@ -210,6 +217,8 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'parallel-squares',
+          reviewOf: 'async-js/patterns/parallel-vs-sequential/in-batches-challenge',
+          skills: ['async-control-flow'],
           title: 'Prove the parallelism',
           prompt:
             'The starter’s `slowSquare(n)` tracks how many calls are in flight. Export async `squaresParallel(ns)` returning the squares in order — computed in PARALLEL. The tests fail a sequential (await-in-loop) implementation.',
@@ -252,6 +261,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'fetch-sequential-required',
+          skills: ['async-control-flow'],
           title: 'When sequential is mandatory',
           prompt:
             'The starter’s `fetchOne(id)` THROWS if a second call starts while one is in flight (a resource that forbids concurrency). Export async `fetchInOrder(ids)` returning the results in order — awaiting each call before starting the next.',
@@ -296,6 +306,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'sum-all-promises',
+          skills: ['async-control-flow'],
           title: 'Sum of promised numbers',
           prompt: 'Export async `sumAll(promises)` — an array of promises of numbers — returning the sum of all resolved values.',
           starter: 'export async function sumAll(promises) {\n  // your code here\n}\n',
@@ -318,6 +329,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'both-users',
+          skills: ['async-control-flow'],
           title: 'Two independent fetches',
           prompt:
             'The starter has async `getProfile(id)` and `getSettings(id)` (independent of each other). Export async `loadAccount(id)` that runs BOTH in parallel and returns `{ profile, settings }`.',
@@ -358,6 +370,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'map-async-util',
+          skills: ['async-control-flow', 'higher-order-functions'],
           title: 'Parallel async map',
           prompt: 'Export async `mapAsync(items, fn)` where `fn(item)` returns a promise: apply `fn` to every item IN PARALLEL and return the results in input order.',
           starter: 'export async function mapAsync(items, fn) {\n  // your code here\n}\n',
@@ -371,6 +384,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'all-keyed',
+          skills: ['async-control-flow', 'data-transformation'],
           title: 'Parallel object of promises',
           prompt:
             "Export async `allKeyed(obj)` where every value is a promise: resolve them ALL in parallel and return a plain object with the same keys and resolved values. `allKeyed({ a: pA, b: pB })` → `{ a: valueA, b: valueB }`.",
@@ -395,6 +409,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         },
         {
           slug: 'all-lengths',
+          skills: ['async-control-flow'],
           title: 'Lengths in parallel',
           prompt: 'The starter has async `fetchText(key)`. Export async `allLengths(keys)` returning an array of the LENGTHS of each fetched text, in input order, fetched in parallel.',
           starter: code`
@@ -431,6 +446,8 @@ Choose **sequential** when each step needs the previous step's result, or when a
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -443,6 +460,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
     ),
     codeEx({
       slug: 'names-sorted',
+      skills: ['async-control-flow', 'data-transformation'],
       title: 'Gather, then sort',
       prompt:
         'Export async `namesSorted(promises)` — promises of `{ name }` objects. Resolve them ALL in parallel and return just the names, sorted alphabetically (do not rely on completion order).',
@@ -479,6 +497,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
     }),
     codeEx({
       slug: 'in-batches-challenge',
+      skills: ['async-control-flow'],
       title: 'Challenge: batched processing',
       prompt: code`
         Export async \`inBatches(items, size, fn)\`:
@@ -570,6 +589,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     quiz({
       slug: 'quiz-unawaited-escape',
+      skills: ['error-handling'],
       prompt:
         'Inside `try { const p = mightReject(); doSync(); } catch (e) { ... }` the promise `p` rejects AFTER the block exits. What catches it?',
       options: [
@@ -610,6 +630,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     quiz({
       slug: 'quiz-swallowed-error',
+      skills: ['error-handling'],
       prompt: 'What is wrong with `catch (err) { }` (an empty catch) around an awaited call?',
       options: [
         'It is a syntax error',
@@ -649,6 +670,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     outputEx({
       slug: 'output-try-catch-finally',
+      skills: ['error-handling'],
       code: code`
         async function main() {
           try {
@@ -668,6 +690,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     outputEx({
       slug: 'output-allsettled-statuses',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         Promise.allSettled([
           Promise.resolve(1),
@@ -687,6 +710,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     outputEx({
       slug: 'output-catch-continue-loop',
+      skills: ['error-handling'],
       code: code`
         async function risky(n) {
           if (n === 2) throw new Error('two is bad');
@@ -711,6 +735,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     outputEx({
       slug: 'output-finally-on-error',
+      skills: ['error-handling'],
       code: code`
         async function load() {
           try {
@@ -730,6 +755,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       [
         {
           slug: 'safe-result',
+          skills: ['error-handling'],
           title: 'Result object pattern',
           prompt:
             "The starter has async `fetchData(flag)` that throws when flag is false. Export async `safeResult(flag)` returning `{ ok: true, data }` on success or `{ ok: false, error: message }` on failure — never rejecting.",
@@ -767,6 +793,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'guard-wrapper',
+          skills: ['error-handling', 'higher-order-functions'],
           title: 'guard(fn)',
           prompt:
             'Export `guard(fn)` taking an async function and returning a wrapped async function with the same arguments — but any rejection becomes a resolved `null`.',
@@ -792,6 +819,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'settle-all-manual',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Implement allSettled',
           prompt: code`
         Export async \`settleAll(promises)\` that reimplements Promise.allSettled for an array:
@@ -819,6 +847,8 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'collect-errors',
+          reviewOf: 'async-js/patterns/error-handling-async/run-report-challenge',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Partial success report',
           prompt:
             "Export async `collectErrors(promises)` returning `{ values, errors }`: `values` holds the fulfilled values and `errors` the rejection MESSAGES, each in input order. Use Promise.allSettled.",
@@ -844,6 +874,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'first-success',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Try fallbacks in order',
           prompt:
             "Export async `firstSuccess(fns)` — an array of async functions. Call them ONE AT A TIME, in order, returning the first fulfilled result. If every one rejects, throw `new Error('all failed')`.",
@@ -870,6 +901,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'is-rejected',
+          skills: ['error-handling'],
           title: 'Probe a promise',
           prompt: 'Export async `isRejected(p)` returning `true` if the promise rejects and `false` if it fulfills — never itself rejecting.',
           starter: 'export async function isRejected(p) {\n  // your code here\n}\n',
@@ -892,6 +924,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'fallback-chain',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Fallback to a second promise',
           prompt:
             'Export `withBackup(primary, backup)` taking two promises: fulfill with `primary`’s value, or — only if primary rejects — with `backup`’s value. If BOTH reject, reject with the BACKUP’s error.',
@@ -907,6 +940,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'all-ok',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Did everything succeed?',
           prompt: 'Export async `allOk(promises)` returning `true` when EVERY promise fulfills and `false` if any rejects — never rejecting itself.',
           starter: 'export async function allOk(promises) {\n  // your code here\n}\n',
@@ -926,6 +960,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         },
         {
           slug: 'message-of',
+          skills: ['error-handling'],
           title: 'Describe outcome as a string',
           prompt: "Export `messageOf(p)` returning a promise that always fulfills with a string: `'ok: ' + value` when `p` fulfills, `'error: ' + message` when it rejects.",
           starter: 'export function messageOf(p) {\n  // your code here\n}\n',
@@ -941,6 +976,8 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -953,6 +990,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     ),
     codeEx({
       slug: 'errors-only',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Harvest the failures',
       prompt: 'Export async `errorsOnly(promises)` returning ONLY the rejection messages (in input order), ignoring all fulfilled values. All fulfilled → `[]`.',
       difficulty: 2,
@@ -975,6 +1013,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     codeEx({
       slug: 'fix-try-without-await',
+      skills: ['error-handling', 'async-control-flow'],
       title: 'Fix: the catch that catches nothing',
       prompt:
         'This `loadSafely` is broken: the catch never fires because the promise is returned WITHOUT being awaited, so rejections escape to the caller. Fix it so failures return `\'fallback\'` as intended.',
@@ -1020,6 +1059,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
     }),
     codeEx({
       slug: 'run-report-challenge',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Challenge: task runner report',
       prompt: code`
         Export async \`runReport(tasks)\` where each task is \`{ name, fn }\` (fn is async, no arguments).
@@ -1121,6 +1161,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
     }),
     quiz({
       slug: 'quiz-combinator-matchup',
+      skills: ['async-control-flow'],
       prompt: 'Match the job to the combinator: (1) need every result, abort on any failure; (2) first success among mirrors; (3) timeout a fetch; (4) full report, failures included.',
       options: [
         '1-race, 2-all, 3-any, 4-allSettled',
@@ -1170,6 +1211,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
     }),
     outputEx({
       slug: 'output-race-rejection-wins',
+      skills: ['async-control-flow'],
       code: code`
         const failNow = Promise.reject(new Error('fast failure'));
         const okLater = new Promise((resolve) => setTimeout(() => resolve('ok'), 30));
@@ -1196,6 +1238,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
     }),
     outputEx({
       slug: 'output-any-aggregate',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         Promise.any([
           Promise.reject(new Error('mirror A down')),
@@ -1215,6 +1258,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
       [
         {
           slug: 'fastest-value',
+          skills: ['async-control-flow'],
           title: 'First settled value',
           prompt: 'Export `fastest(promises)` returning a promise of whichever input settles first (use Promise.race).',
           starter: 'export function fastest(promises) {\n  // your code here\n}\n',
@@ -1228,6 +1272,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'first-fulfilled',
+          skills: ['async-control-flow'],
           title: 'First success or clean error',
           prompt: "Export async `firstFulfilled(promises)` returning the first FULFILLED value (Promise.any). If all reject, throw `new Error('none fulfilled')` instead of the AggregateError.",
           starter: 'export async function firstFulfilled(promises) {\n  // your code here\n}\n',
@@ -1249,6 +1294,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'all-or-null',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'All or nothing, softly',
           prompt: 'Export `allOrNull(promises)` returning a promise of the array of ALL values — or `null` (not a rejection) if any input rejects.',
           starter: 'export function allOrNull(promises) {\n  // your code here\n}\n',
@@ -1262,6 +1308,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'count-fulfilled',
+          skills: ['async-control-flow'],
           title: 'Count the successes',
           prompt: 'Export async `countFulfilled(promises)` returning HOW MANY inputs fulfilled (never rejecting).',
           starter: 'export async function countFulfilled(promises) {\n  // your code here\n}\n',
@@ -1280,6 +1327,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'partition-settled',
+          skills: ['async-control-flow', 'data-transformation'],
           title: 'Partition outcomes',
           prompt: "Export async `partitionSettled(promises)` returning `{ fulfilled: [values], rejected: [messages] }` — each list in input order.",
           starter: 'export async function partitionSettled(promises) {\n  // your code here\n}\n',
@@ -1304,6 +1352,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'settled-values',
+          skills: ['async-control-flow'],
           title: 'Keep only the successes',
           prompt: 'Export async `settledValues(promises)` returning JUST the fulfilled values in input order, silently dropping rejections.',
           starter: 'export async function settledValues(promises) {\n  // your code here\n}\n',
@@ -1324,6 +1373,8 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'my-race',
+          reviewOf: 'async-js/patterns/combinators/my-all-challenge',
+          skills: ['async-control-flow'],
           title: 'Implement race',
           prompt:
             'Export `myRace(promises)` (non-empty array) reimplementing Promise.race with `new Promise`: settle with whichever input settles first, value or rejection. Do not use Promise.race.',
@@ -1346,6 +1397,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
         },
         {
           slug: 'any-value-fallback',
+          skills: ['async-control-flow'],
           title: 'First success, with a safety net',
           prompt: 'Export async `anyOr(promises, fallback)` returning the first fulfilled value, or `fallback` when every input rejects (never rejecting).',
           starter: 'export async function anyOr(promises, fallback) {\n  // your code here\n}\n',
@@ -1369,6 +1421,8 @@ Under the hood these are small loops over "attach a handler to each input" — e
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1381,6 +1435,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
     ),
     codeEx({
       slug: 'rejected-reasons',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'All the reasons',
       prompt: "Export async `rejectedReasons(promises)` returning the array of rejection Error MESSAGES in input order (fulfilled inputs contribute nothing). Use allSettled.",
       difficulty: 2,
@@ -1405,6 +1460,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
     }),
     codeEx({
       slug: 'my-all-challenge',
+      skills: ['async-control-flow'],
       title: 'Challenge: implement Promise.all',
       prompt: code`
         Export \`myAll(promises)\` reimplementing Promise.all with \`new Promise\` (do not use Promise.all/allSettled):
@@ -1583,6 +1639,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
     }),
     outputEx({
       slug: 'output-delay-ordering',
+      skills: ['async-control-flow'],
       code: code`
         const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         async function main() {
@@ -1623,6 +1680,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
       [
         {
           slug: 'delay-util',
+          skills: ['async-control-flow'],
           title: 'delay(ms)',
           prompt: 'Export `delay(ms)` returning a promise that fulfills (with `undefined`) after `ms` milliseconds.',
           starter: 'export function delay(ms) {\n  // your code here\n}\n',
@@ -1649,6 +1707,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'with-timeout',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Timeout wrapper',
           prompt: "Export `withTimeout(promise, ms)`: fulfill with the promise's value if it settles within `ms` milliseconds; otherwise reject with `new Error('timed out')`. Use Promise.race.",
           starter: 'export function withTimeout(promise, ms) {\n  // your code here\n}\n',
@@ -1670,6 +1729,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'with-fallback-timeout',
+          skills: ['async-control-flow'],
           title: 'Soft timeout',
           prompt: "Export `timeoutOr(promise, ms, fallback)`: fulfill with the promise's value if it arrives within `ms`; otherwise fulfill with `fallback` (never reject on timeout).",
           starter: 'export function timeoutOr(promise, ms, fallback) {\n  // your code here\n}\n',
@@ -1690,6 +1750,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'retry-util',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'retry(fn, attempts)',
           prompt:
             'Export async `retry(fn, attempts)`: call the async function `fn` up to `attempts` times, returning the first successful result. If every attempt rejects, throw the LAST error. `fn` must be called fresh for each attempt.',
@@ -1717,6 +1778,8 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'map-series',
+          reviewOf: 'async-js/patterns/async-utilities/map-limit-challenge',
+          skills: ['async-control-flow', 'higher-order-functions'],
           title: 'mapSeries(items, fn)',
           prompt:
             'Export async `mapSeries(items, fn)`: apply the async `fn` to each item STRICTLY one at a time (never overlapping), returning results in order. The tests detect overlap.',
@@ -1740,6 +1803,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'run-tasks-series',
+          skills: ['async-control-flow'],
           title: 'Drain a task queue',
           prompt:
             'Export async `runQueue(tasks)` — an array of async functions taking no arguments. Run them one at a time, in order, and return their results. A task is only STARTED after the previous one finished.',
@@ -1762,6 +1826,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'poll-until',
+          skills: ['async-control-flow'],
           title: 'Poll until ready',
           prompt:
             "Export async `pollUntil(check, maxTries)`: call the async `check` repeatedly (up to `maxTries` times) until it returns a truthy value, and return that value. If it stays falsy every time, return `null`.",
@@ -1784,6 +1849,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'timeout-all',
+          skills: ['async-control-flow'],
           title: 'Deadline a whole batch',
           prompt:
             "Export `timeoutAll(promises, ms)`: apply a per-promise timeout (reject with `new Error('timed out')` as in withTimeout) to EVERY promise, then combine with Promise.allSettled — returning its records.",
@@ -1811,6 +1877,8 @@ The parameter is a **function**, not a promise — a settled promise can never u
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1823,6 +1891,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
     ),
     codeEx({
       slug: 'retry-with-delay',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Retry with breathing room',
       prompt:
         'Export async `retryWithDelay(fn, attempts, ms)`: like retry, but WAIT `ms` milliseconds between attempts (no wait before the first attempt, none after the last failure). Return the first success; after all attempts fail, throw the last error. Tests use tiny delays.',
@@ -1858,6 +1927,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
     }),
     codeEx({
       slug: 'fix-retry-stale-promise',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Fix: retrying a corpse',
       prompt:
         'This retry is broken: it calls `fn()` ONCE and then re-awaits the same settled promise on every "attempt", so it can never recover from a transient failure. Fix it to make a fresh call per attempt (keep the same exported signature).',
@@ -1902,6 +1972,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
     }),
     codeEx({
       slug: 'map-limit-challenge',
+      skills: ['async-control-flow'],
       title: 'Challenge: mapLimit',
       prompt: code`
         Export async \`mapLimit(items, limit, fn)\`: apply async \`fn\` to every item with AT MOST \`limit\` calls in flight at once — a worker-pool, not batches: as soon as any call finishes, the next item starts.
@@ -1950,5 +2021,7 @@ export default module_('patterns', 'Async Patterns', [
   parallelLesson,
   errorHandlingLesson,
   combinatorsLesson,
-  utilitiesLesson,
+  // write-the-test drills close out the utilities lesson
+  { ...utilitiesLesson, exercises: [...utilitiesLesson.exercises, ...testWritingDrills] },
+  systemsViewLesson,
 ]);

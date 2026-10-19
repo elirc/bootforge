@@ -1,5 +1,6 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { mutationEx, returningEx, TASKS_SEED, TASKS_MD } from './_sql.mjs';
+import { outputRunChanges } from './outputs.mjs';
 
 export default lesson(
   'insert-update-delete',
@@ -75,6 +76,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       explanation:
         '`run()` executes a statement that returns no rows and reports `changes` (rows affected — your sanity check that the WHERE matched what you expected) and `lastInsertRowid` (meaningful after INSERTs). To get rows back from a write, you add RETURNING and call `.all()` instead.',
     }),
+    outputRunChanges,
     ...variants(
       [
         {

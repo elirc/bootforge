@@ -1,0 +1,220 @@
+# BootForge — Session Handoff
+
+## STATUS UPDATE 2026-10-19 (wave 8): MOBILE OPTIMIZATION, client-only
+
+- **User request:** "improve app, optimize for mobile phone use, use 5 opus agents to help, fable to orchestrate and review". 5 Opus agents ran in parallel on disjoint client files; every diff was reviewed by the lead.
+- **What changed (client/ only — no server, content, or tools changes):**
+  - **Shell:** fixed bottom tab bar at ≤700px (6 routes, replaces the wrapped top nav; hides while a text field is focused via `body:has(...)`), compact 2-row topbar, safe-area insets (`viewport-fit=cover`), PWA manifest + icons in `client/public/` (no service worker on purpose), global `@media (pointer: coarse)` rules: 44px buttons/tabs, 16px form fields (stops iOS focus-zoom). `--bottom-nav-h` on `:root` (56px at ≤700px, else 0) is the spacing contract.
+  - **Lesson page:** at ≤1000px a sticky Lesson/Exercises segmented switcher replaces the long stacked scroll (per-view scroll restore; `#lesson-exercises` links open the Exercises view; "Start the exercises" button at the end of the lesson text). Exercise tabs are one scrollable row at ≤700px. CodeMirror: 16px on touch, 170px min-height at ≤700px.
+  - **Interactive formats:** 44–48px touch targets, Parsons shows program above pool on phones (CSS order), `:active` tap feedback, sticky-hover fix via `@media (hover: none)` (a tapped spot-line used to show grey instead of red).
+  - **Browsing pages:** swipeable track-chip row, resume card first on the phone dashboard, full-width Start/Continue, lesson-row icons wrap to a second line, learning-page metrics/filters/forms sized for 360px.
+  - **Practice/Study/Stats/Playground:** scrollable session progress strip that keeps the current step centred, 44px session nav, stats heatmap positions to the latest week before paint (no flash), badge grid reflows at 560/370px, playground editor 16px on touch.
+- **CSS architecture gotcha (matters for future client work):** `main.tsx` imports pages BEFORE `styles.css`, so statically-imported page CSS loads first and loses equal-specificity ties. All new page CSS (`browse.css`, `study.css`, `practice.css`, `playground.css`, `lesson.css`, additions to `stats.css`) is therefore scoped under per-page root classes (`.dashboard-page`, `.course-page`, `.learning-page`, `.study-page`, `.practice-page`/`.practice-session`, `.stats-page`, `.playground`, `.lesson-page`). Lazy-loaded chunks (lesson/practice/playground) load their CSS after styles.css, but the scoping makes order irrelevant.
+- **Gate:** typecheck clean; build clean; 62/62 tests; headless-Chrome screenshots at 390×844 with touch emulation on all 8 pages + light theme: zero horizontal overflow, desktop at 1280px visually unchanged. Verified against a scratch server (PORT=8030, scratch BOOTFORGE_DATA).
+- **Known accepted tradeoffs:** Parsons visual order ≠ DOM order on phones (reading order stays pool→program); iOS standalone status bar is `black-translucent` (white text, dim on light theme); dashboard resume card is visually first but after search in DOM order.
+- **Open from wave 7 (still):** confirmation re-run of `node tools/validate.mjs --course <id> --concurrency 2` for the 12 courses listed below.
+- Landed on GitHub 2026-10-19 (user asked to "land the changes"): waves 2–8 committed together as one commit on master and pushed to the new private repo elirc/bootforge. A per-wave history split wasn't possible (the tree carried waves 2–7 uncommitted and the sandbox blocked restoring pre-wave-8 file versions). `reports/` and `reportsastra/` (unrelated pre-BootForge analysis) are kept out of the repo via `.git/info/exclude`.
+
+## STATUS UPDATE 2026-10-17 (wave 7 DONE): 54 courses, 12,706 exercises (2.37x), 10 exercise formats
+
+- **Content:** all 38 agents finished. Every agent's own generate and validate exited 0.
+  - Practice Labs are in all 32 original courses.
+  - The 22 new courses are 33–54.
+  - Totals by type: code 5,281 · quiz 1,349 · flashcard 1,186 · spot 1,062 · fill 947 · parsons 837 · steps 703 · output 633 · match 593 · written 115.
+- **Gate:** typecheck clean; 62/62 tests (including a schema check of every interactive exercise in every course); SMOKE PASS; build clean. Screenshots checked the dashboard sections and the mobile layout (no overflow at 390px).
+- **Lead's independent per-course validate loop:** 42/50 courses PASSED, from js-fundamentals through api-integrations. Claude Code then stopped the loop because the system was low on memory, during git-workflow.
+  - **OPEN:** re-run `node tools/validate.mjs --course <id> --concurrency 2` for these 12 courses: git-workflow, node-tooling, deployment-ops, debugging-craft, project-task-api, project-inventory, project-blog, project-expenses, interview-coding, interview-concepts, code-reading, system-design-interview.
+  - Their own agents already reported exit 0, so this is a confirmation run.
+- README is updated with the new formats, tracks, a curriculum table that has a track column, and the totals.
+
+## (earlier in wave 7) teaching-method formats + 2–3x content
+
+- **User request:** "add another 2-3x all content, expand to different teaching methods/learning styles, add new sections to keep organized in the app ui for new content".
+- **Engine (DONE, tested):**
+  - Six new exercise types are graded in `server/interactive-core.mjs` and shared by the server, validate, and tests: `flashcard`, `parsons`, `fill`, `spot`, `match`, `steps`.
+  - Authoring helpers are in `_lib.mjs`. Answers are stripped in `toPublic`, grading goes through `POST /api/grade-interactive`, and the UI lives in `client/src/components/Interactive.tsx`.
+  - Validate checks that each exercise's reference answer passes. It also has a `--concurrency` flag.
+  - Tests are in `tests/interactive.test.mjs` plus a build-wide schema check.
+- **UI (DONE):**
+  - Courses can declare a `track` (`shared/tracks.ts`: core, electives, frontend, backend, tooling, projects, system-design, interview). The dashboard has section filter chips (`?track=`), per-section progress, and method icons on cards and lesson rows.
+  - New `/study` page (Study modes) for drilling one method; Practice accepts `?type=&mode=&course=&start=1`.
+  - The exercise header shows a method badge.
+- **Reference content:** `content/src/01-js-fundamentals/practice-lab.mjs`.
+- **Content plan:** `wave7-briefs.md`. Part A adds a Practice Lab module to all 32 courses (agents A1–A16). Part B adds 22 new courses, 33–54 (agents B1–B22).
+- **Agent progress** (update as agents finish):
+  - DONE (generate and validate exit 0 per agent): Part A complete (A1–A16, labs in all 32 courses); B1 css-layout (171), B2 dom-browser (170), B3 forms-ux (182), B4 client-state (170), B5 react-patterns (171), B6 auth-flows (196), B7 data-access (182), B8 background-jobs (187), B9 files-streams (184), B10 api-integrations (179), B11 git-workflow (187), B15 project-task-api (186), B16 project-inventory (175), B17 project-blog (176)
+  - running (last batch): B12, B13, B14, B18, B19, B20, B21, B22
+  - queued: none
+  - Fix during the wave: quiz and checkpoint options are served in a fair deterministic shuffled order (`optionOrder`), because authored answers sat mostly at position 0.
+- **Gate when all done:** per-course validate loop; npm test; typecheck; smoke; build; screenshots; README; memory.
+- **Gotcha:** most source files use CRLF. Node string-replace scripts must normalize line endings, or the edit silently doesn't match.
+
+## STATUS UPDATE 2026-10-16 (wave 6 close-out)
+
+- Full validate: every course was validated one at a time, and all 32 pass. Typecheck, 51/51 tests, smoke, and build are clean.
+- Finished the last P3 UI items: the evidence skill picker is grouped and sorted, and the course page loading state is announced as a status.
+
+## STATUS UPDATE 2026-10-16 (wave 6): CRUD SYSTEM DESIGN + UI PASS, 5,358 EXERCISES
+
+- **New courses** (briefs in `wave6-briefs.md`):
+  - 31 `system-design-crud` (159 exercises): data modeling, multi-tenancy/authz, concurrency, zero-downtime migrations, lists/search/reporting, side effects.
+  - 32 `system-design-crud-cases` (151 exercises): inventory/orders, bookings, SaaS tracker, admin reporting, collaborative editing, webhooks/API platform.
+  - Both land in the dashboard's "System design" group because of the `system-design` id prefix.
+- **UI fixes** (found via headless-Chrome screenshots):
+  - The lesson exercise column is now scroll-contained, so long feedback was cut off before and isn't now.
+  - Node assert boilerplate is hidden when Expected/Actual are shown.
+  - Feedback scrolls into view after submit.
+  - Code ligatures are disabled, so `=>` no longer renders as ⇒.
+  - Concept skill titles keep acronyms ("CRUD Validation", not "Crud Validation"), via `conceptTitle` in `server/learning.ts`.
+  - Course page: a Start/Continue button and visible lesson dots.
+  - Aligned course numbers and badge icons; "1 module" pluralization.
+  - The stats heatmap shows 52 weeks and starts scrolled to the latest week on mobile.
+  - The mobile theme toggle moved onto the logo row; skill cards are more compact, with a "Course modules" filter.
+- **Refactor:** `server/index.ts` uses a shared `progressById`/`isSolved`, and `runSnippet` is imported statically.
+- **Gate:** generate (all) clean; validate passed per course for 31 and 32; typecheck clean; 51/51 tests; smoke passes; build clean. A full validate across all courses was not run (memory).
+- **Tip:** screenshots without Chrome-extension access go through `chrome --headless=new --remote-debugging-port` plus a tiny CDP script. Point them at a scratch server (`PORT=8030 BOOTFORGE_DATA=<tmp>`) so the real `data/progress.db` is untouched.
+
+
+## STATUS UPDATE 2026-10-15 (wave 5): SYSTEM DESIGN, 5,048 EXERCISES
+
+- **New courses:** 29 system-design-fundamentals (160) and 30 system-design-case-studies (159).
+- **"Systems view" lessons:** a final `systems-view` lesson (18–20 exercises) in each of courses 1–28. The briefs are in `wave5-briefs.md`.
+- **Vocabulary:** new system-design concepts: system-design, capacity-estimation, scalability, partitioning, consistency, reliability, observability, rate-limiting.
+- **Dashboard:** has a "System design" group.
+- **Fix:** the flaky real-timer test `react-state .../with-timeout` now has wider margins.
+- **Gate:** generate (all) clean; typecheck clean; 51/51 tests. Per-course validate passed for every course (by each agent). The FULL validate run was stopped by Claude Code at 3200/3455 because the system was low on memory; rerun it when memory allows (it takes over 10 minutes). Smoke and build have not been run since wave 5.
+
+
+## STATUS UPDATE 2026-10-15 (final): WAVE 4 DONE, NO OPEN ITEMS
+
+- **Content:** 28 courses, 4,191 exercises.
+- **Alternates:** all 322 difficulty-3 challenges have a designated `reviewOf` alternate. `tools/validate.mjs` now enforces this, along with "every starter fails".
+- **Vocabulary tags:** courses 17–24 now also carry shared concept tags (agents in `wave4-briefs.md`).
+- **Docs:** `report/` is refreshed: 28-course inventory, elective placement in 02, and an implementation status section in 03.
+- **Gate:** generate and validate (all) clean; typecheck clean; 51/51 tests; smoke passes; build clean. Nothing is committed (the user asked for no push).
+
+
+## STATUS UPDATE 2026-10-15 (later): WAVE 3 DONE (content + spaced-repetition plan)
+
+- **Content:** 28 courses, 4,157 exercises. The briefs are in `wave3-briefs.md`.
+  - Courses 1–15: concept-skill tags, `reviewOf` alternates, warmup-bridge lessons, test-writing drills (2–5), written PR-review checkpoints (10, 11, 13), and output exercises for sql-data and react-fundamentals.
+  - Engineering-practice: 12 → 40 exercises.
+  - New courses: 25 performance-caching, 26 design-patterns, 27 realtime-events, 28 web-a11y-html.
+- **Engine** (`server/learning.ts`), implementing `report/03` recs 1–6 and 11–13:
+  - reviews per lesson, plus concept reviews across courses (never pulling from later courses);
+  - a quick-probe bonus for quiz/output candidates and ±1 day jitter;
+  - daily review (`/api/practice?mode=daily`);
+  - +5 XP for clearing a due review, plus a `review_log` table;
+  - miss-reason tags (`/api/miss-reason`) and a weak-skills ranking.
+- **Tools:**
+  - `generate --course X` now imports only that spec.
+  - `validate` now requires EVERY code starter to fail its tests. Two violators were fixed.
+  - The generator always prepends the module skill.
+- **Gate:** generate and validate (all) are clean; typecheck clean; 51/51 tests; smoke passes; build clean.
+- **Open items:** resolved in wave 4 (see above).
+
+
+## STATUS UPDATE 2026-10-15: ALL 15 PLANNED ITEMS DONE
+
+- Courses 17–24 are complete: 24 courses, 3,502 exercises. `generate` and `validate` (all) exit 0.
+- The UI audit report exists (`ui-audit-report.md`), and its P1/P2 fixes plus the theme toggle are in the client.
+- `tests/learning.test.mjs` is fixed: 47/47 tests pass, plus typecheck, smoke, and a clean `npm run build`.
+- Wave 2 is built: `server/insights.ts`, which serves `/api/activity`, `/api/achievements` (22 derived badges), and `/api/practice`. Client pages: `/stats` (heatmap, breakdowns, badges) and `/practice` (inline drill using ExercisePanel). Streaks now use local days, count any passing submission, and track the best streak.
+- README is updated with the curriculum table and the new features.
+- Possible next steps from `report/03-improvements-spaced-repetition.md`: cross-course concept skill tags, lesson-level review granularity, and a daily mixed-review session.
+
+---
+
+# Original handoff (2026-10-09)
+
+For the next Claude session. Read this file first, then the other files in `elihandoff/`.
+
+## The user's request (verbatim intent)
+
+> use 15 fable agents, improve app, fix any ui issues, add more content, new features with new content etc
+
+Work was **paused mid-flight**: 10 background agents were launched, then deliberately stopped when the user paused. Their partial output is whatever is on disk now. **Nothing on disk is lost, but NO new course has been built or validated yet — every one is unfinished.**
+
+## Project in one paragraph
+
+BootForge (repo root `C:\Users\Owner\Desktop\opusboot2`) is a local boot.dev-style learning platform: Vite+React+TS client (:5192), Express + `node:sqlite` server (:8020), courses authored as parameterized specs in `content/src/NN-<id>.course.mjs`, compiled to `content/build/<id>.json` by `tools/generate.mjs`, and machine-verified by `tools/validate.mjs` (every reference solution runs against its own tests; starters must fail). 16 courses existed at session start (orders 1–16). Full authoring rules: `content/CONTENT_GUIDE.md` (hard rules enforced by validator). Progress/XP/streaks live in `data/progress.db`.
+
+## The 15-agent plan and its status
+
+### Wave 1 — launched, RUNNING when paused (10 agents, all model=fable, parallel)
+
+Exact state when stopped (from each agent's last status + disk inspection). "On disk" paths are under `content/src/`. None has a build JSON; none has run generate/validate yet.
+
+| # | Task | On disk at stop | Last reported position |
+|---|------|-----------------|------------------------|
+| 1 | Course 17 `regex-text` | `17-regex-text.course.mjs` + `17-regex-text/basics.mjs` | writing module 2 (groups & captures) |
+| 2 | Course 18 `algorithms` | `18-algorithms/complexity.mjs`, `two-pointers.mjs` — **no main .course.mjs yet** | verified two-pointer solutions; starting module 3 (maps & sets) |
+| 3 | Course 19 `testing-quality` | nothing | still reading tools/validate.mjs (starter-must-fail scope) |
+| 4 | Course 20 `security-auth` | `20-security-auth/input-validation.mjs` (module 1 done) | starting module 2 (hashing & crypto) |
+| 5 | Course 21 `sql-advanced` | `21-sql-advanced/_sql.mjs` (shared helper) + `multi-table-joins.mjs` | writing self-joins/anti-joins lesson |
+| 6 | Course 22 `dates-formatting` | `22-dates-formatting/timestamps.mjs`, `utc-math.mjs` | starting module 3 (durations & humanization) |
+| 7 | Course 23 `functional-patterns` | `23-functional-patterns/currying.mjs` | starting module 2 (composition) |
+| 8 | Course 24 `api-design` | nothing | still reading tools/validate.mjs |
+| 9 | UI/UX audit (read-only) | **no report written** | mid-audit: checking stats/level math in server/db.ts + client tsconfig |
+| 10 | Fix `tests/learning.test.mjs` | no file changes made | KEY FINDING: "the server starts fine when run directly, but hangs when spawned from another Node process with piped stdio" — was about to run controlled spawn experiments. It may have left a spawned server/node process behind; nothing listens on :8020 now, but check for stale node.exe processes before trusting test runs. |
+
+Resume notes: courses 17–24 partial agents should be told their module files already exist — read them, keep what's good, continue, then create/finish the main `NN-<id>.course.mjs` that imports the module files, and loop generate+validate. Agents 19/24/9 effectively start fresh. Agent 10's finding above is the starting hypothesis (piped-stdio hang on Windows — suspect stdout blocking/flush or tsx; compare tools/smoke.mjs commit 7ee7493).
+
+Note on `report/`: it contains content-inventory/learning-path/spaced-repetition docs — NOT the UI audit (which wrote nothing). Its provenance is unclear (possibly an earlier session); `reports/` and `reportsastra/` are older leftovers. Treat all three as reference material, not instructions.
+
+Full relaunch-ready briefs: `elihandoff/wave1-briefs.md`.
+
+### Wave 2 — NOT launched (5 agents, planned to run after wave 1, sequenced to avoid shared-file conflicts)
+
+11. UI fixes implementing the audit findings (client/ only; include a theme polish pass).
+12. Feature: stats page + activity heatmap (server endpoint + client page/route).
+13. Feature: achievements/badges (server + client).
+14. Feature: practice mode (random/filtered unsolved-exercise drill session).
+15. Final integration & verification (regenerate/validate ALL content incl. new courses, typecheck, full `npm test`, `npm run smoke`, fix seams, update README with new courses/features).
+
+Agents 11→14 all touch `client/src/App.tsx`, `styles.css`, `server/index.ts` — run them **sequentially** (or re-partition). They can run concurrently with content agents (disjoint files). Draft briefs: `elihandoff/wave2-plan.md`.
+
+## How to resume (recommended order)
+
+1. **Assess wave-1 remains.** For each course id above, check whether its spec files exist and whether it validates:
+   ```powershell
+   node tools/generate.mjs --course <id>
+   node tools/validate.mjs --course <id>
+   ```
+   Both must exit 0. Finished courses need nothing; partial ones can be completed by a fresh agent given the same brief (tell it the file already partially exists — finish and validate it, don't start over).
+2. **Relaunch the UI audit** (agent 9 brief in wave1-briefs.md) — it wrote no report before being stopped.
+3. **`tests/learning.test.mjs` is still failing** (agent 10 made no file changes). Start from its finding: server runs fine directly but hangs when spawned from another Node process with piped stdio. Run `npx vitest run tests/learning.test.mjs` twice when verifying a fix.
+4. Launch/relaunch whatever wave-1 agents are unfinished, then run wave 2 per `wave2-plan.md`.
+5. Agent 15 (integration) is the gate: all courses validate, `npm run typecheck`, `npm test`, `npm run smoke` all green, README updated.
+
+## Baseline facts (measured at session start, before agents ran)
+
+- `npm test`: 42 passed, 3 skipped, **1 suite failed**: `tests/learning.test.mjs` → `Error: Server did not start: ` (interpolated server logs EMPTY) at tests/learning.test.mjs:169, after ~20s polling in beforeAll. Possibly Windows spawn quirk (`.cmd` resolution without `shell`), port collision/zombie process, or readiness-string mismatch. `tools/smoke.mjs` recently got a zombie-server fix (commit 7ee7493) — same hardening may apply.
+- Everything in `git status` was ALREADY modified/untracked at session start (large uncommitted work from previous sessions on branch `master`; repo's main branch is `main`). Do not assume the dirty tree is agent damage.
+- Node has `node:sqlite` (no native builds). Windows 11, PowerShell primary.
+
+## Key commands
+
+| command | what |
+|---|---|
+| `npm run dev` | server :8020 + client :5192 |
+| `node tools/generate.mjs --course <id>` | build ONE course (no flag = all) |
+| `node tools/validate.mjs --course <id>` | validate ONE course: schema + run every solution + starters must fail |
+| `npm run stats:content` | exercise census |
+| `npm test` | vitest (slow, ~75s, spawns graders) |
+| `npm run typecheck` | server + client tsc |
+| `npm run smoke` | boots real server, walks API end to end |
+
+## Hard authoring rules (full list in content/CONTENT_GUIDE.md — agents MUST read it)
+
+- Deterministic, dependency-free, Windows-safe snippets: no network/fs/shell, no `Date.now`/`Math.random` (inject time), SQL may use real in-memory `node:sqlite`.
+- Escape literal backticks inside template literals as `` \` `` — the #1 authoring bug.
+- Solution must pass its own tests, starter must fail (validator runs both). Never weaken tests to pass.
+- `outputEx` uses `expected: AUTO`; snippet must print and not error.
+- Lessons: ≥150-word explanation + worked example + common-mistakes note. Every exercise: explanation + 1–3 progressive hints + `skills` metadata (stable lowercase ids).
+- When multiple content agents run in parallel, ALWAYS pass `--course <id>` — the no-flag commands rebuild ALL courses and collide.
+
+## User context worth keeping
+
+- The user explicitly wants **15 fable agents** on this effort (Agent tool, `model: "fable"`, general-purpose type) — honor that scale when resuming.
+- The user ran this from a different Claude subscription and switched; this folder is the bridge.

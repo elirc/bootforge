@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, variants, code } from '../_lib.mjs';
 import { el, ELEMENT_SPEC } from './_react.mjs';
+import { outputElementTree } from './outputs.mjs';
 
 export default lesson(
   'elements-and-jsx',
@@ -134,6 +135,7 @@ JSX rules worth knowing before you ever install React: an expression must return
       explanation:
         'This one function IS the JSX runtime, minus details: tag, normalized props, collected children. Every `<div>...</div>` you will ever write funnels through something shaped exactly like this — demystifying it now makes the rest of React mechanics, not magic.',
     }),
+    outputElementTree,
     ...variants(
       [
         {

@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, variants, code } from '../_lib.mjs';
 import { el, ELEMENT_SPEC } from './_react.mjs';
+import { outputSortMutates } from './outputs.mjs';
 
 export default lesson(
   'rendering-lists',
@@ -86,6 +87,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
       explanation:
         'Shape the DATA first, render last: filtering and sorting elements would mean digging values back out of props. Data-stage pipelines are testable without any rendering — exactly how these exercises test you. And remember the copy before sort.',
     }),
+    outputSortMutates,
     ...variants(
       [
         {

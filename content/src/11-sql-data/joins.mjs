@@ -1,5 +1,6 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { queryEx, BLOG_SEED, BLOG_MD } from './_sql.mjs';
+import { outputLeftJoinCount } from './outputs.mjs';
 
 export default lesson(
   'joins',
@@ -79,6 +80,7 @@ Every row of the **left** table survives; where no post matches, the post column
       explanation:
         "For postless users the joined row has p.published = NULL, and `NULL = 1` is not true, so WHERE discards them. To keep every user while only pairing published posts, move the test into the join rule: `ON p.user_id = u.id AND p.published = 1`.",
     }),
+    outputLeftJoinCount,
     ...variants(
       [
         {

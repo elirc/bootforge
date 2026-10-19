@@ -1,4 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { pipeSuite } from './test-drills.mjs';
+import systemsViewLesson from './systems-view.mjs';
 
 // ---------- Lesson: pure-functions ----------
 
@@ -103,6 +105,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
     }),
     outputEx({
       slug: 'output-mutation-compare',
+      skills: ['immutability'],
       code: code`
         function addImpure(cart, item) {
           cart.push(item);
@@ -125,6 +128,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
     }),
     outputEx({
       slug: 'output-alias-object',
+      skills: ['immutability'],
       code: code`
         function renameImpure(user, name) {
           user.name = name;
@@ -157,6 +161,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       [
         {
           slug: 'append-item',
+          skills: ['immutability'],
           title: 'Append without mutating',
           prompt: 'Export `appendItem(arr, item)` returning a NEW array with `item` added at the end. The input array must not change.',
           starter: 'export function appendItem(arr, item) {\n  // your code here\n}\n',
@@ -170,6 +175,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'remove-at',
+          skills: ['immutability'],
           title: 'Remove by index',
           prompt: 'Export `removeAt(arr, i)` returning a NEW array without the element at index `i` (input unchanged). Out-of-range `i` returns a copy of the whole array.',
           starter: 'export function removeAt(arr, i) {\n  // your code here\n}\n',
@@ -184,6 +190,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'update-at',
+          skills: ['immutability'],
           title: 'Update by index',
           prompt: 'Export `updateAt(arr, i, value)` returning a NEW array where index `i` holds `value` (input unchanged).',
           starter: 'export function updateAt(arr, i, value) {\n  // your code here\n}\n',
@@ -197,6 +204,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'set-prop',
+          skills: ['immutability'],
           title: 'Set a property purely',
           prompt: 'Export `setProp(obj, key, value)` returning a NEW object with all of `obj`\u2019s properties plus `key` set to `value` (input unchanged).',
           starter: 'export function setProp(obj, key, value) {\n  // your code here\n}\n',
@@ -211,6 +219,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'remove-prop',
+          skills: ['immutability'],
           title: 'Remove a property purely',
           prompt: 'Export `removeProp(obj, key)` returning a NEW object with every property of `obj` except `key` (input unchanged).',
           starter: 'export function removeProp(obj, key) {\n  // your code here\n}\n',
@@ -225,6 +234,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'increment-field',
+          skills: ['immutability'],
           title: 'Increment a field purely',
           prompt: 'Export `incrementField(obj, key)` returning a NEW object where `obj[key]` is one higher (treat a missing key as 0). Input unchanged.',
           starter: 'export function incrementField(obj, key) {\n  // your code here\n}\n',
@@ -239,6 +249,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'sort-copy',
+          skills: ['immutability'],
           title: 'Sorted copy',
           prompt: 'Export `sortCopy(nums)` returning a NEW array of the numbers sorted ascending; the input order must be preserved.',
           starter: 'export function sortCopy(nums) {\n  // your code here\n}\n',
@@ -252,6 +263,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         },
         {
           slug: 'reverse-copy',
+          skills: ['immutability'],
           title: 'Reversed copy',
           prompt: 'Export `reverseCopy(arr)` returning a NEW reversed array; input unchanged.',
           starter: 'export function reverseCopy(arr) {\n  // your code here\n}\n',
@@ -267,6 +279,8 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -279,6 +293,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
     ),
     codeEx({
       slug: 'toggle-flag',
+      skills: ['immutability'],
       title: 'Toggle a boolean field purely',
       prompt: 'Export `toggleFlag(obj, key)` returning a NEW object where the boolean at `key` is flipped (treat a missing key as `false`, so it becomes `true`). Input unchanged.',
       difficulty: 2,
@@ -295,6 +310,8 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
     }),
     codeEx({
       slug: 'mark-done',
+      skills: ['immutability'],
+      reviewOf: 'functions-deep/applied-patterns/pure-functions/cart-reducer-challenge',
       title: 'Update one todo',
       prompt:
         'Export `markDone(todos, id)` where `todos` is an array of `{ id, text, done }`. Return a NEW array where the todo with the matching `id` has `done: true`; all other todos and the input array are unchanged (unmatched id → identical-looking copy).',
@@ -321,6 +338,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
     }),
     codeEx({
       slug: 'merge-settings',
+      skills: ['immutability'],
       title: 'Merge settings purely',
       prompt:
         'Export `mergeSettings(defaults, overrides)` returning a NEW object with every key of `defaults`, where keys present in `overrides` win. Neither input may change.',
@@ -405,6 +423,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
     }),
     codeEx({
       slug: 'cart-reducer-challenge',
+      skills: ['immutability', 'reducers'],
       title: 'Challenge: a pure cart reducer',
       prompt: code`
         Export \`cartReducer(state, action)\` where state is \`{ items: [{ id, qty }] }\`.
@@ -576,19 +595,21 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
     }),
     ...variants(
       [
-        { slug: 'rec-countdown-list', fn: 'countdownList', desc: 'returns the array [n, n-1, ..., 1] built recursively (n <= 0 → [])', cases: [{ args: [3], expect: [3, 2, 1] }, { args: [1], expect: [1] }, { args: [0], expect: [] }], sol: 'export function countdownList(n) {\n  if (n <= 0) return [];\n  return [n, ...countdownList(n - 1)];\n}', hint: 'This frame contributes n; the recursive call supplies the rest, spread after it.', why: 'The array literal `[n, ...rest]` places this frame’s contribution first and splices the recursively-built remainder after it. Building containers (not just numbers) recursively is the bridge to the tree exercises below.' },
-        { slug: 'rec-sum-to', fn: 'sumTo', desc: 'returns the sum 1 + 2 + ... + n (0 for n <= 0). Use recursion, not a loop', cases: [{ args: [3], expect: 6 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }, { args: [10], expect: 55 }], sol: 'export function sumTo(n) {\n  if (n <= 0) return 0;\n  return n + sumTo(n - 1);\n}', hint: 'Base: n <= 0 → 0. Step: n plus the sum below it.', why: 'The base case anchors at 0; each frame contributes its own n and delegates the rest. `n <= 0` (not `=== 0`) also terminates for negative inputs — a defensive base case.' },
-        { slug: 'rec-factorial', fn: 'factorial', desc: 'returns n! (factorial), with 0! = 1. Use recursion', cases: [{ args: [0], expect: 1 }, { args: [1], expect: 1 }, { args: [5], expect: 120 }], sol: 'export function factorial(n) {\n  if (n <= 1) return 1;\n  return n * factorial(n - 1);\n}', hint: 'Base: n <= 1 → 1. Step: n times the factorial below.', why: 'Multiplication replaces addition but the skeleton is identical to sumTo. The base returns 1 because 1 is the multiplicative identity — returning 0 would zero out every product.' },
-        { slug: 'rec-power', fn: 'power', desc: 'returns base raised to exp (exp a non-negative integer), recursively — power(2, 5) → 32, anything to the 0 → 1', cases: [{ args: [2, 5], expect: 32 }, { args: [3, 0], expect: 1 }, { args: [10, 2], expect: 100 }], sol: 'export function power(base, exp) {\n  if (exp === 0) return 1;\n  return base * power(base, exp - 1);\n}', hint: 'Shrink exp, keep base constant.', why: 'Only one of the two parameters shrinks toward the base case; the other rides along unchanged. Recognizing WHICH argument drives termination is a core recursion-reading skill.' },
-        { slug: 'rec-sum-array', fn: 'sumArray', desc: 'returns the sum of an array of numbers recursively: first element + sum of the rest ([] → 0)', cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[7]], expect: 7 }], sol: 'export function sumArray(nums) {\n  if (nums.length === 0) return 0;\n  return nums[0] + sumArray(nums.slice(1));\n}', hint: 'Head + recurse on the tail (slice(1)); empty array is the base.', why: 'The head/tail decomposition treats a list as "first thing + the rest" — the rest is a strictly shorter array, so the empty-array base case is guaranteed. This is THE pattern functional languages are built on.' },
-        { slug: 'rec-reverse-string', fn: 'reverseString', desc: "reverses a string recursively — reverseString('abc') → 'cba', '' → ''", cases: [{ args: ['abc'], expect: 'cba' }, { args: [''], expect: '' }, { args: ['ab'], expect: 'ba' }], sol: "export function reverseString(s) {\n  if (s === '') return '';\n  return reverseString(s.slice(1)) + s[0];\n}", hint: 'Reverse of (first + rest) is (reverse of rest) + first.', why: 'Moving the first character to the END of the reversed remainder flips the whole string. Where you place the per-frame work (before vs after the recursive result) controls the output order — compare with the unwind output exercise.' },
-        { slug: 'rec-sum-digits', fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer — sumDigits(1234) → 10', cases: [{ args: [1234], expect: 10 }, { args: [0], expect: 0 }, { args: [9], expect: 9 }], sol: 'export function sumDigits(n) {\n  if (n < 10) return n;\n  return (n % 10) + sumDigits(Math.floor(n / 10));\n}', hint: 'n % 10 peels the last digit; Math.floor(n / 10) is the rest.', why: 'The input shrinks by a factor of 10 each frame, so even huge numbers recurse only as deep as their digit count. Single-digit numbers ARE their own digit sum — the base case.' },
-        { slug: 'rec-repeat-string', fn: 'repeatString', desc: "builds n copies of s recursively — repeatString('ab', 3) → 'ababab', n <= 0 → ''", cases: [{ args: ['ab', 3], expect: 'ababab' }, { args: ['x', 0], expect: '' }, { args: ['hi', 1], expect: 'hi' }], sol: "export function repeatString(s, n) {\n  if (n <= 0) return '';\n  return s + repeatString(s, n - 1);\n}", hint: 'One copy now, n - 1 copies recursively.', why: 'The count parameter plays the sumTo role while the string rides along. Base case returns the empty string — the identity for concatenation, just as 0 was for addition and 1 for multiplication.' },
-        { slug: 'rec-fib', fn: 'fib', desc: 'returns the nth Fibonacci number (fib(0) = 0, fib(1) = 1, each next is the sum of the previous two). Recursion is fine for the small n tested', cases: [{ args: [0], expect: 0 }, { args: [1], expect: 1 }, { args: [7], expect: 13 }, { args: [10], expect: 55 }], sol: 'export function fib(n) {\n  if (n <= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}', hint: 'TWO base cases (0 and 1), two recursive calls.', why: 'With two recursive calls per frame the call tree doubles — fine for n = 10, catastrophic for n = 50. This is the classic motivation for memoize from the closures lesson: cache fib and the tree collapses to a line.' },
+        { slug: 'rec-countdown-list', skills: ['recursion'], fn: 'countdownList', desc: 'returns the array [n, n-1, ..., 1] built recursively (n <= 0 → [])', cases: [{ args: [3], expect: [3, 2, 1] }, { args: [1], expect: [1] }, { args: [0], expect: [] }], sol: 'export function countdownList(n) {\n  if (n <= 0) return [];\n  return [n, ...countdownList(n - 1)];\n}', hint: 'This frame contributes n; the recursive call supplies the rest, spread after it.', why: 'The array literal `[n, ...rest]` places this frame’s contribution first and splices the recursively-built remainder after it. Building containers (not just numbers) recursively is the bridge to the tree exercises below.' },
+        { slug: 'rec-sum-to', skills: ['recursion'], fn: 'sumTo', desc: 'returns the sum 1 + 2 + ... + n (0 for n <= 0). Use recursion, not a loop', cases: [{ args: [3], expect: 6 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }, { args: [10], expect: 55 }], sol: 'export function sumTo(n) {\n  if (n <= 0) return 0;\n  return n + sumTo(n - 1);\n}', hint: 'Base: n <= 0 → 0. Step: n plus the sum below it.', why: 'The base case anchors at 0; each frame contributes its own n and delegates the rest. `n <= 0` (not `=== 0`) also terminates for negative inputs — a defensive base case.' },
+        { slug: 'rec-factorial', skills: ['recursion'], fn: 'factorial', desc: 'returns n! (factorial), with 0! = 1. Use recursion', cases: [{ args: [0], expect: 1 }, { args: [1], expect: 1 }, { args: [5], expect: 120 }], sol: 'export function factorial(n) {\n  if (n <= 1) return 1;\n  return n * factorial(n - 1);\n}', hint: 'Base: n <= 1 → 1. Step: n times the factorial below.', why: 'Multiplication replaces addition but the skeleton is identical to sumTo. The base returns 1 because 1 is the multiplicative identity — returning 0 would zero out every product.' },
+        { slug: 'rec-power', skills: ['recursion'], fn: 'power', desc: 'returns base raised to exp (exp a non-negative integer), recursively — power(2, 5) → 32, anything to the 0 → 1', cases: [{ args: [2, 5], expect: 32 }, { args: [3, 0], expect: 1 }, { args: [10, 2], expect: 100 }], sol: 'export function power(base, exp) {\n  if (exp === 0) return 1;\n  return base * power(base, exp - 1);\n}', hint: 'Shrink exp, keep base constant.', why: 'Only one of the two parameters shrinks toward the base case; the other rides along unchanged. Recognizing WHICH argument drives termination is a core recursion-reading skill.' },
+        { slug: 'rec-sum-array', skills: ['recursion'], fn: 'sumArray', desc: 'returns the sum of an array of numbers recursively: first element + sum of the rest ([] → 0)', cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[7]], expect: 7 }], sol: 'export function sumArray(nums) {\n  if (nums.length === 0) return 0;\n  return nums[0] + sumArray(nums.slice(1));\n}', hint: 'Head + recurse on the tail (slice(1)); empty array is the base.', why: 'The head/tail decomposition treats a list as "first thing + the rest" — the rest is a strictly shorter array, so the empty-array base case is guaranteed. This is THE pattern functional languages are built on.' },
+        { slug: 'rec-reverse-string', skills: ['recursion'], fn: 'reverseString', desc: "reverses a string recursively — reverseString('abc') → 'cba', '' → ''", cases: [{ args: ['abc'], expect: 'cba' }, { args: [''], expect: '' }, { args: ['ab'], expect: 'ba' }], sol: "export function reverseString(s) {\n  if (s === '') return '';\n  return reverseString(s.slice(1)) + s[0];\n}", hint: 'Reverse of (first + rest) is (reverse of rest) + first.', why: 'Moving the first character to the END of the reversed remainder flips the whole string. Where you place the per-frame work (before vs after the recursive result) controls the output order — compare with the unwind output exercise.' },
+        { slug: 'rec-sum-digits', skills: ['recursion'], fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer — sumDigits(1234) → 10', cases: [{ args: [1234], expect: 10 }, { args: [0], expect: 0 }, { args: [9], expect: 9 }], sol: 'export function sumDigits(n) {\n  if (n < 10) return n;\n  return (n % 10) + sumDigits(Math.floor(n / 10));\n}', hint: 'n % 10 peels the last digit; Math.floor(n / 10) is the rest.', why: 'The input shrinks by a factor of 10 each frame, so even huge numbers recurse only as deep as their digit count. Single-digit numbers ARE their own digit sum — the base case.' },
+        { slug: 'rec-repeat-string', skills: ['recursion'], fn: 'repeatString', desc: "builds n copies of s recursively — repeatString('ab', 3) → 'ababab', n <= 0 → ''", cases: [{ args: ['ab', 3], expect: 'ababab' }, { args: ['x', 0], expect: '' }, { args: ['hi', 1], expect: 'hi' }], sol: "export function repeatString(s, n) {\n  if (n <= 0) return '';\n  return s + repeatString(s, n - 1);\n}", hint: 'One copy now, n - 1 copies recursively.', why: 'The count parameter plays the sumTo role while the string rides along. Base case returns the empty string — the identity for concatenation, just as 0 was for addition and 1 for multiplication.' },
+        { slug: 'rec-fib', skills: ['recursion'], fn: 'fib', desc: 'returns the nth Fibonacci number (fib(0) = 0, fib(1) = 1, each next is the sum of the previous two). Recursion is fine for the small n tested', cases: [{ args: [0], expect: 0 }, { args: [1], expect: 1 }, { args: [7], expect: 13 }, { args: [10], expect: 55 }], sol: 'export function fib(n) {\n  if (n <= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}', hint: 'TWO base cases (0 and 1), two recursive calls.', why: 'With two recursive calls per frame the call tree doubles — fine for n = 10, catastrophic for n = 50. This is the classic motivation for memoize from the closures lesson: cache fib and the tree collapses to a line.' },
       ],
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -604,6 +625,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       [
         {
           slug: 'rec-flatten',
+          skills: ['recursion', 'data-transformation'],
           title: 'Deep flatten',
           prompt: 'Export `flatten(arr)` that flattens arbitrarily nested arrays into one flat array: `flatten([1, [2, [3, 4]], 5])` → `[1, 2, 3, 4, 5]`. Do not use `.flat()`.',
           starter: 'export function flatten(arr) {\n  // your code here\n}\n',
@@ -618,6 +640,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
         },
         {
           slug: 'rec-tree-sum',
+          skills: ['recursion'],
           title: 'Tree sum',
           prompt: 'Export `treeSum(node)` where a node is `{ value, children }` (children: array of nodes, possibly empty). Return the sum of `value` across the whole tree.',
           starter: 'export function treeSum(node) {\n  // your code here\n}\n',
@@ -631,6 +654,8 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
         },
         {
           slug: 'rec-count-leaves',
+          skills: ['recursion'],
+          reviewOf: 'functions-deep/applied-patterns/recursion/rec-leaf-paths-challenge',
           title: 'Count the leaves',
           prompt: 'Export `countLeaves(node)` for the same `{ value, children }` shape: a node with no children is a leaf and counts as 1; otherwise the answer is the sum over its children.',
           starter: 'export function countLeaves(node) {\n  // your code here\n}\n',
@@ -644,6 +669,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
         },
         {
           slug: 'rec-max-depth',
+          skills: ['recursion'],
           title: 'Max depth',
           prompt: 'Export `maxDepth(node)` (`{ value, children }`): a leaf has depth 1; otherwise depth is 1 + the largest depth among children.',
           starter: 'export function maxDepth(node) {\n  // your code here\n}\n',
@@ -658,6 +684,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
         },
         {
           slug: 'rec-tree-includes',
+          skills: ['recursion'],
           title: 'Search the tree',
           prompt: 'Export `treeIncludes(node, target)` returning `true` if any node in the `{ value, children }` tree has `value === target`.',
           starter: 'export function treeIncludes(node, target) {\n  // your code here\n}\n',
@@ -674,6 +701,8 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -686,6 +715,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
     ),
     fnEx({
       slug: 'rec-palindrome',
+      skills: ['recursion'],
       title: 'Recursive palindrome',
       prompt:
         "Export `isPalindrome(s)` that returns `true` when `s` reads the same forwards and backwards, implemented recursively: strings of length 0 or 1 are palindromes; otherwise compare the first and last characters and recurse on the middle.",
@@ -715,6 +745,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
     }),
     codeEx({
       slug: 'rec-leaf-paths-challenge',
+      skills: ['recursion'],
       title: 'Challenge: paths to every leaf',
       prompt: code`
         Export \`leafPaths(node)\` where a node is \`{ name, children }\` (children possibly empty).
@@ -864,6 +895,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       [
         {
           slug: 'compose2',
+          skills: ['higher-order-functions'],
           title: 'compose2',
           prompt: 'Export `compose2(f, g)` returning a function `x => f(g(x))` (g runs first).',
           starter: 'export function compose2(f, g) {\n  // your code here\n}\n',
@@ -877,6 +909,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'pipe2',
+          skills: ['higher-order-functions'],
           title: 'pipe2',
           prompt: 'Export `pipe2(f, g)` returning a function `x => g(f(x))` (f runs first).',
           starter: 'export function pipe2(f, g) {\n  // your code here\n}\n',
@@ -890,6 +923,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'pipeline-value',
+          skills: ['higher-order-functions'],
           title: 'Thread a value',
           prompt: 'Export `pipeline(x, fns)`: pass `x` through each function in the array, in order, and return the final value. Empty array → `x` unchanged.',
           starter: 'export function pipeline(x, fns) {\n  // your code here\n}\n',
@@ -903,6 +937,8 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'pipe-many',
+          skills: ['higher-order-functions'],
+          reviewOf: 'functions-deep/applied-patterns/composition/transformer-challenge',
           title: 'pipe(...fns)',
           prompt: 'Export `pipe(...fns)` returning ONE function that applies every fn left to right. `pipe()` with no functions returns the identity function.',
           starter: 'export function pipe(...fns) {\n  // your code here\n}\n',
@@ -917,6 +953,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'compose-many',
+          skills: ['higher-order-functions'],
           title: 'compose(...fns)',
           prompt: 'Export `compose(...fns)` returning one function that applies fns RIGHT to LEFT: `compose(f, g, h)(x)` = `f(g(h(x)))`.',
           starter: 'export function compose(...fns) {\n  // your code here\n}\n',
@@ -930,6 +967,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'self-compose',
+          skills: ['higher-order-functions'],
           title: 'Apply n times',
           prompt: 'Export `applyN(fn, n, x)` that applies `fn` to `x` a total of `n` times: `applyN(f, 3, x)` = `f(f(f(x)))`. `n = 0` returns `x`.',
           starter: 'export function applyN(fn, n, x) {\n  // your code here\n}\n',
@@ -945,6 +983,8 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -959,6 +999,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       [
         {
           slug: 'negate-pred',
+          skills: ['higher-order-functions'],
           title: 'Negate a predicate',
           prompt: 'Export `negate(pred)` returning a new predicate that is `true` exactly when `pred(x)` is falsy.',
           starter: 'export function negate(pred) {\n  // your code here\n}\n',
@@ -972,6 +1013,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'all-preds',
+          skills: ['higher-order-functions'],
           title: 'AND predicates together',
           prompt: 'Export `allPass(preds)` (array of predicates) returning one predicate that is `true` when EVERY pred passes. Empty array → always `true`.',
           starter: 'export function allPass(preds) {\n  // your code here\n}\n',
@@ -985,6 +1027,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'any-preds',
+          skills: ['higher-order-functions'],
           title: 'OR predicates together',
           prompt: 'Export `anyPass(preds)` returning one predicate that is `true` when AT LEAST ONE pred passes. Empty array → always `false`.',
           starter: 'export function anyPass(preds) {\n  // your code here\n}\n',
@@ -998,6 +1041,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         },
         {
           slug: 'map-pipe',
+          skills: ['higher-order-functions', 'data-transformation'],
           title: 'Pipeline every element',
           prompt: 'Export `mapPipe(arr, fns)`: return a new array where each element has been passed through every function in `fns`, in order.',
           starter: 'export function mapPipe(arr, fns) {\n  // your code here\n}\n',
@@ -1027,6 +1071,8 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1039,6 +1085,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
     ),
     codeEx({
       slug: 'with-default',
+      skills: ['higher-order-functions'],
       title: 'Compose in a fallback',
       prompt:
         'Export `withDefault(fn, fallback)` returning a new function: it calls `fn(x)` and returns the result, unless that result is `null` or `undefined`, in which case it returns `fallback`.',
@@ -1086,6 +1133,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
     }),
     codeEx({
       slug: 'transformer-challenge',
+      skills: ['higher-order-functions', 'error-handling'],
       title: 'Challenge: named-step transformer',
       prompt: code`
         Export \`createTransformer(steps)\` where \`steps\` is an array of step NAMES from this registry:
@@ -1130,6 +1178,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       explanation:
         'Names (data) are resolved through a dispatch table into functions (behavior), validated eagerly, then composed — this one exercise joins dispatch tables, factories, and pipe. Failing at creation time, not call time, is a real API-design principle: configuration errors should surface where the configuration is written. This is how template engines, middleware stacks, and build pipelines are configured from JSON.',
     }),
+    pipeSuite,
   ]
 );
 
@@ -1332,6 +1381,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       [
         {
           slug: 'make-counter-obj',
+          reviewOf: 'functions-deep/applied-patterns/this-and-methods/calc-chain-challenge',
           title: 'Counter object',
           prompt: 'Export `makeCounterObj()` returning `{ count: 0, inc(), reset() }`: `inc()` adds 1 to `this.count` and returns it; `reset()` sets it back to 0 and returns it. Use `this` (not a closure variable).',
           starter: "export function makeCounterObj() {\n  return {\n    count: 0,\n    // inc() { ... }, reset() { ... }\n  };\n}\n",
@@ -1422,6 +1472,8 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1488,6 +1540,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
     }),
     codeEx({
       slug: 'calc-chain-challenge',
+      skills: ['design-patterns'],
       title: 'Challenge: chainable calculator',
       prompt: code`
         Export \`makeCalc(start)\` returning an object with methods \`add(n)\`, \`sub(n)\`, \`mul(n)\` — each updates an internal \`value\` and returns \`this\` — plus \`result()\` returning the current value.
@@ -1538,4 +1591,5 @@ export default module_('applied-patterns', 'Applied Function Patterns', [
   recursionLesson,
   compositionLesson,
   thisLesson,
+  systemsViewLesson,
 ]);

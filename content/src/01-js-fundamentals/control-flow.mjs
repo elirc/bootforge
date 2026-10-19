@@ -39,6 +39,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
   [
     quiz({
       slug: 'quiz-falsy-list',
+      skills: ['crud-validation'],
       prompt: 'Which of these values is **falsy**?',
       options: ["`'0'` (a string)", '`[]` (empty array)', '`NaN`', '`{}` (empty object)'],
       answer: 2,
@@ -47,6 +48,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     }),
     quiz({
       slug: 'quiz-loose-vs-strict',
+      skills: ['crud-validation'],
       prompt: "What is `'' == 0`, and what is `'' === 0`?",
       options: [
         '`true` and `true`',
@@ -60,6 +62,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     }),
     outputEx({
       slug: 'output-or-vs-nullish',
+      skills: ['crud-validation'],
       code: code`
         const count = 0;
         const name = '';
@@ -76,16 +79,18 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     ...variants(
       [
         { slug: 'is-adult', fn: 'isAdult', desc: 'returns `true` when `age` is 18 or more', cases: [{ args: [18], expect: true }, { args: [17], expect: false }, { args: [65], expect: true }], sol: 'export function isAdult(age) {\n  return age >= 18;\n}', hint: 'Return the comparison `age >= 18` directly.', why: 'A comparison already evaluates to a boolean, so you return it directly — `if (x) return true; else return false;` is always redundant.' },
-        { slug: 'both-provided', fn: 'bothProvided', desc: 'returns `true` only when both `a` and `b` are neither `null` nor `undefined` (0 and "" count as provided)', cases: [{ args: [1, 2], expect: true }, { args: [0, ''], expect: true }, { args: [null, 2], expect: false }, { args: [1, null], expect: false }], sol: 'export function bothProvided(a, b) {\n  return a != null && b != null;\n}', hint: 'The idiomatic nullish check is `x != null` — it matches exactly null and undefined.', why: '`x != null` is the one accepted use of loose inequality: it is true for every value except `null` and `undefined`, so `0` and `""` pass. Joining two checks with `&&` requires both to hold.' },
-        { slug: 'is-falsy', fn: 'isFalsy', desc: 'returns `true` when `v` is falsy, `false` when truthy', cases: [{ args: [0], expect: true }, { args: [''], expect: true }, { args: ['0'], expect: false }, { args: [[]], expect: false }], sol: 'export function isFalsy(v) {\n  return !v;\n}', hint: 'The `!` operator converts to boolean and flips it.', why: '`!v` coerces `v` to a boolean and negates it, so falsy values become `true`. (`!!v` is the companion idiom for "convert to boolean without flipping".)' },
-        { slug: 'within-range', fn: 'withinRange', desc: 'returns `true` when `n` is in the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 1, 10], expect: true }, { args: [1, 1, 10], expect: true }, { args: [11, 1, 10], expect: false }, { args: [0, 1, 10], expect: false }], sol: 'export function withinRange(n, min, max) {\n  return n >= min && n <= max;\n}', hint: 'Two comparisons joined with && — JavaScript has no `min <= n <= max` syntax.', why: 'Chained math notation like `1 <= n <= 10` parses as `(1 <= n) <= 10` — a boolean compared to 10, which is nonsense that silently "works". Two explicit comparisons joined with `&&` is the correct form.' },
+        { slug: 'both-provided', skills: ['crud-validation'], fn: 'bothProvided', desc: 'returns `true` only when both `a` and `b` are neither `null` nor `undefined` (0 and "" count as provided)', cases: [{ args: [1, 2], expect: true }, { args: [0, ''], expect: true }, { args: [null, 2], expect: false }, { args: [1, null], expect: false }], sol: 'export function bothProvided(a, b) {\n  return a != null && b != null;\n}', hint: 'The idiomatic nullish check is `x != null` — it matches exactly null and undefined.', why: '`x != null` is the one accepted use of loose inequality: it is true for every value except `null` and `undefined`, so `0` and `""` pass. Joining two checks with `&&` requires both to hold.' },
+        { slug: 'is-falsy', skills: ['crud-validation'], fn: 'isFalsy', desc: 'returns `true` when `v` is falsy, `false` when truthy', cases: [{ args: [0], expect: true }, { args: [''], expect: true }, { args: ['0'], expect: false }, { args: [[]], expect: false }], sol: 'export function isFalsy(v) {\n  return !v;\n}', hint: 'The `!` operator converts to boolean and flips it.', why: '`!v` coerces `v` to a boolean and negates it, so falsy values become `true`. (`!!v` is the companion idiom for "convert to boolean without flipping".)' },
+        { slug: 'within-range', skills: ['crud-validation'], fn: 'withinRange', desc: 'returns `true` when `n` is in the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 1, 10], expect: true }, { args: [1, 1, 10], expect: true }, { args: [11, 1, 10], expect: false }, { args: [0, 1, 10], expect: false }], sol: 'export function withinRange(n, min, max) {\n  return n >= min && n <= max;\n}', hint: 'Two comparisons joined with && — JavaScript has no `min <= n <= max` syntax.', why: 'Chained math notation like `1 <= n <= 10` parses as `(1 <= n) <= 10` — a boolean compared to 10, which is nonsense that silently "works". Two explicit comparisons joined with `&&` is the correct form.' },
         { slug: 'same-value', fn: 'sameValue', desc: 'returns `true` when `a` and `b` are strictly equal, treating `NaN` as equal to `NaN` (use `Number.isNaN` for that case)', cases: [{ args: [1, 1], expect: true }, { args: [1, '1'], expect: false }, { args: [null, null], expect: true }, { args: [1, 2], expect: false }], sol: 'export function sameValue(a, b) {\n  if (Number.isNaN(a) && Number.isNaN(b)) return true;\n  return a === b;\n}', hint: 'Handle the NaN pair first, then fall back to ===.', why: '`NaN === NaN` is false — the one value not equal to itself — so it needs a special case before the general `===`. (This is exactly what the built-in `Object.is` does differently from `===`.)' },
-        { slug: 'to-boolean', fn: 'toBoolean', desc: 'converts any value to `true`/`false` according to its truthiness (use double negation)', cases: [{ args: ['hello'], expect: true }, { args: [0], expect: false }, { args: [[]], expect: true }, { args: [null], expect: false }], sol: 'export function toBoolean(v) {\n  return !!v;\n}', hint: 'Negate twice: the first ! coerces and flips, the second flips back.', why: '`!v` produces a real boolean (the negation of truthiness); the second `!` flips it back, leaving truthiness itself as a boolean. `Boolean(v)` is the explicit spelling of the same thing.' },
-        { slug: 'either-provided', fn: 'eitherProvided', desc: 'returns `true` when at least one of `a`, `b` is neither `null` nor `undefined`', cases: [{ args: [null, 2], expect: true }, { args: [null, undefined], expect: false }, { args: [0, null], expect: true }, { args: [1, 2], expect: true }], sol: 'export function eitherProvided(a, b) {\n  return a != null || b != null;\n}', hint: 'Same nullish checks as bothProvided, joined with || instead of &&.', why: '`||` needs only one side to hold. Like `&&`, it short-circuits: if `a != null` is already true, the right side is never evaluated. De Morgan fans can also write `!(a == null && b == null)`.' },
+        { slug: 'to-boolean', skills: ['crud-validation'], fn: 'toBoolean', desc: 'converts any value to `true`/`false` according to its truthiness (use double negation)', cases: [{ args: ['hello'], expect: true }, { args: [0], expect: false }, { args: [[]], expect: true }, { args: [null], expect: false }], sol: 'export function toBoolean(v) {\n  return !!v;\n}', hint: 'Negate twice: the first ! coerces and flips, the second flips back.', why: '`!v` produces a real boolean (the negation of truthiness); the second `!` flips it back, leaving truthiness itself as a boolean. `Boolean(v)` is the explicit spelling of the same thing.' },
+        { slug: 'either-provided', skills: ['crud-validation'], fn: 'eitherProvided', desc: 'returns `true` when at least one of `a`, `b` is neither `null` nor `undefined`', cases: [{ args: [null, 2], expect: true }, { args: [null, undefined], expect: false }, { args: [0, null], expect: true }, { args: [1, 2], expect: true }], sol: 'export function eitherProvided(a, b) {\n  return a != null || b != null;\n}', hint: 'Same nullish checks as bothProvided, joined with || instead of &&.', why: '`||` needs only one side to hold. Like `&&`, it short-circuits: if `a != null` is already true, the right side is never evaluated. De Morgan fans can also write `!(a == null && b == null)`.' },
       ],
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -99,6 +104,8 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     ),
     fnEx({
       slug: 'display-name',
+      skills: ['crud-validation'],
+      reviewOf: 'js-fundamentals/control-flow/comparisons-and-truthiness/truthiness-challenge',
       title: 'Default display name',
       prompt:
         "Export `displayName(name)` that returns `name` unless it is `null`, `undefined`, or an empty string — in those three cases return `'Guest'`. Note: `'0'` and `' '` (a space) are valid names.",
@@ -122,6 +129,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     }),
     fnEx({
       slug: 'settings-default',
+      skills: ['crud-validation'],
       title: 'Nullish default',
       prompt:
         'Export `pageSize(config)` that returns `config.limit` unless it is `null` or `undefined`, in which case return `20`. A limit of `0` is valid and must be returned as-is.',
@@ -141,6 +149,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     }),
     fnEx({
       slug: 'short-circuit-guard',
+      skills: ['crud-validation', 'type-narrowing'],
       title: 'Guard with &&',
       prompt:
         "Export `firstChar(s)` that returns the first character of `s` when `s` is a non-empty string, and `''` (empty string) when `s` is `null`, `undefined`, or empty.",
@@ -162,6 +171,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
     }),
     codeEx({
       slug: 'truthiness-challenge',
+      skills: ['crud-validation', 'type-narrowing'],
       title: 'Challenge: form field normalizer',
       prompt: code`
         Export \`normalizeField(value, fallback)\`:
@@ -282,6 +292,8 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -295,6 +307,8 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
     ),
     fnEx({
       slug: 'guard-clause-discount',
+      skills: ['crud-validation'],
+      reviewOf: 'js-fundamentals/control-flow/conditionals/validate-user-challenge',
       title: 'Guard clauses: discount eligibility',
       prompt: code`
         Export \`discountPercent(user)\` using guard clauses:
@@ -361,6 +375,7 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
     }),
     codeEx({
       slug: 'validate-user-challenge',
+      skills: ['crud-validation'],
       title: 'Challenge: registration validator',
       prompt: code`
         Export \`validateRegistration(form)\` where \`form\` is \`{ username, password, age }\`.
@@ -486,18 +501,20 @@ for (const u of users) {
     ...variants(
       [
         { slug: 'sum-to-n', fn: 'sumTo', desc: 'returns the sum 1 + 2 + … + n (and 0 when n < 1)', cases: [{ args: [4], expect: 10 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }], sol: 'export function sumTo(n) {\n  let total = 0;\n  for (let i = 1; i <= n; i++) {\n    total += i;\n  }\n  return total;\n}', hint: 'Counted loop from 1 to n inclusive, accumulating into a `let`.', why: 'The accumulator lives outside the loop so it survives across iterations. When n < 1 the condition `i <= n` is false immediately and the initial 0 is returned — the edge case costs nothing.' },
-        { slug: 'count-vowels', fn: 'countVowels', desc: "counts the vowels (a, e, i, o, u — lower-case input) in a string", cases: [{ args: ['banana'], expect: 3 }, { args: ['xyz'], expect: 0 }, { args: ['aeiou'], expect: 5 }], sol: "export function countVowels(s) {\n  let count = 0;\n  for (const ch of s) {\n    if ('aeiou'.includes(ch)) count++;\n  }\n  return count;\n}", hint: 'for...of over the string; check membership with a string includes.', why: "Strings are iterable, so `for...of` yields each character. Using `'aeiou'.includes(ch)` as the membership test avoids a five-way `||` chain — the vowels string acts as a tiny lookup set." },
+        { slug: 'count-vowels', skills: ['data-transformation'], fn: 'countVowels', desc: "counts the vowels (a, e, i, o, u — lower-case input) in a string", cases: [{ args: ['banana'], expect: 3 }, { args: ['xyz'], expect: 0 }, { args: ['aeiou'], expect: 5 }], sol: "export function countVowels(s) {\n  let count = 0;\n  for (const ch of s) {\n    if ('aeiou'.includes(ch)) count++;\n  }\n  return count;\n}", hint: 'for...of over the string; check membership with a string includes.', why: "Strings are iterable, so `for...of` yields each character. Using `'aeiou'.includes(ch)` as the membership test avoids a five-way `||` chain — the vowels string acts as a tiny lookup set." },
         { slug: 'repeat-word', fn: 'repeatWord', desc: 'returns `word` repeated `n` times separated by single spaces (empty string for n <= 0), e.g. `("go", 3)` → `"go go go"`', cases: [{ args: ['go', 3], expect: 'go go go' }, { args: ['hi', 1], expect: 'hi' }, { args: ['x', 0], expect: '' }], sol: "export function repeatWord(word, n) {\n  const parts = [];\n  for (let i = 0; i < n; i++) {\n    parts.push(word);\n  }\n  return parts.join(' ');\n}", hint: 'Collect n copies into an array, then join with a space.', why: "Building an array and joining once sidesteps the trailing-separator problem that plagues string concatenation in a loop ('go go go ' with a stray space). Collect-then-join is the idiomatic shape." },
-        { slug: 'first-negative', fn: 'firstNegative', desc: 'returns the first negative number in the array, or `null` if there is none — stop looping as soon as it is found', cases: [{ args: [[3, -1, -5, 2]], expect: -1 }, { args: [[1, 2, 3]], expect: null }, { args: [[]], expect: null }], sol: 'export function firstNegative(nums) {\n  for (const n of nums) {\n    if (n < 0) return n;\n  }\n  return null;\n}', hint: 'Return directly from inside the loop — that stops it even harder than break.', why: 'Returning from inside a loop exits both the loop and the function at once — the cleanest form of early exit for search loops. The `return null` after the loop only runs when nothing matched.' },
+        { slug: 'first-negative', skills: ['data-transformation'], fn: 'firstNegative', desc: 'returns the first negative number in the array, or `null` if there is none — stop looping as soon as it is found', cases: [{ args: [[3, -1, -5, 2]], expect: -1 }, { args: [[1, 2, 3]], expect: null }, { args: [[]], expect: null }], sol: 'export function firstNegative(nums) {\n  for (const n of nums) {\n    if (n < 0) return n;\n  }\n  return null;\n}', hint: 'Return directly from inside the loop — that stops it even harder than break.', why: 'Returning from inside a loop exits both the loop and the function at once — the cleanest form of early exit for search loops. The `return null` after the loop only runs when nothing matched.' },
         { slug: 'double-until', fn: 'doublingSteps', desc: 'returns how many times you must double `start` (positive) before it reaches at least `target` — e.g. `(1, 8)` → 3, and 0 if start is already >= target', cases: [{ args: [1, 8], expect: 3 }, { args: [100, 50], expect: 0 }, { args: [5, 100], expect: 5 }], sol: 'export function doublingSteps(start, target) {\n  let steps = 0;\n  let value = start;\n  while (value < target) {\n    value *= 2;\n    steps++;\n  }\n  return steps;\n}', hint: 'You cannot know the iteration count up front — that is what while is for.', why: 'The iteration count depends on the data, which is the signature of a `while` problem. The loop body must change something the condition reads (`value`), or it never terminates — the number-one while-loop bug.' },
-        { slug: 'sum-until-limit', fn: 'sumUntilLimit', desc: 'sums array values left to right but STOPS (break) before adding any value that would push the total above `limit`; returns the total so far (args: nums, limit)', cases: [{ args: [[3, 4, 5], 10], expect: 7 }, { args: [[1, 1, 1], 10], expect: 3 }, { args: [[20], 10], expect: 0 }], sol: 'export function sumUntilLimit(nums, limit) {\n  let total = 0;\n  for (const n of nums) {\n    if (total + n > limit) break;\n    total += n;\n  }\n  return total;\n}', hint: 'Test the WOULD-BE total before committing the addition.', why: 'The guard checks `total + n` — the hypothetical next state — before mutating, so the loop never overshoots. Check-then-commit ordering like this is exactly how budget caps, rate limits and pagination cutoffs are written.' },
+        { slug: 'sum-until-limit', skills: ['data-transformation'], fn: 'sumUntilLimit', desc: 'sums array values left to right but STOPS (break) before adding any value that would push the total above `limit`; returns the total so far (args: nums, limit)', cases: [{ args: [[3, 4, 5], 10], expect: 7 }, { args: [[1, 1, 1], 10], expect: 3 }, { args: [[20], 10], expect: 0 }], sol: 'export function sumUntilLimit(nums, limit) {\n  let total = 0;\n  for (const n of nums) {\n    if (total + n > limit) break;\n    total += n;\n  }\n  return total;\n}', hint: 'Test the WOULD-BE total before committing the addition.', why: 'The guard checks `total + n` — the hypothetical next state — before mutating, so the loop never overshoots. Check-then-commit ordering like this is exactly how budget caps, rate limits and pagination cutoffs are written.' },
         { slug: 'factorial', fn: 'factorial', desc: 'returns n! (the product 1 × 2 × … × n) using a loop; `factorial(0)` is 1', cases: [{ args: [5], expect: 120 }, { args: [0], expect: 1 }, { args: [1], expect: 1 }], sol: 'export function factorial(n) {\n  let product = 1;\n  for (let i = 2; i <= n; i++) {\n    product *= i;\n  }\n  return product;\n}', hint: 'Like sumTo, but multiply — and the accumulator starts at 1, not 0.', why: 'The accumulator starts at the identity for the operation: 0 for addition, 1 for multiplication. Starting the loop at 2 skips a useless ×1, and n of 0 or 1 never enters the loop, returning the identity — which is exactly the mathematical definition.' },
         { slug: 'sum-digits', fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer, e.g. `493` → 16 — use a while loop with `% 10` and `Math.floor(n / 10)`', cases: [{ args: [493], expect: 16 }, { args: [7], expect: 7 }, { args: [0], expect: 0 }], sol: 'export function sumDigits(n) {\n  let sum = 0;\n  while (n > 0) {\n    sum += n % 10;\n    n = Math.floor(n / 10);\n  }\n  return sum;\n}', hint: '`n % 10` peels the last digit; flooring n/10 drops it.', why: 'Each pass extracts the last digit with remainder-10 and shrinks the number with integer division, so the loop provably terminates. Digit-peeling with % and floor-divide is a classic numeric-loop idiom worth owning.' },
-        { slug: 'contains-value', fn: 'containsValue', desc: 'returns `true` if the array contains `target` (use a loop and ===, not .includes) (args: arr, target)', cases: [{ args: [[1, 2, 3], 2], expect: true }, { args: [['a', 'b'], 'c'], expect: false }, { args: [[], 1], expect: false }], sol: 'export function containsValue(arr, target) {\n  for (const v of arr) {\n    if (v === target) return true;\n  }\n  return false;\n}', hint: 'Return true from inside the loop; false only after checking everything.', why: 'The true case can be decided early (first match), but the false case requires the whole array to have been checked — which is why `return false` must live AFTER the loop, never inside an else.' },
+        { slug: 'contains-value', skills: ['data-transformation'], fn: 'containsValue', desc: 'returns `true` if the array contains `target` (use a loop and ===, not .includes) (args: arr, target)', cases: [{ args: [[1, 2, 3], 2], expect: true }, { args: [['a', 'b'], 'c'], expect: false }, { args: [[], 1], expect: false }], sol: 'export function containsValue(arr, target) {\n  for (const v of arr) {\n    if (v === target) return true;\n  }\n  return false;\n}', hint: 'Return true from inside the loop; false only after checking everything.', why: 'The true case can be decided early (first match), but the false case requires the whole array to have been checked — which is why `return false` must live AFTER the loop, never inside an else.' },
       ],
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -511,6 +528,7 @@ for (const u of users) {
     ),
     fnEx({
       slug: 'max-in-array',
+      skills: ['data-transformation'],
       title: 'Max via loop',
       prompt:
         'Export `maxIn(nums)` returning the largest number in a non-empty array using a loop (no `Math.max`). Works with all-negative arrays.',
@@ -540,6 +558,8 @@ for (const u of users) {
     }),
     fnEx({
       slug: 'evens-descending',
+      skills: ['data-transformation'],
+      reviewOf: 'js-fundamentals/control-flow/loops/fizzbuzz-challenge',
       title: 'Countdown, evens only',
       prompt:
         'Export `evenCountdown(n)` returning an array of the even numbers from `n` down to 2 inclusive, e.g. `evenCountdown(7)` → `[6, 4, 2]`. Return `[]` for n < 2.',
@@ -569,6 +589,7 @@ for (const u of users) {
     }),
     codeEx({
       slug: 'fizzbuzz-challenge',
+      skills: ['data-transformation'],
       title: 'Challenge: FizzBuzz array',
       prompt: code`
         Export \`fizzBuzz(n)\` returning an array of length \`n\` for the numbers 1..n where each entry is:
@@ -671,7 +692,7 @@ Reads as: condition \`?\` value-if-true \`:\` value-if-false. Because it **produ
     }),
     ...variants(
       [
-        { slug: 'http-status-text', fn: 'statusText', desc: "maps an HTTP code with a switch: 200 → `'OK'`, 201 → `'Created'`, 404 → `'Not Found'`, 500 → `'Server Error'`, anything else → `'Unknown'`", cases: [{ args: [200], expect: 'OK' }, { args: [201], expect: 'Created' }, { args: [404], expect: 'Not Found' }, { args: [500], expect: 'Server Error' }, { args: [418], expect: 'Unknown' }], sol: "export function statusText(code) {\n  switch (code) {\n    case 200: return 'OK';\n    case 201: return 'Created';\n    case 404: return 'Not Found';\n    case 500: return 'Server Error';\n    default: return 'Unknown';\n  }\n}", hint: 'One case per code, each returning; default handles the rest.', why: 'When every case returns, no breaks are needed — the return exits the whole function before fall-through can happen. Fixed value→value mappings like this are exactly what switch (or a lookup object) is for.' },
+        { slug: 'http-status-text', skills: ['http-semantics'], fn: 'statusText', desc: "maps an HTTP code with a switch: 200 → `'OK'`, 201 → `'Created'`, 404 → `'Not Found'`, 500 → `'Server Error'`, anything else → `'Unknown'`", cases: [{ args: [200], expect: 'OK' }, { args: [201], expect: 'Created' }, { args: [404], expect: 'Not Found' }, { args: [500], expect: 'Server Error' }, { args: [418], expect: 'Unknown' }], sol: "export function statusText(code) {\n  switch (code) {\n    case 200: return 'OK';\n    case 201: return 'Created';\n    case 404: return 'Not Found';\n    case 500: return 'Server Error';\n    default: return 'Unknown';\n  }\n}", hint: 'One case per code, each returning; default handles the rest.', why: 'When every case returns, no breaks are needed — the return exits the whole function before fall-through can happen. Fixed value→value mappings like this are exactly what switch (or a lookup object) is for.' },
         { slug: 'day-type', fn: 'dayType', desc: "returns `'weekend'` for `'sat'`/`'sun'` and `'weekday'` for `'mon'`–`'fri'` using deliberate case fall-through, `'invalid'` otherwise", cases: [{ args: ['sat'], expect: 'weekend' }, { args: ['sun'], expect: 'weekend' }, { args: ['wed'], expect: 'weekday' }, { args: ['xyz'], expect: 'invalid' }], sol: "export function dayType(day) {\n  switch (day) {\n    case 'sat':\n    case 'sun':\n      return 'weekend';\n    case 'mon':\n    case 'tue':\n    case 'wed':\n    case 'thu':\n    case 'fri':\n      return 'weekday';\n    default:\n      return 'invalid';\n  }\n}", hint: 'Stack the cases that share an answer directly on top of each other.', why: 'Stacked empty cases are the one legitimate fall-through: several labels funnel into one body. The alternative — repeating the body five times — is noise. The default case keeps bad input from silently returning undefined.' },
         { slug: 'season-of', fn: 'seasonOf', desc: "maps month number (1-12) to season with stacked cases: 12,1,2 → `'winter'`; 3,4,5 → `'spring'`; 6,7,8 → `'summer'`; 9,10,11 → `'fall'`; other → `'invalid'`", cases: [{ args: [1], expect: 'winter' }, { args: [12], expect: 'winter' }, { args: [4], expect: 'spring' }, { args: [7], expect: 'summer' }, { args: [10], expect: 'fall' }, { args: [13], expect: 'invalid' }], sol: "export function seasonOf(month) {\n  switch (month) {\n    case 12:\n    case 1:\n    case 2:\n      return 'winter';\n    case 3:\n    case 4:\n    case 5:\n      return 'spring';\n    case 6:\n    case 7:\n    case 8:\n      return 'summer';\n    case 9:\n    case 10:\n    case 11:\n      return 'fall';\n    default:\n      return 'invalid';\n  }\n}", hint: 'Four groups of three stacked cases each.', why: 'Grouped fall-through scales: twelve inputs collapse into four bodies. Note winter wraps around the year boundary (12, 1, 2) — a range check like month <= 2 would need an awkward || for December, but stacked cases handle it flatly.' },
         { slug: 'pluralize', fn: 'pluralize', desc: 'returns `count + \' \' + word`, adding `\'s\'` to the word unless count is exactly 1 — use a ternary. e.g. `(1, \'file\')` → `\'1 file\'`, `(3, \'file\')` → `\'3 files\'`', cases: [{ args: [1, 'file'], expect: '1 file' }, { args: [3, 'file'], expect: '3 files' }, { args: [0, 'item'], expect: '0 items' }], sol: "export function pluralize(count, word) {\n  return count + ' ' + (count === 1 ? word : word + 's');\n}", hint: 'The ternary picks between word and word + "s" inline.', why: "Because a ternary is an expression, the singular/plural choice embeds directly in the concatenation — no temporary variable, no if/else block. Note 0 takes the plural ('0 items'), so the test is `=== 1`, not `< 2`." },
@@ -683,6 +704,8 @@ Reads as: condition \`?\` value-if-true \`:\` value-if-false. Because it **produ
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -696,6 +719,8 @@ Reads as: condition \`?\` value-if-true \`:\` value-if-false. Because it **produ
     ),
     fnEx({
       slug: 'traffic-light',
+      skills: ['crud-validation'],
+      reviewOf: 'js-fundamentals/control-flow/switch-and-ternary/calculator-challenge',
       title: 'Traffic light actions',
       prompt:
         "Export `nextAction(light)` with a switch: `'green'` → `'go'`, `'yellow'` → `'slow'`, `'red'` → `'stop'`. For any other input return `'stop'` (fail safe).",
@@ -747,6 +772,7 @@ Reads as: condition \`?\` value-if-true \`:\` value-if-false. Because it **produ
     }),
     codeEx({
       slug: 'calculator-challenge',
+      skills: ['crud-validation'],
       title: 'Challenge: switch calculator',
       prompt: code`
         Export \`calc(a, op, b)\` where \`op\` is one of \`'+'\`, \`'-'\`, \`'*'\`, \`'/'\`.

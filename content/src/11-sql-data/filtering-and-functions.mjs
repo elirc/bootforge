@@ -1,5 +1,6 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { queryEx, PRODUCTS_SEED, PRODUCTS_MD, USERS_SEED, USERS_MD } from './_sql.mjs';
+import { outputNullAggregates } from './outputs.mjs';
 
 export default lesson(
   'filtering-and-functions',
@@ -73,6 +74,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
       explanation:
         '`COUNT(*)` counts rows regardless of content: 6. `COUNT(age)` counts rows where the expression is non-NULL: 5. The same NULL-skipping applies to SUM, AVG, MIN and MAX — they silently ignore NULLs.',
     }),
+    outputNullAggregates,
     ...variants(
       [
         {

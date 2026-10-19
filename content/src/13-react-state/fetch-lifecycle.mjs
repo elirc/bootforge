@@ -171,11 +171,8 @@ async function load(q) {
           difficulty: i < 2 ? 1 : 2,
           starter: code`
             export function fetchReducer(state, action) {
-              switch (action.type) {
-                // your cases here
-                default:
-                  return state;
-              }
+              // switch on action.type: return a complete new state for each known action,
+              // and decide what an unknown action should return
             }
           `,
           solution: code`
@@ -585,7 +582,7 @@ async function load(q) {
         Export \`withTimeout(promise, ms)\` returning a promise that:
         - resolves/rejects with \`promise\`'s outcome if it settles within \`ms\` milliseconds,
         - otherwise rejects with \`new Error('timeout')\`.
-        Use \`Promise.race\` with a timer promise. (Tests use delays ≤ 40ms.)
+        Use \`Promise.race\` with a timer promise. (Tests use delays ≤ 400ms.)
       `,
       difficulty: 2,
       starter: 'export function withTimeout(promise, ms) {\n  // your code here\n}\n',
@@ -603,13 +600,13 @@ async function load(q) {
           code: `
             assert.equal(typeof mod.withTimeout, 'function', 'export withTimeout');
             const fast = new Promise((res) => setTimeout(() => res('ok'), 5));
-            assert.equal(await mod.withTimeout(fast, 40), 'ok');
+            assert.equal(await mod.withTimeout(fast, 400), 'ok');
           `,
         },
         {
           name: 'slow promise times out',
           code: `
-            const slow = new Promise((res) => setTimeout(() => res('late'), 40));
+            const slow = new Promise((res) => setTimeout(() => res('late'), 400));
             await assert.rejects(() => mod.withTimeout(slow, 10), (err) => err.message === 'timeout');
           `,
         },
@@ -617,7 +614,7 @@ async function load(q) {
           name: 'rejection inside the window propagates',
           code: `
             const failing = new Promise((_, rej) => setTimeout(() => rej(new Error('boom')), 5));
-            await assert.rejects(() => mod.withTimeout(failing, 40), (err) => err.message === 'boom');
+            await assert.rejects(() => mod.withTimeout(failing, 400), (err) => err.message === 'boom');
           `,
         },
       ],

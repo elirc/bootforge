@@ -1,0 +1,49 @@
+/* Lesson page: two columns above 1000px (styles.css); a Lesson / Exercises switcher at or below it. */
+.lesson-view-switch, .lesson-to-exercises { display: none; }
+
+@media (max-width: 1000px) {
+  .lesson-view-switch {
+    display: flex; gap: 4px; padding: 4px; margin: 0 0 14px;
+    position: sticky; top: 0; z-index: 5;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 6px 12px -8px rgba(0, 0, 0, 0.6);
+  }
+  [data-theme='light'] .lesson-view-switch { box-shadow: 0 6px 12px -8px rgba(31, 35, 40, 0.3); }
+  .lesson-view-btn {
+    flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 10px;
+    border: 0; border-radius: 7px; background: transparent; color: var(--muted);
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .lesson-view-btn:hover { color: var(--text); }
+  .lesson-view-btn.active { background: var(--bg3); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+  .lesson-view-count { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .lesson-view-btn.active .lesson-view-count { color: var(--accent); }
+
+  /* Only one view at a time; above 1000px these rules never apply, so both columns always show. */
+  .lesson-page[data-view='exercises'] .lesson-left, .lesson-page[data-view='lesson'] .lesson-right { display: none; }
+  .lesson-to-exercises { display: block; width: 100%; min-height: 44px; margin: 24px 0 0; }
+
+  /* Keep focus/scroll targets clear of the sticky switcher. */
+  .lesson-page .lesson-right [role='tabpanel'], .lesson-page .ex-panel [aria-live], .lesson-page .ex-panel .hint { scroll-margin-top: 64px; }
+  .lesson-page .lesson-md { overflow-wrap: break-word; }
+}
+@media (max-width: 1000px) and (pointer: coarse) {
+  .lesson-view-btn { min-height: 44px; }
+}
+
+@media (max-width: 700px) {
+  .lesson-page .breadcrumb { overflow-wrap: anywhere; line-height: 1.45; margin: 0 0 6px; }
+  .lesson-page h1 { font-size: 1.4rem; overflow-wrap: break-word; }
+  .lesson-page .lesson-toolbar { gap: 8px 14px; margin: 10px 0 16px; }
+  .lesson-page .lesson-md td, .lesson-page .lesson-md th { padding: 5px 8px; overflow-wrap: anywhere; }
+  .lesson-page .lesson-navigation { grid-template-columns: 1fr; gap: 4px; }
+  .lesson-page .lesson-navigation > span:empty { display: none; }
+  .lesson-page .lesson-navigation-link { min-height: 44px; }
+
+  /* Many exercises: one sideways-scrolling row instead of a tall wrapped block (the padding keeps focus rings visible). */
+  .lesson-page .exercise-tabs {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+    padding: 4px; margin: -4px -4px 6px;
+  }
+  .lesson-page .exercise-tabs .ex-tab { flex: 0 0 auto; }
+}

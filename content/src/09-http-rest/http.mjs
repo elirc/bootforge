@@ -746,6 +746,157 @@ Line by line: \`PUT\` sends the **entire new state**, so repeating it just rewri
       explanation:
         'A linter is just a pipeline of independent predicates pushing messages into an accumulator — the same accumulate-errors shape you will reuse for request validation later in this course. Computing `upper` once serves two purposes: rule 1 detects casing by comparing original vs normalized, and every other rule works on the normalized form so `\'yeet\'` and `\'YEET\'` are judged the same.',
     }),
+    codeEx({
+      slug: 'idempotency-key-layer',
+      title: 'Challenge: idempotency keys for safe retries',
+      prompt: code`
+        Clients retry when a response is lost. That is harmless for idempotent methods, but a retried \`POST /payments\` charges twice. Payment APIs fix this with an **Idempotency-Key** header: the server remembers the first response for each key and **replays** it for retries instead of running the handler again.
+
+        Export \`createIdempotencyLayer(handler)\`. \`handler(req)\` is a plain synchronous function returning \`{ status, body }\`. Return a function \`handle(req)\`, where \`req\` is \`{ method, path, key, body }\` and \`key\` may be \`undefined\`. Rules:
+
+        1. **Idempotent methods** (GET, HEAD, OPTIONS, PUT, DELETE, any casing) always call \`handler(req)\` and return its result. Repeating them is already safe.
+        2. **POST or PATCH without a key** also call the handler every time. A duplicate is the client's risk.
+        3. **POST or PATCH with a key seen for the first time**: call the handler and return its response. **Store** it under the key, together with a fingerprint of the request (uppercased method, path and body; \`JSON.stringify([method, path, body])\` works), **unless the status is 500 or higher**. A server error must not be stored, so a later retry gets a real second attempt.
+        4. **Same key, same fingerprint**: do NOT call the handler. Return \`{ status, body, replayed: true }\` built from the stored response.
+        5. **Same key, different fingerprint** (another body, path or method): do NOT call the handler. Return \`{ status: 422, body: { error: 'idempotency key reused with a different request' } }\`.
+
+        Each layer keeps its own store, so two layers never share keys.
+      `,
+      difficulty: 3,
+      starter: code`
+        export function createIdempotencyLayer(handler) {
+          // keep a store of key -> { fingerprint, response } in this closure
+          return function handle(req) {
+            // your code here
+          };
+        }
+      `,
+      solution: code`
+        const IDEMPOTENT = ['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'];
+
+        export function createIdempotencyLayer(handler) {
+          const store = new Map();
+          return function handle(req) {
+            const method = req.method.toUpperCase();
+            if (IDEMPOTENT.includes(method) || req.key === undefined) return handler(req);
+            const fingerprint = JSON.stringify([method, req.path, req.body]);
+            const seen = store.get(req.key);
+            if (seen) {
+              if (seen.fingerprint !== fingerprint) {
+                return { status: 422, body: { error: 'idempotency key reused with a different request' } };
+              }
+              return { status: seen.response.status, body: seen.response.body, replayed: true };
+            }
+            const response = handler(req);
+            if (response.status < 500) store.set(req.key, { fingerprint, response });
+            return response;
+          };
+        }
+      `,
+      tests: [
+        {
+          name: 'a retried POST with the same key runs the handler once and replays',
+          code: `
+            assert.equal(typeof mod.createIdempotencyLayer, 'function', 'export createIdempotencyLayer');
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer((req) => { calls++; return { status: 201, body: { id: calls, amount: req.body.amount } }; });
+            const req = { method: 'POST', path: '/payments', key: 'k1', body: { amount: 50 } };
+            assert.deepStrictEqual(handle(req), { status: 201, body: { id: 1, amount: 50 } });
+            assert.deepStrictEqual(handle({ ...req }), { status: 201, body: { id: 1, amount: 50 }, replayed: true });
+            assert.deepStrictEqual(handle({ ...req }), { status: 201, body: { id: 1, amount: 50 }, replayed: true });
+            assert.equal(calls, 1, 'the handler must run exactly once for one key');
+          `,
+        },
+        {
+          name: 'POST without a key runs every time',
+          code: `
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer(() => { calls++; return { status: 201, body: { id: calls } }; });
+            const req = { method: 'POST', path: '/orders', key: undefined, body: { item: 'tea' } };
+            assert.deepStrictEqual(handle(req), { status: 201, body: { id: 1 } });
+            assert.deepStrictEqual(handle(req), { status: 201, body: { id: 2 } });
+          `,
+        },
+        {
+          name: 'idempotent methods bypass the store even when they carry a key',
+          code: `
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer(() => { calls++; return { status: 200, body: { n: calls } }; });
+            assert.deepStrictEqual(handle({ method: 'put', path: '/users/1', key: 'p', body: { name: 'Ada' } }), { status: 200, body: { n: 1 } });
+            assert.deepStrictEqual(handle({ method: 'PUT', path: '/users/1', key: 'p', body: { name: 'Ada' } }), { status: 200, body: { n: 2 } });
+            assert.deepStrictEqual(handle({ method: 'GET', path: '/users/1', key: 'p', body: null }), { status: 200, body: { n: 3 } });
+            assert.deepStrictEqual(handle({ method: 'delete', path: '/users/1', key: 'p', body: null }), { status: 200, body: { n: 4 } });
+          `,
+        },
+        {
+          name: 'reusing a key for a different request is rejected with 422',
+          code: `
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer(() => { calls++; return { status: 201, body: { id: calls } }; });
+            handle({ method: 'POST', path: '/payments', key: 'k', body: { amount: 50 } });
+            const err = { status: 422, body: { error: 'idempotency key reused with a different request' } };
+            assert.deepStrictEqual(handle({ method: 'POST', path: '/payments', key: 'k', body: { amount: 99 } }), err);
+            assert.deepStrictEqual(handle({ method: 'POST', path: '/refunds', key: 'k', body: { amount: 50 } }), err);
+            assert.deepStrictEqual(handle({ method: 'PATCH', path: '/payments', key: 'k', body: { amount: 50 } }), err);
+            assert.equal(calls, 1, 'mismatched requests must not reach the handler');
+          `,
+        },
+        {
+          name: 'method casing does not change the fingerprint',
+          code: `
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer(() => { calls++; return { status: 200, body: { v: calls } }; });
+            handle({ method: 'patch', path: '/carts/7', key: 'c', body: { qty: 2 } });
+            assert.deepStrictEqual(handle({ method: 'PATCH', path: '/carts/7', key: 'c', body: { qty: 2 } }), { status: 200, body: { v: 1 }, replayed: true });
+          `,
+        },
+        {
+          name: '5xx responses are not stored, so a retry really runs again',
+          code: `
+            const statuses = [503, 201];
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer(() => ({ status: statuses[calls++], body: { attempt: calls } }));
+            const req = { method: 'POST', path: '/payments', key: 'r', body: { amount: 5 } };
+            assert.deepStrictEqual(handle(req), { status: 503, body: { attempt: 1 } });
+            assert.deepStrictEqual(handle(req), { status: 201, body: { attempt: 2 } });
+            assert.deepStrictEqual(handle(req), { status: 201, body: { attempt: 2 }, replayed: true });
+            assert.equal(calls, 2);
+          `,
+        },
+        {
+          name: '4xx responses ARE stored and replayed',
+          code: `
+            let calls = 0;
+            const handle = mod.createIdempotencyLayer(() => { calls++; return { status: 400, body: { error: 'card declined' } }; });
+            const req = { method: 'POST', path: '/payments', key: 'd', body: { amount: 1 } };
+            handle(req);
+            assert.deepStrictEqual(handle(req), { status: 400, body: { error: 'card declined' }, replayed: true });
+            assert.equal(calls, 1);
+          `,
+        },
+        {
+          name: 'separate layers keep separate stores',
+          code: `
+            let calls = 0;
+            const make = () => mod.createIdempotencyLayer(() => { calls++; return { status: 201, body: {} }; });
+            const a = make();
+            const b = make();
+            const req = { method: 'POST', path: '/x', key: 'same', body: 1 };
+            a(req);
+            assert.deepStrictEqual(b(req), { status: 201, body: {} }, 'a new layer must not see keys from another layer');
+            assert.equal(calls, 2);
+          `,
+        },
+      ],
+      skills: ['http-semantics', 'closures'],
+      hints: [
+        'Handle the pass-through cases first: an idempotent method, or no key, simply returns `handler(req)`.',
+        'Keep a `Map` from key to `{ fingerprint, response }` in the closure, and compare fingerprints before you call the handler.',
+        'Store only after the handler runs, and only when `status < 500`. Replays return a new object with `replayed: true` added.',
+      ],
+      explanation:
+        'Idempotency is about server state, and this layer makes a non-idempotent POST behave idempotently for one key: the first request does the work and retries replay its result. Fingerprinting the whole request stops a buggy client from reusing a key for a different payment, which would otherwise silently return the wrong receipt (Stripe answers that case with an error as well). Not storing 5xx responses ties this to retry semantics: a server error means "try again", so the next attempt must reach the handler, while a 4xx is a final answer and is replayed. Real systems also put a TTL on keys and lock a key while its first request is still running.',
+    }),
   ]
 );
 

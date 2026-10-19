@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { sqlTodoRepo, listMineHandler } from './capstone-alternates.mjs';
 
 const tokenOf = (payload) => Buffer.from(JSON.stringify(payload)).toString('base64url');
 
@@ -2522,6 +2523,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       explanation:
         'Identical routes, identical tests-facing behavior, completely different storage — the proof of the repository argument, now at the API level. The sharp edges are all node:sqlite specifics the course flagged before: BigInt ids, null-prototype rows needing a spread, 0/1 booleans. The last test exists to make the equivalence explicit: a client cannot tell this API from the in-memory one.',
     }),
+    sqlTodoRepo,
     codeEx({
       slug: 'final-boss',
       title: 'Final boss: auth + filter + pagination',
@@ -2682,6 +2684,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       explanation:
         'Every module of the course in one handler: the 401 trio and injected clock from auth-tokens, the string-to-boolean query translation and whitelist-style validation from filtering, the parse/clamp/envelope from pagination, and the closure-held state from the repository lesson. If you can write this function from the prompt alone, you can read any Express/Fastify codebase and know exactly where each of these responsibilities lives.',
     }),
+    listMineHandler,
   ]
 );
 

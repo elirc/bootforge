@@ -32,6 +32,7 @@ export function immutEx({
   hints = [],
   explanation,
   xp,
+  ...meta
 }) {
   const tests = cases.map((c) => ({
     name: `${fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) → ${JSON.stringify(c.expect)}`,
@@ -56,5 +57,6 @@ ${c.sameRef ? '' : `assert.notStrictEqual(got, args[0], 'return a NEW object/arr
     hints,
     explanation,
     xp,
+    ...meta,
   });
 }

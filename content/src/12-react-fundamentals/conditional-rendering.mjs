@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, variants, code } from '../_lib.mjs';
 import { el, ELEMENT_SPEC } from './_react.mjs';
+import { outputZeroAnd } from './outputs.mjs';
 
 export default lesson(
   'conditional-rendering',
@@ -87,6 +88,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       explanation:
         'Sequential early returns read top-to-bottom as priorities: loading beats error beats data. Each branch is flat and independently editable — the nested-ternary version expresses the same logic but ages badly past two levels. (CSS-hiding renders work you meant to skip.)',
     }),
+    outputZeroAnd,
     ...variants(
       [
         {

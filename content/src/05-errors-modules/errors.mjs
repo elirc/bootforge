@@ -1,4 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import warmupLesson from './warmup.mjs';
+import testWritingDrills from './test-writing.mjs';
 
 // Local helper: codeEx where some cases return values and some must throw.
 // good: [{ args, expect }], bad: [{ args, msg }] (msg = plain-word regex fragment)
@@ -19,6 +21,8 @@ function throwEx(p) {
   ];
   return codeEx({
     slug: p.slug,
+    skills: p.skills,
+    reviewOf: p.reviewOf,
     title: p.title ?? p.fn,
     prompt: p.prompt,
     difficulty: p.difficulty ?? 2,
@@ -69,6 +73,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
   [
     quiz({
       slug: 'quiz-throw-control-flow',
+      skills: ['error-handling'],
       prompt: 'What happens to a function the moment it executes a `throw` statement?',
       options: [
         'It finishes the current block, then exits',
@@ -129,6 +134,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     outputEx({
       slug: 'output-try-catch-order',
+      skills: ['error-handling'],
       code: code`
         function risky() {
           throw new Error('kaboom');
@@ -149,6 +155,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     outputEx({
       slug: 'output-throw-skips-rest',
+      skills: ['error-handling'],
       difficulty: 2,
       code: code`
         function parsePositive(s) {
@@ -171,6 +178,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     outputEx({
       slug: 'output-finally-with-catch',
+      skills: ['error-handling'],
       difficulty: 2,
       code: code`
         function attempt(shouldThrow) {
@@ -196,6 +204,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       [
         {
           slug: 'throw-divide',
+          skills: ['error-handling'],
           title: 'Guarded division',
           fn: 'divide',
           prompt: "Export `divide(a, b)` that returns `a / b`, but throws `new Error('division by zero')` when `b` is `0`.",
@@ -218,6 +227,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
         },
         {
           slug: 'throw-require-positive',
+          skills: ['error-handling', 'crud-validation'],
           title: 'Require a positive number',
           fn: 'requirePositive',
           prompt: "Export `requirePositive(n)` that returns `n` unchanged when `n > 0`, and throws `new Error('must be positive')` otherwise (zero counts as not positive).",
@@ -229,6 +239,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
         },
         {
           slug: 'throw-parse-age',
+          skills: ['error-handling', 'crud-validation'],
           title: 'Parse an age or throw',
           fn: 'parseAge',
           prompt: "Export `parseAge(s)` that parses the string with `Number.parseInt(s, 10)` and returns the number. Throw `new Error('invalid age')` when the result is `NaN` or negative.",
@@ -263,6 +274,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
         },
         {
           slug: 'throw-get-index',
+          skills: ['error-handling'],
           title: 'Bounds-checked access',
           fn: 'getAt',
           prompt: "Export `getAt(arr, i)` returning `arr[i]`, but throw `new Error('index out of range')` when `i` is negative or `>= arr.length`.",
@@ -274,6 +286,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
         },
         {
           slug: 'throw-withdraw',
+          skills: ['error-handling', 'crud-validation'],
           title: 'Withdraw with a guard',
           fn: 'withdraw',
           prompt: "Export `withdraw(balance, amount)` returning the new balance (`balance - amount`). Throw `new Error('amount must be positive')` if `amount <= 0`, and `new Error('insufficient funds')` if `amount > balance`.",
@@ -316,6 +329,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     ),
     fnEx({
       slug: 'safe-json-parse',
+      skills: ['error-handling'],
       title: 'Catch a real thrower',
       prompt:
         "`JSON.parse` throws on malformed input. Export `safeJsonParse(s)` that returns the parsed value, or `null` if parsing throws. Use try/catch.",
@@ -342,6 +356,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     fnEx({
       slug: 'parse-with-fallback',
+      skills: ['error-handling'],
       title: 'Parse with a fallback value',
       prompt:
         'Export `parseOr(s, fallback)` that returns `JSON.parse(s)` when it succeeds and `fallback` when parsing throws. Unlike `safeJsonParse`, the caller chooses the fallback.',
@@ -368,6 +383,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     codeEx({
       slug: 'call-safely',
+      skills: ['error-handling', 'higher-order-functions'],
       title: 'Wrap any function call',
       prompt:
         "Export `callSafely(fn)` that calls `fn()` and returns `{ ok: true, value }` with its return value, or `{ ok: false, message }` with the error's `.message` if it throws.",
@@ -396,6 +412,8 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     codeEx({
       slug: 'first-success',
+      reviewOf: 'errors-modules/errors/throwing-and-catching/retry-challenge',
+      skills: ['error-handling', 'higher-order-functions'],
       title: 'Try each until one works',
       prompt:
         "Export `firstSuccess(fns)` that calls each zero-argument function in order and returns the first return value that doesn't throw. If every function throws, throw `new Error('all failed')`.",
@@ -429,6 +447,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     codeEx({
       slug: 'with-cleanup',
+      skills: ['error-handling'],
       title: 'finally for cleanup',
       prompt:
         'Export `withCleanup(fn, cleanup)`: call `fn()` and return its result; if it throws, return `null` instead. Either way, `cleanup()` must be called exactly once, after `fn` finishes or throws.',
@@ -459,6 +478,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
     }),
     codeEx({
       slug: 'retry-challenge',
+      skills: ['error-handling', 'higher-order-functions'],
       title: 'Challenge: retry',
       prompt:
         'Export `retry(fn, times)` that calls the zero-argument `fn` up to `times` times, returning the first successful result. If every attempt throws, rethrow the error from the **last** attempt. Assume `times >= 1`.',
@@ -535,6 +555,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
   [
     quiz({
       slug: 'quiz-why-subclass',
+      skills: ['error-handling'],
       prompt: 'What is the main advantage of `class NotFoundError extends Error` over throwing plain `Error` objects?',
       options: [
         'Subclassed errors run faster',
@@ -561,6 +582,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     quiz({
       slug: 'quiz-instanceof-chain',
+      skills: ['error-handling'],
       prompt: 'Given `class ValidationError extends Error {}` and `const e = new ValidationError("bad")`, which is true?',
       options: [
         '`e instanceof ValidationError` only',
@@ -616,6 +638,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     outputEx({
       slug: 'output-instanceof-dispatch',
+      skills: ['error-handling'],
       difficulty: 2,
       code: code`
         class NotFoundError extends Error {}
@@ -636,6 +659,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'define-not-found',
+      skills: ['error-handling'],
       title: 'Define NotFoundError',
       prompt:
         "Export a class `NotFoundError` extending `Error`. Its constructor takes `(resource, id)` and must set: `.message` to `\"<resource> <id> not found\"` (e.g. `'user 7 not found'`), `.name` to `'NotFoundError'`, and `.code` to `'NOT_FOUND'`.",
@@ -670,6 +694,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'define-validation-error',
+      skills: ['error-handling', 'crud-validation'],
       title: 'Define ValidationError',
       prompt:
         "Export a class `ValidationError` extending `Error`. Constructor `(field, reason)`: set `.message` to `\"<field>: <reason>\"`, `.name` to `'ValidationError'`, `.code` to `'VALIDATION'`, and keep the raw `field` on a `.field` property so handlers can highlight the right form input.",
@@ -779,6 +804,8 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: `Define ${p.cls}`,
           prompt: `Export a class \`${p.cls}\` extending \`Error\` with constructor ${p.ctorDesc}. Set \`.name\` to \`'${p.cls}'\` and \`.code\` to \`'${p.codeStr}'\`.`,
           starter: `export class ${p.cls} extends Error {\n  constructor(${p.ctorParams}) {\n    // your code here\n  }\n}\n`,
@@ -793,6 +820,8 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     ),
     codeEx({
       slug: 'find-or-throw',
+      reviewOf: 'errors-modules/errors/custom-errors/api-layer-challenge',
+      skills: ['error-handling'],
       title: 'Throw your own type',
       prompt:
         "Export the `NotFoundError` class again (constructor `(resource, id)`, message `\"<resource> <id> not found\"`, code `'NOT_FOUND'`) AND a function `findUser(users, id)` that returns the user object whose `.id` matches, or throws a `NotFoundError('user', id)` when none matches.",
@@ -834,6 +863,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'status-for-error',
+      skills: ['error-handling'],
       title: 'instanceof dispatch to HTTP status',
       prompt:
         "Export classes `NotFoundError` and `ValidationError` (both extending `Error`; constructors take a single message string and pass it to `super`; set `.name` accordingly), plus a function `statusFor(err)` that returns `404` for `NotFoundError` instances, `400` for `ValidationError` instances, and `500` for anything else.",
@@ -881,6 +911,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'to-error-response',
+      skills: ['error-handling'],
       title: 'Error → API response body',
       prompt:
         "Export `toErrorResponse(err)` returning `{ error, code }` where `error` is `err.message` and `code` is `err.code` if the error has one, else `'INTERNAL'`. It must work for any `Error`, not just custom classes.",
@@ -904,6 +935,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'ensure-error',
+      skills: ['error-handling'],
       title: 'Normalize unknown thrown values',
       prompt:
         "JavaScript lets code throw anything — strings, numbers, objects. Export `ensureError(value)` that returns `value` unchanged if it's an `Error` instance, and otherwise returns `new Error(String(value))` so downstream code can always rely on `.message`.",
@@ -946,6 +978,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'is-retryable',
+      skills: ['error-handling'],
       title: 'Classify by code',
       prompt:
         "Export `isRetryable(err)` that returns `true` when `err.code` is `'TIMEOUT'` or `'RATE_LIMIT'`, and `false` for any other code or when the code is missing.",
@@ -970,6 +1003,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     fnEx({
       slug: 'count-by-code',
+      skills: ['data-transformation'],
       title: 'Tally errors by code',
       prompt:
         "Export `countByCode(errors)` where `errors` is an array of objects each having a `.code` string. Return an object counting occurrences per code, e.g. `[{code:'AUTH'},{code:'AUTH'},{code:'NOT_FOUND'}]` → `{ AUTH: 2, NOT_FOUND: 1 }`.",
@@ -995,6 +1029,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
     }),
     codeEx({
       slug: 'api-layer-challenge',
+      skills: ['error-handling', 'crud-validation'],
       title: 'Challenge: a tiny API error layer',
       prompt: code`
         Build the error layer for a todo API. Export:
@@ -1133,6 +1168,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
   [
     quiz({
       slug: 'quiz-when-result-objects',
+      skills: ['error-handling'],
       prompt: 'For which failure is a result object (`{ ok: false, error }`) a better fit than throwing?',
       options: [
         'An array index is out of range due to a logic bug',
@@ -1159,6 +1195,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     quiz({
       slug: 'quiz-collect-errors',
+      skills: ['crud-validation'],
       prompt: 'A signup form has three invalid fields. What does a validate-and-throw implementation report, versus a collecting validator?',
       options: [
         'Both report all three errors',
@@ -1185,6 +1222,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     outputEx({
       slug: 'output-result-branching',
+      skills: ['error-handling'],
       code: code`
         function parsePort(s) {
           const n = Number.parseInt(s, 10);
@@ -1204,6 +1242,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
       [
         {
           slug: 'result-parse-int',
+          skills: ['crud-validation'],
           fn: 'parseIntResult',
           desc: "parses `s` with `Number.parseInt(s, 10)`. Return `{ ok: true, value }` on success, or `{ ok: false, error: 'not a number' }` when the result is NaN",
           cases: [
@@ -1242,6 +1281,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
         },
         {
           slug: 'result-in-range',
+          skills: ['crud-validation'],
           fn: 'inRange',
           desc: "checks `min <= n <= max` (args: n, min, max). Return `{ ok: true, value: n }` or `{ ok: false, error: 'out of range' }`",
           cases: [
@@ -1260,6 +1300,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
         },
         {
           slug: 'result-username',
+          skills: ['crud-validation'],
           fn: 'validateUsername',
           desc: "validates a username: 3-16 characters after trimming, no spaces inside. Return `{ ok: true, value }` with the trimmed name, `{ ok: false, error: 'too short' }` under 3, `{ ok: false, error: 'too long' }` over 16, `{ ok: false, error: 'no spaces allowed' }` if the trimmed value contains a space",
           cases: [
@@ -1283,6 +1324,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
         },
         {
           slug: 'result-email',
+          skills: ['crud-validation'],
           fn: 'validateEmail',
           desc: "validates an email loosely: it must contain exactly one `'@'` that is neither the first nor the last character. Return `{ ok: true, value: s }` or `{ ok: false, error: 'invalid email' }`",
           cases: [
@@ -1307,6 +1349,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
         },
         {
           slug: 'result-price',
+          skills: ['crud-validation'],
           fn: 'validatePrice',
           desc: "validates a price in cents: must be an integer >= 0 (use `Number.isInteger`). Return `{ ok: true, value: n }`, or `{ ok: false, error: 'must be an integer' }` for non-integers, or `{ ok: false, error: 'must not be negative' }` for negative integers",
           cases: [
@@ -1329,6 +1372,8 @@ return errors.length ? { ok: false, errors } : { ok: true };
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -1341,6 +1386,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     ),
     fnEx({
       slug: 'result-unwrap-or',
+      skills: ['error-handling'],
       title: 'Unwrap a result',
       prompt:
         'Export `unwrapOr(result, fallback)` that returns `result.value` when `result.ok` is true, else `fallback`.',
@@ -1396,6 +1442,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     fnEx({
       slug: 'merge-two-results',
+      skills: ['error-handling'],
       title: 'Combine two results',
       prompt:
         'Export `mergeResults(a, b)`: when both are ok, return `{ ok: true, value: [a.value, b.value] }`; otherwise return `{ ok: false, errors }` collecting the `.error` of each failing input (in a, b order).',
@@ -1421,6 +1468,8 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     fnEx({
       slug: 'collect-signup-errors',
+      reviewOf: 'errors-modules/errors/validation-patterns/validate-order-challenge',
+      skills: ['crud-validation'],
       title: 'Collect every error',
       prompt: code`
         Export \`validateSignup(form)\` where \`form\` is \`{ username, email, age }\`. Run ALL checks and collect failures:
@@ -1461,6 +1510,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     fnEx({
       slug: 'partition-results',
+      skills: ['data-transformation', 'error-handling'],
       title: 'Split successes from failures',
       prompt:
         'Export `partitionResults(results)` taking an array of result objects. Return `{ values, errors }`: `values` collects `.value` from every `ok: true` entry, `errors` collects `.error` from every `ok: false` entry, both preserving order.',
@@ -1491,6 +1541,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     fnEx({
       slug: 'first-error-of',
+      skills: ['error-handling'],
       title: 'First failure wins',
       prompt:
         'Export `firstError(results)` that returns the `.error` of the first `ok: false` entry in the array, or `null` when every entry succeeded.',
@@ -1516,6 +1567,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     fnEx({
       slug: 'results-to-report',
+      skills: ['data-transformation'],
       title: 'Summarize a validation run',
       prompt:
         "Export `summarize(results)` returning a string: `'all N passed'` when every result is ok (N = total), else `'X of N failed: '` followed by the error messages joined with `'; '`. Examples: `[{ok:true,value:1}]` → `'all 1 passed'`; two failures out of 3 → `'2 of 3 failed: a; b'`.",
@@ -1539,6 +1591,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
     }),
     codeEx({
       slug: 'validate-order-challenge',
+      skills: ['crud-validation', 'data-transformation'],
       title: 'Challenge: validate a whole order',
       prompt: code`
         Export \`validateOrder(order)\` for \`{ customer, items }\` where items is an array of \`{ sku, qty }\`. Collect ALL errors:
@@ -1638,6 +1691,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
   [
     quiz({
       slug: 'quiz-fail-fast',
+      skills: ['crud-validation'],
       prompt: 'What does "fail fast" mean in practice?',
       options: [
         'Optimize error paths for speed',
@@ -1651,6 +1705,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     quiz({
       slug: 'quiz-nullish-vs-or',
+      skills: ['crud-validation'],
       prompt: 'A settings function uses `const volume = input || 50`. The user sets volume to `0`. What happens, and what is the fix?',
       options: [
         'volume is 0 as intended; no fix needed',
@@ -1705,6 +1760,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     outputEx({
       slug: 'output-nullish-defaults',
+      skills: ['crud-validation'],
       difficulty: 2,
       code: code`
         function settings(input) {
@@ -1724,6 +1780,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       [
         {
           slug: 'assert-non-empty-string',
+          skills: ['crud-validation', 'error-handling'],
           fn: 'assertNonEmptyString',
           prompt: "Export `assertNonEmptyString(value, name)` that returns `value` when it is a string with non-whitespace content, and otherwise throws `new Error(`<name> must be a non-empty string`)` (e.g. `'title must be a non-empty string'`).",
           good: [{ args: ['hello', 'title'], expect: 'hello' }, { args: [' x ', 'sku'], expect: ' x ' }],
@@ -1745,6 +1802,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
         },
         {
           slug: 'assert-positive-int',
+          skills: ['crud-validation', 'error-handling'],
           fn: 'assertPositiveInt',
           prompt: "Export `assertPositiveInt(value, name)` returning `value` when it is an integer >= 1, otherwise throwing `new Error(`<name> must be a positive integer`)`. Reject fractions, zero, negatives, and non-numbers.",
           good: [{ args: [1, 'page'], expect: 1 }, { args: [250, 'qty'], expect: 250 }],
@@ -1766,6 +1824,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
         },
         {
           slug: 'assert-one-of',
+          skills: ['crud-validation'],
           fn: 'assertOneOf',
           prompt: "Export `assertOneOf(value, allowed, name)` returning `value` when the array `allowed` includes it, otherwise throwing `new Error(`<name> must be one of: <allowed joined with ', '>`)` — e.g. `assertOneOf('up', ['asc', 'desc'], 'sort')` throws `'sort must be one of: asc, desc'`.",
           good: [{ args: ['asc', ['asc', 'desc'], 'sort'], expect: 'asc' }, { args: [2, [1, 2, 3], 'level'], expect: 2 }],
@@ -1786,6 +1845,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
         },
         {
           slug: 'assert-array-of',
+          skills: ['crud-validation'],
           fn: 'assertArray',
           prompt: "Export `assertArray(value, name)` returning `value` when `Array.isArray(value)` is true, otherwise throwing `new Error(`<name> must be an array`)`.",
           good: [{ args: [[1, 2], 'items'], expect: [1, 2] }, { args: [[], 'tags'], expect: [] }],
@@ -1848,6 +1908,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     fnEx({
       slug: 'safe-get-path',
+      skills: ['crud-validation'],
       title: 'Safe nested lookup',
       prompt:
         "Export `safeGet(obj, path, fallback)` where `path` is a dot string like `'user.address.city'`. Walk the object one key at a time; if any step is `null`/`undefined`, return `fallback`. Return the found value otherwise (even if falsy).",
@@ -1878,6 +1939,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     fnEx({
       slug: 'with-defaults',
+      skills: ['crud-validation'],
       title: 'Merge config over defaults',
       prompt:
         "Export `withDefaults(config, defaults)` returning a new object where every key from `defaults` is present, but values from `config` win when the key exists there. Neither input may be mutated. E.g. `withDefaults({theme:'dark'}, {theme:'light', fontSize:14})` → `{theme:'dark', fontSize:14}`.",
@@ -1895,6 +1957,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     fnEx({
       slug: 'sanitize-sort',
+      skills: ['crud-validation'],
       title: 'Allowlist a sort field',
       prompt:
         "Export `sanitizeSort(field, allowed, fallback)` returning `field` when the array `allowed` includes it, else `fallback`. (This is how endpoints keep `?sort=` from reaching the database unchecked.)",
@@ -1930,6 +1993,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     codeEx({
       slug: 'require-fields',
+      skills: ['crud-validation'],
       title: 'Require fields, report all',
       prompt:
         "Export `requireFields(obj, fields)` that checks every name in `fields` is present on `obj` and not `null`/`undefined`. If any are missing, throw ONE `Error` whose message is `'missing fields: '` + the missing names joined with `', '`. Return `obj` when all present.",
@@ -1959,6 +2023,8 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     fnEx({
       slug: 'clamp-limit',
+      reviewOf: 'errors-modules/errors/defensive-coding/pagination-challenge',
+      skills: ['crud-validation', 'pagination'],
       title: 'Clamp a page size',
       prompt:
         'Export `normalizeLimit(limit)` for a list endpoint: if `limit` is not an integer, return `20` (the default); otherwise clamp it to the range 1..100 (below 1 → 1, above 100 → 100).',
@@ -1984,6 +2050,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     fnEx({
       slug: 'coerce-flag',
+      skills: ['crud-validation'],
       title: 'Parse a boolean-ish flag',
       prompt:
         "Query strings deliver booleans as text. Export `parseFlag(v, fallback)`: return `true` for `'true'` and `'1'`, `false` for `'false'` and `'0'`, and `fallback` for anything else (including real booleans not being passed — inputs are strings or absent).",
@@ -2010,6 +2077,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
     }),
     codeEx({
       slug: 'pagination-challenge',
+      skills: ['crud-validation', 'pagination'],
       title: 'Challenge: defensive pagination',
       prompt: code`
         Export \`buildPagination(query)\` where \`query\` is an object of raw string values (possibly missing keys). Produce \`{ page, limit, offset }\`:
@@ -2051,8 +2119,10 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
 );
 
 export default module_('errors', 'Errors & Defensive Code', [
+  warmupLesson,
   throwingLesson,
   customErrorsLesson,
   validationLesson,
-  defensiveLesson,
+  // write-the-test drills close out the defensive-coding lesson
+  { ...defensiveLesson, exercises: [...defensiveLesson.exercises, ...testWritingDrills] },
 ]);

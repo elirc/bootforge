@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import warmupLesson from './warmup.mjs';
 
 // ---------- Lesson: the-event-loop ----------
 
@@ -47,6 +48,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     quiz({
       slug: 'quiz-micro-vs-macro',
+      skills: ['async-control-flow'],
       prompt: 'Both a `setTimeout(fn, 0)` and a `Promise.resolve().then(fn2)` are queued while sync code runs. Which callback runs first when the stack empties?',
       options: [
         '`fn` — timers have priority',
@@ -73,6 +75,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     quiz({
       slug: 'quiz-sync-until-await',
+      skills: ['async-control-flow'],
       prompt: 'When you call an `async` function, how much of its body runs immediately (synchronously)?',
       options: [
         'None — the whole body is deferred',
@@ -124,6 +127,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     outputEx({
       slug: 'output-promise-vs-timeout',
+      skills: ['async-control-flow'],
       code: code`
         setTimeout(() => console.log('macro'), 0);
         Promise.resolve().then(() => console.log('micro'));
@@ -146,6 +150,8 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     outputEx({
       slug: 'output-combined-tiers',
+      reviewOf: 'async-js/foundations/the-event-loop/record-order-challenge',
+      skills: ['async-control-flow'],
       code: code`
         console.log('start');
         setTimeout(() => console.log('macro'), 0);
@@ -159,6 +165,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     outputEx({
       slug: 'output-then-chain-fifo',
+      skills: ['async-control-flow'],
       code: code`
         Promise.resolve('x')
           .then(() => console.log('one'))
@@ -188,6 +195,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     outputEx({
       slug: 'output-async-pause',
+      skills: ['async-control-flow'],
       code: code`
         async function run() {
           console.log('one');
@@ -204,6 +212,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     outputEx({
       slug: 'output-executor-sync',
+      skills: ['async-control-flow'],
       code: code`
         console.log('before');
         new Promise((resolve) => {
@@ -229,6 +238,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     outputEx({
       slug: 'output-await-loop',
+      skills: ['async-control-flow'],
       code: code`
         async function main() {
           for (const n of [1, 2]) {
@@ -273,6 +283,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     codeEx({
       slug: 'defer-micro',
+      skills: ['async-control-flow'],
       title: 'Defer to a microtask',
       prompt:
         'Export `defer(fn)` that schedules `fn` to run in a **microtask** (not synchronously) and returns a promise resolving to `fn()`’s return value.',
@@ -292,6 +303,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     codeEx({
       slug: 'schedule-macro',
+      skills: ['async-control-flow'],
       title: 'Defer to a macrotask',
       prompt:
         'Export `scheduleMacro(fn)` that schedules `fn` via `setTimeout(..., 0)` — a **macrotask** — and returns a promise resolving to `fn()`’s return value. It must not run synchronously and must not run in a microtask.',
@@ -316,6 +328,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     codeEx({
       slug: 'is-thenable',
+      skills: ['type-narrowing'],
       title: 'Detect a thenable',
       prompt:
         "Export `isThenable(v)` returning `true` when `v` is an object or function with a `.then` method (the duck-type `await` actually checks for), else `false`. `null` and primitives are not thenables.",
@@ -343,6 +356,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
     }),
     codeEx({
       slug: 'record-order-challenge',
+      skills: ['async-control-flow'],
       title: 'Challenge: prove the ordering',
       prompt: code`
         Export \`recordOrder()\` returning a promise that resolves to the array
@@ -427,6 +441,7 @@ This translation is called **promisification**, and it is mechanical enough to a
   [
     quiz({
       slug: 'quiz-error-first',
+      skills: ['error-handling'],
       prompt: 'In the Node error-first callback convention `fn(args, (err, result) => ...)`, how does the callback signal success?',
       options: [
         'err is a string describing success',
@@ -487,6 +502,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     }),
     quiz({
       slug: 'quiz-why-promisify',
+      skills: ['async-control-flow'],
       prompt: 'What is the main win of wrapping callback APIs in promises?',
       options: [
         'Promises make the underlying operation faster',
@@ -537,6 +553,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     }),
     outputEx({
       slug: 'output-reject-catch',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         Promise.reject(new Error('boom'))
           .catch((err) => console.log('caught: ' + err.message));
@@ -555,6 +572,8 @@ This translation is called **promisification**, and it is mechanical enough to a
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export \`${p.fn}\` that ${p.desc}. (It returns a promise — the tests await it.)`,
           fn: p.fn,
@@ -583,6 +602,7 @@ This translation is called **promisification**, and it is mechanical enough to a
         },
         {
           slug: 'reject-with',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Build a rejection',
           prompt: "Export `rejectWith(msg)` returning a promise rejected with `new Error(msg)`.",
           starter: 'export function rejectWith(msg) {\n  // your code here\n}\n',
@@ -596,6 +616,7 @@ This translation is called **promisification**, and it is mechanical enough to a
         },
         {
           slug: 'even-or-reject',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Resolve or reject by rule',
           prompt: "Export `evenOrReject(n)` returning a promise: fulfill with the string `'even'` when `n` is even, reject with `new Error('odd: ' + n)` when odd.",
           starter: 'export function evenOrReject(n) {\n  // your code here\n}\n',
@@ -609,6 +630,7 @@ This translation is called **promisification**, and it is mechanical enough to a
         },
         {
           slug: 'parse-json-async',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Lean on executor-throw',
           prompt: 'Export `parseJsonAsync(s)` returning a promise of `JSON.parse(s)` — fulfilled with the parsed value for valid JSON, rejected with the parse error for invalid JSON. Do not use try/catch.',
           starter: 'export function parseJsonAsync(s) {\n  // your code here (no try/catch needed)\n}\n',
@@ -622,6 +644,7 @@ This translation is called **promisification**, and it is mechanical enough to a
         },
         {
           slug: 'divide-async',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Guarded division',
           prompt: "Export `divideAsync(a, b)` returning a promise of `a / b`, rejecting with `new Error('divide by zero')` when `b` is 0.",
           starter: 'export function divideAsync(a, b) {\n  // your code here\n}\n',
@@ -635,6 +658,7 @@ This translation is called **promisification**, and it is mechanical enough to a
         },
         {
           slug: 'sqrt-async',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Domain-checked sqrt',
           prompt: "Export `sqrtAsync(n)` returning a promise of `Math.sqrt(n)`, rejecting with `new Error('negative input')` when `n < 0`.",
           starter: 'export function sqrtAsync(n) {\n  // your code here\n}\n',
@@ -651,6 +675,8 @@ This translation is called **promisification**, and it is mechanical enough to a
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -663,6 +689,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     ),
     codeEx({
       slug: 'delayed-echo',
+      skills: ['async-control-flow'],
       title: 'Your first timed promise',
       prompt: 'Export `delayedEcho(v)` returning a promise that fulfills with `v` after a `setTimeout` of 5 milliseconds — built with `new Promise`.',
       difficulty: 2,
@@ -687,6 +714,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     }),
     codeEx({
       slug: 'load-user-async',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Wrap one callback API',
       prompt:
         'The starter contains a legacy error-first function `loadUser(id, cb)`. Export `loadUserAsync(id)` that wraps it in a promise: fulfill with the user object, reject with the error.',
@@ -734,6 +762,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     }),
     codeEx({
       slug: 'wait-from-cb',
+      skills: ['async-control-flow'],
       title: 'Promisify a timer helper',
       prompt:
         "The starter has `waitCb(ms, cb)` which calls `cb(null, 'waited')` after `ms` milliseconds. Export `wait(ms)` returning a promise of that result.",
@@ -772,6 +801,8 @@ This translation is called **promisification**, and it is mechanical enough to a
     }),
     codeEx({
       slug: 'promisify-generic',
+      reviewOf: 'async-js/foundations/callbacks-to-promises/promisify-all-challenge',
+      skills: ['async-control-flow', 'higher-order-functions'],
       title: 'Generic promisify',
       prompt: code`
         Export \`promisify(fn)\` where \`fn\` follows the Node convention: its LAST argument is an error-first callback \`(err, result)\`.
@@ -804,6 +835,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     }),
     codeEx({
       slug: 'promisify-all-challenge',
+      skills: ['higher-order-functions', 'async-control-flow'],
       title: 'Challenge: promisify an object',
       prompt: code`
         Export \`promisifyAll(obj)\` returning a NEW object with the same keys:
@@ -915,6 +947,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     quiz({
       slug: 'quiz-catch-position',
+      skills: ['error-handling'],
       prompt: 'A rejection happens in the FIRST step of a five-step .then chain with one .catch at the very end. Which handlers run?',
       options: [
         'All five .then handlers, then the catch',
@@ -968,6 +1001,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     outputEx({
       slug: 'output-catch-recover',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         Promise.reject(new Error('boom'))
           .then((v) => console.log('skipped: ' + v))
@@ -984,6 +1018,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     outputEx({
       slug: 'output-missing-return',
+      skills: ['async-control-flow'],
       code: code`
         Promise.resolve(10)
           .then((v) => {
@@ -998,6 +1033,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     outputEx({
       slug: 'output-throw-in-then',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         Promise.resolve('ok')
           .then((v) => {
@@ -1028,6 +1064,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     outputEx({
       slug: 'output-chain-flattening',
+      skills: ['async-control-flow'],
       code: code`
         Promise.resolve(2)
           .then((v) => Promise.resolve(v * 10))
@@ -1054,6 +1091,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       [
         {
           slug: 'chain-double-twice',
+          skills: ['async-control-flow'],
           title: 'Two-link chain',
           prompt: 'Export `chainDouble(n)`: start from `Promise.resolve(n)` and chain TWO `.then` steps that each double the value; return the final promise (n → 4n).',
           starter: 'export function chainDouble(n) {\n  // your code here\n}\n',
@@ -1067,6 +1105,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         },
         {
           slug: 'extract-field',
+          skills: ['async-control-flow'],
           title: 'Pluck from a promise',
           prompt: 'Export `extractField(p, key)` where `p` is a promise of an object; return a promise of `obj[key]`.',
           starter: 'export function extractField(p, key) {\n  // your code here\n}\n',
@@ -1080,6 +1119,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         },
         {
           slug: 'or-default',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Recover with a default',
           prompt: 'Export `orDefault(p, fallback)` returning a promise that fulfills with `p`’s value — or with `fallback` if `p` rejects.',
           starter: 'export function orDefault(p, fallback) {\n  // your code here\n}\n',
@@ -1093,6 +1133,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         },
         {
           slug: 'length-of-upper',
+          skills: ['async-control-flow'],
           title: 'Two transformations',
           prompt: 'Export `lengthOfUpper(p)` where `p` is a promise of a string: chain one `.then` that upper-cases it and a SECOND `.then` that returns its length.',
           starter: 'export function lengthOfUpper(p) {\n  // your code here\n}\n',
@@ -1106,6 +1147,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         },
         {
           slug: 'safe-parse-chain',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Parse with a safety net',
           prompt: "Export `safeParse(s)`: build a chain starting at `Promise.resolve(s)` that parses it as JSON and fulfills with the result — or with `null` if parsing throws. Use .then/.catch, not try/catch.",
           starter: 'export function safeParse(s) {\n  // your code here\n}\n',
@@ -1119,6 +1161,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         },
         {
           slug: 'tap-chain',
+          skills: ['async-control-flow'],
           title: 'Observe without changing',
           prompt: 'Export `tap(p, fn)`: call `fn` with `p`’s fulfilled value (for logging/metrics) but return a promise that fulfills with the ORIGINAL value, not fn’s result.',
           starter: 'export function tap(p, fn) {\n  // your code here\n}\n',
@@ -1132,6 +1175,8 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         },
         {
           slug: 'chain-all-fns',
+          reviewOf: 'async-js/foundations/promise-chaining/sequential-chain-challenge',
+          skills: ['async-control-flow', 'higher-order-functions'],
           title: 'Chain an array of steps',
           prompt: 'Export `chainAll(p, fns)`: attach each function in `fns` as a successive `.then` link onto `p` and return the final promise. Empty array → a promise of `p`’s own value.',
           starter: 'export function chainAll(p, fns) {\n  // your code here\n}\n',
@@ -1148,6 +1193,8 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1160,6 +1207,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     ),
     codeEx({
       slug: 'rename-user-chain',
+      skills: ['async-control-flow'],
       title: 'Reshape through a chain',
       prompt:
         "Export `fullNameOf(p)` where `p` is a promise of `{ first, last }`: return a promise of the object `{ fullName }` where fullName is `first + ' ' + last`.",
@@ -1179,6 +1227,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     codeEx({
       slug: 'describe-settled',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Describe any outcome',
       prompt: code`
         Export \`describeSettled(p)\` returning a promise that ALWAYS fulfills:
@@ -1207,6 +1256,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
     }),
     codeEx({
       slug: 'sequential-chain-challenge',
+      skills: ['async-control-flow'],
       title: 'Challenge: sequence over an array',
       prompt: code`
         Export \`sequentialChain(values, fn)\` where \`fn(value)\` returns a promise.
@@ -1314,6 +1364,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     }),
     quiz({
       slug: 'quiz-forgot-await',
+      skills: ['async-control-flow'],
       prompt: 'You wrote `const user = fetchUser(1);` (missing await). What is `user.name`?',
       options: [
         'The user’s name',
@@ -1327,6 +1378,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     }),
     quiz({
       slug: 'quiz-trycatch-scope',
+      skills: ['error-handling'],
       prompt: 'Which failure does this catch? `try { const p = mightFail(); } catch (e) { ... }` — where mightFail returns a promise that later rejects.',
       options: [
         'The rejection — try/catch sees everything in its block',
@@ -1366,6 +1418,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     }),
     outputEx({
       slug: 'output-await-interleave',
+      skills: ['async-control-flow'],
       code: code`
         async function steps() {
           console.log('a');
@@ -1402,6 +1455,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     }),
     outputEx({
       slug: 'output-forgot-await',
+      skills: ['async-control-flow'],
       code: code`
         async function getNum() {
           return 42;
@@ -1420,6 +1474,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     }),
     outputEx({
       slug: 'output-throw-caught-by-caller',
+      skills: ['async-control-flow', 'error-handling'],
       code: code`
         async function boom() {
           throw new Error('bad');
@@ -1442,11 +1497,13 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     ...variants(
       [
         { slug: 'async-sum', fn: 'asyncSum', desc: 'is an async function returning the sum of its two number arguments', cases: [{ args: [2, 3], expect: 5, await: true }, { args: [-1, 1], expect: 0, await: true }], sol: 'export async function asyncSum(a, b) {\n  return a + b;\n}', hint: 'async keyword + a plain return.', why: 'The async wrapper is all that distinguishes this from a sync sum — a reminder that await-ability is an interface property, independent of whether the body actually waits for anything.' },
-        { slug: 'try-parse', fn: 'tryParse', desc: 'is an async function that returns `JSON.parse(s)`, or `null` when parsing fails — using try/catch', cases: [{ args: ['{"a":1}'], expect: { a: 1 }, await: true }, { args: ['[1,2]'], expect: [1, 2], await: true }, { args: ['{nope'], expect: null, await: true }], sol: 'export async function tryParse(s) {\n  try {\n    return JSON.parse(s);\n  } catch {\n    return null;\n  }\n}', hint: 'Wrap the parse in try; the catch returns null.', why: 'Inside an async function, try/catch handles synchronous throws AND awaited rejections with one syntax — here it tames JSON.parse. Returning null from catch fulfills the promise: handled errors leave on the success track.' },
+        { slug: 'try-parse', skills: ['async-control-flow', 'error-handling'], fn: 'tryParse', desc: 'is an async function that returns `JSON.parse(s)`, or `null` when parsing fails — using try/catch', cases: [{ args: ['{"a":1}'], expect: { a: 1 }, await: true }, { args: ['[1,2]'], expect: [1, 2], await: true }, { args: ['{nope'], expect: null, await: true }], sol: 'export async function tryParse(s) {\n  try {\n    return JSON.parse(s);\n  } catch {\n    return null;\n  }\n}', hint: 'Wrap the parse in try; the catch returns null.', why: 'Inside an async function, try/catch handles synchronous throws AND awaited rejections with one syntax — here it tames JSON.parse. Returning null from catch fulfills the promise: handled errors leave on the success track.' },
       ],
       (p) =>
         fnEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           prompt: `Export \`${p.fn}\` that ${p.desc}.`,
           fn: p.fn,
@@ -1462,6 +1519,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       [
         {
           slug: 'get-user-name',
+          skills: ['async-control-flow'],
           title: 'Await and transform',
           prompt:
             "The starter has an async `fetchUser(id)` (returns the user object, or `undefined` for unknown ids). Export async `getUserName(id)` that awaits it and returns the user's name upper-cased — or `'GUEST'` when the user is missing.",
@@ -1496,6 +1554,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
         },
         {
           slug: 'sum-doubles-seq',
+          skills: ['async-control-flow'],
           title: 'Await in a loop',
           prompt:
             'The starter has async `slowDouble(n)`. Export async `sumDoubles(nums)` that awaits `slowDouble` for each number IN SEQUENCE (a plain for...of loop with await) and returns the sum.',
@@ -1532,6 +1591,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
         },
         {
           slug: 'with-fallback',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Catch an async failure',
           prompt:
             "The starter has async `mayFail(flag)` which throws when `flag` is true. Export async `withFallback(flag)` that returns `mayFail`'s result, or the string `'fallback'` if it threw.",
@@ -1568,6 +1628,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
         },
         {
           slug: 'total-price-propagate',
+          reviewOf: 'async-js/foundations/async-await/load-dashboard-challenge',
+          skills: ['async-control-flow', 'error-handling'],
           title: 'Let errors propagate',
           prompt:
             "The starter has async `priceOf(id)` which rejects for unknown ids. Export async `totalPrice(ids)` that sums the prices sequentially. Do NOT catch errors — an unknown id should reject `totalPrice`'s promise with the original error.",
@@ -1606,6 +1668,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
         },
         {
           slug: 'must-be-positive',
+          skills: ['error-handling'],
           title: 'Reject by throwing',
           prompt:
             "Export async `mustBePositive(n)`: return `n` unchanged when `n >= 0`; otherwise throw `new Error('negative not allowed: ' + n)`.",
@@ -1621,6 +1684,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
         },
         {
           slug: 'validate-user-async',
+          skills: ['error-handling', 'crud-validation'],
           title: 'Multi-check validation',
           prompt: code`
         Export async \`validateUser(user)\`:
@@ -1641,6 +1705,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
         },
         {
           slug: 'rethrow-context',
+          skills: ['error-handling'],
           title: 'Re-throw with context',
           prompt:
             "The starter has async `readConfig(flag)` that throws a low-level error. Export async `loadSettings(flag)` that awaits it and, on failure, throws `new Error('settings unavailable: ' + originalMessage)`. On success return the config unchanged.",
@@ -1679,6 +1744,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.title,
           prompt: p.prompt,
           difficulty: 2,
@@ -1691,6 +1758,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     ),
     codeEx({
       slug: 'load-dashboard-challenge',
+      skills: ['async-control-flow', 'error-handling'],
       title: 'Challenge: dependent fetches',
       prompt: code`
         The starter has async \`getUser(id)\` (returns \`null\` for unknown ids) and \`getOrders(userId)\`.
@@ -1757,6 +1825,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
 );
 
 export default module_('foundations', 'Async Foundations', [
+  warmupLesson,
   eventLoopLesson,
   promisesLesson,
   chainingLesson,

@@ -1,5 +1,6 @@
 import { lesson, quiz, variants, code } from '../_lib.mjs';
 import { immutEx } from './_react.mjs';
+import { outputShallowCopy } from './outputs.mjs';
 
 export default lesson(
   'events-and-updates',
@@ -90,6 +91,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
       explanation:
         'Immutability does not mean copying everything — it means new objects along the changed path only. Reusing untouched references is what keeps this fast and lets React (and memoized children) skip re-rendering rows whose reference did not change.',
     }),
+    outputShallowCopy,
     ...variants(
       [
         {

@@ -1,0 +1,74 @@
+/* ---- Browsing pages (Dashboard, Course, My learning): phone layout ----
+   This file is emitted before styles.css (main.tsx imports the pages first), so every rule is
+   scoped under the page's root class to out-rank the shared rules it adjusts. Desktop is untouched. */
+@media (max-width: 700px) {
+  .dashboard-page, .course-page, .learning-page { min-width: 0; }
+  .dashboard-page h1, .dashboard-page h2, .dashboard-page h3,
+  .course-page h1, .course-page h2, .course-page .breadcrumb,
+  .learning-page h1, .learning-page h2, .learning-page h3, .learning-page .eyebrow { overflow-wrap: anywhere; }
+
+  /* Dashboard: resume card first, then search, then bookmarks. Margins live on the flex gap. */
+  .dashboard-page .dashboard-top { display: flex; flex-direction: column; gap: 16px; margin: 20px 0 0; }
+  .dashboard-page .dashboard-top > *, .dashboard-page .dashboard-tools > * { margin: 0; }
+  .dashboard-page .dashboard-tools { display: contents; }
+  .dashboard-page .resume-card { order: -1; }
+  .dashboard-page .bookmarks-card { order: 1; }
+  .dashboard-page .resume-card h3 { margin: 2px 0 12px; }
+  .dashboard-page .resume-card .btn { display: block; width: 100%; min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
+  .dashboard-page .resume-card .dashboard-links { flex-direction: column; gap: 0; margin-top: 10px; }
+  .dashboard-page .dashboard-links a { display: inline-block; padding: 7px 0; }
+  .dashboard-page .compact-list li, .dashboard-page .search-result { overflow-wrap: anywhere; }
+  .dashboard-page .compact-list a { display: inline-block; padding: 3px 0; }
+
+  /* Track filters: one swipeable row instead of a wrapped block. The padding keeps focus rings unclipped. */
+  .dashboard-page .track-nav {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity; scroll-padding-inline: 6px; scrollbar-width: none;
+    margin: 4px -6px 8px; padding: 6px;
+  }
+  .dashboard-page .track-nav::-webkit-scrollbar { display: none; }
+  .dashboard-page .track-nav .chip { flex: 0 0 auto; white-space: nowrap; scroll-snap-align: start; min-height: 40px; padding: 6px 14px; }
+
+  .dashboard-page .course-group-title > span { flex-basis: 100%; }
+  .dashboard-page .course-group .course-grid { gap: 10px; }
+  .dashboard-page .course-card { min-width: 0; padding: 14px; }
+  .dashboard-page .course-body h3 { overflow-wrap: anywhere; }
+  .dashboard-page .course-body p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-bottom: 8px; }
+  .dashboard-page .course-body .xpbar.wide { max-width: none; }
+  .dashboard-page .course-body .method-icons { flex-wrap: wrap; }
+
+  /* Course page */
+  .course-page .course-actions { gap: 10px; margin-bottom: 12px; }
+  .course-page .course-actions .btn { display: block; width: 100%; min-height: 44px; padding-top: 11px; padding-bottom: 11px; overflow-wrap: anywhere; }
+  .course-page .course-actions .progress-row { flex-basis: 100%; }
+  .course-page .module-section h2 { font-size: 1.15rem; }
+  /* Title keeps the first line with the dot and count; method icons drop to a second line under it. */
+  .course-page .lesson-row { flex-wrap: wrap; gap: 2px 12px; min-height: 44px; padding: 10px 12px; }
+  .course-page .lesson-row > .muted { flex-shrink: 0; }
+  .course-page .lesson-row .method-icons { order: 1; flex: 1 0 100%; flex-wrap: wrap; margin: 0; padding: 0 0 0 22px; font-size: 0.8rem; }
+
+  /* My learning */
+  .learning-page .page-heading > .btn { align-self: stretch; min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
+  .learning-page .learning-metrics { gap: 10px; margin: 16px 0; }
+  .learning-page .learning-metrics .surface-card { padding: 12px 14px; gap: 2px; font-size: 0.88rem; line-height: 1.35; overflow-wrap: anywhere; }
+  .learning-page .learning-metrics strong { font-size: 1.45rem; line-height: 1.2; }
+  .learning-page .review-grid { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 10px; }
+  .learning-page .review-card { overflow-wrap: anywhere; }
+  .learning-page .review-actions { align-self: stretch; }
+  .learning-page .review-actions .btn { flex: 1 1 auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .learning-page .upcoming-reviews { padding: 6px 14px; }
+  .learning-page .upcoming-reviews > summary { padding: 8px 0; }
+  .learning-page .upcoming-review-row { flex-direction: column; gap: 4px; }
+  .learning-page .upcoming-review-row > div:last-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; text-align: left; }
+  .learning-page .upcoming-review-row a { padding: 4px 0; }
+  .learning-page .skill-filters { gap: 12px; }
+  .learning-page .skill-filters > div, .learning-page .skill-filters > div:first-child { flex: 1 1 100%; min-width: 0; }
+  .learning-page .skill-filters select, .learning-page .evidence-form select { width: 100%; max-width: 100%; min-width: 0; }
+  .learning-page .skill-card, .learning-page .evidence-list li, .learning-page .bookmark-row > div { overflow-wrap: anywhere; }
+  .learning-page .skill-footer a { display: inline-block; padding: 6px 0; }
+  .learning-page .evidence-form select { min-height: 44px; }
+  .learning-page .evidence-form > .btn { align-self: stretch; min-height: 44px; }
+  .learning-page .bookmark-row { align-items: center; }
+  .learning-page .bookmark-row a { display: inline-block; padding: 3px 0; }
+  .learning-page .bookmark-row .btn { min-height: 40px; }
+}

@@ -1,0 +1,109 @@
+/* Teaching-method formats: Parsons, fill-in, spot the bug, matching, flashcards, worked examples. */
+.line-no { color: var(--muted); font-size: 0.75rem; min-width: 2ch; text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; user-select: none; }
+
+/* Parsons */
+.parsons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+.parsons-col { min-width: 0; }
+.parsons-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.parsons-list.program { min-height: 3rem; border: 1px dashed var(--border); border-radius: var(--radius); padding: 6px; }
+.parsons-line, .parsons-placed {
+  width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+}
+.parsons-line { cursor: pointer; font: inherit; }
+.parsons-line:hover:not(:disabled) { border-color: var(--accent); }
+.parsons-line code, .parsons-code { white-space: pre; overflow-x: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; font-variant-ligatures: none; }
+.parsons-code { flex: 1; min-width: 0; }
+.parsons-controls { display: flex; gap: 2px; flex-shrink: 0; }
+.parsons-empty { padding: 8px; }
+.icon-btn {
+  background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 4px;
+  width: 1.9rem; height: 1.9rem; cursor: pointer; font-size: 0.9rem;
+}
+.icon-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* Fill in the blanks */
+.fill-code { line-height: 2; }
+.fill-text { line-height: 2.2; }
+.blank-input {
+  font: inherit; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; font-variant-ligatures: none;
+  background: var(--bg2); color: var(--text); border: none; border-bottom: 2px solid var(--accent);
+  border-radius: 3px 3px 0 0; padding: 1px 4px; margin: 0 2px; max-width: 100%;
+}
+.blank-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Spot the bug */
+.spot-code { --spot-pick: rgba(248, 81, 73, 0.14); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 6px 0; margin: 8px 0; overflow-x: auto; }
+.spot-line {
+  display: flex; gap: 10px; width: 100%; min-width: max-content; text-align: left; background: transparent; color: var(--text);
+  border: none; border-left: 3px solid transparent; padding: 2px 12px 2px 9px; cursor: pointer; font: inherit;
+}
+.spot-line code { white-space: pre; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; font-variant-ligatures: none; }
+.spot-line:hover:not(:disabled) { background: var(--bg3); }
+.spot-line:disabled { cursor: default; }
+.spot-line.picked { background: var(--spot-pick); border-left-color: var(--red); }
+
+/* Matching */
+.match-grid { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.match-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.match-left .md p { margin: 0; }
+.match-row select { width: 100%; }
+
+/* Flashcards */
+.flashcard { margin: 10px 0; }
+.flip-btn { min-width: 10rem; }
+.flashcard-back { border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg); padding: 10px 14px; margin-bottom: 10px; }
+.flashcard-back .md > :last-child { margin-bottom: 0; }
+.rating-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Worked examples */
+.worked-steps { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
+.worked-step { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
+.worked-step .eyebrow { margin: 0 0 4px; }
+.checkpoint legend { font-weight: 600; margin-bottom: 6px; }
+.checkpoint legend .md p { margin: 0; }
+.worked-done { padding-left: 15px; }
+
+@media (max-width: 700px) {
+  .parsons { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked: "Your program" first, the pool below it. Visual order only; DOM and reading order stay pool-then-program. */
+  .parsons-col:last-child { order: -1; }
+  /* Long lines scroll inside each line instead of widening the page. */
+  .parsons-line { min-width: 0; }
+  .parsons-line code { flex: 1; min-width: 0; }
+  .match-row { grid-template-columns: minmax(0, 1fr); }
+  .match-left, .checkpoint .quiz-opt .md { min-width: 0; overflow-wrap: anywhere; }
+  .match-row select { max-width: 100%; }
+  .checkpoint { min-width: 0; }
+  .checkpoint .quiz-opt .md { flex: 1; }
+  .spot-code { overscroll-behavior-x: contain; }
+  .flip-btn { width: 100%; }
+  .rating-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rating-row > .muted { grid-column: 1 / -1; }
+  .worked-step > .btn { width: 100%; }
+}
+
+/* Touch: bigger targets, press feedback, 16px inputs so iOS does not zoom on focus. */
+@media (hover: none) {
+  /* Undo sticky hover left behind after a tap. */
+  .parsons-line:hover:not(:disabled) { border-color: var(--border); }
+  .spot-line:hover:not(:disabled) { background: transparent; }
+  .spot-line.picked:hover:not(:disabled) { background: var(--spot-pick); }
+  .icon-btn:hover:not(:disabled) { color: var(--muted); border-color: transparent; }
+}
+@media (pointer: coarse) {
+  .parsons-line, .spot-line, .icon-btn { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .parsons-line { padding: 11px 10px; }
+  .parsons-placed { padding: 2px 4px 2px 8px; }
+  .parsons-line:active:not(:disabled) { border-color: var(--accent); background: var(--bg3); }
+  .icon-btn { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
+  .icon-btn:active:not(:disabled) { color: var(--text); border-color: var(--accent); background: var(--bg3); }
+  .spot-line { min-height: 40px; align-items: center; }
+  .spot-line:active:not(:disabled) { background: var(--bg3); }
+  .spot-line.picked:active:not(:disabled) { background: var(--spot-pick); border-left-color: var(--accent); }
+  .blank-input { font-size: 16px; padding: 2px 4px; }
+  .flip-btn, .rating-row .btn { min-height: 48px; }
+  .checkpoint .quiz-opt { padding: 12px; min-height: 48px; }
+  .checkpoint .quiz-opt input { width: 1.2rem; height: 1.2rem; flex-shrink: 0; margin-top: 2px; }
+}

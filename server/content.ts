@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Course, Exercise, Lesson, PublicExercise } from '../shared/types.ts';
+import type { Course, Exercise, Lesson, LessonLocation, PublicExercise, SearchResult } from '../shared/types.ts';
+// @ts-ignore - plain JS module shared with tooling
+import { checkpointKey, optionOrder, publicPieces, publicRight } from './interactive-core.mjs';
 
 const BUILD_DIR = path.resolve(process.env.BOOTFORGE_CONTENT ?? 'content/build');
 
@@ -57,13 +59,95 @@ export function exerciseCount(): number {
 /** Strip answers for the client. */
 export function toPublic(ex: Exercise): PublicExercise {
   if (ex.type === 'code') {
-    const { solution: _s, tests, ...rest } = ex;
+    const { solution: _s, explanation: _e, tests, ...rest } = ex;
     return { ...rest, testNames: tests.map((t) => t.name) };
   }
   if (ex.type === 'quiz') {
-    const { answerIndex: _a, ...rest } = ex;
+    const { answerIndex: _a, explanation: _e, options, ...rest } = ex;
+    return { ...rest, options: (optionOrder(ex.id, options.length) as number[]).map((i) => options[i]) };
+  }
+  if (ex.type === 'written') {
+    const { solution: _s, explanation: _e, ...rest } = ex;
     return rest;
   }
-  const { expected: _e, ...rest } = ex;
+  if (ex.type === 'output') {
+    const { expected: _e, explanation: _explanation, ...rest } = ex;
+    return rest;
+  }
+  if (ex.type === 'parsons') {
+    const { lines, distractors: _d, explanation: _e, ...rest } = ex;
+    return { ...rest, pieces: publicPieces(ex), lineCount: lines.length };
+  }
+  if (ex.type === 'fill') {
+    const { blanks, explanation: _e, ...rest } = ex;
+    return { ...rest, blankCount: blanks.length };
+  }
+  if (ex.type === 'spot') {
+    const { bugLines, explanation: _e, ...rest } = ex;
+    return { ...rest, bugCount: bugLines.length };
+  }
+  if (ex.type === 'match') {
+    const { pairs, explanation: _e, ...rest } = ex;
+    return { ...rest, left: pairs.map((p) => p.left), right: publicRight(ex) };
+  }
+  if (ex.type === 'steps') {
+    const { steps, explanation: _e, ...rest } = ex;
+    return { ...rest, steps: steps.map(({ answerIndex: _a, ...step }, i) => step.options
+      ? { ...step, options: (optionOrder(checkpointKey(ex.id, i), step.options.length) as number[]).map((j) => step.options![j]) } : step) };
+  }
+  const { explanation: _e, ...rest } = ex;
   return rest;
+}
+
+export function lessonLocation(courseId: string, moduleId: string, lessonId: string, exerciseId?: string): LessonLocation | null {
+  const found = getLesson(courseId, moduleId, lessonId);
+  if (!found || (exerciseId && !found.lesson.exercises.some((ex) => ex.id === exerciseId))) return null;
+  return {
+    courseId, moduleId, lessonId, ...(exerciseId ? { exerciseId } : {}),
+    title: found.lesson.title, courseTitle: found.courseTitle,
+    url: `/lesson/${encodeURIComponent(courseId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(lessonId)}${exerciseId ? `?exercise=${encodeURIComponent(exerciseId)}` : ''}`,
+  };
+}
+
+export function allLessonLocations(): LessonLocation[] {
+  return courses.flatMap((course) => course.modules.flatMap((mod) => mod.lessons.map((lesson) =>
+    lessonLocation(course.id, mod.id, lesson.id)!
+  )));
+}
+
+export function exerciseLocation(exerciseId: string): LessonLocation | null {
+  for (const course of courses) for (const mod of course.modules) for (const lesson of mod.lessons) {
+    if (lesson.exercises.some((exercise) => exercise.id === exerciseId)) {
+      return lessonLocation(course.id, mod.id, lesson.id, exerciseId);
+    }
+  }
+  return null;
+}
+
+export function lessonNeighbors(courseId: string, moduleId: string, lessonId: string) {
+  const locations = allLessonLocations();
+  const index = locations.findIndex((location) => location.courseId === courseId && location.moduleId === moduleId && location.lessonId === lessonId);
+  return { previousLesson: index > 0 ? locations[index - 1] : null, nextLesson: index >= 0 ? locations[index + 1] ?? null : null };
+}
+
+export function searchContent(query: string): SearchResult[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  const matches = (value: string) => terms.every((term) => value.toLowerCase().includes(term));
+  const excerpt = (value: string) => value.replace(/[`#*_>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  const results: (SearchResult & { score: number })[] = [];
+  for (const course of courses) for (const mod of course.modules) for (const lesson of mod.lessons) {
+    const context = `${course.title} ${mod.title}`;
+    if (matches(`${context} ${lesson.title} ${lesson.explanation}`)) results.push({
+      title: lesson.title, excerpt: excerpt(lesson.explanation), courseTitle: course.title,
+      url: lessonLocation(course.id, mod.id, lesson.id)!.url, kind: 'lesson', score: matches(lesson.title) ? 3 : 1,
+    });
+    for (const ex of lesson.exercises) {
+      if (matches(`${context} ${lesson.title} ${ex.title} ${ex.prompt} ${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
+        title: ex.title, excerpt: excerpt(ex.prompt), courseTitle: course.title,
+        url: lessonLocation(course.id, mod.id, lesson.id, ex.id)!.url, kind: 'exercise', score: matches(ex.title) ? 4 : 0,
+      });
+    }
+  }
+  return results.sort((a, b) => b.score - a.score).slice(0, 60).map(({ score: _score, ...result }) => result);
 }

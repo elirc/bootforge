@@ -3,6 +3,8 @@ import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '.
 const tsFn = (p) =>
   fnEx({
     slug: p.slug,
+    skills: p.skills,
+    reviewOf: p.reviewOf,
     title: p.title ?? p.fn,
     prompt: p.prompt ?? `Export a function \`${p.sig}\` that ${p.desc}.`,
     fn: p.fn,
@@ -59,6 +61,7 @@ To use member-specific operations you must **narrow** the union first (next less
     }),
     quiz({
       slug: 'quiz-union-operations',
+      skills: ['type-narrowing'],
       prompt: 'Given `x: string | number`, why is `x.toUpperCase()` a compile error?',
       options: [
         'Unions disable all method calls',
@@ -85,6 +88,7 @@ To use member-specific operations you must **narrow** the union first (next less
     }),
     quiz({
       slug: 'quiz-null-union',
+      skills: ['type-narrowing'],
       prompt: 'What does `user: User | null` communicate that `user: User` does not?',
       options: [
         'The user object may be frozen',
@@ -112,6 +116,7 @@ To use member-specific operations you must **narrow** the union first (next less
     }),
     outputEx({
       slug: 'output-union-null-chain',
+      skills: ['type-narrowing'],
       language: 'ts',
       difficulty: 2,
       code: code`
@@ -128,6 +133,7 @@ To use member-specific operations you must **narrow** the union first (next less
     }),
     outputEx({
       slug: 'output-union-format',
+      skills: ['type-narrowing'],
       language: 'ts',
       code: code`
         function formatId(id: string | number): string {
@@ -165,6 +171,7 @@ To use member-specific operations you must **narrow** the union first (next less
       [
         {
           slug: 'ts-format-id',
+          skills: ['type-narrowing'],
           fn: 'formatId',
           sig: "formatId(id: string | number): string",
           desc: "returns the id prefixed with `'#'` — works for both union members since concatenation stringifies",
@@ -218,6 +225,8 @@ To use member-specific operations you must **narrow** the union first (next less
         },
         {
           slug: 'ts-to-cents',
+          reviewOf: 'ts-basics/unions-narrowing/union-types/ts-format-cell-challenge',
+          skills: ['type-narrowing'],
           fn: 'toCents',
           sig: 'toCents(v: string | number): number',
           desc: "normalizes a price that may arrive as a number of cents or a numeric string: parse strings with `Number.parseInt(v, 10)`, pass numbers through",
@@ -261,6 +270,7 @@ To use member-specific operations you must **narrow** the union first (next less
         },
         {
           slug: 'ts-yes-no-unknown',
+          skills: ['type-narrowing'],
           fn: 'triState',
           sig: "triState(v: boolean | 'unknown'): string",
           desc: "returns `'yes'` for `true`, `'no'` for `false`, and `'unknown'` for the literal `'unknown'`",
@@ -281,6 +291,7 @@ To use member-specific operations you must **narrow** the union first (next less
         },
         {
           slug: 'ts-first-defined',
+          skills: ['type-narrowing'],
           fn: 'firstDefined',
           sig: 'firstDefined(primary: string | null, fallback: string): string',
           desc: 'returns `primary` unless it is `null`, in which case return `fallback`',
@@ -296,6 +307,7 @@ To use member-specific operations you must **narrow** the union first (next less
         },
         {
           slug: 'ts-sort-dir',
+          skills: ['immutability'],
           fn: 'applySort',
           sig: "applySort(nums: number[], dir: 'asc' | 'desc'): number[]",
           desc: 'returns a NEW sorted copy — ascending or descending per the literal',
@@ -356,6 +368,7 @@ To use member-specific operations you must **narrow** the union first (next less
         },
         {
           slug: 'ts-greet-maybe',
+          skills: ['type-narrowing'],
           fn: 'greetUser',
           sig: 'greetUser(name: string | null): string',
           desc: "greets by name, or greets `'guest'` when name is null: `null` → `'Welcome, guest!'`, `'Ada'` → `'Welcome, Ada!'`",
@@ -396,6 +409,7 @@ To use member-specific operations you must **narrow** the union first (next less
     ),
     codeEx({
       slug: 'ts-union-array',
+      skills: ['type-narrowing', 'data-transformation'],
       title: 'Mixed-id lookup',
       language: 'ts',
       prompt:
@@ -426,6 +440,7 @@ To use member-specific operations you must **narrow** the union first (next less
     }),
     codeEx({
       slug: 'ts-format-cell-challenge',
+      skills: ['type-narrowing'],
       title: 'Challenge: spreadsheet cell',
       language: 'ts',
       difficulty: 3,
@@ -504,6 +519,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
   [
     quiz({
       slug: 'quiz-typeof-narrow',
+      skills: ['type-narrowing'],
       prompt: "Inside `if (typeof v === 'string') { ... }` where `v: string | number`, what is the type of `v` in the branch — and after the if-block (given the branch returns)?",
       options: [
         '`string | number` in both places',
@@ -517,6 +533,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     quiz({
       slug: 'quiz-in-operator',
+      skills: ['type-narrowing'],
       prompt: "For `v: { radius: number } | { width: number; height: number }`, which check narrows to the circle shape?",
       options: [
         "`typeof v === 'circle'`",
@@ -530,6 +547,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     quiz({
       slug: 'quiz-truthiness-trap',
+      skills: ['type-narrowing'],
       prompt: 'Narrowing `s: string | null` with `if (s) { ... }` — what is the trap?',
       difficulty: 2,
       options: [
@@ -544,6 +562,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     quiz({
       slug: 'quiz-typeof-object-trap',
+      skills: ['type-narrowing'],
       prompt: "Why does `typeof v === 'object'` fail to cleanly narrow `v: { id: number } | null | number[]` to the object member?",
       difficulty: 2,
       options: [
@@ -558,6 +577,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     quiz({
       slug: 'quiz-early-return-narrow',
+      skills: ['type-narrowing'],
       prompt: 'How does an early return narrow the rest of a function?\n```ts\nfunction f(s: string | null) {\n  if (s === null) return "none";\n  // what is s here?\n}\n```',
       options: [
         '`s` is still `string | null` — narrowing only works inside the if-block',
@@ -571,6 +591,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     outputEx({
       slug: 'output-in-narrow',
+      skills: ['type-narrowing'],
       language: 'ts',
       difficulty: 2,
       code: code`
@@ -591,6 +612,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     outputEx({
       slug: 'output-narrow-branches',
+      skills: ['type-narrowing'],
       language: 'ts',
       code: code`
         function sizeOf(v: string | number[] | { count: number }): number {
@@ -607,6 +629,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     outputEx({
       slug: 'output-null-narrow',
+      skills: ['type-narrowing'],
       language: 'ts',
       difficulty: 2,
       code: code`
@@ -627,6 +650,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       [
         {
           slug: 'ts-double-either',
+          skills: ['type-narrowing'],
           fn: 'double',
           sig: 'double(v: string | number): string | number',
           desc: 'doubles either way: numbers → `v * 2`, strings → the string concatenated with itself',
@@ -649,6 +673,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-len-of',
+          skills: ['type-narrowing'],
           fn: 'lengthOf',
           sig: 'lengthOf(v: string | string[]): number',
           desc: 'returns the character count of a string or the element count of an array',
@@ -668,6 +693,8 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-sum-flexible',
+          reviewOf: 'ts-basics/unions-narrowing/narrowing/ts-total-mixed-challenge',
+          skills: ['type-narrowing'],
           fn: 'sumFlexible',
           sig: 'sumFlexible(v: number | number[]): number',
           desc: 'returns the number itself, or the sum of the array',
@@ -690,6 +717,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-upper-maybe',
+          skills: ['type-narrowing'],
           fn: 'upperOrDefault',
           sig: 'upperOrDefault(s: string | null, fallback: string): string',
           desc: 'returns the upper-cased string, or the fallback (unchanged) when `s` is null. The empty string is a valid input and upper-cases to itself',
@@ -710,6 +738,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-shape-area',
+          skills: ['type-narrowing'],
           fn: 'area',
           sig: 'area(shape: { radius: number } | { width: number; height: number }): number',
           desc: "computes the area: circles (`radius`) → `Math.round(Math.PI * r * r)`, rectangles → `width * height`. Use the `in` operator to tell them apart",
@@ -731,6 +760,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-id-of',
+          skills: ['type-narrowing'],
           fn: 'idOf',
           sig: 'idOf(v: number | { id: number }): number',
           desc: 'accepts a raw id or an entity carrying one, returning the number either way',
@@ -750,6 +780,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-join-flexible',
+          skills: ['type-narrowing'],
           fn: 'joinFlexible',
           sig: 'joinFlexible(v: string | string[]): string',
           desc: "returns the string unchanged, or the array joined with `', '`",
@@ -765,6 +796,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-first-element',
+          skills: ['type-narrowing'],
           fn: 'firstOrSelf',
           sig: 'firstOrSelf(v: string | string[]): string | null',
           desc: 'returns the string itself, the first element of a non-empty array, or `null` for an empty array',
@@ -787,6 +819,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-name-of',
+          skills: ['type-narrowing'],
           fn: 'nameOf',
           sig: 'nameOf(v: string | { name: string }): string',
           desc: 'accepts a bare name or an object carrying one; returns the name either way',
@@ -806,6 +839,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-safe-trim',
+          skills: ['type-narrowing'],
           fn: 'safeTrim',
           sig: 'safeTrim(s: string | null | undefined): string',
           desc: "trims the string, or returns `''` for null/undefined",
@@ -821,6 +855,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-points-of',
+          skills: ['type-narrowing'],
           fn: 'totalPoints',
           sig: 'totalPoints(v: number | [number, number]): number',
           desc: 'returns the number itself, or the SUM of a `[base, bonus]` pair',
@@ -842,6 +877,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
         },
         {
           slug: 'ts-optional-param-narrow',
+          skills: ['type-narrowing'],
           fn: 'repeatText',
           sig: 'repeatText(text: string, times?: number): string',
           desc: "repeats the text `times` times (no separator), defaulting to 2 when the parameter is omitted: `('ab')` → `'abab'`, `('ab', 3)` → `'ababab'`",
@@ -865,6 +901,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     ),
     codeEx({
       slug: 'ts-describe-any-input',
+      skills: ['type-narrowing'],
       title: 'Full classification',
       language: 'ts',
       prompt:
@@ -895,6 +932,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
     }),
     codeEx({
       slug: 'ts-total-mixed-challenge',
+      skills: ['type-narrowing', 'data-transformation'],
       title: 'Challenge: total a messy column',
       language: 'ts',
       difficulty: 3,
@@ -993,6 +1031,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
     }),
     quiz({
       slug: 'quiz-why-literal-state',
+      skills: ['reducers'],
       prompt: "A ticket status is typed `'open' | 'in-progress' | 'closed'` instead of `string`. Which bug class disappears?",
       options: [
         'Race conditions on concurrent updates',
@@ -1034,6 +1073,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
     }),
     quiz({
       slug: 'quiz-record-cover',
+      skills: ['discriminated-unions'],
       prompt: 'A table is typed `Record<Status, string>` where Status has four members. You add a fifth member to Status. What happens to the table?',
       difficulty: 2,
       options: [
@@ -1065,6 +1105,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
     }),
     outputEx({
       slug: 'output-state-machine',
+      skills: ['reducers'],
       language: 'ts',
       code: code`
         type Status = 'draft' | 'review' | 'published';
@@ -1107,6 +1148,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       [
         {
           slug: 'ts-next-status',
+          skills: ['reducers'],
           fn: 'nextStatus',
           sig: "nextStatus(s: 'draft' | 'review' | 'published'): 'draft' | 'review' | 'published'",
           desc: "advances one step: `'draft'` → `'review'`, `'review'` → `'published'`, `'published'` → `'published'` (terminal). Use a lookup table, not an if-chain",
@@ -1134,6 +1176,8 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
         },
         {
           slug: 'ts-can-edit',
+          reviewOf: 'ts-basics/unions-narrowing/literal-types-and-enums/ts-order-machine-challenge',
+          skills: ['reducers'],
           fn: 'canTransition',
           sig: "canTransition(from: 'todo' | 'doing' | 'done', to: 'todo' | 'doing' | 'done'): boolean",
           desc: "allows only forward moves and no-ops: todo→doing, doing→done, plus any state to itself. Everything else (including backwards) is false",
@@ -1159,6 +1203,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
         },
         {
           slug: 'ts-traffic-light',
+          skills: ['reducers'],
           fn: 'nextLight',
           sig: "nextLight(light: 'red' | 'green' | 'yellow'): 'red' | 'green' | 'yellow'",
           desc: 'cycles the traffic light: red → green → yellow → red',
@@ -1262,6 +1307,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
         },
         {
           slug: 'ts-toggle-literal',
+          skills: ['reducers'],
           fn: 'toggleArchive',
           sig: "toggleArchive(state: 'active' | 'archived'): 'active' | 'archived'",
           desc: 'flips between the two states',
@@ -1348,6 +1394,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
         },
         {
           slug: 'ts-move-point-dir',
+          skills: ['immutability'],
           fn: 'movePoint',
           sig: "movePoint(p: [number, number], dir: 'north' | 'south' | 'east' | 'west'): [number, number]",
           desc: 'moves the `[x, y]` point one step: north `y+1`, south `y-1`, east `x+1`, west `x-1`, returning a NEW tuple',
@@ -1380,6 +1427,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
     ),
     fnEx({
       slug: 'ts-is-terminal',
+      skills: ['reducers'],
       title: 'Terminal states',
       language: 'ts',
       prompt:
@@ -1407,6 +1455,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
     }),
     codeEx({
       slug: 'ts-order-machine-challenge',
+      skills: ['reducers'],
       title: 'Challenge: order state machine',
       language: 'ts',
       difficulty: 3,
@@ -1607,6 +1656,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-publish-post',
+          skills: ['immutability'],
           fn: 'publishPost',
           prompt: "With the same `Post` type (status `'draft' | 'published'`), export `publishPost(post: Post): Post` returning a NEW post object with status `'published'` (input unmutated).",
           cases: [
@@ -1626,6 +1676,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-posts-by-author',
+          skills: ['data-transformation'],
           fn: 'postsByAuthor',
           prompt: "With `type Post = { id: number; authorId: number; title: string }` (trimmed for this exercise), export `postsByAuthor(posts: Post[], authorId: number): Post[]` returning that author's posts in order.",
           cases: [
@@ -1668,6 +1719,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-add-comment',
+          skills: ['immutability'],
           fn: 'addComment',
           prompt: "With `type Comment = { id: number; postId: number; author: string; text: string }`, export `addComment(comments: Comment[], comment: Comment): Comment[]` returning a NEW array with the comment appended (input unmutated).",
           cases: [
@@ -1689,6 +1741,8 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-comment-counts',
+          reviewOf: 'ts-basics/unions-narrowing/type-aliases-vs-interfaces/ts-blog-stats-challenge',
+          skills: ['data-transformation'],
           fn: 'commentCountByPost',
           prompt: 'With the same `Comment` type, export `commentCountByPost(comments: Comment[]): Record<number, number>` mapping each postId to its comment count.',
           cases: [
@@ -1736,6 +1790,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-rename-user',
+          skills: ['immutability'],
           fn: 'renameUser',
           prompt: 'With `type User = { id: number; username: string }`, export `renameUser(user: User, username: string): User` returning a NEW user with the updated username.',
           cases: [
@@ -1774,6 +1829,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-to-summary',
+          skills: ['data-transformation'],
           fn: 'toSummary',
           prompt: "With `type Post = { id: number; authorId: number; title: string; body: string }`, export `toSummary(post: Post): { id: number; title: string }` — a trimmed-down shape for list endpoints, containing ONLY id and title.",
           cases: [
@@ -1792,6 +1848,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-user-index',
+          skills: ['data-transformation'],
           fn: 'indexUsernames',
           prompt: 'With `type User = { id: number; username: string }`, export `indexUsernames(users: User[]): Record<number, string>` mapping each id to its username.',
           cases: [
@@ -1815,6 +1872,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-comments-for-post',
+          skills: ['data-transformation'],
           fn: 'commentsForPost',
           prompt: 'With `type Comment = { id: number; postId: number; text: string }`, export `commentsForPost(comments: Comment[], postId: number): string[]` returning just the TEXT of each comment on that post, in order.',
           cases: [
@@ -1839,6 +1897,8 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
       (p) =>
         codeEx({
           slug: p.slug,
+          skills: p.skills,
+          reviewOf: p.reviewOf,
           title: p.fn,
           language: 'ts',
           prompt: p.prompt,
@@ -1857,6 +1917,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
     ),
     codeEx({
       slug: 'ts-no-mutate-append',
+      skills: ['immutability'],
       title: 'Prove the append is pure',
       language: 'ts',
       prompt:
@@ -1881,6 +1942,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
     }),
     codeEx({
       slug: 'ts-blog-stats-challenge',
+      skills: ['data-transformation'],
       title: 'Challenge: blog dashboard stats',
       language: 'ts',
       difficulty: 3,
