@@ -167,7 +167,7 @@ Each lesson explanation (≥150 words) teaches how to study with that method, wi
 
 ### Course tracks
 
-A course may declare `track` (see `shared/tracks.ts`): `core`, `electives`, `frontend`, `backend`, `tooling`, `projects`, `system-design`, or `interview`. Courses without one fall back to core (orders 1–16), system-design (id prefix), or electives.
+A course may declare `track` (see `shared/tracks.ts`): `core`, `electives`, `frontend`, `backend`, `tooling`, `projects`, `system-design`, `architecture`, or `interview`. Courses without one fall back to core (orders 1–16), system-design (id prefix), or electives.
 
 ### Additional concept ids (wave 7)
 
@@ -187,3 +187,35 @@ A course may declare `track` (see `shared/tracks.ts`): `core`, `electives`, `fro
 | `code-reading` | tracing and explaining unfamiliar code |
 
 **Option order:** the server shows quiz options and worked-example checkpoint options in a deterministic shuffled order (`optionOrder` in `server/interactive-core.mjs`), so authors don't need to vary where the correct answer sits. Because of this, never write options that depend on their position ("All of the above", "Both A and B").
+
+### Additional concept ids (wave 10, Architecture interviews track)
+
+| id | practices |
+|---|---|
+| `architecture-decisions` | choosing system shape, build vs buy, ADRs, revisit triggers |
+| `service-boundaries` | module/service boundaries, coupling metrics, data ownership |
+| `cost-modeling` | TCO, unit economics, reserved vs on-demand, cost allocation |
+| `replication` | topologies, quorums, read repair, promotion |
+| `failover` | leases, fencing tokens, split brain, failover data loss |
+| `isolation-levels` | anomalies, snapshot vs serializable, write skew |
+| `db-locking` | row locks, SKIP LOCKED, deadlocks, lock ordering |
+| `multi-region` | home regions, cross-region latency, region failover, residency |
+| `delivery-semantics` | at-most/at-least/effectively-once, crash points |
+| `distributed-transactions` | sagas, compensation, 2PC |
+| `event-sourcing` | event stores, projections, CQRS |
+| `change-data-capture` | CDC, derived-store sync, reconciliation |
+| `durable-workflows` | timers, process managers, deterministic replay |
+| `disaster-recovery` | backups, PITR, RPO/RTO, DR tiers |
+| `autoscaling` | scaling policies, warm-up/cooldown, signals |
+| `fault-isolation` | cells, shuffle sharding, static stability |
+| `data-lifecycle` | retention, archival tiers, erasure |
+| `privacy-engineering` | PII classification, tokenization, blind index, redaction |
+| `secrets-management` | KMS, envelope encryption, rotation |
+| `legacy-migration` | strangler fig, branch by abstraction, parallel runs, cutover |
+| `architecture-review` | SPOFs, risk registers, coupling review, scorecards |
+| `tech-debt` | cost of delay, WSJF, debt portfolios |
+| `senior-signals` | what upgrades a mid answer to a senior one (every senior-bar written) |
+| `threat-modeling` | trust boundaries, STRIDE, attack surface, mitigations |
+| `failure-analysis` | failure-mode walks, FMEA ranking, recovery math |
+
+Wave-10 authors use ONLY these new ids plus the existing vocabulary above; do not invent further track-wide ids.

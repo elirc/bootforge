@@ -41,7 +41,7 @@ Open http://localhost:5192.
 - Project demonstrations require an artifact URL or local path plus an explanation of what you built and verified. They are self-reported, do not award exercise XP, and do not claim automated verification.
 - **Engineering Practice**, course 16, adds debugging tickets, test-writing against faulty implementations, real SQLite migration/recovery tasks, written PR reviews, incident investigations, and project checkpoints. Each has an alternate scenario for review.
 
-- **Sections and study modes.** The dashboard groups courses into tracks (Core path, Electives, Frontend craft, Backend depth, Tools & delivery, Guided projects, System design, Interview & career prep), with filter chips and per-section progress. Each course card and lesson row shows which formats it uses. **Study modes** (`/study`) lets you pick one method, such as flashcards or spot the bug, and drill it across the curriculum or within one course.
+- **Sections and study modes.** The dashboard groups courses into tracks (Core path, Electives, Frontend craft, Backend depth, Tools & delivery, Guided projects, System design, Architecture interviews, Interview & career prep), with filter chips and per-section progress. Each course card and lesson row shows which formats it uses. **Study modes** (`/study`) lets you pick one method, such as flashcards or spot the bug, and drill it across the curriculum or within one course.
 - **Practice Labs.** Every course ends with a Practice Lab module that reviews the whole course through flashcards, Parsons problems, fill-in-the-blank, spot the bug, matching, and worked examples.
 - **Practice** (`/practice`) builds a random drill of 5–25 exercises: new material, due reviews, solved work to refresh, or anything. You can filter by course, difficulty, and type. You solve them inline with the same grader, so XP, assistance tracking, and review scheduling work exactly as they do in lessons.
 - **Reviews are spaced per lesson and per concept.** Exercises carry module skills plus shared **concept skills** (such as `immutability`, `async-control-flow`, `crud-validation`; see `content/CONTENT_GUIDE.md`).
@@ -111,8 +111,16 @@ Open http://localhost:5192.
 | 52 | Web Concepts Interview Drill | Interview | 7 | 187 |
 | 53 | Reading Unfamiliar Code | Interview | 6 | 189 |
 | 54 | System Design Interview Practice | System design | 6 | 190 |
+| 55 | Design Interview Leveling: Mid vs Senior | Architecture interviews | 6 | 161 |
+| 56 | Architecture Decisions & Boundaries | Architecture interviews | 7 | 196 |
+| 57 | Distributed Data & Workflows | Architecture interviews | 7 | 201 |
+| 58 | Production Architecture: Deploys, DR & Capacity | Architecture interviews | 7 | 194 |
+| 59 | Security Architecture for Design Interviews | Architecture interviews | 6 | 168 |
+| 60 | Architecture Review & Legacy Evolution | Architecture interviews | 6 | 180 |
+| 61 | The Follow-Up Gauntlet | Architecture interviews | 6 | 176 |
+| 62 | Full Mock Loops: SaaS Platform Cases | Architecture interviews | 7 | 186 |
 
-**12,706 exercises** in total across 54 courses. Courses 1–16 form the core CRUD path and 17–28 are electives and deep dives. Courses 29–32 and 54 are **System Design**, from fundamentals and classic case studies to CRUD-focused design and interview practice. Courses 33–53 add the new tracks: **Frontend craft** (CSS, the DOM, forms, client state, React patterns), **Backend depth** (auth flows, data access, background jobs, files and streams, API integrations), **Tools & delivery** (git, the Node toolchain, deployment, debugging), **Guided projects** (task tracker API, inventory manager, blog CMS, expense tracker), and **Interview & career prep** (coding patterns, concept drills, reading unfamiliar code). Browser, git, and deployment topics use honest plain-JS simulations, which each course description states.
+**14,168 exercises** in total across 62 courses. Courses 1–16 form the core CRUD path and 17–28 are electives and deep dives. Courses 29–32 and 54 are **System Design**, from fundamentals and classic case studies to CRUD-focused design and interview practice. Courses 33–53 add the new tracks: **Frontend craft** (CSS, the DOM, forms, client state, React patterns), **Backend depth** (auth flows, data access, background jobs, files and streams, API integrations), **Tools & delivery** (git, the Node toolchain, deployment, debugging), **Guided projects** (task tracker API, inventory manager, blog CMS, expense tracker), and **Interview & career prep** (coding patterns, concept drills, reading unfamiliar code). Courses 55–62 are the **Architecture interviews** track for mid and senior CRUD-webdev interview prep: how design rounds are leveled, architecture decisions and their defense, distributed data and workflows, production architecture, security architecture, legacy evolution, the follow-up gauntlet, and six full mock loops (billing, metering, feature flags, bulk import, audit, approvals). Browser, git, deployment, cluster, and multi-region topics use honest plain-JS simulations, which each course description states; SQL drills run real in-memory SQLite.
 
 Database upgrades are additive and run on startup. Back up the `data` directory while the server is stopped if you want to keep an offline copy of your learning history. Browser drafts are separate from that database.
 

@@ -12,6 +12,7 @@ export const TRACKS: Track[] = [
   { id: 'tooling', title: 'Tools & delivery', help: 'Git, the Node toolchain, deployment, and debugging technique.' },
   { id: 'projects', title: 'Guided projects', help: 'Build complete apps step by step, combining everything so far.' },
   { id: 'system-design', title: 'System design', help: 'Put it all together: how the pieces you have built combine into systems at scale.' },
+  { id: 'architecture', title: 'Architecture interviews', help: 'Mid & senior system design and architecture loops for CRUD web roles: defend decisions, survive follow-ups, and run full mocks.' },
   { id: 'interview', title: 'Interview & career prep', help: 'Problem-solving patterns, concept recall, and code reading under time pressure.' },
 ];
 
