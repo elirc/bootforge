@@ -9,7 +9,7 @@
 - **Contracts used (future reference):** ExercisePanel props `nextLabel?: string`, `onSolved(mastery?, grade?: GradeResult)`, `lastResult` (grade results array, null before grading and after edits) consumed by Interactive.tsx; shared/written.ts exports ownWrittenChars + WRITTEN_MIN_CHARS.
 - **Gate:** typecheck clean; build clean (chunking verified: react in vendor, codemirror not preloaded); 66/66 tests (4 new: written rule, asset 404s, weak-skill scoring, label stripping); smoke pass; CDP sweep at 390/1001/1280 in both themes: zero horizontal overflow, nav active verified on both navs, topbar 53px at 1001px.
 - **Final Opus review verdict:** no P1s; 3 P2s (practice setParams after unmount → alive ref; already-solved practice items lost hints / wrong primary → passedHere state; Steps restore-same-value edge → ownValue cleared once consumed) — all fixed by the lead, plus cheap P3s (shared WRITTEN_MIN, legacy quiz check name mapping, sharedMessage through failureMessage, rated-button dimming excluded, stale styling dashed+muted instead of opacity, dead .course-body h3 removed). Accepted/not done: compression middleware (new dep), per-course Study counts (needs API change), heatmap cells not individually focusable (hidden summary instead), full weak-skill decay (×0.5 instead), RouteError "updated" copy can also catch a server-down import failure.
-- Nothing committed (user asked for review/improve, not a commit; previous wave was pushed to github.com/elirc/bootforge).
+- Landed 2026-10-20 (user: "land it"): committed as `b0f4ad2` on master and pushed to github.com/elirc/bootforge (33 files, +1305/−342). Working tree clean.
 
 ## STATUS UPDATE 2026-10-19 (wave 8): MOBILE OPTIMIZATION, client-only
 
