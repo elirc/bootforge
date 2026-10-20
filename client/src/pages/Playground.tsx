@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import CodeMirror, { EditorView, keymap, Prec } from '@uiw/react-codemirror';
 import { javascript } from '@codemirror/lang-javascript';
-import { api } from '../api';
+import { api, errMsg } from '../api';
 import { readDraft, saveDraft } from '../drafts';
 import { formatRun } from '../run';
 import { useTheme } from '../theme';
+import { useTitle } from '../title';
 import './playground.css';
+
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 export function Playground() {
   const { theme } = useTheme();
+  useTitle('Playground');
   const [code, setCode] = useState(() => readDraft('playground')?.answer ?? `// Scratchpad — runs in Node\nconsole.log('hello, forge');\n`);
   // The language rides in criteria[0] so the scratchpad can reuse the exercise draft store.
   const [lang, setLang] = useState<'js' | 'ts'>(() => readDraft('playground')?.criteria[0] === 'ts' ? 'ts' : 'js');
   const [out, setOut] = useState('');
+  // The code and language the visible output came from, so later edits can mark it stale.
+  const [ranWith, setRanWith] = useState<{ code: string; lang: 'js' | 'ts' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(true);
@@ -24,15 +30,21 @@ export function Playground() {
   async function run() {
     setBusy(true);
     setError('');
+    const snapshot = { code, lang };
     try {
-      setOut(formatRun(await api.run(code, lang)));
+      setOut(formatRun(await api.run(snapshot.code, snapshot.lang)));
+      setRanWith(snapshot);
     } catch (e) {
       setOut('');
-      setError(`Run failed. Your code is preserved. ${String(e)}`);
+      setRanWith(null);
+      setError(`Run failed. Your code is preserved. ${errMsg(e)}`);
     } finally {
       setBusy(false);
     }
   }
+
+  const stale = !!out && !!ranWith && (ranWith.code !== code || ranWith.lang !== lang);
+  const shortcut = MAC ? '⌘ Enter' : 'Ctrl+Enter';
 
   return (
     <div className="playground">
@@ -43,9 +55,10 @@ export function Playground() {
           <option value="js">JavaScript</option>
           <option value="ts">TypeScript</option>
         </select>
-        <button className="btn primary" onClick={run} disabled={busy} title="Ctrl+Enter">
+        <button className="btn primary" onClick={run} disabled={busy} title={shortcut} aria-keyshortcuts="Control+Enter Meta+Enter">
           {busy ? 'Running…' : 'Run ▶'}
         </button>
+        <kbd className="playground-shortcut muted small" aria-hidden="true">{shortcut}</kbd>
       </div>
       <CodeMirror
         value={code}
@@ -61,9 +74,14 @@ export function Playground() {
       <p className={saved ? 'muted small' : 'error'} role="status">{saved ? 'Draft saved in this browser.' : 'Unable to save draft. Keep a copy before leaving.'}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {out && (
-        <pre className="run-output" role="status">
-          <code>{out}</code>
-        </pre>
+        <div className={`playground-output${stale ? ' stale' : ''}`}>
+          <p className="playground-output-label small" id="playground-output-label">
+            Output{stale && <span className="muted"> (stale — code changed since this run; re-run to update)</span>}
+          </p>
+          <pre className="run-output" role="status" aria-labelledby="playground-output-label">
+            <code>{out}</code>
+          </pre>
+        </div>
       )}
     </div>
   );

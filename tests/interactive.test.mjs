@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gradeInteractive, interactiveErrors, referenceAnswer, solutionText, blankMatches, shuffleFor, optionOrder, stepsToAuthored } from '../server/interactive-core.mjs';
+import { gradeInteractive, interactiveErrors, referenceAnswer, solutionText, blankMatches, shuffleFor, optionOrder, stepsToAuthored, stripInlineMarkdown, stripCodeTicks } from '../server/interactive-core.mjs';
 import { quiz } from '../content/src/_lib.mjs';
 import { parsonsEx, fillEx, spotEx, matchEx, flashcard, stepsEx } from '../content/src/_lib.mjs';
 import { toPublic } from '../server/content.ts';
@@ -58,6 +58,19 @@ describe('interactive exercise grading', () => {
     expect(gradeInteractive(card, 'maybe').pass).toBe(false);
     expect(gradeInteractive(steps, [1, null, 2]).results.map((r) => r.pass)).toEqual([true, false]);
     expect(gradeInteractive(steps, 'nope').pass).toBe(false);
+  });
+
+  it('result labels are plain text without inline markdown', () => {
+    const md = withId(stepsEx({ slug: 'md', ...common, prompt: 'Goal', steps: [
+      { text: 'one', question: 'What is `7 % 5`?', options: ['`2`', '`1`'], answer: 0 }, { text: 'two' },
+    ] }));
+    expect(gradeInteractive(md, [1, null]).results[0]).toMatchObject({ name: 'Checkpoint 1: What is 7 % 5?', pass: false, actual: '1' });
+    const mdMatch = withId(matchEx({ slug: 'mm', ...common, pairs: [['`map`', 'transforms'], ['**filter**', 'keeps'], ['[reduce](https://x.dev)', 'folds']] }));
+    expect(gradeInteractive(mdMatch, referenceAnswer(mdMatch)).results.map((r) => r.name)).toEqual(['map', 'filter', 'reduce']);
+    expect(stripInlineMarkdown('Use *only* `a * b` here')).toBe('Use only a * b here');
+    expect(stripInlineMarkdown('2**3**2 and a * b * c')).toBe('2**3**2 and a * b * c');
+    expect(stripCodeTicks('`Promise.any`')).toBe('Promise.any');
+    expect(stripCodeTicks('**not** touched')).toBe('**not** touched');
   });
 
   it('solution text is readable', () => {

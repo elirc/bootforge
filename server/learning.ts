@@ -1,5 +1,6 @@
 import { getCourses, getExercise, exerciseLocation, lessonLocation } from './content.ts';
 import { db, allProgress, allProjectEvidence, allReviews, saveReview, removeReview, allBookmarks, getResume, saveSubmission, exerciseState, type ReviewRow } from './db.ts';
+import { ownWrittenChars, WRITTEN_MIN_CHARS } from '../shared/written.ts';
 import type { Exercise, GradeResult, LearningOverview, MissReason, ReviewItem, SkillSummary, WeakSkill } from '../shared/types.ts';
 
 /**
@@ -182,29 +183,56 @@ export function tagMissReason(submissionId: number, reason: MissReason): { ok: t
   return { ok: true };
 }
 
+/** A miss that was followed by an independent pass of the same exercise counts this much. */
+const RESOLVED_MISS_WEIGHT = 0.5;
+
+/**
+ * Skills ranked by the share of attempts that were misses (failed, or passed only with help).
+ * - Each attempt counts at most once, so a score never exceeds 1; concept-gap tags rank ties.
+ * - Misses on an exercise that was later passed independently count half (they decay, not vanish).
+ * - Skills whose misses come from exactly the same exercises (a module and the concept tagged on
+ *   those exercises) are the same weakness: only one is listed, preferring the concept.
+ */
 export function weakSkills(limit = 5): WeakSkill[] {
-  const rows = db.prepare('SELECT exercise_id, pass, assisted, miss_reason FROM submissions').all() as { exercise_id: string; pass: number; assisted: number; miss_reason: string | null }[];
+  const rows = db.prepare('SELECT exercise_id, pass, assisted, miss_reason FROM submissions ORDER BY id').all() as { exercise_id: string; pass: number; assisted: number; miss_reason: string | null }[];
   if (!rows.length) return [];
   const byExercise = new Map<string, typeof rows>();
   for (const row of rows) {
     if (!byExercise.has(row.exercise_id)) byExercise.set(row.exercise_id, []);
     byExercise.get(row.exercise_id)!.push(row);
   }
-  const weak: WeakSkill[] = [];
+  const ranked: (WeakSkill & { missedIn: string })[] = [];
   for (const skill of skillCatalog().values()) {
     if (skill.kind === 'lesson') continue;
-    let attempts = 0, failed = 0, assisted = 0, conceptGaps = 0;
-    for (const ex of skill.exercises) for (const row of byExercise.get(ex.id) ?? []) {
-      attempts++;
-      if (!row.pass) failed++;
-      else if (row.assisted) assisted++;
-      if (row.miss_reason === 'concept') conceptGaps++;
+    let attempts = 0, failed = 0, assisted = 0, conceptGaps = 0, weight = 0;
+    const missed: string[] = [];
+    for (const ex of skill.exercises) {
+      const history = byExercise.get(ex.id) ?? [];
+      let lastIndependent = -1;
+      history.forEach((row, i) => { if (row.pass && !row.assisted) lastIndependent = i; });
+      history.forEach((row, i) => {
+        attempts++;
+        const miss = !row.pass || Boolean(row.assisted);
+        if (!row.pass) failed++;
+        else if (row.assisted) assisted++;
+        if (row.miss_reason === 'concept') conceptGaps++;
+        if (miss) weight += i < lastIndependent ? RESOLVED_MISS_WEIGHT : 1;
+      });
+      if (history.some((row) => !row.pass || row.assisted)) missed.push(ex.id);
     }
-    if (attempts < 3) continue;
-    const score = (failed + assisted + conceptGaps) / attempts;
-    if (score > 0) weak.push({ id: skill.id, title: skill.title, kind: skill.kind, attempts, failed, assisted, conceptGaps, score: Math.round(score * 100) / 100 });
+    if (attempts < 3 || weight <= 0) continue;
+    const score = Math.min(1, weight / attempts);
+    ranked.push({ id: skill.id, title: skill.title, kind: skill.kind as WeakSkill['kind'], attempts, failed, assisted, conceptGaps, score: Math.round(score * 100) / 100, missedIn: missed.sort().join('\n') });
   }
-  return weak.sort((a, b) => b.score - a.score || b.attempts - a.attempts).slice(0, limit);
+  const order = (a: WeakSkill, b: WeakSkill) => b.score - a.score || b.conceptGaps - a.conceptGaps || b.attempts - a.attempts || a.id.localeCompare(b.id);
+  ranked.sort(order);
+  const kept: typeof ranked = [];
+  for (const skill of ranked) {
+    const twin = kept.findIndex((other) => other.missedIn === skill.missedIn);
+    if (twin < 0) kept.push(skill);
+    else if (skill.kind === 'concept' && kept[twin].kind === 'module') kept[twin] = skill;
+  }
+  return kept.sort(order).slice(0, limit).map(({ missedIn: _missedIn, ...skill }) => skill);
 }
 
 function toReviewItem(review: ReviewRow): ReviewItem | null {
@@ -247,9 +275,11 @@ export function learningOverview(now = new Date()): LearningOverview {
 }
 
 export function gradeWritten(exercise: Extract<Exercise, { type: 'written' }>, answer: string, criteria: string[]): GradeResult {
-  const substantial = answer.trim().length >= 80 && answer.trim() !== exercise.starter?.trim();
+  // Template headings the learner left in place do not count toward the minimum.
+  const own = ownWrittenChars(answer, exercise.starter ?? '');
+  const substantial = own >= WRITTEN_MIN_CHARS;
   const results = [
-    { name: 'Written response', pass: substantial, message: substantial ? undefined : 'Write at least 80 characters of your own reasoning or implementation notes.' },
+    { name: 'Written response', pass: substantial, message: substantial ? undefined : `Write at least ${WRITTEN_MIN_CHARS} characters of your own reasoning or implementation notes (template text does not count; ${own} so far).` },
     ...exercise.rubric.map((criterion) => ({ name: criterion.label, pass: criteria.includes(criterion.id), message: criteria.includes(criterion.id) ? undefined : 'Review your response against this criterion before marking it complete.' })),
   ];
   const pass = results.every((result) => result.pass);

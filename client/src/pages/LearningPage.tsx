@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { api, type LearningOverview } from '../api';
+import { api, errMsg, type LearningOverview } from '../api';
+import { useTitle } from '../title';
 import './browse.css';
 
 function safeArtifactLink(artifact: string) {
@@ -13,7 +14,11 @@ function displayDate(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** Skill cards rendered before "Show all"; the full list runs to hundreds of cards. */
+const SKILL_CARD_CAP = 24;
+
 export function LearningPage() {
+  useTitle('My learning');
   const { hash } = useLocation();
   const [data, setData] = useState<LearningOverview | null>(null);
   const [error, setError] = useState('');
@@ -28,7 +33,10 @@ export function LearningPage() {
   const [bookmarkBusy, setBookmarkBusy] = useState('');
   const [bookmarkError, setBookmarkError] = useState('');
   const [skillQuery, setSkillQuery] = useState('');
-  const [skillFilter, setSkillFilter] = useState('all');
+  // null = not chosen yet: defaults to "Skills with activity" once there is any activity.
+  const [skillFilter, setSkillFilter] = useState<string | null>(null);
+  const [showAllSkills, setShowAllSkills] = useState(false);
+  const evidenceSkillSelect = useRef<HTMLSelectElement>(null);
   const [reviewBusy, setReviewBusy] = useState('');
   const [reviewError, setReviewError] = useState('');
 
@@ -40,7 +48,7 @@ export function LearningPage() {
         setData(value);
         setSkillId((current) => current || value.skills[0]?.id || '');
       }
-    }).catch((e) => { if (!cancelled) setError(String(e)); });
+    }).catch((e) => { if (!cancelled) setError(errMsg(e)); });
     return () => { cancelled = true; };
   }, [retry]);
 
@@ -60,7 +68,7 @@ export function LearningPage() {
       setSaved('Project evidence saved.');
       setTitle(''); setArtifact(''); setNote('');
       setRetry((value) => value + 1);
-    } catch (e) { setEvidenceError(String(e)); }
+    } catch (e) { setEvidenceError(errMsg(e)); }
     finally { setSaving(false); }
   };
 
@@ -70,7 +78,7 @@ export function LearningPage() {
     try {
       await api.bookmark({ courseId: bookmark.courseId, moduleId: bookmark.moduleId, lessonId: bookmark.lessonId, bookmarked: false });
       setData((previous) => previous ? { ...previous, bookmarks: previous.bookmarks.filter((item) => item.url !== bookmark.url) } : previous);
-    } catch (e) { setBookmarkError(String(e)); }
+    } catch (e) { setBookmarkError(errMsg(e)); }
     finally { setBookmarkBusy(''); }
   };
 
@@ -80,7 +88,7 @@ export function LearningPage() {
     try {
       await api.deferReview(deferredSkillId);
       setRetry((value) => value + 1);
-    } catch (e) { setReviewError(String(e)); }
+    } catch (e) { setReviewError(errMsg(e)); }
     finally { setReviewBusy(''); }
   };
 
@@ -91,11 +99,21 @@ export function LearningPage() {
   const assisted = data.skills.filter((skill) => skill.assisted > 0).length;
   const hasLegacy = data.skills.some((skill) => skill.legacy > 0);
   const demonstrated = data.skills.filter((skill) => skill.projectEvidence.length > 0).length;
+  const hasActivity = (skill: LearningOverview['skills'][number]) => skill.independent + skill.assisted + skill.legacy > 0 || skill.projectEvidence.length > 0;
+  const anyActivity = data.skills.some(hasActivity);
+  const filter = skillFilter ?? (anyActivity ? 'activity' : 'all');
   const visibleSkills = data.skills.filter((skill) => {
     const matchesTitle = skill.title.toLowerCase().includes(skillQuery.trim().toLowerCase());
-    const matchesFilter = skillFilter === 'all' || (skillFilter === 'activity' && (skill.independent + skill.assisted + skill.legacy > 0 || skill.projectEvidence.length > 0)) || (skillFilter === 'evidence' && skill.projectEvidence.length > 0) || (skillFilter === 'concept' && skill.kind === 'concept') || (skillFilter === 'module' && skill.kind === 'module');
+    const matchesFilter = filter === 'all' || (filter === 'activity' && hasActivity(skill)) || (filter === 'evidence' && skill.projectEvidence.length > 0) || (filter === 'concept' && skill.kind === 'concept') || (filter === 'module' && skill.kind === 'module');
     return matchesTitle && matchesFilter;
   });
+  const shownSkills = showAllSkills ? visibleSkills : visibleSkills.slice(0, SKILL_CARD_CAP);
+  const chooseEvidenceSkill = (id: string) => {
+    setSkillId(id);
+    setSaved('');
+    // Let the #project-evidence jump happen first, then put focus on the form it leads to.
+    window.requestAnimationFrame(() => evidenceSkillSelect.current?.focus({ preventScroll: true }));
+  };
 
   return <div className="learning-page">
     <p className="breadcrumb"><Link to="/">Courses</Link> / My learning</p>
@@ -117,13 +135,13 @@ export function LearningPage() {
           <span className="eyebrow">{skill.kind === 'concept' ? 'Cross-course concept' : 'Module'}</span>
           <h3>{skill.title}</h3>
           <p className="muted small">{skill.failed} failed · {skill.assisted} assisted{skill.conceptGaps ? ` · ${skill.conceptGaps} tagged concept gap${skill.conceptGaps === 1 ? '' : 's'}` : ''} · {skill.attempts} attempts</p>
-          <div className="review-actions"><Link className="btn secondary inline-button" to={`/practice?mode=any&skill=${encodeURIComponent(skill.id)}`}>Practice this skill →</Link></div>
+          <div className="review-actions"><Link className="btn secondary inline-button" to={`/practice?mode=any&skill=${encodeURIComponent(skill.id)}&start=1`}>Practice this skill →</Link></div>
         </li>)}
       </ul>
     </section>}
 
     <section className="learning-section" aria-labelledby="reviews-title">
-      <div className="page-heading"><h2 id="reviews-title">Review queue</h2>{data.reviews.length > 0 && <Link className="btn primary inline-button" to="/practice?mode=daily">Start daily review ({Math.min(data.reviews.length, 10)})</Link>}</div>
+      <div className="page-heading"><h2 id="reviews-title">Review queue</h2>{data.reviews.length > 0 && <Link className="btn primary inline-button" to="/practice?mode=daily&start=1">Start daily review ({Math.min(data.reviews.length, 10)})</Link>}</div>
       <p className="muted">Revisit a weak skill with a different exercise. Solve it to build fresh evidence of what you can do. Concept reviews may come from an earlier course that practices the same idea. Clearing a due review without hints earns bonus XP.</p>
       {reviewError && <p className="error" role="alert">Unable to update the review schedule: {reviewError} <button className="btn secondary" onClick={() => setRetry((value) => value + 1)}>Refresh schedule</button></p>}
       {data.reviews.length ? <ul className="review-grid">
@@ -140,45 +158,20 @@ export function LearningPage() {
       </details>}
     </section>
 
-    <section className="learning-section" aria-labelledby="skills-title">
-      <h2 id="skills-title">Skill progress</h2>
-      <p className="muted">Independent and assisted completions describe exercise work. Project evidence records where you applied a skill beyond the exercises.</p>
-      <div className="skill-filters">
-        <div><label className="field-label" htmlFor="skill-search">Find a skill</label><input className="text-input" id="skill-search" type="search" value={skillQuery} onChange={(e) => setSkillQuery(e.target.value)} placeholder="Filter by skill name" /></div>
-        <div><label className="field-label" htmlFor="skill-filter">Show</label><select id="skill-filter" value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)}><option value="all">All skills</option><option value="activity">Skills with activity</option><option value="concept">Cross-course concepts</option><option value="module">Course modules</option><option value="evidence">Skills with project evidence</option></select></div>
-      </div>
-      <p className="muted small" role="status">Showing {visibleSkills.length} of {data.skills.length} skills</p>
-      {visibleSkills.length ? <div className="skill-grid">
-        {visibleSkills.map((skill) => {
-          const completed = skill.independent + skill.assisted + skill.legacy;
-          return <article key={skill.id} className="surface-card skill-card">
-            <div className="skill-heading"><h3>{skill.title}{skill.kind === 'concept' && <span className="concept-tag small">concept</span>}</h3><span className="muted small">{completed}/{skill.total} completed</span></div>
-            <div className="skill-progress" role="img" aria-label={`${skill.independent} independent, ${skill.assisted} assisted, ${skill.legacy} earlier completions out of ${skill.total} exercises`}>
-              <span className="independent" style={{ width: `${skill.total ? skill.independent / skill.total * 100 : 0}%` }} />
-              <span className="assisted" style={{ width: `${skill.total ? skill.assisted / skill.total * 100 : 0}%` }} />
-              <span className="legacy" style={{ width: `${skill.total ? skill.legacy / skill.total * 100 : 0}%` }} />
-            </div>
-            <div className="skill-counts"><span className="independent-text">{skill.independent} independent</span><span className="assisted-text">{skill.assisted} assisted</span>{skill.legacy > 0 && <span className="muted">{skill.legacy} earlier</span>}</div>
-            {skill.projectEvidence.length ? <details className="evidence-details"><summary>{skill.projectEvidence.length} project {skill.projectEvidence.length === 1 ? 'demonstration' : 'demonstrations'} · self-reported</summary>
-              <ul className="evidence-list">{skill.projectEvidence.map((evidence) => {
-                const href = safeArtifactLink(evidence.artifact);
-                return <li key={evidence.id}><strong>{evidence.title}</strong><p className="artifact-reference">{href ? <a href={href} target="_blank" rel="noopener noreferrer">{evidence.artifact}</a> : evidence.artifact}</p><p className="evidence-note">{evidence.note}</p><span className="muted small">Added {displayDate(evidence.createdAt)}</span></li>;
-              })}</ul>
-            </details> : null}
-            <p className="skill-footer small">{!skill.projectEvidence.length && <span className="muted">No project evidence yet.</span>}
-              <a href="#project-evidence" onClick={() => { setSkillId(skill.id); setSaved(''); }}>Add project evidence →</a></p>
-          </article>;
-        })}
-      </div> : <p className="muted">{data.skills.length ? 'No skills match these filters. Try another name or show all skills.' : 'No skills are available yet.'}</p>}
-    </section>
-
     <div className="learning-bottom-grid">
+      <section id="bookmarks" className="surface-card" aria-labelledby="saved-title">
+        <h2 id="saved-title">Bookmarked lessons</h2>
+        {bookmarkError && <p className="error" role="alert">Bookmark could not be removed: {bookmarkError}</p>}
+        {data.bookmarks.length ? <ul className="compact-list">
+          {data.bookmarks.map((bookmark) => <li key={bookmark.url} className="bookmark-row"><div><Link to={bookmark.url}>{bookmark.title}</Link><span className="muted small">{bookmark.courseTitle}</span></div><button className="btn ghost" aria-label={`Remove bookmark: ${bookmark.title}`} disabled={Boolean(bookmarkBusy)} onClick={() => removeBookmark(bookmark)}>{bookmarkBusy === bookmark.url ? 'Removing…' : 'Remove'}</button></li>)}
+        </ul> : <p className="muted">No bookmarks yet. Bookmark a lesson to return to it easily.</p>}
+      </section>
       <section id="project-evidence" className="surface-card" aria-labelledby="evidence-title">
         <h2 id="evidence-title">Demonstrated in a project</h2>
         <p className="muted small">Record your own evidence: a repository, PR, deployed feature, or local project. Explain what you built and how you verified it. This does not change exercise completion or award XP.</p>
         <form onSubmit={addEvidence} className="evidence-form">
           <label className="field-label" htmlFor="evidence-skill">Skill</label>
-          <select id="evidence-skill" value={skillId} onChange={(e) => setSkillId(e.target.value)} required disabled={saving || !data.skills.length}>
+          <select id="evidence-skill" ref={evidenceSkillSelect} value={skillId} onChange={(e) => setSkillId(e.target.value)} required disabled={saving || !data.skills.length}>
             {([['concept', 'Cross-course concepts'], ['module', 'Course modules']] as const).map(([kind, label]) => <optgroup key={kind} label={label}>
               {data.skills.filter((skill) => skill.kind === kind).sort((a, b) => a.title.localeCompare(b.title))
                 .map((skill) => <option key={skill.id} value={skill.id}>{skill.title}</option>)}
@@ -195,13 +188,42 @@ export function LearningPage() {
           <button className="btn primary" type="submit" disabled={saving || !data.skills.length}>{saving ? 'Saving evidence…' : 'Save project evidence'}</button>
         </form>
       </section>
-      <section id="bookmarks" className="surface-card" aria-labelledby="saved-title">
-        <h2 id="saved-title">Bookmarked lessons</h2>
-        {bookmarkError && <p className="error" role="alert">Bookmark could not be removed: {bookmarkError}</p>}
-        {data.bookmarks.length ? <ul className="compact-list">
-          {data.bookmarks.map((bookmark) => <li key={bookmark.url} className="bookmark-row"><div><Link to={bookmark.url}>{bookmark.title}</Link><span className="muted small">{bookmark.courseTitle}</span></div><button className="btn ghost" aria-label={`Remove bookmark: ${bookmark.title}`} disabled={Boolean(bookmarkBusy)} onClick={() => removeBookmark(bookmark)}>{bookmarkBusy === bookmark.url ? 'Removing…' : 'Remove'}</button></li>)}
-        </ul> : <p className="muted">No bookmarks yet. Bookmark a lesson to return to it easily.</p>}
-      </section>
     </div>
+
+    <section className="learning-section" aria-labelledby="skills-title">
+      <h2 id="skills-title">Skill progress</h2>
+      <p className="muted">Independent and assisted completions describe exercise work. Project evidence records where you applied a skill beyond the exercises.</p>
+      <div className="skill-filters">
+        <div><label className="field-label" htmlFor="skill-search">Find a skill</label><input className="text-input" id="skill-search" type="search" value={skillQuery} onChange={(e) => { setSkillQuery(e.target.value); setShowAllSkills(false); }} placeholder="Filter by skill name" /></div>
+        <div><label className="field-label" htmlFor="skill-filter">Show</label><select id="skill-filter" value={filter} onChange={(e) => { setSkillFilter(e.target.value); setShowAllSkills(false); }}><option value="all">All skills</option><option value="activity">Skills with activity</option><option value="concept">Cross-course concepts</option><option value="module">Course modules</option><option value="evidence">Skills with project evidence</option></select></div>
+      </div>
+      <p className="muted small" role="status">{visibleSkills.length === data.skills.length
+        ? `Showing ${shownSkills.length.toLocaleString()} of ${data.skills.length.toLocaleString()} skills`
+        : `${visibleSkills.length.toLocaleString()} of ${data.skills.length.toLocaleString()} skills match${shownSkills.length < visibleSkills.length ? ` · showing the first ${shownSkills.length}` : ''}`}</p>
+      {visibleSkills.length ? <><div className="skill-grid">
+        {shownSkills.map((skill) => {
+          const completed = skill.independent + skill.assisted + skill.legacy;
+          return <article key={skill.id} className="surface-card skill-card">
+            <div className="skill-heading"><h3>{skill.title}{skill.kind === 'concept' && <> <span className="concept-tag small">concept</span></>}</h3><span className="muted small">{completed}/{skill.total} completed</span></div>
+            <div className="skill-progress" role="img" aria-label={`${skill.independent} independent, ${skill.assisted} assisted, ${skill.legacy} earlier completions out of ${skill.total} exercises`}>
+              <span className="independent" style={{ width: `${skill.total ? skill.independent / skill.total * 100 : 0}%` }} />
+              <span className="assisted" style={{ width: `${skill.total ? skill.assisted / skill.total * 100 : 0}%` }} />
+              <span className="legacy" style={{ width: `${skill.total ? skill.legacy / skill.total * 100 : 0}%` }} />
+            </div>
+            <div className="skill-counts"><span className="independent-text">{skill.independent} independent</span><span className="assisted-text">{skill.assisted} assisted</span>{skill.legacy > 0 && <span className="muted">{skill.legacy} earlier</span>}</div>
+            {skill.projectEvidence.length ? <details className="evidence-details"><summary>{skill.projectEvidence.length} project {skill.projectEvidence.length === 1 ? 'demonstration' : 'demonstrations'} · self-reported</summary>
+              <ul className="evidence-list">{skill.projectEvidence.map((evidence) => {
+                const href = safeArtifactLink(evidence.artifact);
+                return <li key={evidence.id}><strong>{evidence.title}</strong><p className="artifact-reference">{href ? <a href={href} target="_blank" rel="noopener noreferrer">{evidence.artifact}</a> : evidence.artifact}</p><p className="evidence-note">{evidence.note}</p><span className="muted small">Added {displayDate(evidence.createdAt)}</span></li>;
+              })}</ul>
+            </details> : null}
+            <p className="skill-footer small">{!skill.projectEvidence.length && <span className="muted">No project evidence yet.</span>}
+              <a href="#project-evidence" onClick={() => chooseEvidenceSkill(skill.id)}>Add project evidence →</a></p>
+          </article>;
+        })}
+      </div>
+      {visibleSkills.length > SKILL_CARD_CAP && <p className="skill-more"><button type="button" className="btn secondary" aria-expanded={showAllSkills} onClick={() => setShowAllSkills((value) => !value)}>{showAllSkills ? 'Show fewer skills' : `Show all ${visibleSkills.length.toLocaleString()} skills`}</button></p>}
+      </> : <p className="muted">{!data.skills.length ? 'No skills are available yet.' : filter === 'activity' && !anyActivity && !skillQuery.trim() ? 'No activity yet — solve an exercise to see skills here.' : 'No skills match these filters. Try another name or show all skills.'}</p>}
+    </section>
   </div>;
 }

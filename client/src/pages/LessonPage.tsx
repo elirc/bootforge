@@ -1,11 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { api, type LessonPayload, type LearningOverview } from '../api';
+import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
+import { api, errMsg, type LessonPayload, type LearningOverview } from '../api';
 import { Markdown } from '../md';
 import { ExercisePanel } from '../components/ExercisePanel';
+import { useTitle } from '../title';
 import './lesson.css';
 
 type LessonView = 'lesson' | 'exercises';
+
+/**
+ * The view last shown in this history entry, so Back returns to it instead of re-deriving it. Keyed by the
+ * router's history index (stable across replace navigations) plus the path; only consulted on POP.
+ */
+const viewKey = () => `bootforge:lesson-view:${(window.history.state as { idx?: number } | null)?.idx ?? ''}:${window.location.pathname}`;
+function readStoredView(): LessonView | null {
+  try { const value = sessionStorage.getItem(viewKey()); return value === 'lesson' || value === 'exercises' ? value : null; }
+  catch { return null; }
+}
+function storeView(view: LessonView): void {
+  try { sessionStorage.setItem(viewKey(), view); } catch { /* Storage unavailable; Back falls back to the derived view. */ }
+}
 
 export function LessonPage() {
   const { courseId, moduleId, lessonId } = useParams();
@@ -55,13 +69,22 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
   const exercisesButtonRef = useRef<HTMLButtonElement>(null);
   const viewScroll = useRef<Partial<Record<LessonView, number>>>({});
   const pendingView = useRef<{ focus: boolean } | null>(null);
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  // Back/Forward into this lesson restores the view last shown in that history entry (see readStoredView).
+  const cameBack = useRef(navigationType === 'POP');
+  useTitle(data ? `${data.lesson.title} · ${data.courseTitle}` : undefined);
 
   useEffect(() => {
     let cancelled = false;
     setError('');
     api.lesson(courseId, moduleId, lessonId)
-      .then((value) => { if (!cancelled) { setData(value); setView((previous) => previous ?? initialView(value, initialExercise.current)); } })
-      .catch((e) => { if (!cancelled) setError(String(e)); });
+      .then((value) => {
+        if (cancelled) return;
+        setData(value);
+        setView((previous) => previous ?? (cameBack.current ? readStoredView() : null) ?? initialView(value, initialExercise.current));
+      })
+      .catch((e) => { if (!cancelled) setError(errMsg(e)); });
     return () => { cancelled = true; };
   }, [courseId, moduleId, lessonId, retry]);
 
@@ -76,6 +99,8 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     if (!active || requestedExercise === active.id) return;
     setParams((previous) => { const next = new URLSearchParams(previous); next.set('exercise', active.id); return next; }, { replace: true });
   }, [active?.id, requestedExercise, setParams]);
+
+  useEffect(() => { if (view) storeView(view); }, [view]);
 
   useEffect(() => {
     if (!pendingPanelFocus.current) return;
@@ -121,7 +146,7 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     setResumeError('');
     const timeout = window.setTimeout(() => {
       api.saveResume({ courseId, moduleId, lessonId, ...(active ? { exerciseId: active.id } : {}) })
-        .catch((e) => { if (!cancelled) setResumeError(String(e)); });
+        .catch((e) => { if (!cancelled) setResumeError(errMsg(e)); });
     }, 150);
     return () => { cancelled = true; window.clearTimeout(timeout); };
   }, [courseId, moduleId, lessonId, active?.id, Boolean(data), resumeRetry]);
@@ -164,6 +189,13 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     setView(next);
   };
   const solvedCount = exercises.filter((e) => e.status === 'solved').length;
+  // The in-panel Next button: the following exercise, else the first one still open, else the next lesson,
+  // so finishing the last exercise always leaves a visible way forward right next to the feedback.
+  const otherUnsolved = exercises.findIndex((e, i) => i !== activeIdx && e.status !== 'solved');
+  const next: { action: () => void; label?: string } = activeIdx < exercises.length - 1 ? { action: () => selectExercise(activeIdx + 1) }
+    : otherUnsolved >= 0 ? { action: () => selectExercise(otherUnsolved), label: 'Next open exercise →' }
+    : data.nextLesson ? { action: () => navigate(data.nextLesson!.url), label: 'Next lesson →' }
+    : { action: () => navigate('/learning'), label: 'Review your skill progress →' };
 
   const toggleBookmark = async () => {
     setBookmarkBusy(true);
@@ -171,7 +203,7 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     try {
       await api.bookmark({ courseId, moduleId, lessonId, bookmarked: !data.bookmarked });
       setData((previous) => previous ? { ...previous, bookmarked: !previous.bookmarked } : previous);
-    } catch (e) { setBookmarkError(String(e)); }
+    } catch (e) { setBookmarkError(errMsg(e)); }
     finally { setBookmarkBusy(false); }
   };
 
@@ -197,8 +229,13 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
         </div>
         {bookmarkError && <p className="error" role="alert">Bookmark could not be saved: {bookmarkError}. Try the bookmark button again.</p>}
         <Markdown source={lesson.explanation} className="lesson-md" />
-        {exercises.length > 0 && <button type="button" className="btn primary lesson-to-exercises" onClick={() => switchView('exercises', true)}>
-          {complete ? 'Review the exercises →' : solvedCount ? `Continue the exercises (${solvedCount}/${exercises.length}) →` : `Start the exercises (${exercises.length}) →`}</button>}
+        {exercises.length > 0 && (complete ? <>
+          {/* Once every exercise is done the next step is the next lesson; reviewing the exercises is secondary. */}
+          {data.nextLesson ? <Link className="btn primary lesson-to-exercises" to={data.nextLesson.url}>Next lesson: {data.nextLesson.title} →</Link>
+            : <Link className="btn primary lesson-to-exercises" to="/learning">Review your skill progress →</Link>}
+          <button type="button" className="btn secondary lesson-to-exercises lesson-review-exercises" onClick={() => switchView('exercises', true)}>Review the exercises</button>
+        </> : <button type="button" className="btn primary lesson-to-exercises" onClick={() => switchView('exercises', true)}>
+          {solvedCount ? `Continue the exercises (${solvedCount}/${exercises.length}) →` : `Start the exercises (${exercises.length}) →`}</button>)}
         <nav className="lesson-navigation" aria-label="Lesson navigation">
           {data.previousLesson ? <Link to={data.previousLesson.url} className="lesson-navigation-link"><span className="muted small">← Previous lesson</span><strong>{data.previousLesson.title}</strong>{data.previousLesson.courseId !== courseId && <span className="muted small">{data.previousLesson.courseTitle}</span>}</Link> : <span />}
           {data.nextLesson ? <Link to={data.nextLesson.url} className="lesson-navigation-link next"><span className="muted small">Next lesson →</span><strong>{data.nextLesson.title}</strong>{data.nextLesson.courseId !== courseId && <span className="muted small">{data.nextLesson.courseTitle}</span>}</Link> : <Link className="lesson-navigation-link next" to="/learning"><span className="muted small">End of curriculum</span><strong>Review your skill progress →</strong></Link>}
@@ -219,9 +256,9 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
         {active && <div ref={panelRef} tabIndex={-1} role="tabpanel" aria-labelledby={`ex-tab-${active.id}`}>
           {activeReview && <div className="review-banner" role="note"><strong>Review: {activeReview.skillTitle}.</strong> Solve this exercise without hints to clear it from your review queue.</div>}
           <ExercisePanel key={active.id} exercise={active} onSolved={(mastery?: string) => markSolved(active.id, mastery)}
-            onNext={activeIdx < exercises.length - 1 ? () => selectExercise(activeIdx + 1) : undefined} />
+            onNext={next.action} nextLabel={next.label} />
         </div>}
-        {complete && <div className="completion-banner" role="status"><strong>Lesson completed.</strong> {data.nextLesson ? <Link to={data.nextLesson.url}>Continue to {data.nextLesson.title} →</Link> : <Link to="/learning">Review your skill progress →</Link>}</div>}
+        {complete && <div className="completion-banner lesson-completion" role="status"><strong>Lesson completed.</strong> {data.nextLesson ? <Link to={data.nextLesson.url}>Continue to {data.nextLesson.title} →</Link> : <Link to="/learning">Review your skill progress →</Link>}</div>}
       </div>
     </div>
     </div>

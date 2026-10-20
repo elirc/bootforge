@@ -11,12 +11,15 @@
 .heat-cell.l3 { background: rgba(63, 185, 80, 0.8); }
 .heat-cell.l4 { background: var(--green); }
 .heat-cell.future { visibility: hidden; }
-[data-theme='light'] .heat-cell.l1 { background: #aceebb; }
-[data-theme='light'] .heat-cell.l2 { background: #6fdd8b; }
+/* Light ramp: l1 sits ~1.55:1 against the empty #eaeef2 cell (was ~1.15:1), each step darker than the last. */
+[data-theme='light'] .heat-cell.l1 { background: #7fd393; }
+[data-theme='light'] .heat-cell.l2 { background: #4ac26b; }
 [data-theme='light'] .heat-cell.l3 { background: #2da44e; }
 [data-theme='light'] .heat-cell.l4 { background: #116329; }
 .heatmap-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
 .heatmap-legend .heat-cell { width: 11px; height: 11px; }
+.stats-page .heat-cell.today { outline: 2px solid var(--text); outline-offset: -2px; }
+.stats-page .sr-summary { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .stats-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .stats-two-col h2 { margin-top: 0; }
@@ -27,7 +30,9 @@
 
 .course-progress-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .course-progress-list li { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; align-items: center; gap: 12px; }
-.course-progress-list li.untouched { opacity: 0.6; }
+/* Untouched courses read as secondary through colour, not opacity: --muted stays >= 4.5:1 on the card in both themes. */
+.stats-page .course-progress-list li.untouched .course-progress-title { color: var(--muted); }
+.stats-page .course-progress-toggle { margin-top: 12px; padding: 6px 0; }
 .course-progress-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .course-progress-count { white-space: nowrap; min-width: 110px; text-align: right; }
 
@@ -48,6 +53,9 @@
 @media (max-width: 700px) {
   .course-progress-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .course-progress-list li .xpbar { grid-column: 1 / -1; grid-row: 2; }
+  /* The bar spans the whole row on phones; drop the desktop 220px cap from .xpbar.wide. */
+  .stats-page .course-progress-list li .xpbar.wide { max-width: none; }
+  .stats-page .course-progress-toggle { min-height: 44px; }
   /* Phones: titles wrap instead of truncating, and the link gets a taller tap area. */
   .course-progress-title { white-space: normal; overflow-wrap: anywhere; padding: 4px 0; }
   .course-progress-count { min-width: 0; }

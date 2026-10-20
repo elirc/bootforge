@@ -264,7 +264,7 @@ export interface WeakSkill {
   failed: number;
   assisted: number;
   conceptGaps: number;
-  /** (failed + assisted passes + concept-gap tags) / attempts */
+  /** Share of attempts that were misses (failed or assisted); misses later passed unassisted count half. Capped at 1. */
   score: number;
 }
 

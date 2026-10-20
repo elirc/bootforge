@@ -18,9 +18,28 @@
 .miss-reason { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .review-cleared { color: var(--accent); }
 
+/* Busy/unavailable actions stay focusable (aria-disabled) so keyboard focus never drops to <body>. */
+.ex-panel .btn[aria-disabled='true'] { cursor: default; }
+.ex-panel .btn[aria-disabled='true']:not(.rated) { opacity: 0.5; }
+.ex-panel .btn.primary[aria-disabled='true']:hover { background: #1f6feb; }
+[data-theme='light'] .ex-panel .btn.primary[aria-disabled='true']:hover { background: #0969da; }
+.ex-panel .btn.secondary[aria-disabled='true']:hover, .ex-panel .btn.ghost[aria-disabled='true']:hover { border-color: var(--border); }
+.ex-panel .result-region:focus, .ex-panel .revealed:focus, .ex-panel .hint:focus { outline: none; }
+
+/* Feedback: plain-text values for option-style checks, collapsed extra failures, neutral self-ratings, stale results. */
+.ex-panel .test-details.plain dd p { margin: 3px 0 10px; overflow-wrap: break-word; }
+.ex-panel .more-failures { margin-top: 6px; }
+.ex-panel .more-failures > summary { cursor: pointer; color: var(--muted); }
+.ex-panel .grade-result.neutral { border-color: var(--border); background: var(--bg2); }
+.ex-panel .grade-result.stale { border-style: dashed; color: var(--muted); }
+.ex-panel .miss-reason-saved { flex-basis: 100%; }
+.ex-panel .run-caption { margin: 12px 0 4px; font-weight: 600; }
+.ex-panel .run-block .run-output { margin-top: 0; }
+.ex-panel .run-block.stale .run-output { border-style: dashed; color: var(--muted); }
+
 /* ---- Phones and touch (the panel is shared by the lesson and Practice pages) ---- */
-/* Feedback and hints scroll into view with block:'nearest'; keep them above the fixed mobile nav (0px on desktop). */
-.ex-panel [aria-live], .ex-panel .hint { scroll-margin-bottom: var(--bottom-nav-h, 0px); }
+/* Feedback, hints, run output, revealed solutions and actions scroll into view; keep them above the fixed mobile nav (0px on desktop). */
+.ex-panel [aria-live], .ex-panel .hint, .ex-panel .run-block, .ex-panel .revealed, .ex-panel .ex-actions .btn { scroll-margin-bottom: var(--bottom-nav-h, 0px); }
 @media (pointer: coarse) {
   /* iOS zooms into any focused field under 16px; .cm-editor carries the font size that .cm-content inherits. */
   .ex-panel .cm-editor, .ex-panel .cm-textfield { font-size: 16px; }
@@ -30,6 +49,7 @@
   .ex-panel .ex-actions > .btn { flex: 1 1 calc(50% - 4px); min-width: 0; }
   .ex-panel .ex-actions > .btn.primary:first-child { flex-basis: 100%; }
   .ex-panel .quiz-opt > .md { flex: 1; min-width: 0; }
-  .ex-panel .md td, .ex-panel .md th { padding: 5px 8px; overflow-wrap: anywhere; }
+  .ex-panel .md td, .ex-panel .md th { padding: 5px 8px; overflow-wrap: break-word; }
+  .ex-panel .md td code { white-space: nowrap; }
   .ex-panel .submission-history summary { overflow-wrap: anywhere; }
 }

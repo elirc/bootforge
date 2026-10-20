@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type ActivityStats, type CourseSummary } from '../api';
+import { api, errMsg, type ActivityStats, type CourseSummary } from '../api';
 import { METHODS, TRACKS } from '../../../shared/tracks';
+import { useTitle } from '../title';
 import './study.css';
 
 /** Pick a teaching method and drill it across the curriculum or within one course. */
@@ -11,11 +12,12 @@ export function StudyPage() {
   const [courseId, setCourseId] = useState('');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  useTitle('Study modes');
 
   useEffect(() => {
     let cancelled = false;
     setError('');
-    api.activity().then((value) => { if (!cancelled) setActivity(value); }).catch((e) => { if (!cancelled) setError(String(e)); });
+    api.activity().then((value) => { if (!cancelled) setActivity(value); }).catch((e) => { if (!cancelled) setError(errMsg(e)); });
     api.courses().then((value) => { if (!cancelled) setCourses(value); }).catch(() => { /* The course filter just stays empty. */ });
     return () => { cancelled = true; };
   }, [retry]);
@@ -29,6 +31,7 @@ export function StudyPage() {
   };
 
   return <div className="study-page">
+    <p className="breadcrumb"><Link to="/">Courses</Link> / Study modes</p>
     <h1>Study modes</h1>
     <p className="muted">Every lesson mixes several ways of practicing. Here you can pick one method and drill it on its own.
       Different methods train different parts of a skill: recall, reading code, structuring a solution, or writing it from scratch.
@@ -43,7 +46,8 @@ export function StudyPage() {
           </optgroup> : null; })}
         </select>
       </div>
-      <p className="muted small">{course ? 'Methods this course does not use are hidden.' : 'Counts cover the whole curriculum.'}</p>
+      <p className="muted small">{course ? 'Methods this course does not use are hidden.' : 'Counts cover the whole curriculum.'}
+        {' '}<strong>New material</strong> draws only exercises you have not completed; <strong>Mixed practice</strong> mixes new and already-completed ones.</p>
     </div>
     {error && <p className="error" role="alert">Could not load your progress: {error} <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>Try again</button></p>}
     {!activity && !error && <p className="muted" role="status">Loading study modes…</p>}
@@ -57,7 +61,7 @@ export function StudyPage() {
           {!course && <p className="muted small">{row.solved}/{row.total} completed</p>}
           <div className="ex-actions">
             <Link className="btn primary inline-button" to={drill(m.type, 'unsolved')}>New material</Link>
-            <Link className="btn secondary inline-button" to={drill(m.type, 'any')}>Mixed review</Link>
+            <Link className="btn secondary inline-button" to={drill(m.type, 'any')}>Mixed practice</Link>
           </div>
         </section>;
       })}

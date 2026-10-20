@@ -1,9 +1,27 @@
 /* ---- Browsing pages (Dashboard, Course, My learning): phone layout ----
    This file is emitted before styles.css (main.tsx imports the pages first), so every rule is
-   scoped under the page's root class to out-rank the shared rules it adjusts. Desktop is untouched. */
+   scoped under the page's root class to out-rank the shared rules it adjusts. */
+
+/* ---- All widths ---- */
+.dashboard-page .course-group-title > span { font-weight: 400; }
+/* Course cards: equal-height cards keep their progress rows on one baseline at the bottom. */
+.dashboard-page .course-body { display: flex; flex-direction: column; }
+.dashboard-page .course-body h4 { font-size: 1.05rem; margin: 0 0 4px; }
+.dashboard-page .course-body .progress-row { margin-top: auto; }
+.dashboard-page .course-body .method-icons { align-self: flex-start; }
+
+/* Lesson rows: fixed-width, right-aligned counts so icons and counts form columns. */
+.course-page .lesson-row .lesson-count { flex-shrink: 0; min-width: 4.5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.course-page .last-visited { display: inline-block; margin-left: 4px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent); white-space: nowrap; vertical-align: middle; }
+
+.learning-page .learning-bottom-grid { align-items: start; }
+.learning-page .skill-heading .concept-tag { margin-left: 4px; }
+.learning-page .skill-more { margin: 14px 0 0; text-align: center; }
+
+/* ---- Phones ---- */
 @media (max-width: 700px) {
   .dashboard-page, .course-page, .learning-page { min-width: 0; }
-  .dashboard-page h1, .dashboard-page h2, .dashboard-page h3,
+  .dashboard-page h1, .dashboard-page h2, .dashboard-page h3, .dashboard-page h4,
   .course-page h1, .course-page h2, .course-page .breadcrumb,
   .learning-page h1, .learning-page h2, .learning-page h3, .learning-page .eyebrow { overflow-wrap: anywhere; }
 
@@ -13,12 +31,15 @@
   .dashboard-page .dashboard-tools { display: contents; }
   .dashboard-page .resume-card { order: -1; }
   .dashboard-page .bookmarks-card { order: 1; }
+  .dashboard-page .bookmarks-card.is-empty { display: none; }
   .dashboard-page .resume-card h3 { margin: 2px 0 12px; }
   .dashboard-page .resume-card .btn { display: block; width: 100%; min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
   .dashboard-page .resume-card .dashboard-links { flex-direction: column; gap: 0; margin-top: 10px; }
   .dashboard-page .dashboard-links a { display: inline-block; padding: 7px 0; }
   .dashboard-page .compact-list li, .dashboard-page .search-result { overflow-wrap: anywhere; }
   .dashboard-page .compact-list a { display: inline-block; padding: 3px 0; }
+  /* Results flow with the page instead of a nested 480px scroller. */
+  .dashboard-page .result-list { max-height: none; overflow-y: visible; }
 
   /* Track filters: one swipeable row instead of a wrapped block. The padding keeps focus rings unclipped. */
   .dashboard-page .track-nav {
@@ -32,7 +53,7 @@
   .dashboard-page .course-group-title > span { flex-basis: 100%; }
   .dashboard-page .course-group .course-grid { gap: 10px; }
   .dashboard-page .course-card { min-width: 0; padding: 14px; }
-  .dashboard-page .course-body h3 { overflow-wrap: anywhere; }
+  .dashboard-page .course-body h4 { overflow-wrap: anywhere; }
   .dashboard-page .course-body p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-bottom: 8px; }
   .dashboard-page .course-body .xpbar.wide { max-width: none; }
   .dashboard-page .course-body .method-icons { flex-wrap: wrap; }
@@ -42,6 +63,7 @@
   .course-page .course-actions .btn { display: block; width: 100%; min-height: 44px; padding-top: 11px; padding-bottom: 11px; overflow-wrap: anywhere; }
   .course-page .course-actions .progress-row { flex-basis: 100%; }
   .course-page .module-section h2 { font-size: 1.15rem; }
+  .course-page .module-section h2 .module-bar { display: none; }
   /* Title keeps the first line with the dot and count; method icons drop to a second line under it. */
   .course-page .lesson-row { flex-wrap: wrap; gap: 2px 12px; min-height: 44px; padding: 10px 12px; }
   .course-page .lesson-row > .muted { flex-shrink: 0; }
@@ -65,6 +87,7 @@
   .learning-page .skill-filters > div, .learning-page .skill-filters > div:first-child { flex: 1 1 100%; min-width: 0; }
   .learning-page .skill-filters select, .learning-page .evidence-form select { width: 100%; max-width: 100%; min-width: 0; }
   .learning-page .skill-card, .learning-page .evidence-list li, .learning-page .bookmark-row > div { overflow-wrap: anywhere; }
+  .learning-page .skill-footer { align-items: center; }
   .learning-page .skill-footer a { display: inline-block; padding: 6px 0; }
   .learning-page .evidence-form select { min-height: 44px; }
   .learning-page .evidence-form > .btn { align-self: stretch; min-height: 44px; }

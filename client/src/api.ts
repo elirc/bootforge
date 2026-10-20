@@ -11,6 +11,19 @@ async function j<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+const NETWORK_ERROR = /failed to fetch|networkerror|network request failed|load failed/i;
+
+/** Turns a thrown value into learner-facing copy, e.g. "Error: 404: course not found" -> "Course not found". */
+export function errMsg(e: unknown): string {
+  const raw = (e instanceof Error ? e.message : String(e ?? '')).trim();
+  if (NETWORK_ERROR.test(raw)) return "Can't reach the BootForge server — is it running?";
+  const withoutName = raw.replace(/^[A-Za-z]*Error:\s*/, '');
+  const status = /^(\d{3}):\s*/.exec(withoutName);
+  const message = (status ? withoutName.slice(status[0].length) : withoutName).trim();
+  if (!message) return status ? `Request failed (${status[1]})` : 'Something went wrong';
+  return message.charAt(0).toUpperCase() + message.slice(1);
+}
+
 export interface CourseSummary {
   id: string;
   order: number;

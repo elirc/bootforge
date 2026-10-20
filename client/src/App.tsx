@@ -1,5 +1,5 @@
 import { useEffect, useState, createContext, useContext, useCallback } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { api, type Stats } from './api';
 import { useTheme } from './theme';
 
@@ -31,19 +31,30 @@ export function Layout() {
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [refresh]);
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  const navigationType = useNavigationType();
+  // Back/Forward (POP) keeps the browser's restored scroll position; only fresh navigations start at the top.
+  useEffect(() => { if (navigationType !== 'POP') window.scrollTo(0, 0); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Course and lesson pages belong to "Courses" (the dashboard at "/"). NavLink can't express that:
+  // its root link only prefix-matches at a "/" boundary, so active state is computed by hand.
   const inCourse = /^\/(course|lesson)\//.test(pathname);
+  const isActive = (to: string) =>
+    to === '/' ? pathname === '/' || inCourse : pathname === to || pathname.startsWith(`${to}/`);
   const pct = stats ? Math.min(100, Math.round((stats.totalXp / stats.nextLevelXp) * 100)) : 0;
 
   return (
     <StatsContext.Provider value={{ stats, refresh }}>
+      {/* Focus <main> directly so the router never sees a #main hash navigation. */}
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="topbar">
         <Link to="/" className="logo">
           ⚒ BootForge
         </Link>
         <nav className="topbar-nav" aria-label="Main navigation">
-          {NAV.map(({ to, label }) => <NavLink key={to} to={to} end={to === '/'} className="nav-link">{label}</NavLink>)}
+          {NAV.map(({ to, label }) => (
+            <Link key={to} to={to} className={isActive(to) ? 'nav-link active' : 'nav-link'}
+              aria-current={isActive(to) ? 'page' : undefined}>{label}</Link>
+          ))}
         </nav>
         <div className="spacer" />
         {stats && (
@@ -66,20 +77,21 @@ export function Layout() {
         <button className="btn ghost theme-toggle" type="button" onClick={toggle}
           title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-          {theme === 'dark' ? '☀' : '🌙'}
+          {theme === 'dark' ? '☀️' : '🌙'}
         </button>
       </header>
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         <Outlet />
       </main>
       {/* Phone-width replacement for .topbar-nav; CSS shows exactly one of the two. */}
       <nav className="bottom-nav" aria-label="Primary">
         {NAV.map(({ to, label, short, icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} aria-label={short === label ? undefined : label}
-            className={({ isActive }) => isActive || (to === '/' && inCourse) ? 'tab-link active' : 'tab-link'}>
+          <Link key={to} to={to} aria-label={short === label ? undefined : label}
+            className={isActive(to) ? 'tab-link active' : 'tab-link'}
+            aria-current={isActive(to) ? 'page' : undefined}>
             <span className="tab-icon" aria-hidden="true">{icon}</span>
             <span className="tab-label">{short}</span>
-          </NavLink>
+          </Link>
         ))}
       </nav>
     </StatsContext.Provider>

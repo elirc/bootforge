@@ -139,6 +139,49 @@ describe('durable learning progress', () => {
     expect(result).toMatchObject({ pass: true, mastery: 'assisted', selfAssessed: true });
   });
 
+  it('does not count the pre-filled starter template as written reasoning', async () => {
+    const { ownWrittenChars } = await import('../shared/written.ts');
+    const starter = '## Root cause\n\n## Recovery\n\n## Verification\n';
+    const templated = { ...written, starter };
+    const criteria = ['cause', 'recovery'];
+    const twenty = 'The cache was stale.';
+    const eighty = 'A migration renamed the column first; restore it, replay the jobs, compare counts.';
+    expect(twenty).toHaveLength(20);
+    expect(eighty.length).toBeGreaterThanOrEqual(80);
+    // Only the heading text is subtracted; the 4 blank-line separators inside the trimmed answer still count.
+    expect(ownWrittenChars(starter, starter)).toBe(4);
+    expect(ownWrittenChars('## Root cause', starter)).toBe(0);
+    expect(ownWrittenChars(`  ${twenty}  `, '')).toBe(20);
+    expect(learning.gradeWritten(templated, starter, criteria).pass).toBe(false);
+    expect(learning.gradeWritten(templated, `${starter}${twenty}`, criteria).pass).toBe(false);
+    expect(learning.gradeWritten(templated, starter.replace('## Recovery\n', `## Recovery\n${twenty}\n`), criteria).pass).toBe(false);
+    expect(learning.gradeWritten(templated, `${starter}${eighty}`, criteria).pass).toBe(true);
+    expect(learning.gradeWritten(templated, eighty, criteria).pass).toBe(true);
+    expect(learning.gradeWritten(templated, eighty.slice(0, 79), criteria).pass).toBe(false);
+  });
+
+  it('caps weak-skill scores, lists one skill per set of misses, and decays after an independent pass', () => {
+    const base = new Date('2026-10-01T00:00:00.000Z').getTime();
+    const at = (i) => new Date(base + i * 60000);
+    const failures = [0, 1, 2].map((i) => learning.completeSubmission(fallback, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(i)));
+    learning.tagMissReason(failures[0].submissionId, 'concept');
+    // The test/core module and the immutability concept see exactly the same three misses: list one, the concept.
+    let weak = learning.weakSkills();
+    expect(weak).toHaveLength(1);
+    expect(weak[0]).toMatchObject({ id: 'immutability', kind: 'concept', attempts: 3, failed: 3, conceptGaps: 1, score: 1 });
+    // A later independent pass halves the weight of the misses it resolved.
+    learning.completeSubmission(fallback, fallback.solution, { pass: true, xpAwarded: 0, results: [] }, at(3));
+    weak = learning.weakSkills();
+    expect(weak).toHaveLength(1);
+    expect(weak[0]).toMatchObject({ id: 'immutability', attempts: 4, failed: 3, score: 0.38 });
+    // Misses on a module-only exercise make the module a distinct weakness again.
+    for (const i of [4, 5, 6]) learning.completeSubmission(original, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(i));
+    weak = learning.weakSkills();
+    expect(weak.map((skill) => skill.id)).toEqual(['test/core', 'immutability']);
+    expect(weak.every((skill) => skill.score <= 1)).toBe(true);
+    expect(weak[0]).toMatchObject({ attempts: 7, failed: 6, score: 0.64 });
+  });
+
   it('persists resume and bookmarks, provides neighboring lessons, and searches public material only', () => {
     const location = content.lessonLocation('test', 'core', 'first', variant.id);
     database.saveResume(location);
@@ -267,6 +310,18 @@ describe('learning API contracts', () => {
     const state = await (await fetch(`${base}/api/exercise-state?exerciseId=${encodeURIComponent(prediction.id)}`)).json();
     expect(state).toMatchObject({ attempts: 2, revealed: true, mastery: 'assisted' });
     expect(state.submissions).toHaveLength(2);
+  });
+
+  it.skipIf(!fs.existsSync(path.resolve('client/dist/index.html')))('serves the app shell for deep links but 404s missing files', async () => {
+    const deep = await fetch(`${base}/lesson/test/core/first?exercise=x`);
+    expect(deep.status).toBe(200);
+    expect(deep.headers.get('content-type')).toMatch(/text\/html/);
+    expect(deep.headers.get('cache-control')).toBe('no-cache');
+    const asset = await fetch(`${base}/assets/index-deadbeef-missing.js`);
+    expect(asset.status).toBe(404);
+    expect(asset.headers.get('content-type')).not.toMatch(/html|javascript/);
+    expect((await fetch(`${base}/missing-file.css`)).status).toBe(404);
+    expect((await fetch(`${base}/api/not-a-route`)).status).toBe(404);
   });
 
   it('serves stats, achievements, and answer-free practice sets', async () => {

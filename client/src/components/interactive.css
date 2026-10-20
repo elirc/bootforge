@@ -2,6 +2,8 @@
 .line-no { color: var(--muted); font-size: 0.75rem; min-width: 2ch; text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; user-select: none; }
 
 /* Parsons */
+/* The wrapper is a size container so the two columns can stack whenever the panel itself is narrow, not just the viewport. */
+.parsons-wrap { container-type: inline-size; }
 .parsons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
 .parsons-col { min-width: 0; }
 .parsons-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -12,8 +14,19 @@
 }
 .parsons-line { cursor: pointer; font: inherit; }
 .parsons-line:hover:not(:disabled) { border-color: var(--accent); }
-.parsons-line code, .parsons-code { white-space: pre; overflow-x: auto; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; font-variant-ligatures: none; }
-.parsons-code { flex: 1; min-width: 0; }
+/* Lines wrap rather than clip: a line and its distractor often differ only at the end. */
+.parsons-line code, .parsons-code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; font-variant-ligatures: none; }
+/* Two columns of ~300px squeeze lines too hard; stack them (program first, as on phones) below a comfortable width. */
+@container (max-width: 720px) {
+  .parsons { grid-template-columns: minmax(0, 1fr); }
+  .parsons-col:last-child { order: -1; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 1000px) {
+    .parsons { grid-template-columns: minmax(0, 1fr); }
+    .parsons-col:last-child { order: -1; }
+  }
+}
 .parsons-controls { display: flex; gap: 2px; flex-shrink: 0; }
 .parsons-empty { padding: 8px; }
 .icon-btn {
@@ -28,13 +41,29 @@
 .fill-text { line-height: 2.2; }
 .blank-input {
   font: inherit; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; font-variant-ligatures: none;
+  /* An explicit line-height keeps the box from inheriting the tall paragraph line-height and sitting below the text. */
+  line-height: 1.3; vertical-align: baseline;
   background: var(--bg2); color: var(--text); border: none; border-bottom: 2px solid var(--accent);
   border-radius: 3px 3px 0 0; padding: 1px 4px; margin: 0 2px; max-width: 100%;
 }
+/* Prose blanks sit on the panel background (--bg2), so give them the page background and an outline to read as fields. */
+.fill-text .blank-input { background: var(--bg); border: 1px solid var(--border); border-bottom: 2px solid var(--accent); padding: 1px 5px; }
+[data-theme='light'] .fill-text .blank-input { border-color: #afb8c1; border-bottom-color: var(--accent); }
 .blank-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Marked wrong by the last check; cleared as soon as the answer is edited. */
+.blank-input[aria-invalid='true'] { border-bottom-color: var(--red); background: rgba(248, 81, 73, 0.12); }
+[data-theme='light'] .blank-input[aria-invalid='true'] { background: rgba(207, 34, 46, 0.08); }
 
 /* Spot the bug */
-.spot-code { --spot-pick: rgba(248, 81, 73, 0.14); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 6px 0; margin: 8px 0; overflow-x: auto; }
+.spot-code {
+  --spot-pick: rgba(248, 81, 73, 0.14); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 0; margin: 8px 0; overflow-x: auto;
+  /* Scroll cue: a soft shade on the right edge while more code is hidden. The solid layer scrolls with the content
+     and covers the shade once the end is reached (or when nothing overflows). */
+  background:
+    linear-gradient(var(--bg), var(--bg)) 100% 0 / 16px 100% no-repeat local,
+    linear-gradient(to left, rgba(127, 127, 127, 0.3), transparent) 100% 0 / 12px 100% no-repeat scroll,
+    var(--bg);
+}
 .spot-line {
   display: flex; gap: 10px; width: 100%; min-width: max-content; text-align: left; background: transparent; color: var(--text);
   border: none; border-left: 3px solid transparent; padding: 2px 12px 2px 9px; cursor: pointer; font: inherit;
@@ -43,19 +72,25 @@
 .spot-line:hover:not(:disabled) { background: var(--bg3); }
 .spot-line:disabled { cursor: default; }
 .spot-line.picked { background: var(--spot-pick); border-left-color: var(--red); }
+/* Keep the picked tint while hovered; the plain hover rule above would otherwise turn it grey. */
+.spot-line.picked:hover:not(:disabled) { background: var(--spot-pick); }
 
 /* Matching */
 .match-grid { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .match-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .match-left .md p { margin: 0; }
-.match-row select { width: 100%; }
+.match-row select { width: 100%; text-overflow: ellipsis; }
+.match-row select[aria-invalid='true'] { border-color: var(--red); box-shadow: inset 0 -2px 0 var(--red); }
+.match-chosen { display: none; }
 
 /* Flashcards */
 .flashcard { margin: 10px 0; }
 .flip-btn { min-width: 10rem; }
 .flashcard-back { border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg); padding: 10px 14px; margin-bottom: 10px; }
 .flashcard-back .md > :last-child { margin-bottom: 0; }
+.flashcard-back:focus:not(:focus-visible) { outline: none; }
 .rating-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rating-row .btn.rated { cursor: default; }
 
 /* Worked examples */
 .worked-steps { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
@@ -64,17 +99,24 @@
 .checkpoint legend { font-weight: 600; margin-bottom: 6px; }
 .checkpoint legend .md p { margin: 0; }
 .worked-done { padding-left: 15px; }
+.checkpoint.wrong { border-left: 3px solid var(--red); padding-left: 9px; }
+.checkpoint-retry { color: var(--red); margin: 0; }
 
 @media (max-width: 700px) {
   .parsons { grid-template-columns: minmax(0, 1fr); }
   /* Stacked: "Your program" first, the pool below it. Visual order only; DOM and reading order stay pool-then-program. */
   .parsons-col:last-child { order: -1; }
-  /* Long lines scroll inside each line instead of widening the page. */
+  /* Long lines wrap inside each line instead of widening the page. */
   .parsons-line { min-width: 0; }
-  .parsons-line code { flex: 1; min-width: 0; }
+  /* On the narrowest screens the ↑↓✕ controls drop under the code so it keeps a readable width. */
+  .parsons-placed { flex-wrap: wrap; }
+  .parsons-code { flex: 1 1 8rem; }
+  .parsons-controls { margin-left: auto; }
   .match-row { grid-template-columns: minmax(0, 1fr); }
   .match-left, .checkpoint .quiz-opt .md { min-width: 0; overflow-wrap: anywhere; }
   .match-row select { max-width: 100%; }
+  .match-chosen { display: block; min-width: 0; margin-top: -4px; overflow-wrap: anywhere; }
+  .rating-row > .rating-change { grid-column: 1 / -1; }
   .checkpoint { min-width: 0; }
   .checkpoint .quiz-opt .md { flex: 1; }
   .spot-code { overscroll-behavior-x: contain; }

@@ -23,6 +23,26 @@ export function shuffleFor(id, items, fair = false) {
   return out;
 }
 
+const CODE_SPAN = /(`+[^`]*?`+)/;
+const codeSpan = (part) => { const m = /^(`+)([^`]*?)\1$/.exec(part); return m ? (m[2].trim() || m[2]) : null; };
+
+/** `Promise.any` → Promise.any: drops inline-code backticks from a value shown as plain text. */
+export function stripCodeTicks(value) {
+  return String(value ?? '').split(CODE_SPAN).map((part) => codeSpan(part) ?? part).join('').replace(/`/g, '');
+}
+
+/**
+ * Plain-text form of inline markdown for result labels, which the client renders as text:
+ * `code` → code, **bold** / *em* → text, [text](url) → text. Code-span contents are kept verbatim,
+ * and operators such as `2**3` or `a * b` outside code spans are left alone.
+ */
+export function stripInlineMarkdown(value) {
+  return String(value ?? '').split(CODE_SPAN).map((part) => codeSpan(part) ?? part
+    .replace(/\[([^\]\n]+)\]\([^)\s]*\)/g, '$1')
+    .replace(/(^|[^\w*])\*\*(?=\S)([^\n]*?\S)\*\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1$2')).join('').replace(/`/g, '');
+}
+
 const collapse = (s) => String(s).trim().replace(/\s+/g, ' ');
 const stripSemi = (s) => s.replace(/;$/, '');
 
@@ -99,7 +119,7 @@ export function gradeInteractive(ex, answer) {
     }
     case 'match': {
       if (!Array.isArray(answer) || answer.length !== ex.pairs.length || answer.some((x) => typeof x !== 'string')) return bad('Match every item.');
-      const results = ex.pairs.map((p, i) => ({ name: p.left, pass: answer[i] === p.right, actual: answer[i] || '(none)', message: answer[i] === p.right ? undefined : 'Not a match.' }));
+      const results = ex.pairs.map((p, i) => ({ name: stripInlineMarkdown(p.left), pass: answer[i] === p.right, actual: answer[i] || '(none)', message: answer[i] === p.right ? undefined : 'Not a match.' }));
       return { pass: results.every((r) => r.pass), results };
     }
     case 'flashcard': {
@@ -109,8 +129,8 @@ export function gradeInteractive(ex, answer) {
     }
     case 'steps': {
       if (!Array.isArray(answer) || answer.length !== ex.steps.length) return bad('Answer every checkpoint.');
-      const results = ex.steps.flatMap((s, i) => s.options ? [{ name: `Checkpoint ${i + 1}: ${s.question}`, pass: answer[i] === s.answerIndex,
-        actual: Number.isInteger(answer[i]) ? s.options[answer[i]] : '(no answer)', message: answer[i] === s.answerIndex ? undefined : 'Re-read this step and predict again.' }] : []);
+      const results = ex.steps.flatMap((s, i) => s.options ? [{ name: `Checkpoint ${i + 1}: ${stripInlineMarkdown(s.question)}`, pass: answer[i] === s.answerIndex,
+        actual: Number.isInteger(answer[i]) && s.options[answer[i]] !== undefined ? stripCodeTicks(s.options[answer[i]]) : '(no answer)', message: answer[i] === s.answerIndex ? undefined : 'Re-read this step and predict again.' }] : []);
       return { pass: results.every((r) => r.pass), results };
     }
     default: return bad(`Unsupported exercise type ${ex.type}.`);

@@ -1,10 +1,12 @@
 /* Lesson page: two columns above 1000px (styles.css); a Lesson / Exercises switcher at or below it. */
 .lesson-view-switch, .lesson-to-exercises { display: none; }
+/* The completion banner sits below the panel; keep it clear of the fixed mobile nav when scrolled to. */
+.lesson-page .lesson-completion { scroll-margin-bottom: var(--bottom-nav-h, 0px); }
 
 @media (max-width: 1000px) {
   .lesson-view-switch {
     display: flex; gap: 4px; padding: 4px; margin: 0 0 14px;
-    position: sticky; top: 0; z-index: 5;
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
     background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
     box-shadow: 0 6px 12px -8px rgba(0, 0, 0, 0.6);
   }
@@ -22,9 +24,12 @@
   /* Only one view at a time; above 1000px these rules never apply, so both columns always show. */
   .lesson-page[data-view='exercises'] .lesson-left, .lesson-page[data-view='lesson'] .lesson-right { display: none; }
   .lesson-to-exercises { display: block; width: 100%; min-height: 44px; margin: 24px 0 0; }
+  .lesson-page a.lesson-to-exercises { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; line-height: 1.4; }
+  .lesson-page .lesson-to-exercises + .lesson-review-exercises { margin-top: 8px; }
 
   /* Keep focus/scroll targets clear of the sticky switcher. */
-  .lesson-page .lesson-right [role='tabpanel'], .lesson-page .ex-panel [aria-live], .lesson-page .ex-panel .hint { scroll-margin-top: 64px; }
+  .lesson-page .lesson-right [role='tabpanel'], .lesson-page .ex-panel [aria-live], .lesson-page .ex-panel .hint,
+  .lesson-page .ex-panel .run-block, .lesson-page .ex-panel .revealed, .lesson-page .ex-panel .ex-actions .btn { scroll-margin-top: 64px; }
   .lesson-page .lesson-md { overflow-wrap: break-word; }
 }
 @media (max-width: 1000px) and (pointer: coarse) {
@@ -35,7 +40,8 @@
   .lesson-page .breadcrumb { overflow-wrap: anywhere; line-height: 1.45; margin: 0 0 6px; }
   .lesson-page h1 { font-size: 1.4rem; overflow-wrap: break-word; }
   .lesson-page .lesson-toolbar { gap: 8px 14px; margin: 10px 0 16px; }
-  .lesson-page .lesson-md td, .lesson-page .lesson-md th { padding: 5px 8px; overflow-wrap: anywhere; }
+  .lesson-page .lesson-md td, .lesson-page .lesson-md th { padding: 5px 8px; overflow-wrap: break-word; }
+  .lesson-page .lesson-md td code { white-space: nowrap; }
   .lesson-page .lesson-navigation { grid-template-columns: 1fr; gap: 4px; }
   .lesson-page .lesson-navigation > span:empty { display: none; }
   .lesson-page .lesson-navigation-link { min-height: 44px; }

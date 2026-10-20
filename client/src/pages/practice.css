@@ -1,6 +1,13 @@
 /* ---- Practice page: phone layout (desktop styles live in styles.css) ----
    Rules are scoped under .practice-page / .practice-session so they beat the equal-specificity
    base rules regardless of stylesheet order. */
+/* Headings and the empty-state box receive focus programmatically when the view swaps; no ring for pointer users. */
+.practice-page h1:focus:not(:focus-visible), .practice-session .practice-summary h1:focus:not(:focus-visible),
+.practice-page .practice-empty:focus:not(:focus-visible) { outline: none; }
+.practice-page .practice-empty { padding: 14px 16px; }
+.practice-page .practice-empty .link-button { text-decoration: underline; }
+.practice-page .practice-notice { margin: 0; }
+.practice-session .practice-summary-counts strong, .practice-session .practice-summary-earned strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
   /* Setup form: roomy mode options and a full-width start button. */
   .practice-page .practice-modes .quiz-opt { padding: 12px 14px; min-height: 44px; }

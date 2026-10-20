@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type ActivityStats, type Achievement } from '../api';
+import { api, errMsg, type ActivityStats, type Achievement } from '../api';
 import { METHODS } from '../../../shared/tracks';
+import { useTitle } from '../title';
 import './stats.css';
 
 const WEEKS = 52;
 const DIFFICULTY = { 1: 'Warmups', 2: 'Standard drills', 3: 'Challenges' } as const;
 const TYPES: Record<string, string> = Object.fromEntries(METHODS.map((m) => [m.type, `${m.icon} ${m.label}`]));
+/** Types are listed in the shared METHODS order, matching Study modes and the practice type filter. */
+const methodRank = (type: string) => { const i = METHODS.findIndex((m) => m.type === type); return i < 0 ? METHODS.length : i; };
 const CATEGORIES: { id: Achievement['category']; title: string }[] = [
   { id: 'milestones', title: 'Milestones' }, { id: 'mastery', title: 'Mastery' },
   { id: 'consistency', title: 'Consistency' }, { id: 'coverage', title: 'Coverage' },
@@ -50,7 +53,26 @@ function Heatmap({ days }: { days: ActivityStats['days'] }) {
   }, [days]);
   // On narrow screens the year scrolls sideways; start at the most recent weeks (before paint, so the oldest weeks never flash).
   const scrollRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (scrollRef.current) scrollRef.current.scrollLeft = scrollRef.current.scrollWidth; }, [weeks]);
+  // Whether the view is at the newest week; a manual scroll back through the year turns it off.
+  const pinned = useRef(true);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
+    pinned.current = true;
+  }, [weeks]);
+  // Re-pin after a resize or rotation changes the visible width, unless the learner scrolled away.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => { pinned.current = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2; };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null
+      : new ResizeObserver(() => { if (pinned.current) el.scrollLeft = el.scrollWidth; });
+    observer?.observe(el);
+    return () => { el.removeEventListener('scroll', onScroll); observer?.disconnect(); };
+  }, []);
+  const todayKey = dayKey(new Date());
+  const recent = weeks.flat().filter((day) => !day.future).slice(-7);
+  const busiest = weeks.flat().reduce<{ date: string; solves: number } | null>((best, day) => !day.future && day.solves > (best?.solves ?? 0) ? day : best, null);
 
   return <div className="heatmap-wrap">
     <div className="heatmap-scroll" ref={scrollRef}>
@@ -59,10 +81,15 @@ function Heatmap({ days }: { days: ActivityStats['days'] }) {
       </div>
       <div className="heatmap" role="img" aria-label={`${total} exercises passed on ${activeInRange} active days in the last ${WEEKS} weeks`}>
         {weeks.map((week, w) => <div className="heatmap-week" key={w}>
-          {week.map((day) => <span key={day.date} className={`heat-cell l${level(day.solves)}${day.future ? ' future' : ''}`}
-            title={day.future ? undefined : `${day.date}: ${day.solves} ${day.solves === 1 ? 'exercise' : 'exercises'} passed${day.xp ? `, ${day.xp} XP` : ''}`} />)}
+          {week.map((day) => <span key={day.date} className={`heat-cell l${level(day.solves)}${day.future ? ' future' : ''}${day.date === todayKey ? ' today' : ''}`}
+            title={day.future ? undefined : `${day.date}${day.date === todayKey ? ' (today)' : ''}: ${day.solves} ${day.solves === 1 ? 'exercise' : 'exercises'} passed${day.xp ? `, ${day.xp} XP` : ''}`} />)}
         </div>)}
       </div>
+    </div>
+    {/* 364 focusable cells would be a keyboard trap, so screen readers get the useful slice as text instead. */}
+    <div className="sr-summary">
+      <p>Last 7 days: {recent.map((day) => `${new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}, ${day.solves} passed${day.xp ? ` (${day.xp} XP)` : ''}`).join('; ')}.</p>
+      {busiest && <p>Busiest day: {busiest.date}, {busiest.solves} {busiest.solves === 1 ? 'exercise' : 'exercises'} passed.</p>}
     </div>
     <div className="heatmap-legend muted small" aria-hidden="true">
       <span>{total} passed in the last {WEEKS} weeks</span><span className="spacer" />
@@ -110,13 +137,15 @@ export function StatsPage() {
   const [badges, setBadges] = useState<Achievement[] | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [showAllCourses, setShowAllCourses] = useState(false);
+  useTitle('Stats');
 
   useEffect(() => {
     let cancelled = false;
     setError('');
     Promise.all([api.activity(), api.achievements()])
       .then(([activity, achievements]) => { if (!cancelled) { setData(activity); setBadges(achievements); } })
-      .catch((e) => { if (!cancelled) setError(String(e)); });
+      .catch((e) => { if (!cancelled) setError(errMsg(e)); });
     return () => { cancelled = true; };
   }, [retry]);
 
@@ -158,20 +187,26 @@ export function StatsPage() {
         <h3 className="breakdown-heading">By difficulty</h3>
         <Breakdown rows={data.byDifficulty.map((row) => ({ label: DIFFICULTY[row.difficulty], solved: row.solved, total: row.total }))} />
         <h3 className="breakdown-heading">By exercise type</h3>
-        <Breakdown rows={data.byType.map((row) => ({ label: TYPES[row.type] ?? row.type, solved: row.solved, total: row.total }))} />
+        <Breakdown rows={[...data.byType].sort((a, b) => methodRank(a.type) - methodRank(b.type)).map((row) => ({ label: TYPES[row.type] ?? row.type, solved: row.solved, total: row.total }))} />
       </div>
       <div className="surface-card">
         <h2>Courses</h2>
-        {started.length ? <ul className="course-progress-list">
-          {data.courses.map((course) => {
-            const p = pct(course.solved, course.total);
-            return <li key={course.id} className={course.solved ? '' : 'untouched'}>
-              <Link to={`/course/${course.id}`} className="course-progress-title"><span className="muted">{String(course.order).padStart(2, '0')}</span> {course.title}</Link>
-              <span className="xpbar wide" aria-hidden="true"><span className="xpfill" style={{ width: `${p}%` }} /></span>
-              <span className="muted small course-progress-count">{course.solved}/{course.total} · {course.xp.toLocaleString()} XP</span>
-            </li>;
-          })}
-        </ul> : <div className="empty-state">No course progress yet. <Link to="/">Pick a course</Link> to get started.</div>}
+        {started.length ? <>
+          <ul className="course-progress-list" id="stats-course-list">
+            {(showAllCourses ? data.courses : started).map((course) => {
+              const p = pct(course.solved, course.total);
+              return <li key={course.id} className={course.solved ? '' : 'untouched'}>
+                <Link to={`/course/${course.id}`} className="course-progress-title"><span className="muted">{String(course.order).padStart(2, '0')}</span> {course.title}</Link>
+                <span className="xpbar wide" aria-hidden="true"><span className="xpfill" style={{ width: `${p}%` }} /></span>
+                <span className="muted small course-progress-count">{course.solved}/{course.total} · {course.xp.toLocaleString()} XP</span>
+              </li>;
+            })}
+          </ul>
+          {started.length < data.courses.length && <button type="button" className="link-button course-progress-toggle" aria-controls="stats-course-list"
+            aria-expanded={showAllCourses} onClick={() => setShowAllCourses((v) => !v)}>
+            {showAllCourses ? `Show only the ${started.length} started ${started.length === 1 ? 'course' : 'courses'}` : `Show all ${data.courses.length} courses`}
+          </button>}
+        </> : <div className="empty-state">No course progress yet. <Link to="/">Pick a course</Link> to get started.</div>}
       </div>
     </section>
 

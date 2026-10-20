@@ -12,6 +12,11 @@
   --radius: 8px;
   /* Height of the fixed phone tab bar (0 when hidden); pages pad against it. */
   --bottom-nav-h: 0px;
+  /* Height of the sticky desktop top bar; the sticky lesson column sits just below it. */
+  --topbar-h: 53px;
+  /* Native scrollbars, radios and checkboxes follow the theme. */
+  color-scheme: dark;
+  accent-color: var(--accent);
 }
 
 /* Light theme: same tokens, applied via data-theme on <html> (see index.html + theme.tsx). */
@@ -23,9 +28,11 @@
   --text: #1f2328;
   --muted: #59636e;
   --accent: #0969da;
-  --green: #1a7f37;
+  /* Darker than GitHub's #1a7f37 so green text stays >= 4.5:1 on the green-tinted solved/passed surfaces. */
+  --green: #116329;
   --red: #cf222e;
   --gold: #9a6700;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -53,6 +60,16 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
 .error { color: var(--red); }
 .spacer { flex: 1; }
 
+/* Keyboard users can jump past the header; hidden until focused. */
+.skip-link {
+  position: fixed; top: 8px; left: 8px; z-index: 100;
+  padding: 8px 16px; border-radius: 999px;
+  background: var(--accent); color: var(--bg); font-weight: 600;
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible { transform: none; text-decoration: none; outline-offset: 2px; }
+.main:focus { outline: none; }
+
 /* ---- Top bar ---- */
 .topbar {
   display: flex;
@@ -65,11 +82,12 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
   top: 0;
   z-index: 10;
 }
-.logo { font-weight: 700; font-size: 1.1rem; color: var(--text); }
+/* nowrap: header items never break word-by-word (which made the bar taller than --topbar-h). */
+.logo { font-weight: 700; font-size: 1.1rem; color: var(--text); white-space: nowrap; }
 .logo:hover { text-decoration: none; color: var(--accent); }
-.nav-link { color: var(--muted); }
+.nav-link { color: var(--muted); white-space: nowrap; }
 .statbar { display: flex; gap: 18px; align-items: center; }
-.stat { color: var(--muted); font-size: 0.9rem; display: flex; align-items: center; gap: 6px; }
+.stat { color: var(--muted); font-size: 0.9rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .stat.level { color: var(--gold); font-weight: 600; }
 .xpbar {
   display: inline-block;
@@ -97,10 +115,10 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
   color: var(--text);
   transition: border-color 0.15s;
 }
-.course-card:hover { border-color: var(--accent); text-decoration: none; }
+.course-card:hover { text-decoration: none; }
+@media (hover: hover) { .course-card:hover { border-color: var(--accent); } }
 .course-num { flex: 0 0 2.2ch; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--bg3); -webkit-text-stroke: 1px var(--muted); }
 .course-body { flex: 1; }
-.course-body h3 { margin: 0 0 4px; }
 .course-body p { margin: 0 0 10px; color: var(--muted); font-size: 0.9rem; }
 .progress-row { display: flex; align-items: center; gap: 10px; }
 
@@ -119,7 +137,8 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
   background: var(--bg2);
   color: var(--text);
 }
-.lesson-row:hover { border-color: var(--accent); text-decoration: none; }
+.lesson-row:hover { text-decoration: none; }
+@media (hover: hover) { .lesson-row:hover { border-color: var(--accent); } }
 .lesson-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dot { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; background: transparent; border: 1.5px solid var(--muted); }
 .dot.done { background: var(--green); border-color: var(--green); }
@@ -129,7 +148,7 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
 .lesson-layout { display: grid; grid-template-columns: minmax(360px, 46%) 1fr; gap: 28px; align-items: start; }
 @media (max-width: 1000px) { .lesson-layout { grid-template-columns: 1fr; } }
 .lesson-left { min-width: 0; }
-.lesson-right { min-width: 0; position: sticky; top: 70px; max-height: calc(100vh - 86px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.lesson-right { min-width: 0; position: sticky; top: calc(var(--topbar-h) + 17px); max-height: calc(100vh - var(--topbar-h) - 33px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 
 .exercise-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .ex-tab {
@@ -141,7 +160,7 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
   cursor: pointer;
   font-weight: 600;
 }
-.ex-tab:hover { border-color: var(--accent); }
+@media (hover: hover) { .ex-tab:hover { border-color: var(--accent); } }
 .ex-tab.active { border-color: var(--accent); color: var(--accent); }
 .ex-tab.solved { background: rgba(63, 185, 80, 0.15); color: var(--green); border-color: var(--green); }
 [data-theme='light'] .ex-tab.solved { background: rgba(26, 127, 55, 0.1); }
@@ -167,7 +186,7 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
   cursor: pointer;
   background: var(--bg);
 }
-.quiz-opt:hover { border-color: var(--accent); }
+@media (hover: hover) { .quiz-opt:hover { border-color: var(--accent); } }
 .quiz-opt.picked { border-color: var(--accent); background: rgba(88, 166, 255, 0.08); }
 [data-theme='light'] .quiz-opt.picked { background: rgba(9, 105, 218, 0.08); }
 .quiz-opt .md p { margin: 0; }
@@ -196,15 +215,16 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
   color: var(--text);
 }
 .btn.primary { background: #1f6feb; border-color: #1f6feb; color: white; }
-.btn.primary:hover { background: #388bfd; }
+@media (hover: hover) { .btn.primary:hover { background: #388bfd; } }
 [data-theme='light'] .btn.primary { background: #0969da; border-color: #0969da; }
-[data-theme='light'] .btn.primary:hover { background: #0860ca; }
+@media (hover: hover) { [data-theme='light'] .btn.primary:hover { background: #0860ca; } }
 .btn.secondary { background: var(--bg3); }
-.btn.secondary:hover { border-color: var(--accent); }
+@media (hover: hover) { .btn.secondary:hover { border-color: var(--accent); } }
 .btn.ghost { background: transparent; color: var(--muted); }
-.btn.ghost:hover { color: var(--text); border-color: var(--accent); }
+@media (hover: hover) { .btn.ghost:hover { color: var(--text); border-color: var(--accent); } }
 .btn:disabled { opacity: 0.5; cursor: default; }
 select {
+  font: inherit;
   background: var(--bg3); color: var(--text);
   border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px;
 }
@@ -291,7 +311,8 @@ textarea.text-input { resize: vertical; }
 .result-list, .compact-list, .review-grid, .evidence-list { list-style: none; padding: 0; margin: 0; }
 .result-list { display: grid; gap: 8px; max-height: 480px; overflow-y: auto; }
 .search-result { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--text); }
-.search-result:hover { border-color: var(--accent); text-decoration: none; }
+.search-result:hover { text-decoration: none; }
+@media (hover: hover) { .search-result:hover { border-color: var(--accent); } }
 .search-result .muted { overflow-wrap: anywhere; }
 .eyebrow { font-size: 0.75rem; color: var(--accent); letter-spacing: 0.04em; text-transform: uppercase; }
 .compact-list li { padding: 10px 0; border-bottom: 1px solid var(--border); }
@@ -359,6 +380,15 @@ textarea.text-input { resize: vertical; }
 /* The topbar is only sticky above 1000px, so only then does the anchor need to clear it. */
 @media (min-width: 1001px) {
   #project-evidence, #bookmarks { scroll-margin-top: 90px; }
+  /* Sticky, single-row bar: it is never shorter than --topbar-h, and nowrap keeps it from growing. */
+  .topbar { min-height: var(--topbar-h); }
+}
+/* Just above the wrap breakpoint the full header is a little too wide for one row; tighten spacing. */
+@media (min-width: 1001px) and (max-width: 1099px) {
+  .topbar { gap: 12px; }
+  .topbar-nav { gap: 12px; }
+  .statbar { gap: 12px; }
+  .statbar .xpbar { width: 44px; }
 }
 @media (max-width: 1000px) {
   .topbar { flex-wrap: wrap; gap: 10px 20px; position: static; }
@@ -429,7 +459,7 @@ code, pre, .cm-editor, .output-input { font-variant-ligatures: none; font-featur
 
 /* Chips: toggle buttons used by filters and the miss-reason picker. */
 .chip { font: inherit; font-size: 0.8rem; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
-.chip:hover { border-color: var(--accent); }
+@media (hover: hover) { .chip:hover { border-color: var(--accent); } }
 .chip.picked { border-color: var(--accent); color: var(--accent); background: rgba(88, 166, 255, 0.1); }
 
 /* Curriculum sections and teaching methods */
@@ -458,7 +488,7 @@ code, pre, .cm-editor, .output-input { font-variant-ligatures: none; font-featur
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--bg2); border-top: 1px solid var(--border);
   }
-  .tab-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 44px; color: var(--muted); font-size: 0.65rem; font-weight: 600; line-height: 1.2; }
+  .tab-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 44px; color: var(--muted); font-size: 0.7rem; font-weight: 600; line-height: 1.2; }
   .tab-link:hover { text-decoration: none; }
   .tab-link.active { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
   .tab-link:focus-visible { outline-offset: -3px; border-radius: 6px; }
@@ -474,6 +504,11 @@ code, pre, .cm-editor, .output-input { font-variant-ligatures: none; font-featur
   .btn, .ex-tab { min-height: 44px; }
   .btn.inline-button { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
   .theme-toggle { min-width: 44px; }
+  /* 44px toggle + 20px padding + 1px border: keeps the sticky lesson column clear of the bar. */
+  :root { --topbar-h: 65px; }
+  .nav-link { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Taller hit area without changing the breadcrumb's line height. */
+  .breadcrumb a, .breadcrumb .link-button { display: inline-block; padding: 7px 0; margin: -7px 0; }
   .chip, .track-nav .chip { min-height: 38px; padding: 6px 14px; }
   select, .text-input, .output-input, textarea, input[type=text], input[type=search], input:not([type]) { font-size: 16px; }
 }

@@ -8,6 +8,7 @@ import { LearningPage } from './pages/LearningPage';
 import { StatsPage } from './pages/StatsPage';
 import { StudyPage } from './pages/StudyPage';
 import { ThemeProvider } from './theme';
+import { useTitle } from './title';
 import './styles.css';
 
 // These routes pull in CodeMirror; lazy-loading them keeps it out of the main chunk.
@@ -16,18 +17,32 @@ const PracticePage = lazy(() => import('./pages/PracticePage').then((m) => ({ de
 const Playground = lazy(() => import('./pages/Playground').then((m) => ({ default: m.Playground })));
 const loading = <p className="muted" role="status">Loading…</p>;
 
+// A lazy route chunk that 404s because a rebuild replaced its hashed filename.
+const CHUNK_LOAD_ERROR = /dynamically imported module|preload CSS|Importing a module script/i;
+
 function RouteError() {
   const error = useRouteError();
   const notFound = isRouteErrorResponse(error) && error.status === 404;
+  const message = error instanceof Error ? error.message : String(error);
+  const staleBuild = !notFound && CHUNK_LOAD_ERROR.test(message);
+  useTitle(notFound ? 'Page not found' : staleBuild ? 'Update available' : 'Something went wrong');
+  if (staleBuild) {
+    return <div className="route-error">
+      <h1>BootForge was updated</h1>
+      <p className="muted">A newer version is available. Reload to pick it up — your submitted work is saved on the server.</p>
+      <p><button className="btn primary" type="button" onClick={() => location.reload()}>Reload</button></p>
+    </div>;
+  }
   return <div className="route-error">
     <h1>{notFound ? 'Page not found' : 'Something went wrong'}</h1>
     <p className="muted">{notFound ? 'This page does not exist. It may have moved after a content update.' : 'This page hit an unexpected error. Your submitted work is saved on the server.'}</p>
-    {!notFound && <p className="muted small">{error instanceof Error ? error.message : String(error)}</p>}
+    {!notFound && <p className="muted small">{message}</p>}
     <p><Link className="btn primary inline-button" to="/">Browse courses</Link></p>
   </div>;
 }
 
 function NotFound() {
+  useTitle('Page not found');
   return <div className="route-error">
     <h1>Page not found</h1>
     <p className="muted">Check the address, or head back to the course list.</p>
@@ -39,17 +54,24 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: <Layout />,
+    // Last resort if the shell itself throws; page errors are caught by the pathless route below.
     errorElement: <RouteError />,
     children: [
-      { index: true, element: <Dashboard /> },
-      { path: 'course/:courseId', element: <CoursePage /> },
-      { path: 'lesson/:courseId/:moduleId/:lessonId', element: <Suspense fallback={loading}><LessonPage /></Suspense> },
-      { path: 'playground', element: <Suspense fallback={loading}><Playground /></Suspense> },
-      { path: 'learning', element: <LearningPage /> },
-      { path: 'practice', element: <Suspense fallback={loading}><PracticePage /></Suspense> },
-      { path: 'stats', element: <StatsPage /> },
-      { path: 'study', element: <StudyPage /> },
-      { path: '*', element: <NotFound /> },
+      {
+        // Pathless wrapper: a page error (or a failed lazy chunk) renders inside the shell, so the header and nav survive.
+        errorElement: <RouteError />,
+        children: [
+          { index: true, element: <Dashboard /> },
+          { path: 'course/:courseId', element: <CoursePage /> },
+          { path: 'lesson/:courseId/:moduleId/:lessonId', element: <Suspense fallback={loading}><LessonPage /></Suspense> },
+          { path: 'playground', element: <Suspense fallback={loading}><Playground /></Suspense> },
+          { path: 'learning', element: <LearningPage /> },
+          { path: 'practice', element: <Suspense fallback={loading}><PracticePage /></Suspense> },
+          { path: 'stats', element: <StatsPage /> },
+          { path: 'study', element: <StudyPage /> },
+          { path: '*', element: <NotFound /> },
+        ],
+      },
     ],
   },
 ]);

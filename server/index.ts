@@ -19,7 +19,7 @@ import { activityStats, achievements, practiceSet } from './insights.ts';
 // @ts-ignore - plain JS module shared with tooling
 import { gradeCode, normalizeOutput, runSnippet } from './grade-core.mjs';
 // @ts-ignore - plain JS module shared with tooling
-import { INTERACTIVE_TYPES, gradeInteractive, optionOrder, solutionText, stepsToAuthored } from './interactive-core.mjs';
+import { INTERACTIVE_TYPES, gradeInteractive, optionOrder, solutionText, stepsToAuthored, stripCodeTicks } from './interactive-core.mjs';
 import { trackFor } from '../shared/tracks.ts';
 import type { Exercise, GradeResult, InteractiveExercise, MissReason, PracticeMode } from '../shared/types.ts';
 
@@ -195,7 +195,7 @@ app.post('/api/grade-quiz', (req, res) => {
   const pass = authored === ex.answerIndex;
   const out: GradeResult = {
     pass,
-    results: [{ name: 'correct answer', pass, actual: ex.options[authored], message: pass ? undefined : 'That answer does not satisfy the prompt. Try again.' }],
+    results: [{ name: 'Your answer', pass, actual: stripCodeTicks(ex.options[authored]), message: pass ? undefined : 'That answer does not satisfy the prompt. Try again.' }],
     xpAwarded: 0,
   };
   if (pass) {
@@ -317,8 +317,23 @@ app.use(errorHandler);
 // ---- Static client (production build) ----
 const dist = path.resolve('client/dist');
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist));
-  app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  const indexHtml = path.join(dist, 'index.html');
+  app.use(express.static(dist, {
+    setHeaders: (res, filePath) => {
+      // Vite emits content-hashed file names under assets/, so they never change in place.
+      const relative = path.relative(dist, filePath);
+      if (relative.split(path.sep)[0] === 'assets') res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      else if (relative === 'index.html') res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+  // A missing asset or file (e.g. a stale hashed bundle after a rebuild) is a real 404, not the app shell.
+  app.use((req, res, next) => {
+    if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api/') && (req.path.startsWith('/assets/') || /\.[a-z0-9]+$/i.test(req.path)))
+      return res.status(404).type('text/plain').send('Not found');
+    next();
+  });
+  // Client-side routes (/course/x, /lesson/a/b/c) have no extension and get the app shell.
+  app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(indexHtml, { headers: { 'Cache-Control': 'no-cache' } }));
 }
 
 app.listen(PORT, () => {
