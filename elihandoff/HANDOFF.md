@@ -55,7 +55,7 @@
   - Decide whether to finish, stash or drop it BEFORE landing.
   - To land this wave alone, stage by path: `content/src/_crud.mjs`, `content/src/6[345]-crud-*`, `content/build/crud-*.json`, `shared/`, `server/`, `client/`, `tests/learning.test.mjs`, `README.md`, the crud-craft section of CONTENT_GUIDE, and `elihandoff/HANDOFF.md`.
   - The wave-11 plan's orders 63+ now collide with these courses; renumber the plan if it is resumed.
-- NOT committed (the user did not ask to land it).
+- Landed 2026-11-08 (user: "land it"): committed as `af9c876` on master and pushed to github.com/elirc/bootforge (wave-12 files only; staged by path, with CONTENT_GUIDE.md staged as HEAD plus the crud-craft section). A clean worktree checkout of af9c876 passed all tests (67 passed, 1 skipped) and typecheck. The wave-11 WIP stays uncommitted in the working tree.
 
 ## STATUS UPDATE 2026-10-20 (wave 10): "ARCHITECTURE INTERVIEWS" TRACK, courses 55-62, 12 Opus agents
 
