@@ -7,6 +7,7 @@ export interface Track { id: string; title: string; help: string }
 export const TRACKS: Track[] = [
   { id: 'core', title: 'Core path', help: 'JavaScript to full-stack CRUD, in order.' },
   { id: 'crud-craft', title: 'CRUD feature craft', help: 'Upskilling for working engineers: the everyday features of a CRUD web app (edits, list screens, relationships) built the way production code needs them.' },
+  { id: 'code-reading', title: 'Code reading & bug hunts', help: 'Read real 20–100 line JavaScript, TypeScript, React and Node code: step-through traces from real runs, code maps, and bugs with their fixes shown as diffs.' },
   { id: 'electives', title: 'Electives & deep dives', help: 'Take these once their prerequisites are done, or interleave them for review.' },
   { id: 'frontend', title: 'Frontend craft', help: 'Layout, the DOM, forms, client state, and React patterns.' },
   { id: 'backend', title: 'Backend depth', help: 'Auth flows, data access, background work, files, and integrations.' },

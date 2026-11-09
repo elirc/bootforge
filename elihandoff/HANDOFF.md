@@ -1,5 +1,57 @@
 # BootForge — Session Handoff
 
+## STATUS UPDATE 2026-11-09 (wave 13b): CODE-READING TRACK DOUBLED WITH CRUD CONTENT, LANDED
+
+- **User request:** "add 2-3x the amount of exercises and new content in that new code reading track, focus on core skills for crudwebapp dev. then land it". Done inline by the lead; no agents and no adversarial review.
+- **The track grew from 113 to 227 exercises (2.0x); app total 14,670 across 69 courses, excluding the wave-11 WIP.** New modules:
+  - read-js: `crud-logic` (list endpoints, validation, money and dates, plus fix-nulls-last and fix-patch-validation challenges) and `crud-auth` (sessions, roles, permissions, reset tokens).
+  - read-ts: `typed-crud` (DTO mappers and PATCH, a hand-written validator library, a service layer with authorization; fix-audit-diff and fix-array-validator) and `typed-cache` (a typed query cache).
+  - read-react: `crud-ui` (a data-fetching hook, an edit form, an optimistic list screen) and `crud-search` (debounce plus URL state).
+  - read-node: `crud-api` (real `node:sqlite`: repositories with injection, IDOR, cursors and CAS; REST status codes and ETags; transactions and N+1; fix-search-like and fix-transfer-tx) and `crud-ops` (idempotency keys, soft deletes, ledgers).
+- **New helper `hunt()`** in `_reading.mjs`: one base file plus single-edit bug variants, each with a driver whose buggy and fixed outputs are asserted (documented in CONTENT_GUIDE). Symptom checks now ignore node:sqlite's ExperimentalWarning.
+- **Gate:**
+  - generate + validate for all 4 courses: "All content valid. ✓"
+  - typecheck clean; build clean; SMOKE PASS
+  - npm test 80/81: the failure is the pre-existing wave-11 async-js sentinel
+  - every new trace's notes were checked against the dumped steps
+- **Authoring lesson:** inline `node -e`/python heredoc edits mangle `\n` and backticks. Write fix scripts to a .cjs file (or use the Edit tool), and never "fix" line numbers without printing the actual lines first.
+
+## STATUS UPDATE 2026-11-09 (wave 13): "CODE READING & BUG HUNTS" TRACK + CODE VISUALIZATIONS (landed together with 13b)
+
+- **User request:** "add more content for upskilling on code reading, reading code snippets, code snippets with bug, maybe 20-100 lines of code. create a separate track for this, with visualizations, and explanations, focus on js, react, typescript, node". The user did not ask for agents; this wave was done inline by the lead (no subagents, no adversarial review).
+- **Visualization engine (new):**
+  - `content/src/_viz.mjs` builds `~~~viz` fences, each holding one line of JSON.
+  - `traceViz`/`trace` RUN the snippet at build time with line probes and record variables, call stack, console output, virtual-clock timers, and errors. They handle js/ts/jsx/tsx (TS lines mapped back via source map) and `node:` imports.
+  - A React-like simulator (`react: true`): hooks, memo, keys, batching, bailouts, React's passive-effect order, and a `sim.*` driver.
+  - `annotateViz` (code map) and `diffViz` (fix diff).
+  - Client: `client/src/components/Viz.tsx` + `viz.css`, lazy-loaded in its own ~8 kB chunk. It renders the step-through (keyboard ←/→, slider, Back/Next), the code map and the diff.
+  - `client/src/md.tsx` splits viz fences out of any Markdown, so lessons, prompts and explanations all support them. `server/content.ts` search ignores the fences.
+- **Authoring helpers:** `content/src/_reading.mjs`.
+  - `spotFix` derives bugLines from the fix. Its `check` runs buggy and fixed versions plus a driver (real Node, or the simulator for jsx) and asserts the exact symptom.
+  - `fixEx` builds starter = buggy and solution = fixed, plus a diff.
+  - `tracedOut` asserts that the trace output equals real Node.
+  - `checkedQuiz` requires the answer to equal the real run's output.
+  - Documented in the new CONTENT_GUIDE section "Code reading & bug hunts track".
+- **Content: track `code-reading` (shared/tracks.ts, third), 113 exercises; app total 14,556 across 69 courses, excluding the wave-11 WIP:**
+  - 66 `read-js` (46): accumulators, references and aliasing, closures, `this`, event-loop order, async bugs, plus an inventory-service bug-hunt lab.
+  - 67 `read-ts` (23): types as documentation (unions, `in` narrowing, utility types, generics), and where types lie (`as`, `!`, `Record` lookups, mass assignment, parse-don't-cast). Also typed state machines and Results, a typed event bus, and a typed API client lab.
+  - 68 `read-react` (22): snapshots and batching, mutate-then-set, props copied into state, effects/deps/cleanup, keys and identity, `memo` with inline callbacks, stale `useCallback`, and a checkout-form lab.
+  - 69 `read-node` (22): sync emitters, emit-in-constructor, listener leaks, stream chunk boundaries, pipelines, nextTick order, backpressure, mini-Express middleware (missing return, order, unawaited async, fix the framework), and a job-worker lab.
+  - Each course ends with a bug-hunt lab instead of the six-lesson Practice Lab. This deviation is documented in the guide and the README.
+- **Gate:**
+  - generate + validate for all 4 courses: "All content valid. ✓"
+  - typecheck clean; build clean (Viz chunk split); SMOKE PASS
+  - npm test 80/81: the 1 failure is the pre-existing wave-11 async-js AUTO sentinel. It includes the new tests/viz.test.mjs (13 tests: tracer, timers, TS error lines, React sim ordering/keys/batching, diff, spotFix/checkedQuiz guards).
+  - Headless-Chrome checks on a scratch server (:8091, temp data): dashboard chip "Code reading & bug hunts 4", JS/React/Node lesson traces, revealed spot-the-bug diff, and a 390px light-theme trace. No horizontal overflow.
+  - Fixed during the UI pass: rapid Next clicks (functional state update), and code ligatures (`===` showing as ≡).
+- **Not done / known:**
+  - No adversarial review was run (the user did not ask for agents). A future reviewer should probe the React simulator against real React for the patterns used, and check longest-option tells in quizzes.
+  - The concept-tag rate is ~100% (`code-reading` on nearly everything, by design).
+- **Landing (when the user says "land it"):**
+  - Stage by path: `content/src/_viz.mjs`, `content/src/_reading.mjs`, `content/src/6[6-9]-read-*`, `content/build/read-*.json`, `client/src/components/Viz.tsx`, `client/src/components/viz.css`, `client/src/md.tsx`, `client/src/styles.css`, `server/content.ts`, `shared/tracks.ts`, `tests/viz.test.mjs`, `README.md`, and `elihandoff/HANDOFF.md`.
+  - `content/CONTENT_GUIDE.md` also has wave-11 WIP: stage HEAD plus only the new section.
+  - The wave-11 WIP (partial courses 1–8 and the w11 plan files) is still untouched in the tree.
+
 ## STATUS UPDATE 2026-11-08 (wave 12): CRUD FEATURE CRAFT TRACK + 3 FEATURES, 3 Opus adversarial reviewers
 
 - **User request:** "improve app add more features and upskilling swe contnt focus on crudf webapp dev fundamentals, use 3 opus agents for adversarial review".

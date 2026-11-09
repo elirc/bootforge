@@ -286,6 +286,9 @@ select {
 .md th, .md td { border: 1px solid var(--border); padding: 6px 12px; }
 .md blockquote { border-left: 3px solid var(--accent); margin: 10px 0; padding: 4px 14px; color: var(--muted); }
 .lesson-md h2 { border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+/* Markdown split around visualization fences (md.tsx): segments flow as if unsplit. */
+.md-part { display: contents; }
+.viz-loading { margin: 18px 0; padding: 24px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); font-size: 0.85rem; }
 
 /* CodeMirror container */
 .cm-editor { border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; }

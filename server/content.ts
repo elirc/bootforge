@@ -134,16 +134,18 @@ export function searchContent(query: string): SearchResult[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
   const matches = (value: string) => terms.every((term) => value.toLowerCase().includes(term));
-  const excerpt = (value: string) => value.replace(/[`#*_>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  // Visualization fences (one line of JSON each) are not searchable prose.
+  const plain = (value: string) => value.replace(/~~~viz\n[^\n]*\n~~~/g, ' ');
+  const excerpt = (value: string) => plain(value).replace(/[`#*_>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
   const results: (SearchResult & { score: number })[] = [];
   for (const course of courses) for (const mod of course.modules) for (const lesson of mod.lessons) {
     const context = `${course.title} ${mod.title}`;
-    if (matches(`${context} ${lesson.title} ${lesson.explanation}`)) results.push({
+    if (matches(`${context} ${lesson.title} ${plain(lesson.explanation)}`)) results.push({
       title: lesson.title, excerpt: excerpt(lesson.explanation), courseTitle: course.title,
       url: lessonLocation(course.id, mod.id, lesson.id)!.url, kind: 'lesson', score: matches(lesson.title) ? 3 : 1,
     });
     for (const ex of lesson.exercises) {
-      if (matches(`${context} ${lesson.title} ${ex.title} ${ex.prompt} ${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
+      if (matches(`${context} ${lesson.title} ${ex.title} ${plain(ex.prompt)}${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
         title: ex.title, excerpt: excerpt(ex.prompt), courseTitle: course.title,
         url: lessonLocation(course.id, mod.id, lesson.id, ex.id)!.url, kind: 'exercise', score: matches(ex.title) ? 4 : 0,
       });
