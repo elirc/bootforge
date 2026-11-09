@@ -65,6 +65,8 @@ export function CoursePage() {
       <p className="muted">{course.description}</p>
       <div className="course-actions">
         {cta && <Link className={`btn ${complete ? 'secondary' : 'primary'} inline-button`} to={cta.url}>{cta.label}</Link>}
+        <Link className="btn secondary inline-button" to={`/practice?mode=check&course=${encodeURIComponent(course.id)}&start=1`}
+          title="One quick question per lesson, to find what you already know">Skill check</Link>
         <div className="progress-row course-progress">
           <span className="xpbar wide" aria-hidden="true"><span className="xpfill" style={{ width: `${coursePct}%` }} /></span>
           <span className="muted small">{courseSolved.toLocaleString()}/{courseTotal.toLocaleString()} completed</span>

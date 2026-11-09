@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, errMsg, type CourseSummary, type PracticeMode, type PracticeSet, type PublicExercise } from '../api';
+import { api, errMsg, setGradeContext, type CourseSummary, type PracticeMode, type PracticeSet, type PublicExercise } from '../api';
 import { ExercisePanel } from '../components/ExercisePanel';
-import { METHODS } from '../../../shared/tracks';
+import { METHODS, TRACKS } from '../../../shared/tracks';
 import { useTitle } from '../title';
 import './practice.css';
 
@@ -12,6 +12,7 @@ const MODES: { id: PracticeMode; label: string; help: string }[] = [
   { id: 'due', label: 'Due reviews', help: 'Review exercises your schedule says are due now.' },
   { id: 'solved', label: 'Refresh solved work', help: 'Re-solve completed exercises to keep them fresh. No extra XP.' },
   { id: 'any', label: 'Anything', help: 'A random mix from the whole pool.' },
+  { id: 'check', label: 'Skill check', help: 'One quick question per lesson of the course you pick below, to find what you already know and where to start. Difficulty and type filters do not apply.' },
 ];
 const COUNTS = [5, 10, 15, 25];
 const ACRONYMS = new Set(['api', 'aria', 'crud', 'css', 'csv', 'dom', 'dto', 'fp', 'html', 'http', 'id', 'io', 'js', 'json', 'jwt', 'lru', 'slo', 'sql', 'sse', 'ts', 'ttl', 'ui', 'url']);
@@ -75,7 +76,10 @@ export function PracticePage() {
   const finished = active && index >= session!.items.length;
   const view = !active ? 'form' : finished ? 'summary' : 'session';
   const inSessionUrl = params.get('session') === '1';
-  useTitle(view === 'form' ? 'Practice' : view === 'summary' ? 'Session complete · Practice' : `Exercise ${index + 1} of ${session!.items.length} · Practice`);
+  const checkSession = active && session!.items.every((entry) => entry.reason === 'check');
+  useTitle(view === 'form' ? 'Practice' : view === 'summary' ? `${checkSession ? 'Skill check' : 'Session'} complete · Practice` : `${checkSession ? 'Question' : 'Exercise'} ${index + 1} of ${session!.items.length} · ${checkSession ? 'Skill check' : 'Practice'}`);
+  // Grade requests made during a skill check carry context 'check', so failed probes schedule no reviews.
+  useEffect(() => { setGradeContext(checkSession ? 'check' : undefined); return () => setGradeContext(undefined); }, [checkSession]);
 
   /** The current query string minus the one-shot start flag and the session marker. */
   const baseSearch = () => {
@@ -139,9 +143,10 @@ export function PracticePage() {
   }, [index, session]);
 
   const start = async () => {
-    setLoading(true);
     setError('');
     setNotice('');
+    if (mode === 'check' && !courseId) { setError('Choose a course for the skill check.'); return; }
+    setLoading(true);
     try {
       const set = await api.practice({ mode, courseId, difficulty, type, skill, count });
       if (!alive.current) return;
@@ -186,6 +191,10 @@ export function PracticePage() {
     const xpTotal = Object.values(xpById).reduce((sum, n) => sum + n, 0);
     const clearedCount = Object.keys(cleared).length;
     const hadReviews = items.some((entry) => entry.reason === 'review');
+    const isCheck = items.length > 0 && items.every((entry) => entry.reason === 'check');
+    // Lesson URL without the ?exercise= deep link, for "study this lesson" links in the check summary.
+    const lessonUrl = (url: string) => url.split('?')[0];
+    const firstGap = isCheck ? items.find((entry) => outcomes[entry.exercise.id] !== 'passed') : undefined;
     const recordPass = (id: string, result?: unknown) => {
       setOutcomes((o) => ({ ...o, [id]: 'passed' }));
       const info = gradeInfo(result);
@@ -204,16 +213,28 @@ export function PracticePage() {
         </button></li>)}
       </ol>
       {finished ? <div className="surface-card practice-summary" role="status">
-        <h1 ref={summaryHeadingRef} tabIndex={-1}>Session complete</h1>
+        <h1 ref={summaryHeadingRef} tabIndex={-1}>{isCheck ? 'Skill check complete' : 'Session complete'}</h1>
         <p className="practice-summary-counts">Passed <strong>{passed}</strong> · not passed <strong>{notPassed}</strong> · skipped <strong>{skipped}</strong> <span className="muted">of {items.length} {items.length === 1 ? 'exercise' : 'exercises'}</span></p>
         {(xpKnown || clearedCount > 0) && <p className="practice-summary-earned">
           {xpKnown && <><strong>{xpTotal.toLocaleString()} XP</strong> earned</>}
           {xpKnown && (hadReviews || clearedCount > 0) && ' · '}
           {(hadReviews || clearedCount > 0) && <><strong>{clearedCount}</strong> {clearedCount === 1 ? 'review' : 'reviews'} cleared</>}
         </p>}
-        <p className="muted small">Failed or assisted work is scheduled for review automatically. See <Link to="/learning">My learning</Link> for your queue.</p>
+        {isCheck && <div className="check-result">
+          <p>{firstGap
+            ? <>Start with <Link to={lessonUrl(firstGap.url)}><strong>{firstGap.lessonTitle}</strong></Link>, the first lesson you did not pass. Lessons you passed are worth a quick skim rather than a full study.</>
+            : <>You passed every lesson probe in <strong>{items[0].courseTitle}</strong>. Go straight to the challenges, or try the Practice Lab to confirm.</>}</p>
+          <ol className="check-lessons">
+            {items.map((entry) => { const outcome = outcomes[entry.exercise.id]; return <li key={entry.exercise.id} className={outcome === 'passed' ? 'known' : 'gap'}>
+              <span aria-hidden="true">{outcome === 'passed' ? '✓' : outcome === 'skipped' ? '–' : '✗'}</span>{' '}
+              <Link to={lessonUrl(entry.url)}>{entry.lessonTitle}</Link>{' '}
+              <span className="muted small">{outcome === 'passed' ? 'known' : outcome === 'skipped' ? 'skipped: study it' : 'study it'}</span>
+            </li>; })}
+          </ol>
+        </div>}
+        <p className="muted small">{isCheck ? 'Missed check questions are not added to your review queue; passed ones are, so they stay fresh.' : 'Failed or assisted work is scheduled for review automatically.'} See <Link to="/learning">My learning</Link> for your queue.</p>
         <div className="review-actions">
-          <button className="btn primary" onClick={() => void start()} disabled={loading}>{loading ? 'Loading…' : 'Another round, same filters'}</button>
+          <button className="btn primary" onClick={() => void start()} disabled={loading}>{loading ? 'Loading…' : isCheck ? 'Retake the check' : 'Another round, same filters'}</button>
           <button className="btn secondary" onClick={leaveSession}>Change filters</button>
           <Link className="btn ghost inline-button" to="/stats">View stats</Link>
         </div>
@@ -225,6 +246,7 @@ export function PracticePage() {
         </div>
         {item.reason === 'review' && <div className="review-banner" role="note"><strong>Review{item.skillTitle && !lessonSkill ? `: ${item.skillTitle}` : ''}.</strong> {item.reviewReason ?? 'Solve this without hints to clear it.'}</div>}
         {item.reason === 'refresh' && <div className="review-banner refresh" role="note"><strong>Refresh.</strong> You solved this a while ago; retrieving it again keeps it fresh.</div>}
+        {item.reason === 'check' && <div className="review-banner refresh" role="note"><strong>Skill check.</strong> Answer without hints or reveals so the result shows what you already know. Skip anything you have not learned yet.</div>}
         <div ref={panelRef} tabIndex={-1} className="practice-panel" role="group" aria-label={`Exercise ${index + 1} of ${items.length}: ${item.exercise.title}`}>
           <ExercisePanel key={item.exercise.id} exercise={item.exercise as unknown as PublicExercise}
             onSolved={(_mastery?: string, result?: unknown) => recordPass(item.exercise.id, result)}
@@ -241,6 +263,7 @@ export function PracticePage() {
   }
 
   const emptyMessage = (q: Query) => {
+    if (q.mode === 'check') return <>This course has no quick-check questions. Try <button type="button" className="link-button" onClick={() => setMode('unsolved')}>New material</button> instead.</>;
     const review = q.mode === 'due' || q.mode === 'daily';
     const tryNew = <> Try <button type="button" className="link-button" onClick={() => setMode('unsolved')}>New material</button>.</>;
     if (review && !q.filtered) return <>You’re all caught up — nothing is due for review right now.{tryNew}</>;
@@ -273,24 +296,26 @@ export function PracticePage() {
           <label className="field-label" htmlFor="practice-course">Course</label>
           <select id="practice-course" className="text-input" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
             <option value="">All courses</option>
-            {courses.map((c) => <option key={c.id} value={c.id}>{String(c.order).padStart(2, '0')} · {c.title}</option>)}
+            {TRACKS.map((t) => { const items = courses.filter((c) => c.track === t.id); return items.length ? <optgroup key={t.id} label={t.title}>
+              {items.map((c) => <option key={c.id} value={c.id}>{String(c.order).padStart(2, '0')} · {c.title}</option>)}
+            </optgroup> : null; })}
           </select>
         </div>
         <div>
           <label className="field-label" htmlFor="practice-difficulty">Difficulty</label>
-          <select id="practice-difficulty" className="text-input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <select id="practice-difficulty" className="text-input" disabled={mode === 'check'} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
             <option value="">Any</option><option value="1">Warmup</option><option value="2">Standard</option><option value="3">Challenge</option>
           </select>
         </div>
         <div>
           <label className="field-label" htmlFor="practice-type">Type</label>
-          <select id="practice-type" className="text-input" value={type} onChange={(e) => setType(e.target.value)}>
+          <select id="practice-type" className="text-input" disabled={mode === 'check'} value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">Any</option>{METHODS.map((m) => <option key={m.type} value={m.type}>{m.label}</option>)}
           </select>
         </div>
         <div>
           <label className="field-label" htmlFor="practice-count">Exercises</label>
-          <select id="practice-count" className="text-input" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+          <select id="practice-count" className="text-input" disabled={mode === 'check'} value={count} onChange={(e) => setCount(Number(e.target.value))}>
             {COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>

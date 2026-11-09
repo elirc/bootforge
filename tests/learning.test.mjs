@@ -335,6 +335,35 @@ describe('learning API contracts', () => {
     expect(badges.find((badge) => badge.id === 'independent-25')).toMatchObject({ earned: false, independentOnly: true });
     expect((await fetch(`${base}/api/practice?mode=bogus`)).status).toBe(400);
     expect((await fetch(`${base}/api/practice?courseId=missing`)).status).toBe(404);
+    expect((await fetch(`${base}/api/practice?mode=check`)).status).toBe(400);
+    const check = await (await fetch(`${base}/api/practice?mode=check&courseId=test`)).json();
+    expect(check.items.length).toBeGreaterThan(0);
+    // A failed skill-check probe must not schedule a review; the same miss outside a check does.
+    const apiDb = new DatabaseSync(path.join(scratch, 'api', 'progress.db'));
+    const reviewCount = () => apiDb.prepare('SELECT COUNT(*) AS n FROM reviews').get().n;
+    apiDb.exec('DELETE FROM reviews');
+    const gradeOutput = (context) => fetch(`${base}/api/grade-output`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ exerciseId: 'test/core/first/prediction', answer: 'nope', ...(context ? { context } : {}) }) });
+    expect((await gradeOutput('check')).status).toBe(200);
+    expect(reviewCount()).toBe(0);
+    await gradeOutput();
+    expect(reviewCount()).toBeGreaterThan(0);
+    apiDb.close();
+    expect(check.items.every((item) => item.reason === 'check')).toBe(true);
+    const put = (url, body) => fetch(`${base}${url}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await put('/api/notes/test/core/first', { body: 42 })).status).toBe(400);
+    expect((await put('/api/notes/test/core/nope', { body: 'x' })).status).toBe(404);
+    expect((await put('/api/notes/test/core/first', { body: 'x'.repeat(20001) })).status).toBe(400);
+    expect(await (await put('/api/notes/test/core/first', { body: 'My note' })).json()).toMatchObject({ body: 'My note' });
+    expect(await (await fetch(`${base}/api/notes/test/core/first`)).json()).toMatchObject({ body: 'My note' });
+    expect((await (await fetch(`${base}/api/notes`)).json())[0]).toMatchObject({ lessonTitle: 'First lesson', courseTitle: 'Test Course', missing: false });
+    expect((await fetch(`${base}/api/notes/test/core/nope`)).status).toBe(404);
+    expect(await (await put('/api/notes/test/core/first', { body: '   ' })).json()).toMatchObject({ body: '', updatedAt: null });
+    expect(await (await fetch(`${base}/api/notes`)).json()).toEqual([]);
+    expect((await put('/api/notes/gone/old/lesson', { body: '' })).status).toBe(200);
+    const goal = (g) => fetch(`${base}/api/daily-goal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: g }) });
+    expect((await goal(33)).status).toBe(400);
+    expect(await (await goal(100)).json()).toEqual({ dailyGoal: 100 });
+    expect(await (await fetch(`${base}/api/stats`)).json()).toMatchObject({ dailyGoal: 100 });
     const set = await (await fetch(`${base}/api/practice?mode=unsolved&count=25`)).json();
     expect(set.items.length).toBe(set.available);
     expect(set.items.map((item) => item.exercise.id)).not.toContain(written.id);
@@ -349,6 +378,45 @@ describe('learning API contracts', () => {
 });
 
 describe('streaks', () => {
+  it('saves, lists and deletes lesson notes, and tracks the daily goal against the XP earned today', () => {
+    database.db.exec('DELETE FROM notes; DELETE FROM xp_events; DELETE FROM learning_state;');
+    expect(database.getNote('test', 'core', 'first')).toBeNull();
+    const saved = database.saveNote('test', 'core', 'first', 'Remember: absent vs null.');
+    expect(saved).toMatchObject({ courseId: 'test', moduleId: 'core', lessonId: 'first', body: 'Remember: absent vs null.' });
+    database.saveNote('test', 'core', 'first', 'Edited note');
+    expect(database.allNotes().map((n) => n.body)).toEqual(['Edited note']);
+    expect(database.saveNote('test', 'core', 'first', '   ')).toBeNull();
+    expect(database.allNotes()).toEqual([]);
+
+    expect(database.stats()).toMatchObject({ todayXp: 0, dailyGoal: 0 });
+    database.setDailyGoal(50);
+    const now = new Date();
+    database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(now.toISOString(), 'x', 20);
+    database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(new Date(now.getTime() - 3 * 86400000).toISOString(), 'y', 999);
+    expect(database.stats()).toMatchObject({ todayXp: 20, dailyGoal: 50 });
+    database.db.exec("UPDATE learning_state SET value_json = '7' WHERE key = 'dailyGoal'");
+    expect(database.getDailyGoal()).toBe(0);
+    database.db.exec("UPDATE learning_state SET value_json = 'not json' WHERE key = 'dailyGoal'");
+    expect(database.getDailyGoal()).toBe(0);
+    // Local-day boundaries: 00:30 today counts, 23:30 yesterday does not.
+    database.db.exec('DELETE FROM xp_events');
+    const noon = new Date(2026, 5, 15, 12, 0);
+    database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(new Date(2026, 5, 15, 0, 30).toISOString(), 'a', 7);
+    database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(new Date(2026, 5, 14, 23, 30).toISOString(), 'b', 100);
+    expect(database.todayXp(noon)).toBe(7);
+    database.saveNote('gone', 'old', 'lesson', 'orphan');
+    expect(database.allNotes()[0]).toMatchObject({ courseId: 'gone', body: 'orphan' });
+    database.db.exec('DELETE FROM notes');
+  });
+
+  it('builds a skill check with one quick probe per lesson, in course order, skipping lessons without one', () => {
+    const check = insights.practiceSet({ mode: 'check', courseId: 'test', count: 10 }, () => 0);
+    expect(check.items.map((item) => [item.lessonTitle, item.exercise.type, item.reason])).toEqual([['First lesson', 'output', 'check']]);
+    expect(check.available).toBe(1);
+    expect(check.items[0].exercise).not.toHaveProperty('expected');
+    expect(insights.practiceSet({ mode: 'check', courseId: 'missing', count: 10 })).toEqual({ items: [], available: 0 });
+  });
+
   it('counts the current run ending today or yesterday and the best run ever', () => {
     const today = new Date(2026, 9, 15, 9);
     expect(database.streaks(['2026-10-13', '2026-10-14', '2026-10-15'], today)).toEqual({ streak: 3, bestStreak: 3 });

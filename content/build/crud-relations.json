@@ -1,0 +1,2491 @@
+{
+ "id": "crud-relations",
+ "order": 65,
+ "track": "crud-craft",
+ "title": "Relationships, Trees & Ordering",
+ "description": "The relational side of everyday CRUD features: children scoped through their parents and tenants, moves between parents, delete rules (cascade, restrict, set null) with impact previews, hierarchies stored as materialized paths with cycle-safe subtree moves, and user-chosen ordering with gapped positions and fractional rank keys. SQL exercises run real in-memory SQLite.",
+ "modules": [
+  {
+   "id": "parent-child",
+   "title": "Parents, Children & Deletes",
+   "lessons": [
+    {
+     "id": "scoped-children",
+     "title": "Scoping Children to Parents",
+     "explanation": "\n## The URL makes a promise\n\n`GET /projects/1/tasks/102` promises \"task 102 **of project 1**\". The handler has to check the whole chain, not just that task 102 exists:\n\n1. the task belongs to project 1, and\n2. project 1 belongs to the caller's organisation.\n\nIf either link fails, answer **404**, exactly as if the task did not exist. A 403 would confirm that task 102 is real, and a 200 would serve task 102 from project 2 under project 1's URL, or worse, from another tenant.\n\n### Worked example: one query checks the chain\n\n```sql\nSELECT t.id, t.title, t.project_id\nFROM tasks t\nJOIN projects p ON p.id = t.project_id\nWHERE t.id = ? AND t.project_id = ? AND p.org_id = ?\n```\n\nLine by line: the JOIN brings in the parent so its `org_id` can be checked. `t.project_id = ?` binds the task to the project in the URL. `p.org_id = ?` comes from the **authenticated session**, never from the request. A single query means there is no window between \"check\" and \"load\" in which the task could move.\n\n### Moving a child to another parent\n\n`PATCH /tasks/102 { \"projectId\": 4 }` is not a plain field edit. The caller must be allowed to write to **both** the source and the destination parent, the destination must accept children (an archived project should not), and the task usually needs a new `position` at the end of the destination list. Do it in one transaction. (*System Design for CRUD Apps* has a tenant-checked repository move; here the move also re-positions the task and enforces a destination rule.)\n\n### Common mistakes\n\n- Loading the child by id alone and ignoring the parent in the URL.\n- Taking the organisation id from the body or query string.\n- Answering 403 for \"exists but not yours\", which leaks existence.\n- Moving a child without checking access to the destination parent.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/parent-child/scoped-children/quiz-parent-mismatch",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Task 102 exists in project 2. Both projects belong to your organisation. You request `GET /projects/1/tasks/102`. What should the API answer?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "404, because task 102 is not a task of project 1",
+        "200 with task 102, because you are allowed to see it anyway",
+        "301 redirect to `/projects/2/tasks/102`, the task's canonical location",
+        "403, because the task belongs to a different project than the URL says"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "The URL names a specific parent."
+       ],
+       "explanation": "The resource `/projects/1/tasks/102` does not exist, so 404 is accurate. Serving it anyway lets clients build wrong links that seem to work, and makes it easy to forget the parent check where it matters (across tenants).",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "http-semantics"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/get-scoped-task",
+       "type": "code",
+       "title": "Load a child through its parent (real SQLite)",
+       "prompt": "Export `getTask(db, orgId, projectId, taskId)` for `projects(id, org_id, name, archived)` and `tasks(id, project_id, title, position)`. Return `{ id, title, projectId }` for the task only when it belongs to `projectId` AND that project belongs to `orgId`; otherwise `null`. Use ONE query with placeholders.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function getTask(db, orgId, projectId, taskId) {\n  // your code here\n}\n",
+       "solution": "export function getTask(db, orgId, projectId, taskId) {\n  const row = db.prepare('SELECT t.id, t.title, t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ? AND t.project_id = ? AND p.org_id = ?').get(taskId, projectId, orgId);\n  return row ? { id: row.id, title: row.title, projectId: row.project_id } : null;\n}",
+       "tests": [
+        {
+         "name": "found through the right parent",
+         "code": "assert.equal(typeof mod.getTask, 'function', 'export a function named getTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); assert.deepStrictEqual(mod.getTask(db, 10, 1, 101), { id: 101, title: 'Signup', projectId: 1 });"
+        },
+        {
+         "name": "wrong parent in the URL",
+         "code": "assert.equal(typeof mod.getTask, 'function', 'export a function named getTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); assert.equal(mod.getTask(db, 10, 1, 102), null);"
+        },
+        {
+         "name": "another tenant, even with a matching parent",
+         "code": "assert.equal(typeof mod.getTask, 'function', 'export a function named getTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); assert.equal(mod.getTask(db, 10, 3, 103), null); assert.deepStrictEqual(mod.getTask(db, 20, 3, 103), { id: 103, title: 'Secret', projectId: 3 });"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.getTask, 'function', 'export a function named getTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); const sqls = []; const orig0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig0(sql); }; mod.getTask(db, 10, 1, 101); assert.ok(sqls.every((s) => !/\\b(101|10)\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));"
+        },
+        {
+         "name": "one query",
+         "code": "assert.equal(typeof mod.getTask, 'function', 'export a function named getTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); let n = 0; const orig = db.prepare.bind(db); db.prepare = (sql) => { n++; return orig(sql); }; mod.getTask(db, 10, 1, 100); assert.equal(n, 1, 'check the chain in a single query');"
+        }
+       ],
+       "hints": [
+        "JOIN the parent so you can filter on its `org_id`.",
+        "Three conditions: task id, task's project, project's org."
+       ],
+       "explanation": "Checking the whole ownership chain in one query is both safer (no gap between check and load) and faster. The org id comes from the session, so a forged project id in the URL simply finds nothing.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "sql-joins"
+       ],
+       "reviewOf": "crud-relations/parent-child/scoped-children/move-task"
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/move-task",
+       "type": "code",
+       "title": "Challenge: move a task to another project (real SQLite)",
+       "prompt": "Export `moveTask(db, orgId, taskId, toProjectId)` for the same tables. In ONE transaction:\n\n1. Load the task and its current project; missing, or the project is not in `orgId` → `{ ok: false, error: 'not_found' }`.\n2. Load the destination; missing or not in `orgId` → `{ ok: false, error: 'destination_not_found' }`; archived → `{ ok: false, error: 'destination_archived' }`.\n3. Same project → `{ ok: true, position: <current position> }` with no write.\n4. Otherwise set `project_id = toProjectId` and `position = (max position in the destination) + 1` (1 if it is empty), and return `{ ok: true, position }`.\n\nRoll back on any error path or exception and leave the connection usable. Use placeholders.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function moveTask(db, orgId, taskId, toProjectId) {\n  // your code here\n}\n",
+       "solution": "export function moveTask(db, orgId, taskId, toProjectId) {\n  db.exec('BEGIN IMMEDIATE');\n  try {\n    const task = db.prepare('SELECT t.id, t.project_id, t.position FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ? AND p.org_id = ?').get(taskId, orgId);\n    if (!task) { db.exec('ROLLBACK'); return { ok: false, error: 'not_found' }; }\n    const dest = db.prepare('SELECT id, archived FROM projects WHERE id = ? AND org_id = ?').get(toProjectId, orgId);\n    if (!dest) { db.exec('ROLLBACK'); return { ok: false, error: 'destination_not_found' }; }\n    if (dest.archived) { db.exec('ROLLBACK'); return { ok: false, error: 'destination_archived' }; }\n    if (task.project_id === toProjectId) { db.exec('ROLLBACK'); return { ok: true, position: task.position }; }\n    const { m } = db.prepare('SELECT COALESCE(MAX(position), 0) AS m FROM tasks WHERE project_id = ?').get(toProjectId);\n    const position = m + 1;\n    db.prepare('UPDATE tasks SET project_id = ?, position = ? WHERE id = ?').run(toProjectId, position, taskId);\n    db.exec('COMMIT');\n    return { ok: true, position };\n  } catch (error) {\n    db.exec('ROLLBACK');\n    throw error;\n  }\n}",
+       "tests": [
+        {
+         "name": "moves to the end of the destination",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); assert.deepStrictEqual(mod.moveTask(db, 10, 100, 2), { ok: true, position: 2 }); assert.deepStrictEqual(plain(db.prepare('SELECT project_id, position FROM tasks WHERE id = 100').get()), { project_id: 2, position: 2 }); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "end position is max + 1, not count + 1",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); db.exec('UPDATE tasks SET position = 5 WHERE id = 102'); db.exec(\"INSERT INTO tasks VALUES (104,2,'Badge',1)\"); assert.deepStrictEqual(mod.moveTask(db, 10, 100, 2), { ok: true, position: 6 });"
+        },
+        {
+         "name": "reads and write happen inside one transaction",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); const log = []; const exec0 = db.exec.bind(db); const prep0 = db.prepare.bind(db); db.exec = (sql) => { log.push('exec ' + sql.trim().split(/\\s+/)[0].toUpperCase()); return exec0(sql); }; db.prepare = (sql) => { log.push(/^\\s*SELECT/i.test(sql) ? 'select' : 'write'); return prep0(sql); }; mod.moveTask(db, 10, 100, 2); assert.equal(log[0], 'exec BEGIN', 'BEGIN before the first read: ' + log.join(', ')); assert.equal(log.at(-1), 'exec COMMIT'); log.length = 0; mod.moveTask(db, 10, 100, 4); assert.equal(log[0], 'exec BEGIN'); assert.equal(log.at(-1), 'exec ROLLBACK', 'error paths must roll back'); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); const sqls = []; const orig0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig0(sql); }; mod.moveTask(db, 10, 100, 2); assert.ok(sqls.every((s) => !/\\b(100|10)\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));"
+        },
+        {
+         "name": "empty destination starts at 1",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); db.exec(\"INSERT INTO projects VALUES (5,10,'Empty',0)\"); assert.deepStrictEqual(mod.moveTask(db, 10, 101, 5), { ok: true, position: 1 });"
+        },
+        {
+         "name": "tenant checks on both ends",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); assert.deepStrictEqual(mod.moveTask(db, 10, 103, 1), { ok: false, error: 'not_found' }); assert.deepStrictEqual(mod.moveTask(db, 10, 100, 3), { ok: false, error: 'destination_not_found' }); assert.equal(db.prepare('SELECT project_id FROM tasks WHERE id = 100').get().project_id, 1); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "archived destination and same project",
+         "code": "assert.equal(typeof mod.moveTask, 'function', 'export a function named moveTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL, position INTEGER NOT NULL); INSERT INTO projects VALUES (1,10,'Web',0),(2,10,'Mobile',0),(3,20,'Other org',0),(4,10,'Old',1); INSERT INTO tasks VALUES (100,1,'Login',1),(101,1,'Signup',2),(102,2,'Push',1),(103,3,'Secret',1);\"); assert.deepStrictEqual(mod.moveTask(db, 10, 100, 4), { ok: false, error: 'destination_archived' }); assert.deepStrictEqual(mod.moveTask(db, 10, 101, 1), { ok: true, position: 2 }); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        }
+       ],
+       "hints": [
+        "Open the transaction first, then read; every early return must ROLLBACK.",
+        "Check the task through its current project's org, and the destination through its own org.",
+        "`COALESCE(MAX(position), 0) + 1` handles an empty destination."
+       ],
+       "explanation": "A move touches two parents, so both need the tenant check, and the destination needs its own business rule (not archived). Doing the reads and the write in one immediate transaction prevents two concurrent moves from computing the same \"end\" position.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "sql-transactions"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/spot-url-parent-only",
+       "title": "Another organisation's tasks are readable",
+       "prompt": "A user from organisation 10 requests `GET /projects/3/tasks/103` (project 3 belongs to organisation 20) and receives the task. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which link of the ownership chain does the query check?"
+       ],
+       "explanation": "Line 3 checks that the task belongs to the project in the URL, but never that the project belongs to the caller's organisation, so `orgId` is unused. JOIN `projects` and add `AND p.org_id = ?` on line 3, and pass `orgId` on line 4: both lines must change.",
+       "type": "spot",
+       "code": "function getTask(db, orgId, projectId, taskId) {\n  return db.prepare(\n    'SELECT id, title FROM tasks WHERE id = ? AND project_id = ?'\n  ).get(taskId, projectId) ?? null;\n}",
+       "bugLines": [
+        3,
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "debugging"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/card-chain-404",
+       "title": "Recall",
+       "prompt": "Why should \"this child exists, but not under this parent / not in your organisation\" return 404 rather than 403?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Missing and not-yours must be indistinguishable from the outside.",
+       "type": "flashcard",
+       "back": "Both mean \"this resource does not exist for you\". A different status confirms the record exists and lets callers probe ids across tenants.",
+       "skills": [
+        "crud-relations/parent-child"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/match-chain-checks",
+       "title": "Request → required checks",
+       "prompt": "Match each request with the check it needs beyond \"the record exists\".",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Every URL segment and every touched parent needs a check."
+       ],
+       "explanation": "Each parent a request names or touches is part of its authorization. Creating under a parent and moving between parents are the cases most often missed.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "GET /projects/1/tasks/9",
+         "right": "task 9 is in project 1, and project 1 is in my org"
+        },
+        {
+         "left": "PATCH /tasks/9 moving it to project 4",
+         "right": "write access to both projects; 4 accepts tasks"
+        },
+        {
+         "left": "POST /projects/1/tasks",
+         "right": "project 1 is in my org and is not archived"
+        },
+        {
+         "left": "DELETE /projects/1",
+         "right": "my role may delete projects, and the delete policy allows it"
+        }
+       ],
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "delete-policies",
+     "title": "Delete Policies and Impact",
+     "explanation": "\n## Every relationship needs a delete rule\n\nWhen a parent row is deleted, each relationship that points at it needs a decision:\n\n| rule | effect | typical use |\n|---|---|---|\n| `ON DELETE CASCADE` | children are deleted too | parts that cannot exist alone: invoice lines, comments of a task |\n| `ON DELETE RESTRICT` | the delete fails while children exist | records with legal or financial meaning: invoices of a customer |\n| `ON DELETE SET NULL` | the reference is cleared | optional links: a task's assignee |\n\nWith no `ON DELETE` clause, the default is `NO ACTION`, which also blocks the delete (SQLite checks it at the end of the statement rather than immediately, which only matters with deferred constraints). Write `RESTRICT` anyway when blocking is the intent, so a reader knows it was a decision. *SQL & Data Modeling* and *Advanced SQL & Data Modeling* introduced these clauses; this lesson is about choosing them per relationship, planning a delete across the whole graph, and previewing its impact.\n\nPut the rule **in the schema** with a foreign key, not only in application code, so every path (scripts, admin tools, a forgotten endpoint) obeys it. In SQLite, foreign keys are enforced only after `PRAGMA foreign_keys = ON` on each connection.\n\n### Worked example\n\n```sql\nCREATE TABLE invoices(\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT\n);\nCREATE TABLE invoice_lines(\n  id INTEGER PRIMARY KEY,\n  invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE\n);\n```\n\nLine by line: deleting a customer who still has invoices raises a constraint error, which the API turns into `409 { code: 'has_dependents' }`. Deleting an invoice removes its lines in the same statement.\n\n### Tell the user what will happen\n\nA cascade can remove much more than one row. Before a destructive delete, show an **impact preview**: \"Deleting *Website* also deletes 12 tasks and 30 comments.\" Compute it from the same relationships, by walking the cascade edges and counting rows.\n\n### Common mistakes\n\n- CASCADE on relationships with business meaning, so one click silently deletes invoices or payments.\n- Relying on app code for the rule while scripts and admin tools bypass it.\n- Forgetting that SQLite ignores foreign keys unless the pragma is on.\n- No preview before a large cascade.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/parent-child/delete-policies/quiz-customer-invoices",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "An admin deletes a customer who has 40 paid invoices. What should the schema do?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "RESTRICT: refuse the delete while invoices reference the customer",
+        "CASCADE: delete the invoices too, so that nothing is left referencing a missing customer",
+        "SET NULL: keep the invoices but clear their customer_id so they no longer point anywhere",
+        "Nothing at all: the application code is responsible for cleaning up the invoices later"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Invoices have legal and financial meaning."
+       ],
+       "explanation": "Paid invoices must survive. RESTRICT makes the database refuse, the API reports a 409 with the reason, and the product can offer archiving the customer instead.",
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/delete-rules-ddl",
+       "type": "code",
+       "title": "Write the delete rules (real SQLite)",
+       "prompt": "Export `createSchema(db)` that creates these tables with foreign keys and the right `ON DELETE` rules (the test turns `PRAGMA foreign_keys = ON` on first):\n\n```sql\ncustomers(id)                                   -- deleting a customer with invoices must fail\ninvoices(id, customer_id → customers)           -- invoice lines go with their invoice\ninvoice_lines(id, invoice_id → invoices)\nusers(id)                                       -- deleting a user keeps their tasks, unassigned\ntasks(id, assignee_id → users, nullable)\n```\n\nColumns: `customers(id INTEGER PRIMARY KEY, name TEXT)`, `invoices(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL)`, `invoice_lines(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL, amount INTEGER)`, `users(id INTEGER PRIMARY KEY, name TEXT)`, `tasks(id INTEGER PRIMARY KEY, title TEXT, assignee_id INTEGER)`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function createSchema(db) {\n  // your code here\n}\n",
+       "solution": "export function createSchema(db) {\n  db.exec(`\n    CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT);\n    CREATE TABLE invoices(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT);\n    CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE, amount INTEGER);\n    CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT);\n    CREATE TABLE tasks(id INTEGER PRIMARY KEY, title TEXT, assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL);\n  `);\n}",
+       "tests": [
+        {
+         "name": "customer with invoices cannot be deleted",
+         "code": "assert.equal(typeof mod.createSchema, 'function', 'export a function named createSchema'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createSchema(db); db.exec(\"INSERT INTO customers VALUES (1,'Acme'),(2,'Solo'); INSERT INTO invoices VALUES (10,1); INSERT INTO invoice_lines VALUES (100,10,500),(101,10,700); INSERT INTO users VALUES (5,'Ana'); INSERT INTO tasks VALUES (50,'Ship',5);\"); assert.throws(() => db.exec('DELETE FROM customers WHERE id = 1'), /FOREIGN KEY/i); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM invoices').get().n, 1); db.exec('DELETE FROM customers WHERE id = 2');"
+        },
+        {
+         "name": "invoice lines go with the invoice",
+         "code": "assert.equal(typeof mod.createSchema, 'function', 'export a function named createSchema'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createSchema(db); db.exec(\"INSERT INTO customers VALUES (1,'Acme'),(2,'Solo'); INSERT INTO invoices VALUES (10,1); INSERT INTO invoice_lines VALUES (100,10,500),(101,10,700); INSERT INTO users VALUES (5,'Ana'); INSERT INTO tasks VALUES (50,'Ship',5);\"); db.exec('DELETE FROM invoices WHERE id = 10'); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM invoice_lines').get().n, 0);"
+        },
+        {
+         "name": "deleting a user unassigns tasks",
+         "code": "assert.equal(typeof mod.createSchema, 'function', 'export a function named createSchema'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createSchema(db); db.exec(\"INSERT INTO customers VALUES (1,'Acme'),(2,'Solo'); INSERT INTO invoices VALUES (10,1); INSERT INTO invoice_lines VALUES (100,10,500),(101,10,700); INSERT INTO users VALUES (5,'Ana'); INSERT INTO tasks VALUES (50,'Ship',5);\"); db.exec('DELETE FROM users WHERE id = 5'); assert.deepStrictEqual(plain(db.prepare('SELECT id, assignee_id FROM tasks').all()), [{ id: 50, assignee_id: null }]);"
+        },
+        {
+         "name": "references are enforced on insert",
+         "code": "assert.equal(typeof mod.createSchema, 'function', 'export a function named createSchema'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createSchema(db); db.exec(\"INSERT INTO customers VALUES (1,'Acme'),(2,'Solo'); INSERT INTO invoices VALUES (10,1); INSERT INTO invoice_lines VALUES (100,10,500),(101,10,700); INSERT INTO users VALUES (5,'Ana'); INSERT INTO tasks VALUES (50,'Ship',5);\"); assert.throws(() => db.exec('INSERT INTO invoices VALUES (11, 99)'), /FOREIGN KEY/i); assert.throws(() => db.exec('INSERT INTO invoice_lines VALUES (102, 99, 1)'), /FOREIGN KEY/i);"
+        }
+       ],
+       "hints": [
+        "Each child column gets `REFERENCES parent(id) ON DELETE ...`.",
+        "Pick RESTRICT, CASCADE or SET NULL from the comments in the prompt."
+       ],
+       "explanation": "The rules live where every write path has to respect them. RESTRICT protects meaningful records, CASCADE removes parts that cannot exist alone, and SET NULL keeps records while clearing an optional link.",
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/plan-delete",
+       "type": "code",
+       "title": "Plan a delete from the relationship graph",
+       "prompt": "Export `planDelete(relations, entity)`. `relations` is a list of `{ parent, child, onDelete }` with `onDelete` in `\"cascade\" | \"restrict\" | \"set null\"`. Deleting `entity` deletes it and, transitively, every child type reached through **cascade** edges. Return `{ deletes, restrictedBy, nulls }`:\n\n- `deletes`: entity types deleted, starting with `entity`, in breadth-first order, each once;\n- `restrictedBy`: `\"<parent>→<child>\"` for every restrict edge whose parent is in `deletes` (these could block the delete if rows exist);\n- `nulls`: `\"<child>.<parent>\"` for every set-null edge whose parent is in `deletes`.\n\nList `restrictedBy` and `nulls` in the order the edges appear in `relations`. Cycles must not loop forever.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function planDelete(relations, entity) {\n  // your code here\n}\n",
+       "solution": "export function planDelete(relations, entity) {\n  const deletes = [entity];\n  const seen = new Set([entity]);\n  for (let i = 0; i < deletes.length; i++) {\n    for (const r of relations) {\n      if (r.parent === deletes[i] && r.onDelete === 'cascade' && !seen.has(r.child)) {\n        seen.add(r.child);\n        deletes.push(r.child);\n      }\n    }\n  }\n  const restrictedBy = relations.filter((r) => r.onDelete === 'restrict' && seen.has(r.parent)).map((r) => r.parent + '→' + r.child);\n  const nulls = relations.filter((r) => r.onDelete === 'set null' && seen.has(r.parent)).map((r) => r.child + '.' + r.parent);\n  return { deletes, restrictedBy, nulls };\n}",
+       "tests": [
+        {
+         "name": "planDelete([{\"parent\":\"project\",\"child\":\"task\",\"onDelete\":\"cascade\"},{\"parent\":\"task\",\"child\":\"comment\",\"onDelete\":\"cascade\"},{\"parent\":\"task\",\"child\":\"invoice_item\",\"onDelete\":\"restrict\"},{\"parent\":\"user\",\"child\":\"task\",\"onDelete\":\"set null\"}], \"project\") → {\"deletes\":[\"project\",\"task\",\"comment\"],\"restrictedBy\":[\"task→invoice_item\"],\"nulls\":[]} (inputs frozen)",
+         "input": [
+          [
+           {
+            "parent": "project",
+            "child": "task",
+            "onDelete": "cascade"
+           },
+           {
+            "parent": "task",
+            "child": "comment",
+            "onDelete": "cascade"
+           },
+           {
+            "parent": "task",
+            "child": "invoice_item",
+            "onDelete": "restrict"
+           },
+           {
+            "parent": "user",
+            "child": "task",
+            "onDelete": "set null"
+           }
+          ],
+          "project"
+         ],
+         "code": "\n      assert.equal(typeof mod.planDelete, 'function', 'export a function named planDelete');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"parent\":\"project\",\"child\":\"task\",\"onDelete\":\"cascade\"},{\"parent\":\"task\",\"child\":\"comment\",\"onDelete\":\"cascade\"},{\"parent\":\"task\",\"child\":\"invoice_item\",\"onDelete\":\"restrict\"},{\"parent\":\"user\",\"child\":\"task\",\"onDelete\":\"set null\"}],\"project\"]);\n      let got;\n      try { got = mod.planDelete(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('planDelete must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"deletes\":[\"project\",\"task\",\"comment\"],\"restrictedBy\":[\"task→invoice_item\"],\"nulls\":[]});\n    "
+        },
+        {
+         "name": "planDelete([{\"parent\":\"project\",\"child\":\"task\",\"onDelete\":\"cascade\"},{\"parent\":\"user\",\"child\":\"task\",\"onDelete\":\"set null\"},{\"parent\":\"user\",\"child\":\"session\",\"onDelete\":\"cascade\"}], \"user\") → {\"deletes\":[\"user\",\"session\"],\"restrictedBy\":[],\"nulls\":[\"task.user\"]} (inputs frozen)",
+         "input": [
+          [
+           {
+            "parent": "project",
+            "child": "task",
+            "onDelete": "cascade"
+           },
+           {
+            "parent": "user",
+            "child": "task",
+            "onDelete": "set null"
+           },
+           {
+            "parent": "user",
+            "child": "session",
+            "onDelete": "cascade"
+           }
+          ],
+          "user"
+         ],
+         "code": "\n      assert.equal(typeof mod.planDelete, 'function', 'export a function named planDelete');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"parent\":\"project\",\"child\":\"task\",\"onDelete\":\"cascade\"},{\"parent\":\"user\",\"child\":\"task\",\"onDelete\":\"set null\"},{\"parent\":\"user\",\"child\":\"session\",\"onDelete\":\"cascade\"}],\"user\"]);\n      let got;\n      try { got = mod.planDelete(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('planDelete must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"deletes\":[\"user\",\"session\"],\"restrictedBy\":[],\"nulls\":[\"task.user\"]});\n    "
+        },
+        {
+         "name": "planDelete([{\"parent\":\"a\",\"child\":\"b\",\"onDelete\":\"cascade\"},{\"parent\":\"b\",\"child\":\"a\",\"onDelete\":\"cascade\"}], \"a\") → {\"deletes\":[\"a\",\"b\"],\"restrictedBy\":[],\"nulls\":[]} (inputs frozen)",
+         "input": [
+          [
+           {
+            "parent": "a",
+            "child": "b",
+            "onDelete": "cascade"
+           },
+           {
+            "parent": "b",
+            "child": "a",
+            "onDelete": "cascade"
+           }
+          ],
+          "a"
+         ],
+         "code": "\n      assert.equal(typeof mod.planDelete, 'function', 'export a function named planDelete');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"parent\":\"a\",\"child\":\"b\",\"onDelete\":\"cascade\"},{\"parent\":\"b\",\"child\":\"a\",\"onDelete\":\"cascade\"}],\"a\"]);\n      let got;\n      try { got = mod.planDelete(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('planDelete must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"deletes\":[\"a\",\"b\"],\"restrictedBy\":[],\"nulls\":[]});\n    "
+        },
+        {
+         "name": "planDelete([{\"parent\":\"project\",\"child\":\"task\",\"onDelete\":\"cascade\"},{\"parent\":\"project\",\"child\":\"doc\",\"onDelete\":\"cascade\"},{\"parent\":\"task\",\"child\":\"comment\",\"onDelete\":\"cascade\"}], \"project\") → {\"deletes\":[\"project\",\"task\",\"doc\",\"comment\"],\"restrictedBy\":[],\"nulls\":[]} (inputs frozen)",
+         "input": [
+          [
+           {
+            "parent": "project",
+            "child": "task",
+            "onDelete": "cascade"
+           },
+           {
+            "parent": "project",
+            "child": "doc",
+            "onDelete": "cascade"
+           },
+           {
+            "parent": "task",
+            "child": "comment",
+            "onDelete": "cascade"
+           }
+          ],
+          "project"
+         ],
+         "code": "\n      assert.equal(typeof mod.planDelete, 'function', 'export a function named planDelete');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"parent\":\"project\",\"child\":\"task\",\"onDelete\":\"cascade\"},{\"parent\":\"project\",\"child\":\"doc\",\"onDelete\":\"cascade\"},{\"parent\":\"task\",\"child\":\"comment\",\"onDelete\":\"cascade\"}],\"project\"]);\n      let got;\n      try { got = mod.planDelete(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('planDelete must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"deletes\":[\"project\",\"task\",\"doc\",\"comment\"],\"restrictedBy\":[],\"nulls\":[]});\n    "
+        },
+        {
+         "name": "planDelete([{\"parent\":\"customer\",\"child\":\"invoice\",\"onDelete\":\"restrict\"}], \"customer\") → {\"deletes\":[\"customer\"],\"restrictedBy\":[\"customer→invoice\"],\"nulls\":[]} (inputs frozen)",
+         "input": [
+          [
+           {
+            "parent": "customer",
+            "child": "invoice",
+            "onDelete": "restrict"
+           }
+          ],
+          "customer"
+         ],
+         "code": "\n      assert.equal(typeof mod.planDelete, 'function', 'export a function named planDelete');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"parent\":\"customer\",\"child\":\"invoice\",\"onDelete\":\"restrict\"}],\"customer\"]);\n      let got;\n      try { got = mod.planDelete(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('planDelete must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"deletes\":[\"customer\"],\"restrictedBy\":[\"customer→invoice\"],\"nulls\":[]});\n    "
+        }
+       ],
+       "hints": [
+        "A breadth-first walk over cascade edges, with a `seen` set to stop cycles.",
+        "After the walk, filter the restrict and set-null edges by \"parent was deleted\"."
+       ],
+       "explanation": "Planning from the relationship graph tells the UI everything it needs for the confirmation: what disappears, what might block the delete, and which links get cleared. The same graph drives the impact counts.",
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design",
+        "problem-solving"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/delete-preview",
+       "type": "code",
+       "title": "Count the impact (real SQLite)",
+       "prompt": "Export `deletePreview(db, projectId)` for `tasks(id, project_id)` and `comments(id, task_id)`. Return `{ tasks, comments }`: how many tasks belong to the project, and how many comments belong to those tasks. Use two `COUNT(*)` queries with placeholders (no loading of rows into JS).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function deletePreview(db, projectId) {\n  // your code here\n}\n",
+       "solution": "export function deletePreview(db, projectId) {\n  const tasks = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE project_id = ?').get(projectId).n;\n  const comments = db.prepare('SELECT COUNT(*) AS n FROM comments c JOIN tasks t ON t.id = c.task_id WHERE t.project_id = ?').get(projectId).n;\n  return { tasks, comments };\n}",
+       "tests": [
+        {
+         "name": "counts both levels",
+         "code": "assert.equal(typeof mod.deletePreview, 'function', 'export a function named deletePreview'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL); CREATE TABLE comments(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL); INSERT INTO tasks VALUES (1,7),(2,7),(3,8); INSERT INTO comments VALUES (10,1),(11,1),(12,2),(13,3);\"); assert.deepStrictEqual(mod.deletePreview(db, 7), { tasks: 2, comments: 3 }); assert.deepStrictEqual(mod.deletePreview(db, 8), { tasks: 1, comments: 1 }); assert.deepStrictEqual(mod.deletePreview(db, 9), { tasks: 0, comments: 0 });"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.deletePreview, 'function', 'export a function named deletePreview'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL); CREATE TABLE comments(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL); INSERT INTO tasks VALUES (1,7),(2,7),(3,8); INSERT INTO comments VALUES (10,1),(11,1),(12,2),(13,3);\"); const sqls = []; const orig0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig0(sql); }; mod.deletePreview(db, 7); assert.ok(sqls.every((s) => !/\\b7\\b/.test(s)), 'use placeholders');"
+        },
+        {
+         "name": "counts in SQL, not in JS",
+         "code": "assert.equal(typeof mod.deletePreview, 'function', 'export a function named deletePreview'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL); CREATE TABLE comments(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL); INSERT INTO tasks VALUES (1,7),(2,7),(3,8); INSERT INTO comments VALUES (10,1),(11,1),(12,2),(13,3);\"); const orig = db.prepare.bind(db); const sqls = []; db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.deletePreview(db, 7); assert.ok(sqls.length <= 2 && sqls.every((s) => /COUNT\\(/i.test(s)), 'use COUNT(*) queries');"
+        }
+       ],
+       "hints": [
+        "Comments are reached through tasks: JOIN them."
+       ],
+       "explanation": "Counting in SQL keeps the preview fast even for projects with thousands of rows. The JOIN follows the same cascade path the delete itself will take.",
+       "skills": [
+        "crud-relations/parent-child",
+        "sql-aggregation",
+        "sql-joins"
+       ],
+       "reviewOf": "crud-relations/parent-child/delete-policies/plan-delete"
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/choose-delete-rules",
+       "type": "written",
+       "title": "Choose delete rules for a schema",
+       "prompt": "A help-desk app has: organizations → users, organizations → tickets, tickets → messages, messages → attachments, users → tickets (as assignee, optional), users → messages (as author), tickets → csat_responses (customer satisfaction surveys, kept for reporting). For each relationship choose CASCADE, RESTRICT or SET NULL (or \"soft delete instead\"), and justify it in one line. Then describe the impact preview shown before deleting a user.",
+       "solution": "organizations → users: CASCADE only through an offboarding job (soft delete the org first; hard delete after retention). Never a single click.\norganizations → tickets: same as above (part of org offboarding).\ntickets → messages: CASCADE: messages cannot exist without their ticket.\nmessages → attachments: CASCADE (plus a job that deletes the stored files).\nusers → tickets (assignee): SET NULL: tickets stay, become unassigned.\nusers → messages (author): RESTRICT on the FK, and in practice soft-delete or anonymise users (\"Former user\") so message history stays readable; hard deleting authors would orphan or destroy conversation history.\ntickets → csat_responses: RESTRICT (or detach to keep reporting): survey results feed historical metrics; deleting a ticket should be rare and should not silently erase reporting data.\n\nUser delete preview: \"Deactivating Ana will unassign 14 open tickets (they return to the queue) and keep her 230 messages, shown as 'Former user'.\" Computed from the relationships: count tickets with assignee_id = user (set null), count messages by author (kept and anonymised), and block with a clear message if the user is the org's last admin.",
+       "rubric": [
+        {
+         "id": "composition",
+         "label": "Uses CASCADE for parts that cannot exist alone (messages, attachments) and mentions cleaning up stored files."
+        },
+        {
+         "id": "optional-link",
+         "label": "Uses SET NULL for the optional assignee link."
+        },
+        {
+         "id": "history",
+         "label": "Protects history and reporting (authors, csat) with RESTRICT or anonymisation rather than cascade."
+        },
+        {
+         "id": "preview",
+         "label": "Describes a concrete preview with counts derived from the relationships."
+        }
+       ],
+       "starter": "Relationships:\n\nUser delete preview:\n",
+       "difficulty": 2,
+       "hints": [
+        "Ask for each edge: can the child exist alone, and does anyone need it later?"
+       ],
+       "explanation": "Delete rules encode what the business considers \"part of\" versus \"related to\" a record. Getting them into the schema, with a preview in the UI, prevents both orphaned data and catastrophic cascades.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/card-sqlite-fk",
+       "title": "Recall",
+       "prompt": "You declared `ON DELETE CASCADE` in SQLite, but deleting a parent leaves the children behind. What is the most likely cause?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "A schema that looks right can still be unenforced. Test the delete behaviour, not just the DDL.",
+       "type": "flashcard",
+       "back": "Foreign keys are off. SQLite enforces them only after `PRAGMA foreign_keys = ON`, which must be run on every connection.",
+       "skills": [
+        "crud-relations/parent-child"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/worked-delete-project",
+       "title": "Deleting a project with a preview",
+       "prompt": "An admin clicks Delete on project \"Website\". Walk through the flow.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Preview from the graph; enforce in the schema."
+       ],
+       "explanation": "The preview informs, the schema enforces, and the 409 handles the race between the two.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "The client calls `GET /projects/1/delete-preview`. The server walks the cascade edges (project → tasks → comments) and counts rows.",
+         "question": "A restrict edge (task → invoice_item) has 2 rows. What should the preview say?",
+         "options": [
+          "The delete is blocked: 2 invoice items still reference tasks in this project",
+          "It will delete everything, including the invoice items that reference the tasks",
+          "Nothing about invoices"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Restricted rows block the delete, so the preview explains why and offers archiving instead. Without them, it shows \"also deletes 12 tasks and 30 comments\" and asks the admin to type the project name.",
+         "question": "The admin confirms. Where are the tasks and comments deleted?",
+         "options": [
+          "By the database cascade in the same DELETE statement",
+          "By a loop in the handler that deletes the rows one at a time, children first",
+          "By the client"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "The schema's cascade removes them atomically with the project. The handler maps a foreign-key error (a restrict that appeared since the preview) to `409 has_dependents`. An audit entry records who deleted what and the counts."
+        }
+       ],
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hierarchies",
+   "title": "Hierarchies",
+   "lessons": [
+    {
+     "id": "tree-paths",
+     "title": "Hierarchies with Materialized Paths",
+     "explanation": "\n## Folders, categories, org charts\n\nHierarchies show up in every CRUD app: product categories, folders, an org chart, nested project groups. The simplest storage is an **adjacency list**: each row has a `parent_id`. Writes are trivial, but \"everything under Kitchen\" or \"the breadcrumbs for Chef knives\" needs a recursive query (`WITH RECURSIVE`, practised in *Advanced SQL & Data Modeling*).\n\nA **materialized path** stores each node's full ancestry in a column as well:\n\n| id | name | parent_id | path |\n|---|---|---|---|\n| 1 | Home | NULL | `/1/` |\n| 4 | Kitchen | 1 | `/1/4/` |\n| 9 | Knives | 4 | `/1/4/9/` |\n| 40 | Garden | 1 | `/1/40/` |\n\nNow the whole subtree is `WHERE path LIKE '/1/4/%'` (a prefix query; see the index note below), breadcrumbs are the ids in the path, and depth is the number of segments. The cost is on **moves**: moving a node rewrites the path of every descendant.\n\n### Worked example: moving a subtree\n\nMove *Knives* (`/1/4/9/`) under *Garden* (`/1/40/`). The new path is the destination path plus the node id: `/1/40/9/`. Every descendant keeps its own suffix: `/1/4/9/12/` becomes `/1/40/9/12/`.\n\n```sql\nUPDATE categories SET path = '/1/40/9/' || substr(path, length('/1/4/9/') + 1)\nWHERE path LIKE '/1/4/9/%';\n```\n\nLine by line: `substr` keeps everything after the old prefix, and `||` glues the new prefix on. The `LIKE` matches the node itself and all descendants.\n\n**Index note.** In SQLite, `LIKE` is case-insensitive by default, so it cannot use an ordinary (binary) index on `path` and scans the table instead. For an indexed prefix lookup on a large table, write `path GLOB '/1/4/*'` or the range `path >= '/1/4/' AND path < '/1/40'` (the upper bound is the prefix with its last character incremented: `/` becomes `0`). The exercises use `LIKE` because it reads clearly and the tables are small. PostgreSQL has the same issue unless the index uses `text_pattern_ops` or a C collation.\n\n### Two traps\n\n- **The trailing slash.** `LIKE '/1/4%'` also matches `/1/40/...`, so Garden would be dragged along. The paths end with `/` precisely so that a prefix match stops at a boundary.\n- **Cycles.** Moving Kitchen *under Knives* (its own descendant) would create a loop. Reject a move when the destination's path starts with the node's path.\n\n### Common mistakes\n\n- Prefix matching without the trailing separator.\n- Updating `parent_id` but not the paths (or the reverse) outside one transaction.\n- Allowing a node to move under itself or a descendant.\n- Using `LIKE` with a value that contains `%` or `_` from user input. Paths here are built from integer ids only.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/hierarchies/tree-paths/quiz-trailing-slash",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Paths look like `/1/4/` and `/1/40/`. Why does each path end with a `/`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "So a prefix match like `/1/4/%` cannot also match `/1/40/...`",
+        "Because SQLite requires a trailing slash for the LIKE operator to use an index",
+        "To leave room for appending child ids later without rewriting the stored value",
+        "Purely for readability; matching works exactly the same without the trailing slash"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Compare the strings `/1/4` and `/1/40` as prefixes."
+       ],
+       "explanation": "`/1/40/` starts with `/1/4`, but not with `/1/4/`. The trailing separator turns \"starts with\" into \"is inside this subtree\".",
+       "skills": [
+        "crud-relations/hierarchies",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/output-prefix",
+       "type": "output",
+       "title": "Which paths match?",
+       "prompt": "What does this print?",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const paths = ['/1/4/', '/1/4/9/', '/1/40/', '/1/40/41/'];\nconsole.log(paths.filter((p) => p.startsWith('/1/4')).join(' '));\nconsole.log(paths.filter((p) => p.startsWith('/1/4/')).join(' '));",
+       "expected": "/1/4/ /1/4/9/ /1/40/ /1/40/41/\n/1/4/ /1/4/9/",
+       "hints": [
+        "Does `/1/40/` start with `/1/4`?"
+       ],
+       "explanation": "Without the separator, Garden and its children match too. With it, only Kitchen's subtree does. SQL `LIKE '/1/4/%'` behaves like the second filter.",
+       "skills": [
+        "crud-relations/hierarchies"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/ancestors-from-path",
+       "type": "code",
+       "title": "Breadcrumbs from a path",
+       "prompt": "Export `ancestorIds(path)`. For a path like `\"/1/4/9/\"` return the ids of the ancestors from the root down, excluding the node itself: `[1, 4]`. The root path `\"/1/\"` has no ancestors.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function ancestorIds(path) {\n  // your code here\n}\n",
+       "solution": "export function ancestorIds(path) {\n  return path.split('/').filter(Boolean).map(Number).slice(0, -1);\n}",
+       "tests": [
+        {
+         "name": "ancestorIds(\"/1/4/9/\") → [1,4] (inputs frozen)",
+         "input": [
+          "/1/4/9/"
+         ],
+         "code": "\n      assert.equal(typeof mod.ancestorIds, 'function', 'export a function named ancestorIds');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\"]);\n      let got;\n      try { got = mod.ancestorIds(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('ancestorIds must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [1,4]);\n    "
+        },
+        {
+         "name": "ancestorIds(\"/1/\") → [] (inputs frozen)",
+         "input": [
+          "/1/"
+         ],
+         "code": "\n      assert.equal(typeof mod.ancestorIds, 'function', 'export a function named ancestorIds');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/\"]);\n      let got;\n      try { got = mod.ancestorIds(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('ancestorIds must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "ancestorIds(\"/1/40/41/77/\") → [1,40,41] (inputs frozen)",
+         "input": [
+          "/1/40/41/77/"
+         ],
+         "code": "\n      assert.equal(typeof mod.ancestorIds, 'function', 'export a function named ancestorIds');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/40/41/77/\"]);\n      let got;\n      try { got = mod.ancestorIds(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('ancestorIds must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [1,40,41]);\n    "
+        }
+       ],
+       "hints": [
+        "Split on `/`, drop empty strings, drop the last id."
+       ],
+       "explanation": "The path already is the breadcrumb trail, so no query is needed. Load the names of these ids in one `IN (...)` query to render it.",
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/can-move",
+       "type": "code",
+       "title": "Reject cycles",
+       "prompt": "Export `canMove(nodePath, destPath)`: `false` when the destination is the node itself or one of its descendants (its path starts with `nodePath`), otherwise `true`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function canMove(nodePath, destPath) {\n  // your code here\n}\n",
+       "solution": "export function canMove(nodePath, destPath) {\n  return !destPath.startsWith(nodePath);\n}",
+       "tests": [
+        {
+         "name": "canMove(\"/1/4/\", \"/1/40/\") → true (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/40/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/40/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/4/9/\") → false (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/4/9/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/4/9/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/4/\") → false (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/4/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/4/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/9/\", \"/1/\") → true (inputs frozen)",
+         "input": [
+          "/1/4/9/",
+          "/1/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\",\"/1/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/4/9/12/\") → false (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/4/9/12/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/4/9/12/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        }
+       ],
+       "hints": [
+        "With trailing slashes, \"is inside the subtree\" is a plain `startsWith`."
+       ],
+       "explanation": "A node cannot become its own ancestor. With slash-terminated paths, the check is one prefix comparison, which is also why the separator matters.",
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-integrity"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/move-paths",
+       "type": "code",
+       "title": "Rewrite paths for a move",
+       "prompt": "Export `movePaths(nodes, nodeId, newParentId)`. `nodes` is a list of `{ id, path }`. Return `null` when either id is missing or the move would create a cycle. Otherwise return a NEW list (same order) where the moved node and every descendant have the old node path prefix replaced by `<new parent path><nodeId>/`. Other nodes are copied unchanged.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function movePaths(nodes, nodeId, newParentId) {\n  // your code here\n}\n",
+       "solution": "export function movePaths(nodes, nodeId, newParentId) {\n  const node = nodes.find((n) => n.id === nodeId);\n  const dest = nodes.find((n) => n.id === newParentId);\n  if (!node || !dest || dest.path.startsWith(node.path)) return null;\n  const nextPath = dest.path + nodeId + '/';\n  return nodes.map((n) => n.path.startsWith(node.path) ? { ...n, path: nextPath + n.path.slice(node.path.length) } : { ...n });\n}",
+       "tests": [
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"}], 9, 40) → [{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/40/9/\"},{\"id\":12,\"path\":\"/1/40/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/"
+           },
+           {
+            "id": 9,
+            "path": "/1/4/9/"
+           },
+           {
+            "id": 12,
+            "path": "/1/4/9/12/"
+           },
+           {
+            "id": 40,
+            "path": "/1/40/"
+           }
+          ],
+          9,
+          40
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"}],9,40]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/40/9/\"},{\"id\":12,\"path\":\"/1/40/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"}]);\n    "
+        },
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"}], 4, 9) → null (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/"
+           },
+           {
+            "id": 9,
+            "path": "/1/4/9/"
+           }
+          ],
+          4,
+          9
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"}],4,9]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":41,\"path\":\"/1/40/41/\"}], 4, 41) → [{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/40/41/4/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":41,\"path\":\"/1/40/41/\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/"
+           },
+           {
+            "id": 40,
+            "path": "/1/40/"
+           },
+           {
+            "id": 41,
+            "path": "/1/40/41/"
+           }
+          ],
+          4,
+          41
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":41,\"path\":\"/1/40/41/\"}],4,41]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/40/41/4/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":41,\"path\":\"/1/40/41/\"}]);\n    "
+        },
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"}], 1, 99) → null (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           }
+          ],
+          1,
+          99
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"}],1,99]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        }
+       ],
+       "hints": [
+        "Check for a cycle first.",
+        "Every node whose path starts with the old node path gets the new prefix plus its own suffix."
+       ],
+       "explanation": "The suffix after the old prefix is the descendant's position inside the moved subtree, which does not change. Only the prefix does. The third case shows why the trailing slash matters: `/1/40/...` is not inside `/1/4/`.",
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-transformation"
+       ],
+       "reviewOf": "crud-relations/hierarchies/tree-paths/move-category"
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/move-category",
+       "type": "code",
+       "title": "Challenge: move a subtree (real SQLite)",
+       "prompt": "Export `moveCategory(db, id, newParentId)` for `categories(id, parent_id, name, path)` (paths like `/1/4/9/`, `path` is UNIQUE). In ONE transaction:\n\n- Either category missing → `{ ok: false, error: 'not_found' }`.\n- The destination is the node or one of its descendants → `{ ok: false, error: 'cycle' }`.\n- Otherwise set the node's `parent_id = newParentId` and rewrite the `path` of the node and every descendant in a single `UPDATE` (use `substr`/`||` and a `LIKE` on the old prefix), then return `{ ok: true, path: <new node path> }`.\n\nUse placeholders for every value. On any exception, roll back and rethrow.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function moveCategory(db, id, newParentId) {\n  // your code here\n}\n",
+       "solution": "export function moveCategory(db, id, newParentId) {\n  db.exec('BEGIN IMMEDIATE');\n  try {\n    const node = db.prepare('SELECT path FROM categories WHERE id = ?').get(id);\n    const dest = db.prepare('SELECT path FROM categories WHERE id = ?').get(newParentId);\n    if (!node || !dest) { db.exec('ROLLBACK'); return { ok: false, error: 'not_found' }; }\n    if (dest.path.startsWith(node.path)) { db.exec('ROLLBACK'); return { ok: false, error: 'cycle' }; }\n    const nextPath = dest.path + id + '/';\n    db.prepare('UPDATE categories SET parent_id = ? WHERE id = ?').run(newParentId, id);\n    db.prepare('UPDATE categories SET path = ? || substr(path, ?) WHERE path LIKE ?').run(nextPath, node.path.length + 1, node.path + '%');\n    db.exec('COMMIT');\n    return { ok: true, path: nextPath };\n  } catch (error) {\n    db.exec('ROLLBACK');\n    throw error;\n  }\n}",
+       "tests": [
+        {
+         "name": "moves the whole subtree",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); assert.deepStrictEqual(mod.moveCategory(db, 9, 40), { ok: true, path: '/1/40/9/' }); assert.deepStrictEqual(plain(db.prepare('SELECT id, parent_id, path FROM categories ORDER BY id').all()), [{ id: 1, parent_id: null, path: '/1/' }, { id: 4, parent_id: 1, path: '/1/4/' }, { id: 9, parent_id: 40, path: '/1/40/9/' }, { id: 12, parent_id: 9, path: '/1/40/9/12/' }, { id: 40, parent_id: 1, path: '/1/40/' }, { id: 41, parent_id: 40, path: '/1/40/41/' }]); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "prefix stops at the boundary",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); mod.moveCategory(db, 4, 41); assert.equal(db.prepare('SELECT path FROM categories WHERE id = 40').get().path, '/1/40/'); assert.equal(db.prepare('SELECT path FROM categories WHERE id = 12').get().path, '/1/40/41/4/9/12/');"
+        },
+        {
+         "name": "rejects cycles and missing nodes",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); assert.deepStrictEqual(mod.moveCategory(db, 4, 12), { ok: false, error: 'cycle' }); assert.deepStrictEqual(mod.moveCategory(db, 4, 4), { ok: false, error: 'cycle' }); assert.deepStrictEqual(mod.moveCategory(db, 4, 999), { ok: false, error: 'not_found' }); assert.equal(db.prepare('SELECT path FROM categories WHERE id = 4').get().path, '/1/4/'); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "parent and paths change together (path write fails)",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); db.exec(\"CREATE TRIGGER boom BEFORE UPDATE OF path ON categories BEGIN SELECT RAISE(ABORT, 'disk'); END;\"); assert.throws(() => mod.moveCategory(db, 9, 40)); assert.equal(db.prepare('SELECT parent_id FROM categories WHERE id = 9').get().parent_id, 4, 'parent_id must roll back with the failed path rewrite'); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "parent and paths change together (parent write fails)",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); db.exec(\"CREATE TRIGGER boom BEFORE UPDATE OF parent_id ON categories BEGIN SELECT RAISE(ABORT, 'disk'); END;\"); assert.throws(() => mod.moveCategory(db, 9, 40)); assert.equal(db.prepare('SELECT path FROM categories WHERE id = 12').get().path, '/1/4/9/12/', 'paths must roll back with the failed parent update'); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); const sqls = []; const orig0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig0(sql); }; mod.moveCategory(db, 9, 40); assert.ok(sqls.every((s) => !/\\/1\\/|\\b(9|40)\\b/.test(s)), 'use placeholders for ids and paths: ' + sqls.join(' | '));"
+        },
+        {
+         "name": "one statement for the paths",
+         "code": "assert.equal(typeof mod.moveCategory, 'function', 'export a function named moveCategory'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, path TEXT NOT NULL UNIQUE); INSERT INTO categories VALUES (1,NULL,'Home','/1/'),(4,1,'Kitchen','/1/4/'),(9,4,'Knives','/1/4/9/'),(12,9,'Chef knives','/1/4/9/12/'),(40,1,'Garden','/1/40/'),(41,40,'Tools','/1/40/41/');\"); const orig = db.prepare.bind(db); let pathUpdates = 0; db.prepare = (sql) => { if (/UPDATE[\\s\\S]*SET[\\s\\S]*path/i.test(sql)) pathUpdates++; return orig(sql); }; mod.moveCategory(db, 9, 40); assert.equal(pathUpdates, 1, 'rewrite all paths in one UPDATE');"
+        }
+       ],
+       "hints": [
+        "Read both paths inside the transaction.",
+        "The cycle check is `destPath.startsWith(nodePath)`.",
+        "`substr(path, oldLength + 1)` is the part after the old prefix."
+       ],
+       "explanation": "One set-based UPDATE rewrites every descendant at once, and the trailing-slash prefix guarantees it touches exactly the moved subtree. The transaction keeps `parent_id` and `path` consistent, so readers never see a half-moved tree.",
+       "skills": [
+        "crud-relations/hierarchies",
+        "sql-transactions",
+        "data-integrity"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/spot-loose-prefix",
+       "title": "Moving Kitchen dragged Garden along",
+       "prompt": "Moving *Kitchen* (`/1/4/`) under another category also rewrote the paths of *Garden* (`/1/40/`) and its children. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "What does `pattern` look like for Kitchen?"
+       ],
+       "explanation": "Line 4 strips the trailing slash, so the LIKE pattern is `/1/4%`, which also matches `/1/40/`. Keep the slash: `const pattern = node.path + \"%\"`. (A real version also needs a transaction and a cycle check.)",
+       "type": "spot",
+       "code": "function moveCategory(db, id, newParentId) {\n  const node = db.prepare('SELECT path FROM categories WHERE id = ?').get(id);\n  const dest = db.prepare('SELECT path FROM categories WHERE id = ?').get(newParentId);\n  const pattern = node.path.slice(0, -1) + '%';\n  const nextPath = dest.path + id + '/';\n  db.prepare('UPDATE categories SET path = ? || substr(path, ?) WHERE path LIKE ?')\n    .run(nextPath, node.path.length + 1, pattern);\n}",
+       "bugLines": [
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/hierarchies",
+        "debugging"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/parsons-move-paths",
+       "title": "Rewrite subtree paths",
+       "prompt": "Arrange the body of `movePaths`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "The cycle check asks whether the destination is inside the node's subtree."
+       ],
+       "explanation": "Find both nodes, reject missing or cyclic moves, compute the new prefix, rewrite the subtree. The distractor reverses the cycle check and would reject every move to an ancestor.",
+       "type": "parsons",
+       "lines": [
+        "const node = nodes.find((n) => n.id === nodeId), dest = nodes.find((n) => n.id === newParentId);",
+        "if (!node || !dest || dest.path.startsWith(node.path)) return null;",
+        "const nextPath = dest.path + nodeId + '/';",
+        "return nodes.map((n) => n.path.startsWith(node.path) ? { ...n, path: nextPath + n.path.slice(node.path.length) } : { ...n });"
+       ],
+       "distractors": [
+        "if (!node || !dest || node.path.startsWith(dest.path)) return null;"
+       ],
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/match-tree-models",
+       "title": "Tree storage → strength",
+       "prompt": "Match each hierarchy storage model to what it does best.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Each model makes a different operation cheap."
+       ],
+       "explanation": "There is no best tree model, only the one whose cheap operations match your traffic. Many apps keep `parent_id` as the source of truth and add a path for fast reads.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Adjacency list (parent_id)",
+         "right": "cheapest moves: change one column"
+        },
+        {
+         "left": "Materialized path",
+         "right": "subtree and breadcrumbs by prefix"
+        },
+        {
+         "left": "Closure table (ancestor, descendant pairs)",
+         "right": "any ancestor query by join, at a storage cost"
+        },
+        {
+         "left": "Nested JSON document",
+         "right": "read the whole tree in one fetch"
+        }
+       ],
+       "skills": [
+        "crud-relations/hierarchies",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/card-path-tradeoff",
+       "title": "Recall",
+       "prompt": "What does adding a materialized path column cost you?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Reads get cheap because writes do more work. That trade fits category trees, which are read constantly and moved rarely.",
+       "type": "flashcard",
+       "back": "Moves become expensive: every descendant's path must be rewritten (in one transaction), and the path must be kept consistent with `parent_id`.",
+       "skills": [
+        "crud-relations/hierarchies"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/worked-breadcrumbs",
+       "title": "Rendering breadcrumbs",
+       "prompt": "A product page for category 12 (path `/1/4/9/12/`) needs breadcrumbs: Home › Kitchen › Knives › Chef knives.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "The path is the order."
+       ],
+       "explanation": "The path gives both the set and the order of ancestors; the database only supplies the names.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "Split the path: ids `[1, 4, 9, 12]`. The ancestors are `[1, 4, 9]`.",
+         "question": "How many queries are needed to load their names?",
+         "options": [
+          "One: `WHERE id IN (?, ?, ?)`",
+          "Three queries, one per ancestor id taken from the path",
+          "A recursive query"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "One `IN` query returns the rows in arbitrary order.",
+         "question": "How do you put them in breadcrumb order?",
+         "options": [
+          "Order them by their position in the path ids",
+          "ORDER BY name, so the breadcrumbs read alphabetically",
+          "ORDER BY id"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Map the path ids to the loaded rows. Ids are not guaranteed to increase with depth (a node moved later can have a smaller id than its new parent), so ordering by id would be wrong."
+        }
+       ],
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-transformation"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ordering",
+   "title": "Manual Ordering",
+   "lessons": [
+    {
+     "id": "positions",
+     "title": "Manual Ordering with Positions",
+     "explanation": "\n## \"Let me drag it where I want\"\n\nChecklists, kanban columns, playlist items and form fields all have a **user-chosen order**. The data model needs a sortable column, and the API needs a way to move one item.\n\n### Dense integer positions\n\nStore `position` 1, 2, 3, ... Moving item C from position 3 to position 1 shifts everything in between down by one:\n\n```\nbefore: A1 B2 C3 D4        move C to index 0\nafter:  C1 A2 B3 D4        changes: C→1, A→2, B→3   (D untouched)\n```\n\nOnly the items between the old and new index change. Still, every move writes several rows, and two concurrent moves in the same list can interleave badly.\n\n### Gapped positions\n\nStore positions with gaps (1000, 2000, 3000). Moving C between A and B is then one write: `position = (1000 + 2000) / 2 = 1500`. When two neighbours are adjacent (1500 and 1501, no integer between them), **renumber** the list once (1000, 2000, ...) and continue. Renumbering is rare, so most moves touch a single row.\n\n### Move relative to neighbours, not to an index\n\n`PATCH /items/7 { \"position\": 3 }` means \"index 3 in the list *I* saw\". If someone added an item meanwhile, index 3 is somewhere else. A sturdier API names a neighbour: `POST /items/7/move { \"beforeId\": 12 }` (or `afterId`). The server computes the position from the current neighbours, so the item lands where the user dropped it.\n\n### Worked example: the minimal updates for a dense move\n\n```js\nmoveUpdates([{ id: 'A', position: 1 }, { id: 'B', position: 2 }, { id: 'C', position: 3 }, { id: 'D', position: 4 }], 'C', 0);\n// [{ id: 'C', position: 1 }, { id: 'A', position: 2 }, { id: 'B', position: 3 }]\n```\n\nLine by line: remove C, insert it at index 0, then compare each item's new 1-based index with its old position, keeping only the ones that changed. D keeps position 4, so it is not written.\n\n### Common mistakes\n\n- Sending a target index from a stale list.\n- Shifting the wrong range (off by one at either end), which produces duplicate positions.\n- Renumbering on every move \"to be safe\": every move then writes the whole list.\n- Sorting by position without a tie-breaker, so equal positions display in random order.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/ordering/positions/quiz-neighbour-move",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Why is `POST /items/7/move { \"beforeId\": 12 }` more robust than `PATCH /items/7 { \"position\": 3 }`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "It places the item relative to a neighbour the user saw, so concurrent inserts elsewhere do not shift the target",
+        "Integer positions cannot be sent safely in JSON request bodies, so ids are used instead",
+        "PATCH requests are not allowed to change ordering columns under the HTTP specification",
+        "It avoids having a position column in the table at all, so no data needs to be stored"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What does \"index 3\" mean if someone inserted an item a second ago?"
+       ],
+       "explanation": "An index is only meaningful for the exact list the client rendered. A neighbour id still means \"where I dropped it\" after other changes, and the server derives the position from current data.",
+       "skills": [
+        "crud-relations/ordering",
+        "http-semantics",
+        "consistency"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/move-updates",
+       "type": "code",
+       "title": "Minimal updates for a dense move",
+       "prompt": "Export `moveUpdates(items, id, toIndex)`. `items` are `{ id, position }` sorted by position with dense positions 1..n. Move `id` so it ends up at 0-based index `toIndex`, renumber 1..n, and return only the items whose position changed, as `{ id, position }`, ordered by their new position. Return `[]` for an unknown id or a no-op move.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function moveUpdates(items, id, toIndex) {\n  // your code here\n}\n",
+       "solution": "export function moveUpdates(items, id, toIndex) {\n  const from = items.findIndex((item) => item.id === id);\n  if (from === -1) return [];\n  const order = items.filter((item) => item.id !== id);\n  order.splice(toIndex, 0, items[from]);\n  return order\n    .map((item, i) => ({ id: item.id, position: i + 1, old: item.position }))\n    .filter((item) => item.position !== item.old)\n    .map(({ id, position }) => ({ id, position }));\n}",
+       "tests": [
+        {
+         "name": "moveUpdates([{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2},{\"id\":\"C\",\"position\":3},{\"id\":\"D\",\"position\":4}], \"C\", 0) → [{\"id\":\"C\",\"position\":1},{\"id\":\"A\",\"position\":2},{\"id\":\"B\",\"position\":3}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": "A",
+            "position": 1
+           },
+           {
+            "id": "B",
+            "position": 2
+           },
+           {
+            "id": "C",
+            "position": 3
+           },
+           {
+            "id": "D",
+            "position": 4
+           }
+          ],
+          "C",
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.moveUpdates, 'function', 'export a function named moveUpdates');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2},{\"id\":\"C\",\"position\":3},{\"id\":\"D\",\"position\":4}],\"C\",0]);\n      let got;\n      try { got = mod.moveUpdates(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('moveUpdates must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":\"C\",\"position\":1},{\"id\":\"A\",\"position\":2},{\"id\":\"B\",\"position\":3}]);\n    "
+        },
+        {
+         "name": "moveUpdates([{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2},{\"id\":\"C\",\"position\":3},{\"id\":\"D\",\"position\":4}], \"A\", 2) → [{\"id\":\"B\",\"position\":1},{\"id\":\"C\",\"position\":2},{\"id\":\"A\",\"position\":3}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": "A",
+            "position": 1
+           },
+           {
+            "id": "B",
+            "position": 2
+           },
+           {
+            "id": "C",
+            "position": 3
+           },
+           {
+            "id": "D",
+            "position": 4
+           }
+          ],
+          "A",
+          2
+         ],
+         "code": "\n      assert.equal(typeof mod.moveUpdates, 'function', 'export a function named moveUpdates');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2},{\"id\":\"C\",\"position\":3},{\"id\":\"D\",\"position\":4}],\"A\",2]);\n      let got;\n      try { got = mod.moveUpdates(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('moveUpdates must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":\"B\",\"position\":1},{\"id\":\"C\",\"position\":2},{\"id\":\"A\",\"position\":3}]);\n    "
+        },
+        {
+         "name": "moveUpdates([{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2},{\"id\":\"C\",\"position\":3}], \"A\", 2) → [{\"id\":\"B\",\"position\":1},{\"id\":\"C\",\"position\":2},{\"id\":\"A\",\"position\":3}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": "A",
+            "position": 1
+           },
+           {
+            "id": "B",
+            "position": 2
+           },
+           {
+            "id": "C",
+            "position": 3
+           }
+          ],
+          "A",
+          2
+         ],
+         "code": "\n      assert.equal(typeof mod.moveUpdates, 'function', 'export a function named moveUpdates');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2},{\"id\":\"C\",\"position\":3}],\"A\",2]);\n      let got;\n      try { got = mod.moveUpdates(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('moveUpdates must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":\"B\",\"position\":1},{\"id\":\"C\",\"position\":2},{\"id\":\"A\",\"position\":3}]);\n    "
+        },
+        {
+         "name": "moveUpdates([{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2}], \"B\", 1) → [] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": "A",
+            "position": 1
+           },
+           {
+            "id": "B",
+            "position": 2
+           }
+          ],
+          "B",
+          1
+         ],
+         "code": "\n      assert.equal(typeof mod.moveUpdates, 'function', 'export a function named moveUpdates');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":\"A\",\"position\":1},{\"id\":\"B\",\"position\":2}],\"B\",1]);\n      let got;\n      try { got = mod.moveUpdates(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('moveUpdates must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "moveUpdates([{\"id\":\"A\",\"position\":1}], \"Z\", 0) → [] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": "A",
+            "position": 1
+           }
+          ],
+          "Z",
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.moveUpdates, 'function', 'export a function named moveUpdates');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":\"A\",\"position\":1}],\"Z\",0]);\n      let got;\n      try { got = mod.moveUpdates(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('moveUpdates must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        }
+       ],
+       "hints": [
+        "Remove the item, insert it at `toIndex`, renumber, then keep only the changed ones."
+       ],
+       "explanation": "Rebuilding the order and diffing positions avoids hand-written range arithmetic, which is where off-by-one bugs live. Only the items between the old and new index change, so that is all you write.",
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation"
+       ],
+       "reviewOf": "crud-relations/ordering/positions/move-before"
+      },
+      {
+       "id": "crud-relations/ordering/positions/position-between",
+       "type": "code",
+       "title": "A position between two neighbours",
+       "prompt": "Export `positionBetween(before, after, gap)`. `before`/`after` are neighbour positions, or `null` for \"start of list\" (treat as 0) and \"end of list\" (return `before + gap`; for an empty list return `gap`). Return the integer midpoint `Math.floor((before + after) / 2)` when it lies strictly between them, otherwise `null` (no room; renumber first).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function positionBetween(before, after, gap) {\n  // your code here\n}\n",
+       "solution": "export function positionBetween(before, after, gap) {\n  const lo = before ?? 0;\n  if (after === null) return lo + gap;\n  const mid = Math.floor((lo + after) / 2);\n  return mid > lo && mid < after ? mid : null;\n}",
+       "tests": [
+        {
+         "name": "positionBetween(1000, 2000, 1000) → 1500 (inputs frozen)",
+         "input": [
+          1000,
+          2000,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([1000,2000,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 1500);\n    "
+        },
+        {
+         "name": "positionBetween(null, 1000, 1000) → 500 (inputs frozen)",
+         "input": [
+          null,
+          1000,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([null,1000,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 500);\n    "
+        },
+        {
+         "name": "positionBetween(3000, null, 1000) → 4000 (inputs frozen)",
+         "input": [
+          3000,
+          null,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([3000,null,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 4000);\n    "
+        },
+        {
+         "name": "positionBetween(null, null, 1000) → 1000 (inputs frozen)",
+         "input": [
+          null,
+          null,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([null,null,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 1000);\n    "
+        },
+        {
+         "name": "positionBetween(1500, 1501, 1000) → null (inputs frozen)",
+         "input": [
+          1500,
+          1501,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([1500,1501,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "positionBetween(null, 1, 1000) → null (inputs frozen)",
+         "input": [
+          null,
+          1,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([null,1,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "positionBetween(1500, 1502, 1000) → 1501 (inputs frozen)",
+         "input": [
+          1500,
+          1502,
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.positionBetween, 'function', 'export a function named positionBetween');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([1500,1502,1000]);\n      let got;\n      try { got = mod.positionBetween(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('positionBetween must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 1501);\n    "
+        }
+       ],
+       "hints": [
+        "Handle the end-of-list case first.",
+        "No integer strictly between means no room."
+       ],
+       "explanation": "Gaps make the common case one write. The `null` result is the signal to renumber, which happens only after many inserts into the same spot.",
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/renumber",
+       "type": "code",
+       "title": "Renumber with gaps",
+       "prompt": "Export `renumber(items, gap)`. `items` are `{ id, position }` in their current display order. Assign positions `gap, 2*gap, 3*gap, ...` in that order and return only the items whose position changed, as `{ id, position }` in display order.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function renumber(items, gap) {\n  // your code here\n}\n",
+       "solution": "export function renumber(items, gap) {\n  return items.map((item, i) => ({ id: item.id, position: (i + 1) * gap, old: item.position }))\n    .filter((item) => item.position !== item.old)\n    .map(({ id, position }) => ({ id, position }));\n}",
+       "tests": [
+        {
+         "name": "renumber([{\"id\":1,\"position\":1},{\"id\":2,\"position\":2},{\"id\":3,\"position\":3000}], 1000) → [{\"id\":1,\"position\":1000},{\"id\":2,\"position\":2000}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "position": 1
+           },
+           {
+            "id": 2,
+            "position": 2
+           },
+           {
+            "id": 3,
+            "position": 3000
+           }
+          ],
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.renumber, 'function', 'export a function named renumber');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"position\":1},{\"id\":2,\"position\":2},{\"id\":3,\"position\":3000}],1000]);\n      let got;\n      try { got = mod.renumber(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('renumber must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"position\":1000},{\"id\":2,\"position\":2000}]);\n    "
+        },
+        {
+         "name": "renumber([{\"id\":1,\"position\":1000},{\"id\":2,\"position\":2000}], 1000) → [] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "position": 1000
+           },
+           {
+            "id": 2,
+            "position": 2000
+           }
+          ],
+          1000
+         ],
+         "code": "\n      assert.equal(typeof mod.renumber, 'function', 'export a function named renumber');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"position\":1000},{\"id\":2,\"position\":2000}],1000]);\n      let got;\n      try { got = mod.renumber(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('renumber must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "renumber([{\"id\":9,\"position\":1500},{\"id\":4,\"position\":1501}], 10) → [{\"id\":9,\"position\":10},{\"id\":4,\"position\":20}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 9,
+            "position": 1500
+           },
+           {
+            "id": 4,
+            "position": 1501
+           }
+          ],
+          10
+         ],
+         "code": "\n      assert.equal(typeof mod.renumber, 'function', 'export a function named renumber');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":9,\"position\":1500},{\"id\":4,\"position\":1501}],10]);\n      let got;\n      try { got = mod.renumber(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('renumber must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":9,\"position\":10},{\"id\":4,\"position\":20}]);\n    "
+        }
+       ],
+       "hints": [
+        "Index in display order times the gap."
+       ],
+       "explanation": "Writing only the changed rows keeps renumbering cheap when most of the list is already well spaced.",
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/move-before",
+       "type": "code",
+       "title": "Challenge: move before a neighbour (real SQLite)",
+       "prompt": "Export `moveBefore(db, listId, id, beforeId)` for `items(id, list_id, position)` with gapped positions (gap 1000). In ONE transaction:\n\n- `id` (or `beforeId`, when not `null`) is not an item of `listId` → `{ ok: false, error: 'not_found' }`.\n- `beforeId === id` → `{ ok: true, position: <current> }`, no write.\n- `beforeId === null` → move to the end: `position = (max position of the OTHER items, or 0) + 1000`.\n- Otherwise: `next` = the position of `beforeId`; `prev` = the largest position among the OTHER items that is below `next` (or 0). Use the integer midpoint when one exists strictly between them. If not, first renumber every item of the list to 1000, 2000, ... in the current order (`ORDER BY position, id`), then recompute `prev`/`next` and use the midpoint.\n\nReturn `{ ok: true, position }`. Use placeholders; roll back on exceptions.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function moveBefore(db, listId, id, beforeId) {\n  // your code here\n}\n",
+       "solution": "export function moveBefore(db, listId, id, beforeId) {\n  const GAP = 1000;\n  db.exec('BEGIN IMMEDIATE');\n  try {\n    const get = db.prepare('SELECT position FROM items WHERE id = ? AND list_id = ?');\n    const item = get.get(id, listId);\n    const before = beforeId === null ? null : get.get(beforeId, listId);\n    if (!item || (beforeId !== null && !before)) { db.exec('ROLLBACK'); return { ok: false, error: 'not_found' }; }\n    if (beforeId === id) { db.exec('ROLLBACK'); return { ok: true, position: item.position }; }\n    const set = db.prepare('UPDATE items SET position = ? WHERE id = ?');\n    let position;\n    if (beforeId === null) {\n      const { m } = db.prepare('SELECT COALESCE(MAX(position), 0) AS m FROM items WHERE list_id = ? AND id <> ?').get(listId, id);\n      position = m + GAP;\n    } else {\n      const neighbours = () => {\n        const next = get.get(beforeId, listId).position;\n        const { p } = db.prepare('SELECT COALESCE(MAX(position), 0) AS p FROM items WHERE list_id = ? AND id <> ? AND position < ?').get(listId, id, next);\n        return { prev: p, next };\n      };\n      let { prev, next } = neighbours();\n      let mid = Math.floor((prev + next) / 2);\n      if (!(mid > prev && mid < next)) {\n        const rows = db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(listId);\n        rows.forEach((row, i) => set.run((i + 1) * GAP, row.id));\n        ({ prev, next } = neighbours());\n        mid = Math.floor((prev + next) / 2);\n      }\n      position = mid;\n    }\n    set.run(position, id);\n    db.exec('COMMIT');\n    return { ok: true, position };\n  } catch (error) {\n    db.exec('ROLLBACK');\n    throw error;\n  }\n}",
+       "tests": [
+        {
+         "name": "one write in the common case",
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); assert.deepStrictEqual(mod.moveBefore(db, 1, 3, 1), { ok: true, position: 500 }); assert.deepStrictEqual(order(1), [3, 1, 2]); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, 2), { ok: true, position: 1250 }); assert.deepStrictEqual(order(1), [3, 1, 2]); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "move to the end",
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, null), { ok: true, position: 4000 }); assert.deepStrictEqual(order(1), [2, 3, 1]); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, null), { ok: true, position: 4000 });"
+        },
+        {
+         "name": "renumbers when there is no room",
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); assert.deepStrictEqual(mod.moveBefore(db, 2, 12, 11), { ok: true, position: 1500 }); assert.deepStrictEqual(order(2), [10, 12, 11]); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1000 }, { id: 11, position: 2000 }, { id: 12, position: 1500 }]); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "a failed renumber rolls back",
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); db.exec(\"CREATE TRIGGER boom BEFORE UPDATE OF position ON items WHEN NEW.id = 12 BEGIN SELECT RAISE(ABORT, 'disk'); END;\"); assert.throws(() => mod.moveBefore(db, 2, 12, 11)); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1 }, { id: 11, position: 2 }, { id: 12, position: 3 }], 'renumbered rows must roll back'); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); const sqls = []; const orig0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig0(sql); }; mod.moveBefore(db, 2, 12, 11); assert.ok(sqls.every((s) => !/\\b(12|11|1000|1500)\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));"
+        },
+        {
+         "name": "scoped to the list",
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); assert.deepStrictEqual(mod.moveBefore(db, 1, 20, 1), { ok: false, error: 'not_found' }); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, 20), { ok: false, error: 'not_found' }); assert.deepStrictEqual(mod.moveBefore(db, 1, 2, 2), { ok: true, position: 2000 }); assert.equal(db.prepare('SELECT position FROM items WHERE id = 20').get().position, 5); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        }
+       ],
+       "hints": [
+        "Look both items up scoped to the list.",
+        "Exclude the moving item when you look for the previous neighbour or the max.",
+        "Renumber with one UPDATE per row in `ORDER BY position, id` order, then recompute."
+       ],
+       "explanation": "Neighbour-relative moves with gapped positions write one row almost always, and the rare renumber happens inside the same transaction, so readers never see duplicate or shuffled positions. Excluding the moving item from the neighbour search is what makes \"move just before my current successor\" a no-op instead of a jump.",
+       "skills": [
+        "crud-relations/ordering",
+        "sql-transactions",
+        "data-integrity"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/spot-shift-range",
+       "title": "Two items share a position after a move",
+       "prompt": "Moving an item down (from position 2 to position 4, dense positions) leaves two items at position 4. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which positions must shift up to make room at `to`?"
+       ],
+       "explanation": "Line 3 shifts the items in the range (from, to) but excludes `to` itself, so the item already at `to` stays there and collides with the moved one. The range must be `position > from AND position <= to`.",
+       "type": "spot",
+       "code": "function moveDown(db, listId, from, to) {\n  db.prepare('UPDATE items SET position = -1 WHERE list_id = ? AND position = ?').run(listId, from);\n  db.prepare('UPDATE items SET position = position - 1 WHERE list_id = ? AND position > ? AND position < ?').run(listId, from, to);\n  db.prepare('UPDATE items SET position = ? WHERE list_id = ? AND position = -1').run(to, listId);\n}",
+       "bugLines": [
+        3
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/ordering",
+        "debugging"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/card-tiebreak",
+       "title": "Recall",
+       "prompt": "Why sort a manually ordered list by `position, id` instead of just `position`?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Deterministic ordering prevents items from \"jumping\" on refresh.",
+       "type": "flashcard",
+       "back": "If two rows ever share a position (a race, a bug, an import), the order would otherwise be arbitrary and could change between queries. The id tie-breaker makes it stable until the positions are repaired.",
+       "skills": [
+        "crud-relations/ordering"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/fill-gap-mid",
+       "title": "Gapped insert",
+       "prompt": "Complete the midpoint check.",
+       "difficulty": 1,
+       "xp": 10,
+       "hints": [
+        "Positions are integers; the midpoint must be strictly between."
+       ],
+       "explanation": "Flooring keeps positions integral, and a strict check catches adjacent neighbours with no integer between them.",
+       "type": "fill",
+       "template": "const mid = Math.___((prev + next) / 2);\nif (mid > prev && mid ___ next) return mid;\nreturn null; // no room: renumber",
+       "blanks": [
+        [
+         "floor",
+         "trunc",
+         "ceil",
+         "round"
+        ],
+        [
+         "<"
+        ]
+       ],
+       "mode": "code",
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "rank-keys",
+     "title": "Fractional Rank Keys",
+     "explanation": "\n## Never renumber again (almost)\n\nGapped integers eventually run out of room. **Fractional rank keys** remove the limit: each item stores a string `rank`, the list is sorted by plain string comparison, and inserting between two items means finding a string strictly between their ranks. There is always one, so a move is always exactly one write.\n\nUse the digits `0-9a-z` (base 36), compared as plain strings (`'9' < 'a'` in JavaScript and in SQL with a binary collation). Rule: a key never ends in `0`, so there is always room before it.\n\n### Worked example\n\n```js\nkeyBetween(null, null);   // 'i'   (the middle digit)\nkeyBetween('i', null);    // 'r'   (between 'i' and the end)\nkeyBetween('i', 'r');     // 'm'\nkeyBetween('i', 'j');     // 'ii'  ('i' and 'j' are adjacent digits, so go one level deeper)\n```\n\nLine by line: when the two keys have room between their first differing digits, take the middle digit. When the digits are adjacent (`i`, `j`), keep `i` and continue as if the upper bound were \"infinity\": any key starting with `i` and longer than `i` sorts between `i` and `j`.\n\n### The catches\n\n- **Ties.** Two clients inserting between the same pair at the same moment compute the **same key**. Sort by `rank, id` so the order is still deterministic, and have the server notice the duplicate and nudge one of them.\n- **Growth.** Repeatedly inserting at the same spot makes keys longer (`ii`, `iii`, ...). A background job can **rebalance** a list (reassign short, evenly spread keys) when its longest key passes a limit.\n- **Collation.** Compare with a binary (byte-wise) collation. A locale-aware comparison can sort digits and letters differently from the algorithm.\n\n### Common mistakes\n\n- Swapping the arguments (`keyBetween(next, prev)`).\n- Computing ranks from a stale client list without letting the server validate them.\n- Case-insensitive or locale-aware string sorting of ranks.\n- Treating rank keys as a security boundary. They are display order, not permissions.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/ordering/rank-keys/quiz-rank-ties",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Two users drop different cards between the same two cards at the same moment, and both clients compute rank `\"m\"`. What keeps the board order stable?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Sorting by `rank, id`, and having the server nudge one rank when it detects a duplicate",
+        "Nothing is needed: two different clients can never compute the same rank for a slot",
+        "Rejecting the second card permanently, because ranks must be unique in every list",
+        "Sorting by `rank` only, because string sorting is always stable across queries"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "The algorithm is deterministic: same inputs, same output."
+       ],
+       "explanation": "The same neighbours always yield the same midpoint, so duplicates happen. A tie-breaker keeps the order deterministic, and a server-side fix-up (for example a unique index plus a retry with `keyBetween(m, next)`) removes the duplicate.",
+       "skills": [
+        "crud-relations/ordering",
+        "consistency"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/key-between",
+       "type": "code",
+       "title": "Challenge: a key between two keys",
+       "prompt": "Export `keyBetween(a, b)`. Keys are non-empty strings over `0123456789abcdefghijklmnopqrstuvwxyz` that never end in `0`. `a` (or `null` for \"before everything\") and `b` (or `null` for \"after everything\") satisfy `a < b`. Return a valid key `k` with `a < k < b` (plain string comparison), no longer than `max(a.length, b.length) + 1`.\n\nSuggested approach (digit by digit, with `a` padded by `0` and `b` by \"one past z\"): while the digits are equal, copy them; at the first difference, if a digit fits strictly between, append the middle one and stop; if the digits are adjacent, append `a`'s digit and continue with `b` treated as \"after everything\".",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function keyBetween(a, b) {\n  // your code here\n}\n",
+       "solution": "const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';\n\nexport function keyBetween(a, b) {\n  const lo = a ?? '';\n  let hi = b;\n  let out = '';\n  for (let i = 0; ; i++) {\n    const da = i < lo.length ? DIGITS.indexOf(lo[i]) : 0;\n    const db = hi !== null && i < hi.length ? DIGITS.indexOf(hi[i]) : DIGITS.length;\n    if (da === db) { out += DIGITS[da]; continue; }\n    const mid = Math.floor((da + db) / 2);\n    if (mid > da) return out + DIGITS[mid];\n    out += DIGITS[da];\n    hi = null;\n  }\n}",
+       "tests": [
+        {
+         "name": "simple cases",
+         "code": "assert.equal(typeof mod.keyBetween, 'function', 'export a function named keyBetween'); const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; }; check(null, null); check('i', null); check(null, 'i'); check('i', 'r'); check('i', 'j'); check('a', 'b'); check('az', 'b'); check('ab', 'ac');"
+        },
+        {
+         "name": "edges of the alphabet",
+         "code": "assert.equal(typeof mod.keyBetween, 'function', 'export a function named keyBetween'); const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; }; check(null, '1'); check(null, '01'); check('z', null); check('zz', null); check('y', 'z'); check('a', 'a01');"
+        },
+        {
+         "name": "repeated inserts at the front stay short",
+         "code": "assert.equal(typeof mod.keyBetween, 'function', 'export a function named keyBetween'); const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; }; let first = check(null, null); for (let i = 0; i < 40; i++) first = check(null, first); assert.ok(first.length <= 10, 'after 40 inserts at the front the key should still be short, got ' + first.length + ' characters');"
+        },
+        {
+         "name": "repeated inserts at the end stay short",
+         "code": "assert.equal(typeof mod.keyBetween, 'function', 'export a function named keyBetween'); const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; }; let last = check(null, null); for (let i = 0; i < 40; i++) last = check(last, null); assert.ok(last.length <= 10, 'after 40 appends the key should still be short, got ' + last.length + ' characters');"
+        },
+        {
+         "name": "repeated inserts into the same gap",
+         "code": "assert.equal(typeof mod.keyBetween, 'function', 'export a function named keyBetween'); const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; }; const lo = check(null, null); let hi = check(lo, null); for (let i = 0; i < 40; i++) hi = check(lo, hi); let lo2 = lo; const hi2 = check(lo, null); for (let i = 0; i < 40; i++) lo2 = check(lo2, hi2);"
+        },
+        {
+         "name": "a sorted list stays sorted",
+         "code": "assert.equal(typeof mod.keyBetween, 'function', 'export a function named keyBetween'); const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; }; const keys = [check(null, null)]; for (let i = 0; i < 60; i++) { const at = (i * 7) % (keys.length + 1); const k = check(at === 0 ? null : keys[at - 1], at === keys.length ? null : keys[at]); keys.splice(at, 0, k); } assert.deepStrictEqual([...keys].sort(), keys); assert.equal(new Set(keys).size, keys.length);"
+        }
+       ],
+       "hints": [
+        "Treat a missing digit of `a` as 0 and a missing digit of `b` as 36 (\"one past z\").",
+        "When the first differing digits are adjacent, the result must start with `a`'s prefix plus `a`'s digit; from then on there is no upper limit.",
+        "The midpoint is always above `da`, so the last digit is never `0`."
+       ],
+       "explanation": "The digit-by-digit midpoint mirrors decimal fractions: between 0.4 and 0.5 you go one place deeper (0.45). Because the appended digit is always strictly above `a`'s digit, the key never ends in `0` and there is always room before it. The tests check properties (validity, ordering, length) rather than exact strings, so any correct algorithm passes.",
+       "skills": [
+        "crud-relations/ordering",
+        "problem-solving",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/is-valid-rank",
+       "type": "code",
+       "title": "Validate a client-sent rank",
+       "prompt": "Export `isValidRank(key, maxLength)`: `true` only for a non-empty string of at most `maxLength` characters, every character in `0123456789abcdefghijklmnopqrstuvwxyz`, not ending in `0`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function isValidRank(key, maxLength) {\n  // your code here\n}\n",
+       "solution": "export function isValidRank(key, maxLength) {\n  return typeof key === 'string' && key.length > 0 && key.length <= maxLength && /^[0-9a-z]*[1-9a-z]$/.test(key);\n}",
+       "tests": [
+        {
+         "name": "isValidRank(\"i\", 32) → true (inputs frozen)",
+         "input": [
+          "i",
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"i\",32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isValidRank(\"0i\", 32) → true (inputs frozen)",
+         "input": [
+          "0i",
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"0i\",32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isValidRank(\"i0\", 32) → false (inputs frozen)",
+         "input": [
+          "i0",
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"i0\",32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isValidRank(\"\", 32) → false (inputs frozen)",
+         "input": [
+          "",
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"\",32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isValidRank(\"I\", 32) → false (inputs frozen)",
+         "input": [
+          "I",
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"I\",32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isValidRank(\"a-b\", 32) → false (inputs frozen)",
+         "input": [
+          "a-b",
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"a-b\",32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isValidRank(\"abcdef\", 5) → false (inputs frozen)",
+         "input": [
+          "abcdef",
+          5
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"abcdef\",5]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isValidRank(7, 32) → false (inputs frozen)",
+         "input": [
+          7,
+          32
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([7,32]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        }
+       ],
+       "hints": [
+        "One regex can check the alphabet and the last character."
+       ],
+       "explanation": "If clients may send ranks, the server must validate them: wrong characters break ordering, a trailing `0` removes the room before the key, and a length cap stops one client from bloating the column. Many APIs avoid the question by taking `beforeId`/`afterId` and computing the rank server-side.",
+       "skills": [
+        "crud-relations/ordering",
+        "crud-validation"
+       ],
+       "reviewOf": "crud-relations/ordering/rank-keys/key-between"
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/sort-by-rank",
+       "type": "code",
+       "title": "Sort with a tie-breaker",
+       "prompt": "Export `sortByRank(items)`: return a NEW array of `{ id, rank }` sorted by `rank` (plain string comparison, not `localeCompare`), then by `id` ascending. Do not modify the input.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function sortByRank(items) {\n  // your code here\n}\n",
+       "solution": "export function sortByRank(items) {\n  return [...items].sort((x, y) => (x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : x.id - y.id));\n}",
+       "tests": [
+        {
+         "name": "sortByRank([{\"id\":3,\"rank\":\"m\"},{\"id\":1,\"rank\":\"i\"},{\"id\":2,\"rank\":\"r\"}]) → [{\"id\":1,\"rank\":\"i\"},{\"id\":3,\"rank\":\"m\"},{\"id\":2,\"rank\":\"r\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 3,
+            "rank": "m"
+           },
+           {
+            "id": 1,
+            "rank": "i"
+           },
+           {
+            "id": 2,
+            "rank": "r"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.sortByRank, 'function', 'export a function named sortByRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":3,\"rank\":\"m\"},{\"id\":1,\"rank\":\"i\"},{\"id\":2,\"rank\":\"r\"}]]);\n      let got;\n      try { got = mod.sortByRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('sortByRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"rank\":\"i\"},{\"id\":3,\"rank\":\"m\"},{\"id\":2,\"rank\":\"r\"}]);\n    "
+        },
+        {
+         "name": "sortByRank([{\"id\":9,\"rank\":\"m\"},{\"id\":4,\"rank\":\"m\"},{\"id\":1,\"rank\":\"a\"}]) → [{\"id\":1,\"rank\":\"a\"},{\"id\":4,\"rank\":\"m\"},{\"id\":9,\"rank\":\"m\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 9,
+            "rank": "m"
+           },
+           {
+            "id": 4,
+            "rank": "m"
+           },
+           {
+            "id": 1,
+            "rank": "a"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.sortByRank, 'function', 'export a function named sortByRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":9,\"rank\":\"m\"},{\"id\":4,\"rank\":\"m\"},{\"id\":1,\"rank\":\"a\"}]]);\n      let got;\n      try { got = mod.sortByRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('sortByRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"rank\":\"a\"},{\"id\":4,\"rank\":\"m\"},{\"id\":9,\"rank\":\"m\"}]);\n    "
+        },
+        {
+         "name": "sortByRank([{\"id\":1,\"rank\":\"a\"},{\"id\":2,\"rank\":\"9\"},{\"id\":3,\"rank\":\"a0i\"}]) → [{\"id\":2,\"rank\":\"9\"},{\"id\":1,\"rank\":\"a\"},{\"id\":3,\"rank\":\"a0i\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "rank": "a"
+           },
+           {
+            "id": 2,
+            "rank": "9"
+           },
+           {
+            "id": 3,
+            "rank": "a0i"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.sortByRank, 'function', 'export a function named sortByRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"rank\":\"a\"},{\"id\":2,\"rank\":\"9\"},{\"id\":3,\"rank\":\"a0i\"}]]);\n      let got;\n      try { got = mod.sortByRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('sortByRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":2,\"rank\":\"9\"},{\"id\":1,\"rank\":\"a\"},{\"id\":3,\"rank\":\"a0i\"}]);\n    "
+        }
+       ],
+       "hints": [
+        "Copy first; compare ranks with `<` and `>`, then ids."
+       ],
+       "explanation": "Plain string comparison matches how the keys were generated (and SQL's binary collation). The id tie-breaker keeps duplicate ranks deterministic.",
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/spot-swapped-rank",
+       "title": "Dropped cards land in the wrong place",
+       "prompt": "Dragging a card between cards A (rank `\"i\"`) and B (rank `\"r\"`) puts it after B, or throws. `keyBetween(a, b)` is correct and expects `a < b`. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which argument is the lower bound?"
+       ],
+       "explanation": "Line 4 passes the neighbours in the wrong order. With `a > b` the precondition is broken and the result sorts outside the gap. Call `keyBetween(prev, next)`.",
+       "type": "spot",
+       "code": "function rankForDrop(cards, index) {\n  const prev = index > 0 ? cards[index - 1].rank : null;\n  const next = index < cards.length ? cards[index].rank : null;\n  return keyBetween(next, prev);\n}",
+       "bugLines": [
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/ordering",
+        "debugging"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/match-ordering-models",
+       "title": "Ordering model → trade-off",
+       "prompt": "Match each ordering model with its main trade-off.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Count the writes per move and the failure mode."
+       ],
+       "explanation": "All four are used in real products. Rank keys and gapped integers are the usual choices for lists that are reordered often and concurrently.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Dense positions 1..n",
+         "right": "every move rewrites a range of rows"
+        },
+        {
+         "left": "Gapped integers",
+         "right": "one write per move until a renumber"
+        },
+        {
+         "left": "Fractional rank keys",
+         "right": "always one write, but keys can grow long"
+        },
+        {
+         "left": "Order array stored on the parent",
+         "right": "one write, but concurrent edits clobber the array"
+        }
+       ],
+       "skills": [
+        "crud-relations/ordering",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/card-rebalance",
+       "title": "Recall",
+       "prompt": "When and how do you rebalance fractional rank keys?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Rebalancing is rare housekeeping, unlike renumbering dense positions on every move.",
+       "type": "flashcard",
+       "back": "When a list's longest key passes a limit (for example 32 characters), a background job reassigns short, evenly spread keys to the whole list in one transaction, preserving the current order.",
+       "skills": [
+        "crud-relations/ordering"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/worked-kanban-drop",
+       "title": "Dropping a card on a kanban board",
+       "prompt": "Column ranks: A `\"i\"`, B `\"r\"`. The user drops card X between A and B.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Neighbours express intent; the server resolves ranks."
+       ],
+       "explanation": "Server-side rank computation from neighbour ids combines one-write moves with robustness to concurrent changes.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "The client sends `POST /cards/X/move { \"afterId\": \"A\", \"beforeId\": \"B\" }`. The server loads the current ranks of A and B.",
+         "question": "What rank does the server compute?",
+         "options": [
+          "`keyBetween(\"i\", \"r\")` = \"m\"",
+          "\"ir\"",
+          "\"z\""
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "\"m\" sorts between \"i\" and \"r\". Meanwhile another user moved B to a different column.",
+         "question": "B is no longer in this column. What should the server do?",
+         "options": [
+          "Recompute from A and whatever now follows A in this column",
+          "Fail the move with 500",
+          "Use the stale rank \"r\" anyway, because the user dropped the card there"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "The neighbour ids express intent (\"just after A\"), so the server re-resolves them against current data. If A disappeared too, it can fall back to the end of the column and say so in the response."
+        }
+       ],
+       "skills": [
+        "crud-relations/ordering",
+        "consistency"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "practice-lab",
+   "title": "Practice Lab",
+   "lessons": [
+    {
+     "id": "recall-deck",
+     "title": "Recall Deck",
+     "explanation": "\n## Studying with flashcards\n\nFlashcards train **retrieval**: pulling an idea out of memory strengthens it far more than re-reading it. Answer out loud *before* flipping, then rate yourself honestly. \"I sort of knew it\" is a miss.\n\n### Worked example\n\nFront: *\"Why do materialized paths end with a slash?\"* Before flipping, give the whole answer: \"So a prefix match on `/1/4/` cannot also match `/1/40/`. The separator makes 'starts with' mean 'inside this subtree'.\" If you only said \"for prefix matching\", you missed the part that prevents the bug, so rate it lower.\n\nThis deck covers the whole course: parent-scoped children, delete policies, materialized paths, positions and rank keys.\n\n### Common mistakes\n\n- Flipping first and deciding afterwards that you knew it.\n- Rating generously, so the scheduler stops showing cards you actually miss.\n- Memorising the card's wording instead of explaining the idea with your own example.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/practice-lab/recall-deck/card-lab-chain",
+       "title": "Recall",
+       "prompt": "What must `GET /projects/1/tasks/9` check besides \"task 9 exists\"?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "One JOIN query checks the whole chain.",
+       "type": "flashcard",
+       "back": "That task 9 belongs to project 1 **and** that project 1 belongs to the caller's organisation (taken from the session). Either failure is a 404.",
+       "skills": [
+        "crud-relations/practice-lab",
+        "authorization"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/recall-deck/card-lab-rules",
+       "title": "Recall",
+       "prompt": "Give one relationship each that fits CASCADE, RESTRICT and SET NULL.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Parts go with their whole; meaningful records block deletes; optional links are cleared.",
+       "type": "flashcard",
+       "back": "CASCADE: invoice → invoice lines. RESTRICT: customer → invoices. SET NULL: user → tasks they are assigned to.",
+       "skills": [
+        "crud-relations/practice-lab"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/recall-deck/card-lab-cycle",
+       "title": "Recall",
+       "prompt": "How do you detect that moving a node would create a cycle, using materialized paths?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "With slash-terminated paths it is one `startsWith`.",
+       "type": "flashcard",
+       "back": "The destination's path starts with the node's path, which means the destination is the node itself or one of its descendants.",
+       "skills": [
+        "crud-relations/practice-lab"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/recall-deck/card-lab-rank",
+       "title": "Recall",
+       "prompt": "Why can fractional rank keys always fit a new key between two neighbours?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "The cost is key growth, handled by occasional rebalancing.",
+       "type": "flashcard",
+       "back": "Strings can always go one character deeper: between \"i\" and \"j\" there is \"ii\". Keys never end in \"0\", so there is always room before a key too.",
+       "skills": [
+        "crud-relations/practice-lab",
+        "data-transformation"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "parsons",
+     "title": "Parsons Problems",
+     "explanation": "\n## Studying with Parsons problems\n\nA Parsons problem gives you the right lines in the wrong order, so you practise **structure** without fighting syntax. Before dragging, say the steps aloud and note which line needs a value that another line produces. Distractors are near-copies with one decisive difference: read them character by character.\n\n### Worked example\n\nFor a subtree move the steps are: start the transaction → read both paths → reject missing or cyclic moves → update the node's parent → rewrite the paths → commit. The path rewrite needs the old path, which only exists after the read, so the read must come first. A distractor might use `LIKE oldPath.slice(0, -1) + '%'`; you reject it because it drops the trailing slash.\n\n### Common mistakes\n\n- Ordering lines by how they look rather than by what they depend on.\n- Missing a distractor that differs by one token.\n- Forgetting that `ROLLBACK` on early returns is part of the structure.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/practice-lab/parsons/parsons-lab-scoped-query",
+       "title": "A chain-checking query",
+       "prompt": "Arrange the SQL that loads task `?` of project `?` for organisation `?`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "SELECT, FROM, JOIN, WHERE."
+       ],
+       "explanation": "The JOIN brings in the parent so its organisation can be checked. The distractor skips the tenant check.",
+       "type": "parsons",
+       "lines": [
+        "SELECT t.id, t.title",
+        "FROM tasks t",
+        "JOIN projects p ON p.id = t.project_id",
+        "WHERE t.id = ? AND t.project_id = ? AND p.org_id = ?"
+       ],
+       "distractors": [
+        "WHERE t.id = ? AND t.project_id = ?"
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "sql-joins"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/parsons/parsons-lab-move-tx",
+       "title": "Move a subtree",
+       "prompt": "Arrange the body of `moveCategory` (error handling omitted).",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Reads happen inside the transaction."
+       ],
+       "explanation": "Begin, read both paths, reject bad moves, update the parent and rewrite the subtree in one statement, commit. The distractor drops the trailing slash and would drag sibling subtrees such as `/1/40/` along.",
+       "type": "parsons",
+       "lines": [
+        "db.exec('BEGIN IMMEDIATE');",
+        "const read = db.prepare('SELECT path FROM categories WHERE id = ?'), node = read.get(id), dest = read.get(newParentId);",
+        "if (!node || !dest || dest.path.startsWith(node.path)) { db.exec('ROLLBACK'); return null; }",
+        "db.prepare('UPDATE categories SET parent_id = CASE WHEN id = ? THEN ? ELSE parent_id END, path = ? || substr(path, ?) WHERE path LIKE ?').run(id, newParentId, dest.path + id + '/', node.path.length + 1, node.path + '%');",
+        "db.exec('COMMIT');"
+       ],
+       "distractors": [
+        "db.prepare('UPDATE categories SET parent_id = CASE WHEN id = ? THEN ? ELSE parent_id END, path = ? || substr(path, ?) WHERE path LIKE ?').run(id, newParentId, dest.path + id + '/', node.path.length + 1, node.path.slice(0, -1) + '%');"
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "sql-transactions"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/parsons/parsons-lab-plan",
+       "title": "Walk the cascade",
+       "prompt": "Arrange the breadth-first walk in `planDelete`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "The Set is built from the array."
+       ],
+       "explanation": "The queue (`deletes`) grows while the loop walks it; `seen` stops cycles.",
+       "type": "parsons",
+       "lines": [
+        "const deletes = [entity];",
+        "const seen = new Set(deletes);",
+        "for (let i = 0; i < deletes.length; i++) {",
+        "  for (const r of relations) if (r.parent === deletes[i] && r.onDelete === 'cascade' && !seen.has(r.child)) { seen.add(r.child); deletes.push(r.child); }",
+        "}"
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "problem-solving"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/parsons/parsons-lab-key",
+       "title": "Digit-by-digit midpoint",
+       "prompt": "Arrange the loop body of `keyBetween`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Equal digits are copied; adjacent digits go one level deeper."
+       ],
+       "explanation": "Read both digits, copy while equal, return the middle digit when there is room, otherwise keep `a`'s digit and drop the upper bound.",
+       "type": "parsons",
+       "lines": [
+        "const da = i < lo.length ? DIGITS.indexOf(lo[i]) : 0, db = hi !== null && i < hi.length ? DIGITS.indexOf(hi[i]) : DIGITS.length;",
+        "const mid = Math.floor((da + db) / 2); if (mid > da) return out + DIGITS[mid];",
+        "out += DIGITS[da]; if (da !== db) hi = null;"
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "problem-solving"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "fill-in",
+     "title": "Fill in the Blanks",
+     "explanation": "\n## Studying with completion problems\n\nEach blank hides one decision: a keyword, an operator, a delete rule. Read the whole template first; the surrounding lines usually rule out every answer but one.\n\n### Worked example\n\nTemplate: `assignee_id INTEGER REFERENCES users(id) ON DELETE ___`. The comment says \"deleting a user keeps their tasks, unassigned\". CASCADE would delete the tasks and RESTRICT would block the user delete, so the blank is `SET NULL`.\n\n### Common mistakes\n\n- Answering what usually goes there instead of what this code needs.\n- Ignoring constraints in the lines after the blank.\n- Writing a whole clause when the blank is one keyword.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/practice-lab/fill-in/fill-lab-rules",
+       "title": "Delete rules",
+       "prompt": "Complete the foreign keys.",
+       "difficulty": 1,
+       "xp": 10,
+       "hints": [
+        "Part of a whole versus a record with meaning."
+       ],
+       "explanation": "Lines cascade with their invoice; invoices block customer deletes. (`NO ACTION` also blocks, with the check deferred to the end of the statement.)",
+       "type": "fill",
+       "template": "-- an invoice line cannot exist without its invoice\ninvoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE ___,\n-- paid invoices must survive a customer delete\ncustomer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE ___",
+       "blanks": [
+        [
+         "CASCADE"
+        ],
+        [
+         "RESTRICT",
+         "NO ACTION"
+        ]
+       ],
+       "mode": "code",
+       "caseSensitive": false,
+       "skills": [
+        "crud-relations/practice-lab",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/fill-in/fill-lab-subtree",
+       "title": "The subtree query",
+       "prompt": "Complete the query for every category under Kitchen (path `/1/4/`), Kitchen included.",
+       "difficulty": 1,
+       "xp": 10,
+       "hints": [
+        "A prefix match with a wildcard."
+       ],
+       "explanation": "`LIKE '/1/4/%'` matches Kitchen and everything below it, and nothing under `/1/40/`.",
+       "type": "fill",
+       "template": "SELECT id FROM categories WHERE path ___ ?\n-- bound value: '/1/4/' + '___'",
+       "blanks": [
+        [
+         "LIKE",
+         "like"
+        ],
+        [
+         "%"
+        ]
+       ],
+       "mode": "code",
+       "skills": [
+        "crud-relations/practice-lab",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/fill-in/fill-lab-pragma",
+       "title": "SQLite foreign keys",
+       "prompt": "Complete the statement that turns on foreign-key enforcement for a SQLite connection.",
+       "difficulty": 1,
+       "xp": 10,
+       "hints": [
+        "It is off by default, per connection."
+       ],
+       "explanation": "Without this pragma SQLite parses `REFERENCES` clauses but enforces nothing.",
+       "type": "fill",
+       "template": "PRAGMA ___ = ___;",
+       "blanks": [
+        [
+         "foreign_keys"
+        ],
+        [
+         "ON",
+         "1",
+         "true"
+        ]
+       ],
+       "mode": "code",
+       "caseSensitive": false,
+       "skills": [
+        "crud-relations/practice-lab",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/fill-in/fill-lab-statuses",
+       "title": "Relationship error codes",
+       "prompt": "Fill in the status codes.",
+       "difficulty": 1,
+       "xp": 10,
+       "hints": [
+        "Not found, conflict with existing data, invalid move."
+       ],
+       "explanation": "A mismatched parent is a missing resource (404). Dependents that block a delete conflict with current state (409). A cyclic move is commonly 409 or 422; pick one and document it.",
+       "type": "fill",
+       "template": "Task exists but under another project in the URL: ___\nDelete blocked by a RESTRICT foreign key: ___\nMove would make a category its own ancestor: ___",
+       "blanks": [
+        [
+         "404"
+        ],
+        [
+         "409"
+        ],
+        [
+         "409",
+         "422",
+         "400"
+        ]
+       ],
+       "mode": "text",
+       "skills": [
+        "crud-relations/practice-lab",
+        "http-semantics"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "spot-the-bug",
+     "title": "Spot the Bug",
+     "explanation": "\n## Studying with spot-the-bug\n\nEach item gives a symptom and some code. Trace the symptom's actual input through the code until state goes wrong, and click the line where the fault is **caused**.\n\n### Worked example\n\nSymptom: \"moving Kitchen also moved Garden\". Input: Kitchen's path `/1/4/`, Garden's `/1/40/`. Trace the UPDATE's `LIKE` value: if the code builds `/1/4%`, Garden matches. The faulty line is the one that builds the pattern, not the UPDATE that runs it.\n\n### Common mistakes\n\n- Clicking where the wrong value surfaces instead of where it is produced.\n- Fixing a different bug than the one described.\n- Reasoning abstractly instead of with the symptom's data.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/practice-lab/spot-the-bug/spot-lab-move-dest",
+       "title": "Tasks moved into another tenant's project",
+       "prompt": "`moveTask` let a user move their task into a project owned by another organisation. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Both ends of the move need the tenant check."
+       ],
+       "explanation": "Line 4 loads the destination by id alone. Add `AND org_id = ?` with `orgId`, so another tenant's project is simply not found. (A real version also wraps the reads and the write in one transaction.)",
+       "type": "spot",
+       "code": "function moveTask(db, orgId, taskId, toProjectId) {\n  const task = db.prepare('SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ? AND p.org_id = ?').get(taskId, orgId);\n  if (!task) return { ok: false, error: 'not_found' };\n  const dest = db.prepare('SELECT id, archived FROM projects WHERE id = ?').get(toProjectId);\n  if (!dest || dest.archived) return { ok: false, error: 'bad_destination' };\n  db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(toProjectId, taskId);\n  return { ok: true };\n}",
+       "bugLines": [
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/practice-lab",
+        "authorization"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/spot-the-bug/spot-lab-cycle",
+       "title": "A category became its own grandparent",
+       "prompt": "Moving *Kitchen* (`/1/4/`) under *Knives* (`/1/4/9/`) succeeded and broke the tree. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which path should be the prefix of which?"
+       ],
+       "explanation": "Line 3 checks whether the node is inside the destination (moving to an ancestor, which is fine). It must check whether the destination is inside the node: `!destPath.startsWith(nodePath)`.",
+       "type": "spot",
+       "code": "function canMove(nodePath, destPath) {\n  if (destPath === nodePath) return false;\n  return !nodePath.startsWith(destPath);\n}",
+       "bugLines": [
+        3
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/practice-lab",
+        "debugging"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/spot-the-bug/spot-lab-rank-sort",
+       "title": "Cards reorder on some machines",
+       "prompt": "The board renders in a different order on machines with certain locale settings, although ranks are stored correctly. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which comparison did the rank algorithm assume?"
+       ],
+       "explanation": "Line 2 compares ranks with `localeCompare`, whose ordering depends on locale and collation rules, while the keys were generated for plain code-unit order. Compare with `<`/`>` (and use a binary collation in SQL).",
+       "type": "spot",
+       "code": "function sortCards(cards) {\n  return [...cards].sort((a, b) => a.rank.localeCompare(b.rank) || a.id - b.id);\n}",
+       "bugLines": [
+        2
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/practice-lab",
+        "debugging"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/spot-the-bug/spot-lab-preview-count",
+       "title": "The preview says 0 comments",
+       "prompt": "Deleting a project shows \"also deletes 12 tasks and 0 comments\", but its tasks have 30 comments. Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "What value is bound to `task_id`?"
+       ],
+       "explanation": "Line 3 compares comments' `task_id` with the project id. Join through tasks: `FROM comments c JOIN tasks t ON t.id = c.task_id WHERE t.project_id = ?`.",
+       "type": "spot",
+       "code": "function deletePreview(db, projectId) {\n  const tasks = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE project_id = ?').get(projectId).n;\n  const comments = db.prepare('SELECT COUNT(*) AS n FROM comments WHERE task_id = ?').get(projectId).n;\n  return { tasks, comments };\n}",
+       "bugLines": [
+        3
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-relations/practice-lab",
+        "sql-joins"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "matching",
+     "title": "Matching",
+     "explanation": "\n## Studying with matching\n\nMatching practises **discrimination**: telling apart ideas that sound alike. The ordering models and tree models in this course all \"store an order\" or \"store a hierarchy\". The skill is knowing which operation each one makes cheap. Before choosing, name that one property for every left item.\n\n### Worked example\n\nLeft: *\"Gapped integers\"*. Unique property: one write per move **until** the gap runs out and a renumber is needed. \"Always one write\" describes rank keys instead. Matching on \"one write\" alone picks wrong; matching on \"until a renumber\" picks right.\n\n### Common mistakes\n\n- Matching on shared words instead of meaning.\n- Forcing the last items to fit after locking early guesses.\n- Not reading every right-hand option first.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/practice-lab/matching/match-lab-status",
+       "title": "Situation → response",
+       "prompt": "Match each situation to the API response.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Missing versus conflicting."
+       ],
+       "explanation": "A wrong parent is a missing resource; blocked deletes and archived destinations conflict with current state and should say why.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Child under the wrong parent in the URL",
+         "right": "404 Not Found"
+        },
+        {
+         "left": "Delete blocked by dependents",
+         "right": "409 has_dependents"
+        },
+        {
+         "left": "Moved successfully",
+         "right": "200 with the new position"
+        },
+        {
+         "left": "Destination project is archived",
+         "right": "409 destination_archived"
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/matching/match-lab-trees",
+       "title": "Tree task → technique",
+       "prompt": "Match each hierarchy task to the technique this course used.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Each is a single expression over paths."
+       ],
+       "explanation": "Materialized paths turn hierarchy questions into string operations on one column (use GLOB or a range for an index-friendly prefix lookup in SQLite).",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Everything under Kitchen",
+         "right": "path LIKE prefix plus %"
+        },
+        {
+         "left": "Breadcrumbs",
+         "right": "split the path into ids"
+        },
+        {
+         "left": "Prevent cycles",
+         "right": "destination path must not start with node path"
+        },
+        {
+         "left": "Move a subtree",
+         "right": "one UPDATE with substr and ||"
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/matching/match-lab-bugs",
+       "title": "Symptom → cause",
+       "prompt": "Match each symptom to its cause.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Each cause is one line in this course."
+       ],
+       "explanation": "Each relationship bug in this course comes from one missing boundary: a separator, a scope, a pragma, an inclusive range, a collation.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Sibling subtree dragged along",
+         "right": "prefix without the trailing slash"
+        },
+        {
+         "left": "Cross-tenant child read",
+         "right": "parent checked but not its org"
+        },
+        {
+         "left": "Children left after delete",
+         "right": "foreign keys not enabled"
+        },
+        {
+         "left": "Duplicate positions after a move",
+         "right": "shift range excludes the target"
+        },
+        {
+         "left": "Order differs by locale",
+         "right": "localeCompare on rank keys"
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/matching/match-lab-moves",
+       "title": "Move API → robustness",
+       "prompt": "Match each move API with how it behaves when someone else edits the list at the same time.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Which ones carry the user's intent?"
+       ],
+       "explanation": "Neighbour-relative moves with server-side ranks preserve intent and write one row; indexes and whole arrays do not survive concurrency.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "position: 3",
+         "right": "lands wherever index 3 now is"
+        },
+        {
+         "left": "beforeId: 12",
+         "right": "lands next to the neighbour the user saw"
+        },
+        {
+         "left": "full reordered id array",
+         "right": "overwrites the other user's change"
+        },
+        {
+         "left": "afterId plus server-computed rank",
+         "right": "one write, intent preserved"
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "worked-examples",
+     "title": "Worked Examples",
+     "explanation": "\n## Studying with worked examples\n\nEach worked example reveals an expert solution step by step and asks you to **predict the next step** first. Commit to an answer before you click, even a guess; a wrong prediction is the most useful moment, so re-read that step.\n\n### Worked example\n\nStep: \"The admin deletes customer 7, who has invoices; the FK is `ON DELETE RESTRICT`.\" Checkpoint: \"What does the API return?\" Predict with the course's rule (blocked deletes conflict with state): `409 has_dependents`. The reveal confirms it and suggests archiving instead.\n\n### Common mistakes\n\n- Clicking through without predicting.\n- Treating a wrong prediction as failure instead of a cue to slow down.\n- Skipping the last step, which shows the finished solution.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/practice-lab/worked-examples/worked-lab-move-task",
+       "title": "Moving a task between projects",
+       "prompt": "Task 100 (project 1, org 10) is moved to project 2 (org 10), which has tasks at positions 1 and 2.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Both ends are checked; the end is max + 1."
+       ],
+       "explanation": "Moves are authorization plus ordering inside one transaction.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "The transaction starts and the task is loaded through its project, checking org 10.",
+         "question": "What does the destination lookup check?",
+         "options": [
+          "Exists, same org, not archived",
+          "Exists only",
+          "Same name as the source project, so the task keeps its context"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Project 2 passes all three checks.",
+         "question": "Which position does task 100 get?",
+         "options": [
+          "3",
+          "1",
+          "2"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Max position 2 plus 1 gives 3. The UPDATE runs and the transaction commits, so concurrent moves cannot pick the same end position."
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "authorization"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/worked-examples/worked-lab-plan-delete",
+       "title": "Planning a user delete",
+       "prompt": "Relations: user → session (cascade), user → task.assignee (set null), user → message.author (restrict).",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Cascade, then set null, then restrict."
+       ],
+       "explanation": "Planning from the relationship graph produces the exact confirmation text and the blocker.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "Walk the cascade edges from user.",
+         "question": "Which types are deleted?",
+         "options": [
+          "user and session",
+          "user, session and task",
+          "user only"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Sessions go with the user. Next, the set-null edge.",
+         "question": "What happens to the tasks?",
+         "options": [
+          "assignee becomes null",
+          "they are deleted",
+          "the delete is blocked"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Tasks stay and become unassigned. The restrict edge blocks the delete while the user has authored messages, so the UI should offer deactivation (anonymising the author) instead of a hard delete."
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/worked-examples/worked-lab-renumber",
+       "title": "No room between neighbours",
+       "prompt": "Items X(1), Y(2), Z(3) with gapped logic; move Z before Y.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Renumber, then take the midpoint."
+       ],
+       "explanation": "The fallback keeps the one-write fast path honest.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "prev is X at 1, next is Y at 2.",
+         "question": "Is there an integer strictly between 1 and 2?",
+         "options": [
+          "No",
+          "Yes, 1.5",
+          "Yes, 2"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "There is no room, so renumber the list in order: X 1000, Y 2000, Z 3000.",
+         "question": "What position does Z get now?",
+         "options": [
+          "1500",
+          "2500",
+          "1000"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "The midpoint of 1000 and 2000 is 1500, and the new order is X, Z, Y. All of this happens in one transaction, and renumbering is rare once gaps exist."
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/practice-lab/worked-examples/worked-lab-keys",
+       "title": "Inserting between adjacent keys",
+       "prompt": "Ranks: A \"i\", B \"j\". Insert C between them.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Adjacent digits mean one level deeper."
+       ],
+       "explanation": "This is exactly how decimals work: between 0.8 and 0.9 lies 0.85.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "The first digits differ: i (18) and j (19).",
+         "question": "Is there a digit strictly between them?",
+         "options": [
+          "No",
+          "Yes",
+          "Only for uppercase letters"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "They are adjacent, so keep \"i\" and continue with no upper bound.",
+         "question": "What comes next?",
+         "options": [
+          "The middle digit \"i\", giving \"ii\"",
+          "The digit \"0\", giving \"i0\"",
+          "The digit \"z\", giving \"iz\""
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "With no upper bound, the middle of 0..36 is 18, so the key is \"ii\", and \"i\" < \"ii\" < \"j\". A trailing \"0\" is never produced, so there is always room before a key too."
+        }
+       ],
+       "skills": [
+        "crud-relations/practice-lab",
+        "problem-solving"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

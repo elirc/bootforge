@@ -3,6 +3,7 @@ import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from
 import { api, errMsg, type LessonPayload, type LearningOverview } from '../api';
 import { Markdown } from '../md';
 import { ExercisePanel } from '../components/ExercisePanel';
+import { LessonNotes } from '../components/LessonNotes';
 import { useTitle } from '../title';
 import './lesson.css';
 
@@ -236,6 +237,7 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
           <button type="button" className="btn secondary lesson-to-exercises lesson-review-exercises" onClick={() => switchView('exercises', true)}>Review the exercises</button>
         </> : <button type="button" className="btn primary lesson-to-exercises" onClick={() => switchView('exercises', true)}>
           {solvedCount ? `Continue the exercises (${solvedCount}/${exercises.length}) →` : `Start the exercises (${exercises.length}) →`}</button>)}
+        {courseId && moduleId && lessonId && <LessonNotes key={`${courseId}/${moduleId}/${lessonId}`} courseId={courseId} moduleId={moduleId} lessonId={lessonId} />}
         <nav className="lesson-navigation" aria-label="Lesson navigation">
           {data.previousLesson ? <Link to={data.previousLesson.url} className="lesson-navigation-link"><span className="muted small">← Previous lesson</span><strong>{data.previousLesson.title}</strong>{data.previousLesson.courseId !== courseId && <span className="muted small">{data.previousLesson.courseTitle}</span>}</Link> : <span />}
           {data.nextLesson ? <Link to={data.nextLesson.url} className="lesson-navigation-link next"><span className="muted small">Next lesson →</span><strong>{data.nextLesson.title}</strong>{data.nextLesson.courseId !== courseId && <span className="muted small">{data.nextLesson.courseTitle}</span>}</Link> : <Link className="lesson-navigation-link next" to="/learning"><span className="muted small">End of curriculum</span><strong>Review your skill progress →</strong></Link>}

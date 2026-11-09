@@ -306,15 +306,15 @@ export interface Achievement {
   independentOnly?: boolean;
 }
 
-export type PracticeMode = 'daily' | 'unsolved' | 'due' | 'solved' | 'any';
+export type PracticeMode = 'daily' | 'unsolved' | 'due' | 'solved' | 'any' | 'check';
 
 export interface PracticeItem {
   exercise: PublicExercise & { status: 'new' | 'attempted' | 'solved' | 'revealed'; mastery: Mastery };
   url: string;
   courseTitle: string;
   lessonTitle: string;
-  /** Daily review: why this item is in the set. */
-  reason?: 'review' | 'refresh';
+  /** Daily review / skill check: why this item is in the set. */
+  reason?: 'review' | 'refresh' | 'check';
   reviewReason?: string;
   skillTitle?: string;
 }

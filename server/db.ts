@@ -60,6 +60,10 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS review_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, skill_id TEXT NOT NULL, exercise_id TEXT NOT NULL, cleared_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS notes (
+    lesson_key TEXT PRIMARY KEY, course_id TEXT NOT NULL, module_id TEXT NOT NULL, lesson_id TEXT NOT NULL,
+    body TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
 `);
 const submissionColumns = new Set((db.prepare('PRAGMA table_info(submissions)').all() as { name: string }[]).map((column) => column.name));
 if (!submissionColumns.has('miss_reason')) db.exec('ALTER TABLE submissions ADD COLUMN miss_reason TEXT;');
@@ -226,7 +230,59 @@ export function stats() {
   const { streak, bestStreak } = streaks(activityDays().map((day) => day.date));
   const level = Math.floor(Math.sqrt(totalXp / 50)) + 1;
   const nextLevelXp = 50 * level * level;
-  return { totalXp, solved, streak, bestStreak, level, nextLevelXp };
+  return { totalXp, solved, streak, bestStreak, level, nextLevelXp, todayXp: todayXp(), dailyGoal: getDailyGoal() };
+}
+
+/** XP earned today (server-local calendar day). Only the last two UTC days can contain today's events. */
+export function todayXp(now = new Date()): number {
+  const since = new Date(now.getTime() - 2 * 86400000).toISOString();
+  const today = localDay(now);
+  const rows = db.prepare('SELECT ts, xp FROM xp_events WHERE ts >= ?').all(since) as { ts: string; xp: number }[];
+  return rows.reduce((sum, row) => (localDay(row.ts) === today ? sum + row.xp : sum), 0);
+}
+
+/** Allowed daily XP goals; 0 turns the goal off. */
+export const DAILY_GOALS = [0, 20, 50, 100, 200] as const;
+
+export function getDailyGoal(): number {
+  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'dailyGoal'").get() as { value_json: string } | undefined;
+  let goal = 0;
+  try { goal = row ? Number(JSON.parse(row.value_json)) : 0; } catch { goal = 0; }
+  return (DAILY_GOALS as readonly number[]).includes(goal) ? goal : 0;
+}
+
+export function setDailyGoal(goal: number): void {
+  db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('dailyGoal', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify(goal));
+}
+
+// ---- Lesson notes ----
+
+export interface NoteRow { courseId: string; moduleId: string; lessonId: string; body: string; updatedAt: string }
+export const NOTE_MAX_CHARS = 20000;
+
+const toNote = (row: { course_id: string; module_id: string; lesson_id: string; body: string; updated_at: string }): NoteRow =>
+  ({ courseId: row.course_id, moduleId: row.module_id, lessonId: row.lesson_id, body: row.body, updatedAt: row.updated_at });
+
+export function getNote(courseId: string, moduleId: string, lessonId: string): NoteRow | null {
+  const row = db.prepare('SELECT * FROM notes WHERE lesson_key = ?').get(lessonKey({ courseId, moduleId, lessonId })) as Parameters<typeof toNote>[0] | undefined;
+  return row ? toNote(row) : null;
+}
+
+/** Saves a note; an empty (whitespace-only) body deletes it. Returns the stored note or null. */
+export function saveNote(courseId: string, moduleId: string, lessonId: string, body: string): NoteRow | null {
+  const key = lessonKey({ courseId, moduleId, lessonId });
+  if (!body.trim()) {
+    db.prepare('DELETE FROM notes WHERE lesson_key = ?').run(key);
+    return null;
+  }
+  const updatedAt = new Date().toISOString();
+  db.prepare('INSERT INTO notes (lesson_key, course_id, module_id, lesson_id, body, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(lesson_key) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at')
+    .run(key, courseId, moduleId, lessonId, body, updatedAt);
+  return { courseId, moduleId, lessonId, body, updatedAt };
+}
+
+export function allNotes(): NoteRow[] {
+  return (db.prepare('SELECT * FROM notes ORDER BY updated_at DESC').all() as Parameters<typeof toNote>[0][]).map(toNote);
 }
 
 /** Calendar day in the server's local time zone (the learner's machine), as YYYY-MM-DD. */

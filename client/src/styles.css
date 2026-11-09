@@ -117,7 +117,7 @@ h3 { font-size: 1.05rem; margin: 0.5em 0; }
 }
 .course-card:hover { text-decoration: none; }
 @media (hover: hover) { .course-card:hover { border-color: var(--accent); } }
-.course-num { flex: 0 0 2.2ch; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--bg3); -webkit-text-stroke: 1px var(--muted); }
+.course-num { flex: 0 0 auto; min-width: 2.2ch; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--bg3); -webkit-text-stroke: 1px var(--muted); }
 .course-body { flex: 1; }
 .course-body p { margin: 0 0 10px; color: var(--muted); font-size: 0.9rem; }
 .progress-row { display: flex; align-items: center; gap: 10px; }

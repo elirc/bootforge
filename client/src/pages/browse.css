@@ -16,7 +16,7 @@
 
 .learning-page .learning-bottom-grid { align-items: start; }
 .learning-page .skill-heading .concept-tag { margin-left: 4px; }
-.learning-page .skill-more { margin: 14px 0 0; text-align: center; }
+.learning-page .skill-more, .dashboard-page .course-more { margin: 14px 0 0; text-align: center; }
 
 /* ---- Phones ---- */
 @media (max-width: 700px) {
@@ -95,3 +95,18 @@
   .learning-page .bookmark-row a { display: inline-block; padding: 3px 0; }
   .learning-page .bookmark-row .btn { min-height: 40px; }
 }
+
+/* Daily goal (dashboard resume card) */
+.dashboard-page .daily-goal { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.dashboard-page .daily-goal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.dashboard-page .daily-goal-picker { display: inline-flex; align-items: center; gap: 6px; }
+.dashboard-page .daily-goal-picker select { width: auto; padding: 4px 8px; }
+.dashboard-page .daily-goal-note { margin: 6px 0 0; }
+
+/* Notes page */
+.notes-page .notes-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.notes-page .notes-toolbar .text-input { flex: 1 1 240px; }
+.notes-page .notes-group { margin-top: 20px; }
+.notes-page .note-card { margin: 10px 0; padding: 12px 16px; }
+.notes-page .note-card h3 { margin-top: 0; }
+.notes-page .note-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }

@@ -110,6 +110,9 @@ export function achievements(): Achievement[] {
 export interface PracticeFilters { mode?: PracticeMode; courseId?: string; difficulty?: number; type?: string; skill?: string; count?: number }
 
 const REFRESH_AFTER_DAYS = 14;
+/** Skill check: quick, objectively graded formats only (no code, written, flashcards or long walkthroughs). */
+const CHECK_TYPES = new Set(['quiz', 'output', 'fill', 'match', 'spot', 'parsons']);
+const CHECK_MAX = 25;
 
 /** Random drill set. App code (not course content), so server-side randomness is fine here. */
 export function practiceSet(filters: PracticeFilters, random: () => number = Math.random): PracticeSet {
@@ -140,6 +143,25 @@ export function practiceSet(filters: PracticeFilters, random: () => number = Mat
     lessonTitle: item.lessonTitle,
     ...extra,
   });
+
+  if (mode === 'check') {
+    // Skill check: one quick, auto-graded probe per lesson of one course, in course order, so the
+    // summary can say which lessons the learner already knows. Practice labs are course-wide review,
+    // so they are skipped. Long courses are sampled evenly down to CHECK_MAX lessons.
+    const course = filters.courseId ? getCourses().find((c) => c.id === filters.courseId) : undefined;
+    if (!course) return { items: [], available: 0 };
+    const lessons = course.modules.filter((mod) => mod.id !== 'practice-lab')
+      .flatMap((mod) => mod.lessons.map((lesson) => ({ mod, lesson })))
+      .map(({ mod, lesson }) => ({ mod, lesson, probes: lesson.exercises.filter((ex) => CHECK_TYPES.has(ex.type) && ex.difficulty <= 2) }))
+      .filter((entry) => entry.probes.length > 0);
+    const picked = lessons.length <= CHECK_MAX ? lessons
+      : Array.from({ length: CHECK_MAX }, (_, i) => lessons[Math.round((i * (lessons.length - 1)) / (CHECK_MAX - 1))]);
+    const items = picked.map(({ mod, lesson, probes }) => {
+      const exercise = probes[Math.floor(random() * probes.length)];
+      return toItem({ exercise, courseId: course.id, courseTitle: course.title, moduleId: mod.id, lessonId: lesson.id, lessonTitle: lesson.title }, { reason: 'check' });
+    });
+    return { items, available: lessons.length };
+  }
 
   if (mode === 'daily') {
     // Due reviews (most overdue first, one entry per exercise), then a few long-untouched solved

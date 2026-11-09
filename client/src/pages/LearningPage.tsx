@@ -117,7 +117,7 @@ export function LearningPage() {
 
   return <div className="learning-page">
     <p className="breadcrumb"><Link to="/">Courses</Link> / My learning</p>
-    <div className="page-heading"><div><h1>My learning</h1><p className="muted">Track how you solved a task, practice weak skills, and collect evidence from real projects.</p></div>{data.resume && <Link to={data.resume.url} className="btn primary inline-button">Resume learning</Link>}</div>
+    <div className="page-heading"><div><h1>My learning</h1><p className="muted">Track how you solved a task, practice weak skills, and collect evidence from real projects. Your lesson notes are on <Link to="/notes">My notes</Link>.</p></div>{data.resume && <Link to={data.resume.url} className="btn primary inline-button">Resume learning</Link>}</div>
     {error && <p className="error" role="alert">Could not refresh your progress: {error} <button className="btn secondary" onClick={() => setRetry((value) => value + 1)}>Try again</button></p>}
     <div className="learning-metrics">
       <div className="surface-card"><strong>{independent}</strong><span>Skills practiced independently</span></div>

@@ -13,7 +13,7 @@ import {
   lessonNeighbors,
   searchContent,
 } from './content.ts';
-import { recordReveal, recordHint, allProgress, stats, saveResume, setBookmark, isBookmarked, exerciseState, addProjectEvidence } from './db.ts';
+import { recordReveal, recordHint, allProgress, stats, saveResume, setBookmark, isBookmarked, exerciseState, addProjectEvidence, DAILY_GOALS, setDailyGoal, getNote, saveNote, allNotes, NOTE_MAX_CHARS } from './db.ts';
 import { learningOverview, skillCatalog, completeSubmission, scheduleReview, deferReview, gradeWritten, tagMissReason, MISS_REASONS } from './learning.ts';
 import { activityStats, achievements, practiceSet } from './insights.ts';
 // @ts-ignore - plain JS module shared with tooling
@@ -23,6 +23,8 @@ import { INTERACTIVE_TYPES, gradeInteractive, optionOrder, solutionText, stepsTo
 import { trackFor } from '../shared/tracks.ts';
 import type { Exercise, GradeResult, InteractiveExercise, MissReason, PracticeMode } from '../shared/types.ts';
 
+/** Skill-check probes: a failed probe measures what the learner hasn't studied yet, so it schedules no review. */
+const isProbe = (req: express.Request) => req.body?.context === 'check';
 const isInteractive = (ex: Exercise): ex is InteractiveExercise => INTERACTIVE_TYPES.includes(ex.type);
 const EXERCISE_TYPES = ['code', 'quiz', 'output', 'written', ...INTERACTIVE_TYPES] as string[];
 
@@ -146,7 +148,7 @@ app.post('/api/hint', (req, res) => {
   const ex = typeof req.body?.exerciseId === 'string' ? getExercise(req.body.exerciseId) : undefined;
   if (!ex) return res.status(404).json({ error: 'exercise not found' });
   recordHint(ex.id, ex.hints.length);
-  if (ex.hints.length) scheduleReview(ex, false, true);
+  if (ex.hints.length && !isProbe(req)) scheduleReview(ex, false, true);
   res.json(exerciseState(ex.id));
 });
 
@@ -181,7 +183,7 @@ app.post('/api/grade', async (req, res, next) => {
       out.explanation = ex.explanation;
       out.solution = ex.solution;
     }
-    res.json(completeSubmission(ex, code, out));
+    res.json(completeSubmission(ex, code, out, undefined, { probe: isProbe(req) }));
   } catch (error) { next(error); }
 });
 
@@ -201,7 +203,7 @@ app.post('/api/grade-quiz', (req, res) => {
   if (pass) {
     out.explanation = ex.explanation;
   }
-  res.json(completeSubmission(ex, String(answerIndex), out));
+  res.json(completeSubmission(ex, String(answerIndex), out, undefined, { probe: isProbe(req) }));
 });
 
 app.post('/api/grade-output', (req, res) => {
@@ -223,7 +225,7 @@ app.post('/api/grade-output', (req, res) => {
   if (pass) {
     out.explanation = ex.explanation;
   }
-  res.json(completeSubmission(ex, answer, out));
+  res.json(completeSubmission(ex, answer, out, undefined, { probe: isProbe(req) }));
 });
 
 app.post('/api/grade-written', (req, res) => {
@@ -232,7 +234,7 @@ app.post('/api/grade-written', (req, res) => {
   if (!ex || ex.type !== 'written') return res.status(404).json({ error: 'written exercise not found' });
   if (typeof answer !== 'string' || !Array.isArray(criteria) || criteria.some((id) => typeof id !== 'string'))
     return res.status(400).json({ error: 'An answer and an array of rubric criteria are required.' });
-  res.json(completeSubmission(ex, answer, gradeWritten(ex, answer, criteria)));
+  res.json(completeSubmission(ex, answer, gradeWritten(ex, answer, criteria), undefined, { probe: isProbe(req) }));
 });
 
 app.post('/api/grade-interactive', (req, res) => {
@@ -247,7 +249,7 @@ app.post('/api/grade-interactive', (req, res) => {
     out.explanation = ex.explanation;
     out.solution = solutionText(ex);
   }
-  res.json(completeSubmission(ex, JSON.stringify(answer), out));
+  res.json(completeSubmission(ex, JSON.stringify(answer), out, undefined, { probe: isProbe(req) }));
 });
 
 app.post('/api/reveal', (req, res) => {
@@ -257,7 +259,7 @@ app.post('/api/reveal', (req, res) => {
   // Viewing the solution after solving is reference, not assistance: no reveal mark, no review.
   if (!isSolved(progressById(), ex.id)) {
     recordReveal(ex.id);
-    scheduleReview(ex, false, true);
+    if (!isProbe(req)) scheduleReview(ex, false, true);
   }
   if (ex.type === 'code' || ex.type === 'written') return res.json({ solution: ex.solution, explanation: ex.explanation });
   if (isInteractive(ex)) return res.json({ solution: solutionText(ex), explanation: ex.explanation });
@@ -288,15 +290,58 @@ app.get('/api/activity', (_req, res) => res.json(activityStats()));
 
 app.get('/api/achievements', (_req, res) => res.json(achievements()));
 
-const PRACTICE_MODES: PracticeMode[] = ['daily', 'unsolved', 'due', 'solved', 'any'];
+const PRACTICE_MODES: PracticeMode[] = ['daily', 'unsolved', 'due', 'solved', 'any', 'check'];
 app.get('/api/practice', (req, res) => {
   const { mode, courseId, difficulty, type, count, skill } = req.query as Record<string, string | undefined>;
   if (mode && !PRACTICE_MODES.includes(mode as PracticeMode)) return res.status(400).json({ error: `mode must be one of ${PRACTICE_MODES.join(', ')}` });
   if (difficulty && !['1', '2', '3'].includes(difficulty)) return res.status(400).json({ error: 'difficulty must be 1, 2, or 3' });
   if (type && !EXERCISE_TYPES.includes(type)) return res.status(400).json({ error: `type must be one of ${EXERCISE_TYPES.join(', ')}` });
   if (courseId && !getCourse(courseId)) return res.status(404).json({ error: 'course not found' });
+  if (mode === 'check' && !courseId) return res.status(400).json({ error: 'a skill check needs a courseId' });
   if (skill && !skillCatalog().has(skill)) return res.status(404).json({ error: 'skill not found' });
   res.json(practiceSet({ mode: mode as PracticeMode | undefined, courseId, difficulty: difficulty ? Number(difficulty) : undefined, type, skill, count: count ? Number(count) || 10 : 10 }));
+});
+
+// ---- Daily goal ----
+app.post('/api/daily-goal', (req, res) => {
+  const goal = req.body?.goal;
+  if (!(DAILY_GOALS as readonly number[]).includes(goal)) return res.status(400).json({ error: `goal must be one of ${DAILY_GOALS.join(', ')}` });
+  setDailyGoal(goal);
+  res.json({ dailyGoal: goal });
+});
+
+// ---- Lesson notes ----
+function noteTitles(courseId: string, moduleId: string, lessonId: string) {
+  const course = getCourse(courseId);
+  const mod = course?.modules.find((m) => m.id === moduleId);
+  const lesson = mod?.lessons.find((l) => l.id === lessonId);
+  if (!lesson) return null;
+  // Position of the lesson in the whole course, so notes can be listed in curriculum order.
+  const lessonOrder = course!.modules.flatMap((m) => m.lessons.map((l) => `${m.id}/${l.id}`)).indexOf(`${moduleId}/${lessonId}`);
+  return { courseTitle: course!.title, courseOrder: course!.order, lessonTitle: lesson.title, lessonOrder };
+}
+
+app.get('/api/notes', (_req, res) => {
+  res.json(allNotes().map((note) => {
+    const titles = noteTitles(note.courseId, note.moduleId, note.lessonId);
+    return { ...note, courseTitle: titles?.courseTitle ?? note.courseId, courseOrder: titles?.courseOrder ?? Number.MAX_SAFE_INTEGER, lessonTitle: titles?.lessonTitle ?? note.lessonId, lessonOrder: titles?.lessonOrder ?? Number.MAX_SAFE_INTEGER, missing: !titles };
+  }));
+});
+
+app.get('/api/notes/:courseId/:moduleId/:lessonId', (req, res) => {
+  const { courseId, moduleId, lessonId } = req.params;
+  if (!noteTitles(courseId, moduleId, lessonId)) return res.status(404).json({ error: 'lesson not found' });
+  res.json(getNote(courseId, moduleId, lessonId) ?? { courseId, moduleId, lessonId, body: '', updatedAt: null });
+});
+
+app.put('/api/notes/:courseId/:moduleId/:lessonId', (req, res) => {
+  const { courseId, moduleId, lessonId } = req.params;
+  const body = req.body?.body;
+  if (typeof body !== 'string') return res.status(400).json({ error: 'body must be a string' });
+  if (body.length > NOTE_MAX_CHARS) return res.status(400).json({ error: `notes are limited to ${NOTE_MAX_CHARS.toLocaleString()} characters` });
+  // Clearing is always allowed, so notes left behind by a removed lesson can still be deleted.
+  if (body.trim() && !noteTitles(courseId, moduleId, lessonId)) return res.status(404).json({ error: 'lesson not found' });
+  res.json(saveNote(courseId, moduleId, lessonId, body) ?? { courseId, moduleId, lessonId, body: '', updatedAt: null });
 });
 
 app.post('/api/miss-reason', (req, res) => {

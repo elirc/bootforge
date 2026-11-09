@@ -3,10 +3,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errMsg, type CourseSummary, type LearningOverview, type SearchResult } from '../api';
 import { useTitle } from '../title';
 import { METHODS, TRACKS } from '../../../shared/tracks';
+import { DailyGoal } from '../components/DailyGoal';
 import './browse.css';
 
 /** The server returns at most this many search results. */
 const SEARCH_CAP = 60;
+/** In the "All sections" view each track shows this many course cards until expanded. */
+const COURSE_CARD_CAP = 6;
 
 type SearchState = { term: string; items: SearchResult[]; error: string };
 
@@ -22,6 +25,8 @@ export function Dashboard() {
   const [learningError, setLearningError] = useState('');
   const [reload, setReload] = useState(0);
   const [startUrl, setStartUrl] = useState('');
+  const [expandedTracks, setExpandedTracks] = useState<string[]>([]);
+  const toggleTrack = (id: string) => setExpandedTracks((previous) => previous.includes(id) ? previous.filter((t) => t !== id) : [...previous, id]);
 
   // The search box mirrors ?q= (replace-style) so Back restores the query and its results.
   // The input stays bound to local state: router updates land a tick later and would move the caret.
@@ -149,7 +154,9 @@ export function Dashboard() {
               <Link to="/learning">Skill progress &amp; reviews{learning.reviews.length ? ` (${learning.reviews.length} due)` : ''} →</Link>
               <Link to={learning.reviews.length ? '/practice?mode=daily&start=1' : '/practice'}>{learning.reviews.length ? `Daily review (${Math.min(learning.reviews.length, 10)})` : 'Start a practice drill'} →</Link>
               <Link to="/stats">Stats &amp; achievements →</Link>
+              <Link to="/notes">My notes →</Link>
             </p>
+            <DailyGoal />
           </section>
           <section className={`surface-card bookmarks-card${learning.bookmarks.length ? '' : ' is-empty'}`} aria-labelledby="bookmarks-title">
             <h2 id="bookmarks-title">Bookmarked lessons</h2>
@@ -178,10 +185,13 @@ export function Dashboard() {
         .filter((group) => group.items.length).map((group) => {
         const solved = group.items.reduce((sum, c) => sum + c.solved, 0);
         const total = group.items.reduce((sum, c) => sum + c.total, 0);
+        const cappable = trackFilter === 'all' && group.items.length > COURSE_CARD_CAP;
+        const expanded = expandedTracks.includes(group.id);
+        const shown = cappable && !expanded ? group.items.slice(0, COURSE_CARD_CAP) : group.items;
         return <section key={group.id} className="course-group" aria-label={group.title}>
         <h3 className="course-group-title">{group.title} <span className="muted small">{group.help} · {group.items.length} {group.items.length === 1 ? 'course' : 'courses'} · {solved.toLocaleString()}/{total.toLocaleString()} completed</span></h3>
         <div className="course-grid">
-          {group.items.map((c) => {
+          {shown.map((c) => {
             const pct = c.total ? Math.round((c.solved / c.total) * 100) : 0;
             return <Link key={c.id} to={`/course/${c.id}`} className="course-card">
               <div className="course-num">{String(c.order).padStart(2, '0')}</div>
@@ -196,6 +206,7 @@ export function Dashboard() {
             </Link>;
           })}
         </div>
+        {cappable && <p className="course-more"><button type="button" className="btn secondary" aria-expanded={expanded} onClick={() => toggleTrack(group.id)}>{expanded ? 'Show fewer courses' : `Show all ${group.items.length} courses →`}</button></p>}
       </section>; })}
     </div>
   );

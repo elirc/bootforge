@@ -7,6 +7,7 @@ import { CoursePage } from './pages/CoursePage';
 import { LearningPage } from './pages/LearningPage';
 import { StatsPage } from './pages/StatsPage';
 import { StudyPage } from './pages/StudyPage';
+import { NotesPage } from './pages/NotesPage';
 import { ThemeProvider } from './theme';
 import { useTitle } from './title';
 import './styles.css';
@@ -69,6 +70,7 @@ const router = createBrowserRouter([
           { path: 'practice', element: <Suspense fallback={loading}><PracticePage /></Suspense> },
           { path: 'stats', element: <StatsPage /> },
           { path: 'study', element: <StudyPage /> },
+          { path: 'notes', element: <NotesPage /> },
           { path: '*', element: <NotFound /> },
         ],
       },

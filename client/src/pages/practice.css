@@ -40,3 +40,9 @@
   .practice-session .practice-summary .review-actions { flex-direction: column; align-items: stretch; }
   .practice-session .practice-summary .review-actions .btn { display: flex; align-items: center; justify-content: center; min-height: 44px; }
 }
+
+/* Skill check summary */
+.practice-session .check-result { margin: 12px 0; }
+.practice-session .check-lessons { margin: 8px 0 0; padding-left: 1.4em; display: grid; gap: 4px; }
+.practice-session .check-lessons li.known > span:first-child { color: var(--green); }
+.practice-session .check-lessons li.gap > span:first-child { color: var(--red, #cf222e); }

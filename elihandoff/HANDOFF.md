@@ -1,5 +1,62 @@
 # BootForge — Session Handoff
 
+## STATUS UPDATE 2026-11-08 (wave 12): CRUD FEATURE CRAFT TRACK + 3 FEATURES, 3 Opus adversarial reviewers
+
+- **User request:** "improve app add more features and upskilling swe contnt focus on crudf webapp dev fundamentals, use 3 opus agents for adversarial review".
+- **Content: new track `crud-craft` ("CRUD feature craft", second in shared/tracks.ts), courses 63–65, 275 exercises** (app total 14,443 across 65 courses, not counting the wave-11 WIP below):
+  - 63 `crud-updates` Partial Updates & Change History (105):
+    - absent/null/value PATCH, PUT replace, minimal patches built from forms
+    - field masks, per-role/per-state field policies
+    - atomic JSON Patch (RFC equality for `test`), action endpoints
+    - field-level audit in one SQLite transaction, as-of views, safe reverts
+  - 64 `crud-lists` List Screens: Selection, Bulk Actions & Inline Edits (106):
+    - empty vs no-matches, reset-on-filter, saved views and column reconciliation
+    - shift-range selection; "select all matching" (filters + exclusions, resolved server-side and pinned by maxId)
+    - bulk runs with targeted retries; best-effort vs atomic bulk endpoints
+    - cell edit state machine, per-row save queue
+    - undoable deletes (deferred vs soft delete, race-safe restore)
+  - 65 `crud-relations` Relationships, Trees & Ordering (64):
+    - children scoped by parent and tenant, moves between parents
+    - delete rules, planDelete, impact preview
+    - materialized paths (trailing slash, cycle check, subtree move; GLOB/range for indexable prefixes)
+    - gapped positions with renumber; fractional rank keys (property-tested keyBetween)
+  - Shared helper `content/src/_crud.mjs`, including **`pureFnEx`** (fnEx with deep-frozen args, which catches mutation).
+  - Overlap with existing owners was grepped before writing: forms-ux, data-access, project-blog, api-design, interview-concepts, sql-advanced, react-ts, client-state. Duplicates the reviewers found were cut, given as GIVEN helpers, or cited.
+- **Features (tests in tests/learning.test.mjs, 22/22):**
+  - **Skill check:** practice mode `check` (server/insights.ts).
+    - One quick auto-graded probe (quiz/output/fill/match/spot/parsons, difficulty ≤2) per lesson of one course. The practice lab is skipped. Courses over 25 lessons are sampled evenly down to 25.
+    - `/api/practice` requires a courseId for this mode. Every course page has a "Skill check" button.
+    - The summary lists known lessons and lessons to study, with a "Start with …" link.
+    - Grade, hint and reveal requests made during a check carry `context: 'check'` (client/src/api.ts `setGradeContext`), so a FAILED probe schedules no review (`completeSubmission` option `probe`).
+  - **Lesson notes:**
+    - `notes` table, GET/PUT /api/notes/:c/:m/:l (20k cap; an empty body deletes; deleting is allowed even when the lesson was removed), and GET /api/notes.
+    - LessonNotes component: serialized autosave, keepalive flush on hide/pagehide/unmount, read-only with a reload Retry when the load fails.
+    - /notes page: filter, curriculum order, Markdown export.
+  - **Daily XP goal:** `todayXp`/`dailyGoal` in /api/stats; POST /api/daily-goal accepts 0/20/50/100/200; DailyGoal card inside the dashboard's resume card.
+- **Adversarial review:** 3 Opus agents, read-only, run in a pipeline as each piece landed.
+  - A reviewed course 63: SHIP-WITH-FIXES, 2 P1s. The "already in target state → 200" rule was wrong for the course's own `reject` action, and the JSON Patch `test` compared with JSON.stringify.
+  - B reviewed course 64: 2 P1s. The SQL-injection test covered only one field, and the restore race was never exercised.
+  - C reviewed course 65 plus the features: 3 P1s. A note could be overwritten after a failed load; the SQL challenges passed with no transaction; and the claim that a LIKE prefix query is indexable was false.
+  - Every P1 and almost every P2 is fixed and re-verified: the reviewers' wrong candidate solutions now fail via `gradeCode`.
+  - Accepted P3s left open:
+    - concept-tag rate is about 80–90% (the guide says 40–70%)
+    - `sort-by-rank` does not detect `localeCompare`
+    - a skill-check question that was never attempted shows as "not passed"
+    - no client unit tests for LessonNotes or the PracticePage check summary
+    - the longest worked-example checkpoint option is the correct one in 5 of 55 (quizzes: 0 of 22)
+- **Gate:**
+  - generate + validate for all three courses: "All content valid. ✓"
+  - typecheck clean
+  - 67/68 tests; the 1 failure is the wave-11 WIP async-js AUTO sentinel, not this wave
+  - build clean, SMOKE PASS
+  - headless-Chrome screenshots on a scratch server (:8081, temp data): dashboard with the track and daily goal, skill-check session, notes page
+  - DOM check of the lesson notes panel and the course Skill check button
+- **The uncommitted wave-11 WIP is still in the tree, untouched:** partial extensions of courses 1–8, the w11 plan files, the CONTENT_GUIDE wave-11 table, and the dashboard course-card cap / practice optgroup / course-num CSS tweaks (this wave kept those tweaks). It breaks one content-schema test (async-js).
+  - Decide whether to finish, stash or drop it BEFORE landing.
+  - To land this wave alone, stage by path: `content/src/_crud.mjs`, `content/src/6[345]-crud-*`, `content/build/crud-*.json`, `shared/`, `server/`, `client/`, `tests/learning.test.mjs`, `README.md`, the crud-craft section of CONTENT_GUIDE, and `elihandoff/HANDOFF.md`.
+  - The wave-11 plan's orders 63+ now collide with these courses; renumber the plan if it is resumed.
+- NOT committed (the user did not ask to land it).
+
 ## STATUS UPDATE 2026-10-20 (wave 10): "ARCHITECTURE INTERVIEWS" TRACK, courses 55-62, 12 Opus agents
 
 - **User request:** "add an additional system design and architecture track, optimized for job interviews for CRUD webdev SWE roles, mid or senior level" — "use many opus agents fable to plan/review".

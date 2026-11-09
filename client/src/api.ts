@@ -124,7 +124,22 @@ export interface Stats {
   level: number;
   nextLevelXp: number;
   totalExercises: number;
+  /** XP earned today (server-local day). */
+  todayXp: number;
+  /** Daily XP goal; 0 means off. */
+  dailyGoal: number;
 }
+
+export const DAILY_GOALS = [0, 20, 50, 100, 200];
+
+export interface LessonNote {
+  courseId: string; moduleId: string; lessonId: string; body: string; updatedAt: string | null;
+}
+export interface NoteListItem extends LessonNote {
+  courseTitle: string; courseOrder: number; lessonTitle: string; lessonOrder: number; missing: boolean;
+}
+/** Matches the server's NOTE_MAX_CHARS. */
+export const NOTE_MAX_CHARS = 20000;
 
 export interface ExerciseState {
   hintsUsed: number; revealed: boolean; mastery: string | null; submissions: Submission[]; attempts: number;
@@ -137,6 +152,11 @@ const get = <T,>(url: string) => fetch(url).then(j<T>);
 const post = <T,>(url: string, body: unknown) => fetch(url, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 }).then(j<T>);
+
+/** Set while a skill-check session is active; grade requests carry it so failed probes don't schedule reviews. */
+let gradeContext: 'check' | undefined;
+export const setGradeContext = (context: 'check' | undefined) => { gradeContext = context; };
+const withContext = <T extends object,>(body: T) => (gradeContext ? { ...body, context: gradeContext } : body);
 
 export const api = {
   exerciseState: (exerciseId: string) => get<ExerciseState>(`/api/exercise-state?exerciseId=${encodeURIComponent(exerciseId)}`),
@@ -157,37 +177,43 @@ export const api = {
   saveResume: (location: LocationInput) => post<void>('/api/resume', location),
   bookmark: (location: LocationInput & { bookmarked: boolean }) => post<void>('/api/bookmarks', location),
   projectEvidence: (evidence: { skillId: string; title: string; artifact: string; note: string }) => post<ProjectEvidence>('/api/project-evidence', evidence),
-  hint: (exerciseId: string) => post<{ hintsUsed: number }>('/api/hint', { exerciseId }),
-  gradeWritten: (exerciseId: string, answer: string, criteria: string[]) => post<GradeResult>('/api/grade-written', { exerciseId, answer, criteria }),
-  gradeInteractive: (exerciseId: string, answer: unknown) => post<GradeResult>('/api/grade-interactive', { exerciseId, answer }),
+  hint: (exerciseId: string) => post<{ hintsUsed: number }>('/api/hint', withContext({ exerciseId })),
+  gradeWritten: (exerciseId: string, answer: string, criteria: string[]) => post<GradeResult>('/api/grade-written', withContext({ exerciseId, answer, criteria })),
+  gradeInteractive: (exerciseId: string, answer: unknown) => post<GradeResult>('/api/grade-interactive', withContext({ exerciseId, answer })),
   courses: () => fetch('/api/courses').then((r) => j<CourseSummary[]>(r)),
   course: (id: string) => fetch(`/api/courses/${id}`).then((r) => j<CourseDetail>(r)),
   lesson: (c: string, m: string, l: string) =>
     fetch(`/api/lessons/${c}/${m}/${l}`).then((r) => j<LessonPayload>(r)),
   stats: () => fetch('/api/stats').then((r) => j<Stats>(r)),
+  setDailyGoal: (goal: number) => post<{ dailyGoal: number }>('/api/daily-goal', { goal }),
+  notes: () => get<NoteListItem[]>('/api/notes'),
+  note: (c: string, m: string, l: string) => get<LessonNote>(`/api/notes/${encodeURIComponent(c)}/${encodeURIComponent(m)}/${encodeURIComponent(l)}`),
+  saveNote: (c: string, m: string, l: string, body: string) => fetch(`/api/notes/${encodeURIComponent(c)}/${encodeURIComponent(m)}/${encodeURIComponent(l)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
+  }).then(j<LessonNote>),
   grade: (exerciseId: string, code: string) =>
     fetch('/api/grade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exerciseId, code }),
+      body: JSON.stringify(withContext({ exerciseId, code })),
     }).then((r) => j<GradeResult>(r)),
   gradeQuiz: (exerciseId: string, answerIndex: number) =>
     fetch('/api/grade-quiz', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exerciseId, answerIndex }),
+      body: JSON.stringify(withContext({ exerciseId, answerIndex })),
     }).then((r) => j<GradeResult>(r)),
   gradeOutput: (exerciseId: string, answer: string) =>
     fetch('/api/grade-output', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exerciseId, answer }),
+      body: JSON.stringify(withContext({ exerciseId, answer })),
     }).then((r) => j<GradeResult>(r)),
   reveal: (exerciseId: string) =>
     fetch('/api/reveal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exerciseId }),
+      body: JSON.stringify(withContext({ exerciseId })),
     }).then((r) => j<{ solution: string; explanation: string }>(r)),
   run: (code: string, language: 'js' | 'ts') =>
     fetch('/api/run', {

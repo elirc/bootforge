@@ -53,3 +53,9 @@
   }
   .lesson-page .exercise-tabs .ex-tab { flex: 0 0 auto; }
 }
+
+/* Lesson notes */
+.lesson-page .lesson-notes { margin: 18px 0 8px; padding: 10px 14px; }
+.lesson-page .lesson-notes summary { cursor: pointer; padding: 4px 0; }
+.lesson-page .lesson-notes-input { width: 100%; min-height: 110px; margin-top: 8px; resize: vertical; font: inherit; line-height: 1.5; }
+.lesson-page .lesson-notes-status { margin: 6px 0 0; }

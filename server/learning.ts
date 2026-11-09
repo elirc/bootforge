@@ -137,7 +137,7 @@ export function scheduleReview(exercise: Exercise, passed: boolean, assisted: bo
   }
 }
 
-export function completeSubmission(exercise: Exercise, answer: string, result: GradeResult, now = new Date()): GradeResult {
+export function completeSubmission(exercise: Exercise, answer: string, result: GradeResult, now = new Date(), options: { probe?: boolean } = {}): GradeResult {
   const targeted = allReviews().filter((review) => review.exercise_id === exercise.id);
   const saved = saveSubmission(exercise.id, answer, result, exercise.xp);
   const state = exerciseState(exercise.id);
@@ -154,7 +154,8 @@ export function completeSubmission(exercise: Exercise, answer: string, result: G
     saved.reviewCleared = true;
     if (saved.submissionId) db.prepare('UPDATE submissions SET result_json = ? WHERE id = ?').run(JSON.stringify(saved), saved.submissionId);
   }
-  scheduleReview(exercise, saved.pass, assisted, now);
+  // A failed skill-check probe is a placement signal, not a forgotten skill: no review for it.
+  if (saved.pass || !options.probe) scheduleReview(exercise, saved.pass, assisted, now);
   return saved;
 }
 

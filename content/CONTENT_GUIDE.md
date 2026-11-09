@@ -167,7 +167,11 @@ Each lesson explanation (≥150 words) teaches how to study with that method, wi
 
 ### Course tracks
 
-A course may declare `track` (see `shared/tracks.ts`): `core`, `electives`, `frontend`, `backend`, `tooling`, `projects`, `system-design`, `architecture`, or `interview`. Courses without one fall back to core (orders 1–16), system-design (id prefix), or electives.
+A course may declare `track` (see `shared/tracks.ts`): `core`, `crud-craft`, `electives`, `frontend`, `backend`, `tooling`, `projects`, `system-design`, `architecture`, or `interview`. Courses without one fall back to core (orders 1–16), system-design (id prefix), or electives.
+
+### CRUD feature craft track (courses 63–65) and `_crud.mjs`
+
+The `crud-craft` track uses shared helpers in `content/src/_crud.mjs`: `crudHelpers(courseId)` (gives `t`, `ref`, `S`, `has`), the `DB`/`USABLE`/`RES` test preludes, and **`pureFnEx`**. `pureFnEx` is `fnEx` with every case's arguments deep-frozen, so a solution that mutates its inputs fails with a clear message. Use it whenever a prompt says "return a new ..." or "do not modify". A plain `fnEx` cannot detect mutation. Lessons learned from that wave's three adversarial reviews, which apply to all future content: prove SQL-injection safety by binding hostile strings for EVERY client-supplied value (not just one field) and asserting the SQL text never contains them; test races by mutating the row inside a wrapped `db.prepare` just before the conditional write; count statement *executions*, not `prepare` calls, when testing for N+1; spot-the-bug `bugLines` must list every line that has to change; Parsons lines must have exactly one valid order (merge independent declarations into one line); and the correct option must not be the longest one (check worked-example checkpoints too, not just quizzes).
 
 ### Additional concept ids (wave 7)
 
