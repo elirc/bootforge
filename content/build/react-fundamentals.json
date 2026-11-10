@@ -271,9 +271,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A function call producing a plain object — roughly h('h1', { className: 'big' }, 'Hi')",
-        "An HTML string that gets pasted into the page",
-        "A live DOM node created immediately",
+        "A function call returning a plain object, roughly h('h1', { className: 'big' }, 'Hi')",
+        "An HTML string, '<h1 class=\"big\">Hi</h1>', that React writes into the page with innerHTML",
+        "A live DOM node, created right away with document.createElement('h1')",
         "Nothing — browsers execute JSX natively"
        ],
        "answerIndex": 0,
@@ -292,14 +292,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Because JSX compiles to a function call returning ONE value — two roots would be two expressions. You need one parent (or a fragment) wrapping both",
+        "A component returns one value; wrap both in one parent or a fragment",
         "Because browsers only allow one h1 per page",
-        "Because p tags cannot follow h1 tags",
+        "HTML forbids a p element directly after an h1, and React enforces HTML nesting rules",
         "You can — JSX merges them automatically"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "A function returns one value; `return x y` is not JavaScript. Wrapping in a parent — `<div>…</div>` or the empty fragment `<>…</>` — makes it a single tree with two children, which is one value again.",
+       "explanation": "JSX compiles to a function call, and a function returns one value; two roots would be two expressions, and `return x y` is not JavaScript. Wrapping in a parent — `<div>…</div>` or the empty fragment `<>…</>` — makes it a single tree with two children, which is one value again.",
        "skills": [
         "react-fundamentals/components"
        ]
@@ -312,8 +312,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "JSX attributes are JavaScript object keys, and `class` is a reserved JavaScript keyword — so the DOM property name className is used",
-        "React renames it to avoid CSS conflicts",
+        "`class` is a reserved JavaScript keyword, so JSX uses the DOM property name className",
+        "React renames class to className so its styles do not collide with global CSS class rules",
         "class only works on divs",
         "It is purely stylistic; both work identically"
        ],
@@ -332,10 +332,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The first renders the literal text 'count'; the braces in the second embed the JavaScript variable's value as the child",
+        "The first shows the text 'count'; the second shows the value of the variable count",
         "No difference — JSX resolves names automatically",
         "The second is invalid syntax",
-        "The first is faster but otherwise identical"
+        "The first reads a prop named count; the braces in the second read a local variable instead"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -352,10 +352,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "JSX is stricter than HTML: every element must be explicitly closed, because unclosed tags would make the compiled function-call nesting ambiguous",
+        "JSX is stricter than HTML: every element must be explicitly closed",
         "Images are special-cased for performance",
         "The slash tells React to cache the image",
-        "It does parse — the slash is optional in JSX too"
+        "It does parse: the slash is optional in JSX, and Babel adds it for void elements like img"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -969,6 +969,88 @@
         "react-fundamentals/components",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-fundamentals/components/elements-and-jsx/profile-card-component",
+       "type": "code",
+       "title": "Profile card from props",
+       "prompt": "Export a component `ProfileCard({ name, role, email })` that renders, from its props:\n\n- an `<article>` whose accessible name is the person's name (`aria-label={name}`),\n- inside it an `<h2>` with the name,\n- a paragraph with the role,\n- a link whose text is `Email ` followed by the name (for Ada: **Email Ada Lovelace**) and whose `href` is `mailto:` followed by the email.\n\nThe tests render it with different people, so nothing may be hard-coded. They look for\n`getByRole('article', { name })`, `getByRole('heading', { level: 2, name })`, the role text, and\n`getByRole('link', { name: 'Email Ada Lovelace' })`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function ProfileCard(props) {\n  // Replace the placeholders with values from props.\n  return (\n    <article>\n      <h2>Name goes here</h2>\n    </article>\n  );\n}",
+       "solution": "export function ProfileCard({ name, role, email }) {\n  return (\n    <article aria-label={name}>\n      <h2>{name}</h2>\n      <p>{role}</p>\n      <a href={'mailto:' + email}>Email {name}</a>\n    </article>\n  );\n}",
+       "tests": [
+        {
+         "name": "the heading shows the name from props",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Ada Lovelace', role: 'Mathematician', email: 'ada@example.com' }));\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, level: 2, name: 'Ada Lovelace' }));\nrtl.cleanup();\nrtl.render(h(mod.ProfileCard, { name: 'Grace Hopper', role: 'Rear admiral', email: 'grace@example.com' }));\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, level: 2, name: 'Grace Hopper' }));"
+        },
+        {
+         "name": "the article is labelled with the name",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Grace Hopper', role: 'Rear admiral', email: 'grace@example.com' }));\nassert.ok(rtl.screen.getByRole('article', { hidden: true, name: 'Grace Hopper' }));"
+        },
+        {
+         "name": "the role is shown",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Ada Lovelace', role: 'Mathematician', email: 'ada@example.com' }));\nassert.ok(rtl.screen.getByText('Mathematician'));"
+        },
+        {
+         "name": "the email link has the right text and a mailto href",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Ada Lovelace', role: 'Mathematician', email: 'ada@example.com' }));\nconst link = rtl.screen.getByRole('link', { hidden: true, name: 'Email Ada Lovelace' });\nassert.equal(link.getAttribute('href'), 'mailto:ada@example.com');"
+        }
+       ],
+       "hints": [
+        "Destructure the three props in the parameter list, then put each one where the prompt says.",
+        "Curly braces switch from markup back to JavaScript: `{name}` as a child, `aria-label={name}` as an attribute.",
+        "The href is one expression: `href={'mailto:' + email}`. Text and an expression can sit side by side as children: `Email {name}`."
+       ],
+       "explanation": "JSX compiles to `createElement` calls, so every `{...}` is an ordinary JavaScript expression evaluated\non each render. `{name}` becomes a text child, `aria-label={name}` becomes a prop, and\n`'mailto:' + email` builds the href string before React sees it. The most common wrong approach is\nwriting `href=\"mailto:{email}\"`: quotes make a literal string, so the link points at the text\n`mailto:{email}` and the href test fails.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.ProfileCard name=\"Ada Lovelace\" role=\"Mathematician\" email=\"ada@example.com\" />"
+      },
+      {
+       "id": "react-fundamentals/components/elements-and-jsx/profile-card-avatar",
+       "type": "code",
+       "title": "Profile card: avatar and computed text",
+       "prompt": "Extend the profile card. Export `ProfileCard({ name, role, email, avatarUrl, joinedYear, currentYear })` that renders:\n\n- an `<article>` with `aria-label={name}` and `className=\"profile-card\"`,\n- an `<img>` with `src={avatarUrl}` and alt text `name + ' avatar'` (for Ada: **Ada Lovelace avatar**),\n- the `<h2>` with the name and the paragraph with the role, as before,\n- a paragraph with the text **Member for N years**, where N is `currentYear - joinedYear`,\n- the **Email Ada Lovelace** link with its `mailto:` href, as before.\n\n`currentYear` is a prop (not `new Date()`) so the card is a pure function of its props.\nThe tests query `getByRole('img', { name: 'Ada Lovelace avatar' })` and\n`getByText('Member for 3 years')`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function ProfileCard({ name, role, email }) {\n  return (\n    <article aria-label={name}>\n      <h2>{name}</h2>\n      <p>{role}</p>\n      <a href={'mailto:' + email}>Email {name}</a>\n    </article>\n  );\n}",
+       "solution": "export function ProfileCard({ name, role, email, avatarUrl, joinedYear, currentYear }) {\n  const years = currentYear - joinedYear;\n  return (\n    <article aria-label={name} className=\"profile-card\">\n      <img src={avatarUrl} alt={name + ' avatar'} />\n      <h2>{name}</h2>\n      <p>{role}</p>\n      <p>Member for {years} years</p>\n      <a href={'mailto:' + email}>Email {name}</a>\n    </article>\n  );\n}",
+       "tests": [
+        {
+         "name": "the avatar has the src and alt text",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Ada Lovelace', role: 'Mathematician', email: 'ada@example.com', avatarUrl: '/img/ada.png', joinedYear: 2021, currentYear: 2024 }));\nconst img = rtl.screen.getByRole('img', { hidden: true, name: 'Ada Lovelace avatar' });\nassert.equal(img.getAttribute('src'), '/img/ada.png');"
+        },
+        {
+         "name": "membership length is computed from the two years",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Ada Lovelace', role: 'Mathematician', email: 'ada@example.com', avatarUrl: '/img/ada.png', joinedYear: 2021, currentYear: 2024 }));\nassert.ok(rtl.screen.getByText('Member for 3 years'));\nrtl.cleanup();\nrtl.render(h(mod.ProfileCard, { name: 'Grace Hopper', role: 'Rear admiral', email: 'grace@example.com', avatarUrl: '/img/grace.png', joinedYear: 2014, currentYear: 2024 }));\nassert.ok(rtl.screen.getByText('Member for 10 years'));"
+        },
+        {
+         "name": "the article has the profile-card class",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Ada Lovelace', role: 'Mathematician', email: 'ada@example.com', avatarUrl: '/img/ada.png', joinedYear: 2021, currentYear: 2024 }));\nassert.equal(rtl.screen.getByRole('article', { hidden: true, name: 'Ada Lovelace' }).className, 'profile-card');"
+        },
+        {
+         "name": "heading, role and email link are still there",
+         "code": "assert.equal(typeof mod.ProfileCard, 'function', 'export a component named ProfileCard');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProfileCard, { name: 'Grace Hopper', role: 'Rear admiral', email: 'grace@example.com', avatarUrl: '/img/grace.png', joinedYear: 2014, currentYear: 2024 }));\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, level: 2, name: 'Grace Hopper' }));\nassert.ok(rtl.screen.getByText('Rear admiral'));\nassert.equal(rtl.screen.getByRole('link', { hidden: true, name: 'Email Grace Hopper' }).getAttribute('href'), 'mailto:grace@example.com');"
+        }
+       ],
+       "hints": [
+        "Add the three new props to the destructuring, then add the image and the new paragraph.",
+        "Compute the number of years in a `const` above the `return`; JSX can embed any expression.",
+        "The image is a self-closing tag with two expression attributes: `<img src={avatarUrl} alt={name + ' avatar'} />`. In JSX the CSS class prop is `className`."
+       ],
+       "explanation": "A component is a function of its props, so derived text like the membership length is computed during\nrender from `currentYear - joinedYear` and placed with braces. `alt` gives the image its accessible\nname, which is what `getByRole('img', { name })` matches. The most common wrong approach is reading\n`new Date()` inside the component: the output then depends on the clock instead of the props, the\nsame card renders differently next year, and a test cannot pin the text. Passing the year in keeps the\ncomponent pure.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.ProfileCard name=\"Ada Lovelace\" role=\"Mathematician\" email=\"ada@example.com\" joinedYear={2021} currentYear={2024} />"
       }
      ]
     },
@@ -985,10 +1067,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Props belong to the caller — mutating them changes parent data behind its back and breaks the same-props-same-output contract rendering relies on",
+        "Props belong to the parent; mutating them changes the parent's data behind its back",
         "It throws a TypeError in all JavaScript environments",
         "Because props can only hold strings",
-        "You can — React copies props defensively on every render"
+        "You can: React passes each component a fresh copy of props, so the change stays local to this render"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1006,14 +1088,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Lowercase compiles to the host tag *string* 'badge'; capitalized compiles to a call of your Badge function — the case is how the compiler tells them apart",
+        "Lowercase compiles to the host tag *string* 'badge'; capitalized compiles to a call of your Badge function",
         "Only indentation style — both call your component",
         "Lowercase is faster",
-        "Capitalized tags are only for class components"
+        "Capitalized tags are reserved for class components; lowercase tags are how you write function components"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "The compiler cannot know your intent, so the convention is load-bearing: lowercase → `h('badge', …)` (a bogus HTML tag, silently wrong), capitalized → `Badge({...})`. A component that mysteriously renders as an unknown element is almost always a casing bug.",
+       "explanation": "The case is how the compiler tells them apart. It cannot know your intent, so the convention is load-bearing: lowercase → `h('badge', …)` (a bogus HTML tag, silently wrong), capitalized → `Badge({...})`. A component that mysteriously renders as an unknown element is almost always a casing bug.",
        "skills": [
         "react-fundamentals/components"
        ]
@@ -1026,7 +1108,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`Avatar({})` and `Avatar({ size: undefined })` — destructuring defaults fire only for undefined",
+        "`Avatar({})` and `Avatar({ size: undefined })`",
         "Also `Avatar({ size: null })` — null triggers defaults too",
         "Also `Avatar({ size: 0 })` — all falsy values trigger defaults",
         "Only `Avatar({ size: 48 })`"
@@ -1066,14 +1148,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "So React may call components whenever and however often it wants — re-rendering, skipping, or restarting safely, because calls have no observable effects beyond the return value",
+        "So React can call a component any number of times, skip it, or restart it safely",
         "Because impure functions are slower to parse",
-        "Purity is only a style convention with no runtime consequence",
+        "So React can cache each component's first output forever and never call the same component twice",
         "To prevent components from using local variables"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.",
+       "explanation": "React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value, with no observable effect beyond the return value. React does not cache a component's output unless you opt in (with memo); by default it calls the component again on every re-render. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.",
        "skills": [
         "react-fundamentals/components",
         "react-rendering"
@@ -1675,6 +1757,84 @@
         "react-fundamentals/components",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-fundamentals/components/components-and-props/badge-default-prop",
+       "type": "code",
+       "title": "Badge with a default tone",
+       "prompt": "Export a component `Badge({ label, tone })` that renders a `<span>` containing the label, with\n`className` set to `badge badge-` followed by the tone. When no `tone` is passed it defaults to\n`neutral`.\n\n| Rendered as | Expected markup |\n|---|---|\n| `<Badge label=\"New\" />` | `<span class=\"badge badge-neutral\">New</span>` |\n| `<Badge label=\"Paid\" tone=\"success\" />` | `<span class=\"badge badge-success\">Paid</span>` |\n\nThe tests find the badge with `getByText(label)` and read its `className`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function Badge(props) {\n  return <span className=\"badge\">{props.label}</span>;\n}",
+       "solution": "export function Badge({ label, tone = 'neutral' }) {\n  return <span className={'badge badge-' + tone}>{label}</span>;\n}",
+       "tests": [
+        {
+         "name": "shows the label in a span",
+         "code": "assert.equal(typeof mod.Badge, 'function', 'export a component named Badge');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Badge, { label: 'New' }));\nassert.equal(rtl.screen.getByText('New').tagName, 'SPAN');"
+        },
+        {
+         "name": "defaults the tone to neutral",
+         "code": "assert.equal(typeof mod.Badge, 'function', 'export a component named Badge');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Badge, { label: 'New' }));\nassert.equal(rtl.screen.getByText('New').className, 'badge badge-neutral');"
+        },
+        {
+         "name": "uses the tone when one is passed",
+         "code": "assert.equal(typeof mod.Badge, 'function', 'export a component named Badge');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Badge, { label: 'Paid', tone: 'success' }));\nassert.equal(rtl.screen.getByText('Paid').className, 'badge badge-success');\nrtl.cleanup();\nrtl.render(h(mod.Badge, { label: 'Overdue', tone: 'danger' }));\nassert.equal(rtl.screen.getByText('Overdue').className, 'badge badge-danger');"
+        }
+       ],
+       "hints": [
+        "Props arrive as one object. Destructure it in the parameter list so you can give `tone` a default.",
+        "A default parameter value works on destructured props: `function Badge({ label, tone = ... })`.",
+        "Build the class with string concatenation inside braces: `className={'badge badge-' + tone}`."
+       ],
+       "explanation": "React calls `Badge(props)` with one object, so a destructuring default (`tone = 'neutral'`) is the\nidiomatic default prop: it applies whenever `tone` is `undefined`, which is what an omitted prop is.\nThe class string is computed during render from the props. The most common wrong approach is\n`props.tone || 'neutral'` spread through the JSX in several places, or no default at all, which renders\n`badge badge-undefined`; a single default in the signature keeps one source of truth.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<p><mod.Badge label=\"New\" /> <mod.Badge label=\"Paid\" tone=\"success\" /></p>"
+      },
+      {
+       "id": "react-fundamentals/components/components-and-props/task-header-badge",
+       "type": "code",
+       "title": "Use Badge inside another component",
+       "prompt": "Keep your `Badge` from the previous exercise (export it again) and add `TaskHeader({ title, status })`.\nIt renders an `<h3>` containing the title, a space, and a `Badge` whose label is the status. The tone\ncomes from this table:\n\n| status | tone |\n|---|---|\n| `open` | `info` |\n| `done` | `success` |\n| anything else | Badge's own default (`neutral`) |\n\nSo `<TaskHeader title=\"Fix login\" status=\"open\" />` is a level-3 heading named **Fix login open**\nwhose badge has `className` `badge badge-info`, and `status=\"archived\"` gives `badge badge-neutral`.\nDo not repeat the word `neutral` in `TaskHeader`: let `Badge` apply its default.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function Badge({ label, tone = 'neutral' }) {\n  return <span className={'badge badge-' + tone}>{label}</span>;\n}\n\nexport function TaskHeader({ title, status }) {\n  return <h3>{title}</h3>;\n}",
+       "solution": "export function Badge({ label, tone = 'neutral' }) {\n  return <span className={'badge badge-' + tone}>{label}</span>;\n}\n\nconst TONES = { open: 'info', done: 'success' };\n\nexport function TaskHeader({ title, status }) {\n  return (\n    <h3>\n      {title} <Badge label={status} tone={TONES[status]} />\n    </h3>\n  );\n}",
+       "tests": [
+        {
+         "name": "the heading contains the title and the status",
+         "code": "assert.equal(typeof mod.TaskHeader, 'function', 'export a component named TaskHeader');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskHeader, { title: 'Fix login', status: 'open' }));\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, level: 3, name: 'Fix login open' }));"
+        },
+        {
+         "name": "open and done map to their tones",
+         "code": "assert.equal(typeof mod.TaskHeader, 'function', 'export a component named TaskHeader');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskHeader, { title: 'Fix login', status: 'open' }));\nconst heading = rtl.screen.getByRole('heading', { hidden: true, level: 3 });\nassert.equal(rtl.within(heading).getByText('open').className, 'badge badge-info');\nrtl.cleanup();\nrtl.render(h(mod.TaskHeader, { title: 'Ship it', status: 'done' }));\nassert.equal(rtl.screen.getByText('done').className, 'badge badge-success');"
+        },
+        {
+         "name": "an unknown status falls back to the Badge default",
+         "code": "assert.equal(typeof mod.TaskHeader, 'function', 'export a component named TaskHeader');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskHeader, { title: 'Old idea', status: 'archived' }));\nassert.equal(rtl.screen.getByText('archived').className, 'badge badge-neutral');"
+        },
+        {
+         "name": "Badge still works on its own",
+         "code": "assert.equal(typeof mod.Badge, 'function', 'export a component named Badge');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Badge, { label: 'New' }));\nassert.equal(rtl.screen.getByText('New').className, 'badge badge-neutral');"
+        }
+       ],
+       "hints": [
+        "TaskHeader renders a Badge the same way it renders an `<h3>`: as a JSX tag with props.",
+        "Look the tone up in an object keyed by status. A missing key gives `undefined`.",
+        "Passing `tone={undefined}` lets the default in `Badge` apply: `<Badge label={status} tone={TONES[status]} />`."
+       ],
+       "explanation": "Components compose like elements: `<Badge label={status} tone={...} />` calls your Badge with those\nprops. A lookup object maps known statuses, and an unknown status yields `undefined`, which is exactly\nwhat triggers Badge's default parameter. The most common wrong approach is\n`tone={TONES[status] || null}`: a default parameter applies only to `undefined`, so `null` comes\nthrough and the class becomes `badge badge-null`. Copying `'neutral'` into TaskHeader also passes,\nbut then the default lives in two places.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<div><mod.TaskHeader title=\"Fix login\" status=\"open\" /><mod.TaskHeader title=\"Old idea\" status=\"archived\" /></div>"
       }
      ]
     },
@@ -1691,10 +1851,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Props containing the two already-built p elements as children: `Wrapper({ children: [pHi, pYo] })`",
+        "Props holding the two built p elements as children: `Wrapper({ children: [pHi, pYo] })`",
         "The raw JSX text \"<p>Hi</p><p>Yo</p>\" for Wrapper to parse",
         "Nothing — nested tags render automatically after Wrapper",
-        "Two separate Wrapper calls, one per child"
+        "Two separate calls, `Wrapper({ children: pHi })` and `Wrapper({ children: pYo })`, one per child"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1712,14 +1872,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Yes — elements are plain values, so any prop can carry one; this is how multi-slot layouts (header/footer/sidebar) are built",
-        "No — elements may only travel via children",
+        "Yes, elements are plain values, so any prop can carry one",
+        "No: only the children prop may hold elements; other props must carry data",
         "Only if the prop is named with a capital letter",
         "Only strings can be props"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "An element is just an object, so `header={<h1>Hi</h1>}` puts a tree in props.header exactly like a number or string would travel. children is merely the prop with syntactic sugar. Multiple named element props = multiple slots.",
+       "explanation": "An element is just an object, so `header={<h1>Hi</h1>}` puts a tree in props.header exactly like a number or string would travel. children is merely the prop with syntactic sugar. Multiple named element props = multiple slots, which is how header/footer/sidebar layouts are built.",
        "skills": [
         "react-fundamentals/components"
        ]
@@ -1732,7 +1892,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Give Card a footer slot prop and let each screen pass what it wants — Card stays ignorant of the variants",
+        "Give Card a footer slot prop; each screen passes its own footer",
         "Add showFooterVariantB and showFooterVariantC boolean props to Card",
         "Copy Card into CardB and CardC",
         "Read the current URL inside Card to pick a footer"
@@ -1752,9 +1912,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Makes the caller's elements the contents of the card-body div — they render inside it, in order",
+        "Renders the caller's elements inside the card-body div, in order",
         "Converts the children to a string of HTML",
-        "Renders the children before the div, as siblings",
+        "Renders the children right after the card-body div, as its siblings in the parent",
         "Throws — arrays cannot be element children"
        ],
        "answerIndex": 0,
@@ -2487,6 +2647,84 @@
         "react-fundamentals/components",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-fundamentals/components/composition-and-children/card-children-component",
+       "type": "code",
+       "title": "Card with a title and children",
+       "prompt": "Export `Card({ title, children })`. It renders a `<section>` whose accessible name is the title\n(`aria-label={title}`, which gives it the `region` role), an `<h2>` with the title, and then whatever\nwas nested between `<Card>` and `</Card>` inside a `<div className=\"card-body\">`.\n\nThe tests render `<Card title=\"Settings\"><p>Choose a theme</p><button>Save</button></Card>` and look\nfor `getByRole('region', { name: 'Settings' })`, the level-2 heading, and the paragraph and the\n**Save** button inside the region.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function Card({ title }) {\n  return (\n    <section aria-label={title} className=\"card\">\n      <h2>{title}</h2>\n      <div className=\"card-body\">Card content goes here</div>\n    </section>\n  );\n}",
+       "solution": "export function Card({ title, children }) {\n  return (\n    <section aria-label={title} className=\"card\">\n      <h2>{title}</h2>\n      <div className=\"card-body\">{children}</div>\n    </section>\n  );\n}",
+       "tests": [
+        {
+         "name": "renders a region named by the title with a heading",
+         "code": "assert.equal(typeof mod.Card, 'function', 'export a component named Card');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Card, { title: 'Settings' }, h('p', null, 'Choose a theme')));\nconst region = rtl.screen.getByRole('region', { hidden: true, name: 'Settings' });\nassert.ok(rtl.within(region).getByRole('heading', { hidden: true, level: 2, name: 'Settings' }));"
+        },
+        {
+         "name": "renders a single child inside the region",
+         "code": "assert.equal(typeof mod.Card, 'function', 'export a component named Card');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Card, { title: 'Profile' }, h('p', null, 'Ada Lovelace')));\nconst region = rtl.screen.getByRole('region', { hidden: true, name: 'Profile' });\nassert.ok(rtl.within(region).getByText('Ada Lovelace'));"
+        },
+        {
+         "name": "renders several children in order inside the card body",
+         "code": "assert.equal(typeof mod.Card, 'function', 'export a component named Card');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Card, { title: 'Settings' }, h('p', null, 'Choose a theme'), h('button', null, 'Save')));\nconst region = rtl.screen.getByRole('region', { hidden: true, name: 'Settings' });\nconst body = region.querySelector('.card-body');\nassert.ok(body, 'wrap the children in <div className=\"card-body\">');\nassert.ok(rtl.within(body).getByText('Choose a theme'));\nassert.ok(rtl.within(body).getByRole('button', { hidden: true, name: 'Save' }));\nassert.equal(body.textContent, 'Choose a themeSave');"
+        }
+       ],
+       "hints": [
+        "Whatever is nested between the opening and closing tags arrives as a prop.",
+        "That prop is called `children`. Destructure it next to `title`.",
+        "Render it like any other value: `<div className=\"card-body\">{children}</div>`."
+       ],
+       "explanation": "JSX nested inside `<Card>…</Card>` is passed to the component as `props.children`: one element, an\narray of them, or text. The Card does not need to know what it is; `{children}` places it in the body,\nwhich is what lets one Card wrap a form, a list or a paragraph. The most common wrong approach is a\nseparate `content` prop (or forgetting `children` altogether): React never inserts nested JSX on its\nown, so it silently disappears.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.Card title=\"Settings\"><p>Choose a theme</p><button>Save</button></mod.Card>"
+      },
+      {
+       "id": "react-fundamentals/components/composition-and-children/card-actions-slot",
+       "type": "code",
+       "title": "Card with an actions slot",
+       "prompt": "Extend `Card` with an optional `actions` prop: a second slot for buttons. When `actions` is given,\nrender it after the body inside `<div role=\"group\" aria-label=\"Card actions\">`. When it is not given,\nrender no group at all.\n\nThen export `NotificationSettings()`, which uses your Card:\n\n- title **Notifications**,\n- children: `<label><input type=\"checkbox\" /> Email me</label>` (a checkbox named **Email me**),\n- actions: a **Save** button.\n\nThe tests look for `getByRole('group', { name: 'Card actions' })` with the Save button inside it, the\n**Email me** checkbox inside the region, and no group when a Card has no actions.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function Card({ title, children }) {\n  return (\n    <section aria-label={title} className=\"card\">\n      <h2>{title}</h2>\n      <div className=\"card-body\">{children}</div>\n    </section>\n  );\n}\n\nexport function NotificationSettings() {\n  return <Card title=\"Notifications\" />;\n}",
+       "solution": "export function Card({ title, children, actions }) {\n  return (\n    <section aria-label={title} className=\"card\">\n      <h2>{title}</h2>\n      <div className=\"card-body\">{children}</div>\n      {actions && (\n        <div role=\"group\" aria-label=\"Card actions\">\n          {actions}\n        </div>\n      )}\n    </section>\n  );\n}\n\nexport function NotificationSettings() {\n  return (\n    <Card title=\"Notifications\" actions={<button>Save</button>}>\n      <label>\n        <input type=\"checkbox\" /> Email me\n      </label>\n    </Card>\n  );\n}",
+       "tests": [
+        {
+         "name": "the actions slot renders in a labelled group",
+         "code": "assert.equal(typeof mod.Card, 'function', 'export a component named Card');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Card, { title: 'Draft', actions: h('button', null, 'Publish') }, h('p', null, 'Body text')));\nconst group = rtl.screen.getByRole('group', { hidden: true, name: 'Card actions' });\nassert.ok(rtl.within(group).getByRole('button', { hidden: true, name: 'Publish' }));\nassert.ok(rtl.screen.getByText('Body text'));"
+        },
+        {
+         "name": "no actions means no group",
+         "code": "assert.equal(typeof mod.Card, 'function', 'export a component named Card');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Card, { title: 'Plain' }, h('p', null, 'Only a body')));\nabsent(rtl.screen.queryByRole('group', { hidden: true }));\nassert.ok(rtl.screen.getByRole('region', { hidden: true, name: 'Plain' }));"
+        },
+        {
+         "name": "NotificationSettings puts the checkbox in the body",
+         "code": "assert.equal(typeof mod.NotificationSettings, 'function', 'export a component named NotificationSettings');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.NotificationSettings));\nconst region = rtl.screen.getByRole('region', { hidden: true, name: 'Notifications' });\nconst box = rtl.within(region).getByLabelText('Email me');\nassert.ok(region.querySelector('.card-body').contains(box), 'the checkbox belongs in the card body (children)');"
+        },
+        {
+         "name": "NotificationSettings puts Save in the actions group",
+         "code": "assert.equal(typeof mod.NotificationSettings, 'function', 'export a component named NotificationSettings');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.NotificationSettings));\nconst group = rtl.screen.getByRole('group', { hidden: true, name: 'Card actions' });\nassert.ok(rtl.within(group).getByRole('button', { hidden: true, name: 'Save' }));"
+        }
+       ],
+       "hints": [
+        "A prop can hold JSX, the same as `children` does. Give Card a second one named `actions`.",
+        "Render the group only when `actions` is present: `{actions && (<div role=\"group\" ...>{actions}</div>)}`.",
+        "In NotificationSettings, pass the button as a prop value: `<Card title=\"Notifications\" actions={<button>Save</button>}>` and nest the label inside."
+       ],
+       "explanation": "`children` is one slot; any other prop can be a second one, because JSX is just a value you can pass\naround. Card decides where each slot goes, and the caller decides what fills it. `{actions && ...}`\nskips the group when the prop is missing (`undefined` renders nothing). The most common wrong approach\nis putting the Save button in the children next to the checkbox: it renders, but the layout decision\nleaks to every caller and the button is no longer in the actions group.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.NotificationSettings />"
       }
      ]
     },
@@ -2503,7 +2741,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The number 0 — `0 && x` evaluates to 0, and 0 is a renderable child, unlike false",
+        "The number 0, as a text node in the div",
         "Nothing — falsy children never render",
         "The paragraph — && renders the right side regardless",
         "It throws at render time"
@@ -2524,14 +2762,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Whenever there is an either/or — && can only express \"render or nothing\", and only safely with a boolean left side",
+        "Whenever there is an either/or choice between two things to render",
         "Never — && is strictly more powerful",
         "Only when rendering lists",
-        "Ternaries are required for strings, && for elements"
+        "Ternaries are required when the result is a string, && when the result is an element"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "`&&` is the \"maybe render\" operator; the ternary is the \"choose between\" operator — and `cond ? <A/> : null` is the explicit, 0-proof spelling of \"maybe render\" too. Use the construct that says what you mean.",
+       "explanation": "`&&` can only express \"render or nothing\", and only safely with a boolean left side. It is the \"maybe render\" operator; the ternary is the \"choose between\" operator — and `cond ? <A/> : null` is the explicit, 0-proof spelling of \"maybe render\" too. Use the construct that says what you mean.",
        "skills": [
         "react-fundamentals/components"
        ]
@@ -2544,8 +2782,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "\"Render nothing\" — a deliberate, legal way for a component to contribute no output for these props",
-        "An error — components must return an element",
+        "\"Render nothing\" for these props: a legal, deliberate result",
+        "An error: a component must return an element, and null makes React throw at render time",
         "It renders the text \"null\"",
         "It unmounts the entire app"
        ],
@@ -2566,7 +2804,7 @@
        "xp": 5,
        "options": [
         "Guard clauses: `if (loading) return <Spinner/>; if (error) return <ErrorBox/>; return <Data/>;`",
-        "One expression: `loading ? <Spinner/> : error ? <ErrorBox/> : <Data/>` nested forever",
+        "One nested expression: `loading ? <Spinner/> : error ? <ErrorBox/> : <Data/>`, one level per case",
         "Render all three and hide two with CSS",
         "Throw an exception for the error case"
        ],
@@ -3268,6 +3506,84 @@
         "react-fundamentals/components",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-fundamentals/components/conditional-rendering/task-list-states",
+       "type": "code",
+       "title": "Loading, empty and list states",
+       "prompt": "Export `TaskList({ loading, tasks })` that renders exactly one of three states:\n\n1. `loading` is true: `<p role=\"status\">Loading tasks...</p>` and nothing else.\n2. not loading and `tasks` is empty: `<p>No tasks yet</p>` and nothing else.\n3. otherwise: `<ul aria-label=\"Tasks\">` with one `<li>` per task showing its `title` (key by `id`).\n\nTasks look like `{ id: 't1', title: 'Write tests', done: false }`. The tests check\n`getByRole('status')`, `getByText('No tasks yet')`, `getByRole('list', { name: 'Tasks' })` and its\nlist items, and that each state renders nothing from the other two (an empty list must not print `0`).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function TaskList({ loading, tasks }) {\n  return (\n    <div>\n      {loading && <p role=\"status\">Loading tasks...</p>}\n      {tasks.length && (\n        <ul aria-label=\"Tasks\">\n          {tasks.map((task) => (\n            <li key={task.id}>{task.title}</li>\n          ))}\n        </ul>\n      )}\n    </div>\n  );\n}",
+       "solution": "export function TaskList({ loading, tasks }) {\n  if (loading) return <p role=\"status\">Loading tasks...</p>;\n  if (tasks.length === 0) return <p>No tasks yet</p>;\n  return (\n    <ul aria-label=\"Tasks\">\n      {tasks.map((task) => (\n        <li key={task.id}>{task.title}</li>\n      ))}\n    </ul>\n  );\n}",
+       "tests": [
+        {
+         "name": "loading shows only the status message",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst view = rtl.render(h(mod.TaskList, { loading: true, tasks: [{ id: 't1', title: 'Write tests', done: false }, { id: 't2', title: 'Fix login', done: true }] }));\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Loading tasks...');\nabsent(rtl.screen.queryByRole('list', { hidden: true }), 'do not render the list while loading');\nassert.equal(view.container.textContent, 'Loading tasks...');"
+        },
+        {
+         "name": "an empty array shows the empty message and no stray 0",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst view = rtl.render(h(mod.TaskList, { loading: false, tasks: [] }));\nassert.ok(rtl.screen.getByText('No tasks yet'));\nassert.equal(view.container.textContent, 'No tasks yet');"
+        },
+        {
+         "name": "tasks render as list items in a labelled list",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskList, { loading: false, tasks: [{ id: 't1', title: 'Write tests', done: false }, { id: 't2', title: 'Fix login', done: true }] }));\nconst list = rtl.screen.getByRole('list', { hidden: true, name: 'Tasks' });\nconst items = rtl.within(list).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nassert.deepStrictEqual(items, ['Write tests', 'Fix login']);\nabsent(rtl.screen.queryByRole('status', { hidden: true }));\nabsent(rtl.screen.queryByText('No tasks yet'));"
+        }
+       ],
+       "hints": [
+        "Three states that never show together are easiest as early returns, checked in order.",
+        "Check `loading` first, then `tasks.length === 0`, then render the list.",
+        "Avoid `{tasks.length && ...}`: when the length is 0, React renders the number 0. Compare explicitly or return early."
+       ],
+       "explanation": "Early returns make the three states mutually exclusive: the function stops at the first state that\napplies, so loading never shows a stale list and the empty message never appears next to items. The\nmost common wrong approach is `{tasks.length && <ul>...}`: `&&` returns its left side when it is\nfalsy, and React renders the number `0` as text (it skips only `false`, `null` and `undefined`).\nStacking independent `&&` blocks also lets two states render at once.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<div><mod.TaskList loading tasks={[]} /><mod.TaskList loading={false} tasks={[]} /><mod.TaskList loading={false} tasks={[{ id: 't1', title: 'Write tests', done: false }, { id: 't2', title: 'Fix login', done: true }]} /></div>"
+      },
+      {
+       "id": "react-fundamentals/components/conditional-rendering/task-list-error-state",
+       "type": "code",
+       "title": "Add an error state with a retry button",
+       "prompt": "Extend `TaskList` to `TaskList({ loading, error, tasks, onRetry })` with a fourth state and a summary:\n\n- `loading` wins over everything: `<p role=\"status\">Loading tasks...</p>`.\n- otherwise, if `error` is a non-empty string: `<p role=\"alert\">Could not load tasks: {error}</p>`\n  followed by a **Retry** button that calls `onRetry` when clicked. No list.\n- otherwise empty: `No tasks yet`, as before.\n- otherwise the list, as before, followed by `<p>N of M done</p>` (for the two sample tasks: **1 of 2 done**).\n\nThe tests check `getByRole('alert')`, `getByRole('button', { name: 'Retry' })`, the order of\nprecedence, and the summary text.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function TaskList({ loading, tasks }) {\n  if (loading) return <p role=\"status\">Loading tasks...</p>;\n  if (tasks.length === 0) return <p>No tasks yet</p>;\n  return (\n    <ul aria-label=\"Tasks\">\n      {tasks.map((task) => (\n        <li key={task.id}>{task.title}</li>\n      ))}\n    </ul>\n  );\n}",
+       "solution": "export function TaskList({ loading, error, tasks, onRetry }) {\n  if (loading) return <p role=\"status\">Loading tasks...</p>;\n  if (error) {\n    return (\n      <div>\n        <p role=\"alert\">Could not load tasks: {error}</p>\n        <button onClick={onRetry}>Retry</button>\n      </div>\n    );\n  }\n  if (tasks.length === 0) return <p>No tasks yet</p>;\n  const done = tasks.filter((task) => task.done).length;\n  return (\n    <div>\n      <ul aria-label=\"Tasks\">\n        {tasks.map((task) => (\n          <li key={task.id}>{task.title}</li>\n        ))}\n      </ul>\n      <p>{done} of {tasks.length} done</p>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "an error shows the alert and no list",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskList, { loading: false, error: 'timeout', tasks: [{ id: 't1', title: 'Write tests', done: false }, { id: 't2', title: 'Fix login', done: true }], onRetry: () => {} }));\nassert.equal(rtl.screen.getByRole('alert', { hidden: true }).textContent, 'Could not load tasks: timeout');\nabsent(rtl.screen.queryByRole('list', { hidden: true }));"
+        },
+        {
+         "name": "Retry calls onRetry",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nlet calls = 0;\nrtl.render(h(mod.TaskList, { loading: false, error: 'timeout', tasks: [], onRetry: () => { calls++; } }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Retry' }));\nassert.equal(calls, 1);"
+        },
+        {
+         "name": "loading wins over an error",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskList, { loading: true, error: 'timeout', tasks: [], onRetry: () => {} }));\nassert.ok(rtl.screen.getByRole('status', { hidden: true }));\nabsent(rtl.screen.queryByRole('alert', { hidden: true }));"
+        },
+        {
+         "name": "the list shows a done summary",
+         "code": "assert.equal(typeof mod.TaskList, 'function', 'export a component named TaskList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TaskList, { loading: false, error: '', tasks: [{ id: 't1', title: 'Write tests', done: false }, { id: 't2', title: 'Fix login', done: true }], onRetry: () => {} }));\nassert.equal(rtl.screen.getAllByRole('listitem', { hidden: true }).length, 2);\nassert.ok(rtl.screen.getByText('1 of 2 done'));\nabsent(rtl.screen.queryByRole('alert', { hidden: true }));"
+        }
+       ],
+       "hints": [
+        "Add one more early return between the loading check and the empty check.",
+        "An empty string is falsy, so `if (error)` covers both \"no error\" values.",
+        "Count done tasks with `tasks.filter((t) => t.done).length`, and pass `onRetry` straight to `onClick`."
+       ],
+       "explanation": "The order of the early returns is the precedence rule: loading first, then error, then empty, then\ndata. Because each branch returns, no two states can render together. `onClick={onRetry}` hands React\nthe function to call later. The most common wrong approach is `onClick={onRetry()}`, which calls the\ncallback during render (and passes its return value, `undefined`, as the handler), so clicking does\nnothing and the parent's retry runs on every render instead.",
+       "skills": [
+        "react-fundamentals/components",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<div><mod.TaskList loading={false} error=\"timeout\" tasks={[]} onRetry={() => alert('retry')} /><mod.TaskList loading={false} error=\"\" tasks={[{ id: 't1', title: 'Write tests', done: false }, { id: 't2', title: 'Fix login', done: true }]} /></div>"
       }
      ]
     }
@@ -3290,14 +3606,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The typed text appears in the NEW first todo — indexes shifted, so React matched old key 0 to the new row and kept that row's state",
-        "Nothing unusual — indexes are fine as keys",
+        "The typed text shows up in the NEW first todo",
+        "The typed text stays with the original todo, which is now in second place",
         "React throws a duplicate-key error",
         "The list refuses to re-render"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Keys are identity. With index keys, \"the element with key 0\" is whatever is first *now*, so React believes the old first row and the new first row are the same element and preserves its DOM state (the input text) in the wrong place. Stable ids make matching follow the data.",
+       "explanation": "Keys are identity. Prepending shifts every index, so React matches old key 0 to the new row. With index keys, \"the element with key 0\" is whatever is first *now*, so React believes the old first row and the new first row are the same element and preserves its DOM state (the input text) in the wrong place. Stable ids make matching follow the data.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "react-rendering"
@@ -3311,14 +3627,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Unique among siblings and stable across renders — a database id qualifies; Math.random() and array index generally do not",
-        "Globally unique across the whole application",
+        "Unique among siblings and stable across renders",
+        "Globally unique across the whole application, so no two lists reuse a key",
         "Sequential integers starting at 0",
         "Strings only — numbers are invalid"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Uniqueness is only required within one children array, and stability is what makes matching meaningful — Math.random() changes every render (everything remounts), indexes change on insert/reorder (state misattaches). Numbers are fine; ids are ideal.",
+       "explanation": "Uniqueness is only required within one children array, and stability is what makes matching meaningful — Math.random() changes every render (everything remounts), indexes change on insert/reorder (state misattaches). Numbers are fine; a database id is ideal.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "react-rendering"
@@ -3332,10 +3648,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An array of li elements, which is flattened into the ul's children",
+        "An array of li elements, flattened into the ul's children",
         "A comma-separated string of names",
         "One li containing all the names",
-        "Nothing until you convert it with .join()"
+        "Nothing, until you join the array into one string with .join('')"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -3353,7 +3669,7 @@
        "xp": 5,
        "options": [
         "filter(inStock) → copy-and-sort by price → slice(0, 5) → map to elements",
-        "map to elements first, then filter and sort the elements",
+        "map to elements first, then filter and sort those elements by their price props",
         "sort, then map, then filter, then slice",
         "Use a for loop — map cannot be combined with filter"
        ],
@@ -4219,6 +4535,85 @@
         "react-rendering",
         "data-transformation"
        ]
+      },
+      {
+       "id": "react-fundamentals/lists-and-state-concepts/rendering-lists/contact-list-keys",
+       "type": "code",
+       "title": "A list with stable keys",
+       "prompt": "Export `ContactList({ contacts })`. It renders `<ul aria-label=\"Contacts\">` with one `<li>` per\ncontact: the name, a space, and an uncontrolled `<input>` labelled `'Note for ' + name` (for Ada:\n**Note for Ada**). Contacts look like `{ id: 'c1', name: 'Ada' }`.\n\nEach item needs a key that stays with its contact. The tests type a note into **Note for Ada**, then\nre-render with the contacts in a different order (and again with the same order) and check that the\nnote is still in Ada's input. With index keys or keys made fresh on every render, the note ends up in\nthe wrong row or disappears.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function ContactList({ contacts }) {\n  return (\n    <ul aria-label=\"Contacts\">\n      {contacts.map((contact, index) => (\n        <li key={index}>\n          {contact.name} <input aria-label={'Note for ' + contact.name} />\n        </li>\n      ))}\n    </ul>\n  );\n}",
+       "solution": "export function ContactList({ contacts }) {\n  return (\n    <ul aria-label=\"Contacts\">\n      {contacts.map((contact) => (\n        <li key={contact.id}>\n          {contact.name} <input aria-label={'Note for ' + contact.name} />\n        </li>\n      ))}\n    </ul>\n  );\n}",
+       "tests": [
+        {
+         "name": "renders one list item per contact",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }] }));\nconst list = rtl.screen.getByRole('list', { hidden: true, name: 'Contacts' });\nassert.equal(rtl.within(list).getAllByRole('listitem', { hidden: true }).length, 3);\nassert.ok(rtl.screen.getByLabelText('Note for Grace'));"
+        },
+        {
+         "name": "a typed note stays with its contact when the order changes",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst contacts = [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }];\nconst view = rtl.render(h(mod.ContactList, { contacts }));\nawait user.type(rtl.screen.getByLabelText('Note for Ada'), 'call back');\nview.rerender(h(mod.ContactList, { contacts: [...contacts].reverse() }));\nassert.equal(rtl.screen.getByLabelText('Note for Ada').value, 'call back');\nassert.equal(rtl.screen.getByLabelText('Note for Linus').value, '');"
+        },
+        {
+         "name": "a typed note survives a re-render with the same contacts",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst view = rtl.render(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }] }));\nawait user.type(rtl.screen.getByLabelText('Note for Grace'), 'lunch');\nview.rerender(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }] }));\nassert.equal(rtl.screen.getByLabelText('Note for Grace').value, 'lunch');"
+        }
+       ],
+       "hints": [
+        "The key tells React which item is which between renders. It must belong to the data, not to the position.",
+        "Each contact already has a unique, stable `id`.",
+        "Put the key on the outermost element returned from `map`: `<li key={contact.id}>`."
+       ],
+       "explanation": "React matches old and new children by key. With `key={contact.id}`, Ada's `<li>` (and the input DOM\nnode inside it, with whatever was typed) moves with Ada when the order changes. The most common wrong\napproach is `key={index}`: after reversing, position 0 is now Linus, React reuses the first row's DOM\nfor him, and Ada's typed note shows up in Linus's row. `key={Math.random()}` is the other trap: every\nrender gets new keys, so every row is thrown away and the note is lost.",
+       "skills": [
+        "react-fundamentals/lists-and-state-concepts",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.ContactList contacts={[{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }]} />"
+      },
+      {
+       "id": "react-fundamentals/lists-and-state-concepts/rendering-lists/contact-list-filter",
+       "type": "code",
+       "title": "Filter the list with a prop",
+       "prompt": "Extend `ContactList` to `ContactList({ contacts, query })`:\n\n- show only contacts whose name contains `query`, ignoring case (`'gr'` matches Grace);\n  an empty or missing query shows everyone,\n- after the list, a paragraph **Showing N of M** (for `'gr'` and three contacts: **Showing 1 of 3**),\n- when nothing matches, render `<p>No contacts match</p>` instead of the list (the summary still shows).\n\nKeys stay stable: a note typed into Grace's input must still be there after a query hides Ada.\nThe tests use `getByRole('list', { name: 'Contacts' })`, the **Note for ...** textboxes and the\nsummary text.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function ContactList({ contacts }) {\n  return (\n    <ul aria-label=\"Contacts\">\n      {contacts.map((contact) => (\n        <li key={contact.id}>\n          {contact.name} <input aria-label={'Note for ' + contact.name} />\n        </li>\n      ))}\n    </ul>\n  );\n}",
+       "solution": "export function ContactList({ contacts, query = '' }) {\n  const needle = query.toLowerCase();\n  const visible = contacts.filter((contact) => contact.name.toLowerCase().includes(needle));\n  return (\n    <div>\n      {visible.length === 0 ? (\n        <p>No contacts match</p>\n      ) : (\n        <ul aria-label=\"Contacts\">\n          {visible.map((contact) => (\n            <li key={contact.id}>\n              {contact.name} <input aria-label={'Note for ' + contact.name} />\n            </li>\n          ))}\n        </ul>\n      )}\n      <p>Showing {visible.length} of {contacts.length}</p>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "filters by name, ignoring case",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }], query: 'GR' }));\nconst names = rtl.screen.getAllByRole('listitem', { hidden: true }).map((li) => li.textContent.trim());\nassert.deepStrictEqual(names, ['Grace']);\nassert.ok(rtl.screen.getByText('Showing 1 of 3'));"
+        },
+        {
+         "name": "no query shows everyone",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }] }));\nassert.equal(rtl.screen.getAllByRole('listitem', { hidden: true }).length, 3);\nassert.ok(rtl.screen.getByText('Showing 3 of 3'));"
+        },
+        {
+         "name": "no match shows the empty message",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }], query: 'zz' }));\nabsent(rtl.screen.queryByRole('list', { hidden: true }));\nassert.ok(rtl.screen.getByText('No contacts match'));\nassert.ok(rtl.screen.getByText('Showing 0 of 3'));"
+        },
+        {
+         "name": "a note stays with its contact when the filter hides rows above it",
+         "code": "assert.equal(typeof mod.ContactList, 'function', 'export a component named ContactList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst view = rtl.render(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }], query: '' }));\nawait user.type(rtl.screen.getByLabelText('Note for Grace'), 'lunch');\nview.rerender(h(mod.ContactList, { contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }], query: 'r' }));\nabsent(rtl.screen.queryByLabelText('Note for Ada'));\nassert.equal(rtl.screen.getByLabelText('Note for Grace').value, 'lunch');"
+        }
+       ],
+       "hints": [
+        "Compute the visible contacts during render with `filter`; do not keep a second copy in state.",
+        "Lower-case both sides before `includes`, and give `query` a default of `''`.",
+        "Map over the filtered array with the same `key={contact.id}`, and choose between the list and the empty message with a ternary."
+       ],
+       "explanation": "The visible list is derived from two props on every render, so it is always in sync with them. Because\nthe key is still the contact's id, hiding Ada does not shift Grace's row: React keeps Grace's `<li>` and\nits input, and removes only Ada's. The most common wrong approach is filtering and then keying by index:\nwith Ada hidden, Grace moves to index 0, React reuses Ada's old row for her, and the note lands on the\nwrong contact or vanishes.",
+       "skills": [
+        "react-fundamentals/lists-and-state-concepts",
+        "react-rendering",
+        "data-transformation"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.ContactList contacts={[{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }, { id: 'c3', name: 'Linus' }]} query=\"a\" />"
       }
      ]
     },
@@ -4235,14 +4630,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "remainingCount is derivable from todos — storing it creates a second truth that can drift from the first; compute it at render instead",
+        "remainingCount can be derived from todos, so compute it at render instead of storing it",
         "The filter choice should also be derived",
-        "Nothing — caching counts in state is required for performance",
+        "Nothing: counts kept in state are required for performance, since recounting on every render is slow",
         "Todos should be stored as a string for efficiency"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Counting a few hundred todos is nanoseconds — the \"optimization\" buys nothing and costs a synchronization invariant that every future code path must maintain by hand. todos and filter are genuine state (nothing can recompute them); the count never was.",
+       "explanation": "Storing remainingCount creates a second truth that can drift from the first. Counting a few hundred todos is nanoseconds — the \"optimization\" buys nothing and costs a synchronization invariant that every future code path must maintain by hand. todos and filter are genuine state (nothing can recompute them); the count never was.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts"
        ]
@@ -4255,7 +4650,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The selected item's id — the object itself is derived by finding it in the list, so edits to the list are always reflected",
+        "The selected item's id",
         "A deep copy of the selected object, so it is safe from changes",
         "Both the id and a copy of the object",
         "The index of the clicked row"
@@ -4275,10 +4670,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The copy is taken once — when the parent later passes an updated user, the component keeps rendering the stale copy",
+        "The copy is taken once, so later updates to the user prop never reach it",
         "Props are too slow to read on every render",
         "It crashes — props cannot be read inside components",
-        "It is fine; React keeps the copy synchronized automatically"
+        "It is fine: useState re-reads its initial value whenever the prop changes, so the copy stays in sync"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -4295,14 +4690,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The raw integer cents — '$19.99', the sum, and validity are all derived from it",
+        "The raw integer cents",
         "The display string '$19.99', since that is what the user sees",
         "Both the cents and the formatted string",
         "The formatted string plus a parsed copy for math"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Store the canonical form, derive every presentation. A stored \"$19.99\" must be re-parsed for arithmetic (fragile) or accompanied by a cents copy (drift). One raw value → formatted string, totals, comparisons, all recomputed and all guaranteed consistent.",
+       "explanation": "Store the canonical form, derive every presentation: the \"$19.99\" display, the sum, and validity all come from the cents. A stored \"$19.99\" must be re-parsed for arithmetic (fragile) or accompanied by a cents copy (drift). One raw value → formatted string, totals, comparisons, all recomputed and all guaranteed consistent.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts"
        ]
@@ -5353,14 +5748,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "React detects change by comparing references; push keeps the same array object (old === new), so the change is invisible — the spread creates a genuinely new array",
+        "push keeps the same array reference, so React sees no change; the spread makes a new array",
         "push is slower than spreading",
         "push cannot add objects to arrays",
-        "Both work; spread is only a style preference"
+        "push runs after React has already read the array, so the new item appears one render late"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Deep-comparing every render would be ruinously slow, so React asks one cheap question: same reference? A mutated array answers \"same\" and the UI silently skips updating — the most classic React bug. New state must be a new object.",
+       "explanation": "React detects change by comparing references, and after push old === new. Deep-comparing every render would be ruinously slow, so React asks one cheap question: same reference? A mutated array answers \"same\" and the UI silently skips updating — the most classic React bug. New state must be a new object.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "immutability"
@@ -5374,8 +5769,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No — the spread copied the ARRAY, but next[2] is still the same todo object, now mutated in the original state too",
-        "Yes — spread performs a deep copy",
+        "No: next[2] is still the same todo object, so the original state is mutated too",
+        "Yes: spreading an array also copies each element, so next[2] is a separate todo object",
         "Yes, as long as you return next",
         "No, because arrays cannot be spread"
        ],
@@ -5395,8 +5790,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The state-update logic inside an event handler: current state + event payload in, next state out — the part worth testing, separated from the wiring",
-        "The DOM event listener registration",
+        "The state-update logic inside an event handler: current state and payload in, next state out",
+        "The DOM event listener registration that onClick sets up, which calls your code on each click",
         "The render function",
         "The browser event loop"
        ],
@@ -5415,9 +5810,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Reused as-is — the same object references land in the new array; only the changed item is a new object",
+        "Reused as-is: the same object references go into the new array",
         "Deep copies, for safety",
-        "Shallow copies of every item",
+        "Shallow copies: map makes a fresh `{ ...t }` for every item, changed or not",
         "They are omitted and re-added later"
        ],
        "answerIndex": 0,
@@ -6003,6 +6398,78 @@
         "immutability",
         "reducers"
        ]
+      },
+      {
+       "id": "react-fundamentals/lists-and-state-concepts/events-and-updates/counter-component",
+       "type": "code",
+       "title": "Counter with state",
+       "prompt": "Export `Counter({ start })` (start defaults to 0). It renders a paragraph **Count: N** and three\nbuttons: **Decrement**, **Increment** and **Reset** (back to `start`).\n\nThe tests click the buttons with `userEvent` and read `getByText('Count: 2')` and so on.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function Counter({ start = 0 }) {\n  let count = start;\n  return (\n    <div>\n      <p>Count: {count}</p>\n      <button onClick={() => { count = count - 1; }}>Decrement</button>\n      <button onClick={() => { count = count + 1; }}>Increment</button>\n      <button>Reset</button>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function Counter({ start = 0 }) {\n  const [count, setCount] = useState(start);\n  return (\n    <div>\n      <p>Count: {count}</p>\n      <button onClick={() => setCount(count - 1)}>Decrement</button>\n      <button onClick={() => setCount(count + 1)}>Increment</button>\n      <button onClick={() => setCount(start)}>Reset</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "starts at the start prop (0 by default)",
+         "code": "assert.equal(typeof mod.Counter, 'function', 'export a component named Counter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Counter));\nassert.ok(rtl.screen.getByText('Count: 0'));\nrtl.cleanup();\nrtl.render(h(mod.Counter, { start: 5 }));\nassert.ok(rtl.screen.getByText('Count: 5'));"
+        },
+        {
+         "name": "Increment and Decrement change the count",
+         "code": "assert.equal(typeof mod.Counter, 'function', 'export a component named Counter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Counter));\nconst inc = rtl.screen.getByRole('button', { hidden: true, name: 'Increment' });\nawait user.click(inc);\nawait user.click(inc);\nassert.ok(rtl.screen.getByText('Count: 2'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Decrement' }));\nassert.ok(rtl.screen.getByText('Count: 1'));"
+        },
+        {
+         "name": "Reset goes back to start",
+         "code": "assert.equal(typeof mod.Counter, 'function', 'export a component named Counter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Counter, { start: 3 }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Increment' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Reset' }));\nassert.ok(rtl.screen.getByText('Count: 3'));"
+        }
+       ],
+       "hints": [
+        "A local variable is recreated on every render, and changing it does not ask React to render again.",
+        "Keep the count in `useState(start)`; the setter schedules a new render with the new value.",
+        "Each button gets a function, not a call: `onClick={() => setCount(count + 1)}`."
+       ],
+       "explanation": "`useState` keeps the value between renders and its setter tells React to render again with the new\nvalue, which is what updates the paragraph. The starter's `let count` changes a local that vanishes at\nthe next render, and nothing triggers that render anyway. The other common wrong approach is\n`onClick={setCount(count + 1)}`: it calls the setter during render, which schedules another render,\nwhich calls it again, and React stops with \"Too many re-renders\".",
+       "skills": [
+        "react-fundamentals/lists-and-state-concepts",
+        "state-management"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "react-fundamentals/lists-and-state-concepts/events-and-updates/counter-lock-toggle",
+       "type": "code",
+       "title": "Add a lock toggle",
+       "prompt": "Extend your `Counter` with a toggle button named **Lock**. It is a toggle button, so its name stays\n**Lock** and its state is in `aria-pressed` (`\"false\"` when unlocked, `\"true\"` when locked). Clicking\nit flips the state.\n\nWhile locked, **Decrement**, **Increment** and **Reset** are `disabled` and the count cannot change.\nUnlocking enables them again and the count is where it was.\n\nThe tests use `getByRole('button', { name: 'Lock' })`, read `aria-pressed`, and check the\n`disabled` property of the other buttons.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function Counter({ start = 0 }) {\n  const [count, setCount] = useState(start);\n  return (\n    <div>\n      <p>Count: {count}</p>\n      <button onClick={() => setCount(count - 1)}>Decrement</button>\n      <button onClick={() => setCount(count + 1)}>Increment</button>\n      <button onClick={() => setCount(start)}>Reset</button>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function Counter({ start = 0 }) {\n  const [count, setCount] = useState(start);\n  const [locked, setLocked] = useState(false);\n  return (\n    <div>\n      <p>Count: {count}</p>\n      <button disabled={locked} onClick={() => setCount(count - 1)}>Decrement</button>\n      <button disabled={locked} onClick={() => setCount(count + 1)}>Increment</button>\n      <button disabled={locked} onClick={() => setCount(start)}>Reset</button>\n      <button aria-pressed={locked} onClick={() => setLocked(!locked)}>Lock</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "Lock starts unpressed and toggles aria-pressed",
+         "code": "assert.equal(typeof mod.Counter, 'function', 'export a component named Counter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Counter));\nconst lock = rtl.screen.getByRole('button', { hidden: true, name: 'Lock' });\nassert.equal(lock.getAttribute('aria-pressed'), 'false');\nawait user.click(lock);\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Lock' }).getAttribute('aria-pressed'), 'true');\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Lock' }));\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Lock' }).getAttribute('aria-pressed'), 'false');"
+        },
+        {
+         "name": "locking disables the other buttons",
+         "code": "assert.equal(typeof mod.Counter, 'function', 'export a component named Counter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Counter));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Lock' }));\nfor (const name of ['Decrement', 'Increment', 'Reset'])\n  assert.equal(rtl.screen.getByRole('button', { hidden: true, name }).disabled, true, name + ' should be disabled while locked');\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Increment' }));\nassert.ok(rtl.screen.getByText('Count: 0'));"
+        },
+        {
+         "name": "unlocking keeps the count and enables the buttons",
+         "code": "assert.equal(typeof mod.Counter, 'function', 'export a component named Counter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Counter, { start: 2 }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Increment' }));\nconst lock = rtl.screen.getByRole('button', { hidden: true, name: 'Lock' });\nawait user.click(lock);\nawait user.click(lock);\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Increment' }).disabled, false);\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Increment' }));\nassert.ok(rtl.screen.getByText('Count: 4'));"
+        }
+       ],
+       "hints": [
+        "The lock is a second, independent piece of state: a boolean.",
+        "Flip it with `setLocked(!locked)`, and pass it to `aria-pressed` and to each button's `disabled`.",
+        "React renders `aria-pressed={locked}` as the string \"true\" or \"false\", which is what the toggle-button pattern needs."
+       ],
+       "explanation": "Two `useState` calls hold two independent values; clicking Lock changes only `locked`, so the count is\nuntouched. The rendered buttons are a function of that state: `disabled={locked}` and\n`aria-pressed={locked}` follow it on every render. The most common wrong approach is changing the label\n(Lock / Unlock) as well as or instead of `aria-pressed`: a screen reader then announces a different\nbutton each time, and a test or user looking for the Lock button no longer finds it.",
+       "skills": [
+        "react-fundamentals/lists-and-state-concepts",
+        "state-management"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -6019,14 +6486,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Its value prop comes from state and every keystroke flows through a handler that updates that state — the input displays state, never its own memory",
+        "Its value prop comes from state, and its onChange handler updates that state",
         "It is disabled until the form is valid",
-        "The browser validates it automatically",
+        "Its value is set once through defaultValue, and React reads it back from the DOM on submit",
         "It uses the special <ControlledInput> element"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Controlled means the component owns the value: what the input shows IS form state, keystroke by keystroke. The payoff: validation, formatting, clearing, and prefilling are all plain state operations — no reaching into the DOM to ask an input what it currently holds.",
+       "explanation": "Controlled means the component owns the value: what the input shows IS form state, keystroke by keystroke, never the input's own memory. An input with only defaultValue is uncontrolled. The payoff: validation, formatting, clearing, and prefilling are all plain state operations — no reaching into the DOM to ask an input what it currently holds.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts"
        ]
@@ -6039,9 +6506,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Each input carries a name attribute; the handler reads e.target.name and e.target.value and updates that key: { ...form, [name]: value }",
+        "Each input has a name; the handler sets that key: { ...form, [name]: value }",
         "It cannot — React requires one handler per field",
-        "By position: the handler counts which input fired",
+        "By position: React passes the input's index in the form as a second argument to the handler",
         "By parsing the input placeholder text"
        ],
        "answerIndex": 0,
@@ -6059,14 +6526,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nowhere — derive them from the form state on every render; store only the form (and perhaps which fields were touched)",
-        "In their own useState, updated whenever you remember to",
+        "Nowhere: derive them from the form state on every render",
+        "In their own useState, set from each onChange handler next to the field it checks",
         "In the DOM, next to each input",
         "On the server only"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Errors are a pure function of the form: validate(form) recomputed each render is always exactly current. Stored errors are the drift bug again — fix the email, submit, and the stale \"invalid email\" blocks you. touched is genuine state (it records user behavior); errors never are.",
+       "explanation": "Errors are a pure function of the form: validate(form) recomputed each render is always exactly current, so store only the form (and perhaps which fields were touched). Stored errors are the drift bug again — fix the email, submit, and the stale \"invalid email\" blocks you. touched is genuine state (it records user behavior); errors never are.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "crud-validation"
@@ -6080,8 +6547,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Track touched per field (set on blur) and only SHOW an error when its field is touched — the error exists; its visibility is gated",
-        "Only validate on submit, never before",
+        "Track touched per field (set on blur) and only SHOW an error once its field is touched",
+        "Validate only on submit, so no error exists until the user first presses the submit button",
         "Start every field with placeholder text so nothing is empty",
         "Delay validation with a timer"
        ],
@@ -7018,6 +7485,90 @@
         "react-fundamentals/lists-and-state-concepts",
         "crud-validation"
        ]
+      },
+      {
+       "id": "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/email-form-controlled",
+       "type": "code",
+       "title": "Controlled input with validation",
+       "prompt": "Export `EmailForm({ onSubmit })`: a `<form aria-label=\"Subscribe\">` with\n\n- a controlled text input labelled **Email** (`<label>Email <input ... /></label>`), its value in state,\n- a paragraph `<p role=\"alert\">Enter a valid email</p>` shown only while the field is non-empty and\n  invalid (valid = one `@` with non-space text on both sides, e.g. `a@b.co`),\n- a submit button **Subscribe** that is `disabled` while the email is invalid (including empty).\n\nSubmitting calls `onSubmit(email)` once with the typed value, does not reload the page, and clears\nthe field. The tests use `getByLabelText('Email')`, `getByRole('alert')` and\n`getByRole('button', { name: 'Subscribe' })`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "export function EmailForm({ onSubmit }) {\n  return (\n    <form aria-label=\"Subscribe\">\n      <label>\n        Email <input />\n      </label>\n      <button type=\"submit\">Subscribe</button>\n    </form>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nconst isEmail = (value) => /^[^@ ]+@[^@ ]+$/.test(value);\n\nexport function EmailForm({ onSubmit }) {\n  const [email, setEmail] = useState('');\n  const valid = isEmail(email);\n  function handleSubmit(event) {\n    event.preventDefault();\n    if (!valid) return;\n    onSubmit(email);\n    setEmail('');\n  }\n  return (\n    <form aria-label=\"Subscribe\" onSubmit={handleSubmit}>\n      <label>\n        Email <input value={email} onChange={(event) => setEmail(event.target.value)} />\n      </label>\n      {email !== '' && !valid && <p role=\"alert\">Enter a valid email</p>}\n      <button type=\"submit\" disabled={!valid}>Subscribe</button>\n    </form>\n  );\n}",
+       "tests": [
+        {
+         "name": "starts empty with no message and a disabled button",
+         "code": "assert.equal(typeof mod.EmailForm, 'function', 'export a component named EmailForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.EmailForm, { onSubmit: () => {} }));\nassert.equal(rtl.screen.getByLabelText('Email').value, '');\nabsent(rtl.screen.queryByRole('alert', { hidden: true }), 'no message before the user types');\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Subscribe' }).disabled, true);"
+        },
+        {
+         "name": "an invalid value shows the message and keeps the button disabled",
+         "code": "assert.equal(typeof mod.EmailForm, 'function', 'export a component named EmailForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.EmailForm, { onSubmit: () => {} }));\nawait user.type(rtl.screen.getByLabelText('Email'), 'ada');\nassert.equal(rtl.screen.getByRole('alert', { hidden: true }).textContent, 'Enter a valid email');\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Subscribe' }).disabled, true);"
+        },
+        {
+         "name": "a valid value hides the message and enables the button",
+         "code": "assert.equal(typeof mod.EmailForm, 'function', 'export a component named EmailForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.EmailForm, { onSubmit: () => {} }));\nawait user.type(rtl.screen.getByLabelText('Email'), 'ada@x.io');\nabsent(rtl.screen.queryByRole('alert', { hidden: true }));\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Subscribe' }).disabled, false);"
+        },
+        {
+         "name": "submitting calls onSubmit with the value and clears the field",
+         "code": "assert.equal(typeof mod.EmailForm, 'function', 'export a component named EmailForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst sent = [];\nrtl.render(h(mod.EmailForm, { onSubmit: (value) => sent.push(value) }));\nconst input = rtl.screen.getByLabelText('Email');\nawait user.type(input, 'ada@x.io{Enter}');\nassert.deepStrictEqual(sent, ['ada@x.io']);\nassert.equal(rtl.screen.getByLabelText('Email').value, '');"
+        }
+       ],
+       "hints": [
+        "Controlled means React state is the source of truth: `value={email}` plus an `onChange` that sets it.",
+        "Compute `valid` from the current state during render, then use it for both the message and `disabled`.",
+        "In the form's `onSubmit`, call `event.preventDefault()`, then `onSubmit(email)` and `setEmail('')`."
+       ],
+       "explanation": "The input's value comes from state and every keystroke goes through `onChange` into state, so the\ncomponent always knows the current text. Validity is derived from that text during render, which keeps\nthe message and the disabled button in agreement with no extra state. `preventDefault` stops the\nbrowser's page reload. The most common wrong approach is `value={email}` without `onChange`: React\nforces the field back to the state value, so typing does nothing (and React warns about a read-only\nfield). Storing `isValid` in its own `useState` is the other trap: it lags one keystroke behind.",
+       "skills": [
+        "react-fundamentals/lists-and-state-concepts",
+        "forms",
+        "crud-validation"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.EmailForm onSubmit={(email) => alert('Subscribed ' + email)} />"
+      },
+      {
+       "id": "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/signup-form-touched",
+       "type": "code",
+       "title": "Two fields, errors after blur",
+       "prompt": "Export `SignupForm({ onSubmit })`: a `<form aria-label=\"Sign up\">` with two controlled fields and a\n**Create account** submit button.\n\n| Field | Label | Rule | Message |\n|---|---|---|---|\n| email (text input) | **Email** | one `@` with text on both sides | `Enter a valid email` |\n| password (`type=\"password\"`) | **Password** | at least 8 characters | `Use at least 8 characters` |\n\n- A field's message is a `<p role=\"alert\">` shown only after that field has been **blurred** once\n  (touched) and while it is invalid. Typing in the email field alone shows no message yet.\n- **Create account** is disabled until both fields are valid.\n- Submitting calls `onSubmit({ email, password })` once and does not reload the page.\n\nThe tests use `getByLabelText('Email')`, `getByLabelText('Password')`, `getAllByRole('alert')`, and\n`userEvent.tab()` to blur.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nconst isEmail = (value) => /^[^@ ]+@[^@ ]+$/.test(value);\n\nexport function EmailForm({ onSubmit }) {\n  const [email, setEmail] = useState('');\n  const valid = isEmail(email);\n  function handleSubmit(event) {\n    event.preventDefault();\n    if (!valid) return;\n    onSubmit(email);\n    setEmail('');\n  }\n  return (\n    <form aria-label=\"Subscribe\" onSubmit={handleSubmit}>\n      <label>\n        Email <input value={email} onChange={(event) => setEmail(event.target.value)} />\n      </label>\n      {email !== '' && !valid && <p role=\"alert\">Enter a valid email</p>}\n      <button type=\"submit\" disabled={!valid}>Subscribe</button>\n    </form>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nconst RULES = {\n  email: (value) => (/^[^@ ]+@[^@ ]+$/.test(value) ? '' : 'Enter a valid email'),\n  password: (value) => (value.length >= 8 ? '' : 'Use at least 8 characters'),\n};\n\nexport function SignupForm({ onSubmit }) {\n  const [values, setValues] = useState({ email: '', password: '' });\n  const [touched, setTouched] = useState({ email: false, password: false });\n  const errors = { email: RULES.email(values.email), password: RULES.password(values.password) };\n  const canSubmit = !errors.email && !errors.password;\n\n  const change = (field) => (event) => setValues({ ...values, [field]: event.target.value });\n  const blur = (field) => () => setTouched({ ...touched, [field]: true });\n\n  function handleSubmit(event) {\n    event.preventDefault();\n    if (canSubmit) onSubmit({ ...values });\n  }\n\n  return (\n    <form aria-label=\"Sign up\" onSubmit={handleSubmit}>\n      <label>\n        Email <input value={values.email} onChange={change('email')} onBlur={blur('email')} />\n      </label>\n      {touched.email && errors.email && <p role=\"alert\">{errors.email}</p>}\n      <label>\n        Password <input type=\"password\" value={values.password} onChange={change('password')} onBlur={blur('password')} />\n      </label>\n      {touched.password && errors.password && <p role=\"alert\">{errors.password}</p>}\n      <button type=\"submit\" disabled={!canSubmit}>Create account</button>\n    </form>\n  );\n}",
+       "tests": [
+        {
+         "name": "no messages before a field is blurred",
+         "code": "assert.equal(typeof mod.SignupForm, 'function', 'export a component named SignupForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.SignupForm, { onSubmit: () => {} }));\nawait user.type(rtl.screen.getByLabelText('Email'), 'ada');\nabsent(rtl.screen.queryByRole('alert', { hidden: true }));\nassert.equal(rtl.screen.getByRole('button', { hidden: true, name: 'Create account' }).disabled, true);"
+        },
+        {
+         "name": "blurring an invalid field shows only its message",
+         "code": "assert.equal(typeof mod.SignupForm, 'function', 'export a component named SignupForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.SignupForm, { onSubmit: () => {} }));\nawait user.type(rtl.screen.getByLabelText('Email'), 'ada');\nawait user.tab();\nconst alerts = rtl.screen.getAllByRole('alert', { hidden: true }).map((p) => p.textContent);\nassert.deepStrictEqual(alerts, ['Enter a valid email']);"
+        },
+        {
+         "name": "a short password shows its message after blur, and fixing it hides it",
+         "code": "assert.equal(typeof mod.SignupForm, 'function', 'export a component named SignupForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.SignupForm, { onSubmit: () => {} }));\nconst password = rtl.screen.getByLabelText('Password');\nawait user.type(password, 'short');\nawait user.tab();\nassert.deepStrictEqual(rtl.screen.getAllByRole('alert', { hidden: true }).map((p) => p.textContent), ['Use at least 8 characters']);\nawait user.type(password, 'er!!');\nabsent(rtl.screen.queryByRole('alert', { hidden: true }));"
+        },
+        {
+         "name": "both valid enables submit, which sends both values",
+         "code": "assert.equal(typeof mod.SignupForm, 'function', 'export a component named SignupForm');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst sent = [];\nrtl.render(h(mod.SignupForm, { onSubmit: (v) => sent.push(v) }));\nawait user.type(rtl.screen.getByLabelText('Email'), 'a@b.co');\nawait user.type(rtl.screen.getByLabelText('Password'), 'pass1234');\nconst button = rtl.screen.getByRole('button', { hidden: true, name: 'Create account' });\nassert.equal(button.disabled, false);\nawait user.click(button);\nassert.deepStrictEqual(sent, [{ email: 'a@b.co', password: 'pass1234' }]);"
+        }
+       ],
+       "hints": [
+        "You need two kinds of state per field: the value, and whether the field has been touched.",
+        "Keep `values` and `touched` as objects; set `touched[field]` in `onBlur`. Derive the errors from `values` during render.",
+        "Show a message with `{touched.email && errors.email && <p role=\"alert\">{errors.email}</p>}`; disable submit with `disabled={!canSubmit}`."
+       ],
+       "explanation": "Values and touched flags are the only state; errors and `canSubmit` are computed from them on every\nrender, so they can never disagree with what is on screen. Gating each message on `touched` avoids\nshouting at the user while they are still typing their first character. Updates copy the object\n(`{ ...values, [field]: value }`) so React sees a new value. The most common wrong approach is\nstoring `errors` in state and updating it in `onChange`: it is easy to forget a path (the password\ncheck when only the email changed) and the message goes stale.",
+       "skills": [
+        "react-fundamentals/lists-and-state-concepts",
+        "forms",
+        "crud-validation"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.SignupForm onSubmit={(v) => alert(JSON.stringify(v))} />"
       }
      ]
     },
@@ -7034,8 +7585,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Page 2 is exactly posts 40 to 31",
-        "Page 2 starts with posts 43 to 41 again, because offsets shifted by 3; without deduping by id, those rows appear twice with duplicate keys",
+        "Page 2 is exactly posts 40 to 31, because the server applies the offset to the list as it was at page 1",
+        "Page 2 starts with posts 43 to 41 again, so those rows appear twice unless you dedupe by id",
         "The API returns an error",
         "React automatically removes the duplicates"
        ],
@@ -7043,7 +7594,7 @@
        "hints": [
         "Count the newest 10 items on the server after the 3 inserts."
        ],
-       "explanation": "Offset pages are positions, and inserts move everything down. The client must dedupe by id when merging, and the better fix is cursor pagination (`?after=41`), which asks for items after the last one seen rather than \"skip 10\". React does not dedupe; duplicate keys are a bug it only warns about.",
+       "explanation": "Offset pages are positions, and inserts move everything down: the 3 new posts shift the offsets by 3, and the server does not remember what page 1 looked like. The client must dedupe by id when merging, and the better fix is cursor pagination (`?after=41`), which asks for items after the last one seen rather than \"skip 10\". React does not dedupe; duplicate keys are a bug it only warns about.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "system-design",
@@ -7059,15 +7610,15 @@
        "xp": 5,
        "options": [
         "Nothing; one key is the most efficient",
-        "Different requests share one entry, so a search for \"lamp\" can show cached results for \"chair\" or the wrong page",
-        "The cache never hits",
+        "Different requests share one entry, so a search for \"lamp\" can show cached \"chair\" results",
+        "The cache never hits, because each search writes a new entry and evicts the one before it",
         "The browser blocks the request"
        ],
        "answerIndex": 1,
        "hints": [
         "Two different requests, one key: which data wins?"
        ],
-       "explanation": "A cache key must contain everything that changes the response: resource, filters, sort and page. Otherwise unrelated requests collide and users see wrong data, which is worse than a slow page. Sorting the parameters into the key also makes `{ q, page }` and `{ page, q }` hit the same entry.",
+       "explanation": "A cache key must contain everything that changes the response: resource, filters, sort and page. Otherwise unrelated requests collide under one entry (a different search, or the wrong page) and users see wrong data, which is worse than a slow page. Sorting the parameters into the key also makes `{ q, page }` and `{ page, q }` hit the same entry.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "system-design",
@@ -7082,8 +7633,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A loading spinner until the new data arrives",
-        "The cached list immediately, while a background refetch runs; the list updates when fresh data arrives",
+        "A loading spinner until the refetch finishes, since the entry is past its freshness window",
+        "The cached list right away, while a background refetch runs and then updates it",
         "An error, because the data is stale",
         "Nothing until they refresh the page"
        ],
@@ -7106,8 +7657,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It loads fewer rows from the server",
-        "It renders only the rows in or near the viewport (plus spacers for the rest), so the element count stays around 25 to 50 however many rows are loaded",
+        "It loads rows from the server in pages of about 25, fetching the next page as the user scrolls",
+        "It renders only the rows in or near the viewport, plus spacers for the rest",
         "It compresses each row",
         "It makes keys unnecessary"
        ],
@@ -7115,7 +7666,7 @@
        "hints": [
         "How many of the 20,000 rows can the user actually see?"
        ],
-       "explanation": "Rendering cost grows with element count, not data count. Windowing keeps the data but maps only a slice to elements, sized so the scrollbar still matches the full list. Keys still matter, because the visible slice changes on every scroll and React must match rows across renders.",
+       "explanation": "Rendering cost grows with element count, not data count. Windowing keeps the data but maps only a slice to elements, sized so the scrollbar still matches the full list; the element count stays around 25 to 50 however many rows are loaded. It does not change what is fetched from the server. Keys still matter, because the visible slice changes on every scroll and React must match rows across renders.",
        "skills": [
         "react-fundamentals/lists-and-state-concepts",
         "system-design",

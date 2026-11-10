@@ -46,27 +46,27 @@ const minLength = (n: number): Validator =>
       slug: 'quiz-partial-record',
       prompt: 'In `errors: Partial<Record<keyof T, string>>`, what does each piece contribute?',
       options: [
-        'Record makes it an array; Partial sorts it',
-        '`keyof T` restricts keys to real field names; `Record` maps them to string messages; `Partial` makes each optional so absence means valid',
+        '`keyof T` lists field values; `Record` makes every key required; `Partial` adds extra keys',
+        '`keyof T` limits keys to field names; `Record` maps each to a string; `Partial` makes each optional',
         'Partial allows extra unknown keys',
-        'It is equivalent to `{ [k: string]: string }`',
+        '`keyof T` is erased to `string`, so the whole type equals `{ [k: string]: string }`',
       ],
       answer: 1,
       explanation:
-        'Three types compose into a precise contract: only real fields (keyof T), each mapped to a message (Record), each omittable (Partial). The plain index signature in option 4 would accept `errors.anything` — including typos — which is exactly what keyof exists to prevent.',
+        'Three types compose into a precise contract: only real fields (keyof T), each mapped to a message (Record), each omittable (Partial), so a missing key means the field is valid. The plain index signature `{ [k: string]: string }` would accept `errors.anything` — including typos — which is exactly what keyof exists to prevent.',
     }),
     quiz({
       slug: 'quiz-touched-why',
       prompt: 'Why track `touched` separately instead of just showing every error?',
       options: [
-        'Errors are expensive to compute',
-        'Show-error UX: a field’s message appears only after the user visited it — a pristine form should not open covered in red',
+        'Validating on every keystroke is too slow, so touched limits validation to visited fields',
+        'So a field’s error shows only after the user has visited it',
         'touched is required by the DOM',
-        'It prevents double submits',
+        'Errors for untouched fields are never computed, which keeps canSubmit accurate',
       ],
       answer: 1,
       explanation:
-        'Validation state and PRESENTATION state are different things: errors are recomputed continuously (so canSubmit is always accurate), but each field shows its message only once touched (or after a submit attempt, which conventionally marks everything touched). Deriving "visible errors" = errors ∩ touched.',
+        'A pristine form should not open covered in red. Validation state and PRESENTATION state are different things: errors are recomputed continuously (so canSubmit is always accurate), but each field shows its message only once touched (or after a submit attempt, which conventionally marks everything touched). Deriving "visible errors" = errors ∩ touched.',
     }),
     outputEx({
       slug: 'output-validator-run',
@@ -778,12 +778,12 @@ const minLength = (n: number): Validator =>
       options: [
         'A useState updated by every input handler',
         'Derived each render: `Object.keys(validateAll(values, rules)).length === 0`',
-        'A useEffect that sets a canSubmit state when errors change',
+        'A useEffect on `[values]` that runs validateAll and stores the result in canSubmit state',
         'The submit button’s onClick checks it after the click',
       ],
       answer: 1,
       explanation:
-        'canSubmit is a derivation of values (through validation) — the derived-state rule from the state course applies unchanged in TypeScript. The state and effect versions both create a second truth that can lag; checking only on click (option 4) works but leaves the button enabled-looking while invalid.',
+        'canSubmit is a derivation of values (through validation) — the derived-state rule from the state course applies unchanged in TypeScript. The state and effect versions both create a second truth that can lag; checking only in the button’s onClick works but leaves the button enabled-looking while invalid.',
     }),
     ...variants(
       [
@@ -871,14 +871,14 @@ const minLength = (n: number): Validator =>
       slug: 'quiz-generic-form-payoff',
       prompt: 'FormState<T>, validateAll<T>, formReducer — after all this typing, what is the practical payoff when you build the NEXT form?',
       options: [
-        'The next form needs no validation',
-        'The machinery is generic: a new form is just a values interface + a rules map — the state shape, reducer, and helpers are reused with the new T, compiler-checked end to end',
+        'The next form needs no tests, since the compiler checks every rule against T',
+        'A new form is a values interface plus a rules map; the rest is reused',
         'Forms render faster',
-        'TypeScript generates the form UI',
+        'TypeScript infers the rules map from the values interface, so validation is written once',
       ],
       answer: 1,
       explanation:
-        'That is the generic-abstraction endgame: invest once in typed machinery, then each concrete form is declarative data (field types + rules) with every field name checked against T everywhere it appears. Form libraries (react-hook-form, formik) are this idea productized — you now know what their types are doing.',
+        'The state shape, reducer, and helpers are generic, so they are reused with the new T and compiler-checked end to end. That is the generic-abstraction endgame: invest once in typed machinery, then each concrete form is declarative data (field types + rules) with every field name checked against T everywhere it appears. Form libraries (react-hook-form, formik) are this idea productized — you now know what their types are doing.',
     }),
     tsCodeEx({
       slug: 'registration-challenge',

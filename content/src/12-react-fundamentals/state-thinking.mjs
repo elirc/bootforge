@@ -35,20 +35,20 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-what-is-state',
       prompt: 'A todo app stores: the todos array, the filter choice, AND a `remainingCount` number it updates on every change. What is wrong?',
       options: [
-        'remainingCount is derivable from todos — storing it creates a second truth that can drift from the first; compute it at render instead',
+        'remainingCount can be derived from todos, so compute it at render instead of storing it',
         'The filter choice should also be derived',
-        'Nothing — caching counts in state is required for performance',
+        'Nothing: counts kept in state are required for performance, since recounting on every render is slow',
         'Todos should be stored as a string for efficiency',
       ],
       answer: 0,
       explanation:
-        'Counting a few hundred todos is nanoseconds — the "optimization" buys nothing and costs a synchronization invariant that every future code path must maintain by hand. todos and filter are genuine state (nothing can recompute them); the count never was.',
+        'Storing remainingCount creates a second truth that can drift from the first. Counting a few hundred todos is nanoseconds — the "optimization" buys nothing and costs a synchronization invariant that every future code path must maintain by hand. todos and filter are genuine state (nothing can recompute them); the count never was.',
     }),
     quiz({
       slug: 'quiz-selected-id',
       prompt: 'A list with a detail pane: the user clicks a row and you show its details. What goes in state?',
       options: [
-        "The selected item's id — the object itself is derived by finding it in the list, so edits to the list are always reflected",
+        "The selected item's id",
         'A deep copy of the selected object, so it is safe from changes',
         'Both the id and a copy of the object',
         'The index of the clicked row',
@@ -61,10 +61,10 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-props-to-state',
       prompt: 'A component receives `user` as a prop and copies it into its own state "so it can use it". Why is this an anti-pattern?',
       options: [
-        'The copy is taken once — when the parent later passes an updated user, the component keeps rendering the stale copy',
+        'The copy is taken once, so later updates to the user prop never reach it',
         'Props are too slow to read on every render',
         'It crashes — props cannot be read inside components',
-        'It is fine; React keeps the copy synchronized automatically',
+        'It is fine: useState re-reads its initial value whenever the prop changes, so the copy stays in sync',
       ],
       answer: 0,
       explanation:
@@ -74,14 +74,14 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-raw-vs-formatted',
       prompt: 'For a price the user can edit and the app must total, which belongs in state?',
       options: [
-        "The raw integer cents — '$19.99', the sum, and validity are all derived from it",
+        'The raw integer cents',
         "The display string '$19.99', since that is what the user sees",
         'Both the cents and the formatted string',
         'The formatted string plus a parsed copy for math',
       ],
       answer: 0,
       explanation:
-        'Store the canonical form, derive every presentation. A stored "$19.99" must be re-parsed for arithmetic (fragile) or accompanied by a cents copy (drift). One raw value → formatted string, totals, comparisons, all recomputed and all guaranteed consistent.',
+        'Store the canonical form, derive every presentation: the "$19.99" display, the sum, and validity all come from the cents. A stored "$19.99" must be re-parsed for arithmetic (fragile) or accompanied by a cents copy (drift). One raw value → formatted string, totals, comparisons, all recomputed and all guaranteed consistent.',
     }),
     ...variants(
       [

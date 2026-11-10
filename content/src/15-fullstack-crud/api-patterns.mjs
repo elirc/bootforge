@@ -60,10 +60,10 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       prompt:
         'Why must the server clamp `?limit=` to a maximum instead of trusting the client?',
       options: [
-        'A huge limit makes one request fetch and serialize enormous result sets — a self-inflicted denial of service',
+        'One huge request would fetch and serialize an enormous result set',
         'HTTP caps query parameter values at 1000',
         'Databases reject LIMIT values above 500',
-        'Because limit must always equal page size × 2',
+        'An unclamped limit lets the client read rows that belong to other users',
       ],
       answer: 0,
       explanation:
@@ -74,8 +74,8 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       prompt:
         'A feed gets new rows inserted constantly. Why does cursor pagination beat page/offset pagination here?',
       options: [
-        'The cursor pins "where I stopped" to a specific row, so new inserts can\'t shift items into or out of the next page',
-        'Cursors are encrypted, so they are more secure',
+        'The cursor names the last row seen, so inserts cannot shift items across pages',
+        'A cursor holds a lock on the feed, so no rows can be inserted between requests',
         'OFFSET is not supported by most databases',
         'Cursor pagination lets the client jump straight to page 50',
       ],
@@ -87,8 +87,8 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       slug: 'quiz-meta-why',
       prompt: 'Why do list responses carry `meta: { page, totalPages, total }` alongside `data` instead of just the rows?',
       options: [
-        'The pager UI needs facts about the whole collection ("page 2 of 9, 173 items") that the slice alone cannot reveal',
-        'HTTP requires a meta field on arrays',
+        'The pager needs whole-collection facts ("page 2 of 9") that the slice cannot reveal',
+        'JSON cannot serialize a bare top-level array, so rows must be wrapped in an object',
         'It makes the JSON smaller',
         'meta is where authentication tokens are returned',
       ],
@@ -636,10 +636,10 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       prompt:
         'Your endpoint passes `query.sort` directly into the SQL ORDER BY clause. What is the risk?',
       options: [
-        'Clients can sort by private columns to probe their values, and a crafted value can inject arbitrary SQL',
+        'It allows SQL injection, and sorting by private columns leaks their values',
         'Sorting is slow without an index, so the endpoint might take 50ms longer',
         'None — ORDER BY cannot change data',
-        'The database will throw a syntax error, which is safe',
+        'An unknown column makes the database throw a syntax error, which fails safely',
       ],
       answer: 0,
       explanation:
@@ -649,8 +649,8 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       slug: 'quiz-sort-mutates',
       prompt: 'What is wrong with `rows.sort(byPriority)` inside a handler that received `rows` from a shared cache?',
       options: [
-        '`sort` mutates the array in place, so the cached copy is silently reordered for every other reader',
-        'Nothing — sort returns a new array',
+        '`sort` reorders the shared cached array in place for every reader',
+        'Nothing: `sort` returns a sorted copy and leaves the original array untouched',
         '`sort` only works on arrays of strings',
         'It throws because cached arrays are frozen',
       ],
@@ -1005,7 +1005,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       slug: 'quiz-and-default',
       prompt: 'A client sends `?status=todo&priority=2`. What do multiple filters conventionally mean in a list API?',
       options: [
-        'AND — a row must satisfy every filter; narrowing is what users expect from stacking filters',
+        'AND: a row must satisfy every filter',
         'OR — a row matching any filter is returned',
         'XOR — exactly one filter must match',
         'The server picks whichever gives more results',
@@ -1243,20 +1243,20 @@ function readToken(token) {
       prompt:
         'Our hand-rolled token is base64url of the JSON payload, with no signature. Why can the server not trust `sub` from such a token?',
       options: [
-        'Anyone can mint a token with any `sub` — base64url is an encoding, not authentication; only a signature the server verifies makes the payload trustworthy',
+        'Anyone can mint a token with any `sub`',
         'base64url is lossy, so the sub might be corrupted',
         'It can trust it as long as the token is sent over HTTPS',
         'It can trust it if the exp has not passed',
       ],
       answer: 0,
       explanation:
-        "Encoding is reversible by everyone and provable by no one. A client can run `Buffer.from(JSON.stringify({sub:'admin',exp:9e15})).toString('base64url')` just like the server. Real JWTs fix this with an HMAC or asymmetric signature over the payload; HTTPS only protects the token in transit, not its honesty.",
+        "base64url is an encoding, not authentication: only a signature the server verifies makes the payload trustworthy. Encoding is reversible by everyone and provable by no one. A client can run `Buffer.from(JSON.stringify({sub:'admin',exp:9e15})).toString('base64url')` just like the server. Real JWTs fix this with an HMAC or asymmetric signature over the payload; HTTPS only protects the token in transit, not its honesty.",
     }),
     quiz({
       slug: 'quiz-inject-now',
       prompt: 'Why does `isExpired(token, nowMs)` take the current time as an argument instead of calling `Date.now()` inside?',
       options: [
-        'So tests can pass any fixed time and deterministically exercise "just before expiry" and "just after expiry"',
+        'So tests can pin the time and check both sides of expiry',
         'Date.now() is too slow to call in a hot path',
         'Date.now() is not available inside modules',
         'Because tokens store seconds and Date.now returns milliseconds',
@@ -1269,9 +1269,9 @@ function readToken(token) {
       slug: 'quiz-salt',
       prompt: 'Two users both choose the password `hunter2`. Why does salting make their stored hashes different, and why does that matter?',
       options: [
-        'Each user gets a different salt mixed into the hash, so equal passwords produce unequal hashes — precomputed (rainbow) tables and "crack one, crack all" both stop working',
+        'A per-user salt changes each hash, which defeats precomputed tables',
         'Salts encrypt the password so it can be decrypted later',
-        'Salting makes the hash longer, which is harder to store',
+        'Salting slows each hash down, so brute-forcing any one password takes far longer',
         'It does not matter; sha256 alone is unbreakable',
       ],
       answer: 0,
@@ -1873,7 +1873,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
       slug: 'quiz-304',
       prompt: 'A client sends `If-None-Match: "abc"` and the current ETag for that resource is still `"abc"`. What should the server send?',
       options: [
-        '`304 Not Modified` with an empty body — the client already has the current version',
+        '`304 Not Modified` with an empty body',
         '`200 OK` with the full body, to be safe',
         '`204 No Content` and delete the cached copy',
         '`412 Precondition Failed`',
@@ -1887,10 +1887,10 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
       prompt:
         'Why does an idempotency key come from the CLIENT (a header it generates) rather than the server hashing the request body?',
       options: [
-        'Two genuinely different orders can have identical bodies — only the client knows "this is a retry of THAT request" vs "this is a new, identical request"',
+        'Identical bodies can be two real orders; only the client knows which is a retry',
         'Hashing bodies is too slow for production',
         'Servers cannot read request bodies before responding',
-        'It does not matter; both behave identically',
+        'Body hashes collide often, so two different orders would end up sharing one key',
       ],
       answer: 0,
       explanation:
@@ -2309,9 +2309,9 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
       slug: 'quiz-no-store-vs-no-cache',
       prompt: 'Cache-Control: what is the difference between `no-store` and `no-cache`?',
       options: [
-        '`no-store` forbids keeping a copy at all; `no-cache` allows storing but requires revalidating with the server (e.g. a conditional request) before each reuse',
+        '`no-store` forbids keeping a copy; `no-cache` stores but revalidates before each reuse',
         'They are synonyms kept for backwards compatibility',
-        '`no-cache` forbids storing; `no-store` allows stale reuse',
+        '`no-cache` forbids keeping a copy; `no-store` stores and may reuse it without revalidating',
         'Both disable ETags',
       ],
       answer: 0,

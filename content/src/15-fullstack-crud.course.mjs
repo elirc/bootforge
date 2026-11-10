@@ -5,6 +5,7 @@ import dataLayer from './15-fullstack-crud/data-layer.mjs';
 import integration from './15-fullstack-crud/integration.mjs';
 import systemsView from './15-fullstack-crud/systems-view.mjs';
 import practiceLab from './15-fullstack-crud/practice-lab.mjs';
+import { withTickets } from './15-fullstack-crud/tickets.mjs';
 
 const course = {
   id: 'fullstack-crud',
@@ -12,7 +13,7 @@ const course = {
   title: 'Full-Stack CRUD Patterns',
   description:
     'The capstone: assemble the patterns every production CRUD app ships — pagination, filtering, auth, caching, repositories, SQL, transactions, migrations, validation, services, and optimistic UI — into working request-to-database flows.',
-  modules: [{ ...apiPatterns, lessons: [warmupBridge, ...apiPatterns.lessons] }, dataLayer, { ...integration, lessons: [...integration.lessons, systemsView] }, practiceLab],
+  modules: [withTickets({ ...apiPatterns, lessons: [warmupBridge, ...apiPatterns.lessons] }), withTickets(dataLayer), withTickets({ ...integration, lessons: [...integration.lessons, systemsView] }), practiceLab],
 };
 
 // Concept-skill tags (cross-course review threads) and designated review alternates.

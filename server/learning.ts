@@ -1,4 +1,4 @@
-import { getCourses, getExercise, exerciseLocation, lessonLocation } from './content.ts';
+import { getCourses, getExercise, exerciseLocation, lessonLocation, listTitle } from './content.ts';
 import { db, allProgress, allProjectEvidence, allReviews, saveReview, removeReview, allBookmarks, getResume, saveSubmission, exerciseState, type ReviewRow } from './db.ts';
 import { ownWrittenChars, WRITTEN_MIN_CHARS } from '../shared/written.ts';
 import type { Exercise, GradeResult, LearningOverview, MissReason, ReviewItem, SkillSummary, WeakSkill } from '../shared/types.ts';
@@ -94,11 +94,14 @@ function reviewCandidate(source: Exercise, unit: SkillDefinition, passed: boolea
     // Concept reviews never reach ahead into courses later in the path than the source.
     (unit.kind !== 'concept' || !sourcePlace || (placement.get(candidate.id)?.courseOrder ?? Infinity) <= sourcePlace.courseOrder));
   const cheapRetrieval = passed && !assisted;
-  const score = (candidate: Exercise) => (candidate.reviewOf === source.id ? 100 : 0) +
+  // The designated alternate wins, unless the learner already solved it on their own (it can be a lesson's core capstone).
+  const score = (candidate: Exercise) => (candidate.reviewOf === source.id ? (progress.get(candidate.id)?.mastery === 'independent' ? 10 : 100) : 0) +
     (!progress.get(candidate.id)?.mastery ? 20 : 0) +
     // After failure, re-practice the same format; after an independent pass, a quick quiz/output probe is enough.
     (cheapRetrieval ? (candidate.type === 'quiz' || candidate.type === 'output' ? 4 : 0) : candidate.type === source.type ? 3 : 0) +
     (candidate.difficulty >= source.difficulty ? 1 : 0) +
+    // Reviews draw on the extra-practice pool first, leaving core exercises for a lesson's first pass.
+    (candidate.tier === 'extra' ? 5 : 0) +
     (unit.kind === 'concept' && placement.get(candidate.id)?.lessonKey !== sourcePlace?.lessonKey ? 2 : 0);
   return candidates.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
 }
@@ -156,6 +159,8 @@ export function completeSubmission(exercise: Exercise, answer: string, result: G
   }
   // A failed skill-check probe is a placement signal, not a forgotten skill: no review for it.
   if (saved.pass || !options.probe) scheduleReview(exercise, saved.pass, assisted, now);
+  // Probes are marked so a failed one (material not studied yet) is not counted as a weakness.
+  if (options.probe && saved.submissionId) db.prepare("UPDATE submissions SET context = 'check' WHERE id = ?").run(saved.submissionId);
   return saved;
 }
 
@@ -195,7 +200,7 @@ const RESOLVED_MISS_WEIGHT = 0.5;
  *   those exercises) are the same weakness: only one is listed, preferring the concept.
  */
 export function weakSkills(limit = 5): WeakSkill[] {
-  const rows = db.prepare('SELECT exercise_id, pass, assisted, miss_reason FROM submissions ORDER BY id').all() as { exercise_id: string; pass: number; assisted: number; miss_reason: string | null }[];
+  const rows = db.prepare("SELECT exercise_id, pass, assisted, miss_reason FROM submissions WHERE context IS NULL OR pass = 1 ORDER BY id").all() as { exercise_id: string; pass: number; assisted: number; miss_reason: string | null }[];
   if (!rows.length) return [];
   const byExercise = new Map<string, typeof rows>();
   for (const row of rows) {
@@ -241,7 +246,7 @@ function toReviewItem(review: ReviewRow): ReviewItem | null {
   const location = exerciseLocation(review.exercise_id);
   const skill = skillCatalog().get(review.skill_id);
   if (!ex || !location || !skill) return null;
-  return { skillId: skill.id, skillTitle: skill.title, dueAt: review.due_at, reason: review.reason, exerciseId: ex.id, title: ex.title, url: location.url, sourceExerciseId: review.source_exercise_id };
+  return { skillId: skill.id, skillTitle: skill.title, dueAt: review.due_at, reason: review.reason, exerciseId: ex.id, title: listTitle(ex, location.title, false), url: location.url, sourceExerciseId: review.source_exercise_id };
 }
 
 /** Due reviews, most overdue first. */

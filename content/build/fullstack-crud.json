@@ -22,7 +22,7 @@
        "xp": 5,
        "options": [
         "Call `next()` so the route handler can log the error",
-        "Return without calling `next()`: the response is already sent, so the chain stops here",
+        "Return without calling `next()`",
         "Throw an error so Express retries the request",
         "Call `next()` and also `res.end()` to be safe"
        ],
@@ -186,7 +186,7 @@
        "xp": 5,
        "options": [
         "`200` with `{ ok: true }`",
-        "`201` with the created todo (including its new id)",
+        "`201` with the created todo",
         "`204` with no body",
         "`302` redirecting to `/todos`"
        ],
@@ -215,10 +215,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A huge limit makes one request fetch and serialize enormous result sets — a self-inflicted denial of service",
+        "One huge request would fetch and serialize an enormous result set",
         "HTTP caps query parameter values at 1000",
         "Databases reject LIMIT values above 500",
-        "Because limit must always equal page size × 2"
+        "An unclamped limit lets the client read rows that belong to other users"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -236,8 +236,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The cursor pins \"where I stopped\" to a specific row, so new inserts can't shift items into or out of the next page",
-        "Cursors are encrypted, so they are more secure",
+        "The cursor names the last row seen, so inserts cannot shift items across pages",
+        "A cursor holds a lock on the feed, so no rows can be inserted between requests",
         "OFFSET is not supported by most databases",
         "Cursor pagination lets the client jump straight to page 50"
        ],
@@ -257,8 +257,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The pager UI needs facts about the whole collection (\"page 2 of 9, 173 items\") that the slice alone cannot reveal",
-        "HTTP requires a meta field on arrays",
+        "The pager needs whole-collection facts (\"page 2 of 9\") that the slice cannot reveal",
+        "JSON cannot serialize a bare top-level array, so rows must be wrapped in an object",
         "It makes the JSON smaller",
         "meta is where authentication tokens are returned"
        ],
@@ -1326,6 +1326,51 @@
         "fullstack-crud/api-patterns",
         "pagination"
        ]
+      },
+      {
+       "id": "fullstack-crud/api-patterns/pagination/ticket-cursor-mode",
+       "type": "code",
+       "title": "Ticket: add cursor pagination to listTasks",
+       "prompt": "**TASK-212: Mobile shows duplicate tasks while scrolling**\n\nThe mobile app loads `GET /tasks?page=1`, then `page=2` as the user scrolls. When someone adds a task in between, every task shifts down one place, so the first task of page 2 is the one the user already saw. We want cursor pagination for scrolling clients. `tasks/list.mjs` (the starter) is the module behind the route.\n\n**Acceptance criteria**\n\n1. Every response's `meta` gains `nextCursor`: a string the client passes back as `query.cursor` to get the next page, or `null` when no matching tasks come after this page. The cursor is opaque to clients (encode it however you like; base64url of the sort key is typical).\n2. With `query.cursor`, return the `limit` matching tasks that come **after** the cursor's position in the list order (newest first, ties by higher id). This must work even if tasks were added before that position, or the task the cursor came from was deleted. In cursor mode `meta` is `{ limit, total, nextCursor }`.\n3. `cursor` and `page` together → `BadRequest('use page or cursor, not both')`. A cursor that cannot be decoded → `BadRequest('invalid cursor')`.\n4. Offset mode is otherwise unchanged: same filtering, order, limit clamping, errors, `toPublic` fields and `meta` (plus `nextCursor`).\n\nThe tests import `listTasks` and `BadRequest` from your module.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// tasks/list.mjs: the logic behind GET /tasks. The route handler passes req.query in and\n// sends the result as JSON; a BadRequest becomes a 400.\n\nexport const DEFAULT_LIMIT = 10;\nexport const MAX_LIMIT = 50;\nconst STATUSES = ['open', 'done'];\n\nexport class BadRequest extends Error {\n  constructor(message) {\n    super(message);\n    this.name = 'BadRequest';\n    this.status = 400;\n  }\n}\n\nfunction toPositiveInt(value, name, fallback) {\n  if (value === undefined) return fallback;\n  if (typeof value !== 'string' || !/^[0-9]+$/.test(value) || Number(value) < 1) {\n    throw new BadRequest(name + ' must be a positive integer');\n  }\n  return Number(value);\n}\n\nexport function parseListQuery(query = {}) {\n  const page = toPositiveInt(query.page, 'page', 1);\n  const limit = Math.min(MAX_LIMIT, toPositiveInt(query.limit, 'limit', DEFAULT_LIMIT));\n  const status = query.status;\n  if (status !== undefined && !STATUSES.includes(status)) {\n    throw new BadRequest('status must be open or done');\n  }\n  return { page, limit, status };\n}\n\n// Newest first. Ties on createdAt are broken by id (higher first), so the order is total.\nexport function compareTasks(a, b) {\n  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;\n  return b.id - a.id;\n}\n\n// Internal fields (ownerId, notes...) never leave the module.\nfunction toPublic(task) {\n  return { id: task.id, title: task.title, status: task.status, createdAt: task.createdAt };\n}\n\nfunction matching(tasks, status) {\n  return tasks.filter((t) => status === undefined || t.status === status).sort(compareTasks);\n}\n\n/**\n * tasks: every task the caller may see, in any order. query: req.query (strings).\n * Returns { data, meta: { page, limit, total, totalPages } }.\n */\nexport function listTasks(tasks, query) {\n  const { page, limit, status } = parseListQuery(query);\n  const rows = matching(tasks, status);\n  const total = rows.length;\n  const start = (page - 1) * limit;\n  const data = rows.slice(start, start + limit).map(toPublic);\n  return {\n    data,\n    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },\n  };\n}",
+       "solution": "// tasks/list.mjs: the logic behind GET /tasks. The route handler passes req.query in and\n// sends the result as JSON; a BadRequest becomes a 400.\n\nexport const DEFAULT_LIMIT = 10;\nexport const MAX_LIMIT = 50;\nconst STATUSES = ['open', 'done'];\n\nexport class BadRequest extends Error {\n  constructor(message) {\n    super(message);\n    this.name = 'BadRequest';\n    this.status = 400;\n  }\n}\n\nfunction toPositiveInt(value, name, fallback) {\n  if (value === undefined) return fallback;\n  if (typeof value !== 'string' || !/^[0-9]+$/.test(value) || Number(value) < 1) {\n    throw new BadRequest(name + ' must be a positive integer');\n  }\n  return Number(value);\n}\n\nexport function parseListQuery(query = {}) {\n  if (query.cursor !== undefined && query.page !== undefined) {\n    throw new BadRequest('use page or cursor, not both');\n  }\n  const page = toPositiveInt(query.page, 'page', 1);\n  const limit = Math.min(MAX_LIMIT, toPositiveInt(query.limit, 'limit', DEFAULT_LIMIT));\n  const status = query.status;\n  if (status !== undefined && !STATUSES.includes(status)) {\n    throw new BadRequest('status must be open or done');\n  }\n  const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor);\n  return { page, limit, status, cursor };\n}\n\n// Newest first. Ties on createdAt are broken by id (higher first), so the order is total.\nexport function compareTasks(a, b) {\n  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;\n  return b.id - a.id;\n}\n\n// A cursor names the sort key of the last task the client saw: opaque to clients.\nfunction encodeCursor(task) {\n  return Buffer.from(JSON.stringify([task.createdAt, task.id])).toString('base64url');\n}\n\nfunction decodeCursor(raw) {\n  try {\n    const key = JSON.parse(Buffer.from(String(raw), 'base64url').toString('utf8'));\n    if (Array.isArray(key) && key.length === 2 && typeof key[0] === 'string' && Number.isInteger(key[1])) {\n      return { createdAt: key[0], id: key[1] };\n    }\n  } catch {}\n  throw new BadRequest('invalid cursor');\n}\n\n// Internal fields (ownerId, notes...) never leave the module.\nfunction toPublic(task) {\n  return { id: task.id, title: task.title, status: task.status, createdAt: task.createdAt };\n}\n\nfunction matching(tasks, status) {\n  return tasks.filter((t) => status === undefined || t.status === status).sort(compareTasks);\n}\n\n/**\n * tasks: every task the caller may see, in any order. query: req.query (strings).\n * Offset mode: { data, meta: { page, limit, total, totalPages, nextCursor } }.\n * Cursor mode: { data, meta: { limit, total, nextCursor } }.\n */\nexport function listTasks(tasks, query) {\n  const { page, limit, status, cursor } = parseListQuery(query);\n  const rows = matching(tasks, status);\n  const total = rows.length;\n  // Keyset: everything strictly after the cursor's position, whether or not that task still exists.\n  const start = cursor ? rows.findIndex((t) => compareTasks(t, cursor) > 0) : (page - 1) * limit;\n  const pageRows = start === -1 ? [] : rows.slice(start, start + limit);\n  const more = start !== -1 && start + limit < rows.length;\n  const nextCursor = more ? encodeCursor(pageRows[pageRows.length - 1]) : null;\n  const data = pageRows.map(toPublic);\n  if (cursor) return { data, meta: { limit, total, nextCursor } };\n  return {\n    data,\n    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)), nextCursor },\n  };\n}",
+       "tests": [
+        {
+         "name": "offset mode is unchanged and gains nextCursor",
+         "code": "assert.equal(typeof mod.listTasks, 'function', 'export listTasks');\nconst at = (h) => '2026-03-0' + h + 'T09:00:00.000Z';\nconst make = () => [\n  { id: 1, title: 'Plan sprint', status: 'done', createdAt: at(1), ownerId: 7 },\n  { id: 2, title: 'Write spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 3, title: 'Review spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 4, title: 'Fix login', status: 'open', createdAt: at(3), ownerId: 7 },\n  { id: 5, title: 'Deploy', status: 'done', createdAt: at(4), ownerId: 7 },\n  { id: 6, title: 'Retro', status: 'open', createdAt: at(5), ownerId: 7 },\n];\nconst ids = (res) => res.data.map((t) => t.id);\nconst first = mod.listTasks(make(), { limit: '2' });\nassert.deepStrictEqual(ids(first), [6, 5]);\nassert.deepStrictEqual(first.data[0], { id: 6, title: 'Retro', status: 'open', createdAt: at(5) }, 'internal fields stay hidden');\nassert.deepStrictEqual({ ...first.meta, nextCursor: undefined }, { page: 1, limit: 2, total: 6, totalPages: 3, nextCursor: undefined });\nassert.equal(typeof first.meta.nextCursor, 'string', 'meta.nextCursor should be a string when more tasks follow');\nconst last = mod.listTasks(make(), { limit: '3', page: '2' });\nassert.deepStrictEqual(ids(last), [3, 2, 1], 'ties on createdAt: higher id first');\nassert.equal(last.meta.nextCursor, null, 'no cursor on the last page');"
+        },
+        {
+         "name": "following cursors walks every task exactly once",
+         "code": "assert.equal(typeof mod.listTasks, 'function', 'export listTasks');\nconst at = (h) => '2026-03-0' + h + 'T09:00:00.000Z';\nconst make = () => [\n  { id: 1, title: 'Plan sprint', status: 'done', createdAt: at(1), ownerId: 7 },\n  { id: 2, title: 'Write spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 3, title: 'Review spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 4, title: 'Fix login', status: 'open', createdAt: at(3), ownerId: 7 },\n  { id: 5, title: 'Deploy', status: 'done', createdAt: at(4), ownerId: 7 },\n  { id: 6, title: 'Retro', status: 'open', createdAt: at(5), ownerId: 7 },\n];\nconst ids = (res) => res.data.map((t) => t.id);\nconst seen = [];\nlet res = mod.listTasks(make(), { limit: '4' });\nseen.push(...ids(res));\nres = mod.listTasks(make(), { limit: '4', cursor: res.meta.nextCursor });\nseen.push(...ids(res));\nassert.deepStrictEqual(seen, [6, 5, 4, 3, 2, 1]);\nassert.deepStrictEqual(res.meta, { limit: 4, total: 6, nextCursor: null });"
+        },
+        {
+         "name": "a task added between pages causes no duplicate",
+         "code": "assert.equal(typeof mod.listTasks, 'function', 'export listTasks');\nconst at = (h) => '2026-03-0' + h + 'T09:00:00.000Z';\nconst make = () => [\n  { id: 1, title: 'Plan sprint', status: 'done', createdAt: at(1), ownerId: 7 },\n  { id: 2, title: 'Write spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 3, title: 'Review spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 4, title: 'Fix login', status: 'open', createdAt: at(3), ownerId: 7 },\n  { id: 5, title: 'Deploy', status: 'done', createdAt: at(4), ownerId: 7 },\n  { id: 6, title: 'Retro', status: 'open', createdAt: at(5), ownerId: 7 },\n];\nconst ids = (res) => res.data.map((t) => t.id);\nconst tasks = make();\nconst page1 = mod.listTasks(tasks, { limit: '3' });\ntasks.push({ id: 7, title: 'Hotfix', status: 'open', createdAt: at(6), ownerId: 7 });\nconst page2 = mod.listTasks(tasks, { limit: '3', cursor: page1.meta.nextCursor });\nassert.deepStrictEqual([ids(page1), ids(page2)], [[6, 5, 4], [3, 2, 1]]);\nconst offsetPage2 = mod.listTasks(tasks, { limit: '3', page: '2' });\nassert.deepStrictEqual(ids(offsetPage2), [4, 3, 2], 'offset mode still shifts (that is the bug cursors fix)');"
+        },
+        {
+         "name": "the cursor still works after its task is deleted, and with a filter",
+         "code": "assert.equal(typeof mod.listTasks, 'function', 'export listTasks');\nconst at = (h) => '2026-03-0' + h + 'T09:00:00.000Z';\nconst make = () => [\n  { id: 1, title: 'Plan sprint', status: 'done', createdAt: at(1), ownerId: 7 },\n  { id: 2, title: 'Write spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 3, title: 'Review spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 4, title: 'Fix login', status: 'open', createdAt: at(3), ownerId: 7 },\n  { id: 5, title: 'Deploy', status: 'done', createdAt: at(4), ownerId: 7 },\n  { id: 6, title: 'Retro', status: 'open', createdAt: at(5), ownerId: 7 },\n];\nconst ids = (res) => res.data.map((t) => t.id);\nconst tasks = make();\nconst page1 = mod.listTasks(tasks, { limit: '2', status: 'open' });\nassert.deepStrictEqual(ids(page1), [6, 4]);\nconst without4 = tasks.filter((t) => t.id !== 4);\nconst page2 = mod.listTasks(without4, { limit: '2', status: 'open', cursor: page1.meta.nextCursor });\nassert.deepStrictEqual(ids(page2), [3, 2]);\nassert.equal(page2.meta.nextCursor, null);\nassert.equal(page2.meta.total, 3);"
+        },
+        {
+         "name": "bad input is a BadRequest",
+         "code": "assert.equal(typeof mod.listTasks, 'function', 'export listTasks');\nconst at = (h) => '2026-03-0' + h + 'T09:00:00.000Z';\nconst make = () => [\n  { id: 1, title: 'Plan sprint', status: 'done', createdAt: at(1), ownerId: 7 },\n  { id: 2, title: 'Write spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 3, title: 'Review spec', status: 'open', createdAt: at(2), ownerId: 7 },\n  { id: 4, title: 'Fix login', status: 'open', createdAt: at(3), ownerId: 7 },\n  { id: 5, title: 'Deploy', status: 'done', createdAt: at(4), ownerId: 7 },\n  { id: 6, title: 'Retro', status: 'open', createdAt: at(5), ownerId: 7 },\n];\nconst ids = (res) => res.data.map((t) => t.id);\nconst cursor = mod.listTasks(make(), { limit: '2' }).meta.nextCursor;\nconst throwsBad = (query, message) => assert.throws(() => mod.listTasks(make(), query), (err) => err instanceof mod.BadRequest && err.status === 400 && err.message === message, JSON.stringify(query));\nthrowsBad({ cursor, page: '2' }, 'use page or cursor, not both');\nthrowsBad({ cursor: 'not-a-cursor' }, 'invalid cursor');\nthrowsBad({ cursor: Buffer.from('hello').toString('base64url') }, 'invalid cursor');\nthrowsBad({ cursor: '' }, 'invalid cursor');\nthrowsBad({ page: '0' }, 'page must be a positive integer');\nthrowsBad({ status: 'archived' }, 'status must be open or done');\nassert.equal(mod.listTasks(make(), { limit: '500' }).meta.limit, 50, 'limit is still clamped');"
+        }
+       ],
+       "hints": [
+        "Encode the sort key of the last task on the page (createdAt and id), not its position. Decode it with a try/catch so garbage becomes a BadRequest.",
+        "In cursor mode the page starts at the first row for which `compareTasks(row, cursorKey) > 0`; `findIndex` gives you that index (or -1).",
+        "`nextCursor` exists only when rows remain after this page: `start + limit < rows.length`, encoded from the last row you return."
+       ],
+       "explanation": "Offset pagination says \"skip n rows\", so any insert above the reading position shifts every later page. A keyset cursor says \"rows after this sort key\" instead: the client's position is a value, not a count, so inserts above it and deletes of the cursor row itself do not move it. Because `compareTasks` is a total order (createdAt, then id), \"after\" is always well defined, even for tasks created at the same moment. Encoding the key as base64url JSON keeps it opaque, and decoding inside a `try` turns any tampered value into a 400. The most common wrong answer encodes the offset or page number in the cursor, which reproduces the duplicate this ticket is about. The second most common builds the cursor from the first row of the next page instead of the last row returned, which skips one task per page.",
+       "format": "ticket",
+       "skills": [
+        "fullstack-crud/api-patterns",
+        "pagination",
+        "crud-validation"
+       ]
       }
      ]
     },
@@ -1342,10 +1387,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Clients can sort by private columns to probe their values, and a crafted value can inject arbitrary SQL",
+        "It allows SQL injection, and sorting by private columns leaks their values",
         "Sorting is slow without an index, so the endpoint might take 50ms longer",
         "None — ORDER BY cannot change data",
-        "The database will throw a syntax error, which is safe"
+        "An unknown column makes the database throw a syntax error, which fails safely"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1363,8 +1408,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`sort` mutates the array in place, so the cached copy is silently reordered for every other reader",
-        "Nothing — sort returns a new array",
+        "`sort` reorders the shared cached array in place for every reader",
+        "Nothing: `sort` returns a sorted copy and leaves the original array untouched",
         "`sort` only works on arrays of strings",
         "It throws because cached arrays are frozen"
        ],
@@ -2499,7 +2544,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "AND — a row must satisfy every filter; narrowing is what users expect from stacking filters",
+        "AND: a row must satisfy every filter",
         "OR — a row matching any filter is returned",
         "XOR — exactly one filter must match",
         "The server picks whichever gives more results"
@@ -2966,14 +3011,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Anyone can mint a token with any `sub` — base64url is an encoding, not authentication; only a signature the server verifies makes the payload trustworthy",
+        "Anyone can mint a token with any `sub`",
         "base64url is lossy, so the sub might be corrupted",
         "It can trust it as long as the token is sent over HTTPS",
         "It can trust it if the exp has not passed"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Encoding is reversible by everyone and provable by no one. A client can run `Buffer.from(JSON.stringify({sub:'admin',exp:9e15})).toString('base64url')` just like the server. Real JWTs fix this with an HMAC or asymmetric signature over the payload; HTTPS only protects the token in transit, not its honesty.",
+       "explanation": "base64url is an encoding, not authentication: only a signature the server verifies makes the payload trustworthy. Encoding is reversible by everyone and provable by no one. A client can run `Buffer.from(JSON.stringify({sub:'admin',exp:9e15})).toString('base64url')` just like the server. Real JWTs fix this with an HMAC or asymmetric signature over the payload; HTTPS only protects the token in transit, not its honesty.",
        "skills": [
         "fullstack-crud/api-patterns",
         "tokens"
@@ -2987,7 +3032,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "So tests can pass any fixed time and deterministically exercise \"just before expiry\" and \"just after expiry\"",
+        "So tests can pin the time and check both sides of expiry",
         "Date.now() is too slow to call in a hot path",
         "Date.now() is not available inside modules",
         "Because tokens store seconds and Date.now returns milliseconds"
@@ -3007,9 +3052,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Each user gets a different salt mixed into the hash, so equal passwords produce unequal hashes — precomputed (rainbow) tables and \"crack one, crack all\" both stop working",
+        "A per-user salt changes each hash, which defeats precomputed tables",
         "Salts encrypt the password so it can be decrypted later",
-        "Salting makes the hash longer, which is harder to store",
+        "Salting slows each hash down, so brute-forcing any one password takes far longer",
         "It does not matter; sha256 alone is unbreakable"
        ],
        "answerIndex": 0,
@@ -3764,7 +3809,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`304 Not Modified` with an empty body — the client already has the current version",
+        "`304 Not Modified` with an empty body",
         "`200 OK` with the full body, to be safe",
         "`204 No Content` and delete the cached copy",
         "`412 Precondition Failed`"
@@ -3785,10 +3830,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Two genuinely different orders can have identical bodies — only the client knows \"this is a retry of THAT request\" vs \"this is a new, identical request\"",
+        "Identical bodies can be two real orders; only the client knows which is a retry",
         "Hashing bodies is too slow for production",
         "Servers cannot read request bodies before responding",
-        "It does not matter; both behave identically"
+        "Body hashes collide often, so two different orders would end up sharing one key"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -4229,9 +4274,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`no-store` forbids keeping a copy at all; `no-cache` allows storing but requires revalidating with the server (e.g. a conditional request) before each reuse",
+        "`no-store` forbids keeping a copy; `no-cache` stores but revalidates before each reuse",
         "They are synonyms kept for backwards compatibility",
-        "`no-cache` forbids storing; `no-store` allows stale reuse",
+        "`no-cache` forbids keeping a copy; `no-store` stores and may reuse it without revalidating",
         "Both disable ETags"
        ],
        "answerIndex": 0,
@@ -4454,7 +4499,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The stored row is silently corrupted — every future reader sees the blanked title, with no insert/update call in sight",
+        "The stored row itself now has an empty title for every reader",
         "Nothing — objects returned from functions are frozen",
         "An error, because repositories lock their rows",
         "Only that handler sees the change; objects are copied on assignment"
@@ -4476,9 +4521,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Recovery, audit trails, and referential integrity: the row still exists for undo, history, and anything that points at it — it is just filtered out of normal reads",
+        "It keeps the row for undo, history, and foreign keys",
         "DELETE statements are slower than UPDATE statements",
-        "Databases cannot actually remove rows",
+        "A DELETE cannot be undone even inside an open transaction",
         "Soft-deleted rows use less disk space"
        ],
        "answerIndex": 0,
@@ -4496,9 +4541,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "\"Not there\" is an expected outcome every caller must consider — a null return forces the check at the call site, and the 404 branch is ordinary control flow, not exception handling",
+        "A missing row is an expected outcome, not an exceptional one",
         "Throwing is forbidden inside factory functions",
-        "null is faster to create than an Error object",
+        "Creating an Error captures a stack trace, which is too slow for every lookup",
         "So that findById can be used in template literals"
        ],
        "answerIndex": 0,
@@ -5246,6 +5291,51 @@
         "fullstack-crud/data-layer",
         "repository-pattern"
        ]
+      },
+      {
+       "id": "fullstack-crud/data-layer/repositories/ticket-todo-tags",
+       "type": "code",
+       "title": "Ticket: add tags to the todo repository",
+       "prompt": "**TODO-88: Tags on todos**\n\nProduct wants to tag todos (\"work\", \"home\") and filter by tag. `todos/repo.mjs` (the starter) is the in-memory repository every route uses. Add tags to it, end to end.\n\n**Acceptance criteria**\n\n1. `insert({ title, tags })` and `update(id, { tags })` accept an optional `tags` array. Each tag is trimmed and lower-cased; duplicates are removed; the stored array is sorted.\n2. Not an array, or any element not a non-empty string → `ValidationError` with `field: 'tags'` and message `tags must be non-empty strings`. More than 5 tags after cleaning → message `at most 5 tags`. As today, a failing update changes nothing.\n3. Every todo the repository returns has `tags` (an empty array by default, including seed rows that have none).\n4. `findAll({ tag })` returns only todos with that tag, and combines with the existing `done` filter.\n5. The store must not share arrays with callers: changing a returned todo's `tags`, or the array a caller passed in (to `insert`, `update` or the seed), must not change what is stored.\n6. Everything else behaves as before: ids, timestamps, validation messages, copies, `remove`, `count`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// todos/repo.mjs: the only module that reads or writes stored todos.\n// Rows are copied on the way in and on the way out, so callers never hold a reference into the store.\n\nexport class ValidationError extends Error {\n  constructor(field, message) {\n    super(message);\n    this.name = 'ValidationError';\n    this.field = field;\n  }\n}\n\nconst copy = (row) => ({ ...row });\n\nfunction checkTitle(title) {\n  if (typeof title !== 'string' || title.trim() === '') throw new ValidationError('title', 'title is required');\n  if (title.trim().length > 80) throw new ValidationError('title', 'title is too long');\n  return title.trim();\n}\n\nfunction checkDone(done) {\n  if (typeof done !== 'boolean') throw new ValidationError('done', 'done must be a boolean');\n  return done;\n}\n\n/** seed: rows { id, title, done, createdAt, updatedAt }. now(): ISO timestamp. */\nexport function makeTodoRepo(seed, { now }) {\n  const rows = seed.map(copy);\n  let nextId = rows.reduce((max, r) => Math.max(max, r.id), 0) + 1;\n  const locate = (id) => rows.find((r) => r.id === id);\n\n  return {\n    findAll({ done } = {}) {\n      return rows.filter((r) => done === undefined || r.done === done).map(copy);\n    },\n\n    findById(id) {\n      const row = locate(id);\n      return row ? copy(row) : null;\n    },\n\n    insert({ title }) {\n      const stamp = now();\n      const row = { id: nextId++, title: checkTitle(title), done: false, createdAt: stamp, updatedAt: stamp };\n      rows.push(row);\n      return copy(row);\n    },\n\n    // Validates the whole patch before changing anything; id and createdAt never change.\n    update(id, patch) {\n      const row = locate(id);\n      if (!row) return null;\n      const next = { ...row };\n      if (patch.title !== undefined) next.title = checkTitle(patch.title);\n      if (patch.done !== undefined) next.done = checkDone(patch.done);\n      next.updatedAt = now();\n      Object.assign(row, next);\n      return copy(row);\n    },\n\n    remove(id) {\n      const i = rows.findIndex((r) => r.id === id);\n      if (i === -1) return false;\n      rows.splice(i, 1);\n      return true;\n    },\n\n    count() {\n      return rows.length;\n    },\n  };\n}",
+       "solution": "// todos/repo.mjs: the only module that reads or writes stored todos.\n// Rows are copied on the way in and on the way out, so callers never hold a reference into the store.\n\nexport class ValidationError extends Error {\n  constructor(field, message) {\n    super(message);\n    this.name = 'ValidationError';\n    this.field = field;\n  }\n}\n\n// tags is an array: a spread alone would share it, so copy it too.\nconst copy = (row) => ({ ...row, tags: [...row.tags] });\n\nfunction checkTitle(title) {\n  if (typeof title !== 'string' || title.trim() === '') throw new ValidationError('title', 'title is required');\n  if (title.trim().length > 80) throw new ValidationError('title', 'title is too long');\n  return title.trim();\n}\n\nfunction checkDone(done) {\n  if (typeof done !== 'boolean') throw new ValidationError('done', 'done must be a boolean');\n  return done;\n}\n\nfunction checkTags(tags) {\n  if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string' || t.trim() === '')) {\n    throw new ValidationError('tags', 'tags must be non-empty strings');\n  }\n  const clean = [...new Set(tags.map((t) => t.trim().toLowerCase()))].sort();\n  if (clean.length > 5) throw new ValidationError('tags', 'at most 5 tags');\n  return clean;\n}\n\n/** seed: rows { id, title, done, createdAt, updatedAt, tags? }. now(): ISO timestamp. */\nexport function makeTodoRepo(seed, { now }) {\n  const rows = seed.map((r) => copy({ ...r, tags: r.tags ?? [] }));\n  let nextId = rows.reduce((max, r) => Math.max(max, r.id), 0) + 1;\n  const locate = (id) => rows.find((r) => r.id === id);\n\n  return {\n    findAll({ done, tag } = {}) {\n      return rows\n        .filter((r) => done === undefined || r.done === done)\n        .filter((r) => tag === undefined || r.tags.includes(tag))\n        .map(copy);\n    },\n\n    findById(id) {\n      const row = locate(id);\n      return row ? copy(row) : null;\n    },\n\n    insert({ title, tags = [] }) {\n      const stamp = now();\n      const row = { id: nextId++, title: checkTitle(title), done: false, createdAt: stamp, updatedAt: stamp, tags: checkTags(tags) };\n      rows.push(row);\n      return copy(row);\n    },\n\n    // Validates the whole patch before changing anything; id and createdAt never change.\n    update(id, patch) {\n      const row = locate(id);\n      if (!row) return null;\n      const next = { ...row };\n      if (patch.title !== undefined) next.title = checkTitle(patch.title);\n      if (patch.done !== undefined) next.done = checkDone(patch.done);\n      if (patch.tags !== undefined) next.tags = checkTags(patch.tags);\n      next.updatedAt = now();\n      Object.assign(row, next);\n      return copy(row);\n    },\n\n    remove(id) {\n      const i = rows.findIndex((r) => r.id === id);\n      if (i === -1) return false;\n      rows.splice(i, 1);\n      return true;\n    },\n\n    count() {\n      return rows.length;\n    },\n  };\n}",
+       "tests": [
+        {
+         "name": "insert cleans, dedupes and sorts tags",
+         "code": "assert.equal(typeof mod.makeTodoRepo, 'function', 'export makeTodoRepo');\nlet tick = 0;\nconst now = () => '2026-04-01T10:00:0' + (tick++) + '.000Z';\nconst seed = [\n  { id: 1, title: 'Write spec', done: true, createdAt: 'c1', updatedAt: 'u1' },\n  { id: 2, title: 'Build API', done: false, createdAt: 'c2', updatedAt: 'u2', tags: ['api', 'backend'] },\n];\nconst repo = mod.makeTodoRepo(seed, { now });\nconst isValidation = (field, message) => (err) => err instanceof mod.ValidationError && err.field === field && err.message === message;\nconst created = repo.insert({ title: ' Pay rent ', tags: [' Home', 'money', 'home'] });\nassert.deepStrictEqual(created, { id: 3, title: 'Pay rent', done: false, createdAt: '2026-04-01T10:00:00.000Z', updatedAt: '2026-04-01T10:00:00.000Z', tags: ['home', 'money'] });\nassert.deepStrictEqual(repo.insert({ title: 'No tags' }).tags, [], 'tags default to []');\nassert.deepStrictEqual(repo.findById(1).tags, [], 'seed rows without tags get []');\nassert.deepStrictEqual(repo.findById(2).tags, ['api', 'backend']);"
+        },
+        {
+         "name": "bad tags are a ValidationError and change nothing",
+         "code": "assert.equal(typeof mod.makeTodoRepo, 'function', 'export makeTodoRepo');\nlet tick = 0;\nconst now = () => '2026-04-01T10:00:0' + (tick++) + '.000Z';\nconst seed = [\n  { id: 1, title: 'Write spec', done: true, createdAt: 'c1', updatedAt: 'u1' },\n  { id: 2, title: 'Build API', done: false, createdAt: 'c2', updatedAt: 'u2', tags: ['api', 'backend'] },\n];\nconst repo = mod.makeTodoRepo(seed, { now });\nconst isValidation = (field, message) => (err) => err instanceof mod.ValidationError && err.field === field && err.message === message;\nassert.throws(() => repo.insert({ title: 'x', tags: 'home' }), isValidation('tags', 'tags must be non-empty strings'));\nassert.throws(() => repo.insert({ title: 'x', tags: ['ok', '  '] }), isValidation('tags', 'tags must be non-empty strings'));\nassert.throws(() => repo.insert({ title: 'x', tags: ['a', 'b', 'c', 'd', 'e', 'f'] }), isValidation('tags', 'at most 5 tags'));\nassert.equal(repo.count(), 2, 'nothing was inserted');\nassert.deepStrictEqual(repo.insert({ title: 'x', tags: ['a', 'b', 'c', 'd', 'e', 'A'] }).tags, ['a', 'b', 'c', 'd', 'e'], 'the limit applies after deduping');\nconst before = repo.findById(2);\nassert.throws(() => repo.update(2, { title: 'Renamed', tags: [42] }), isValidation('tags', 'tags must be non-empty strings'));\nassert.deepStrictEqual(repo.findById(2), before, 'a failing update changes nothing');"
+        },
+        {
+         "name": "update replaces tags; findAll filters by tag and done",
+         "code": "assert.equal(typeof mod.makeTodoRepo, 'function', 'export makeTodoRepo');\nlet tick = 0;\nconst now = () => '2026-04-01T10:00:0' + (tick++) + '.000Z';\nconst seed = [\n  { id: 1, title: 'Write spec', done: true, createdAt: 'c1', updatedAt: 'u1' },\n  { id: 2, title: 'Build API', done: false, createdAt: 'c2', updatedAt: 'u2', tags: ['api', 'backend'] },\n];\nconst repo = mod.makeTodoRepo(seed, { now });\nconst isValidation = (field, message) => (err) => err instanceof mod.ValidationError && err.field === field && err.message === message;\nrepo.insert({ title: 'Deploy', tags: ['backend', 'ops'] });\nassert.deepStrictEqual(repo.update(1, { tags: ['Docs'] }).tags, ['docs']);\nassert.deepStrictEqual(repo.update(2, { done: true }).tags, ['api', 'backend'], 'an update without tags keeps them');\nassert.deepStrictEqual(repo.findAll({ tag: 'backend' }).map((t) => t.id), [2, 3]);\nassert.deepStrictEqual(repo.findAll({ tag: 'backend', done: false }).map((t) => t.id), [3]);\nassert.deepStrictEqual(repo.findAll({ tag: 'nothing' }), []);\nassert.deepStrictEqual(repo.findAll().map((t) => t.id), [1, 2, 3]);"
+        },
+        {
+         "name": "no arrays are shared with callers",
+         "code": "assert.equal(typeof mod.makeTodoRepo, 'function', 'export makeTodoRepo');\nlet tick = 0;\nconst now = () => '2026-04-01T10:00:0' + (tick++) + '.000Z';\nconst seed = [\n  { id: 1, title: 'Write spec', done: true, createdAt: 'c1', updatedAt: 'u1' },\n  { id: 2, title: 'Build API', done: false, createdAt: 'c2', updatedAt: 'u2', tags: ['api', 'backend'] },\n];\nconst repo = mod.makeTodoRepo(seed, { now });\nconst isValidation = (field, message) => (err) => err instanceof mod.ValidationError && err.field === field && err.message === message;\nconst input = ['work'];\nconst created = repo.insert({ title: 'Plan', tags: input });\ninput.push('hacked');\ncreated.tags.push('hacked');\nrepo.findById(created.id).tags.push('hacked');\nrepo.findAll()[2].tags.push('hacked');\nseed[1].tags.push('hacked');\nconst patchTags = ['x'];\nrepo.update(1, { tags: patchTags });\npatchTags.push('hacked');\nassert.deepStrictEqual(repo.findById(created.id).tags, ['work']);\nassert.deepStrictEqual(repo.findById(2).tags, ['api', 'backend']);\nassert.deepStrictEqual(repo.findById(1).tags, ['x']);"
+        },
+        {
+         "name": "existing behaviour is unchanged",
+         "code": "assert.equal(typeof mod.makeTodoRepo, 'function', 'export makeTodoRepo');\nlet tick = 0;\nconst now = () => '2026-04-01T10:00:0' + (tick++) + '.000Z';\nconst seed = [\n  { id: 1, title: 'Write spec', done: true, createdAt: 'c1', updatedAt: 'u1' },\n  { id: 2, title: 'Build API', done: false, createdAt: 'c2', updatedAt: 'u2', tags: ['api', 'backend'] },\n];\nconst repo = mod.makeTodoRepo(seed, { now });\nconst isValidation = (field, message) => (err) => err instanceof mod.ValidationError && err.field === field && err.message === message;\nassert.throws(() => repo.insert({ title: '   ' }), isValidation('title', 'title is required'));\nassert.throws(() => repo.update(1, { done: 'yes' }), isValidation('done', 'done must be a boolean'));\nassert.equal(repo.update(99, { title: 'x' }), null);\nconst updated = repo.update(1, { title: 'Spec v2', id: 50, createdAt: 'hacked' });\nassert.deepStrictEqual([updated.id, updated.title, updated.createdAt, updated.done], [1, 'Spec v2', 'c1', true]);\nconst row = repo.findById(2);\nrow.title = 'changed by caller';\nassert.equal(repo.findById(2).title, 'Build API', 'returned rows are copies');\nassert.deepStrictEqual([repo.remove(2), repo.remove(2), repo.count()], [true, false, 1]);\nassert.ok(repo.insert({ title: 'Next' }).id > 2, 'ids are never reused after a remove');"
+        }
+       ],
+       "hints": [
+        "Add one `checkTags` that validates and normalises (trim, lower-case, dedupe with a `Set`, sort, then check the count), and call it from `insert` and `update`.",
+        "`{ ...row }` is a shallow copy: the new object still points at the same `tags` array. Copying out and copying in both need `tags: [...row.tags]`.",
+        "Normalise the seed once: `seed.map((r) => copy({ ...r, tags: r.tags ?? [] }))`, and make `copy` copy the array."
+       ],
+       "explanation": "The repository was safe because its rows were flat: `{ ...row }` copied everything. Adding an array field breaks that quietly, because a spread copies the reference, not the array. Every boundary therefore copies `tags` explicitly: the seed and the caller's input on the way in, and every returned row on the way out. Normalising in one `checkTags` keeps insert and update consistent, and the update still validates the whole patch before `Object.assign`. The most common wrong answer adds the field and the filter but keeps `copy = (row) => ({ ...row })`: every test of the new behaviour passes except the sharing test, where one caller's `push` changes the stored todo for every later reader.",
+       "format": "ticket",
+       "skills": [
+        "fullstack-crud/data-layer",
+        "immutability",
+        "crud-validation"
+       ]
       }
      ]
     },
@@ -5262,7 +5352,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A bound parameter is data, never SQL — a search term like `'; DROP TABLE todos;--` cannot change the statement's meaning",
+        "A bound value stays data and can never change the SQL statement",
         "String concatenation in JavaScript is slower than SQL concatenation",
         "SQLite does not allow % characters in SQL text",
         "Both are equally safe; it is a style preference"
@@ -5738,7 +5828,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Undoes every change made since BEGIN, as if the transaction never happened, and ends it",
+        "Undoes every change made since BEGIN and ends the transaction",
         "Undoes only the most recent statement",
         "Marks the transaction failed but keeps the changes for inspection",
         "Retries the transaction from the top"
@@ -5759,7 +5849,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Another writer bumped the version since this client read the row — return 409 Conflict so the client can re-fetch and re-apply",
+        "Another writer bumped the version; return 409 Conflict",
         "The database is busy — return 503 and retry automatically",
         "Nothing changed because the new values equal the old ones — return 200",
         "The row is locked — wait and run the UPDATE again unchanged"
@@ -6015,7 +6105,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An earlier code path returned (or threw) without COMMIT or ROLLBACK, leaving a transaction dangling open on the connection",
+        "A previous request left its transaction open without COMMIT or ROLLBACK",
         "The database file is corrupted",
         "Two different tables were written in one transaction, which is not allowed",
         "BEGIN was spelled in uppercase"
@@ -6208,9 +6298,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Later migrations build on earlier ones (0002 alters the table 0001 created) — and recording is what makes re-running the runner a safe no-op",
+        "Later migrations build on earlier ones; the record makes re-runs a no-op",
         "Databases require alphabetical DDL",
-        "Order only matters for performance",
+        "Order lets migrations run in parallel; the record is a log of who ran them",
         "Recording is just for debugging; the runner would work without it"
        ],
        "answerIndex": 0,
@@ -6228,7 +6318,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Expand-migrate-contract: add `name`, copy the data, deploy code that writes/reads `name`, and only then drop `title` in a later migration",
+        "Add `name`, copy data, switch code to `name`, then drop `title` later",
         "One RENAME COLUMN migration — databases handle live renames transparently",
         "Drop `title` first so nothing writes to it, then add `name`",
         "Renames are impossible on live systems"
@@ -6249,7 +6339,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Write a NEW migration 0005 that alters the type; never edit an applied migration",
+        "Write a NEW migration 0005 that alters the type",
         "Edit 0002 — the runner will notice the change and re-run it",
         "Edit 0002 and delete its row from _migrations in production",
         "Edit 0002 but keep the same id so the history stays clean"
@@ -6852,10 +6942,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`!value` is also true for 0, empty string, false, and null — all legitimate submitted values that would be wrongly treated as missing",
+        "`!value` is also true for 0, `\"\"`, false, and null",
         "`undefined` is faster to compare",
         "`!value` throws on undefined",
-        "There is no difference for JSON bodies"
+        "JSON bodies never contain falsy values, so both checks behave the same"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -6872,8 +6962,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The client can render each message next to the input it belongs to — and submitting a fixed form re-validates everything in one round trip",
-        "Objects are smaller than arrays over the network",
+        "The client can show each message next to its input",
+        "Objects compress better than arrays, so the error response is smaller",
         "HTTP requires error objects to be keyed",
         "Flat lists cannot hold more than one error"
        ],
@@ -7590,9 +7680,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Honest input gets rejected: '  3 ' fails a number check that its sanitized self (3) would pass, and ' alice ' fails patterns its trimmed self satisfies",
+        "Honest input like '  3 ' fails a check its trimmed value would pass",
         "Nothing — the two steps are independent",
-        "Validation becomes slower",
+        "Validation runs twice per field, so every error message appears in duplicate",
         "Sanitize would throw on invalid input"
        ],
        "answerIndex": 0,
@@ -7815,6 +7905,51 @@
         "crud-validation",
         "error-contracts"
        ]
+      },
+      {
+       "id": "fullstack-crud/integration/validation-pipeline/ticket-optional-falsy",
+       "type": "code",
+       "title": "Ticket: priority 0 gets through validation",
+       "prompt": "**BUG-311: priority 0 is accepted, and done: false is lost**\n\nSupport forwarded two reports against `POST /todos`. The request log shows:\n\n```\nPOST /todos {\"title\":\"Call bank\",\"priority\":0}   -> 201 {\"data\":{\"id\":41,\"title\":\"Call bank\",\"priority\":null}}\nPOST /todos {\"title\":\"Draft\",\"done\":false}       -> 201 {\"data\":{\"id\":42,\"title\":\"Draft\",\"done\":true}}\nPOST /todos {\"title\":\"Note\",\"notes\":\"\"}          -> 201 {\"data\":{\"id\":43,\"title\":\"Note\"}}\n```\n\nPriority must be 1 to 5, so the first request should have been a 400. The second one was saved with the column default (`done = true` in that table) because `done` never reached the handler. The starter is `http/validate.mjs`, the validation module every route uses.\n\n**Acceptance criteria**\n\n1. `{ priority: 0 }` fails with `errors.priority === 'must be between 1 and 5'`.\n2. `{ done: false }` passes and `value.done === false`.\n3. An optional field is missing only when it is `undefined` or `null`; then it is left out of `value` and its other rules do not run. Any other value (`0`, `false`, `''`) is checked by the remaining rules and kept if it passes (so `notes: ''` is kept as `''`).\n4. Nothing else changes: the error shape, `required`, trimming, unknown fields being dropped, and the `validateBody` middleware.\n\nFind the cause; do not special-case `priority` or `done`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// http/validate.mjs: schema-driven validation for request bodies.\n// A schema maps each field to a list of rules; rules run in order and the first failure wins.\n// validate() returns { ok: true, value } with only the schema's fields, or { ok: false, errors }.\n\nconst SKIP = Symbol('skip remaining rules');\n\nexport const required = (value) => (value === undefined || value === null || value === '' ? 'is required' : undefined);\n// Missing optional fields are left out of the value and skip their remaining rules.\nexport const optional = (value) => (!value ? SKIP : undefined);\nexport const string = (value) => (typeof value === 'string' ? undefined : 'must be a string');\nexport const boolean = (value) => (typeof value === 'boolean' ? undefined : 'must be true or false');\nexport const integer = (value) => (Number.isInteger(value) ? undefined : 'must be an integer');\nexport const maxLength = (n) => (value) => (value.length <= n ? undefined : 'must be at most ' + n + ' characters');\nexport const range = (min, max) => (value) => (value >= min && value <= max ? undefined : 'must be between ' + min + ' and ' + max);\nexport const oneOf = (...choices) => (value) => (choices.includes(value) ? undefined : 'must be one of ' + choices.join(', '));\nexport const pattern = (re, message) => (value) => (re.test(value) ? undefined : message);\n\nexport function validate(schema, body) {\n  const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {};\n  const value = {};\n  const errors = {};\n  for (const [field, rules] of Object.entries(schema)) {\n    const raw = typeof input[field] === 'string' ? input[field].trim() : input[field];\n    let failed = false;\n    for (const rule of rules) {\n      const result = rule(raw);\n      if (result === SKIP) break;\n      if (result !== undefined) {\n        errors[field] = result;\n        failed = true;\n        break;\n      }\n    }\n    if (!failed && raw !== undefined && raw !== null) value[field] = raw;\n  }\n  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };\n}\n\n// Express middleware: replaces req.body with the validated value, or answers 400.\n// Usage:\n//   app.post('/todos', validateBody(todoSchema), (req, res) => { ... req.body is clean here ... });\n// Fields that are not in the schema never reach the handler.\nexport function validateBody(schema) {\n  return (req, res, next) => {\n    const result = validate(schema, req.body);\n    if (!result.ok) {\n      return res.status(400).json({ error: { code: 'VALIDATION', message: 'invalid request body', fields: result.errors } });\n    }\n    req.body = result.value;\n    next();\n  };\n}\n\nexport const todoSchema = {\n  title: [required, string, maxLength(80)],\n  notes: [optional, string, maxLength(500)],\n  priority: [optional, integer, range(1, 5)],\n  done: [optional, boolean],\n  status: [optional, oneOf('open', 'blocked', 'done')],\n  dueDate: [optional, string, pattern(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, 'must be a date like 2026-03-01')],\n};",
+       "solution": "// http/validate.mjs: schema-driven validation for request bodies.\n// A schema maps each field to a list of rules; rules run in order and the first failure wins.\n// validate() returns { ok: true, value } with only the schema's fields, or { ok: false, errors }.\n\nconst SKIP = Symbol('skip remaining rules');\n\nexport const required = (value) => (value === undefined || value === null || value === '' ? 'is required' : undefined);\n// Missing (undefined or null) optional fields are left out and skip their remaining rules.\n// Falsy values such as 0, false and '' are present: they must still be checked.\nexport const optional = (value) => (value === undefined || value === null ? SKIP : undefined);\nexport const string = (value) => (typeof value === 'string' ? undefined : 'must be a string');\nexport const boolean = (value) => (typeof value === 'boolean' ? undefined : 'must be true or false');\nexport const integer = (value) => (Number.isInteger(value) ? undefined : 'must be an integer');\nexport const maxLength = (n) => (value) => (value.length <= n ? undefined : 'must be at most ' + n + ' characters');\nexport const range = (min, max) => (value) => (value >= min && value <= max ? undefined : 'must be between ' + min + ' and ' + max);\nexport const oneOf = (...choices) => (value) => (choices.includes(value) ? undefined : 'must be one of ' + choices.join(', '));\nexport const pattern = (re, message) => (value) => (re.test(value) ? undefined : message);\n\nexport function validate(schema, body) {\n  const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {};\n  const value = {};\n  const errors = {};\n  for (const [field, rules] of Object.entries(schema)) {\n    const raw = typeof input[field] === 'string' ? input[field].trim() : input[field];\n    let failed = false;\n    for (const rule of rules) {\n      const result = rule(raw);\n      if (result === SKIP) break;\n      if (result !== undefined) {\n        errors[field] = result;\n        failed = true;\n        break;\n      }\n    }\n    if (!failed && raw !== undefined && raw !== null) value[field] = raw;\n  }\n  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };\n}\n\n// Express middleware: replaces req.body with the validated value, or answers 400.\n// Usage:\n//   app.post('/todos', validateBody(todoSchema), (req, res) => { ... req.body is clean here ... });\n// Fields that are not in the schema never reach the handler.\nexport function validateBody(schema) {\n  return (req, res, next) => {\n    const result = validate(schema, req.body);\n    if (!result.ok) {\n      return res.status(400).json({ error: { code: 'VALIDATION', message: 'invalid request body', fields: result.errors } });\n    }\n    req.body = result.value;\n    next();\n  };\n}\n\nexport const todoSchema = {\n  title: [required, string, maxLength(80)],\n  notes: [optional, string, maxLength(500)],\n  priority: [optional, integer, range(1, 5)],\n  done: [optional, boolean],\n  status: [optional, oneOf('open', 'blocked', 'done')],\n  dueDate: [optional, string, pattern(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, 'must be a date like 2026-03-01')],\n};",
+       "tests": [
+        {
+         "name": "priority 0 is rejected (the bug report)",
+         "code": "assert.equal(typeof mod.validate, 'function', 'export validate');\nassert.equal(typeof mod.todoSchema, 'object', 'export todoSchema');\nconst v = (body) => mod.validate(mod.todoSchema, body);\nassert.deepStrictEqual(v({ title: 'Call bank', priority: 0 }), { ok: false, errors: { priority: 'must be between 1 and 5' } });"
+        },
+        {
+         "name": "done: false is kept",
+         "code": "assert.equal(typeof mod.validate, 'function', 'export validate');\nassert.equal(typeof mod.todoSchema, 'object', 'export todoSchema');\nconst v = (body) => mod.validate(mod.todoSchema, body);\nassert.deepStrictEqual(v({ title: 'Draft', done: false }), { ok: true, value: { title: 'Draft', done: false } });"
+        },
+        {
+         "name": "falsy values are checked by every rule; only undefined and null are missing",
+         "code": "assert.equal(typeof mod.validate, 'function', 'export validate');\nassert.equal(typeof mod.todoSchema, 'object', 'export todoSchema');\nconst v = (body) => mod.validate(mod.todoSchema, body);\nassert.deepStrictEqual(v({ title: 'Note', notes: '' }), { ok: true, value: { title: 'Note', notes: '' } });\nassert.deepStrictEqual(v({ title: 'x', status: '' }), { ok: false, errors: { status: 'must be one of open, blocked, done' } });\nassert.deepStrictEqual(v({ title: 'x', done: 0 }), { ok: false, errors: { done: 'must be true or false' } });\nassert.deepStrictEqual(v({ title: 'x', priority: null, notes: undefined }), { ok: true, value: { title: 'x' } });\nconst custom = mod.validate({ count: [mod.optional, mod.integer, mod.range(0, 3)] }, { count: 0 });\nassert.deepStrictEqual(custom, { ok: true, value: { count: 0 } }, 'the fix is in the shared rule, not in the todo schema');"
+        },
+        {
+         "name": "existing validation is unchanged",
+         "code": "assert.equal(typeof mod.validate, 'function', 'export validate');\nassert.equal(typeof mod.todoSchema, 'object', 'export todoSchema');\nconst v = (body) => mod.validate(mod.todoSchema, body);\nassert.deepStrictEqual(v({ title: '  Ship it  ', priority: 3, status: 'open', admin: true }), { ok: true, value: { title: 'Ship it', priority: 3, status: 'open' } });\nassert.deepStrictEqual(v({}), { ok: false, errors: { title: 'is required' } });\nassert.deepStrictEqual(v({ title: '   ' }), { ok: false, errors: { title: 'is required' } });\nassert.deepStrictEqual(v(null), { ok: false, errors: { title: 'is required' } });\nassert.deepStrictEqual(v({ title: 'x'.repeat(81), priority: 2.5, done: 'yes' }), { ok: false, errors: { title: 'must be at most 80 characters', priority: 'must be an integer', done: 'must be true or false' } });\nassert.deepStrictEqual(v({ title: 'x', priority: 6 }), { ok: false, errors: { priority: 'must be between 1 and 5' } });\nassert.deepStrictEqual(v({ title: 'x', dueDate: ' 2026-05-01 ' }), { ok: true, value: { title: 'x', dueDate: '2026-05-01' } });\nassert.deepStrictEqual(v({ title: 'x', dueDate: 'May 1' }), { ok: false, errors: { dueDate: 'must be a date like 2026-03-01' } });"
+        },
+        {
+         "name": "the validateBody middleware is unchanged",
+         "code": "assert.equal(typeof mod.validate, 'function', 'export validate');\nassert.equal(typeof mod.todoSchema, 'object', 'export todoSchema');\nconst v = (body) => mod.validate(mod.todoSchema, body);\nconst run = (body) => {\n  const req = { body };\n  const res = { statusCode: 200, body: undefined, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };\n  let nextCalls = 0;\n  mod.validateBody(mod.todoSchema)(req, res, () => { nextCalls++; });\n  return { req, res, nextCalls };\n};\nconst good = run({ title: 'A', done: false, extra: 1 });\nassert.deepStrictEqual([good.nextCalls, good.req.body], [1, { title: 'A', done: false }]);\nconst bad = run({ title: 'A', priority: 0 });\nassert.equal(bad.nextCalls, 0);\nassert.deepStrictEqual([bad.res.statusCode, bad.res.body], [400, { error: { code: 'VALIDATION', message: 'invalid request body', fields: { priority: 'must be between 1 and 5' } } }]);"
+        }
+       ],
+       "hints": [
+        "Run the first log line through `validate` by hand. Which rule decides that `priority: 0` should skip the range check?",
+        "`!value` is true for `0`, `false` and `''`, not only for missing values.",
+        "Make `optional` return `SKIP` only for `value === undefined || value === null`."
+       ],
+       "explanation": "All three log lines have one cause: `optional` used `!value` to mean \"missing\", and `0`, `false` and `''` are all falsy. The rule returned `SKIP`, so the range check never ran for `priority: 0`, and since `SKIP` ends the loop before the value is written, `done: false` and `notes: ''` were dropped too; the database then filled in its defaults. Fixing the shared rule fixes every schema that uses it, which is why the ticket asks for the cause rather than a patch on `priority`. The most common wrong answer adds a special case such as `if (field === 'priority' && raw === 0)` or changes the `todoSchema`, which closes the reported bug and leaves the same hole in every other optional field (the custom-schema test catches it).",
+       "format": "ticket",
+       "skills": [
+        "fullstack-crud/integration",
+        "crud-validation",
+        "debugging"
+       ]
       }
      ]
     },
@@ -7831,7 +7966,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Not-found is an expected, routine outcome; as a return value it must be handled (or visibly ignored) at the call site, and the type of the function tells the whole story",
+        "Not-found is an expected outcome the call site must handle",
         "Exceptions are not allowed in Node services",
         "Throwing is slower, and performance dominates the design",
         "Results and exceptions are interchangeable; this is pure style"
@@ -7852,7 +7987,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Total determinism: tests pass a counter and a frozen clock, so created objects can be asserted with deepStrictEqual — exact ids, exact timestamps",
+        "Determinism: tests can assert exact ids and timestamps",
         "Faster execution, since Date.now() is slow",
         "Nothing — tests could monkey-patch the globals instead, which is equivalent and equally safe",
         "It lets the service create ids without a database"
@@ -8313,10 +8448,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The business rules become transport-independent — the same service runs under HTTP today, a CLI or queue worker tomorrow, and unit tests forever, none of which fake req/res",
+        "The business rules become transport-independent",
         "Shorter files parse faster in Node",
         "It removes the need for validation",
-        "Handlers can now be written in any language"
+        "Express can now cache each handler's response without extra code"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -8358,6 +8493,51 @@
         "fullstack-crud/integration",
         "error-contracts"
        ]
+      },
+      {
+       "id": "fullstack-crud/integration/service-layer/ticket-assign-todos",
+       "type": "code",
+       "title": "Ticket: assign todos to teammates",
+       "prompt": "**TODO-140: Assign a todo to a teammate**\n\n`todos/service.mjs` (the starter) holds the todo rules; routes call it and send `toResponse(result)`. Todos already have an `assigneeId` field that nothing sets yet. Add assignment.\n\n**Acceptance criteria**\n\n1. New method `assign(actor, id, assigneeId)`. Checks run in this order and the first failure is returned:\n   - no such todo → `not_found` (`todo 9 not found`, as elsewhere);\n   - the actor is neither the todo's owner nor an `admin` → new kind `forbidden`, message `only the owner or an admin can assign`;\n   - `assigneeId` is not a key of `users` → `validation`, message `assignee 9 does not exist`;\n   - the todo is done → `conflict`, message `todo 3 is done`.\n2. On success set `assigneeId` and `assignedAt = now()`, and return `ok(todo)`. Assigning the current assignee again succeeds without changing `assignedAt` (no extra `now()` call).\n3. New todos have `assignedAt: null` (next to `assigneeId: null`).\n4. `complete` is now allowed only for the owner, the assignee or an admin; anyone else gets `forbidden` with message `only the owner, the assignee or an admin can complete`, checked after not-found and before the already-done conflict.\n5. `toResponse` maps `forbidden` to **403**. Everything else is unchanged.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// todos/service.mjs: business rules for todos. No HTTP in here: every method returns a Result,\n// and toResponse() turns a Result into { status, body } for the route handler.\n\nexport const ok = (value) => ({ ok: true, value });\nexport const fail = (kind, message) => ({ ok: false, error: { kind, message } });\n\nconst STATUS = { validation: 400, not_found: 404, conflict: 409 };\n\nexport function toResponse(result, successStatus = 200) {\n  if (result.ok) return { status: successStatus, body: { data: result.value } };\n  return { status: STATUS[result.error.kind] ?? 500, body: { error: result.error } };\n}\n\n/**\n * todos: Map id → todo. users: Map id → { id, name, role }. now(): ISO timestamp.\n * actor: the authenticated user making the call.\n */\nexport function makeTodoService({ todos, users, now }) {\n  let nextId = Math.max(0, ...todos.keys()) + 1;\n  const view = (todo) => ({ ...todo });\n  const notFound = (id) => fail('not_found', 'todo ' + id + ' not found');\n\n  return {\n    create(actor, input) {\n      const title = typeof input?.title === 'string' ? input.title.trim() : '';\n      if (!title) return fail('validation', 'title is required');\n      if (title.length > 80) return fail('validation', 'title is too long');\n      const todo = {\n        id: nextId++, title, ownerId: actor.id, assigneeId: null,\n        done: false, createdAt: now(), completedAt: null,\n      };\n      todos.set(todo.id, todo);\n      return ok(view(todo));\n    },\n\n    get(actor, id) {\n      const todo = todos.get(id);\n      return todo ? ok(view(todo)) : notFound(id);\n    },\n\n    complete(actor, id) {\n      const todo = todos.get(id);\n      if (!todo) return notFound(id);\n      if (todo.done) return fail('conflict', 'todo ' + id + ' is already done');\n      todo.done = true;\n      todo.completedAt = now();\n      return ok(view(todo));\n    },\n\n    // Todos the actor owns or is assigned to, by id.\n    listMine(actor) {\n      const mine = [...todos.values()].filter((t) => t.ownerId === actor.id || t.assigneeId === actor.id);\n      return ok(mine.sort((a, b) => a.id - b.id).map(view));\n    },\n\n    userName(id) {\n      return users.get(id)?.name ?? null;\n    },\n  };\n}",
+       "solution": "// todos/service.mjs: business rules for todos. No HTTP in here: every method returns a Result,\n// and toResponse() turns a Result into { status, body } for the route handler.\n\nexport const ok = (value) => ({ ok: true, value });\nexport const fail = (kind, message) => ({ ok: false, error: { kind, message } });\n\nconst STATUS = { validation: 400, forbidden: 403, not_found: 404, conflict: 409 };\n\nexport function toResponse(result, successStatus = 200) {\n  if (result.ok) return { status: successStatus, body: { data: result.value } };\n  return { status: STATUS[result.error.kind] ?? 500, body: { error: result.error } };\n}\n\n/**\n * todos: Map id → todo. users: Map id → { id, name, role }. now(): ISO timestamp.\n * actor: the authenticated user making the call.\n */\nexport function makeTodoService({ todos, users, now }) {\n  let nextId = Math.max(0, ...todos.keys()) + 1;\n  const view = (todo) => ({ ...todo });\n  const notFound = (id) => fail('not_found', 'todo ' + id + ' not found');\n  const isAdmin = (actor) => actor.role === 'admin';\n\n  return {\n    create(actor, input) {\n      const title = typeof input?.title === 'string' ? input.title.trim() : '';\n      if (!title) return fail('validation', 'title is required');\n      if (title.length > 80) return fail('validation', 'title is too long');\n      const todo = {\n        id: nextId++, title, ownerId: actor.id, assigneeId: null,\n        assignedAt: null, done: false, createdAt: now(), completedAt: null,\n      };\n      todos.set(todo.id, todo);\n      return ok(view(todo));\n    },\n\n    get(actor, id) {\n      const todo = todos.get(id);\n      return todo ? ok(view(todo)) : notFound(id);\n    },\n\n    complete(actor, id) {\n      const todo = todos.get(id);\n      if (!todo) return notFound(id);\n      if (actor.id !== todo.ownerId && actor.id !== todo.assigneeId && !isAdmin(actor)) {\n        return fail('forbidden', 'only the owner, the assignee or an admin can complete');\n      }\n      if (todo.done) return fail('conflict', 'todo ' + id + ' is already done');\n      todo.done = true;\n      todo.completedAt = now();\n      return ok(view(todo));\n    },\n\n    // Checks run in a fixed order: not found, forbidden, validation, conflict.\n    assign(actor, id, assigneeId) {\n      const todo = todos.get(id);\n      if (!todo) return notFound(id);\n      if (actor.id !== todo.ownerId && !isAdmin(actor)) return fail('forbidden', 'only the owner or an admin can assign');\n      if (!users.has(assigneeId)) return fail('validation', 'assignee ' + assigneeId + ' does not exist');\n      if (todo.done) return fail('conflict', 'todo ' + id + ' is done');\n      if (todo.assigneeId !== assigneeId) {\n        todo.assigneeId = assigneeId;\n        todo.assignedAt = now();\n      }\n      return ok(view(todo));\n    },\n\n    // Todos the actor owns or is assigned to, by id.\n    listMine(actor) {\n      const mine = [...todos.values()].filter((t) => t.ownerId === actor.id || t.assigneeId === actor.id);\n      return ok(mine.sort((a, b) => a.id - b.id).map(view));\n    },\n\n    userName(id) {\n      return users.get(id)?.name ?? null;\n    },\n  };\n}",
+       "tests": [
+        {
+         "name": "the owner assigns a teammate",
+         "code": "assert.equal(typeof mod.makeTodoService, 'function', 'export makeTodoService');\nlet tick = 0;\nconst now = () => 'T' + (++tick);\nconst users = new Map([[1, { id: 1, name: 'Ada', role: 'member' }], [2, { id: 2, name: 'Grace', role: 'member' }], [3, { id: 3, name: 'Root', role: 'admin' }]]);\nconst [ada, grace, root] = [users.get(1), users.get(2), users.get(3)];\nconst todos = new Map();\nconst svc = mod.makeTodoService({ todos, users, now });\nconst errOf = (r) => (r.ok ? 'ok' : r.error.kind + ': ' + r.error.message);\nconst created = svc.create(ada, { title: 'Write spec' });\nassert.deepStrictEqual(created.value, { id: 1, title: 'Write spec', ownerId: 1, assigneeId: null, assignedAt: null, done: false, createdAt: 'T1', completedAt: null });\nconst r = svc.assign(ada, 1, 2);\nassert.equal(errOf(r), 'ok');\nassert.deepStrictEqual([r.value.assigneeId, r.value.assignedAt], [2, 'T2']);\nassert.deepStrictEqual(svc.listMine(grace).value.map((t) => t.id), [1], 'the assignee now sees it');\nconst again = svc.assign(ada, 1, 2);\nassert.deepStrictEqual([errOf(again), again.value.assignedAt, tick], ['ok', 'T2', 2], 'reassigning the same person changes nothing');"
+        },
+        {
+         "name": "assign checks run in order: not found, forbidden, validation, conflict",
+         "code": "assert.equal(typeof mod.makeTodoService, 'function', 'export makeTodoService');\nlet tick = 0;\nconst now = () => 'T' + (++tick);\nconst users = new Map([[1, { id: 1, name: 'Ada', role: 'member' }], [2, { id: 2, name: 'Grace', role: 'member' }], [3, { id: 3, name: 'Root', role: 'admin' }]]);\nconst [ada, grace, root] = [users.get(1), users.get(2), users.get(3)];\nconst todos = new Map();\nconst svc = mod.makeTodoService({ todos, users, now });\nconst errOf = (r) => (r.ok ? 'ok' : r.error.kind + ': ' + r.error.message);\nsvc.create(ada, { title: 'Write spec' });\nassert.equal(errOf(svc.assign(ada, 9, 2)), 'not_found: todo 9 not found');\nassert.equal(errOf(svc.assign(grace, 1, 99)), 'forbidden: only the owner or an admin can assign');\nassert.equal(errOf(svc.assign(ada, 1, 99)), 'validation: assignee 99 does not exist');\nassert.equal(errOf(svc.assign(root, 1, 2)), 'ok', 'an admin may assign');\nsvc.complete(ada, 1);\nassert.equal(errOf(svc.assign(ada, 1, 3)), 'conflict: todo 1 is done');\nassert.equal(todos.get(1).assigneeId, 2, 'a failed assign changes nothing');"
+        },
+        {
+         "name": "complete is limited to owner, assignee or admin",
+         "code": "assert.equal(typeof mod.makeTodoService, 'function', 'export makeTodoService');\nlet tick = 0;\nconst now = () => 'T' + (++tick);\nconst users = new Map([[1, { id: 1, name: 'Ada', role: 'member' }], [2, { id: 2, name: 'Grace', role: 'member' }], [3, { id: 3, name: 'Root', role: 'admin' }]]);\nconst [ada, grace, root] = [users.get(1), users.get(2), users.get(3)];\nconst todos = new Map();\nconst svc = mod.makeTodoService({ todos, users, now });\nconst errOf = (r) => (r.ok ? 'ok' : r.error.kind + ': ' + r.error.message);\nsvc.create(ada, { title: 'A' });\nsvc.create(ada, { title: 'B' });\nsvc.create(ada, { title: 'C' });\nassert.equal(errOf(svc.complete(grace, 1)), 'forbidden: only the owner, the assignee or an admin can complete');\nassert.equal(todos.get(1).done, false);\nsvc.assign(ada, 1, 2);\nassert.equal(errOf(svc.complete(grace, 1)), 'ok', 'the assignee may complete');\nassert.equal(errOf(svc.complete(root, 2)), 'ok', 'an admin may complete');\nassert.equal(errOf(svc.complete(grace, 2)), 'forbidden: only the owner, the assignee or an admin can complete', 'forbidden is checked before already-done');\nassert.equal(errOf(svc.complete(ada, 2)), 'conflict: todo 2 is already done');\nassert.equal(errOf(svc.complete(ada, 3)), 'ok');"
+        },
+        {
+         "name": "toResponse maps forbidden to 403 and keeps the other codes",
+         "code": "assert.equal(typeof mod.makeTodoService, 'function', 'export makeTodoService');\nlet tick = 0;\nconst now = () => 'T' + (++tick);\nconst users = new Map([[1, { id: 1, name: 'Ada', role: 'member' }], [2, { id: 2, name: 'Grace', role: 'member' }], [3, { id: 3, name: 'Root', role: 'admin' }]]);\nconst [ada, grace, root] = [users.get(1), users.get(2), users.get(3)];\nconst todos = new Map();\nconst svc = mod.makeTodoService({ todos, users, now });\nconst errOf = (r) => (r.ok ? 'ok' : r.error.kind + ': ' + r.error.message);\nsvc.create(ada, { title: 'A' });\nassert.deepStrictEqual(mod.toResponse(svc.assign(grace, 1, 2)), { status: 403, body: { error: { kind: 'forbidden', message: 'only the owner or an admin can assign' } } });\nassert.equal(mod.toResponse(mod.fail('validation', 'x')).status, 400);\nassert.equal(mod.toResponse(mod.fail('not_found', 'x')).status, 404);\nassert.equal(mod.toResponse(mod.fail('conflict', 'x')).status, 409);\nassert.equal(mod.toResponse(mod.fail('weird', 'x')).status, 500);\nassert.deepStrictEqual(mod.toResponse(mod.ok(1), 201), { status: 201, body: { data: 1 } });"
+        },
+        {
+         "name": "existing behaviour is unchanged",
+         "code": "assert.equal(typeof mod.makeTodoService, 'function', 'export makeTodoService');\nlet tick = 0;\nconst now = () => 'T' + (++tick);\nconst users = new Map([[1, { id: 1, name: 'Ada', role: 'member' }], [2, { id: 2, name: 'Grace', role: 'member' }], [3, { id: 3, name: 'Root', role: 'admin' }]]);\nconst [ada, grace, root] = [users.get(1), users.get(2), users.get(3)];\nconst todos = new Map();\nconst svc = mod.makeTodoService({ todos, users, now });\nconst errOf = (r) => (r.ok ? 'ok' : r.error.kind + ': ' + r.error.message);\ntodos.set(5, { id: 5, title: 'Seeded', ownerId: 2, assigneeId: null, assignedAt: null, done: false, createdAt: 'S', completedAt: null });\nconst svc2 = mod.makeTodoService({ todos, users, now });\nassert.equal(errOf(svc2.create(ada, { title: '  ' })), 'validation: title is required');\nassert.equal(errOf(svc2.create(ada, { title: 'x'.repeat(81) })), 'validation: title is too long');\nconst made = svc2.create(ada, { title: ' Next ' });\nassert.deepStrictEqual([made.value.id, made.value.title], [6, 'Next'], 'ids continue after the highest key');\nmade.value.title = 'changed by caller';\nassert.equal(svc2.get(ada, 6).value.title, 'Next', 'results are copies');\nassert.equal(errOf(svc2.get(ada, 77)), 'not_found: todo 77 not found');\nassert.deepStrictEqual(svc2.listMine(grace).value.map((t) => t.id), [5]);\nassert.equal(svc2.userName(3), 'Root');"
+        }
+       ],
+       "hints": [
+        "Follow the order in the ticket literally: each check is one `if` that returns a `fail(...)`. Reuse `notFound` and add a small `isAdmin(actor)`.",
+        "Only call `now()` when the assignee actually changes: compare `todo.assigneeId !== assigneeId` first.",
+        "Three edits outside `assign`: `forbidden: 403` in `STATUS`, `assignedAt: null` in `create`, and the actor check in `complete` between not-found and already-done."
+       ],
+       "explanation": "The service returns Results, so a new rule is a new `fail` kind plus one line in `toResponse`; no route changes. The order of checks is part of the contract: not-found first, then forbidden, so a stranger cannot learn whether a todo is done by trying to assign it, and conflict last, because it only matters for an allowed, valid request. Comparing the assignee before writing makes repeated assigns idempotent, which matters when a client retries. The most common wrong answer adds `assign` and forgets the other edits: `forbidden` then falls through to 500 in `toResponse`, and `complete` still lets anyone finish anyone's todo, which the existing-route tests and the complete test both catch.",
+       "format": "ticket",
+       "skills": [
+        "fullstack-crud/integration",
+        "authorization",
+        "error-contracts"
+       ]
       }
      ]
     },
@@ -8374,8 +8554,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Rollback becomes trivial — dropping a failed op from `pending` automatically removes its effect from the next projection; no inverse operations needed",
-        "Projection is faster than reading a stored array",
+        "Rollback is dropping the failed op from `pending`",
+        "Projection is faster, since reading a stored array copies it on every render",
         "Stored arrays cannot be rendered by UI frameworks",
         "It avoids keeping serverItems in memory"
        ],
@@ -8394,10 +8574,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The server, always: serverItems is replaced wholesale with the server state and the confirmed op is dropped from pending",
+        "The server: replace serverItems and drop the confirmed op",
         "The optimistic item — the user saw it first",
         "They are merged field by field, client fields winning",
-        "Whichever has the newer timestamp"
+        "Whichever copy has the newer `updatedAt` timestamp wins the merge"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -9141,8 +9321,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Unauthenticated requests should spend zero further work and learn nothing — not even whether their body was valid or the resource exists",
-        "Validation is slower than auth",
+        "So unauthenticated callers cost no further work and learn nothing",
+        "Auth sets the session cookie, which the body parser needs to read the body",
         "The order never matters as long as all three run",
         "Because 401 is numerically greater than 400"
        ],
@@ -9358,7 +9538,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "statusCode 200 and the success body — the second status/json calls overwrite the first, masking the 404 entirely",
+        "statusCode 200 and the success body",
         "The fake res throws on the second json call",
         "Both responses are recorded as an array",
         "statusCode 404 is kept because the first write wins"
@@ -9777,8 +9957,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing changes; Maps are shared between processes",
-        "Requests that land on a different instance do not find the session, so users are randomly logged out",
+        "Nothing changes: Node keeps one Map per machine, and all four instances share it",
+        "Users are randomly logged out when a request hits another instance",
         "The load balancer copies the Map to every instance",
         "Sessions become faster because they are spread out"
        ],
@@ -9803,8 +9983,8 @@
        "options": [
         "Do all three inside one database transaction, sending the email before COMMIT",
         "Send the email first, then run the transaction",
-        "Decrement stock and insert the order in one transaction that also inserts an outbox row; a relay sends the email after commit",
-        "Use three separate transactions so each step is fast"
+        "One transaction writes stock, the order, and an outbox row; a relay emails after commit",
+        "Run stock and order in separate transactions, then send the email once both have committed"
        ],
        "answerIndex": 2,
        "hints": [
@@ -9826,7 +10006,7 @@
        "xp": 5,
        "options": [
         "Write the new value into the cache, then into the database",
-        "Write the database, then delete the cache key `todo:7` so the next read reloads it",
+        "Write the database, then delete the cache key `todo:7`",
         "Only write the cache; a background job syncs the database",
         "Write the database and leave the cache alone until its TTL expires"
        ],
@@ -9834,7 +10014,7 @@
        "hints": [
         "What happens if the process crashes between the two steps?"
        ],
-       "explanation": "The database is the source of truth, so it is written first. Deleting the cache key (instead of writing it) avoids races where two writers leave the cache holding the older value. Waiting for the TTL shows stale data to everyone for up to the TTL.",
+       "explanation": "The database is the source of truth, so it is written first. Deleting the cache key makes the next read miss and reload the fresh row, and (unlike writing the key) it avoids races where two writers leave the cache holding the older value. Waiting for the TTL shows stale data to everyone for up to the TTL.",
        "skills": [
         "fullstack-crud/integration",
         "system-design",
@@ -9850,8 +10030,8 @@
        "xp": 5,
        "options": [
         "Add more replicas",
-        "Route that user's reads to the primary for a short window after they write (read-your-writes)",
-        "Make the redirect wait exactly 2 seconds",
+        "Read from the primary for that user for a short time after a write",
+        "Make the redirect wait 2 seconds so the replica has time to catch up",
         "Stop using replicas entirely"
        ],
        "answerIndex": 1,
@@ -13434,8 +13614,8 @@
          "text": "The cursor names the last row the client has, so filter with `r.id > cursorId`, then take `limit` rows: 4, 5, 6.",
          "question": "How do you know whether to return a `nextCursor`?",
          "options": [
-          "Check whether more matching rows remain after this page",
-          "Always return the last id"
+          "Check whether rows remain after this page",
+          "Return one whenever the page is full (exactly `limit` rows)"
          ],
          "answerIndex": 0
         },
@@ -13482,7 +13662,7 @@
          "text": "Any other scheme is a 401. Next, decode the token with `readToken`, which returns `null` for bad base64, bad JSON, or the wrong shape.",
          "question": "A token decodes fine, but `exp` is 1000 and `nowMs` is 1000. Is it accepted?",
          "options": [
-          "Yes, it expires after 1000",
+          "Yes, because only `exp < nowMs` counts as expired",
           "No, `exp <= nowMs` means expired"
          ],
          "answerIndex": 1
@@ -13564,7 +13744,7 @@
          "question": "The response is lost in a timeout, so the client retries with the same key. What happens?",
          "options": [
           "A second order, 502, is created",
-          "The stored response for order 501 is replayed"
+          "The stored 201 is replayed"
          ],
          "answerIndex": 1
         },
@@ -13612,7 +13792,7 @@
          "question": "Where should the balance check go?",
          "options": [
           "Before `BEGIN`, to fail fast",
-          "After `BEGIN`, inside the transaction"
+          "Inside the transaction"
          ],
          "answerIndex": 1
         },
@@ -13679,7 +13859,7 @@
          "question": "What should Ben's client do with the 409?",
          "options": [
           "Retry the same request until it succeeds",
-          "Re-fetch the doc (version 4), show Ana's change, and let Ben decide"
+          "Re-fetch version 4 and let Ben decide"
          ],
          "answerIndex": 1
         },
@@ -13717,8 +13897,8 @@
          "text": "Recording first would mark a failing migration as done, so it would never run again. Run, then record.",
          "question": "The process crashes after the SQL ran but before the id was recorded. What happens on the next start?",
          "options": [
-          "The migration is skipped",
-          "The migration runs again and may fail, for example \"table already exists\""
+          "The migration is skipped, because its SQL already ran",
+          "The migration runs again and may fail"
          ],
          "answerIndex": 1
         },
@@ -13824,8 +14004,8 @@
          "text": "Removing the op is the whole rollback. The next projection replays nothing over `serverItems`, so \"Call Bo\" disappears. A failure note can be shown separately.",
          "question": "If the server had accepted it with id 42, what would replace `tmp-1`?",
          "options": [
-          "The client renames `tmp-1` to 42 in place",
-          "The op leaves `pending`, and the next `serverItems` contains the item with id 42"
+          "The client edits the pending op, renaming `tmp-1` to 42 in place",
+          "The item with id 42 from the new `serverItems`"
          ],
          "answerIndex": 1
         },
@@ -13865,7 +14045,7 @@
          "question": "What is the fix?",
          "options": [
           "Sticky sessions so each user always hits the same instance",
-          "Move the state to a shared store, such as the database, so instances hold no data"
+          "Move the state to a shared store, such as the database"
          ],
          "answerIndex": 1
         },
@@ -13922,8 +14102,8 @@
          "text": "Neither order works, because the database and the queue cannot commit together. The outbox fixes this: inside the same transaction, `INSERT INTO outbox (topic, payload) VALUES (?, ?)`.",
          "question": "A relay publishes outbox rows and marks them sent. It crashes after publishing but before marking. What happens on restart?",
          "options": [
-          "The message is lost",
-          "The message is published again, so the email worker must be idempotent"
+          "The relay skips it, since the queue already has the message",
+          "The message is published again"
          ],
          "answerIndex": 1
         },

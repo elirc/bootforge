@@ -24,8 +24,8 @@
        "options": [
         "`dueDate` is null and every other field is unchanged",
         "`dueDate` is still \"2026-12-01\", because null means \"no change\"",
-        "Every field the body leaves out is reset to its default",
-        "The request is rejected because null is not a valid date"
+        "Every omitted field is reset to its default",
+        "The request is rejected: null is not a valid date"
        ],
        "answerIndex": 0,
        "hints": [
@@ -46,9 +46,9 @@
        "xp": 5,
        "options": [
         "It is reset to its default (or, if notes were required, the request is rejected)",
-        "It keeps \"call Ana\", because a field the body never mentions is left exactly as it was stored",
+        "It keeps \"call Ana\", because the body never mentions it",
         "It becomes the literal string \"undefined\", because the missing key is read as undefined and stored",
-        "The server merges the stored and the new version so that both values survive in the record"
+        "The server merges the stored and the new version"
        ],
        "answerIndex": 0,
        "hints": [
@@ -179,7 +179,8 @@
        "skills": [
         "crud-updates/patch-semantics",
         "crud-validation"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "crud-updates/patch-semantics/absent-null-value/validate-patch",
@@ -579,7 +580,9 @@
         }
        ],
        "hints": [
-        "Object spread copies keys left to right; later keys win."
+        "Object spread copies keys left to right; later keys win.",
+        "Build one new object literal with two spreads. Do not `delete` anything: a `null` in the patch is a value to store.",
+        "Shape: `return { ...first, ...second };` where the object whose keys should win comes second."
        ],
        "explanation": "Spread order does exactly what a validated flat patch needs: the patch overwrites, everything else is copied. Keeping `null` as a stored value (instead of deleting the key) matches how a SQL column is cleared with `SET col = NULL`.",
        "skills": [
@@ -820,6 +823,72 @@
         "http-semantics",
         "consistency"
        ]
+      },
+      {
+       "id": "crud-updates/patch-semantics/absent-null-value/ticket-add-priority",
+       "type": "code",
+       "title": "Ticket: add a priority field to tasks",
+       "prompt": "**TASK-412 · Add `priority` to tasks**\n\nSupport wants to sort the queue by priority. Add the field to the task service, from validation to the response.\n\n**Acceptance criteria**\n\n- A task has a `priority`: exactly `'low'`, `'normal'` or `'high'`. Any other value (a different string, a number, `''`) is the field error `'must be one of low, normal, high'`, on create and on update.\n- A task created without `priority` gets `'normal'`.\n- In a PATCH, an absent `priority` keeps the stored value. `priority: null` is the field error `'cannot be cleared'`, because a task always has a priority.\n- `toResponse` includes `priority`. Every other key of the response stays as it is.\n- Sending the stored priority again is a no-op like any other unchanged field: `updatedAt` does not move.\n\n**Do not change**\n\n- The error envelope, the status codes, trimming, the rules for the existing fields, and the exported function names.\n\nThe starter is the current, working module. Read it before you change it: the tests also cover what it already does.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// tasks/service.js: create, update and serialise tasks for the tracker API.\n// Validation is table-driven: FIELDS says what a client may send.\n\nconst FIELDS = {\n  title: { type: 'string', required: true, maxLength: 120 },\n  notes: { type: 'string', maxLength: 2000 },\n  dueDate: { type: 'string', pattern: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ },\n  estimate: { type: 'number', min: 0 },\n};\n\n// Values a new task gets for the optional fields the client left out.\nconst DEFAULTS = { notes: null, dueDate: null, estimate: null };\n\nfunction checkValue(rule, value) {\n  if (typeof value !== rule.type) return 'must be a ' + rule.type;\n  if (rule.type === 'string') {\n    const text = value.trim();\n    if (rule.required && text === '') return 'must not be empty';\n    if (rule.maxLength && text.length > rule.maxLength) return 'must be at most ' + rule.maxLength + ' characters';\n    if (rule.pattern && !rule.pattern.test(text)) return 'has the wrong format';\n  }\n  if (rule.type === 'number' && (!Number.isFinite(value) || value < rule.min)) return 'must be ' + rule.min + ' or more';\n  return null;\n}\n\nfunction normalise(body) {\n  const out = {};\n  for (const [name, value] of Object.entries(body)) out[name] = typeof value === 'string' ? value.trim() : value;\n  return out;\n}\n\n// Judges only the keys that are present. With partial: false the required fields must be there too.\nexport function validateTaskInput(body, { partial }) {\n  if (body === null || typeof body !== 'object' || Array.isArray(body)) {\n    return { ok: false, errors: { body: 'must be an object' } };\n  }\n  const errors = {};\n  for (const [name, value] of Object.entries(body)) {\n    const rule = Object.hasOwn(FIELDS, name) ? FIELDS[name] : null;\n    if (!rule) errors[name] = 'unknown field';\n    else if (value === null) {\n      if (rule.required) errors[name] = 'cannot be cleared';\n    } else {\n      const problem = checkValue(rule, value);\n      if (problem) errors[name] = problem;\n    }\n  }\n  if (partial) {\n    if (Object.keys(body).length === 0) errors.body = 'nothing to update';\n  } else {\n    for (const [name, rule] of Object.entries(FIELDS)) {\n      if (rule.required && !Object.hasOwn(body, name)) errors[name] = 'is required';\n    }\n  }\n  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: normalise(body) };\n}\n\nconst invalid = (errors) => ({ status: 400, body: { error: { code: 'validation_failed', fields: errors } } });\n\nexport function createStore() {\n  return { nextId: 1, tasks: new Map() };\n}\n\nexport function toResponse(task) {\n  return {\n    id: task.id,\n    title: task.title,\n    notes: task.notes,\n    dueDate: task.dueDate,\n    estimate: task.estimate,\n    done: task.done,\n    updatedAt: task.updatedAt,\n  };\n}\n\nexport function createTask(store, body, now) {\n  const result = validateTaskInput(body, { partial: false });\n  if (!result.ok) return invalid(result.errors);\n  const task = { id: store.nextId++, ...DEFAULTS, ...result.value, done: false, createdAt: now, updatedAt: now };\n  store.tasks.set(task.id, task);\n  return { status: 201, body: toResponse(task) };\n}\n\nexport function updateTask(store, id, body, now) {\n  const task = store.tasks.get(id);\n  if (!task) return { status: 404, body: { error: { code: 'not_found' } } };\n  const result = validateTaskInput(body, { partial: true });\n  if (!result.ok) return invalid(result.errors);\n  const changed = Object.entries(result.value).some(([name, value]) => task[name] !== value);\n  if (!changed) return { status: 200, body: toResponse(task) };\n  const next = { ...task, ...result.value, updatedAt: now };\n  store.tasks.set(id, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
+       "solution": "// tasks/service.js: create, update and serialise tasks for the tracker API.\n// Validation is table-driven: FIELDS says what a client may send.\n\nconst FIELDS = {\n  title: { type: 'string', required: true, maxLength: 120 },\n  notes: { type: 'string', maxLength: 2000 },\n  dueDate: { type: 'string', pattern: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ },\n  estimate: { type: 'number', min: 0 },\n  priority: { oneOf: ['low', 'normal', 'high'], noClear: true },\n};\n\n// Values a new task gets for the optional fields the client left out.\nconst DEFAULTS = { notes: null, dueDate: null, estimate: null, priority: 'normal' };\n\nfunction checkValue(rule, value) {\n  if (rule.oneOf) return rule.oneOf.includes(value) ? null : 'must be one of ' + rule.oneOf.join(', ');\n  if (typeof value !== rule.type) return 'must be a ' + rule.type;\n  if (rule.type === 'string') {\n    const text = value.trim();\n    if (rule.required && text === '') return 'must not be empty';\n    if (rule.maxLength && text.length > rule.maxLength) return 'must be at most ' + rule.maxLength + ' characters';\n    if (rule.pattern && !rule.pattern.test(text)) return 'has the wrong format';\n  }\n  if (rule.type === 'number' && (!Number.isFinite(value) || value < rule.min)) return 'must be ' + rule.min + ' or more';\n  return null;\n}\n\nfunction normalise(body) {\n  const out = {};\n  for (const [name, value] of Object.entries(body)) out[name] = typeof value === 'string' ? value.trim() : value;\n  return out;\n}\n\n// Judges only the keys that are present. With partial: false the required fields must be there too.\nexport function validateTaskInput(body, { partial }) {\n  if (body === null || typeof body !== 'object' || Array.isArray(body)) {\n    return { ok: false, errors: { body: 'must be an object' } };\n  }\n  const errors = {};\n  for (const [name, value] of Object.entries(body)) {\n    const rule = Object.hasOwn(FIELDS, name) ? FIELDS[name] : null;\n    if (!rule) errors[name] = 'unknown field';\n    else if (value === null) {\n      if (rule.required || rule.noClear) errors[name] = 'cannot be cleared';\n    } else {\n      const problem = checkValue(rule, value);\n      if (problem) errors[name] = problem;\n    }\n  }\n  if (partial) {\n    if (Object.keys(body).length === 0) errors.body = 'nothing to update';\n  } else {\n    for (const [name, rule] of Object.entries(FIELDS)) {\n      if (rule.required && !Object.hasOwn(body, name)) errors[name] = 'is required';\n    }\n  }\n  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: normalise(body) };\n}\n\nconst invalid = (errors) => ({ status: 400, body: { error: { code: 'validation_failed', fields: errors } } });\n\nexport function createStore() {\n  return { nextId: 1, tasks: new Map() };\n}\n\nexport function toResponse(task) {\n  return {\n    id: task.id,\n    title: task.title,\n    notes: task.notes,\n    dueDate: task.dueDate,\n    estimate: task.estimate,\n    priority: task.priority,\n    done: task.done,\n    updatedAt: task.updatedAt,\n  };\n}\n\nexport function createTask(store, body, now) {\n  const result = validateTaskInput(body, { partial: false });\n  if (!result.ok) return invalid(result.errors);\n  const task = { id: store.nextId++, ...DEFAULTS, ...result.value, done: false, createdAt: now, updatedAt: now };\n  store.tasks.set(task.id, task);\n  return { status: 201, body: toResponse(task) };\n}\n\nexport function updateTask(store, id, body, now) {\n  const task = store.tasks.get(id);\n  if (!task) return { status: 404, body: { error: { code: 'not_found' } } };\n  const result = validateTaskInput(body, { partial: true });\n  if (!result.ok) return invalid(result.errors);\n  const changed = Object.entries(result.value).some(([name, value]) => task[name] !== value);\n  if (!changed) return { status: 200, body: toResponse(task) };\n  const next = { ...task, ...result.value, updatedAt: now };\n  store.tasks.set(id, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
+       "tests": [
+        {
+         "name": "new: a task created without priority is normal",
+         "code": "assert.equal(typeof mod.createTask, 'function', 'export a function named createTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const res = mod.createTask(store, { title: 'Ship' }, T1); assert.equal(res.status, 201); assert.equal(res.body.priority, 'normal'); assert.equal(store.tasks.get(res.body.id).priority, 'normal');"
+        },
+        {
+         "name": "new: create accepts each allowed priority",
+         "code": "assert.equal(typeof mod.createTask, 'function', 'export a function named createTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; for (const p of ['low', 'normal', 'high']) { const res = mod.createTask(store, { title: 'T', priority: p }, T1); assert.equal(res.status, 201); assert.equal(res.body.priority, p); }"
+        },
+        {
+         "name": "new: other values are rejected on create and nothing is stored",
+         "code": "assert.equal(typeof mod.createTask, 'function', 'export a function named createTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; for (const bad of ['urgent', 'High', '', 3, true]) { const res = mod.createTask(store, { title: 'T', priority: bad }, T1); assert.equal(res.status, 400, 'priority ' + JSON.stringify(bad)); assert.deepStrictEqual(fields(res), { priority: 'must be one of low, normal, high' }); } assert.equal(store.tasks.size, 0);"
+        },
+        {
+         "name": "new: PATCH sets the priority and moves updatedAt",
+         "code": "assert.equal(typeof mod.updateTask, 'function', 'export a function named updateTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const id = mod.createTask(store, { title: 'T' }, T1).body.id; const res = mod.updateTask(store, id, { priority: 'high' }, T2); assert.equal(res.status, 200); assert.equal(res.body.priority, 'high'); assert.equal(res.body.updatedAt, T2); const bad = mod.updateTask(store, id, { priority: 'asap' }, T2); assert.equal(bad.status, 400); assert.deepStrictEqual(fields(bad), { priority: 'must be one of low, normal, high' });"
+        },
+        {
+         "name": "new: absent keeps the priority, null cannot clear it",
+         "code": "assert.equal(typeof mod.updateTask, 'function', 'export a function named updateTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const id = mod.createTask(store, { title: 'T', priority: 'low' }, T1).body.id; assert.equal(mod.updateTask(store, id, { notes: 'call Ana' }, T2).body.priority, 'low'); const res = mod.updateTask(store, id, { priority: null }, T2); assert.equal(res.status, 400); assert.deepStrictEqual(fields(res), { priority: 'cannot be cleared' }); assert.equal(store.tasks.get(id).priority, 'low');"
+        },
+        {
+         "name": "new: the same priority again is a no-op",
+         "code": "assert.equal(typeof mod.updateTask, 'function', 'export a function named updateTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const id = mod.createTask(store, { title: 'T', priority: 'high' }, T1).body.id; const res = mod.updateTask(store, id, { priority: 'high' }, T2); assert.equal(res.status, 200); assert.equal(res.body.updatedAt, T1);"
+        },
+        {
+         "name": "new: the response has priority and no other new keys",
+         "code": "assert.equal(typeof mod.toResponse, 'function', 'export a function named toResponse'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const res = mod.createTask(store, { title: 'T' }, T1); assert.deepStrictEqual(Object.keys(res.body).sort(), ['done', 'dueDate', 'estimate', 'id', 'notes', 'priority', 'title', 'updatedAt']);"
+        },
+        {
+         "name": "existing: create trims, applies defaults and reports missing or unknown fields",
+         "code": "assert.equal(typeof mod.createTask, 'function', 'export a function named createTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const res = mod.createTask(store, { title: '  Ship  ', estimate: 0 }, T1); assert.equal(res.status, 201); assert.equal(res.body.title, 'Ship'); assert.equal(res.body.estimate, 0); assert.equal(res.body.notes, null); assert.equal(res.body.dueDate, null); assert.equal(res.body.done, false); assert.equal(res.body.updatedAt, T1); assert.deepStrictEqual(fields(mod.createTask(store, {}, T1)), { title: 'is required' }); assert.deepStrictEqual(fields(mod.createTask(store, { title: 'x', colour: 'red' }, T1)), { colour: 'unknown field' }); assert.deepStrictEqual(fields(mod.createTask(store, { title: '   ' }, T1)), { title: 'must not be empty' });"
+        },
+        {
+         "name": "existing: PATCH keeps absent fields, clears optional ones with null, rejects bad values",
+         "code": "assert.equal(typeof mod.updateTask, 'function', 'export a function named updateTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; const id = mod.createTask(store, { title: 'Ship', notes: 'n', estimate: 3, dueDate: '2026-04-01' }, T1).body.id; const res = mod.updateTask(store, id, { notes: null, estimate: 0 }, T2); assert.equal(res.status, 200); assert.equal(res.body.notes, null); assert.equal(res.body.estimate, 0); assert.equal(res.body.title, 'Ship'); assert.equal(res.body.dueDate, '2026-04-01'); assert.equal(res.body.updatedAt, T2); assert.deepStrictEqual(fields(mod.updateTask(store, id, { title: null }, T2)), { title: 'cannot be cleared' }); assert.deepStrictEqual(fields(mod.updateTask(store, id, { estimate: -1, dueDate: 'tomorrow' }, T2)), { estimate: 'must be 0 or more', dueDate: 'has the wrong format' }); assert.deepStrictEqual(fields(mod.updateTask(store, id, {}, T2)), { body: 'nothing to update' });"
+        },
+        {
+         "name": "existing: 404 for a missing task and no-op saves leave updatedAt alone",
+         "code": "assert.equal(typeof mod.updateTask, 'function', 'export a function named updateTask'); const store = mod.createStore(); const T1 = '2026-03-01T10:00:00Z'; const T2 = '2026-03-02T10:00:00Z'; const fields = (r) => r.body.error.fields; assert.deepStrictEqual(mod.updateTask(store, 99, { title: 'x' }, T2), { status: 404, body: { error: { code: 'not_found' } } }); const id = mod.createTask(store, { title: 'Ship', estimate: 2 }, T1).body.id; const res = mod.updateTask(store, id, { title: ' Ship ', estimate: 2 }, T2); assert.equal(res.status, 200); assert.equal(res.body.updatedAt, T1);"
+        }
+       ],
+       "hints": [
+        "Follow one existing field through the file first. `estimate` appears in the field table, in the defaults and in the response; the validator reads the table. A new field needs an entry in each of those places.",
+        "The two rules that are new are \"one of a fixed list\" and \"optional at create, but never clearable\". Express both as properties of the table entry and teach `checkValue` and the `null` branch to read them, instead of writing `if (name === 'priority')` in the validator.",
+        "Shape of the key lines: a table entry like `priority: { oneOf: [...], noClear: true }`, a check `if (rule.oneOf) return rule.oneOf.includes(value) ? null : 'must be one of ' + rule.oneOf.join(', ')` placed before the type check, and `if (rule.required || rule.noClear)` in the `null` branch."
+       ],
+       "explanation": "The field goes in at every layer the request crosses: the field table (so it is not an unknown field), the validator (the allowed list, and the rule that `null` is not accepted), the defaults (so create without it stores `normal`) and the response. Because `updateTask` compares the validated patch with the stored task, the no-op rule works for the new field without any change. The most common wrong approach adds `priority` to the response only, or gives it a default without a rule in the table: create then works, but a PATCH with `priority` is rejected as an unknown field, or accepts any string.",
+       "format": "ticket",
+       "skills": [
+        "crud-updates/patch-semantics",
+        "crud-validation",
+        "http-semantics"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -839,7 +908,7 @@
         "Untouched fields in the body can overwrite a concurrent edit made by someone else",
         "Most servers reject request bodies above a few hundred bytes, so large forms fail to save at all",
         "Browsers cannot serialise a form with more than ten inputs into a single JSON request body",
-        "The HTTP specification requires every PATCH request body to contain exactly one key"
+        "The HTTP specification requires a PATCH body to contain exactly one key"
        ],
        "answerIndex": 0,
        "hints": [
@@ -935,7 +1004,9 @@
         }
        ],
        "hints": [
-        "Trim first, then decide whether empty means null."
+        "Trim first, then decide whether empty means null.",
+        "Loop over `Object.entries(values)` into a new object. Copy non-strings straight through and call `.trim()` on strings.",
+        "Shape of the key line: `out[key] = <empty and listed in optional> ? null : trimmed;`"
        ],
        "explanation": "Normalising to the stored shape before diffing means trailing spaces never count as a change, and an emptied optional field is sent as an explicit clear. Required fields keep `\"\"` rather than turning into `null`, so the error the user sees is about an empty value (pair this with a minimum-length rule on required strings; type checks alone accept `\"\"`).",
        "skills": [
@@ -1607,7 +1678,9 @@
         }
        ],
        "hints": [
-        "Add the dot to the prefix before calling `startsWith`."
+        "Add the dot to the prefix before calling `startsWith`.",
+        "Write a helper that answers \"is this one path allowed?\" with `allowed.some(...)`, then `filter` the paths that fail it.",
+        "Shape of the test inside `some`: `path === a || path.startsWith(a + '.')`. Return `{ ok: true }` only when the filtered list is empty."
        ],
        "explanation": "Appending `\".\"` to the allowed prefix is the whole trick: it stops `address` from matching `addressLine`. The reverse direction is deliberately not allowed: permission for `assignee.id` does not grant `assignee`, which would let the client replace the whole object.",
        "skills": [
@@ -1806,7 +1879,9 @@
         }
        ],
        "hints": [
-        "Recurse with a prefix; push the path when you reach a leaf."
+        "Recurse with a prefix; push the path when you reach a leaf.",
+        "A value is a branch only when it is a non-null, non-array object with at least one key. Everything else, including `{}` and `[]`, is a leaf.",
+        "Shape: `const path = prefix ? prefix + '.' + key : key;` then either `walk(value, path)` or `out.push(path)`. Sort once at the end."
        ],
        "explanation": "This bridges the two styles: a client that already builds a nested patch can send it with a derived mask, so the server gets explicit paths. Treating empty objects as leaves keeps \"replace with an empty object\" expressible.",
        "skills": [
@@ -2138,7 +2213,9 @@
         }
        ],
        "hints": [
-        "Filter the policy keys with both conditions."
+        "Filter the policy keys with both conditions.",
+        "Use `Object.keys(policy).filter(...)` and finish with `.sort()`. A rule without `states` applies in every state.",
+        "Shape of the condition: `rule.roles.includes(role) && (rule.states === undefined || <state is listed>)`."
        ],
        "explanation": "One pure function answers the question for both the API (is this patch allowed?) and the UI (which inputs are enabled?). Note that `approvedBy` never appears: an empty roles list means server-owned.",
        "skills": [
@@ -2543,7 +2620,9 @@
         }
        ],
        "hints": [
-        "This is `writableFields` applied one field at a time, using the record's status."
+        "This is `writableFields` applied one field at a time, using the record's status.",
+        "`fields.map(...)` to one object per name. Look the rule up with `Object.hasOwn(policy, field)`: a field without a rule is never editable.",
+        "Shape: `{ field, value: <own value or null>, editable: !!rule && <role listed> && <no states, or record.status listed> }`."
        ],
        "explanation": "Rendering from the same policy the API enforces means the UI and the server cannot disagree. A disabled input explains the rule before the user wastes a save.",
        "skills": [
@@ -2747,7 +2826,7 @@
         "The whole patch fails and nothing changes",
         "The test is skipped and the assignee is replaced",
         "Status is set to \"open\", then the assignee is replaced",
-        "Only the test fails; the replace still applies"
+        "Only the test fails; the replace applies"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3746,14 +3825,17 @@
         }
        ],
        "hints": [
-        "Filter the action names by state, then by role."
+        "Filter the action names by state, then by role.",
+        "`Object.keys(actions).filter(...)`, then `.sort()`. An action without `roles` is open to every role.",
+        "Shape of the condition: `a.from.includes(status) && (a.roles === undefined || <role is listed>)`."
        ],
        "explanation": "The same action table drives both the buttons the UI renders and the checks the endpoint enforces, just like the field policy in the previous module.",
        "skills": [
         "crud-updates/json-patch",
         "authorization"
        ],
-       "reviewOf": "crud-updates/json-patch/action-endpoints/action-handler"
+       "reviewOf": "crud-updates/json-patch/action-endpoints/action-handler",
+       "tier": "core"
       },
       {
        "id": "crud-updates/json-patch/action-endpoints/action-handler",
@@ -3962,6 +4044,68 @@
         "http-semantics",
         "background-jobs"
        ]
+      },
+      {
+       "id": "crud-updates/json-patch/action-endpoints/ticket-action-table",
+       "type": "code",
+       "title": "Ticket: one table for the expense actions",
+       "prompt": "**TECH-88 · Refactor the expense actions into one table (no behaviour change)**\n\nFinance wants a `cancel` action next sprint. Today the rules for an action live in four places: its handler, `availableActions`, the route, and the comment at the top. Make the table the only place, so the next action is one entry.\n\n**Acceptance criteria**\n\n- Export `ACTIONS`, a plain object keyed by action name. Each entry has `from` (the statuses the action is allowed in), `to` (the status it sets) and, when the action is limited to some roles, `roles`. An entry may carry any extra keys your code needs (for example functions that validate the body or build the extra fields to store). An entry with only `from` and `to` must work and stores `{ status: to }`.\n- Export `runAction(deps, name)`. It returns the handler for the action called `name` and reads `ACTIONS` when the request arrives. A name that is not in the table responds `404` `{ error: { code: 'unknown_action' } }`.\n- `submitExpense`, `approveExpense`, `rejectExpense`, `availableActions` and `expenseActionRoute` stay exported and respond exactly as they do now, in the same check order. They all go through the table.\n- **Structural check:** the tests add entries to `ACTIONS` at run time (a `cancel` action, an action limited to a role) and change a rule of an existing entry. `runAction`, the route, the three named handlers and `availableActions` must follow the table without any other change. Do not freeze `ACTIONS`.\n\n*(Simulation: `req` is a plain object `{ method, params, query, body, user }`. `res` is a recorder from the tests: `statusCode` starts at 200; `status(code)`, `json(body)`, `set(name, value)` and `end()` record and return `res`.)*\n\n*(The fake `repo` has `get(id)` and `update(id, fields)`; `deps.now()` returns the current time as a string.)*",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// expenses/actions.js: state transitions for expenses.\n// POST /expenses/:id/submit, /approve and /reject each get a handler from this file.\n// Check order in every handler: 404, then role (403), then state (409), then body (400), then write.\n\nconst notFound = (res) => res.status(404).json({ error: { code: 'not_found' } });\nconst forbidden = (res, action) => res.status(403).json({ error: { code: 'forbidden', action } });\nconst invalidState = (res, action, status) => res.status(409).json({ error: { code: 'invalid_state', action, status } });\n\nexport function submitExpense({ repo, now }) {\n  return (req, res) => {\n    const expense = repo.get(Number(req.params.id));\n    if (!expense) return notFound(res);\n    if (expense.status !== 'draft' && expense.status !== 'rejected') {\n      return invalidState(res, 'submit', expense.status);\n    }\n    const saved = repo.update(expense.id, { status: 'submitted', submittedAt: now() });\n    return res.status(200).json(saved);\n  };\n}\n\nexport function approveExpense({ repo, now }) {\n  return (req, res) => {\n    const expense = repo.get(Number(req.params.id));\n    if (!expense) return notFound(res);\n    if (req.user.role !== 'manager') return forbidden(res, 'approve');\n    if (expense.status !== 'submitted') return invalidState(res, 'approve', expense.status);\n    const saved = repo.update(expense.id, { status: 'approved', approvedBy: req.user.id, approvedAt: now() });\n    return res.status(200).json(saved);\n  };\n}\n\nexport function rejectExpense({ repo }) {\n  return (req, res) => {\n    const expense = repo.get(Number(req.params.id));\n    if (!expense) return notFound(res);\n    if (req.user.role !== 'manager') return forbidden(res, 'reject');\n    if (expense.status !== 'submitted') return invalidState(res, 'reject', expense.status);\n    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';\n    if (reason === '') {\n      return res.status(400).json({ error: { code: 'validation_failed', fields: { reason: 'is required' } } });\n    }\n    const saved = repo.update(expense.id, { status: 'rejected', rejectedBy: req.user.id, rejectReason: reason });\n    return res.status(200).json(saved);\n  };\n}\n\n// Names of the actions whose button the UI shows, sorted. Repeats the checks above by hand.\nexport function availableActions(expense, user) {\n  const names = [];\n  if (user.role === 'manager' && expense.status === 'submitted') names.push('approve');\n  if (user.role === 'manager' && expense.status === 'submitted') names.push('reject');\n  if (expense.status === 'draft' || expense.status === 'rejected') names.push('submit');\n  return names;\n}\n\n// POST /expenses/:id/:action picks the handler by name.\nexport function expenseActionRoute(deps) {\n  const submit = submitExpense(deps);\n  const approve = approveExpense(deps);\n  const reject = rejectExpense(deps);\n  return (req, res) => {\n    if (req.params.action === 'submit') return submit(req, res);\n    if (req.params.action === 'approve') return approve(req, res);\n    if (req.params.action === 'reject') return reject(req, res);\n    return res.status(404).json({ error: { code: 'unknown_action' } });\n  };\n}\n",
+       "solution": "// expenses/actions.js: state transitions for expenses, driven by one table.\n// Check order: 404, then role (403), then state (409), then body (400), then write.\n\nexport const ACTIONS = {\n  submit: {\n    from: ['draft', 'rejected'],\n    to: 'submitted',\n    fields: (req, now) => ({ submittedAt: now() }),\n  },\n  approve: {\n    from: ['submitted'],\n    to: 'approved',\n    roles: ['manager'],\n    fields: (req, now) => ({ approvedBy: req.user.id, approvedAt: now() }),\n  },\n  reject: {\n    from: ['submitted'],\n    to: 'rejected',\n    roles: ['manager'],\n    validate: (req) => (typeof req.body?.reason === 'string' && req.body.reason.trim() !== '' ? null : { reason: 'is required' }),\n    fields: (req) => ({ rejectedBy: req.user.id, rejectReason: req.body.reason.trim() }),\n  },\n};\n\nconst lookup = (name) => (Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null);\nconst allows = (action, user) => !action.roles || action.roles.includes(user.role);\n\nexport function runAction({ repo, now }, name) {\n  return (req, res) => {\n    const action = lookup(name);\n    if (!action) return res.status(404).json({ error: { code: 'unknown_action' } });\n    const expense = repo.get(Number(req.params.id));\n    if (!expense) return res.status(404).json({ error: { code: 'not_found' } });\n    if (!allows(action, req.user)) return res.status(403).json({ error: { code: 'forbidden', action: name } });\n    if (!action.from.includes(expense.status)) {\n      return res.status(409).json({ error: { code: 'invalid_state', action: name, status: expense.status } });\n    }\n    const errors = action.validate ? action.validate(req) : null;\n    if (errors) return res.status(400).json({ error: { code: 'validation_failed', fields: errors } });\n    const extra = action.fields ? action.fields(req, now) : {};\n    return res.status(200).json(repo.update(expense.id, { status: action.to, ...extra }));\n  };\n}\n\nexport const submitExpense = (deps) => runAction(deps, 'submit');\nexport const approveExpense = (deps) => runAction(deps, 'approve');\nexport const rejectExpense = (deps) => runAction(deps, 'reject');\n\nexport function availableActions(expense, user) {\n  return Object.keys(ACTIONS)\n    .filter((name) => ACTIONS[name].from.includes(expense.status) && allows(ACTIONS[name], user))\n    .sort();\n}\n\nexport function expenseActionRoute(deps) {\n  return (req, res) => runAction(deps, req.params.action)(req, res);\n}\n",
+       "tests": [
+        {
+         "name": "existing: submit from draft or rejected, 409 otherwise",
+         "code": "assert.equal(typeof mod.submitExpense, 'function', 'export a function named submitExpense'); const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const ok = call(mod.submitExpense(deps), 1, member); assert.equal(ok.statusCode, 200); assert.deepStrictEqual(ok.body, { id: 1, status: 'submitted', amount: 40, submittedAt: '2026-05-01T12:00:00Z' }); assert.equal(call(mod.submitExpense(deps), 4, member).body.status, 'submitted'); const bad = call(mod.submitExpense(deps), 3, member); assert.equal(bad.statusCode, 409); assert.deepStrictEqual(bad.body, { error: { code: 'invalid_state', action: 'submit', status: 'approved' } }); assert.equal(repo.writes.length, 2); assert.equal(call(mod.submitExpense(deps), 99, member).statusCode, 404);"
+        },
+        {
+         "name": "existing: approve checks the role before the state",
+         "code": "assert.equal(typeof mod.approveExpense, 'function', 'export a function named approveExpense'); const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const denied = call(mod.approveExpense(deps), 1, member); assert.equal(denied.statusCode, 403); assert.deepStrictEqual(denied.body, { error: { code: 'forbidden', action: 'approve' } }); const wrong = call(mod.approveExpense(deps), 1, manager); assert.equal(wrong.statusCode, 409); assert.deepStrictEqual(wrong.body, { error: { code: 'invalid_state', action: 'approve', status: 'draft' } }); const ok = call(mod.approveExpense(deps), 2, manager); assert.deepStrictEqual(ok.body, { id: 2, status: 'approved', amount: 90, approvedBy: 9, approvedAt: '2026-05-01T12:00:00Z' }); assert.deepStrictEqual(call(mod.approveExpense(deps), 99, member).body, { error: { code: 'not_found' } });"
+        },
+        {
+         "name": "existing: reject needs a reason, checked after role and state",
+         "code": "assert.equal(typeof mod.rejectExpense, 'function', 'export a function named rejectExpense'); const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; assert.equal(call(mod.rejectExpense(deps), 2, member, { reason: 'x' }).statusCode, 403); assert.equal(call(mod.rejectExpense(deps), 1, manager, {}).statusCode, 409); for (const body of [{}, { reason: '   ' }, { reason: 5 }, undefined]) { const res = call(mod.rejectExpense(deps), 2, manager, body); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', fields: { reason: 'is required' } } }); } assert.equal(repo.writes.length, 0); const ok = call(mod.rejectExpense(deps), 2, manager, { reason: ' no receipt ' }); assert.deepStrictEqual(ok.body, { id: 2, status: 'rejected', amount: 90, rejectedBy: 9, rejectReason: 'no receipt' });"
+        },
+        {
+         "name": "existing: the route dispatches by name and availableActions lists the buttons",
+         "code": "assert.equal(typeof mod.expenseActionRoute, 'function', 'export a function named expenseActionRoute'); const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const route = mod.expenseActionRoute(deps); assert.equal(call(route, 1, member, {}, 'submit').body.status, 'submitted'); assert.equal(call(route, 2, member, {}, 'approve').statusCode, 403); assert.deepStrictEqual(call(route, 2, manager, {}, 'publish').body, { error: { code: 'unknown_action' } }); assert.equal(call(route, 2, manager, {}, 'toString').statusCode, 404); assert.deepStrictEqual(mod.availableActions({ status: 'submitted' }, manager), ['approve', 'reject']); assert.deepStrictEqual(mod.availableActions({ status: 'submitted' }, member), []); assert.deepStrictEqual(mod.availableActions({ status: 'rejected' }, manager), ['submit']); assert.deepStrictEqual(mod.availableActions({ status: 'approved' }, manager), []);"
+        },
+        {
+         "name": "structure: ACTIONS describes the three actions",
+         "code": "const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const A = table(); assert.deepStrictEqual(Object.keys(A).sort(), ['approve', 'reject', 'submit']); assert.deepStrictEqual([...A.submit.from].sort(), ['draft', 'rejected']); assert.equal(A.submit.to, 'submitted'); assert.equal(A.submit.roles, undefined); assert.deepStrictEqual(A.approve.from, ['submitted']); assert.equal(A.approve.to, 'approved'); assert.deepStrictEqual(A.approve.roles, ['manager']); assert.deepStrictEqual(A.reject.from, ['submitted']); assert.equal(A.reject.to, 'rejected'); assert.deepStrictEqual(A.reject.roles, ['manager']);"
+        },
+        {
+         "name": "structure: runAction serves the existing actions and rejects unknown names",
+         "code": "const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; table(); assert.deepStrictEqual(call(mod.runAction(deps, 'approve'), 2, manager).body, { id: 2, status: 'approved', amount: 90, approvedBy: 9, approvedAt: '2026-05-01T12:00:00Z' }); const unknown = call(mod.runAction(deps, 'publish'), 2, manager); assert.equal(unknown.statusCode, 404); assert.deepStrictEqual(unknown.body, { error: { code: 'unknown_action' } }); assert.deepStrictEqual(call(mod.runAction(deps, 'constructor'), 2, manager).body, { error: { code: 'unknown_action' } });"
+        },
+        {
+         "name": "structure: a cancel entry added to the table works everywhere",
+         "code": "const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const A = table(); A.cancel = { from: ['draft', 'submitted'], to: 'cancelled' }; try { const ok = call(mod.runAction(deps, 'cancel'), 1, member); assert.equal(ok.statusCode, 200); assert.deepStrictEqual(ok.body, { id: 1, status: 'cancelled', amount: 40 }); assert.deepStrictEqual(repo.writes, [[1, { status: 'cancelled' }]]); const bad = call(mod.runAction(deps, 'cancel'), 3, member); assert.equal(bad.statusCode, 409); assert.deepStrictEqual(bad.body, { error: { code: 'invalid_state', action: 'cancel', status: 'approved' } }); assert.equal(call(mod.expenseActionRoute(deps), 2, member, {}, 'cancel').body.status, 'cancelled'); assert.deepStrictEqual(mod.availableActions({ status: 'draft' }, member), ['cancel', 'submit']); } finally { delete A.cancel; }"
+        },
+        {
+         "name": "structure: roles come from the table",
+         "code": "const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const A = table(); A.archive = { from: ['approved'], to: 'archived', roles: ['admin'] }; try { const denied = call(mod.runAction(deps, 'archive'), 3, manager); assert.equal(denied.statusCode, 403); assert.deepStrictEqual(denied.body, { error: { code: 'forbidden', action: 'archive' } }); assert.equal(call(mod.runAction(deps, 'archive'), 3, admin).body.status, 'archived'); assert.deepStrictEqual(mod.availableActions({ status: 'approved' }, admin), ['archive']); assert.deepStrictEqual(mod.availableActions({ status: 'approved' }, manager), []); } finally { delete A.archive; }"
+        },
+        {
+         "name": "structure: the named handlers follow a changed rule",
+         "code": "const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; }; const rows = new Map([[1, { id: 1, status: 'draft', amount: 40 }], [2, { id: 2, status: 'submitted', amount: 90 }], [3, { id: 3, status: 'approved', amount: 15 }], [4, { id: 4, status: 'rejected', amount: 70 }]]); const repo = { writes: [], get(id) { return rows.has(id) ? { ...rows.get(id) } : null; }, update(id, p) { this.writes.push([id, p]); const n = { ...rows.get(id), ...p }; rows.set(id, n); return { ...n }; } }; const deps = { repo, now: () => '2026-05-01T12:00:00Z' }; const member = { id: 7, role: 'member' }; const manager = { id: 9, role: 'manager' }; const admin = { id: 2, role: 'admin' }; const call = (handler, id, user, body, action) => { const res = mkRes(); handler({ method: 'POST', params: { id: String(id), action }, body: body ?? {}, user }, res); return res; }; const table = () => { assert.ok(mod.ACTIONS && typeof mod.ACTIONS === 'object', 'export an object named ACTIONS'); assert.equal(typeof mod.runAction, 'function', 'export a function named runAction'); return mod.ACTIONS; }; const A = table(); const before = A.approve.roles; A.approve.roles = ['manager', 'admin']; try { assert.equal(call(mod.approveExpense(deps), 2, admin).statusCode, 200); } finally { A.approve.roles = before; } assert.equal(call(mod.approveExpense(deps), 2, admin).statusCode, 403);"
+        }
+       ],
+       "hints": [
+        "Write down what differs between the three handlers: the allowed statuses, the target status, the roles, an optional body check, and the extra fields that are stored. Everything else is the same five steps in the same order. The differences are the table; the five steps are the runner.",
+        "Give each entry `from`, `to` and optional `roles`, plus optional functions for the two parts that need the request: one that returns field errors (or `null`) and one that returns the extra fields. `runAction` looks the entry up with `Object.hasOwn` inside the handler, so entries added later are seen. The named handlers become one line each.",
+        "Shape of the runner: `const action = lookup(name); if (!action) return 404 unknown_action;` then load, `if (action.roles && !action.roles.includes(req.user.role)) return 403;`, `if (!action.from.includes(expense.status)) return 409;`, optional `action.validate(req)`, and `repo.update(expense.id, { status: action.to, ...extra })`. `availableActions` filters `Object.keys(ACTIONS)` with the same two conditions and sorts."
+       ],
+       "explanation": "The three handlers ran the same steps in the same order and differed only in data, so the data moves into `ACTIONS` and the steps into `runAction`. The route, the button list and the named handlers then read the same table, which is why an entry added at run time works everywhere without another edit. Looking the entry up inside the handler with `Object.hasOwn` keeps names such as `constructor` from matching inherited keys. The most common wrong approach exports a table but keeps the old handlers and the hand-written `availableActions` beside it: the existing tests pass, and the first new action still needs four edits.",
+       "format": "ticket",
+       "skills": [
+        "crud-updates/json-patch",
+        "http-semantics",
+        "design-patterns"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -3986,8 +4130,8 @@
        "options": [
         "Field-level entries `{ field, from, to, actor, at }` filtered by field = \"tier\"",
         "A full snapshot of the customer after every change, diffed pair by pair to find tier changes",
-        "The application's HTTP request logs, searched for PATCH requests to that customer's URL",
-        "The current row's `updatedAt` column together with the `updatedBy` user stored next to it"
+        "The application's HTTP request logs, searched for PATCH requests",
+        "The current row's `updatedAt` and `updatedBy` columns"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4139,7 +4283,8 @@
         "data-transformation",
         "privacy-engineering"
        ],
-       "reviewOf": "crud-updates/change-history/field-audit/update-with-audit"
+       "reviewOf": "crud-updates/change-history/field-audit/update-with-audit",
+       "tier": "core"
       },
       {
        "id": "crud-updates/change-history/field-audit/spot-redact-one-side",
@@ -4281,6 +4426,60 @@
         "crud-updates/change-history",
         "schema-design"
        ]
+      },
+      {
+       "id": "crud-updates/change-history/field-audit/ticket-audit-phantom-changes",
+       "type": "code",
+       "title": "Ticket: the history shows changes nobody made",
+       "prompt": "**BUG-977 · \"Address changed\" on every save**\n\nReported by support: since the mobile app release, the history tab of a contact shows *ana changed 1 field: address* each time the contact is saved, even when only the name was edited or nothing at all.\n\n**Log excerpt**\n\n```\n[audit] contact=88 actor=ana at=2026-04-02T09:14:07Z field=address from={\"city\":\"Lima\",\"zip\":\"15001\"} to={\"zip\":\"15001\",\"city\":\"Lima\"}\n[audit] contact=88 actor=ana at=2026-04-02T09:15:31Z field=address from={\"zip\":\"15001\",\"city\":\"Lima\"} to={\"city\":\"Lima\",\"zip\":\"15001\"}\n[feed]  \"ana changed 1 field: address\" written 214 times today\n```\n\n**Failing test added by QA**\n\n```js\nconst before = { name: 'Ana', address: { city: 'Lima', zip: '15001' } };\nconst after  = { name: 'Ana', address: { zip: '15001', city: 'Lima' } };\nassert.deepStrictEqual(auditEntries(before, after, meta), []);   // fails: one entry for address\n```\n\n**Acceptance criteria**\n\n- Two values are the same when they have the same members with the same values, whatever the key order, at any depth and inside arrays.\n- Everything else still counts as a change: a different value, a different array order, a different type (`1` and `'1'`), an array compared with an object.\n- Entries still store `from` and `to` exactly as they were given (no reordered copies), and the inputs are not modified.\n- Redaction, ignored fields, `recordSave`, `summarize`, `lastChange` and `changeCounts` behave as before.\n\nThe starter is the current, working module. Read it before you change it: the tests also cover what it already does.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// audit/entries.js: field-level audit entries for the contacts API.\n// One entry per changed field: { field, from, to, actor, at }.\n\n// Never stored in the clear: both sides of the change are masked.\nconst REDACTED = new Set(['apiKey', 'passwordHash']);\n// Bookkeeping fields change on every save and say nothing about what the user did.\nconst IGNORED = new Set(['updatedAt', 'version']);\n\n// A missing key and an explicit undefined both count as null.\nfunction valueOf(record, field) {\n  return Object.hasOwn(record, field) && record[field] !== undefined ? record[field] : null;\n}\n\nfunction same(a, b) {\n  return JSON.stringify(a) === JSON.stringify(b);\n}\n\nfunction shown(field, value) {\n  if (value === null) return null;\n  return REDACTED.has(field) ? '[redacted]' : value;\n}\n\n// Entries for one save, in the key order of 'before' followed by the keys that are new in 'after'.\nexport function auditEntries(before, after, { actor, at }) {\n  const entries = [];\n  const fields = new Set([...Object.keys(before), ...Object.keys(after)]);\n  for (const field of fields) {\n    if (IGNORED.has(field)) continue;\n    const from = valueOf(before, field);\n    const to = valueOf(after, field);\n    if (same(from, to)) continue;\n    entries.push({ field, from: shown(field, from), to: shown(field, to), actor, at });\n  }\n  return entries;\n}\n\n// Appends the entries of one save to the log. A save that changed nothing writes nothing.\nexport function recordSave(log, before, after, meta) {\n  const entries = auditEntries(before, after, meta);\n  if (entries.length === 0) return { changed: false, entries };\n  log.push(...entries);\n  return { changed: true, entries };\n}\n\n// \"ana changed 2 fields: address, notes\" for the activity feed.\nexport function summarize(entries) {\n  if (entries.length === 0) return 'no changes';\n  const fields = entries.map((entry) => entry.field);\n  const noun = fields.length === 1 ? 'field' : 'fields';\n  return entries[0].actor + ' changed ' + fields.length + ' ' + noun + ': ' + fields.join(', ');\n}\n\n// The most recent entry for a field, or null. The log is in write order.\nexport function lastChange(log, field) {\n  for (let i = log.length - 1; i >= 0; i--) {\n    if (log[i].field === field) return log[i];\n  }\n  return null;\n}\n\n// How many entries each field has, most changed first (ties by field name).\nexport function changeCounts(log) {\n  const counts = new Map();\n  for (const entry of log) counts.set(entry.field, (counts.get(entry.field) ?? 0) + 1);\n  return [...counts.entries()]\n    .map(([field, count]) => ({ field, count }))\n    .sort((a, b) => b.count - a.count || (a.field < b.field ? -1 : 1));\n}\n",
+       "solution": "// audit/entries.js: field-level audit entries for the contacts API.\n// One entry per changed field: { field, from, to, actor, at }.\n\n// Never stored in the clear: both sides of the change are masked.\nconst REDACTED = new Set(['apiKey', 'passwordHash']);\n// Bookkeeping fields change on every save and say nothing about what the user did.\nconst IGNORED = new Set(['updatedAt', 'version']);\n\n// A missing key and an explicit undefined both count as null.\nfunction valueOf(record, field) {\n  return Object.hasOwn(record, field) && record[field] !== undefined ? record[field] : null;\n}\n\n// A copy with object keys sorted at every depth, so key order cannot make two equal values look different.\nfunction canonical(value) {\n  if (Array.isArray(value)) return value.map(canonical);\n  if (value !== null && typeof value === 'object') {\n    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));\n  }\n  return value;\n}\n\nfunction same(a, b) {\n  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));\n}\n\nfunction shown(field, value) {\n  if (value === null) return null;\n  return REDACTED.has(field) ? '[redacted]' : value;\n}\n\n// Entries for one save, in the key order of 'before' followed by the keys that are new in 'after'.\nexport function auditEntries(before, after, { actor, at }) {\n  const entries = [];\n  const fields = new Set([...Object.keys(before), ...Object.keys(after)]);\n  for (const field of fields) {\n    if (IGNORED.has(field)) continue;\n    const from = valueOf(before, field);\n    const to = valueOf(after, field);\n    if (same(from, to)) continue;\n    entries.push({ field, from: shown(field, from), to: shown(field, to), actor, at });\n  }\n  return entries;\n}\n\n// Appends the entries of one save to the log. A save that changed nothing writes nothing.\nexport function recordSave(log, before, after, meta) {\n  const entries = auditEntries(before, after, meta);\n  if (entries.length === 0) return { changed: false, entries };\n  log.push(...entries);\n  return { changed: true, entries };\n}\n\n// \"ana changed 2 fields: address, notes\" for the activity feed.\nexport function summarize(entries) {\n  if (entries.length === 0) return 'no changes';\n  const fields = entries.map((entry) => entry.field);\n  const noun = fields.length === 1 ? 'field' : 'fields';\n  return entries[0].actor + ' changed ' + fields.length + ' ' + noun + ': ' + fields.join(', ');\n}\n\n// The most recent entry for a field, or null. The log is in write order.\nexport function lastChange(log, field) {\n  for (let i = log.length - 1; i >= 0; i--) {\n    if (log[i].field === field) return log[i];\n  }\n  return null;\n}\n\n// How many entries each field has, most changed first (ties by field name).\nexport function changeCounts(log) {\n  const counts = new Map();\n  for (const entry of log) counts.set(entry.field, (counts.get(entry.field) ?? 0) + 1);\n  return [...counts.entries()]\n    .map(([field, count]) => ({ field, count }))\n    .sort((a, b) => b.count - a.count || (a.field < b.field ? -1 : 1));\n}\n",
+       "tests": [
+        {
+         "name": "reported: the same address in a different key order is not a change",
+         "code": "assert.equal(typeof mod.auditEntries, 'function', 'export a function named auditEntries'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); const before = freeze({ name: 'Ana', address: { city: 'Lima', zip: '15001' } }); const after = freeze({ name: 'Ana', address: { zip: '15001', city: 'Lima' } }); assert.deepStrictEqual(mod.auditEntries(before, after, meta), []); const log = []; assert.deepStrictEqual(mod.recordSave(log, before, after, meta), { changed: false, entries: [] }); assert.equal(log.length, 0);"
+        },
+        {
+         "name": "key order is ignored at any depth and inside arrays",
+         "code": "assert.equal(typeof mod.auditEntries, 'function', 'export a function named auditEntries'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); const before = freeze({ profile: { address: { city: 'Lima', geo: { lat: 1, lng: 2 } } }, phones: [{ kind: 'work', number: '1' }, { kind: 'home', number: '2' }] }); const after = freeze({ profile: { address: { geo: { lng: 2, lat: 1 }, city: 'Lima' } }, phones: [{ number: '1', kind: 'work' }, { number: '2', kind: 'home' }] }); assert.deepStrictEqual(mod.auditEntries(before, after, meta), []);"
+        },
+        {
+         "name": "a real change inside a reordered object is still reported, with the values as given",
+         "code": "assert.equal(typeof mod.auditEntries, 'function', 'export a function named auditEntries'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); const before = freeze({ address: { city: 'Lima', zip: '15001' } }); const after = freeze({ address: { zip: '15001', city: 'Cusco' } }); const entries = mod.auditEntries(before, after, meta); assert.equal(entries.length, 1); assert.equal(entries[0].field, 'address'); assert.equal(JSON.stringify(entries[0].from), '{\"city\":\"Lima\",\"zip\":\"15001\"}'); assert.equal(JSON.stringify(entries[0].to), '{\"zip\":\"15001\",\"city\":\"Cusco\"}');"
+        },
+        {
+         "name": "array order, types and array-versus-object still count as changes",
+         "code": "assert.equal(typeof mod.auditEntries, 'function', 'export a function named auditEntries'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); assert.deepStrictEqual(mod.auditEntries(freeze({ tags: ['vip', 'beta'] }), freeze({ tags: ['beta', 'vip'] }), meta), [entry('tags', ['vip', 'beta'], ['beta', 'vip'])]); assert.deepStrictEqual(mod.auditEntries({ seats: 1 }, { seats: '1' }, meta), [entry('seats', 1, '1')]); assert.equal(mod.auditEntries({ list: ['a'] }, { list: { 0: 'a' } }, meta).length, 1); assert.equal(mod.auditEntries({ address: { city: 'Lima' } }, { address: { city: 'Lima', zip: '15001' } }, meta).length, 1);"
+        },
+        {
+         "name": "existing: plain fields, missing keys and null",
+         "code": "assert.equal(typeof mod.auditEntries, 'function', 'export a function named auditEntries'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); assert.deepStrictEqual(mod.auditEntries(freeze({ name: 'Ana', notes: null, seats: 0 }), freeze({ name: 'Ana M.', seats: 0, phone: '555' }), meta), [entry('name', 'Ana', 'Ana M.'), entry('phone', null, '555')]); assert.deepStrictEqual(mod.auditEntries({ notes: 'x' }, {}, meta), [entry('notes', 'x', null)]);"
+        },
+        {
+         "name": "existing: secrets are masked on both sides and bookkeeping fields are skipped",
+         "code": "assert.equal(typeof mod.auditEntries, 'function', 'export a function named auditEntries'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); assert.deepStrictEqual(mod.auditEntries({ apiKey: 'sk-old', version: 3, updatedAt: 'a' }, { apiKey: 'sk-new', version: 4, updatedAt: 'b' }, meta), [entry('apiKey', '[redacted]', '[redacted]')]); assert.deepStrictEqual(mod.auditEntries({}, { passwordHash: 'h' }, meta), [entry('passwordHash', null, '[redacted]')]);"
+        },
+        {
+         "name": "existing: recordSave, summarize, lastChange and changeCounts",
+         "code": "assert.equal(typeof mod.recordSave, 'function', 'export a function named recordSave'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const meta = { actor: 'ana', at: '2026-04-02T09:14:07Z' }; const entry = (field, from, to) => ({ field, from, to, actor: 'ana', at: '2026-04-02T09:14:07Z' }); const log = []; const first = mod.recordSave(log, { name: 'Ana', notes: 'a' }, { name: 'Ana M.', notes: 'b' }, meta); assert.equal(first.changed, true); assert.equal(log.length, 2); assert.equal(mod.summarize(first.entries), 'ana changed 2 fields: name, notes'); mod.recordSave(log, { notes: 'b' }, { notes: 'c' }, { actor: 'li', at: '2026-04-03T08:00:00Z' }); assert.equal(mod.summarize(log.slice(2)), 'li changed 1 field: notes'); assert.equal(mod.summarize([]), 'no changes'); assert.equal(mod.lastChange(log, 'notes').to, 'c'); assert.equal(mod.lastChange(log, 'email'), null); assert.deepStrictEqual(mod.changeCounts(log), [{ field: 'notes', count: 2 }, { field: 'name', count: 1 }]);"
+        }
+       ],
+       "hints": [
+        "Start from the log: `from` and `to` hold the same city and zip. Find the one function that decides whether two values are the same and ask what it does with `{\"city\":…,\"zip\":…}` and `{\"zip\":…,\"city\":…}`.",
+        "`JSON.stringify` writes keys in insertion order, so equal objects can produce different strings. Either compare structurally (recursively, key by key) or build a canonical copy with sorted keys and compare the strings of those copies. Arrays keep their order in both approaches.",
+        "Shape of a canonical copy: arrays map each element through the same function; plain objects become `Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]))`; everything else is returned as is. Use it only inside `same`, so the stored `from` and `to` stay untouched."
+       ],
+       "explanation": "The audit code compared values by their JSON text, and JSON text depends on the order in which keys were inserted. The mobile client builds the address object in a different order, so every save looked like a change. The fix compares canonical copies (keys sorted at every depth), which keeps array order and types significant. It is applied only in the comparison, so the entries keep the values as the client sent them. The most common wrong fix sorts the keys of the incoming record itself: that modifies the input, and it changes what is stored in `from` and `to`.",
+       "format": "ticket",
+       "skills": [
+        "crud-updates/change-history",
+        "debugging",
+        "data-transformation"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -4300,7 +4499,7 @@
         "A new update setting tier to free, with its own audit entry naming who reverted",
         "Delete the original audit entry and set tier back to free, so the history shows it never happened",
         "Delete the original entry only and leave the value at pro, because history is just for display",
-        "Nothing new; mark the original entry as hidden so the timeline no longer shows the change"
+        "Nothing new; mark the original entry as hidden in the timeline"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4450,7 +4649,8 @@
        "skills": [
         "crud-updates/change-history",
         "data-transformation"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "crud-updates/change-history/as-of-and-revert/revert-entry",
@@ -4546,7 +4746,9 @@
         }
        ],
        "hints": [
-        "Compare the current value with `entry.to`, not `entry.from`."
+        "Compare the current value with `entry.to`, not `entry.from`.",
+        "Read the current value first (`null` when the key is missing), then compare its JSON text with the JSON text of `entry.to`.",
+        "Shape: on a mismatch `return { ok: false, reason: 'changed-since', current: now }`. Otherwise the patch uses a computed key: `{ [entry.field]: <value to restore> }`."
        ],
        "explanation": "The precondition \"the field still holds what this entry wrote\" is what makes the revert safe. If it fails, returning the current value lets the UI show a clear conflict (\"it is now enterprise; revert anyway?\").",
        "skills": [
@@ -4627,7 +4829,9 @@
         }
        ],
        "hints": [
-        "Write a small `show(value)` helper. Note that 0 is a real value, not empty."
+        "Write a small `show(value)` helper. Note that 0 is a real value, not empty.",
+        "The helper needs one conditional: `null`, `undefined` and `''` give the word `empty`; anything else is `String(v)` between the two curly quotes. Look the label up with `Object.hasOwn` and fall back to the field name.",
+        "Shape of the result: `entry.actor + ' changed ' + label + ' from ' + show(entry.from) + ' to ' + show(entry.to)`."
        ],
        "explanation": "A timeline is read by non-engineers, so `null` becomes \"empty\" and field names become labels. Treating `0` as a real value avoids the same falsy-value trap as the PATCH lesson.",
        "skills": [
@@ -4719,7 +4923,9 @@
         }
        ],
        "hints": [
-        "Compare each entry with the last group you built."
+        "Compare each entry with the last group you built.",
+        "Keep an output array. For each entry look at the last group with `out.at(-1)`: push the field onto it, or start a new group.",
+        "Shape: `if (last && last.actor === entry.actor && last.at === entry.at) last.fields.push(entry.field); else out.push({ ... })`."
        ],
        "explanation": "Users think in saves (\"Ana updated phone and plan\"), not in rows. Grouping consecutive entries with the same actor and timestamp reconstructs the save without needing a separate save id, though storing one is more robust.",
        "skills": [
@@ -4901,6 +5107,64 @@
         "data-transformation"
        ],
        "reviewOf": "crud-updates/change-history/as-of-and-revert/design-crm-history"
+      },
+      {
+       "id": "crud-updates/change-history/as-of-and-revert/ticket-review-revert",
+       "type": "code",
+       "title": "Ticket: review the revert PR, then fix it",
+       "prompt": "**PR #318 · \"Revert a change from the history tab\"** is assigned to you for review. The starter is the PR branch: everything above the marker comment is on main and works; `revertEntry` is new.\n\nThe team's rules for history (they are in the review checklist):\n\n1. **The log is append-only.** A revert is a new change. It writes its own entry (`from` the current value, `to` the value being restored, the reverting `actor` and `at`) and adds `revertOf: <id of the reverted entry>`. No existing entry is edited or removed.\n2. **Only revert what is still there.** If the field no longer holds `entry.to` (someone changed it again), respond `{ ok: false, reason: 'changed-since', current: <the current value> }` and change nothing.\n3. **Records are replaced, never modified in place.** Other code holds references to records it read earlier. A revert stores a new object with the field restored and `updatedAt` set to `at`.\n4. **Missing things are `{ ok: false, reason: 'not-found' }`**: an unknown entry id, or an entry whose record no longer exists. Nothing throws.\n\nA successful revert returns `{ ok: true, record }` with the newly stored record.\n\n**Your task:** review `revertEntry` against the four rules, then fix every violation you find. The code on main must keep working: `asOf` has to give the right answer before and after a revert.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// history/log.js: field-level change history for contacts.\n// Entries are append-only: { id, recordId, field, from, to, actor, at }, with 'at' as an ISO string.\n// 'store' is a Map of id -> record. Other code keeps references to records it has read.\n\nexport function createLog() {\n  return { nextId: 1, entries: [] };\n}\n\nfunction append(log, entry) {\n  const stored = { id: log.nextId++, ...entry };\n  log.entries.push(stored);\n  return stored;\n}\n\nconst equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);\nconst valueOf = (record, field) => (Object.hasOwn(record, field) ? record[field] : null);\n\n// Saves a patch and writes one entry per field that really changed. Returns the entries written.\nexport function saveWithHistory(store, log, recordId, patch, { actor, at }) {\n  const record = store.get(recordId);\n  if (!record) return null;\n  const written = [];\n  for (const [field, to] of Object.entries(patch)) {\n    const from = valueOf(record, field);\n    if (equal(from, to)) continue;\n    written.push(append(log, { recordId, field, from, to, actor, at }));\n  }\n  if (written.length) store.set(recordId, { ...record, ...patch, updatedAt: at });\n  return written;\n}\n\n// Entries of one record, newest first (ties: the entry written later comes first).\nexport function historyFor(log, recordId) {\n  return log.entries\n    .filter((entry) => entry.recordId === recordId)\n    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id));\n}\n\n// The record as it looked at the given time: undo every later entry, newest first.\nexport function asOf(store, log, recordId, at) {\n  const record = store.get(recordId);\n  if (!record) return null;\n  const view = { ...record };\n  delete view.updatedAt;\n  for (const entry of historyFor(log, recordId)) {\n    if (entry.at <= at) break;\n    view[entry.field] = entry.from;\n  }\n  return view;\n}\n\n// ---- added in PR #318: \"Revert a change from the history tab\" ----\n\n// Puts the field back to the value it had before the given entry.\nexport function revertEntry(store, log, entryId, { actor, at }) {\n  const index = log.entries.findIndex((entry) => entry.id === entryId);\n  if (index === -1) return { ok: false, reason: 'not-found' };\n  const entry = log.entries[index];\n  const record = store.get(entry.recordId);\n  record[entry.field] = entry.from;\n  record.updatedAt = at;\n  log.entries.splice(index, 1);\n  return { ok: true, record };\n}\n",
+       "solution": "// history/log.js: field-level change history for contacts.\n// Entries are append-only: { id, recordId, field, from, to, actor, at }, with 'at' as an ISO string.\n// 'store' is a Map of id -> record. Other code keeps references to records it has read.\n\nexport function createLog() {\n  return { nextId: 1, entries: [] };\n}\n\nfunction append(log, entry) {\n  const stored = { id: log.nextId++, ...entry };\n  log.entries.push(stored);\n  return stored;\n}\n\nconst equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);\nconst valueOf = (record, field) => (Object.hasOwn(record, field) ? record[field] : null);\n\n// Saves a patch and writes one entry per field that really changed. Returns the entries written.\nexport function saveWithHistory(store, log, recordId, patch, { actor, at }) {\n  const record = store.get(recordId);\n  if (!record) return null;\n  const written = [];\n  for (const [field, to] of Object.entries(patch)) {\n    const from = valueOf(record, field);\n    if (equal(from, to)) continue;\n    written.push(append(log, { recordId, field, from, to, actor, at }));\n  }\n  if (written.length) store.set(recordId, { ...record, ...patch, updatedAt: at });\n  return written;\n}\n\n// Entries of one record, newest first (ties: the entry written later comes first).\nexport function historyFor(log, recordId) {\n  return log.entries\n    .filter((entry) => entry.recordId === recordId)\n    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id));\n}\n\n// The record as it looked at the given time: undo every later entry, newest first.\nexport function asOf(store, log, recordId, at) {\n  const record = store.get(recordId);\n  if (!record) return null;\n  const view = { ...record };\n  delete view.updatedAt;\n  for (const entry of historyFor(log, recordId)) {\n    if (entry.at <= at) break;\n    view[entry.field] = entry.from;\n  }\n  return view;\n}\n\n// ---- added in PR #318: \"Revert a change from the history tab\" ----\n\n// Puts the field back to the value it had before the given entry.\nexport function revertEntry(store, log, entryId, { actor, at }) {\n  const entry = log.entries.find((candidate) => candidate.id === entryId);\n  const record = entry ? store.get(entry.recordId) : undefined;\n  if (!entry || !record) return { ok: false, reason: 'not-found' };\n  const current = valueOf(record, entry.field);\n  if (!equal(current, entry.to)) return { ok: false, reason: 'changed-since', current };\n  append(log, { recordId: entry.recordId, field: entry.field, from: current, to: entry.from, actor, at, revertOf: entry.id });\n  const next = { ...record, [entry.field]: entry.from, updatedAt: at };\n  store.set(entry.recordId, next);\n  return { ok: true, record: next };\n}\n",
+       "tests": [
+        {
+         "name": "existing: saves write one entry per changed field",
+         "code": "assert.equal(typeof mod.saveWithHistory, 'function', 'export a function named saveWithHistory'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); const written = save({ name: 'Ana', email: 'ana@new.example', phone: '555' }, 'li', 1); assert.deepStrictEqual(written.map((e) => [e.id, e.field, e.from, e.to]), [[1, 'email', 'ana@old.example', 'ana@new.example'], [2, 'phone', null, '555']]); assert.equal(store.get(1).updatedAt, T(1)); assert.deepStrictEqual(save({ name: 'Ana' }, 'li', 2), []); assert.equal(store.get(1).updatedAt, T(1)); assert.equal(mod.saveWithHistory(store, log, 9, { name: 'x' }, { actor: 'li', at: T(2) }), null);"
+        },
+        {
+         "name": "existing: historyFor is newest first and asOf rewinds",
+         "code": "assert.equal(typeof mod.asOf, 'function', 'export a function named asOf'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ email: 'a@1.example' }, 'li', 1); save({ email: 'a@2.example', phone: '555' }, 'bo', 3); assert.deepStrictEqual(mod.historyFor(log, 1).map((e) => e.id), [3, 2, 1]); assert.deepStrictEqual(mod.asOf(store, log, 1, T(2)), { id: 1, name: 'Ana', email: 'a@1.example', phone: null }); assert.deepStrictEqual(mod.asOf(store, log, 1, '2026-01-15T00:00:00Z'), { id: 1, name: 'Ana', email: 'ana@old.example', phone: null }); assert.equal(mod.asOf(store, log, 9, T(2)), null);"
+        },
+        {
+         "name": "rule 1: a revert appends its own entry and keeps the original",
+         "code": "assert.equal(typeof mod.revertEntry, 'function', 'export a function named revertEntry'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ email: 'a@1.example' }, 'li', 1); const res = mod.revertEntry(store, log, 1, { actor: 'bo', at: T(2) }); assert.equal(res.ok, true); assert.equal(log.entries.length, 2, 'the log should have the original entry and the revert'); assert.deepStrictEqual(log.entries[0], { id: 1, recordId: 1, field: 'email', from: 'ana@old.example', to: 'a@1.example', actor: 'li', at: T(1) }); assert.deepStrictEqual(log.entries[1], { id: 2, recordId: 1, field: 'email', from: 'a@1.example', to: 'ana@old.example', actor: 'bo', at: T(2), revertOf: 1 }); assert.equal(store.get(1).email, 'ana@old.example');"
+        },
+        {
+         "name": "rule 1: asOf is still right after a revert",
+         "code": "assert.equal(typeof mod.revertEntry, 'function', 'export a function named revertEntry'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ email: 'a@1.example' }, 'li', 1); mod.revertEntry(store, log, 1, { actor: 'bo', at: T(3) }); assert.equal(mod.asOf(store, log, 1, T(2)).email, 'a@1.example'); assert.equal(mod.asOf(store, log, 1, T(4)).email, 'ana@old.example'); assert.equal(mod.asOf(store, log, 1, '2026-01-15T00:00:00Z').email, 'ana@old.example');"
+        },
+        {
+         "name": "rule 2: a field that changed again is not reverted",
+         "code": "assert.equal(typeof mod.revertEntry, 'function', 'export a function named revertEntry'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ email: 'a@1.example' }, 'li', 1); save({ email: 'a@2.example' }, 'cy', 2); const before = snapshot(); const res = mod.revertEntry(store, log, 1, { actor: 'bo', at: T(3) }); assert.deepStrictEqual(res, { ok: false, reason: 'changed-since', current: 'a@2.example' }); assert.equal(snapshot(), before, 'a refused revert must not change the store or the log');"
+        },
+        {
+         "name": "rule 3: the stored record is replaced, not modified",
+         "code": "assert.equal(typeof mod.revertEntry, 'function', 'export a function named revertEntry'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ phone: '555' }, 'li', 1); const held = store.get(1); const res = mod.revertEntry(store, log, 1, { actor: 'bo', at: T(2) }); assert.equal(res.ok, true); assert.equal(held.phone, '555', 'a record someone read earlier must not change under them'); assert.equal(held.updatedAt, T(1)); assert.notEqual(store.get(1), held); assert.equal(res.record, store.get(1)); assert.deepStrictEqual(res.record, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: T(2) });"
+        },
+        {
+         "name": "rule 4: unknown entries and deleted records are not-found",
+         "code": "assert.equal(typeof mod.revertEntry, 'function', 'export a function named revertEntry'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ phone: '555' }, 'li', 1); assert.deepStrictEqual(mod.revertEntry(store, log, 42, { actor: 'bo', at: T(2) }), { ok: false, reason: 'not-found' }); store.delete(1); let res; assert.doesNotThrow(() => { res = mod.revertEntry(store, log, 1, { actor: 'bo', at: T(2) }); }); assert.deepStrictEqual(res, { ok: false, reason: 'not-found' }); assert.equal(log.entries.length, 1);"
+        },
+        {
+         "name": "a revert can itself be reverted",
+         "code": "assert.equal(typeof mod.revertEntry, 'function', 'export a function named revertEntry'); const T = (n) => '2026-02-0' + n + 'T09:00:00Z'; const store = new Map([[1, { id: 1, name: 'Ana', email: 'ana@old.example', phone: null, updatedAt: '2026-01-01T00:00:00Z' }]]); const log = mod.createLog(); const save = (patch, actor, n) => mod.saveWithHistory(store, log, 1, patch, { actor, at: T(n) }); const snapshot = () => JSON.stringify([[...store.entries()], log.entries]); save({ email: 'a@1.example' }, 'li', 1); mod.revertEntry(store, log, 1, { actor: 'bo', at: T(2) }); const res = mod.revertEntry(store, log, 2, { actor: 'li', at: T(3) }); assert.equal(res.ok, true); assert.equal(store.get(1).email, 'a@1.example'); assert.equal(log.entries.length, 3); assert.equal(log.entries[2].revertOf, 2); const stale = mod.revertEntry(store, log, 2, { actor: 'li', at: T(4) }); assert.equal(stale.ok, false); assert.equal(stale.reason, 'changed-since');"
+        }
+       ],
+       "hints": [
+        "Take the rules one at a time and read `revertEntry` for each. Three statements in it break a rule directly (look at what happens to the log and to `record`), one check is missing altogether, and one lookup can return `undefined` without the code noticing.",
+        "The file already has what you need: `append` writes a log entry, `valueOf` and `equal` read and compare values, and `saveWithHistory` shows how a record is replaced with a spread copy. Do the checks first (entry, record, current value against `entry.to`) and write only after all of them pass.",
+        "Shape of the fixed tail: `if (!equal(current, entry.to)) return { ok: false, reason: 'changed-since', current };` then `append(log, { …, from: current, to: entry.from, actor, at, revertOf: entry.id })`, then `store.set(entry.recordId, { ...record, [entry.field]: entry.from, updatedAt: at })`."
+       ],
+       "explanation": "The PR broke all four rules. It removed the reverted entry from the log, so `asOf` could no longer rewind past it and the history lost the fact that the change ever happened. It never compared the current value with `entry.to`, so it could overwrite a later edit. It assigned to the stored record in place, changing objects that other code had already read. And it used the record without checking that it still exists. The fix checks first, appends a new entry with `revertOf`, and stores a spread copy. The most common partial fix adds the changed-since check and stops there: the log is still shortened by `splice`, which only shows up when someone opens an as-of view.",
+       "format": "ticket",
+       "skills": [
+        "crud-updates/change-history",
+        "consistency",
+        "immutability"
+       ],
+       "tier": "core"
       }
      ]
     }

@@ -49,7 +49,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       prompt: 'What is the correct signature and contract of a reducer?',
       options: [
         '`(action, state) => void` — it applies the action by mutating state',
-        '`(state, action) => nextState` — pure, no mutation, returns the next state',
+        '`(state, action) => nextState`, pure and with no mutation',
         '`(state) => action` — it derives actions from state',
         '`(dispatch, state) => nextState` — it calls dispatch recursively',
       ],
@@ -354,12 +354,12 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       options: [
         'The UI updates normally',
         'The UI does not update — React sees the same reference and bails out',
-        'React throws "mutation detected"',
+        'React throws "mutation detected", because it freezes reducer state in development',
         'The UI updates but one render late',
       ],
       answer: 1,
       explanation:
-        'React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the "UI is one step behind" bug. (Option 4 describes a symptom you may see later, but the direct answer is: no update happens.)',
+        'React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the "UI is one step behind" bug. (So "one render late" is a symptom you may see later, but the direct answer is: no update happens. React does not freeze state or detect the mutation.)',
     }),
     codeEx({
       slug: 'fix-broken-reducer',
@@ -627,7 +627,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
         'The state is a boolean toggled in one place',
         'Several handlers apply different, related transformations to the same object/array state',
         'The state is expensive to compute initially',
-        'The component has more than one useState call',
+        'The component has more than one useState call, so those separate values should merge into one reducer',
       ],
       answer: 1,
       explanation:

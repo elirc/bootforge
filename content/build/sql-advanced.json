@@ -21,7 +21,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "3 — one per matching item; the one-to-many join fans the order out",
+        "3 — one per matching item",
         "1 — joins never change row counts",
         "4 — the order row plus its three items",
         "0 — orders without a WHERE clause are dropped"
@@ -42,7 +42,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "COUNT(DISTINCT o.id) — count distinct parent keys, since the join multiplied each order by its items",
+        "COUNT(DISTINCT o.id), to count each order once",
         "Switch to a LEFT JOIN, which never changes counts",
         "Move the join condition into WHERE",
         "Use SUM(1) instead of COUNT(*)"
@@ -378,7 +378,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Both sides are the same table, so without two distinct names there is no way to say which copy a column reference means",
+        "Both sides are the same table, so each copy needs its own name",
         "Aliases make the query faster by caching the table",
         "SQLite forbids using a table name twice under any circumstances",
         "Aliases are purely cosmetic; `employees.id = employees.manager_id` would work the same"
@@ -399,9 +399,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No rows at all — `id NOT IN (..., NULL)` is never true, because the comparison with NULL is unknown",
-        "Products that were never ordered, as intended",
-        "Every product, because NULL matches nothing",
+        "No rows at all: `id NOT IN (..., NULL)` is never true",
+        "Products that were never ordered, as intended; the NULL row is skipped",
+        "Every product, because NULL matches nothing and so excludes nothing",
         "A syntax error"
        ],
        "answerIndex": 0,
@@ -422,7 +422,7 @@
        "options": [
         "`LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL` and `WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)`",
         "`JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL` and `WHERE o.id = NULL`",
-        "`LEFT JOIN orders o ON o.customer_id = c.id` with no WHERE, and `WHERE EXISTS (...)`",
+        "`LEFT JOIN orders o ON o.customer_id = c.id` with no WHERE clause at all, and `WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)`",
         "Only `NOT IN` can express this"
        ],
        "answerIndex": 0,
@@ -789,8 +789,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "WHERE filters individual rows before grouping; HAVING filters whole groups after aggregation — so only HAVING may test aggregate values",
-        "They are interchangeable; HAVING is just older syntax",
+        "WHERE filters rows before grouping; HAVING filters groups after aggregation",
+        "They are interchangeable; HAVING is the older syntax",
         "HAVING is faster because it runs first",
         "WHERE works on numbers, HAVING on text"
        ],
@@ -810,10 +810,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It runs, silently returning region from an arbitrary row of each group — a latent bug if a customer ever spans regions",
-        "It throws an error, like PostgreSQL would",
+        "It runs and returns region from an arbitrary row of each group",
+        "It throws an error, as PostgreSQL would, because region is not in the GROUP BY",
         "It returns NULL for region",
-        "It groups by region as well, automatically"
+        "It runs and adds region to the grouping automatically, giving one row per customer and region"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1147,9 +1147,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "ELSE 0 feeds a zero into the average for every non-shipped order, dragging it down; without ELSE the non-matches become NULL, which AVG skips — only the second averages shipped orders",
+        "ELSE 0 averages a zero for every non-shipped order; without ELSE those rows are NULL and AVG skips them",
         "They are identical because AVG ignores zeros",
-        "The second is a syntax error — CASE requires ELSE",
+        "The second is a syntax error in SQLite, because a CASE expression inside an aggregate must have an ELSE branch",
         "ELSE 0 is faster but equally correct"
        ],
        "answerIndex": 0,
@@ -1168,14 +1168,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`SUM(CASE WHEN status='shipped' THEN 1 ELSE 0 END)`, `COUNT(CASE WHEN status='shipped' THEN 1 END)`, and `COUNT(*) FILTER (WHERE status='shipped')` — all three",
+        "`SUM(CASE WHEN status='shipped' THEN 1 ELSE 0 END)`, `COUNT(CASE WHEN status='shipped' THEN 1 END)` and `COUNT(*) FILTER (WHERE status='shipped')`",
         "Only `COUNT(status = 'shipped')`",
-        "`COUNT(CASE WHEN status='shipped' THEN 1 ELSE 0 END)` — the ELSE 0 is required",
+        "`COUNT(CASE WHEN status='shipped' THEN 1 ELSE 0 END)` and `COUNT(status = 'shipped')`: COUNT skips every row where its argument is 0 or false, so both count only shipped orders",
         "None — you must use a WHERE clause and a separate query"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "Summing 1-or-0, counting non-NULLs, and the standard FILTER clause are three spellings of the same conditional count. The trap is COUNT with ELSE 0: COUNT counts anything non-NULL, and 0 is non-NULL, so it counts every row in the group.",
+       "explanation": "Summing 1-or-0, counting non-NULLs, and the standard FILTER clause are three spellings of the same conditional count. The trap is COUNT with ELSE 0: COUNT counts anything non-NULL, and 0 is non-NULL, so it counts every row in the group. `COUNT(status = 'shipped')` has the same problem: the comparison yields 0 or 1, never NULL, for every row with a status.",
        "skills": [
         "sql-advanced/aggregation",
         "sql-aggregation"
@@ -1461,9 +1461,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It references a column of the outer query, so its result can differ for every outer row — a plain scalar subquery runs once and yields one constant",
-        "It appears in the FROM clause",
-        "It returns more than one column",
+        "It references a column of the outer query",
+        "It appears in the FROM clause and is joined to the outer tables",
+        "It returns more than one column to the outer query",
         "It uses an aggregate function"
        ],
        "answerIndex": 0,
@@ -1482,10 +1482,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Silently uses the first row the inner query happens to produce — order unspecified, so the result is effectively arbitrary",
+        "Silently uses the first row the inner query happens to produce",
         "Throws \"subquery returned more than one row\" like PostgreSQL",
         "Compares against the maximum of the four values",
-        "Compares against all four, keeping rows that beat any of them"
+        "Compares against all four values and keeps the rows that beat any one of them"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1819,10 +1819,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A name declared up front that the main query (and later CTEs) can reference multiple times — top-down readability and reuse",
-        "Automatic indexing of the intermediate result",
+        "A name declared up front that the query can reference more than once",
+        "Automatic indexing of the intermediate result, so later references are always faster",
         "The ability to modify rows",
-        "Strictly faster execution in all databases"
+        "Strictly faster execution in all databases, since the result is computed once"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1840,10 +1840,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "When an iteration of the recursive step produces zero new rows",
-        "After a fixed limit of 100 iterations",
-        "When the base case is exhausted",
-        "It must be stopped manually with LIMIT"
+        "When the recursive step produces no new rows",
+        "After a fixed limit of 100 iterations, which SQLite applies to every CTE",
+        "When the base case query has no more rows to hand to the step",
+        "It never stops on its own; the outer query must add a LIMIT"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -2106,7 +2106,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "GROUP BY collapses each group to one output row; a window function computes over related rows but every input row stays in the output, carrying the result alongside its own columns",
+        "GROUP BY collapses each group to one row; a window function keeps every input row",
         "Window functions are faster versions of GROUP BY",
         "GROUP BY works on numbers, window functions on any type",
         "There is none — OVER () is syntactic sugar for GROUP BY"
@@ -2127,7 +2127,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "RANK: 1, 2, 2, 4 — the position after a tie skips; DENSE_RANK: 1, 2, 2, 3 — no gaps",
+        "RANK: 1, 2, 2, 4; DENSE_RANK: 1, 2, 2, 3",
         "Both: 1, 2, 2, 3",
         "Both: 1, 2, 3, 4",
         "RANK: 1, 2, 2, 3; DENSE_RANK: 1, 2, 2, 4"
@@ -2148,10 +2148,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "WHERE runs before window functions are computed, so rn does not exist yet — wrap the query in a subquery or CTE and filter outside",
+        "WHERE runs before window functions are computed, so `rn` does not exist yet",
         "rn is a reserved word",
-        "ROW_NUMBER can only appear in ORDER BY",
-        "It works in SQLite; only other databases reject it"
+        "ROW_NUMBER may appear only in ORDER BY, so it cannot be given an alias in the SELECT list",
+        "It works in SQLite; only stricter databases such as PostgreSQL reject the alias"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -2435,10 +2435,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Without ORDER BY each row carries the partition's grand total; with it, the sum becomes cumulative — each row totals the partition only up to itself",
-        "ORDER BY merely sorts the output rows",
-        "Nothing — ORDER BY inside OVER is decorative",
-        "With ORDER BY the query returns one row per partition"
+        "Without ORDER BY each row gets the partition total; with it, a running total",
+        "ORDER BY inside OVER only sorts the output rows of the query; the value of each sum is unchanged",
+        "Nothing changes: ORDER BY inside OVER is decorative unless a frame clause follows it",
+        "With ORDER BY the query returns one row per partition, sorted by month, in place of one per input row"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -2456,10 +2456,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "NULL — there is no previous row in the partition (a default can be supplied: LAG(amount, 1, 0))",
+        "NULL, because the partition has no previous row",
         "0 always",
-        "The last month's value, wrapping around",
-        "It throws an error"
+        "The amount of the rep's last month, because LAG wraps around the partition",
+        "It throws an error, because LAG needs at least two rows"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -2775,7 +2775,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An update anomaly — the same fact lives in many rows and they can diverge; store the email once in `customers` and reference it by key",
+        "An update anomaly; store the email once in `customers` and reference it by key",
         "A deadlock — two rows cannot be updated at once",
         "There is no problem; duplicating data is always faster",
         "A race condition — fixed by retrying the UPDATE"
@@ -2796,14 +2796,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A junction table — (student_id, course_id) rows, each foreign-keyed to its side, with the pair made unique",
+        "A junction table of (student_id, course_id) rows",
         "A `course_ids` TEXT column on students holding a comma-separated list",
         "Repeating columns: course1, course2, course3 on the students table",
         "Two LEFT JOINs with no extra table"
        ],
        "answerIndex": 0,
        "hints": [],
-       "explanation": "SQL has no array-valued relationship — the junction table *is* the many-to-many, one row per edge. The comma-list and repeated-column designs both break querying (\"who takes SQL?\") and integrity (no FK can point inside a string). Joins then reassemble either direction of the relationship on demand.",
+       "explanation": "SQL has no array-valued relationship — the junction table *is* the many-to-many, one row per edge. The comma-list and repeated-column designs both break querying (\"who takes SQL?\") and integrity (no FK can point inside a string). Joins then reassemble either direction of the relationship on demand. Each of the two columns is a foreign key to its side, and the pair is made unique so the same enrolment cannot be stored twice.",
        "skills": [
         "sql-advanced/schema-integrity",
         "schema-design"
@@ -2817,9 +2817,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The handler is one door among many — other services, migrations, admin consoles, and bugs write to the same table; the constraint guards the data itself, unconditionally",
+        "Other services, migrations and admin consoles write to the same table; the constraint guards every path",
         "CHECK makes SELECTs faster",
-        "Because JavaScript cannot compare numbers reliably",
+        "JavaScript compares numbers as floating point, so the handler's `price > 0` check can pass for a negative price",
         "No reason — it is pure duplication"
        ],
        "answerIndex": 0,
@@ -2839,7 +2839,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Comments: CASCADE (a comment is meaningless without its post); assignee: SET NULL (the task outlives the departed user, now unassigned)",
+        "Comments: CASCADE; assignee: SET NULL",
         "Both CASCADE — children should always die with parents",
         "Both SET NULL — deleting data is always wrong",
         "Both the default RESTRICT — never allow deleting referenced rows"
@@ -3076,7 +3076,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Speeds up lookups, range scans, and joins on its columns; slows down every write to the table, which must now maintain the index too",
+        "Speeds up lookups, range scans and joins on its columns; slows down every write to the table",
         "Speeds up everything with no downside",
         "Speeds up writes; reads are unaffected",
         "Only speeds up ORDER BY, nothing else"
@@ -3098,7 +3098,7 @@
        "xp": 5,
        "options": [
         "`WHERE app_id = ?` and `WHERE app_id = ? AND created_at > ?` — but not `WHERE created_at > ?` alone",
-        "All three equally",
+        "`WHERE app_id = ?`, `WHERE created_at > ?` and `WHERE app_id = ? AND created_at > ?`: all three equally well",
         "Only the exact two-column equality",
         "Only `WHERE created_at > ?`"
        ],
@@ -3118,10 +3118,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Every join between the tables matches rows through that column, and parent-side deletes must find child rows there too — both become scans without it",
-        "SQLite requires an index on every REFERENCES column or it errors",
-        "Foreign keys are stored as text and need indexes to compare",
-        "They are not — primary keys need indexes, foreign keys never do"
+        "Joins match rows through that column, and parent deletes must find the child rows there",
+        "SQLite requires an index on every REFERENCES column and raises an error when one is missing",
+        "Foreign keys are stored as text, and text comparisons are too slow to run without an index",
+        "They are not: primary keys need indexes, but a foreign key is only checked when a row is written"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -3139,7 +3139,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No — reading 40 rows is one or two pages; the planner correctly judges a scan cheaper than descending an index tree",
+        "No — for 40 rows the planner judges a scan cheaper than descending an index",
         "Yes — SQLite requires `ANALYZE` after every insert or indexes are ignored forever",
         "Yes — the index must be declared UNIQUE to ever be used",
         "No — but only because 40 is below SQLite's hard-coded 64-row limit"
@@ -3160,10 +3160,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The same lookup speed plus an enforced constraint — any write creating a duplicate email now throws",
+        "The same lookup speed plus an enforced constraint on duplicates",
         "Faster reads than a plain index",
-        "Automatic NULL rejection on the column",
-        "Nothing — UNIQUE is documentation only"
+        "Automatic rejection of NULL values in the column, because NULL cannot be compared for uniqueness",
+        "Nothing at run time: UNIQUE on an index is documentation for readers of the schema"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -3350,7 +3350,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "If the credit fails (crash, constraint, bug) after the debit auto-committed, the money is simply gone — a half-applied operation persists",
+        "If the credit fails after the debit committed, the money is gone",
         "Nothing — each statement is atomic, so the pair is too",
         "The database detects related statements and groups them automatically",
         "Only read queries can interleave incorrectly; writes are safe"
@@ -3371,7 +3371,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "All three are undone — the database returns to exactly its state at BEGIN, and the connection is ready for new work",
+        "All three are undone and the connection is ready for new work",
         "The two successful updates stay; only the failed one is undone",
         "The data reverts but the connection must be closed and reopened",
         "ROLLBACK only works before any statement has succeeded"
@@ -3392,7 +3392,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It throws 'cannot start a transaction within a transaction' — the old transaction is still open, and its uncommitted changes still pending",
+        "It throws, because the old transaction is still open",
         "Nothing — BEGIN silently commits the previous transaction first",
         "The new BEGIN works and the old changes are auto-rolled-back",
         "SQLite detects the earlier error and rolls back automatically in all cases"
@@ -3559,10 +3559,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A pseudo-table holding the row the INSERT attempted — so excluded.value is the incoming value, while bare value refers to the existing stored row",
-        "The row that was deleted to make room",
+        "A pseudo-table holding the row the INSERT attempted to write",
+        "The stored row that was deleted to make room for the incoming one",
         "A keyword meaning NULL",
-        "The set of all rows that did not conflict"
+        "The set of all rows in the statement that did not hit the conflict"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -3580,7 +3580,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It deletes the old row and inserts a new one — the rowid/id can change, unsupplied columns reset to defaults, and ON DELETE CASCADE wipes the children",
+        "It deletes the old row and inserts a new one, so cascades fire and the id can change",
         "It is only dangerous for TEXT primary keys",
         "It locks the table for the duration of the statement",
         "Nothing — it is exactly equivalent to ON CONFLICT DO UPDATE"
@@ -3602,8 +3602,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET value = excluded.value` — running it twice leaves the same state as once",
-        "A counter-style upsert like `SET hits = hits + 1`",
+        "An upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET value = excluded.value`",
+        "A counter-style upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET hits = hits + 1`",
         "A plain INSERT",
         "Any statement inside a transaction is automatically idempotent"
        ],
@@ -3910,7 +3910,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Maintain a small `daily_totals` rollup table that is updated as events arrive (or rebuilt periodically), and point the dashboard at it",
+        "Maintain a small `daily_totals` rollup table, updated as events arrive, and read from it",
         "Add `LIMIT 100` to the GROUP BY query",
         "Run the same GROUP BY in JavaScript after `SELECT *` so the database does less work",
         "Switch the query to a correlated subquery per tenant"
@@ -3934,10 +3934,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "\"Total revenue across ALL tenants for 2024-03-01\" — every shard holds some of that day, so the query must fan out to all 8 and merge",
-        "\"All orders for tenant acme\" — it now touches all 8 shards",
-        "\"Insert one order for tenant globex\" — it must write to all 8 shards",
-        "None: sharding makes every query cheaper"
+        "\"Total revenue across ALL tenants for 2024-03-01\": it must fan out to all 8 shards",
+        "\"All orders for tenant acme\": hashing spreads a single tenant's rows across all 8 shards",
+        "\"Insert one order for tenant globex\": the row must be written to all 8 shards to stay consistent",
+        "None: sharding makes every query cheaper, because each shard holds an eighth of the data"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3958,16 +3958,16 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Read-your-writes routing: for a short window after a user writes, send that user's reads to the primary (or wait until the replica has caught up to their write)",
-        "Wrap the read in a transaction on the replica",
-        "Run the UPDATE twice so the replica gets it faster",
+        "For a short window after a user writes, send that user's reads to the primary",
+        "Wrap the read in a transaction on the replica, so it waits for a consistent and current snapshot",
+        "Run the UPDATE twice, so the replica receives the change in two log entries and applies it sooner",
         "Add an index on the projects table"
        ],
        "answerIndex": 0,
        "hints": [
         "The replica is not wrong, only late. Who needs to see the fresh value?"
        ],
-       "explanation": "Replication lag is normal in a replicated system: the replica applies the primary's change log a moment later. The user who just wrote is the one person guaranteed to notice, so systems route that user's reads to the primary for a little longer than the expected lag. A transaction on the replica only makes the read atomic, and it is still old. Repeating the write or adding an index does not change replication timing.",
+       "explanation": "Replication lag is normal in a replicated system: the replica applies the primary's change log a moment later. The user who just wrote is the one person guaranteed to notice, so systems route that user's reads to the primary for a little longer than the expected lag. A transaction on the replica only makes the read atomic, and it is still old. Repeating the write or adding an index does not change replication timing. This is called read-your-writes routing; waiting until the replica has caught up to the user's write is the other way to get the same guarantee.",
        "skills": [
         "sql-advanced/transactions-upserts",
         "system-design",
@@ -3982,9 +3982,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Deleting all data older than 12 months: drop whole old partitions instead of running a huge `DELETE ... WHERE day < ?`",
-        "Looking up one event by its id when the month is unknown",
-        "Counting events per customer across all time",
+        "Deleting all data older than 12 months, by dropping whole partitions",
+        "Looking up one event by its id when the month is unknown, because each partition is smaller",
+        "Counting events per customer across all time, because each partition keeps its own count",
         "Adding a new column to every partition"
        ],
        "answerIndex": 0,
@@ -6018,14 +6018,14 @@
       },
       {
        "id": "sql-advanced/practice-lab/spot-the-bug/spot-where-window",
-       "title": "No such column: rn",
-       "prompt": "The \"top earner per department\" query fails with `no such column: rn`. Click the buggy line.",
+       "title": "Misuse of a window function",
+       "prompt": "The \"top earner per department\" query fails with `misuse of aliased window function rn`. Click the buggy line.",
        "difficulty": 2,
        "xp": 20,
        "hints": [
         "When are window functions computed relative to WHERE?"
        ],
-       "explanation": "Window functions run after WHERE, so `rn` does not exist when line 4 is evaluated. Move the windowed query into a subquery or CTE and apply `WHERE rn = 1` in the outer query.",
+       "explanation": "Window functions run after WHERE, so `rn` has no value yet when line 4 is evaluated, and SQLite rejects the query. Move the windowed query into a subquery or CTE and apply `WHERE rn = 1` in the outer query.",
        "type": "spot",
        "code": "SELECT name, department,\n  ROW_NUMBER() OVER (PARTITION BY department ORDER BY salary DESC, id) AS rn\nFROM employees\nWHERE rn = 1;",
        "bugLines": [

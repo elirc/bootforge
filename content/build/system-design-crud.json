@@ -21,9 +21,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Soft delete with deleted_at, a restore action, and a purge job that hard-deletes rows (or erases personal fields) after the retention window or on an erasure request",
-        "Hard delete immediately and restore from nightly backups when support asks",
-        "Soft delete forever and never hard-delete anything",
+        "Soft delete with `deleted_at`, a restore action, and a purge job after the retention window",
+        "Hard delete immediately, and restore single rows from the nightly backups whenever support asks",
+        "Soft delete forever and never hard-delete anything, so that every row can always be restored on request",
         "Copy deleted rows to a CSV file on the web server"
        ],
        "answerIndex": 0,
@@ -44,7 +44,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The insert fails because the soft-deleted row still holds the email; replace the constraint with a unique index WHERE deleted_at IS NULL",
+        "The insert fails; use a unique index WHERE deleted_at IS NULL",
         "The insert succeeds because deleted rows are ignored by UNIQUE automatically",
         "The insert fails; the fix is to remove the uniqueness rule entirely",
         "The insert succeeds but overwrites the deleted row"
@@ -70,13 +70,13 @@
         "{ entity: 'account', entity_id: 42, actor: 'user:17', action: 'update', changes: { billing_email: { from: 'a@x.com', to: 'b@x.com' } }, at: 1760000000000 }",
         "{ message: 'account updated' }",
         "{ entity_id: 42, at: 1760000000000 }",
-        "A copy of the whole HTTP request body including the session cookie"
+        "{ entity: 'account', entity_id: 42, action: 'update', request_body: { billing_email: 'b@x.com' }, cookie: 'sid=8f2c...', user_agent: 'Mozilla/5.0', at: 1760000000000 }"
        ],
        "answerIndex": 0,
        "hints": [
         "You need who, what, which fields, old and new values, and when."
        ],
-       "explanation": "A good audit entry answers who (actor), what (entity + id + action), how (field-level from/to) and when. Storing raw request bodies leaks secrets and still does not show the old value.",
+       "explanation": "A good audit entry answers who (actor), what (entity + id + action), how (field-level from/to) and when. Storing the raw request body and headers leaks secrets such as the session cookie, names no actor, and still does not show the old value.",
        "skills": [
         "system-design-crud/data-modeling"
        ]
@@ -89,7 +89,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Tests can control time exactly (same timestamps, advancing by known amounts), and the whole operation can share one \"now\"",
+        "Tests can control time exactly, and the whole operation can share one \"now\"",
         "Date.now() is slower than a function call",
         "Date.now() does not work inside SQLite transactions",
         "The clock object makes timestamps timezone-aware"
@@ -854,7 +854,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Your invoice volume (about 300 per week); expose a non-sequential public id (random or sortable) while keeping the integer internally if you like",
+        "Your invoice volume (about 300 a week); expose a non-sequential public id",
         "Nothing, ids are meaningless",
         "Customer passwords",
         "The database server address; fix it with HTTPS"
@@ -876,10 +876,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Random keys land all over the B-tree index, so each insert touches a different page that may not be cached; time-ordered ids append at the end instead",
-        "UUIDs are strings, and databases cannot index strings",
+        "Random keys land all over the B-tree index, so each insert touches a page that may not be cached",
+        "UUIDs are stored as strings, and a B-tree index compares strings one character at a time on every insert",
         "UUIDv4 generation is slow",
-        "Random ids cause UNIQUE violations every few seconds"
+        "Random ids collide more often as the table grows, so more and more inserts retry after a UNIQUE violation"
        ],
        "answerIndex": 0,
        "hints": [
@@ -899,10 +899,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The second was created at the same time or later, because the timestamp prefix compares in creation order",
+        "The second was created at the same time or later",
         "Nothing, the characters are random",
-        "They were created on different machines",
-        "The first is larger because F comes before G"
+        "They were created on different machines, because the last character encodes the node",
+        "The first is the larger id, because F comes before G in the alphabet"
        ],
        "answerIndex": 0,
        "hints": [
@@ -921,8 +921,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A per-user UI preferences blob (theme, density, collapsed panels) that is always read and written as a whole",
-        "Task assignees that you filter by (\"my tasks\") and that must reference real users",
+        "Per-user UI preferences (theme, density, collapsed panels), read and written as a whole",
+        "Task assignees that you filter by (\"my tasks\") and that must reference real users in the same workspace",
         "Order line items that reports sum by product",
         "Tags that admins rename across the whole workspace"
        ],
@@ -1379,9 +1379,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Risk: one missing tenant filter leaks data across tenants. Gain: one schema to migrate, cheap onboarding, simple cross-tenant reporting",
-        "Risk: migrations must run 2,000 times. Gain: perfect isolation",
-        "Risk: the database cannot hold that many rows. Gain: faster queries",
+        "Risk: one missing tenant filter leaks data. Gain: one schema to migrate",
+        "Risk: every migration must run 2,000 times. Gain: perfect isolation between tenants",
+        "Risk: the database cannot hold that many rows in one table. Gain: faster queries",
         "Risk: none. Gain: none; it is equivalent to schema-per-tenant"
        ],
        "answerIndex": 0,
@@ -1402,7 +1402,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A hybrid: keep the shared schema for small tenants and give this customer a dedicated schema or database, with tenant routing in the data-access layer",
+        "A hybrid: a dedicated schema or database for this customer, the shared schema for the rest",
         "Move all 900 tenants to schema-per-tenant",
         "Tell the customer a tenant_id column is the same as isolation",
         "Duplicate the whole application per customer by hand"
@@ -1426,9 +1426,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "'acme': the tenant comes from the authenticated session; the body field is ignored or rejected",
-        "'globex': the client knows which tenant it is working in",
-        "Whichever tenant has fewer projects",
+        "'acme': the tenant comes from the authenticated session",
+        "'globex': the client knows which tenant it is working in right now",
+        "Whichever of the two tenants has fewer projects, to keep usage balanced",
         "Both: create one in each tenant"
        ],
        "answerIndex": 0,
@@ -1449,10 +1449,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "404 Not Found: the scoped lookup finds nothing, and the response does not reveal that id 3 exists elsewhere",
-        "403 Forbidden with { owner: 'globex' }",
-        "200 with the project, since ids are not secret",
-        "500, because this should never happen"
+        "404 Not Found: the scoped lookup finds nothing",
+        "403 Forbidden with { owner: 'globex' }, so the client can explain",
+        "200 with the project, since numeric ids are not secret",
+        "500, because a request like this should never happen"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1997,10 +1997,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "RBAC (role grants) plus an ownership rule on the specific resource",
-        "Pure RBAC: roles alone decide",
-        "Pure ownership: only creators can do anything",
-        "Tenant isolation only"
+        "RBAC plus an ownership rule on the resource",
+        "Pure RBAC: the role alone decides every case",
+        "Pure ownership: only the creator of a task can do anything to it",
+        "Tenant isolation only: the rule is enforced by the tenant filter"
        ],
        "answerIndex": 0,
        "hints": [
@@ -2020,10 +2020,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing until the policy grants them actions: safe, if inconvenient",
-        "Everything, because the role is unknown",
+        "Nothing until the policy grants them actions",
+        "Everything, because an unknown role cannot match any rule that denies",
         "Whatever viewers can do",
-        "It depends on the order of the routes"
+        "It depends on the order in which the routes were registered"
        ],
        "answerIndex": 0,
        "hints": [
@@ -2043,7 +2043,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Run imports as background jobs with per-tenant concurrency limits and fair scheduling, so one tenant cannot monopolize the shared database and workers",
+        "Run imports as background jobs with per-tenant concurrency limits and fair scheduling",
         "Buy a bigger database and change nothing else",
         "Ask the tenant to import at night",
         "Disable imports for everyone"
@@ -2067,8 +2067,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Both requests see 2 and both insert, giving 4 projects; make the check and the insert one atomic statement (INSERT ... SELECT ... WHERE count < limit) or one serialized transaction",
-        "The second request always waits for the first automatically",
+        "Both requests see 2 and both insert, giving 4 projects; make the check and the insert one atomic statement",
+        "The second request waits for the first automatically, because SQLite queues every SELECT behind open writes",
         "SQLite rejects the second insert with a UNIQUE error",
         "Nothing; double-clicks cannot produce two requests"
        ],
@@ -3209,10 +3209,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Two requests can both run the lookup before either inserts, so both see \"no user\" and both insert",
+        "Both requests can run the lookup before either inserts",
         "The lookup is case-sensitive",
-        "JavaScript runs both requests on different threads",
-        "The insert ignores the email column"
+        "JavaScript runs the two requests on different threads, so they share no state",
+        "The insert ignores the email column, so the lookup never finds earlier signups"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3256,10 +3256,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Yes, for a friendly early error, but the INSERT must still catch the UNIQUE violation because the check can be stale",
-        "No, it must be removed or it causes deadlocks",
-        "Yes, and it makes catching the UNIQUE error unnecessary",
-        "No, SELECT cannot see uncommitted rows so it is always wrong"
+        "Yes, for a friendly early error, but the INSERT must still catch the UNIQUE violation",
+        "No: it must be removed, because a read before a write on the same table causes deadlocks",
+        "Yes, and because it runs first it makes catching the UNIQUE error in the INSERT unnecessary",
+        "No: a SELECT cannot see rows that are not committed yet, so the answer it gives is always wrong"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3279,9 +3279,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Both read the same balance and the second UPDATE overwrites the first: a lost update. Use balance = balance - 10 with a guard, or SELECT ... FOR UPDATE",
-        "Nothing: being inside a transaction makes it serializable",
-        "The second transaction always fails with a UNIQUE violation",
+        "Both read the same balance and the second UPDATE overwrites the first: a lost update",
+        "Nothing: being inside a transaction makes the two handlers run one after the other, as if serializable",
+        "The second transaction always fails with a UNIQUE violation, and the handler must retry it from the start",
         "Postgres merges both updates automatically"
        ],
        "answerIndex": 0,
@@ -3656,10 +3656,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Return 409 (or 412 with If-Match) with the current state, so the client can reload or merge",
+        "Return 409 (or 412 with If-Match) with the current state",
         "Retry the same UPDATE with the new version number automatically",
-        "Return 404",
-        "Return 200; the user will notice eventually"
+        "Return 404, because the version the client asked for no longer exists",
+        "Return 200 with the stale write applied; the user will notice eventually"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3703,10 +3703,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No: network retries, a second tab, a mobile client retrying after a timeout, or a script can still send the request twice; the server needs an idempotency key or a natural unique key",
-        "Yes, the browser guarantees one request per click",
+        "No: retries, a second tab or a script can still send the request twice",
+        "Yes: the browser guarantees one request per click, and a disabled button cannot be clicked",
         "Yes, as long as the request uses POST",
-        "No, but nothing can be done on the server"
+        "No, but nothing can be done about it on the server; duplicates are cleaned up by a nightly job"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3726,7 +3726,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The transaction holds locks during a slow network call, and if the commit fails after the email was sent the customer receives an email for an invoice that does not exist",
+        "The transaction holds locks during a slow network call, and a sent email cannot be rolled back",
         "Email APIs cannot be called from Node",
         "Transactions automatically retry HTTP calls",
         "There is no problem as long as the email provider is fast"
@@ -4096,10 +4096,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Old servers fail on every query that mentions name until they are replaced, causing errors during the deploy (and a rollback becomes impossible without another migration)",
-        "Nothing; databases keep the old column name as an alias",
+        "Old servers fail on every query that mentions `name` until they are replaced",
+        "Nothing: databases keep the old column name as an alias until the next restart",
         "The new servers fail instead",
-        "The rename waits until all servers are updated"
+        "The rename waits in a queue until every server runs the new code, then applies itself"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4120,9 +4120,9 @@
        "xp": 5,
        "options": [
         "Add full_name, dual-write, backfill, read full_name, stop writing name, drop name",
-        "Drop name, add full_name, backfill, deploy",
-        "Add full_name, drop name, deploy code that uses full_name, backfill",
-        "Deploy code that reads full_name, then add the column"
+        "Drop name, add full_name, backfill from the last backup, deploy code that uses full_name",
+        "Add full_name, drop name, deploy code that reads full_name, backfill, stop dual-writing",
+        "Deploy code that reads full_name, then add the column, backfill it, and drop name later"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4165,9 +4165,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "After release 41 is fully rolled out everywhere (including workers and cron jobs) and you no longer expect to roll back to release 40",
-        "In the same migration that ships with release 41",
-        "Before release 41, to force the new code path",
+        "After release 41 is rolled out everywhere and you no longer expect to roll back to release 40",
+        "In the same migration that ships with release 41, so the schema and the code change at the same moment",
+        "Before release 41, to force every server onto the new code path and surface any missed reader early",
         "Never; old columns must be kept forever"
        ],
        "answerIndex": 0,
@@ -5072,7 +5072,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Each short transaction holds locks briefly, progress survives failures, and the job can be throttled or paused; one huge UPDATE locks for a long time and loses everything on failure",
+        "Each short transaction holds locks briefly, progress survives failures, and the job can be paused",
         "Batches use less disk space in the final table",
         "A single UPDATE is not allowed on large tables",
         "Batches make the data more consistent"
@@ -5095,9 +5095,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "OFFSET makes the database step over n rows every batch (slower and slower) and shifts when rows are inserted or deleted; the id cursor uses the index and never skips or repeats rows",
+        "OFFSET steps over n rows on every batch and shifts when rows change; the id cursor seeks through the index",
         "OFFSET is not supported in UPDATE statements",
-        "The id cursor returns rows in random order, which spreads load",
+        "The id cursor returns rows in random order, which spreads the load of the backfill evenly across the whole table",
         "There is no difference"
        ],
        "answerIndex": 0,
@@ -5119,9 +5119,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "They keep it: their buckets are below 10, which is also below 25; 15% more users are added",
-        "They are reshuffled randomly",
-        "They lose it and a new 25% gets it",
+        "They keep it; 15% more users are added",
+        "They are reshuffled randomly on every change",
+        "They lose it, and a new 25% of users gets it",
         "Only users created after the change get it"
        ],
        "answerIndex": 0,
@@ -5142,7 +5142,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Shadow reads: keep serving the old computation, also compute from the new table for real requests, and log mismatches until they reach zero",
+        "Shadow reads: also compute from the new table for real requests and log mismatches",
         "Checking that the new table has the same number of rows",
         "Reading the migration code carefully",
         "Switching 100% of reads and watching for complaints"
@@ -5755,10 +5755,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The database must read and discard all n skipped rows before returning 50, so cost grows linearly with the page number",
+        "The database must read and discard all n skipped rows before returning 50",
         "Later pages contain bigger rows",
-        "The query cache only stores the first pages",
-        "OFFSET disables indexes completely"
+        "The query cache only stores the first pages, so later pages are computed from scratch each time",
+        "OFFSET disables every index on the table, so each page is a full table scan"
        ],
        "answerIndex": 0,
        "hints": [
@@ -5779,9 +5779,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Posts sharing the boundary timestamp are skipped: everything with created_at equal to the cursor is excluded, including rows not shown yet. Use (created_at, id) as the cursor",
-        "Nothing; timestamps are always unique",
-        "The query returns duplicates but skips nothing",
+        "Posts sharing the boundary timestamp are skipped; use (created_at, id) as the cursor",
+        "Nothing: timestamps are always unique, because the database adds a sequence number to equal values",
+        "The query returns the 300 posts again on every page but skips nothing, so the feed never ends",
         "SQLite throws an error for equal timestamps"
        ],
        "answerIndex": 0,
@@ -5802,10 +5802,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Drop the exact total (show Next using limit + 1), or show a cached/approximate count, or maintain per-status counters updated with each write",
+        "Drop the exact total (fetch limit + 1), or show a cached or approximate count",
         "Add more RAM so COUNT(*) is faster",
-        "Count in JavaScript after loading all rows",
-        "Run the count in a separate HTTP request"
+        "Count in JavaScript after loading all matching rows, because array length is free",
+        "Run the same count in a separate HTTP request, so the list query itself returns sooner"
        ],
        "answerIndex": 0,
        "hints": [
@@ -5826,10 +5826,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The extra row reveals whether a next page exists, so the API can return nextCursor (or null) without a COUNT query",
-        "To prefetch the next page for caching",
-        "Because LIMIT is off by one in SQL",
-        "To detect duplicate rows"
+        "The extra row reveals whether a next page exists, without a COUNT query",
+        "To prefetch the first row of the next page, so the cache can serve it sooner",
+        "Because LIMIT is off by one in SQL and returns one row fewer than was asked for",
+        "To detect duplicate rows at the boundary between two neighbouring pages of results"
        ],
        "answerIndex": 0,
        "hints": [
@@ -6123,10 +6123,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A B-tree is ordered by the beginning of the value; a leading wildcard means the match could start anywhere, so every entry must be checked",
-        "LIKE is case-sensitive",
-        "Indexes only work on numbers",
-        "It can; the planner just chooses not to"
+        "A B-tree is ordered by the start of the value, and the match could begin anywhere",
+        "LIKE is case-sensitive, and the index stores every title in lower case, so no entry matches",
+        "Indexes only work on numbers; a text column has to be hashed before it can be indexed",
+        "It can; the planner just chooses not to, because a LIKE filter is rarely selective enough to pay off"
        ],
        "answerIndex": 0,
        "hints": [
@@ -6168,7 +6168,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Serve the dashboard from summary tables (or a replica/warehouse) so the heavy aggregation does not compete with OLTP traffic on the primary",
+        "Serve the dashboard from summary tables, or from a replica or warehouse",
         "Add an index on every column",
         "Ask finance to open the dashboard later",
         "Cache checkout pages"
@@ -6192,9 +6192,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It only sees new rows: later updates, refunds or deletes of already-processed sales are missed unless they are recorded as new rows (or a periodic full rebuild runs)",
-        "It processes every row on every run",
-        "It cannot handle more than one sale per day",
+        "It only sees new rows: later updates, refunds or deletes of processed sales are missed",
+        "It processes every row of the sales table on every run, so the job slows down as the table grows",
+        "It cannot handle more than one sale per day, because the watermark stores only one id per date",
         "Watermarks only work with UUID primary keys"
        ],
        "answerIndex": 0,
@@ -6531,10 +6531,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Delete it: the next read reloads from the database, avoiding races where a slower writer or reader puts an older value back",
-        "Set it: it saves one database read",
-        "Neither: wait for the TTL to expire",
-        "Flush the whole cache"
+        "Delete it: the next read reloads the committed value from the database",
+        "Set it: that saves one database read and the cache always holds the latest price",
+        "Neither: wait for the TTL to expire, because any write to the cache can race",
+        "Flush the whole cache, so that no entry derived from the old price survives"
        ],
        "answerIndex": 0,
        "hints": [
@@ -6554,9 +6554,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The task itself, every cached list that included it or should now include it (both status filters, project lists, search pages) and any counts",
+        "The task itself, every cached list that included it or should now include it, and any counts",
         "Only task:42",
-        "Only the \"Done\" list",
+        "Only task:42 and the \"Done\" list, because no other cached list ever showed this task with its new status",
         "Nothing, lists are always computed fresh"
        ],
        "answerIndex": 0,
@@ -6577,10 +6577,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing deletes them, but no request builds a g12 key anymore, so they are never read again and expire through TTL or LRU eviction",
+        "Nothing deletes them, but no request builds a g12 key anymore, so they are never read again",
         "They are deleted immediately",
         "They are renamed to g13",
-        "They keep being served until their TTL expires"
+        "They are served for one more TTL, because readers fall back to the previous generation on a miss"
        ],
        "answerIndex": 0,
        "hints": [
@@ -6600,10 +6600,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Send the read to the primary (or a replica at 1050 or later), because the session records that the user needs at least position 1050",
-        "Serve the replica; eventual consistency is fine",
+        "Send the read to the primary, or to a replica that has reached position 1050",
+        "Serve the replica anyway: eventual consistency is fine, and the user can reload",
         "Make the user retry later",
-        "Block all writes until the replica catches up"
+        "Block all writes to the project until every replica has caught up to position 1050"
        ],
        "answerIndex": 0,
        "hints": [
@@ -7073,8 +7073,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "So an attacker who captured a valid delivery cannot replay it later: the old timestamp falls outside the tolerance, and changing it breaks the signature",
-        "So the receiver knows the sender's time zone",
+        "So a captured delivery cannot be replayed later: an old timestamp is rejected, and changing it breaks the signature",
+        "So the receiver knows the sender's time zone and can convert the event times in the body before it verifies and stores them",
         "Because HMAC requires a number in the input",
         "To compress the payload"
        ],
@@ -7096,7 +7096,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "=== can return as soon as a byte differs, so response timing leaks how much of a guessed signature is correct; timingSafeEqual takes the same time regardless",
+        "=== can return as soon as a byte differs, so timing leaks how much of a guess is correct",
         "=== does not work on strings longer than 64 characters",
         "timingSafeEqual also verifies the timestamp",
         "There is no difference for hex strings"
@@ -7118,10 +7118,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The receiver records processed event ids and acknowledges duplicates without processing them again",
-        "The sender should never retry timeouts",
-        "HTTPS guarantees exactly-once delivery",
-        "The signature changes on retry, so the receiver ignores it"
+        "The receiver records processed event ids and acknowledges duplicates",
+        "The sender should never retry a timeout, so a second delivery cannot happen",
+        "HTTPS guarantees exactly-once delivery for every request that it carries",
+        "The signature changes on a retry, so the receiver sees a mismatch and ignores the second delivery"
        ],
        "answerIndex": 0,
        "hints": [
@@ -7142,7 +7142,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The outbox row was committed with the task, so the relay publishes it after the restart; without it the event would be lost",
+        "The outbox row was committed with the task, so the relay publishes it after the restart",
         "The task insert is rolled back automatically",
         "The event is published twice immediately",
         "The webhook is sent before the task is committed"

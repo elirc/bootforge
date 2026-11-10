@@ -51,19 +51,19 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: "What does typing a prop as `kind: 'primary' | 'danger'` (instead of `kind: string`) buy you?",
       options: [
         'Faster string comparisons at runtime',
-        'The compiler rejects any other string, and editors autocomplete the two valid values',
+        'Other strings fail to compile, and editors autocomplete the two values',
         'The prop becomes optional',
-        'React validates the prop at runtime',
+        'React checks the value against the union at runtime and warns',
       ],
       answer: 1,
       explanation:
-        'A union of string literals narrows the type to exactly the valid values: typos fail at compile time and the editor offers the finite list. At runtime nothing changes — types are erased — which is why the GRADER here checks behavior while the starters still show the union.',
+        'A union of string literals narrows the type to exactly the valid values: typos fail at compile time and the editor offers the finite list. At runtime nothing changes, because types are erased; the compiler is what catches the typo, and this course\'s grader runs it on every TypeScript answer.',
     }),
     quiz({
       slug: 'quiz-optional-default',
       prompt:
         'Props are `{ count?: number }`. The component does `const { count = 10 } = props`. The caller passes `count: 0`. What is `count` inside?',
-      options: ['10 — falsy values trigger the default', '0 — destructuring defaults apply only to `undefined`', 'undefined', 'A type error'],
+      options: ['10 — destructuring defaults treat 0 as missing', '0 — destructuring defaults apply only to `undefined`', 'undefined', 'A type error'],
       answer: 1,
       explanation:
         'Destructuring defaults (like `??`) fire ONLY for `undefined` — 0, empty string, and false are respected. This is exactly why `props.count || 10` is a bug for numeric props: `||` treats 0 as missing.',
@@ -345,13 +345,13 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: 'Why give props a named `interface ButtonProps` instead of typing them inline in the signature?',
       options: [
         'Inline types are not allowed for destructured parameters',
-        'Named types can be exported, reused by callers/tests/wrappers, and documented — the props ARE the public API',
+        'A named type can be exported and reused by callers, tests, and wrappers',
         'Interfaces run faster than inline types',
-        'Inline types cannot have optional fields',
+        'React checks named interfaces at runtime; inline types are erased',
       ],
       answer: 1,
       explanation:
-        'Functionally they are the same to the compiler. The named interface earns its keep socially: a wrapper component can accept `ButtonProps & { icon: string }`, tests can import it, and the component’s API is greppable. Inline is fine for tiny private components.',
+        'Functionally they are the same to the compiler, and both are erased at runtime. The props are the component’s public API, and the named interface earns its keep socially: a wrapper component can accept `ButtonProps & { icon: string }`, tests can import it, and the component’s API is greppable. Inline is fine for tiny private components.',
     }),
     ...variants(
       [
@@ -678,8 +678,8 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: 'A component takes `compact?: boolean`. A teammate proposes `mode?: "compact" | "comfortable" | "spacious"` instead. When is the union the better call?',
       options: [
         'Never — booleans are simpler',
-        'When a third variant is plausible: booleans force a SECOND boolean later (and the 4-state matrix includes impossible combinations)',
-        'Unions render faster',
+        'When a third mode is plausible, or two booleans could conflict',
+        'When the value comes from the server, since booleans do not survive JSON',
         'When the component has children',
       ],
       answer: 1,
@@ -691,8 +691,8 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: 'Why do teams type props as `Readonly<Props>` (or rely on React’s convention that props are immutable)?',
       options: [
         'It makes rendering faster',
-        'Mutating props corrupts the OWNER’s data without a re-render; `readonly` turns that runtime landmine into a compile error',
-        'Readonly props use less memory',
+        'It turns a write to the owner’s data into a compile error',
+        'React skips diffing readonly props, since the type says they never change',
         'It is required for JSX',
       ],
       answer: 1,

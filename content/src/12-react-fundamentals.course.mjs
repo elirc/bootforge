@@ -11,9 +11,27 @@ import controlledFormsLogic from './12-react-fundamentals/controlled-forms-logic
 import systemsView from './12-react-fundamentals/systems-view.mjs';
 import practiceLab from './12-react-fundamentals/practice-lab.mjs';
 import { applyMeta, tags, reviews } from './12-react-fundamentals/_meta.mjs';
+import components from './12-react-fundamentals/components.mjs';
+
+/** Appends each lesson's real-component exercises (components.mjs) after its existing ones. */
+function withComponents(spec) {
+  const used = new Set();
+  const modules = spec.modules.map((m) => ({
+    ...m,
+    lessons: m.lessons.map((l) => {
+      const extra = components[l.id];
+      if (!extra) return l;
+      used.add(l.id);
+      for (const ex of extra) if (l.exercises.some((e) => e.id === ex.id)) throw new Error(`components.mjs: duplicate slug ${l.id}/${ex.id}`);
+      return { ...l, exercises: [...l.exercises, ...extra] };
+    }),
+  }));
+  for (const id of Object.keys(components)) if (!used.has(id)) throw new Error(`components.mjs: unknown lesson ${id}`);
+  return { ...spec, modules };
+}
 
 export default applyMeta(
-  {
+  withComponents({
     id: 'react-fundamentals',
     order: 12,
     title: 'React Fundamentals',
@@ -36,6 +54,6 @@ export default applyMeta(
       ]),
       practiceLab,
     ],
-  },
+  }),
   { tags, reviews }
 );

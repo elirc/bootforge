@@ -34,9 +34,9 @@ Two refinements matter. For **AVG and COUNT**, prefer \`ELSE NULL\` (or just omi
       prompt:
         "What is the difference between `AVG(CASE WHEN status='shipped' THEN total_cents ELSE 0 END)` and `AVG(CASE WHEN status='shipped' THEN total_cents END)`?",
       options: [
-        'ELSE 0 feeds a zero into the average for every non-shipped order, dragging it down; without ELSE the non-matches become NULL, which AVG skips — only the second averages shipped orders',
+        'ELSE 0 averages a zero for every non-shipped order; without ELSE those rows are NULL and AVG skips them',
         'They are identical because AVG ignores zeros',
-        'The second is a syntax error — CASE requires ELSE',
+        'The second is a syntax error in SQLite, because a CASE expression inside an aggregate must have an ELSE branch',
         'ELSE 0 is faster but equally correct',
       ],
       answer: 0,
@@ -48,15 +48,15 @@ Two refinements matter. For **AVG and COUNT**, prefer \`ELSE NULL\` (or just omi
       slug: 'quiz-count-case',
       prompt: 'Which expressions correctly count only the shipped orders in a group?',
       options: [
-        "`SUM(CASE WHEN status='shipped' THEN 1 ELSE 0 END)`, `COUNT(CASE WHEN status='shipped' THEN 1 END)`, and `COUNT(*) FILTER (WHERE status='shipped')` — all three",
+        "`SUM(CASE WHEN status='shipped' THEN 1 ELSE 0 END)`, `COUNT(CASE WHEN status='shipped' THEN 1 END)` and `COUNT(*) FILTER (WHERE status='shipped')`",
         "Only `COUNT(status = 'shipped')`",
-        "`COUNT(CASE WHEN status='shipped' THEN 1 ELSE 0 END)` — the ELSE 0 is required",
+        "`COUNT(CASE WHEN status='shipped' THEN 1 ELSE 0 END)` and `COUNT(status = 'shipped')`: COUNT skips every row where its argument is 0 or false, so both count only shipped orders",
         'None — you must use a WHERE clause and a separate query',
       ],
       answer: 0,
       skills: ['sql-aggregation'],
       explanation:
-        'Summing 1-or-0, counting non-NULLs, and the standard FILTER clause are three spellings of the same conditional count. The trap is COUNT with ELSE 0: COUNT counts anything non-NULL, and 0 is non-NULL, so it counts every row in the group.',
+        'Summing 1-or-0, counting non-NULLs, and the standard FILTER clause are three spellings of the same conditional count. The trap is COUNT with ELSE 0: COUNT counts anything non-NULL, and 0 is non-NULL, so it counts every row in the group. `COUNT(status = \'shipped\')` has the same problem: the comparison yields 0 or 1, never NULL, for every row with a status.',
     }),
     ...variants(
       [

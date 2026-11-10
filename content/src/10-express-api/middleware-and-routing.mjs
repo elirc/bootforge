@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, variants, code } from '../_lib.mjs';
+import { traceViz } from '../_viz.mjs';
 
 const RES =
   'const res = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } };';
@@ -7,6 +8,63 @@ const CONV =
   '\n\n*(Simulation convention: `req` is a plain object; `res` is the usual recorder — `statusCode` default 200, `body` default undefined, chainable `status(code)` / `json(body)`. A middleware is `(req, res, next)`: it either calls `next()` exactly once to pass control on, or responds via `res` and does NOT call `next`.)*';
 
 // ---------- Lesson: middleware-chain ----------
+
+// Traced at build time (traceViz runs it): how Express-style next() nests calls and returns.
+const MW_TRACE_CODE = `function createChain(stack) {
+  return function handle(req, res) {
+    let i = 0;
+    function next() {
+      const layer = stack[i++];
+      if (layer) layer(req, res, next);
+    }
+    next();
+  };
+}
+
+function logger(req, res, next) {
+  console.log('logger: in');
+  next();
+  console.log('logger: out, status ' + res.statusCode);
+}
+
+function auth(req, res, next) {
+  if (!req.token) {
+    res.statusCode = 401;
+    return;
+  }
+  next();
+  console.log('auth: out');
+}
+
+function route(req, res) {
+  res.statusCode = 200;
+  console.log('route: answered');
+}
+
+const handle = createChain([logger, auth, route]);
+handle({ token: 't_ada' }, { statusCode: 0 });
+handle({}, { statusCode: 0 });`;
+
+const MW_TRACE = await traceViz({
+  title: 'Two requests through logger → auth → route',
+  code: MW_TRACE_CODE,
+  probes: { 13: ['req'], 14: [], 15: ['res.statusCode'], 19: ['req.token'], 20: [], 23: [], 24: [], 28: [], 29: [], 33: [], 34: [] },
+  notes: {
+    33: 'First request, with a token. `handle` calls `next()` once to start the chain.',
+    13: ['`next()` ran the first layer, `logger`. The call stack reads `logger` inside `next` inside `handle`.', 'Second request, without a token. `logger` runs first again.'],
+    14: ['`logger` calls `next()`. This is an ordinary function call: `logger` stays on the stack, paused on this line, until `next()` returns.', '`logger` calls `next()`, which runs `auth`.'],
+    19: ['`auth` runs inside `logger`\'s `next()` call. The request has a token.', 'This request has no token.'],
+    20: '`auth` sets 401 and returns without calling `next()`. `route` never runs, and nothing after this point in `auth` runs either.',
+    23: '`auth` calls `next()`, which runs `route`.',
+    28: '`route` is the deepest frame: `logger` and `auth` are both still open below it, each paused inside its own `next()` call.',
+    29: '`route` answers. When it returns, control goes back into `auth`, to the line after its `next()`.',
+    24: '`next()` returned inside `auth`. The response was decided further in; `auth` only gets to run code after it.',
+    15: ['Back in `logger`, last of all. In this synchronous chain the status is already final (200), so code after `next()` can see it. With async handlers it would not be, which is why a real access log listens for `res.on(\'finish\')`.', '`next()` returned straight after `auth`\'s early return, so `logger` sees 401. "auth: out" and "route: answered" were never printed for this request.'],
+    34: 'The second request starts, without a token.',
+  },
+  endNote: 'Layers run in array order on the way in and finish in reverse order on the way out. A layer that answers without calling `next()` ends the inward trip, and the layers outside it still run their code after `next()`.',
+  maxSteps: 40,
+});
 
 const middlewareChainLesson = lesson(
   'middleware-chain',
@@ -45,6 +103,14 @@ function runChain(middlewares, handler) {
 
 Line by line: for each middleware we hand in a tiny \`next\` that just flips a flag. If the flag never flipped, the middleware must have responded instead — stop the loop, send nothing more. Only when EVERY middleware called \`next\` does the handler run. **Order matters**: the array is the execution order, so the logger should sit before auth (or rejected requests go unlogged).
 
+### Watch it run: \`next()\` is a function call
+
+The loop above is a simplification. Real Express hands each layer a \`next\` that *calls the next layer directly*, so the layers nest like function calls: code after \`next()\` runs on the way back out, after everything further in has finished. Step through two requests, one with a token and one without, and watch the call stack grow and shrink:
+
+${MW_TRACE}
+
+The order of the printed lines is the onion: \`logger\` in, \`route\`, \`auth\` out, \`logger\` out. For the second request \`auth\` answers and returns early, so the trip inward stops there, but \`logger\` still runs the code after its \`next()\`. The real-HTTP exercises at the end of this lesson use exactly that shape for an access log, with one change for async code: the log line is written when the response finishes.
+
 ### Common mistakes
 
 - Calling \`next()\` AND responding — downstream code then writes over your response.
@@ -57,13 +123,13 @@ Line by line: for each middleware we hand in a tiny \`next\` that just flips a f
       prompt: 'What distinguishes a middleware from a handler, mechanically?',
       options: [
         'Middleware cannot touch res',
-        'The third parameter: middleware receives `next` and decides whether the pipeline continues; a handler is the end of the line',
+        'Middleware also receives `next`',
         'Middleware must be async',
         'Nothing — the words are interchangeable',
       ],
       answer: 1,
       explanation:
-        'Same `req`/`res`, plus the baton: `(req, res, next)`. A middleware is a gatekeeper-or-decorator that usually passes control on; a handler terminates the pipeline by responding. (In Express they are literally the same function type — the handler just never uses its third argument.)',
+        'Same `req`/`res`, plus the baton: `(req, res, next)`. With `next`, the middleware decides whether the pipeline continues; a handler is the end of the line. A middleware is a gatekeeper-or-decorator that usually passes control on; a handler terminates the pipeline by responding. (In Express they are literally the same function type — the handler just never uses its third argument.)',
     }),
     quiz({
       slug: 'quiz-mw-hang',
@@ -71,25 +137,25 @@ Line by line: for each middleware we hand in a tiny \`next\` that just flips a f
       options: [
         'A 500',
         'A 404',
-        'A hang: nothing was sent and nothing more will run — the request sits there until the client gives up',
+        'A hang',
         'An automatic 200',
       ],
       answer: 2,
       explanation:
-        'Express does not time out requests on its own: with the baton dropped, no later middleware runs and no response is written — the socket just stays open. These bugs are maddening because nothing ERRORS; things merely never finish. Our runChain simulation models it as "chain stops, res untouched".',
+        'Express does not time out requests on its own: with the baton dropped, no later middleware runs and no response is written — the socket just stays open, and the request sits there until the client gives up. These bugs are maddening because nothing ERRORS; things merely never finish. Our runChain simulation models it as "chain stops, res untouched".',
     }),
     quiz({
       slug: 'quiz-mw-order',
       prompt: 'Chain A: `[auth, logger]`. Chain B: `[logger, auth]`. A request with a bad token arrives. What differs?',
       options: [
         'Nothing — both reject it',
-        'Both reject with 401, but in chain A the rejected request is NEVER LOGGED (auth short-circuits before the logger runs)',
+        'Chain A never logs the rejected request',
         'Chain B leaks the token into the logs',
         'Chain A is faster, so it is always preferable',
       ],
       answer: 1,
       explanation:
-        'Short-circuiting means everything AFTER the rejecting middleware is skipped — including the logger in chain A. Since failed auth attempts are precisely the traffic you want visibility into, loggers conventionally go first. The array order is a real design decision, reviewed like code.',
+        'Both chains reject with 401. Short-circuiting means everything AFTER the rejecting middleware is skipped — including the logger in chain A, which never runs. Since failed auth attempts are precisely the traffic you want visibility into, loggers conventionally go first. The array order is a real design decision, reviewed like code.',
     }),
     outputEx({
       slug: 'output-chain-trace',
@@ -114,26 +180,26 @@ Line by line: for each middleware we hand in a tiny \`next\` that just flips a f
       prompt: 'A buggy middleware calls `next()` in BOTH branches of an if/else AND falls through to a final unconditional `next()`. In real Express, calling next twice causes...',
       options: [
         'Nothing — extra calls are ignored',
-        'The rest of the chain (and possibly the handler) runs AGAIN — double processing, double responses, and the infamous "Cannot set headers after they are sent"',
+        'Everything downstream runs again',
         'A compile-time error',
         'The request restarts from the first middleware',
       ],
       answer: 1,
       explanation:
-        'Each `next()` resumes the pipeline from this middleware\'s successor — twice means everything downstream executes twice, and the second response attempt explodes. The fix is the discipline you have been practicing since the handlers lesson: `return next()` or early-return after responding, so exactly one exit executes.',
+        'Each `next()` resumes the pipeline from this middleware\'s successor — twice means everything downstream (possibly the handler too) executes twice, and the second response attempt explodes with the infamous "Cannot set headers after they are sent". The fix is the discipline you have been practicing since the handlers lesson: `return next()` or early-return after responding, so exactly one exit executes.',
     }),
     quiz({
       slug: 'quiz-test-both-sides',
       prompt: 'A complete test for a GATEKEEPER middleware (like requireBody) asserts... (pick the fullest correct set)',
       options: [
-        'Only that the reject branch sends the right status',
-        'Reject branch: correct status/body AND next NOT called. Pass branch: next called AND res untouched. All four, or the test can pass on respond-AND-continue bugs',
+        'Reject: right status and body. Pass: next called and `req.body` unchanged',
+        'Reject: right status/body and next not called. Pass: next called and res untouched',
         'Only that next is called for good input',
         'That the middleware returns true or false',
       ],
       answer: 1,
       explanation:
-        'The middleware contract is respond-XOR-next, so each branch needs BOTH assertions: a middleware that responds 400 and then also calls next passes any status-only test while corrupting the pipeline. Every gatekeeper test in this course asserts the negative space (`called === false`, `res.body === undefined`) for exactly this reason.',
+        'The middleware contract is respond-XOR-next, so each branch needs BOTH assertions: a middleware that responds 400 and then also calls next passes any status-only test while corrupting the pipeline. All four assertions are needed, or the test can pass on respond-AND-continue bugs; checking that `req.body` is unchanged catches none of them. Every gatekeeper test in this course asserts the negative space (`called === false`, `res.body === undefined`) for exactly this reason.',
     }),
     codeEx({
       slug: 'make-logger-mw',
@@ -305,26 +371,26 @@ Line by line: for each middleware we hand in a tiny \`next\` that just flips a f
       prompt: 'Which split of middleware between GLOBAL (every request) and PER-ROUTE is conventional?',
       options: [
         'Everything global — simpler',
-        'Global: logging, request ids, body/content-type checks, rate limiting. Per-route: auth requirements and role/ownership guards, which differ by endpoint',
+        'Global: logging, request ids, rate limiting. Per-route: auth and role guards',
         'Everything per-route — more explicit',
-        'Global for GET routes, per-route for writes',
+        'Global: auth and role guards. Per-route: logging, request ids, rate limiting',
       ],
       answer: 1,
       explanation:
-        'The dividing question is "does the policy vary by endpoint?" Observability and hygiene apply uniformly → global. WHO may do WHAT is inherently per-endpoint (public /health, authenticated /me, admin-only /users DELETE) → attached per route. Making a per-route concern global either locks everyone out or protects nothing.',
+        'The dividing question is "does the policy vary by endpoint?" Observability and hygiene (logging, request ids, body/content-type checks, rate limiting) apply uniformly → global. WHO may do WHAT is inherently per-endpoint (public /health, authenticated /me, admin-only /users DELETE) → attached per route. Making a per-route concern global either locks everyone out or protects nothing.',
     }),
     quiz({
       slug: 'quiz-mw-personalities',
       prompt: 'Logger, auth, request-id stamper, rate limiter — which are DECORATORS (enrich req, always pass) and which are GATEKEEPERS (may short-circuit)?',
       options: [
         'All four are gatekeepers',
-        'Decorators: request-id stamper (and the logger, which only observes). Gatekeepers: auth and the rate limiter — both have reject branches',
-        'Decorators: auth and rate limiter',
+        'Decorators: request-id stamper and logger. Gatekeepers: auth and rate limiter',
+        'Decorators: auth and request-id stamper. Gatekeepers: logger and rate limiter',
         'The distinction has no practical consequence',
       ],
       answer: 1,
       explanation:
-        'Classifying a middleware by its exits clarifies its tests: a decorator/observer must ALWAYS call next and never touch res; a gatekeeper has both branches and each needs a test. Auth is interestingly both — it decorates req.user on success — but having any reject branch makes it a gatekeeper for ordering purposes.',
+        'The logger only observes and never rejects, so it sits with the decorators; auth and the rate limiter both have reject branches. Classifying a middleware by its exits clarifies its tests: a decorator/observer must ALWAYS call next and never touch res; a gatekeeper has both branches and each needs a test. Auth is interestingly both — it decorates req.user on success — but having any reject branch makes it a gatekeeper for ordering purposes.',
     }),
     codeEx({
       slug: 'query-defaults-mw',
@@ -678,7 +744,7 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
       prompt: 'The chain is `[requireRole(\'admin\'), authenticate]` — guard first, auth second. What actually happens to an admin with a valid token?',
       options: [
         'Works fine — order is cosmetic',
-        'The role guard runs first, finds `req.user` undefined (nobody attached it yet), and rejects — the valid admin never gets in',
+        'The role guard rejects the admin',
         'The role guard waits for authenticate to finish',
         'Express reorders them automatically',
       ],
@@ -697,20 +763,20 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
       ],
       answer: 0,
       explanation:
-        'Two blandly distinct messages help honest clients (one says "you forgot the header", the other "re-login") without helping attackers (no echoed tokens, no usernames, no expiry intel, no hints about which tokens are close to valid). Option b echoes the attacker\'s own probe back with database context — never.',
+        'Two blandly distinct messages help honest clients (one says "you forgot the header", the other "re-login") without helping attackers (no echoed tokens, no usernames, no expiry intel, no hints about which tokens are close to valid). The pair that names the token and the session table echoes the attacker\'s own probe back with database context, which an API should never do.',
     }),
     quiz({
       slug: 'quiz-token-in-query',
       prompt: 'A teammate suggests accepting tokens as `?token=abc123` "for easier testing". The main objection?',
       options: [
         'Query strings have length limits',
-        'URLs are the most-copied, most-logged strings in any system — access logs, browser history, referrer headers, shared links would all collect live credentials',
+        'URLs get logged, so the token leaks',
         'Tokens contain characters URLs cannot carry',
         'It would be slower to parse',
       ],
       answer: 1,
       explanation:
-        'The Authorization header exists precisely because headers are NOT routinely logged, cached, bookmarked, or pasted into chat. URLs are. A token in the query string will end up in an access log within the hour and in a screenshot within the week. (This is the same reason the HTTP course had you scrub Authorization from logs.)',
+        'The Authorization header exists precisely because headers are NOT routinely logged, cached, bookmarked, or pasted into chat. URLs are the most-copied, most-logged strings in any system: access logs, browser history, referrer headers, and shared links would all collect live credentials. A token in the query string will end up in an access log within the hour and in a screenshot within the week. (This is the same reason the HTTP course had you scrub Authorization from logs.)',
     }),
     outputEx({
       slug: 'output-token-lookup',
@@ -900,13 +966,13 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
       prompt: 'Strictly by the HTTP spec, a 401 response SHOULD also carry which header?',
       options: [
         '`Retry-After`',
-        "`WWW-Authenticate` (e.g. `WWW-Authenticate: Bearer`) — telling the client which authentication scheme the server expects",
+        '`WWW-Authenticate`',
         '`Authorization`',
-        '`Location`',
+        '`Proxy-Authenticate`',
       ],
       answer: 1,
       explanation:
-        '401 is formally a challenge: "authenticate like THIS and retry", with WWW-Authenticate naming the scheme. Browser Basic-auth popups are triggered by exactly this header. JSON APIs are often lax about it (clients know the scheme from the docs), but spec-complete APIs — and some strict clients — care.',
+        '401 is formally a challenge: "authenticate like THIS and retry", with WWW-Authenticate naming the scheme the server expects (e.g. `WWW-Authenticate: Bearer`). `Proxy-Authenticate` is its twin for 407 Proxy Authentication Required, not for 401. Browser Basic-auth popups are triggered by exactly this header. JSON APIs are often lax about it (clients know the scheme from the docs), but spec-complete APIs — and some strict clients — care.',
     }),
     fnEx({
       slug: 'public-session-view',
@@ -1019,26 +1085,26 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
       prompt: 'Which endpoint genuinely wants OPTIONAL auth (attach the user if possible, never reject)?',
       options: [
         '`DELETE /users/:id`',
-        'A public article page that shows "♥ liked by you" markers when a logged-in user views it',
+        'A public article page with "♥ liked by you" markers',
         '`GET /admin/reports`',
-        'The login endpoint itself',
+        'The login endpoint, which anonymous users must be able to reach',
       ],
       answer: 1,
       explanation:
-        'Public content with personalization sprinkled on top is the optional-auth habitat: anonymous visitors get the article, authenticated ones get it personalized. Anything that MUTATES or exposes private data wants mandatory auth — optional auth on a DELETE would mean "delete things, logged in or not".',
+        'Public content with personalization sprinkled on top is the optional-auth habitat: anonymous visitors get the article, authenticated ones get it personalized. Anything that MUTATES or exposes private data wants mandatory auth — optional auth on a DELETE would mean "delete things, logged in or not". The login endpoint needs no auth at all: it is where the token comes from, so there is no user to attach yet.',
     }),
     quiz({
       slug: 'quiz-least-privilege',
       prompt: 'A new `/reports` endpoint could be guarded with `requireAnyRole([\'admin\'])` or `requireAnyRole([\'admin\', \'editor\', \'viewer\'])` — nobody is sure who needs it yet. Which default is right, and why?',
       options: [
         'The broad list — avoid blocking colleagues',
-        "The narrow list — least privilege: it is a quick, visible fix to GRANT access later, but revoking access someone has been using (or has abused) is slow and sometimes too late",
+        'The narrow list',
         'No guard until requirements are clear',
         'Whichever is alphabetically first',
       ],
       answer: 1,
       explanation:
-        'The failure modes are asymmetric: too-narrow produces a support ticket and a one-line PR; too-broad produces quiet data exposure you may never detect. Start closed, open on demand. (Option 3 — shipping unguarded "temporarily" — is how most real data leaks start.)',
+        'Least privilege: it is a quick, visible fix to GRANT access later, but revoking access someone has been using (or has abused) is slow and sometimes too late. The failure modes are asymmetric: too-narrow produces a support ticket and a one-line PR; too-broad produces quiet data exposure you may never detect. Start closed, open on demand. (Shipping unguarded "temporarily" is how most real data leaks start.)',
     }),
     outputEx({
       slug: 'output-role-rank',
@@ -1347,13 +1413,13 @@ The router itself is then just: walk a route table in order, first match wins, s
       prompt: 'Routes registered in order: `/users/:id`, then `/users/new`. A request for `/users/new` arrives. What happens?',
       options: [
         'The router picks the more specific route automatically',
-        "`/users/:id` matches FIRST with `params.id = 'new'` — the dedicated route is unreachable",
+        "`/users/:id` matches first, with `params.id = 'new'`",
         'An ambiguity error at startup',
         'Both handlers run',
       ],
       answer: 1,
       explanation:
-        "Simple routers (including Express) walk the table top-down and stop at the first match; `:id` happily captures the string 'new'. The rule of thumb: register literal routes before parameterized ones that could swallow them. (The handler then 404s looking up a user with id 'new' — a confusing bug to trace.)",
+        "Simple routers (including Express) walk the table top-down and stop at the first match; `:id` happily captures the string 'new', so the dedicated `/users/new` route is unreachable. The rule of thumb: register literal routes before parameterized ones that could swallow them. (The handler then 404s looking up a user with id 'new' — a confusing bug to trace.)",
     }),
     quiz({
       slug: 'quiz-empty-params',
@@ -1361,12 +1427,12 @@ The router itself is then just: walk a route table in order, first match wins, s
       options: [
         '`null` — nothing was captured',
         '`true`',
-        '`{}` — an empty params object: it MATCHED, there were just no captures; `null` is reserved for "did not match"',
+        '`{}`',
         "`{ health: 'health' }`",
       ],
       answer: 2,
       explanation:
-        'The return value carries two signals: matched-or-not, and the captures. `{}` vs `null` keeps them distinct — a route with no parameters still matches. Collapsing both into falsy values is how routers break on exactly the simplest routes.',
+        'The return value carries two signals: matched-or-not, and the captures. `{}` vs `null` keeps them distinct — a route with no parameters still matches. `{}` is an empty params object: it MATCHED, there were no captures, and `null` stays reserved for "did not match". Collapsing both into falsy values is how routers break on exactly the simplest routes.',
     }),
     outputEx({
       slug: 'output-segment-match',
@@ -1773,26 +1839,26 @@ The router itself is then just: walk a route table in order, first match wins, s
       prompt: 'Our router checks routes one by one — O(n) per request. When does this actually matter, and what do big frameworks do?',
       options: [
         'It always matters; linear routers are unusable',
-        'For typical route tables (tens of routes) it is irrelevant; frameworks with huge tables use prefix trees (tries) keyed by segment to find candidates without scanning everything',
+        'Not at tens of routes; huge tables use prefix trees',
         'Frameworks sort routes alphabetically and binary-search',
         'Routers cache every URL ever seen',
       ],
       answer: 1,
       explanation:
-        'Linear scan over 40 routes is nanoseconds next to one database query — optimize it never. At hundreds of routes (large APIs, API gateways), radix/prefix trees walk the path segment by segment, eliminating whole subtrees per step; that is what Fastify\'s find-my-way does. Knowing WHERE the naive version stops being fine is the actual engineering skill.',
+        'Linear scan over 40 routes is nanoseconds next to one database query — optimize it never. At hundreds of routes (large APIs, API gateways), radix/prefix trees (tries) keyed by segment walk the path segment by segment, eliminating whole subtrees per step instead of scanning every route; that is what Fastify\'s find-my-way does. Knowing WHERE the naive version stops being fine is the actual engineering skill.',
     }),
     quiz({
       slug: 'quiz-strip-query-first',
       prompt: 'A request URL is `/users/42?fields=name`. What must happen before `matchRoute` sees it?',
       options: [
         'Nothing — patterns account for query strings',
-        "The query string is split off first: the router matches PATHS (`/users/42`), and `?fields=name` is parsed separately into req.query",
+        'Split off the query string; match only the path',
         'The route must be registered as `/users/:id?fields=:fields`',
         'Query strings are forbidden on parameterized routes',
       ],
       answer: 1,
       explanation:
-        'Routing and query parsing are separate stages on separate components of the URL: the path picks the handler, the query parameterizes it. Feeding the raw URL to the matcher would make `\'42?fields=name\'` the captured id — a bug you can now spot on sight.',
+        'Routing and query parsing are separate stages on separate components of the URL: the path picks the handler, the query parameterizes it. The router matches `/users/42`, and `?fields=name` is parsed separately into `req.query`. Feeding the raw URL to the matcher would make `\'42?fields=name\'` the captured id — a bug you can now spot on sight.',
     }),
     codeEx({
       slug: 'build-router',
@@ -1988,39 +2054,39 @@ Two more rules carried in from earlier lessons:
       prompt: 'For `GET /todos?q=ship&sort=title&page=2`, why must sorting happen BEFORE pagination?',
       options: [
         'Sorting is faster on the full array',
-        'Page 2 is defined as items 21-40 OF THE SORTED ORDER — paginating first would slice an arbitrary 20 and then sort just those, showing the wrong items entirely',
+        'Page 2 means items 21-40 of the sorted order',
         'Pagination removes the sort key',
         'It does not matter for arrays under 1000 items',
       ],
       answer: 1,
       explanation:
-        '"Page 2 sorted by title" means: sort everything, THEN take the second window. Slice-then-sort gives you a tidy-looking page of the wrong items — a bug users report as "my item disappears when I sort". Filter→sort→paginate mirrors SQL\'s WHERE → ORDER BY → LIMIT for the same reason.',
+        '"Page 2 sorted by title" means: sort everything, THEN take the second window. Paginating first would slice an arbitrary 20 and then sort only those: a tidy-looking page of the wrong items — a bug users report as "my item disappears when I sort". Filter→sort→paginate mirrors SQL\'s WHERE → ORDER BY → LIMIT for the same reason.',
     }),
     quiz({
       slug: 'quiz-sort-mutates',
       prompt: 'Your list handler does `todos.sort((a, b) => ...)` directly on the injected store array. What goes wrong?',
       options: [
         'Nothing — sort returns a new array',
-        '`.sort()` mutates IN PLACE: the store\'s "natural" order is permanently rewritten by whoever listed with a sort param last — a read endpoint that silently writes',
+        '`.sort()` mutates the store',
         'It throws on frozen arrays only',
         'The sort is lost after the response',
       ],
       answer: 1,
       explanation:
-        'Array.prototype.sort mutates its receiver (one of the classic JS surprises). A GET handler that reorders the shared store violates the safe-method promise from the HTTP course — reads must not write. The fix is one spread: `[...todos].sort(...)` sorts a copy.',
+        'Array.prototype.sort mutates its receiver IN PLACE (one of the classic JS surprises), so the store\'s "natural" order is permanently rewritten by whoever listed with a sort param last. A GET handler that reorders the shared store violates the safe-method promise from the HTTP course — reads must not write. The fix is one spread: `[...todos].sort(...)` sorts a copy.',
     }),
     quiz({
       slug: 'quiz-which-layer',
       prompt: 'In the finished /todos API, where does each concern live? Pick the correct mapping.',
       options: [
         'Everything in the handler — that is what handlers are for',
-        'Auth/roles → middleware (or shared helpers); query parsing & body validation → pure functions; filter/sort/paginate → pure pipeline; HTTP statuses & envelopes → the handler shell; data effects → the injected store',
+        'Auth in middleware, validation and filter/sort/paginate in pure functions, statuses in the handler, data in the store',
         'Everything in middleware',
-        'Validation in the store, auth in the handler, sorting in middleware',
+        'Validation in the store, auth in the handler, filter/sort/paginate in middleware, statuses and envelopes in pure functions',
       ],
       answer: 1,
       explanation:
-        'The layering is the course: each concern sits where it is most testable and most reusable. The handler ends up as a thin translator — orchestrating pure pieces and speaking HTTP — which is why the capstones read as composition rather than fresh logic. When a new endpoint fits this map without debate, the architecture is doing its job.',
+        'The layering is the course: auth/roles → middleware (or shared helpers); query parsing & body validation → pure functions; filter/sort/paginate → pure pipeline; HTTP statuses & envelopes → the handler shell; data effects → the injected store. Each concern sits where it is most testable and most reusable. The handler ends up as a thin translator — orchestrating pure pieces and speaking HTTP — which is why the capstones read as composition rather than fresh logic. When a new endpoint fits this map without debate, the architecture is doing its job.',
     }),
     fnEx({
       slug: 'filter-todos',
@@ -2557,13 +2623,13 @@ Two more rules carried in from earlier lessons:
       prompt: 'Having built list/create/get/toggle/remove as factory-made handlers over plain arrays, which testing claim is TRUE?',
       options: [
         'These tests prove the API works end to end, network included',
-        'They verify the complete HTTP-free core — status logic, validation, store effects — fast and deterministically; a thin layer of real-server tests on top covers wiring, parsing, and the framework itself',
+        'They cover the HTTP-free core, not the real server wiring',
         'Testing with fake res objects proves nothing',
         'Only manual testing with curl counts',
       ],
       answer: 1,
       explanation:
-        'The fake-res tests ARE the bulk of a healthy pyramid: they pin every branch of your logic at microsecond speed. What they cannot see — real body parsing, header casing, the actual Express router — needs a handful of integration tests against a running server. The factory pattern is what made the bottom of the pyramid this wide and cheap.',
+        'The fake-res tests ARE the bulk of a healthy pyramid: they pin every branch of your logic (status logic, validation, store effects) at microsecond speed, deterministically. What they cannot see — real body parsing, header casing, the actual Express router — needs a handful of integration tests against a running server. The factory pattern is what made the bottom of the pyramid this wide and cheap.',
     }),
     codeEx({
       slug: 'remove-todo-handler',

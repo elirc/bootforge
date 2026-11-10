@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { ticketReviewUndo } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'row-edits';
@@ -49,7 +50,7 @@ A user can edit the title, Tab to the status and change it before the first save
     prompt: 'A user is editing a cell (draft "Ship v2", stored "Ship") and presses Escape. What should happen?',
     options: [
       'Discard the draft and show the stored value "Ship"; no request is sent',
-      'Save "Ship v2", because the user typed it and probably wants to keep it',
+      'Save "Ship v2", because the user typed it',
       'Keep the input open with "Ship v2" until the user clicks somewhere else on the page',
       'Clear the cell to an empty value and wait for the user to type something new',
     ],
@@ -147,7 +148,7 @@ A user can edit the title, Tab to the status and change it before the first save
       { args: [[{ rowId: 3, patch: { a: 1 } }, { rowId: 3, patch: { a: null } }]], expect: [{ rowId: 3, patch: { a: null } }] },
       { args: [[]], expect: [] },
     ],
-    hints: ['A Map keeps insertion order, so it gives you first-seen row order for free.'],
+    hints: ['A Map keeps insertion order, so it gives you first-seen row order for free.', 'For each edit, read the patch stored for that row (or `{}`), spread it, spread the new patch after it, and store the result back in the `Map`.', 'Shape: `byRow.set(rowId, { ...(byRow.get(rowId) ?? {}), ...patch });` and at the end `[...byRow].map(([rowId, patch]) => ({ rowId, patch }))`.'],
     explanation: 'Merging queued edits turns "five keystroke-saves" into one request per row with the latest value of every field. A later `null` correctly overrides an earlier value, because it is the user\'s latest intent.',
     skills: ['data-transformation'],
     reviewOf: ref(M, 'inline-edit', 'row-saver'),
@@ -312,6 +313,7 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
   }),
   codeEx({
     slug: 'undo-queue',
+    tier: 'core',
     title: 'A deferred-delete queue',
     prompt: `Export \`makeUndoQueue({ delayMs, schedule, cancel, commit })\`. \`schedule(fn, ms)\` returns a handle; \`cancel(handle)\` cancels it. Return an object with:
 
@@ -396,7 +398,7 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
       { args: [0, 'task', 'tasks'], expect: '' },
       { args: [2, 'person', 'people'], expect: '2 people deleted' },
     ],
-    hints: ['Handle 0 and 1 before the general case.'],
+    hints: ['Handle 0 and 1 before the general case.', 'Two early returns, then the general case. Upper-case only the first character and append the rest of the word unchanged.', 'Shape of the singular case: `singular[0].toUpperCase() + singular.slice(1) + \' deleted\'`.'],
     explanation: 'Taking the plural as a parameter (instead of appending "s") keeps irregular nouns right. In a localised app this becomes a plural-aware message, but the shape is the same.',
     skills: ['data-transformation'],
   }),
@@ -417,7 +419,7 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
       { args: [{ ok: false, error: 'expired' }], expect: { status: 409, body: { error: { code: 'expired' } } } },
       { args: [{ ok: false, error: 'not_deleted' }], expect: { status: 409, body: { error: { code: 'not_deleted' } } } },
     ],
-    hints: ['Only one failure is a missing resource; the others conflict with the current state of the row.'],
+    hints: ['Only one failure is a missing resource; the others conflict with the current state of the row.', 'Return the success response first. For failures, compute the status from `result.error` and put the same string into the body as the code.', 'Shape: `const status = result.error === \'not_found\' ? 404 : 409; return { status, body: { error: { code: result.error } } };`.'],
     explanation: 'A task of another tenant and a missing task both answer 404, so restores cannot be used to probe ids. "Already restored" and "too late" are conflicts with current state, and the stable code lets the UI show the right message ("This task was already restored" or "The undo window has passed").',
     skills: ['http-semantics'],
     reviewOf: ref(M, 'undo-delete', 'restore-task'),
@@ -516,6 +518,7 @@ Cross-cutting: one repository scope ("not deleted") used by every query, tests t
     explanation: 'Server-side soft delete makes undo a normal, authorised write, and it keeps every device consistent.',
     skills: ['data-integrity'],
   }),
+  ticketReviewUndo,
 ]);
 
 export default module_(M, 'Inline Edits & Undoable Deletes', [inlineEdit, undoDelete]);

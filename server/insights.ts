@@ -1,6 +1,8 @@
 import { getCourses, toPublic } from './content.ts';
 import { db, allProgress, allReviews, activityDays, stats, reviewsCleared, type ProgressRow } from './db.ts';
 import { dueReviews } from './learning.ts';
+import { allLessons, lessonProgress } from './path.ts';
+import { knownLessons } from './db.ts';
 import type { Achievement, ActivityStats, CourseProgress, Exercise, ExerciseType, PracticeItem, PracticeMode, PracticeSet } from '../shared/types.ts';
 
 interface Located { exercise: Exercise; courseId: string; courseTitle: string; moduleId: string; lessonId: string; lessonTitle: string }
@@ -17,6 +19,8 @@ function courseProgress(progress: Map<string, ProgressRow>, xpByExercise: Map<st
     const exercises = course.modules.flatMap((mod) => mod.lessons.flatMap((lesson) => lesson.exercises));
     return {
       id: course.id, order: course.order, title: course.title, total: exercises.length,
+      coreTotal: exercises.filter((ex) => ex.tier === 'core').length,
+      coreSolved: exercises.filter((ex) => ex.tier === 'core' && isSolved(progress.get(ex.id))).length,
       solved: exercises.filter((ex) => isSolved(progress.get(ex.id))).length,
       independent: exercises.filter((ex) => progress.get(ex.id)?.mastery === 'independent').length,
       xp: exercises.reduce((sum, ex) => sum + (xpByExercise.get(ex.id) ?? 0), 0),
@@ -66,8 +70,9 @@ export function achievements(): Achievement[] {
   const solved = all.filter((item) => isSolved(progress.get(item.exercise.id)));
   const independent = solved.filter((item) => progress.get(item.exercise.id)?.mastery === 'independent');
   const courses = courseProgress(progress, new Map());
-  const completedCourses = courses.filter((course) => course.total > 0 && course.solved === course.total).length;
-  const modules = getCourses().flatMap((course) => course.modules.map((mod) => mod.lessons.flatMap((lesson) => lesson.exercises)));
+  // Completion means the core set: extra practice and challenges are optional.
+  const completedCourses = courses.filter((course) => course.coreTotal > 0 && course.coreSolved === course.coreTotal).length;
+  const modules = getCourses().flatMap((course) => course.modules.map((mod) => mod.lessons.flatMap((lesson) => lesson.exercises.filter((ex) => ex.tier === 'core'))));
   const completedModules = modules.filter((exercises) => exercises.length > 0 && exercises.every((ex) => isSolved(progress.get(ex.id)))).length;
   const typesSolved = new Set(solved.map((item) => item.exercise.type)).size;
   const typesAvailable = new Set(all.map((item) => item.exercise.type)).size;
@@ -100,10 +105,10 @@ export function achievements(): Achievement[] {
     badge('streak-30', 'Habit Formed', 'Practice 30 days in a row.', '🏆', 'consistency', base.bestStreak, 30),
     badge('all-formats', 'Well Rounded', 'Complete at least one exercise of every type available.', '🎯', 'coverage', typesSolved, typesAvailable),
     badge('explorer-5', 'Explorer', 'Complete an exercise in 5 different courses.', '🗺', 'coverage', coursesTouched, 5),
-    badge('module-1', 'Module Cleared', 'Complete every exercise in a module.', '📦', 'coverage', completedModules, 1),
-    badge('module-10', 'Module Collector', 'Complete every exercise in 10 modules.', '🗃', 'coverage', completedModules, 10),
-    badge('course-1', 'Course Graduate', 'Complete every exercise in a course.', '🎓', 'coverage', completedCourses, 1),
-    badge('course-5', 'Polymath', 'Complete every exercise in 5 courses.', '🧠', 'coverage', completedCourses, 5),
+    badge('module-1', 'Module Cleared', 'Complete every core exercise in a module.', '📦', 'coverage', completedModules, 1),
+    badge('module-10', 'Module Collector', 'Complete every core exercise in 10 modules.', '🗃', 'coverage', completedModules, 10),
+    badge('course-1', 'Course Graduate', 'Complete every core exercise in a course.', '🎓', 'coverage', completedCourses, 1),
+    badge('course-5', 'Polymath', 'Complete every core exercise in 5 courses.', '🧠', 'coverage', completedCourses, 5),
   ];
 }
 
@@ -112,7 +117,8 @@ export interface PracticeFilters { mode?: PracticeMode; courseId?: string; diffi
 const REFRESH_AFTER_DAYS = 14;
 /** Skill check: quick, objectively graded formats only (no code, written, flashcards or long walkthroughs). */
 const CHECK_TYPES = new Set(['quiz', 'output', 'fill', 'match', 'spot', 'parsons']);
-const CHECK_MAX = 25;
+/** Lessons per skill-check run; each gets up to two probes. A longer course continues in the next run. */
+const CHECK_LESSONS = 12;
 
 /** Random drill set. App code (not course content), so server-side randomness is fine here. */
 export function practiceSet(filters: PracticeFilters, random: () => number = Math.random): PracticeSet {
@@ -141,25 +147,31 @@ export function practiceSet(filters: PracticeFilters, random: () => number = Mat
     url: `/lesson/${encodeURIComponent(item.courseId)}/${encodeURIComponent(item.moduleId)}/${encodeURIComponent(item.lessonId)}?exercise=${encodeURIComponent(item.exercise.id)}`,
     courseTitle: item.courseTitle,
     lessonTitle: item.lessonTitle,
+    courseId: item.courseId, moduleId: item.moduleId, lessonId: item.lessonId,
     ...extra,
   });
 
   if (mode === 'check') {
-    // Skill check: one quick, auto-graded probe per lesson of one course, in course order, so the
-    // summary can say which lessons the learner already knows. Practice labs are course-wide review,
-    // so they are skipped. Long courses are sampled evenly down to CHECK_MAX lessons.
+    // Skill check: up to two probes per lesson of one course, in course order, so the summary can say which
+    // lessons the learner already knows. One probe is a quick auto-graded item (not a quiz when the lesson has
+    // another kind); the other is the lesson's last core code exercise, because recognising an answer is weaker
+    // evidence than writing one. Optional lessons (drills, enrichment), finished lessons and lessons already
+    // tested out are skipped, so a long course continues where the previous run stopped.
     const course = filters.courseId ? getCourses().find((c) => c.id === filters.courseId) : undefined;
     if (!course) return { items: [], available: 0 };
-    const lessons = course.modules.filter((mod) => mod.id !== 'practice-lab')
-      .flatMap((mod) => mod.lessons.map((lesson) => ({ mod, lesson })))
-      .map(({ mod, lesson }) => ({ mod, lesson, probes: lesson.exercises.filter((ex) => CHECK_TYPES.has(ex.type) && ex.difficulty <= 2) }))
-      .filter((entry) => entry.probes.length > 0);
-    const picked = lessons.length <= CHECK_MAX ? lessons
-      : Array.from({ length: CHECK_MAX }, (_, i) => lessons[Math.round((i * (lessons.length - 1)) / (CHECK_MAX - 1))]);
-    const items = picked.map(({ mod, lesson, probes }) => {
-      const exercise = probes[Math.floor(random() * probes.length)];
-      return toItem({ exercise, courseId: course.id, courseTitle: course.title, moduleId: mod.id, lessonId: lesson.id, lessonTitle: lesson.title }, { reason: 'check' });
-    });
+    const known = knownLessons();
+    const lessons = allLessons().filter((entry) => entry.course === course && entry.core.length > 0 && !known.has(entry.key) && !lessonProgress(entry, progress, known).complete)
+      .map((entry) => {
+        const quick = entry.lesson.exercises.filter((ex) => CHECK_TYPES.has(ex.type) && ex.difficulty <= 2);
+        const nonQuiz = quick.filter((ex) => ex.type !== 'quiz');
+        const pool = nonQuiz.length ? nonQuiz : quick;
+        const first = pool.length ? pool[Math.floor(random() * pool.length)] : undefined;
+        const capstone = [...entry.core].reverse().find((ex) => ex.type === 'code');
+        const second = capstone ?? quick.find((ex) => ex !== first && ex.type !== first?.type) ?? quick.find((ex) => ex !== first);
+        return { entry, probes: [first, second].filter((ex): ex is Exercise => Boolean(ex)) };
+      }).filter((item) => item.probes.length > 0);
+    const items = lessons.slice(0, CHECK_LESSONS).flatMap(({ entry, probes }) => probes.map((exercise) =>
+      toItem({ exercise, courseId: course.id, courseTitle: course.title, moduleId: entry.mod.id, lessonId: entry.lesson.id, lessonTitle: entry.lesson.title }, { reason: 'check' })));
     return { items, available: lessons.length };
   }
 
@@ -184,7 +196,7 @@ export function practiceSet(filters: PracticeFilters, random: () => number = Mat
     return { items: [...reviewSlice, ...refresh], available: reviews.length + stale.length };
   }
 
-  const pool = all.filter((item) => {
+  const matched = all.filter((item) => {
     if (!matches(item)) return false;
     const row = progress.get(item.exercise.id);
     if (mode === 'unsolved') return !isSolved(row);
@@ -192,5 +204,21 @@ export function practiceSet(filters: PracticeFilters, random: () => number = Mat
     if (mode === 'due') return due.has(item.exercise.id);
     return true;
   });
+  // New material: prefer extra practice and challenges from lessons whose core is done, so a drill reinforces
+  // what was learned instead of spoiling the core exercises of lessons still ahead. An explicit course, skill
+  // or type filter is a deliberate choice and is honoured as is.
+  let pool = matched;
+  // A skill drill without a course filter stays inside courses the learner has started, when it can.
+  if (filters.skill && !filters.courseId) {
+    const started = new Set(all.filter((item) => progress.has(item.exercise.id)).map((item) => item.courseId));
+    const near = matched.filter((item) => started.has(item.courseId));
+    if (near.length) pool = near;
+  }
+  if (mode === 'unsolved' && !filters.courseId && !filters.skill && !filters.type) {
+    const known = knownLessons();
+    const finished = new Set(allLessons().filter((entry) => lessonProgress(entry, progress, known).complete).map((entry) => entry.key));
+    const reinforcing = matched.filter((item) => item.exercise.tier !== 'core' && finished.has(`${item.courseId}/${item.moduleId}/${item.lessonId}`));
+    if (reinforcing.length >= count) pool = reinforcing;
+  }
   return { items: shuffle(pool, count).map((item) => toItem(item)), available: pool.length };
 }

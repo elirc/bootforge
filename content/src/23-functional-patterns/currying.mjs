@@ -42,9 +42,9 @@ Why bother? Currying splits a function into a **configure step** and a **use ste
       prompt: 'Still with `const add = (a) => (b) => a + b;` — what does `add(1, 2)` evaluate to?',
       options: [
         '`3`',
-        'A function — the inner `(b) => a + b` with `a = 1`; the extra `2` is ignored',
+        'A function waiting for `b`',
         '`NaN`',
-        'A TypeError is thrown',
+        'A TypeError, because `add` takes one argument',
       ],
       answer: 1,
       skills: ['currying'],
@@ -267,7 +267,7 @@ The two are often confused. **Currying** restructures a function into a chain of
       prompt: 'What is the difference between currying and partial application?',
       options: [
         'They are the same thing with different names',
-        'Currying restructures a function into a chain of single-argument calls; partial application presets some arguments of an ordinary function',
+        'Currying makes a chain of one-argument calls; partial application presets some arguments',
         'Partial application always runs the function immediately',
         'Currying only works on functions with exactly two arguments',
       ],
@@ -288,7 +288,7 @@ greeting = 'Yo';
 \`\`\`
 
 What does \`hey('Ada')\` return?`,
-      options: ["`'Hi, Ada!'` — preset arguments are evaluated when partial() is called", "`'Yo, Ada!'` — presets track the variable", "`'undefined, Ada!'`", 'It throws a ReferenceError'],
+      options: ["`'Hi, Ada!'`", "`'Yo, Ada!'`", "`'undefined, Ada!'`", 'It throws a ReferenceError'],
       answer: 0,
       skills: ['partial-application'],
       explanation:
@@ -508,9 +508,9 @@ The same shape works for formatters: \`currency('$')\` returns a cents-to-string
       slug: 'quiz-data-last',
       prompt: 'Why do curried utilities put the DATA argument last (e.g. `minLength(3)(value)` rather than `minLength(value)(3)`)?',
       options: [
-        'It is required by the JavaScript engine',
-        'So the configured function takes only the data — exactly the one-argument shape map, filter, and pipelines expect',
-        'Because data arguments are larger in memory',
+        'The JavaScript engine binds arguments right to left, so the last parameter is the cheapest one to leave open',
+        'The configured function then takes only the data, the shape `map` and `filter` expect',
+        'Because data arguments are larger in memory, and the engine allocates the last argument most cheaply',
         'To make the function run faster',
       ],
       answer: 1,

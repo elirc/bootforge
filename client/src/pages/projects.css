@@ -1,0 +1,89 @@
+/* Projects list and project page. Everything is scoped under .projects-page (see fable52docs/06-build-notes.md). */
+.projects-page { min-width: 0; }
+.projects-page .pj-lede { color: var(--muted); max-width: 70ch; margin: 0 0 16px; }
+.projects-page code { overflow-wrap: anywhere; }
+.projects-page .pj-note { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; max-width: 80ch; }
+
+.projects-page .pj-meter { height: 8px; border-radius: 4px; background: var(--bg3); overflow: hidden; max-width: 420px; }
+.projects-page .pj-meter > span { display: block; height: 100%; background: var(--green); border-radius: 4px; transition: width 0.3s; }
+@media (prefers-reduced-motion: reduce) { .projects-page .pj-meter > span { transition: none; } }
+
+/* ---- List ---- */
+.projects-page .pj-list { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.projects-page .pj-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.projects-page .pj-card p { margin: 0; }
+.projects-page .pj-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.projects-page .pj-card-head h2 { margin: 0; font-size: 1.2rem; }
+.projects-page .pj-card-head h2 a { color: var(--text); }
+.projects-page .pj-badge { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.projects-page .pj-badge.done { color: var(--green); border-color: var(--green); }
+.projects-page .pj-open { align-self: flex-start; margin-top: 6px; display: inline-block; }
+.projects-page .pj-open:hover { text-decoration: none; }
+
+/* ---- Project page ---- */
+.projects-page .pj-header { margin-bottom: 20px; }
+.projects-page .pj-header p { margin: 6px 0 0; }
+.projects-page .pj-header .pj-lede { margin-bottom: 12px; }
+
+.projects-page .pj-start { margin: 0 0 22px; padding: 16px 18px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--bg2); }
+.projects-page .pj-start h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.projects-page .pj-start p { margin: 8px 0; }
+
+.projects-page .pj-command { display: flex; align-items: stretch; gap: 8px; margin: 8px 0; }
+.projects-page .pj-command code { flex: 1; min-width: 0; padding: 9px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; user-select: all; }
+.projects-page .pj-copy { flex: 0 0 auto; padding: 6px 12px; }
+
+.projects-page .pj-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.projects-page .pj-steps { position: sticky; top: calc(var(--topbar-h, 0px) + 16px); max-height: calc(100vh - var(--topbar-h, 0px) - 32px); overflow-y: auto; }
+.projects-page .pj-steps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.projects-page .pj-step { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 9px 10px; text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+@media (hover: hover) { .projects-page .pj-step:hover { border-color: var(--border); background: var(--bg2); } }
+.projects-page .pj-step.selected { background: var(--bg2); border-color: var(--accent); }
+.projects-page .pj-step-mark { flex: 0 0 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); font-size: 0.8rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.projects-page .pj-step.done .pj-step-mark { border-color: var(--green); color: var(--green); }
+.projects-page .pj-step.current .pj-step-mark { border-color: var(--accent); color: var(--accent); }
+.projects-page .pj-step-text { display: flex; flex-direction: column; min-width: 0; }
+.projects-page .pj-step-title { font-weight: 600; line-height: 1.3; }
+.projects-page .pj-step.locked .pj-step-title { color: var(--muted); }
+
+.projects-page .pj-main { min-width: 0; }
+.projects-page .pj-main .eyebrow { margin: 0; }
+.projects-page .pj-step-heading { margin: 2px 0 12px; font-size: 1.45rem; }
+.projects-page .pj-step-heading:focus { outline: none; }
+.projects-page .pj-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.projects-page .pj-state.done { border-color: var(--green); color: var(--green); }
+.projects-page .pj-state .btn { padding: 4px 10px; font-size: 0.8rem; }
+.projects-page .pj-link { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
+@media (hover: hover) { .projects-page .pj-link:hover { text-decoration: underline; } }
+
+.projects-page .pj-run { margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg2); }
+.projects-page .pj-run h3 { margin: 0 0 4px; }
+.projects-page .pj-run p { margin: 6px 0; }
+.projects-page .pj-run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 6px; }
+.projects-page .btn[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+
+/* Step instructions carry wide tables and long commands; they scroll inside themselves, never the page. */
+.projects-page .pj-md { min-width: 0; }
+.projects-page .pj-md h2 { font-size: 1.15rem; margin-top: 1.5em; padding-top: 0.9em; border-top: 1px solid var(--border); }
+.projects-page .pj-md h2:first-child { margin-top: 0.4em; padding-top: 0; border-top: 0; }
+.projects-page .pj-md h3 { margin-top: 1.2em; }
+.projects-page .pj-md pre { overflow-x: auto; max-width: 100%; }
+.projects-page .pj-md table { display: block; max-width: 100%; overflow-x: auto; }
+.projects-page .pj-md li { margin: 4px 0; }
+/* The acceptance checklist mirrors the check file; the boxes are for reading, not for ticking. */
+.projects-page .pj-md li:has(> input[type='checkbox']) { list-style: none; margin-left: -1.3em; }
+.projects-page .pj-md li > input[type='checkbox'] { margin: 0 8px 0 0; vertical-align: -1px; }
+
+.projects-page .pj-lessons { margin-top: 26px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.projects-page .pj-lessons h3 { margin: 0 0 6px; }
+.projects-page .pj-lessons ul { margin: 0; padding-left: 20px; }
+
+@media (max-width: 860px) {
+  .projects-page .pj-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .projects-page .pj-steps { position: static; max-height: 260px; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
+  .projects-page .pj-command { flex-direction: column; }
+  .projects-page .pj-copy { align-self: flex-start; }
+}
+
+/* Column names in the first table column stay whole; the table scrolls sideways instead. */
+.projects-page .pj-md td:first-child code { overflow-wrap: normal; white-space: nowrap; }

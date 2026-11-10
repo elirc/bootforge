@@ -1,0 +1,15 @@
+import express from 'express';
+
+/**
+ * Builds the Express app. Everything the app needs from the outside world is passed in:
+ *   db   an open node:sqlite DatabaseSync
+ *   now  a function that returns the current time in milliseconds
+ * The checks (and later your own tests) call this with an in-memory database and a fake clock.
+ */
+export function createApp({ db, now }) {
+  const app = express();
+
+  // Step 1: add GET /health here.
+
+  return app;
+}

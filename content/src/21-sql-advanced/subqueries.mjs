@@ -42,9 +42,9 @@ For each employee \`e\`, the inner query computes *their own department's* avera
       slug: 'quiz-scalar-vs-correlated',
       prompt: 'What makes a subquery "correlated"?',
       options: [
-        'It references a column of the outer query, so its result can differ for every outer row — a plain scalar subquery runs once and yields one constant',
-        'It appears in the FROM clause',
-        'It returns more than one column',
+        'It references a column of the outer query',
+        'It appears in the FROM clause and is joined to the outer tables',
+        'It returns more than one column to the outer query',
         'It uses an aggregate function',
       ],
       answer: 0,
@@ -57,10 +57,10 @@ For each employee \`e\`, the inner query computes *their own department's* avera
       prompt:
         'A subquery used as a scalar — `WHERE salary > (SELECT salary FROM employees WHERE department = ?)` — matches 4 rows. What does SQLite do?',
       options: [
-        "Silently uses the first row the inner query happens to produce — order unspecified, so the result is effectively arbitrary",
+        "Silently uses the first row the inner query happens to produce",
         'Throws "subquery returned more than one row" like PostgreSQL',
         'Compares against the maximum of the four values',
-        'Compares against all four, keeping rows that beat any of them',
+        'Compares against all four values and keeps the rows that beat any one of them',
       ],
       answer: 0,
       skills: ['sql-subqueries'],

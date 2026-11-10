@@ -42,10 +42,10 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       slug: 'quiz-excluded',
       prompt: 'In `ON CONFLICT (key) DO UPDATE SET value = excluded.value`, what exactly is `excluded`?',
       options: [
-        'A pseudo-table holding the row the INSERT attempted — so excluded.value is the incoming value, while bare value refers to the existing stored row',
-        'The row that was deleted to make room',
+        'A pseudo-table holding the row the INSERT attempted to write',
+        'The stored row that was deleted to make room for the incoming one',
         'A keyword meaning NULL',
-        'The set of all rows that did not conflict',
+        'The set of all rows in the statement that did not hit the conflict',
       ],
       answer: 0,
       skills: ['sql-transactions'],
@@ -56,7 +56,7 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       slug: 'quiz-or-replace-danger',
       prompt: 'Why is `INSERT OR REPLACE` dangerous as an "upsert" on a row other tables reference?',
       options: [
-        'It deletes the old row and inserts a new one — the rowid/id can change, unsupplied columns reset to defaults, and ON DELETE CASCADE wipes the children',
+        'It deletes the old row and inserts a new one, so cascades fire and the id can change',
         'It is only dangerous for TEXT primary keys',
         'It locks the table for the duration of the statement',
         'Nothing — it is exactly equivalent to ON CONFLICT DO UPDATE',
@@ -70,8 +70,8 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       slug: 'quiz-idempotency',
       prompt: 'A sync job may deliver the same "set theme=dark" message twice. Which write makes redelivery harmless (idempotent)?',
       options: [
-        "An upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET value = excluded.value` — running it twice leaves the same state as once",
-        'A counter-style upsert like `SET hits = hits + 1`',
+        "An upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET value = excluded.value`",
+        'A counter-style upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET hits = hits + 1`',
         'A plain INSERT',
         'Any statement inside a transaction is automatically idempotent',
       ],

@@ -67,6 +67,8 @@ db.exec(`
 `);
 const submissionColumns = new Set((db.prepare('PRAGMA table_info(submissions)').all() as { name: string }[]).map((column) => column.name));
 if (!submissionColumns.has('miss_reason')) db.exec('ALTER TABLE submissions ADD COLUMN miss_reason TEXT;');
+// 'check' marks skill-check probes, which measure placement rather than forgetting.
+if (!submissionColumns.has('context')) db.exec('ALTER TABLE submissions ADD COLUMN context TEXT;');
 
 export function recordAttempt(exerciseId: string): void {
   db.prepare(
@@ -164,7 +166,8 @@ export function saveResume(location: LessonLocation): void {
 
 export function getResume(): LessonLocation | null {
   const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'resume'").get() as { value_json: string } | undefined;
-  return row ? JSON.parse(row.value_json) : null;
+  // A malformed value (for example from a hand-edited import) must not break every page that reads it.
+  try { return row ? JSON.parse(row.value_json) : null; } catch { return null; }
 }
 
 function lessonKey(location: Pick<LessonLocation, 'courseId' | 'moduleId' | 'lessonId'>): string {
@@ -243,11 +246,14 @@ export function todayXp(now = new Date()): number {
 
 /** Allowed daily XP goals; 0 turns the goal off. */
 export const DAILY_GOALS = [0, 20, 50, 100, 200] as const;
+export const DEFAULT_DAILY_GOAL = 50;
 
 export function getDailyGoal(): number {
   const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'dailyGoal'").get() as { value_json: string } | undefined;
   let goal = 0;
-  try { goal = row ? Number(JSON.parse(row.value_json)) : 0; } catch { goal = 0; }
+  // A learner who has never chosen gets a modest default; choosing Off stores 0.
+  if (!row) return DEFAULT_DAILY_GOAL;
+  try { goal = Number(JSON.parse(row.value_json)); } catch { goal = 0; }
   return (DAILY_GOALS as readonly number[]).includes(goal) ? goal : 0;
 }
 
@@ -338,4 +344,159 @@ export function streaks(days: string[], today = new Date()): { streak: number; b
 /** Review clearances, counted once per exercise per day. */
 export function reviewsCleared(): number {
   return (db.prepare("SELECT COUNT(DISTINCT exercise_id || '@' || substr(cleared_at, 1, 10)) AS c FROM review_log").get() as { c: number }).c;
+}
+
+// ---- Learner profile (onboarding answers) ----
+
+export const PROFILE_GOALS = ['ship', 'interview', 'read', 'ground-up'] as const;
+export const PROFILE_LEVELS = ['new', 'working', 'senior'] as const;
+export interface Profile { goal: typeof PROFILE_GOALS[number]; level: typeof PROFILE_LEVELS[number]; minutes: 10 | 20 | 40; setAt: string }
+
+export function getProfile(): Profile | null {
+  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'profile'").get() as { value_json: string } | undefined;
+  if (!row) return null;
+  try {
+    const value = JSON.parse(row.value_json) as Profile;
+    return (PROFILE_GOALS as readonly string[]).includes(value?.goal) && (PROFILE_LEVELS as readonly string[]).includes(value?.level) ? value : null;
+  } catch { return null; }
+}
+
+export function setProfile(profile: Omit<Profile, 'setAt'>): Profile {
+  const value: Profile = { ...profile, setAt: new Date().toISOString() };
+  db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('profile', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify(value));
+  return value;
+}
+
+export function clearProfile(): void {
+  db.prepare("DELETE FROM learning_state WHERE key = 'profile'").run();
+}
+
+/** Set by "reset onboarding" so the setup questions show again; cleared when they are answered or skipped. */
+export function onboardingPending(): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM learning_state WHERE key = 'onboardingPending'").get());
+}
+
+export function setOnboardingPending(pending: boolean): void {
+  if (pending) db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('onboardingPending', 'true') ON CONFLICT(key) DO NOTHING").run();
+  else db.prepare("DELETE FROM learning_state WHERE key = 'onboardingPending'").run();
+}
+
+/** True once the learner has chosen a daily goal (including Off); new databases get a default instead. */
+export function hasDailyGoal(): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM learning_state WHERE key = 'dailyGoal'").get());
+}
+
+// ---- Lessons the learner tested out of ----
+
+db.exec(`CREATE TABLE IF NOT EXISTS lesson_status (lesson_key TEXT PRIMARY KEY, status TEXT NOT NULL, set_at TEXT NOT NULL);`);
+
+/** Lesson keys (`course/module/lesson`) marked as already known through a skill check. */
+export function knownLessons(): Set<string> {
+  return new Set((db.prepare("SELECT lesson_key FROM lesson_status WHERE status = 'known'").all() as { lesson_key: string }[]).map((row) => row.lesson_key));
+}
+
+export function setLessonKnown(key: string, known: boolean): void {
+  if (known) db.prepare("INSERT INTO lesson_status (lesson_key, status, set_at) VALUES (?, 'known', ?) ON CONFLICT(lesson_key) DO UPDATE SET status = 'known', set_at = excluded.set_at").run(key, new Date().toISOString());
+  else db.prepare('DELETE FROM lesson_status WHERE lesson_key = ?').run(key);
+}
+
+// ---- Backup, export, import ----
+
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const BACKUP_KEEP = 14;
+const EXPORT_TABLES = ['progress', 'xp_events', 'submissions', 'learning_state', 'bookmarks', 'project_evidence', 'reviews', 'review_log', 'notes', 'lesson_status', 'project_steps', 'project_workspaces'] as const;
+const REQUIRED_TABLES: readonly string[] = ['progress', 'xp_events', 'submissions', 'learning_state'];
+/** Project tables are created by server/projects.ts, so they may be absent (in tools and some tests). */
+const tableExists = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+
+/** Copies the database into data/backups/ (one file per local day, newest 14 kept). Returns the file path, or null when today's backup exists or there is nothing to back up. */
+export function backupDatabase(force = false, now = new Date()): string | null {
+  const hasData = (db.prepare('SELECT (SELECT COUNT(*) FROM submissions) + (SELECT COUNT(*) FROM progress) + (SELECT COUNT(*) FROM notes) AS c').get() as { c: number }).c > 0;
+  if (!hasData) return null;
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const target = path.join(BACKUP_DIR, `progress-${localDay(now)}${force ? `-${now.getTime()}` : ''}.db`);
+  if (fs.existsSync(target)) return null;
+  // VACUUM INTO writes a consistent single-file copy even while the WAL holds recent changes.
+  db.prepare('VACUUM INTO ?').run(target);
+  // Daily and manual (or pre-import) backups are pruned separately, so manual ones never push out the dailies.
+  const all = fs.readdirSync(BACKUP_DIR).filter((name) => /^progress-.*\.db$/.test(name)).sort();
+  const daily = all.filter((name) => /^progress-\d{4}-\d{2}-\d{2}\.db$/.test(name));
+  const manual = all.filter((name) => !daily.includes(name));
+  for (const group of [daily, manual])
+    for (const name of group.slice(0, Math.max(0, group.length - BACKUP_KEEP))) fs.rmSync(path.join(BACKUP_DIR, name), { force: true });
+  return target;
+}
+
+export function listBackups(): { name: string; bytes: number }[] {
+  if (!fs.existsSync(BACKUP_DIR)) return [];
+  return fs.readdirSync(BACKUP_DIR).filter((name) => /^progress-.*\.db$/.test(name)).sort().reverse()
+    .map((name) => ({ name, bytes: fs.statSync(path.join(BACKUP_DIR, name)).size }));
+}
+
+export interface ExportDocument { app: 'bootforge'; version: 1; exportedAt: string; tables: Record<string, Record<string, unknown>[]> }
+
+export function exportData(): ExportDocument {
+  const tables: ExportDocument['tables'] = {};
+  for (const table of EXPORT_TABLES) if (tableExists(table)) tables[table] = db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[];
+  return { app: 'bootforge', version: 1, exportedAt: new Date().toISOString(), tables };
+}
+
+/** Replaces all learner data with an exported document. Validates the shape first and backs up the current data. */
+export function importData(document: unknown): { rows: number } {
+  const doc = document as ExportDocument;
+  if (!doc || doc.app !== 'bootforge' || doc.version !== 1 || typeof doc.tables !== 'object' || doc.tables === null) throw Object.assign(new Error('This is not a BootForge export file.'), { status: 400 });
+  const columnsOf = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
+  const plan: { table: string; columns: string[]; rows: Record<string, unknown>[] }[] = [];
+  for (const table of EXPORT_TABLES) {
+    if (!tableExists(table)) continue;
+    // A table missing from the file is left as it is; an import never empties data the file does not describe.
+    if (!(table in doc.tables)) {
+      if (REQUIRED_TABLES.includes(table)) throw Object.assign(new Error(`The export is missing the ${table} table.`), { status: 400 });
+      continue;
+    }
+    const rows = doc.tables[table];
+    if (!Array.isArray(rows)) throw Object.assign(new Error(`Export table ${table} is malformed.`), { status: 400 });
+    const columns = columnsOf(table);
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') throw Object.assign(new Error(`Export table ${table} has a malformed row.`), { status: 400 });
+      for (const [key, value] of Object.entries(row)) {
+        if (!columns.includes(key)) throw Object.assign(new Error(`Export table ${table} has an unknown column ${key}.`), { status: 400 });
+        if (value !== null && !['string', 'number'].includes(typeof value)) throw Object.assign(new Error(`Export table ${table} has an unsupported value in ${key}.`), { status: 400 });
+      }
+    }
+    plan.push({ table, columns, rows });
+  }
+  backupDatabase(true);
+  let count = 0;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const { table, rows } of plan) {
+      db.exec(`DELETE FROM ${table}`);
+      for (const row of rows) {
+        const keys = Object.keys(row);
+        if (!keys.length) continue;
+        db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map((key) => row[key] as string | number | null));
+        count++;
+      }
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    // Constraint and type errors mean the file does not fit the schema: a bad request, not a server fault.
+    throw Object.assign(new Error(`The export could not be imported; nothing was changed. ${String((error as Error)?.message ?? error).slice(0, 200)}`), { status: 400 });
+  }
+  return { rows: count };
+}
+
+// ---- Badges already announced ----
+
+/** Ids of badges the learner has been told about; null before the first pass with this feature. */
+export function seenBadges(): string[] | null {
+  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'badgesSeen'").get() as { value_json: string } | undefined;
+  if (!row) return null;
+  try { const value = JSON.parse(row.value_json); return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []; } catch { return []; }
+}
+
+export function rememberBadges(ids: string[]): void {
+  db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('badgesSeen', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify([...new Set(ids)]));
 }

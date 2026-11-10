@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { crudHelpers, RES, RES_NOTE } from '../_crud.mjs';
+import { ticketAddPriority } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-updates');
 const M = 'patch-semantics';
@@ -71,8 +72,8 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
     options: [
       '`dueDate` is null and every other field is unchanged',
       '`dueDate` is still "2026-12-01", because null means "no change"',
-      'Every field the body leaves out is reset to its default',
-      'The request is rejected because null is not a valid date',
+      'Every omitted field is reset to its default',
+      'The request is rejected: null is not a valid date',
     ],
     answer: 0,
     hints: ['In a PATCH body, a key that is present with `null` means something different from a missing key.'],
@@ -84,9 +85,9 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
     prompt: 'A task has `notes: "call Ana"`. The client sends `PUT /tasks/7` with `{"title": "Ship", "done": false}`. Under PUT semantics, what happens to `notes`?',
     options: [
       'It is reset to its default (or, if notes were required, the request is rejected)',
-      'It keeps "call Ana", because a field the body never mentions is left exactly as it was stored',
+      'It keeps "call Ana", because the body never mentions it',
       'It becomes the literal string "undefined", because the missing key is read as undefined and stored',
-      'The server merges the stored and the new version so that both values survive in the record',
+      'The server merges the stored and the new version',
     ],
     answer: 0,
     hints: ['PUT replaces the resource.'],
@@ -115,6 +116,7 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
   }),
   fnEx({
     slug: 'field-intent',
+    tier: 'core',
     title: 'Read the intent for one field',
     prompt: 'Export `fieldIntent(body, field)`. Return `"keep"` when `field` is not an own key of `body`, `"clear"` when it is present with value `null`, and `"set"` when it is present with any other value (including `0`, `false` and `""`).',
     fn: 'fieldIntent',
@@ -189,7 +191,7 @@ ${SCHEMA_DOC}`,
       t('does not mutate', `${has('applyFieldPatch')} const r = { id: 1, title: 'A' }; const p = { title: 'B' }; const out = mod.applyFieldPatch(r, p); assert.notEqual(out, r); assert.deepStrictEqual(r, { id: 1, title: 'A' }); assert.deepStrictEqual(p, { title: 'B' });`),
       t('null keeps the key', `${has('applyFieldPatch')} const out = mod.applyFieldPatch({ dueDate: '2026-01-01' }, { dueDate: null }); assert.ok(Object.hasOwn(out, 'dueDate')); assert.equal(out.dueDate, null);`),
     ],
-    hints: ['Object spread copies keys left to right; later keys win.'],
+    hints: ['Object spread copies keys left to right; later keys win.', 'Build one new object literal with two spreads. Do not `delete` anything: a `null` in the patch is a value to store.', 'Shape: `return { ...first, ...second };` where the object whose keys should win comes second.'],
     explanation: 'Spread order does exactly what a validated flat patch needs: the patch overwrites, everything else is copied. Keeping `null` as a stored value (instead of deleting the key) matches how a SQL column is cleared with `SET col = NULL`.',
     skills: ['immutability'],
   }),
@@ -321,6 +323,7 @@ ${RES_NOTE}
     explanation: 'PATCH with only changed fields shrinks the conflict surface from "the whole record" to "the fields this user actually touched". Same-field races need optimistic concurrency on top.',
     skills: ['http-semantics', 'consistency'],
   }),
+  ticketAddPriority,
 ]);
 
 // ---------- Lesson 2: minimal patches ----------
@@ -378,7 +381,7 @@ For nested objects (an \`address\` inside a customer) the standard body format i
       'Untouched fields in the body can overwrite a concurrent edit made by someone else',
       'Most servers reject request bodies above a few hundred bytes, so large forms fail to save at all',
       'Browsers cannot serialise a form with more than ten inputs into a single JSON request body',
-      'The HTTP specification requires every PATCH request body to contain exactly one key',
+      'The HTTP specification requires a PATCH body to contain exactly one key',
     ],
     answer: 0,
     hints: ['Picture two people editing different fields of the same record.'],
@@ -429,7 +432,7 @@ For nested objects (an \`address\` inside a customer) the standard body format i
       { args: [{ estimate: 0, done: false, tags: ['a'] }, []], expect: { estimate: 0, done: false, tags: ['a'] } },
       { args: [{ email: ' ana@example.com\n' }, ['email']], expect: { email: 'ana@example.com' } },
     ],
-    hints: ['Trim first, then decide whether empty means null.'],
+    hints: ['Trim first, then decide whether empty means null.', 'Loop over `Object.entries(values)` into a new object. Copy non-strings straight through and call `.trim()` on strings.', 'Shape of the key line: `out[key] = <empty and listed in optional> ? null : trimmed;`'],
     explanation: 'Normalising to the stored shape before diffing means trailing spaces never count as a change, and an emptied optional field is sent as an explicit clear. Required fields keep `""` rather than turning into `null`, so the error the user sees is about an empty value (pair this with a minimum-length rule on required strings; type checks alone accept `""`).',
     skills: ['forms', 'crud-validation'],
   }),

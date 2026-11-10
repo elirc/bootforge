@@ -62,8 +62,8 @@ Line 1 records the ids already on screen. Line 2 skips any item already present 
       prompt:
         'A feed loads page 1 (posts 50 to 41). Before the user scrolls, 3 new posts are published. The app requests page 2 with `?offset=10&limit=10`. What happens?',
       options: [
-        'Page 2 is exactly posts 40 to 31',
-        'Page 2 starts with posts 43 to 41 again, because offsets shifted by 3; without deduping by id, those rows appear twice with duplicate keys',
+        'Page 2 is exactly posts 40 to 31, because the server applies the offset to the list as it was at page 1',
+        'Page 2 starts with posts 43 to 41 again, so those rows appear twice unless you dedupe by id',
         'The API returns an error',
         'React automatically removes the duplicates',
       ],
@@ -71,29 +71,29 @@ Line 1 records the ids already on screen. Line 2 skips any item already present 
       skills: [SD, 'pagination'],
       hints: ['Count the newest 10 items on the server after the 3 inserts.'],
       explanation:
-        'Offset pages are positions, and inserts move everything down. The client must dedupe by id when merging, and the better fix is cursor pagination (`?after=41`), which asks for items after the last one seen rather than "skip 10". React does not dedupe; duplicate keys are a bug it only warns about.',
+        'Offset pages are positions, and inserts move everything down: the 3 new posts shift the offsets by 3, and the server does not remember what page 1 looked like. The client must dedupe by id when merging, and the better fix is cursor pagination (`?after=41`), which asks for items after the last one seen rather than "skip 10". React does not dedupe; duplicate keys are a bug it only warns about.',
     }),
     quiz({
       slug: 'quiz-cache-key-params',
       prompt: 'A product page caches API results under the key `\'products\'`, ignoring the search text and page number. What goes wrong?',
       options: [
         'Nothing; one key is the most efficient',
-        'Different requests share one entry, so a search for "lamp" can show cached results for "chair" or the wrong page',
-        'The cache never hits',
+        'Different requests share one entry, so a search for "lamp" can show cached "chair" results',
+        'The cache never hits, because each search writes a new entry and evicts the one before it',
         'The browser blocks the request',
       ],
       answer: 1,
       skills: [SD, 'caching'],
       hints: ['Two different requests, one key: which data wins?'],
       explanation:
-        'A cache key must contain everything that changes the response: resource, filters, sort and page. Otherwise unrelated requests collide and users see wrong data, which is worse than a slow page. Sorting the parameters into the key also makes `{ q, page }` and `{ page, q }` hit the same entry.',
+        'A cache key must contain everything that changes the response: resource, filters, sort and page. Otherwise unrelated requests collide under one entry (a different search, or the wrong page) and users see wrong data, which is worse than a slow page. Sorting the parameters into the key also makes `{ q, page }` and `{ page, q }` hit the same entry.',
     }),
     quiz({
       slug: 'quiz-swr',
       prompt: 'With stale-while-revalidate, what does the user see when they return to a list fetched 5 minutes ago (older than the 1-minute freshness window)?',
       options: [
-        'A loading spinner until the new data arrives',
-        'The cached list immediately, while a background refetch runs; the list updates when fresh data arrives',
+        'A loading spinner until the refetch finishes, since the entry is past its freshness window',
+        'The cached list right away, while a background refetch runs and then updates it',
         'An error, because the data is stale',
         'Nothing until they refresh the page',
       ],
@@ -107,8 +107,8 @@ Line 1 records the ids already on screen. Line 2 skips any item already present 
       slug: 'quiz-virtualize',
       prompt: 'A log viewer has loaded 20,000 rows; the viewport shows about 25. What does windowing (virtualization) change?',
       options: [
-        'It loads fewer rows from the server',
-        'It renders only the rows in or near the viewport (plus spacers for the rest), so the element count stays around 25 to 50 however many rows are loaded',
+        'It loads rows from the server in pages of about 25, fetching the next page as the user scrolls',
+        'It renders only the rows in or near the viewport, plus spacers for the rest',
         'It compresses each row',
         'It makes keys unnecessary',
       ],
@@ -116,7 +116,7 @@ Line 1 records the ids already on screen. Line 2 skips any item already present 
       skills: [SD, 'react-rendering'],
       hints: ['How many of the 20,000 rows can the user actually see?'],
       explanation:
-        'Rendering cost grows with element count, not data count. Windowing keeps the data but maps only a slice to elements, sized so the scrollbar still matches the full list. Keys still matter, because the visible slice changes on every scroll and React must match rows across renders.',
+        'Rendering cost grows with element count, not data count. Windowing keeps the data but maps only a slice to elements, sized so the scrollbar still matches the full list; the element count stays around 25 to 50 however many rows are loaded. It does not change what is fetched from the server. Keys still matter, because the visible slice changes on every scroll and React must match rows across renders.',
     }),
     outputEx({
       slug: 'output-merge-pages',

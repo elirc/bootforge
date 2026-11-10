@@ -1,5 +1,61 @@
 # BootForge — Session Handoff
 
+## STATUS UPDATE 2026-11-09 (wave 14): REVIEW-DRIVEN REBUILD (fable52docs), NOT COMMITTED
+
+- **User request:** "review fable52docs and implement changes, do all improvements. use a few fable and opus
+  agents and subagents for council/adversarial review". The review and specs are in `fable52docs/`
+  (`01`–`05`); what was actually built, and where it differs from the specs, is in
+  `fable52docs/06-build-notes.md`. Content rules for the new exercise kinds: `fable52docs/07-content-brief.md`
+  and a new section at the end of `content/CONTENT_GUIDE.md`.
+- **Shape:** 2 adversarial plan reviewers (Opus technical, Fable product) before any code; lead built the
+  server foundation; 5 parallel builders on disjoint files (lesson workspace, Today/Path, shell/Progress,
+  grader engine, projects) + 1 metadata author; 4 content authors; 2 adversarial reviewers of the result
+  (Opus code, Fable hands-on UI); 1 client fixer; lead fixed the server findings.
+- **What changed**
+  - **Core sets.** `server/tiers-core.mjs` assigns `core` / `extra` / `challenge` at LOAD time (no build
+    regeneration). Lesson, course and badge completion count core only: 3,465 core of 15,037 exercises,
+    about 241 estimated hours. Practice labs and `systems-view` lessons are optional.
+  - **Titles** for "Recall" / "Quick check" / "Predict the output" are derived at load time
+    (`server/titles-core.mjs`, `titleDerived` flag; lists show them only once solved).
+  - **Course metadata** in `content/course-meta.json` (69 summaries/outcomes/prerequisites, 154 lesson goals).
+  - **Path and Today:** `server/path.ts` (`/api/today`, next-lesson rule, goal paths in `shared/tracks.ts`),
+    profile/onboarding, test-out (`lesson_status` table, two-probe skill check), daily goal default 50.
+  - **UI:** Today `/`, Path `/courses`, Progress `/progress` (tabs incl. Settings), Projects `/projects`;
+    `/learning`, `/stats`, `/notes`, `/study` redirect. Lesson workspace (rail, results dock, compact
+    feedback, toasts, lesson-complete card, split handle, focus mode, shortcuts), command palette (Ctrl+K),
+    SVG icons (`client/src/icons.tsx`). Dashboard.tsx and StudyPage.tsx are deleted.
+  - **Grader:** TypeScript is type-checked (worker thread, `server/typecheck*.mjs`; opt-out file is empty);
+    React components run in jsdom with Testing Library (`server/grade-runner.mjs`, `dom-setup.mjs`; new deps
+    jsdom + @testing-library/*); real loopback HTTP for Express (`httpEx`); `/api/preview`, `/api/typecheck`.
+    Grade dirs moved to `.tmp/grade`. Generator no longer writes a build that had failures.
+  - **Projects:** `tools/bf.mjs` CLI, `server/projects.ts`, `content/projects/task-api` (10 steps, 82 checks,
+    `node tools/validate-project.mjs --project task-api`).
+  - **Data:** daily backup to `data/backups/`, export/import, `HOST` env var for the bind address.
+  - **Content:** 30 real React component exercises (courses 12, 13), 19 `typeEx` + 6 tsx components
+    (14, 67), 16 `httpEx` + a middleware trace (10), 16 ticket exercises (15, 63–65), hints in 63–65,
+    quiz length tell fixed in 15 courses (overall 70% → 50% of quizzes; the untouched courses remain).
+- **Gate (final):** typecheck clean; `npm test` 137 passed / 2 failed on the full run: the known wave-11
+  async-js sentinel, and one `tests/viz.test.mjs` timeout under load that passes alone (13/13); build clean;
+  SMOKE PASS; lead screenshots of Today, Path, course, lesson (pass state), React lesson, Progress, project
+  page, phone Today and lesson (no overflow at 390). Every touched course printed "All content valid. ✓" in
+  its author's run; react-state was regenerated once more afterwards for a prose fix (schema pass only).
+- **Not done / known**
+  - Projects `task-web` and `ship-it`; type-level exercises for ts-basics/ts-apps (wave-11 files there);
+    visualizations beyond the middleware trace; flashcard per-card scheduling (U8.1); multi-file editor (E5);
+    topic gaps (C11); quiz tell in the ~54 courses not listed above, and in `steps` checkpoints.
+  - Server still listens on all interfaces unless `HOST=127.0.0.1`; `/api/preview` can bundle (read)
+    `.js`/`.json`/`.txt` files by absolute path. Fine on a trusted machine; decide before using on shared Wi-Fi.
+  - Learner code shares a process with the test harness (it could patch `assert`); predates this wave.
+  - React component grading takes several seconds per submit and has a 20 s limit.
+  - Backups run only at server start. Export size is unbounded (stdout is stored per submission).
+  - The wave-11 WIP is still untouched in the tree (see wave 13 notes). Nothing is committed.
+- **Landing (when the user says "land it"):** stage by path, everything EXCEPT the wave-11 files
+  (`content/src/0[1-8]-*` changes, `content/build/{async-js,js-fundamentals,ts-apps,ts-basics}.json`,
+  `elihandoff/w11*`, `elihandoff/wave11-briefs.md`). `content/CONTENT_GUIDE.md` holds both wave-11 edits and
+  this wave's appended section: stage HEAD plus the new section only.
+- **Authoring lessons:** agents sharing one scratch folder overwrote each other's scripts; give each agent a
+  private temp folder. Bash heredocs halve backslashes; write scripts with the Write tool.
+
 ## STATUS UPDATE 2026-11-09 (wave 13b): CODE-READING TRACK DOUBLED WITH CRUD CONTENT, LANDED
 
 - **User request:** "add 2-3x the amount of exercises and new content in that new code reading track, focus on core skills for crudwebapp dev. then land it". Done inline by the lead; no agents and no adversarial review.

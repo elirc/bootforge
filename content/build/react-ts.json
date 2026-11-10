@@ -11,7 +11,7 @@
     {
      "id": "warmup-bridge",
      "title": "Warmup: what this course builds on",
-     "explanation": "\nThis course puts TypeScript and React together. Its new material is about *typing components and hooks*, but it assumes three skills from earlier courses. This warmup re-tests them so you can spot gaps before they slow you down.\n\n1. **Discriminated unions** (TypeScript for Applications): a union of object types that share a literal tag such as `kind` or `type`. A `switch` on the tag narrows each branch to one member, and a `never` default proves every case is handled. Typed reducers, fetch states and form results in this course are all built this way.\n2. **Generics** (TypeScript Basics and Applications): a type parameter like `<T>` lets one function or component work for any item type while keeping the link between input and output types. `Table<T>`, `Select<T>` and `Page<T>` depend on it.\n3. **Reducers** (React State & Effects): pure `(state, action) => state` functions that never mutate and return the same state for unknown actions.\n\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n### Worked example\n\n```ts\ntype Shape = { kind: 'circle'; r: number } | { kind: 'rect'; w: number; h: number };\n\nfunction area(s: Shape): number {\n  switch (s.kind) {\n    case 'circle': return Math.PI * s.r * s.r;   // s is the circle member here\n    case 'rect':   return s.w * s.h;             // s is the rect member here\n    default: {\n      const unreachable: never = s;              // compile error if a member is missing\n      return unreachable;\n    }\n  }\n}\n```\n\nLine by line: `s.kind` is the discriminant. Inside `case 'circle'` TypeScript knows `s` has `r`, so `s.w` would be a compile error there. The `default` branch assigns `s` to `never`: if someone later adds `{ kind: 'triangle' }` to `Shape`, this line stops compiling until a case is written. At runtime the types are erased, so the tag check is what actually picks the branch.\n\n### Common mistakes\n\n- Modelling states as several booleans (`isLoading`, `isError`) that can contradict each other, instead of one tagged union.\n- Writing `any` instead of a type parameter, which throws away the link between what goes in and what comes out.\n- Forgetting the unknown-action default in a reducer; at runtime, actions can arrive that the types did not predict.\n",
+     "explanation": "\nThis course puts TypeScript and React together. Its new material is about *typing components and hooks*, but it assumes three skills from earlier courses. This warmup re-tests them so you can spot gaps before they slow you down.\n\n1. **Discriminated unions** (TypeScript for Applications): a union of object types that share a literal tag such as `kind` or `type`. A `switch` on the tag narrows each branch to one member, and a `never` default proves every case is handled. Typed reducers, fetch states and form results in this course are all built this way.\n2. **Generics** (TypeScript Basics and Applications): a type parameter like `<T>` lets one function or component work for any item type while keeping the link between input and output types. `Table<T>`, `Select<T>` and `Page<T>` depend on it.\n3. **Reducers** (React State & Effects): pure `(state, action) => state` functions that never mutate and return the same state for unknown actions.\n\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n### Worked example\n\n```ts\ntype Shape = { kind: 'circle'; r: number } | { kind: 'rect'; w: number; h: number };\n\nfunction area(s: Shape): number {\n  switch (s.kind) {\n    case 'circle': return Math.PI * s.r * s.r;   // s is the circle member here\n    case 'rect':   return s.w * s.h;             // s is the rect member here\n    default: {\n      const unreachable: never = s;              // compile error if a member is missing\n      return unreachable;\n    }\n  }\n}\n```\n\nLine by line: `s.kind` is the discriminant. Inside `case 'circle'` TypeScript knows `s` has `r`, so `s.w` would be a compile error there. The `default` branch assigns `s` to `never`: if someone later adds `{ kind: 'triangle' }` to `Shape`, this line stops compiling until a case is written. At runtime the types are erased, so the tag check is what actually picks the branch.\n\n### Common mistakes\n\n- Modelling states as several booleans (`isLoading`, `isError`) that can contradict each other, instead of one tagged union.\n- Writing `any` instead of a type parameter, which throws away the link between what goes in and what comes out.\n- Forgetting the unknown-action default in a reducer; at runtime, actions can arrive that the types did not predict.\n",
      "exercises": [
       {
        "id": "react-ts/typed-components/warmup-bridge/quiz-narrow-by-tag",
@@ -21,10 +21,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Anywhere: both members are objects",
-        "Only inside a branch where `r.ok === false` (or after `if (r.ok) return ...`)",
+        "Anywhere: TypeScript merges the fields of all union members",
+        "Only where a check on `r.ok` has narrowed `r` to the `false` member",
         "Only after casting with `r as any`",
-        "Nowhere: unions cannot have different fields"
+        "Nowhere: a field on only one union member can never be read"
        ],
        "answerIndex": 1,
        "hints": [
@@ -306,9 +306,9 @@
        "xp": 5,
        "options": [
         "Generics make the component render faster",
-        "TypeScript requires every component to be generic",
-        "The type parameter ties the two props together, so `renderItem` is checked against the actual item type at each call site",
-        "Generics stop the list from being mutated"
+        "TypeScript checks `T` at runtime and throws on a wrong item type",
+        "The type parameter ties `renderItem`’s argument to the item type at each call site",
+        "Generics make `items` readonly, so List cannot mutate the array it receives"
        ],
        "answerIndex": 2,
        "hints": [
@@ -356,7 +356,7 @@
     {
      "id": "typing-props",
      "title": "Typing Props: Interfaces, Optionals, Unions",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## Props get an interface\n\nA component's props are its public API — give them a named type:\n\n```ts\ninterface ButtonProps {\n  label: string;\n  kind: 'primary' | 'danger';   // a union of literals: only these two strings compile\n  disabled?: boolean;           // optional — callers may omit it\n}\n\nfunction Button({ label, kind, disabled = false }: ButtonProps): Element {\n  const className = 'btn btn-' + kind + (disabled ? ' btn-disabled' : '');\n  return { type: 'button', props: { className, disabled }, children: [label] };\n}\n```\n\nWalk the example:\n- `kind: 'primary' | 'danger'` is a **literal union** — passing `'primry'` is a compile error, which kills a whole class of typo bugs before runtime.\n- `disabled?: boolean` plus the **destructuring default** `disabled = false` is the idiomatic optional-with-default pair: the type says \"may be omitted\", the default says what omission means.\n- The return type `Element` (our `{ type, props, children }` shape) documents that this is a component.\n\n### Variant → presentation mapping\n\nUnion props shine when each variant maps to concrete presentation. Keep the mapping in a typed lookup:\n\n```ts\nconst toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'red' };\n```\n\n`Record<Tone, string>` forces an entry for EVERY member of the union — add a tone, and every mapping that forgot it stops compiling.\n\n### Common mistakes\n\n- `kind: string` instead of a literal union — accepts any typo, autocompletes nothing.\n- Optional prop without a default: `disabled` is then `boolean | undefined` everywhere it is used.\n- Defaulting with `||` (`props.count || 10` turns a legitimate 0 into 10 — use `??` or destructuring defaults).\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## Props get an interface\n\nA component's props are its public API — give them a named type:\n\n```ts\ninterface ButtonProps {\n  label: string;\n  kind: 'primary' | 'danger';   // a union of literals: only these two strings compile\n  disabled?: boolean;           // optional — callers may omit it\n}\n\nfunction Button({ label, kind, disabled = false }: ButtonProps): Element {\n  const className = 'btn btn-' + kind + (disabled ? ' btn-disabled' : '');\n  return { type: 'button', props: { className, disabled }, children: [label] };\n}\n```\n\nWalk the example:\n- `kind: 'primary' | 'danger'` is a **literal union** — passing `'primry'` is a compile error, which kills a whole class of typo bugs before runtime.\n- `disabled?: boolean` plus the **destructuring default** `disabled = false` is the idiomatic optional-with-default pair: the type says \"may be omitted\", the default says what omission means.\n- The return type `Element` (our `{ type, props, children }` shape) documents that this is a component.\n\n### Variant → presentation mapping\n\nUnion props shine when each variant maps to concrete presentation. Keep the mapping in a typed lookup:\n\n```ts\nconst toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'red' };\n```\n\n`Record<Tone, string>` forces an entry for EVERY member of the union — add a tone, and every mapping that forgot it stops compiling.\n\n### Common mistakes\n\n- `kind: string` instead of a literal union — accepts any typo, autocompletes nothing.\n- Optional prop without a default: `disabled` is then `boolean | undefined` everywhere it is used.\n- Defaulting with `||` (`props.count || 10` turns a legitimate 0 into 10 — use `??` or destructuring defaults).\n",
      "exercises": [
       {
        "id": "react-ts/typed-components/typing-props/quiz-literal-union",
@@ -367,13 +367,13 @@
        "xp": 5,
        "options": [
         "Faster string comparisons at runtime",
-        "The compiler rejects any other string, and editors autocomplete the two valid values",
+        "Other strings fail to compile, and editors autocomplete the two values",
         "The prop becomes optional",
-        "React validates the prop at runtime"
+        "React checks the value against the union at runtime and warns"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "A union of string literals narrows the type to exactly the valid values: typos fail at compile time and the editor offers the finite list. At runtime nothing changes — types are erased — which is why the GRADER here checks behavior while the starters still show the union.",
+       "explanation": "A union of string literals narrows the type to exactly the valid values: typos fail at compile time and the editor offers the finite list. At runtime nothing changes, because types are erased; the compiler is what catches the typo, and this course's grader runs it on every TypeScript answer.",
        "skills": [
         "react-ts/typed-components"
        ]
@@ -386,7 +386,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "10 — falsy values trigger the default",
+        "10 — destructuring defaults treat 0 as missing",
         "0 — destructuring defaults apply only to `undefined`",
         "undefined",
         "A type error"
@@ -635,13 +635,13 @@
        "xp": 5,
        "options": [
         "Inline types are not allowed for destructured parameters",
-        "Named types can be exported, reused by callers/tests/wrappers, and documented — the props ARE the public API",
+        "A named type can be exported and reused by callers, tests, and wrappers",
         "Interfaces run faster than inline types",
-        "Inline types cannot have optional fields"
+        "React checks named interfaces at runtime; inline types are erased"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Functionally they are the same to the compiler. The named interface earns its keep socially: a wrapper component can accept `ButtonProps & { icon: string }`, tests can import it, and the component’s API is greppable. Inline is fine for tiny private components.",
+       "explanation": "Functionally they are the same to the compiler, and both are erased at runtime. The props are the component’s public API, and the named interface earns its keep socially: a wrapper component can accept `ButtonProps & { icon: string }`, tests can import it, and the component’s API is greppable. Inline is fine for tiny private components.",
        "skills": [
         "react-ts/typed-components"
        ]
@@ -1196,8 +1196,8 @@
        "xp": 5,
        "options": [
         "Never — booleans are simpler",
-        "When a third variant is plausible: booleans force a SECOND boolean later (and the 4-state matrix includes impossible combinations)",
-        "Unions render faster",
+        "When a third mode is plausible, or two booleans could conflict",
+        "When the value comes from the server, since booleans do not survive JSON",
         "When the component has children"
        ],
        "answerIndex": 1,
@@ -1216,8 +1216,8 @@
        "xp": 5,
        "options": [
         "It makes rendering faster",
-        "Mutating props corrupts the OWNER’s data without a re-render; `readonly` turns that runtime landmine into a compile error",
-        "Readonly props use less memory",
+        "It turns a write to the owner’s data into a compile error",
+        "React skips diffing readonly props, since the type says they never change",
         "It is required for JSX"
        ],
        "answerIndex": 1,
@@ -1261,13 +1261,98 @@
         "react-ts/typed-components",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-ts/typed-components/typing-props/button-or-link-props",
+       "type": "code",
+       "title": "Props that forbid href and onClick together",
+       "prompt": "A design-system `Button` renders either a link or a real button. Today its props are one loose\nobject, so `{ label: 'Save' }` (does nothing) and `{ label: 'Save', href: '/x', onClick: save }`\n(which one wins?) both compile.\n\nReplace `ButtonProps` with a union of two shapes so that only valid combinations compile:\n\n- a link: `label: string`, `href: string`, and `onClick?: never`\n- a button: `label: string`, `onClick: () => void`, and `href?: never`\n\nKeep `elementFor(props)` returning `'a'` for links and `'button'` otherwise, with the return type\n`'a' | 'button'`. Do not use `any` or `as`. This exercise is graded by the TypeScript compiler.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "export type ButtonProps = {\n  label: string;\n  href?: string;\n  onClick?: () => void;\n};\n\nexport function elementFor(props: ButtonProps): 'a' | 'button' {\n  return props.href !== undefined ? 'a' : 'button';\n}",
+       "solution": "type LinkProps = { label: string; href: string; onClick?: never };\ntype ActionProps = { label: string; onClick: () => void; href?: never };\n\nexport type ButtonProps = LinkProps | ActionProps;\n\nexport function elementFor(props: ButtonProps): 'a' | 'button' {\n  return props.href !== undefined ? 'a' : 'button';\n}",
+       "tests": [],
+       "hints": [
+        "Write the two valid shapes as separate object types and join them with `|`.",
+        "An optional property of type `never` can only be left out, which is how a union member says \"this key must not be here\".",
+        "`{ label: string; href: string; onClick?: never } | { label: string; onClick: () => void; href?: never }`."
+       ],
+       "explanation": "A union of object types accepts a value that matches at least one member. `onClick?: never` on the link shape means the key can only be absent, so an object carrying both keys matches neither member and fails to compile. An object with neither key fails too, because each member requires its own key. The runtime check in `elementFor` stays the same: types describe which calls are legal, they do not change what the function does.",
+       "skills": [
+        "react-ts/typed-components",
+        "discriminated-unions",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "typeTests": "// test: a link with href compiles\nmod.elementFor({ label: 'Docs', href: '/docs' });\n\n// test: a button with onClick compiles\nmod.elementFor({ label: 'Save', onClick: () => {} });\n\n// test: href and onClick together do not compile\n// @ts-expect-error\nmod.elementFor({ label: 'Both', href: '/x', onClick: () => {} });\n\n// test: neither href nor onClick does not compile\n// @ts-expect-error\nmod.elementFor({ label: 'Nothing' });\n\n// test: elementFor returns 'a' | 'button', not any\nconst tag: Expect<Equal<ReturnType<typeof mod.elementFor>, 'a' | 'button'>> = true;\nconst notAny: Expect<Equal<IsAny<mod.ButtonProps>, false>> = true;"
+      },
+      {
+       "id": "react-ts/typed-components/typing-props/badge-tone-record",
+       "type": "code",
+       "title": "A tone union with a complete class map",
+       "prompt": "A `Badge` takes a `tone`. The starter types it as `string` and the class map as\n`Record<string, string>`, so `badgeClass('sucess')` compiles and returns `'badge undefined'`.\n\n1. Export `type Tone = 'neutral' | 'success' | 'warning' | 'danger'` (add `'danger'`, which the design\n   team asked for; its class is `'badge-red'`).\n2. Type `toneClass` as `Record<Tone, string>` so a missing tone is a compile error.\n3. Type `badgeClass(tone)` so it only accepts a `Tone` and returns `string`.\n\nDo not use `any` or `as`. Graded by the compiler.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export const toneClass: Record<string, string> = {\n  neutral: 'badge-grey',\n  success: 'badge-green',\n  warning: 'badge-amber',\n};\n\nexport function badgeClass(tone: string) {\n  return 'badge ' + toneClass[tone];\n}",
+       "solution": "export type Tone = 'neutral' | 'success' | 'warning' | 'danger';\n\nexport const toneClass: Record<Tone, string> = {\n  neutral: 'badge-grey',\n  success: 'badge-green',\n  warning: 'badge-amber',\n  danger: 'badge-red',\n};\n\nexport function badgeClass(tone: Tone): string {\n  return 'badge ' + toneClass[tone];\n}",
+       "tests": [],
+       "hints": [
+        "Start with the union type; everything else refers to it.",
+        "`Record<Tone, string>` requires a key for every member of `Tone`, so the map must gain a `danger` entry."
+       ],
+       "explanation": "`Record<Tone, string>` is an object type with exactly the keys of the union, all required. When the union grows, every map typed this way stops compiling until it gets the new entry, which is the check you want when a design system adds a variant. Typing the parameter as `Tone` moves the typo from a runtime `undefined` class to a compile error at the call site.",
+       "skills": [
+        "react-ts/typed-components",
+        "react-rendering"
+       ],
+       "typeTests": "// test: Tone is exactly the four tones\nconst tones: Expect<Equal<mod.Tone, 'neutral' | 'success' | 'warning' | 'danger'>> = true;\n\n// test: toneClass has one entry per tone\nconst keys: Expect<Equal<keyof typeof mod.toneClass, mod.Tone>> = true;\n\n// test: badgeClass accepts a Tone and returns a string\nconst param: Expect<Equal<Parameters<typeof mod.badgeClass>, [tone: mod.Tone]>> = true;\nconst result: Expect<Equal<ReturnType<typeof mod.badgeClass>, string>> = true;\n\n// test: a misspelled tone does not compile\n// @ts-expect-error\nmod.badgeClass('sucess');"
+      },
+      {
+       "id": "react-ts/typed-components/typing-props/button-component",
+       "type": "code",
+       "title": "Real React: a Button that is a link or a button",
+       "prompt": "Write a real React component `Button` (exported) whose props are a union:\n\n- link: `{ label: string; href: string; onClick?: never; tone?: 'primary' | 'danger' }` renders\n  `<a href={href} className=...>{label}</a>`\n- action: `{ label: string; onClick: () => void; href?: never; tone?: 'primary' | 'danger' }` renders\n  `<button type=\"button\" onClick={onClick} className=...>{label}</button>`\n\nThe class name is `'btn btn-' + tone`, with `tone` defaulting to `'primary'`. Export the props type as\n`ButtonProps`. The tests render your component in a DOM and query it by role and name; the type\ntests check that a link with an `onClick` does not compile.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "export type ButtonProps = {\n  label: string;\n  href?: string;\n  onClick?: () => void;\n  tone?: 'primary' | 'danger';\n};\n\nexport function Button(props: ButtonProps) {\n  // your code here\n  return null;\n}",
+       "solution": "type Tone = 'primary' | 'danger';\ntype LinkProps = { label: string; href: string; onClick?: never; tone?: Tone };\ntype ActionProps = { label: string; onClick: () => void; href?: never; tone?: Tone };\nexport type ButtonProps = LinkProps | ActionProps;\n\nexport function Button(props: ButtonProps) {\n  const className = 'btn btn-' + (props.tone ?? 'primary');\n  if (props.href !== undefined) {\n    return <a href={props.href} className={className}>{props.label}</a>;\n  }\n  return <button type=\"button\" className={className} onClick={props.onClick}>{props.label}</button>;\n}",
+       "tests": [
+        {
+         "name": "a link renders an anchor with its href",
+         "code": "\n          assert.equal(typeof mod.Button, 'function', 'export a component named Button');\n          rtl.render(React.createElement(mod.Button, { label: 'Docs', href: '/docs' }));\n          const link = rtl.screen.getByRole('link', { name: 'Docs' });\n          assert.equal(link.getAttribute('href'), '/docs');\n          assert.equal(link.className, 'btn btn-primary');\n          assert.equal(rtl.screen.queryByRole('button'), null, 'a link must not also render a button');\n        "
+        },
+        {
+         "name": "an action renders a button that calls onClick",
+         "code": "\n          let clicks = 0;\n          rtl.render(React.createElement(mod.Button, { label: 'Save', onClick: () => { clicks++; } }));\n          const button = rtl.screen.getByRole('button', { name: 'Save' });\n          assert.equal(button.getAttribute('type'), 'button');\n          rtl.fireEvent.click(button);\n          assert.equal(clicks, 1);\n        "
+        },
+        {
+         "name": "tone sets the class name",
+         "code": "\n          rtl.render(React.createElement(mod.Button, { label: 'Delete', tone: 'danger', onClick: () => {} }));\n          assert.equal(rtl.screen.getByRole('button', { name: 'Delete' }).className, 'btn btn-danger');\n        "
+        }
+       ],
+       "hints": [
+        "Check `props.href !== undefined` first; inside that branch TypeScript knows you have the link shape.",
+        "Compute the class name once: `'btn btn-' + (props.tone ?? 'primary')`."
+       ],
+       "explanation": "The union does two jobs. At compile time it rejects a link that also has a click handler, the call-site mistake that produces a link which navigates and saves at once. At run time the same `href !== undefined` check that narrows the type picks the element. Rendering a real `<a>` for navigation and a real `<button type=\"button\">` for actions gives each the right role, so assistive technology and the tests can find them by role and name.",
+       "skills": [
+        "react-ts/typed-components",
+        "discriminated-unions",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "typeTests": "// test: valid links and buttons compile\nconst a = <mod.Button label=\"Docs\" href=\"/docs\" />;\nconst b = <mod.Button label=\"Save\" onClick={() => {}} tone=\"danger\" />;\n\n// test: a link with an onClick does not compile\n// @ts-expect-error\nconst c = <mod.Button label=\"Both\" href=\"/x\" onClick={() => {}} />;\n\n// test: an unknown tone does not compile\n// @ts-expect-error\nconst d = <mod.Button label=\"Odd\" href=\"/x\" tone=\"green\" />;",
+       "previewEntry": "<div><mod.Button label=\"Docs\" href=\"#docs\" /> <mod.Button label=\"Delete\" tone=\"danger\" onClick={() => alert('deleted')} /></div>"
       }
      ]
     },
     {
      "id": "children-and-composition",
      "title": "Children, Slots, and Render Props",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## Components that hold other components\n\nThree composition styles cover almost everything:\n\n**1. Children** — the component wraps whatever it is given:\n\n```ts\ntype Child = Element | string;\n\ninterface CardProps { title: string; children: Child[] }\n\nfunction Card({ title, children }: CardProps): Element {\n  return {\n    type: 'div',\n    props: { className: 'card' },\n    children: [\n      { type: 'h3', props: {}, children: [title] },\n      { type: 'div', props: { className: 'card-body' }, children },\n    ],\n  };\n}\n```\n\nThe body div receives the children ARRAY as-is — Card positions them without inspecting them.\n\n**2. Slots** — multiple named children: `{ header: Element, footer: Element }`. Use when \"the children\" is not one blob but distinct regions.\n\n**3. Render props** — the parent provides a FUNCTION that produces elements:\n\n```ts\ninterface ListProps<T> {\n  items: T[];\n  renderItem: (item: T) => Element;\n}\n```\n\n`List` owns the looping and the `<ul>`/`<li>` scaffolding; the caller owns what each row looks like. The generic `<T>` ties the two props together: whatever type `items` holds, `renderItem` must accept.\n\n### Common mistakes\n\n- Typing children as `any[]` — you lose every guarantee; use `(Element | string)[]`.\n- A wrapper that clones/rebuilds its children — pass the references through untouched.\n- Render props typed `(item: any) => any`, which silently accepts a renderItem for the wrong row type.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## Components that hold other components\n\nThree composition styles cover almost everything:\n\n**1. Children** — the component wraps whatever it is given:\n\n```ts\ntype Child = Element | string;\n\ninterface CardProps { title: string; children: Child[] }\n\nfunction Card({ title, children }: CardProps): Element {\n  return {\n    type: 'div',\n    props: { className: 'card' },\n    children: [\n      { type: 'h3', props: {}, children: [title] },\n      { type: 'div', props: { className: 'card-body' }, children },\n    ],\n  };\n}\n```\n\nThe body div receives the children ARRAY as-is — Card positions them without inspecting them.\n\n**2. Slots** — multiple named children: `{ header: Element, footer: Element }`. Use when \"the children\" is not one blob but distinct regions.\n\n**3. Render props** — the parent provides a FUNCTION that produces elements:\n\n```ts\ninterface ListProps<T> {\n  items: T[];\n  renderItem: (item: T) => Element;\n}\n```\n\n`List` owns the looping and the `<ul>`/`<li>` scaffolding; the caller owns what each row looks like. The generic `<T>` ties the two props together: whatever type `items` holds, `renderItem` must accept.\n\n### Common mistakes\n\n- Typing children as `any[]` — you lose every guarantee; use `(Element | string)[]`.\n- A wrapper that clones/rebuilds its children — pass the references through untouched.\n- Render props typed `(item: any) => any`, which silently accepts a renderItem for the wrong row type.\n",
      "exercises": [
       {
        "id": "react-ts/typed-components/children-and-composition/quiz-children-type",
@@ -1280,11 +1365,11 @@
         "`string[]`",
         "`(Element | string)[]`",
         "`any[]`",
-        "`Element`"
+        "`Element[] | string[]`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Children are heterogeneous: text nodes are plain strings, everything else is an element object. The union array keeps both legal while still rejecting numbers, null holes, or raw data objects. (`any[]` also \"works\" — by turning off checking entirely.)",
+       "explanation": "Children are heterogeneous: text nodes are plain strings, everything else is an element object. The union array keeps both legal while still rejecting numbers, null holes, or raw data objects. `Element[] | string[]` looks close but allows only all-text or all-element lists, never a mix. (`any[]` also \"works\" — by turning off checking entirely.)",
        "skills": [
         "react-ts/typed-components"
        ]
@@ -1298,9 +1383,9 @@
        "xp": 5,
        "options": [
         "Generics make the loop faster",
-        "The compiler links the two props: pass `items: User[]` and `renderItem` must accept a `User` — mismatches fail at compile time",
-        "Generics are required for arrays",
-        "So List can render without a renderItem"
+        "`T` is inferred from `items`, so `renderItem` must accept that same type",
+        "Without a type parameter, TypeScript rejects `.map` over an array of objects",
+        "So List can call `renderItem` with a default item when `items` is empty"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1565,9 +1650,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Always — children is legacy",
-        "When the component must place different pieces in DIFFERENT locations of its layout",
-        "When there are more than three children",
+        "Always: React has deprecated the `children` prop in favor of named slots",
+        "When different pieces go in different regions of the layout",
+        "When the children update often, since slot props are compared by value, not by reference",
         "When the children are strings"
        ],
        "answerIndex": 1,
@@ -1925,9 +2010,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No — the root type must be stable",
-        "Yes — a component may return any valid tree each render; React reconciles, replacing subtrees whose type changed",
-        "Only with a key prop",
+        "No: React throws when the root element type differs from the previous render",
+        "Yes: when the root type changes, React replaces that subtree",
+        "Only if both roots carry the same `key`, so React can match the two trees",
         "Only class components can do this"
        ],
        "answerIndex": 1,
@@ -2071,13 +2156,36 @@
         "react-ts/typed-components",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-ts/typed-components/children-and-composition/typed-children-props",
+       "type": "code",
+       "title": "Type children and a render-prop child",
+       "prompt": "Two components ship with loose props. Type them so the compiler enforces how they are used:\n\n- `Card`: `title: string` and **required** `children: ReactNode` (a card without content is a bug).\n- `Toggle`: `initial?: boolean` and `children` that is a **function** receiving\n  `ToggleState = { on: boolean; toggle: () => void }` and returning `ReactNode`.\n\nExport `CardProps`, `ToggleState` and `ToggleProps`. Import the React types with\n`import type { ReactNode } from 'react'`. Do not use `any` or `as`. Graded by the compiler.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import { useState } from 'react';\n\nexport type CardProps = { title: string; children?: unknown };\nexport type ToggleState = { on: boolean; toggle: () => void };\nexport type ToggleProps = { initial?: boolean; children?: unknown };\n\nexport function Card({ title, children }: CardProps) {\n  return <section><h2>{title}</h2>{children}</section>;\n}\n\nexport function Toggle({ initial = false, children }: ToggleProps) {\n  const [on, setOn] = useState(initial);\n  return <>{children({ on, toggle: () => setOn((v) => !v) })}</>;\n}",
+       "solution": "import { useState } from 'react';\nimport type { ReactNode } from 'react';\n\nexport type CardProps = { title: string; children: ReactNode };\nexport type ToggleState = { on: boolean; toggle: () => void };\nexport type ToggleProps = { initial?: boolean; children: (state: ToggleState) => ReactNode };\n\nexport function Card({ title, children }: CardProps) {\n  return <section><h2>{title}</h2>{children}</section>;\n}\n\nexport function Toggle({ initial = false, children }: ToggleProps) {\n  const [on, setOn] = useState(initial);\n  return <>{children({ on, toggle: () => setOn((v) => !v) })}</>;\n}",
+       "tests": [],
+       "hints": [
+        "`ReactNode` covers strings, numbers, elements, arrays of them, `null` and `undefined`.",
+        "A render prop is an ordinary function type: `children: (state: ToggleState) => ReactNode`."
+       ],
+       "explanation": "JSX passes whatever sits between the tags as the `children` prop, so its type decides what may go there. `ReactNode` accepts anything React can render; making it required turns an empty card into a compile error. For `Toggle`, a function type means the child must be a function, and its parameter gets `ToggleState` from context, so `s.on` autocompletes and `s.of` fails. With `unknown`, the starter could not even call `children(...)`, which is the compiler telling you the contract was missing.",
+       "skills": [
+        "react-ts/typed-components",
+        "react-rendering",
+        "generics"
+       ],
+       "typeTests": "import type { ReactNode } from 'react';\n\n// test: a card with text or elements compiles\nconst a = <mod.Card title=\"Plan\">Two steps</mod.Card>;\nconst b = <mod.Card title=\"Plan\"><p>One</p><p>Two</p></mod.Card>;\n\n// test: a card without children does not compile\n// @ts-expect-error\nconst c = <mod.Card title=\"Empty\" />;\n\n// test: the render prop receives ToggleState\nconst d = <mod.Toggle>{(s) => { const ok: Expect<Equal<typeof s, mod.ToggleState>> = true; return s.on ? 'On' : 'Off'; }}</mod.Toggle>;\nconst fn: Expect<Equal<mod.ToggleProps['children'], (state: mod.ToggleState) => ReactNode>> = true;\n\n// test: plain text is not a valid Toggle child\n// @ts-expect-error\nconst e = <mod.Toggle>Not a function</mod.Toggle>;"
       }
      ]
     },
     {
      "id": "events-and-handlers",
      "title": "Typed Events & Handler Props",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## Handlers are typed contracts\n\nA callback prop's type says exactly what the child will report:\n\n```ts\ninterface SearchBoxProps {\n  value: string;\n  onChange: (value: string) => void;   // the child reports the NEW TEXT, not an event\n  onSubmit: (value: string) => void;\n}\n```\n\nPassing the extracted **value** instead of the raw event is a deliberate API choice: parents get what they care about, and only the leaf component knows event plumbing. In this course a simulated change event is:\n\n```ts\ninterface ChangeEvent { target: { value: string } }\ninterface CheckEvent  { target: { checked: boolean } }\ninterface KeyEvent    { key: string }\n```\n\n### Worked example: the extraction boundary\n\n```ts\nfunction SearchBox({ value, onChange }: SearchBoxProps): Element {\n  return {\n    type: 'input',\n    props: {\n      value,\n      onInput: (e: ChangeEvent) => onChange(e.target.value),  // unwrap HERE\n    },\n    children: [],\n  };\n}\n```\n\nThe arrow adapts between two signatures: the DOM-ish `(e: ChangeEvent) => void` that inputs emit, and the clean `(value: string) => void` the parent wants. That adapter line is the whole job of a controlled input.\n\nHandlers also **compose**: \"call the prop handler, then also track analytics\" is a function that calls two functions. You will write the composer.\n\n### Common mistakes\n\n- `onChange: Function` — accepts anything, guarantees nothing. Always write the full signature.\n- Forwarding the raw event upward — every parent now depends on the event shape.\n- Calling the handler instead of passing it: `onClick: handleClick()` fires during render.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## Handlers are typed contracts\n\nA callback prop's type says exactly what the child will report:\n\n```ts\ninterface SearchBoxProps {\n  value: string;\n  onChange: (value: string) => void;   // the child reports the NEW TEXT, not an event\n  onSubmit: (value: string) => void;\n}\n```\n\nPassing the extracted **value** instead of the raw event is a deliberate API choice: parents get what they care about, and only the leaf component knows event plumbing. In this course a simulated change event is:\n\n```ts\ninterface ChangeEvent { target: { value: string } }\ninterface CheckEvent  { target: { checked: boolean } }\ninterface KeyEvent    { key: string }\n```\n\n### Worked example: the extraction boundary\n\n```ts\nfunction SearchBox({ value, onChange }: SearchBoxProps): Element {\n  return {\n    type: 'input',\n    props: {\n      value,\n      onInput: (e: ChangeEvent) => onChange(e.target.value),  // unwrap HERE\n    },\n    children: [],\n  };\n}\n```\n\nThe arrow adapts between two signatures: the DOM-ish `(e: ChangeEvent) => void` that inputs emit, and the clean `(value: string) => void` the parent wants. That adapter line is the whole job of a controlled input.\n\nHandlers also **compose**: \"call the prop handler, then also track analytics\" is a function that calls two functions. You will write the composer.\n\n### Common mistakes\n\n- `onChange: Function` — accepts anything, guarantees nothing. Always write the full signature.\n- Forwarding the raw event upward — every parent now depends on the event shape.\n- Calling the handler instead of passing it: `onClick: handleClick()` fires during render.\n",
      "exercises": [
       {
        "id": "react-ts/typed-components/events-and-handlers/quiz-value-not-event",
@@ -2088,9 +2196,9 @@
        "xp": 5,
        "options": [
         "Events cannot cross component boundaries",
-        "Parents receive exactly the data they need; only the leaf knows how to unwrap events — swapping input for textarea later breaks nothing upstream",
+        "Parents get plain data, and only the leaf deals with the event object",
         "It avoids a memory leak",
-        "TypeScript cannot type event objects"
+        "A ChangeEvent prop forces every parent to attach its own DOM listener"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2108,9 +2216,9 @@
        "xp": 5,
        "options": [
         "Nothing wrong",
-        "`save()` is CALLED while building the element — the save runs at render time and onClick becomes its return value (likely undefined)",
-        "onClick must be named onPress",
-        "Buttons cannot have onClick in our convention"
+        "`save()` runs during render, and onClick gets its return value",
+        "onClick must be a string of code, as with the HTML `onclick` attribute",
+        "`save` is called on click with no event argument, so it cannot see the button"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2550,9 +2658,9 @@
        "xp": 5,
        "options": [
         "The blur-time event does not exist on inputs",
-        "Controlled inputs must re-render with the new value on EVERY keystroke — waiting until blur would freeze the input (state never updates, the input snaps back)",
+        "A controlled input shows `value`, so state must update on every keystroke",
         "Keystroke events are faster to dispatch",
-        "blur events cannot carry a value"
+        "The blur-time event fires before the text is committed, so it reads the old value"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2570,9 +2678,9 @@
        "xp": 5,
        "options": [
         "Nothing enforceable",
-        "The parent’s handler is async: the component may `await onSubmit(...)` — e.g. to show a spinner until it settles",
-        "onSubmit must be called exactly once",
-        "The component must validate email format"
+        "The handler is async, so the component may `await` it",
+        "The component must wrap each call in try/catch, or `onSubmit(...)` fails to compile",
+        "The component must validate `email` first, since the type only accepts valid addresses"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2838,14 +2946,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It stops React re-rendering; it belongs in the reducer",
-        "It stops the browser’s native form submission (full page navigation); it belongs in the event handler, as early as possible",
+        "It stops the event bubbling up to parent elements; it belongs in the submit handler",
+        "It stops the browser’s native form submission; it belongs at the top of the handler",
         "It cancels the fetch; it belongs in cleanup",
         "It blocks other handlers; it belongs in useEffect"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Native form submit navigates the page — the SPA killer. preventDefault is an imperative instruction to the event object, so it can only live where the event exists: the handler. Calling it first means even an early-return validation path cannot accidentally let the navigation through.",
+       "explanation": "Native form submit navigates the page — the SPA killer. preventDefault is an imperative instruction to the event object, so it can only live where the event exists: the handler. Calling it first means even an early-return validation path cannot accidentally let the navigation through. Stopping the event from bubbling is a different call, `stopPropagation`.",
        "skills": [
         "react-ts/typed-components"
        ]
@@ -2924,8 +3032,8 @@
        "xp": 5,
        "options": [
         "composeHandlers is slow",
-        "Each render creates a NEW composed function; children comparing props by reference see a change every time and re-render",
-        "memo ignores function props",
+        "Each render makes a new function, so memo’s reference check always fails",
+        "memo skips function props, so handler changes are never seen",
         "It breaks the event system"
        ],
        "answerIndex": 1,
@@ -2978,13 +3086,87 @@
         "higher-order-functions",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-ts/typed-components/events-and-handlers/typed-change-handlers",
+       "type": "code",
+       "title": "Typed DOM event handlers",
+       "prompt": "These adapters turn React DOM events into plain values for the parent (the \"unwrap at the leaf\"\npattern from the lesson), but under `strict` the untyped parameters do not compile.\n\nType them with React's event types:\n\n- `valueHandler(set: (value: string) => void)` returns a handler for `ChangeEvent<HTMLInputElement>`\n  that calls `set(e.target.value)`.\n- `checkedHandler(set: (checked: boolean) => void)` returns a handler for\n  `ChangeEvent<HTMLInputElement>` that calls `set(e.target.checked)`.\n- `onEnter(run: (value: string) => void)` returns a handler for `KeyboardEvent<HTMLInputElement>` that\n  calls `run(e.currentTarget.value)` only when `e.key === 'Enter'`.\n\nImport the types with `import type { ChangeEvent, KeyboardEvent } from 'react'`. Do not use `any` or `as`. The compiler\nchecks the types; run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "export function valueHandler(set) {\n  return (e) => set(e.target.value);\n}\n\nexport function checkedHandler(set) {\n  return (e) => set(e.target.checked);\n}\n\nexport function onEnter(run) {\n  return (e) => {\n    if (e.key === 'Enter') run(e.currentTarget.value);\n  };\n}",
+       "solution": "import type { ChangeEvent, KeyboardEvent } from 'react';\n\nexport function valueHandler(set: (value: string) => void) {\n  return (e: ChangeEvent<HTMLInputElement>) => set(e.target.value);\n}\n\nexport function checkedHandler(set: (checked: boolean) => void) {\n  return (e: ChangeEvent<HTMLInputElement>) => set(e.target.checked);\n}\n\nexport function onEnter(run: (value: string) => void) {\n  return (e: KeyboardEvent<HTMLInputElement>) => {\n    if (e.key === 'Enter') run(e.currentTarget.value);\n  };\n}",
+       "tests": [
+        {
+         "name": "valueHandler passes the text through",
+         "code": "\n          assert.equal(typeof mod.valueHandler, 'function', 'export valueHandler');\n          let got = null;\n          mod.valueHandler((v) => { got = v; })({ target: { value: 'milk' } });\n          assert.equal(got, 'milk');\n        "
+        },
+        {
+         "name": "checkedHandler passes checked through",
+         "code": "\n          let got = null;\n          mod.checkedHandler((c) => { got = c; })({ target: { checked: true } });\n          assert.equal(got, true);\n        "
+        },
+        {
+         "name": "onEnter fires only for Enter",
+         "code": "\n          const seen = [];\n          const h = mod.onEnter((v) => seen.push(v));\n          h({ key: 'a', currentTarget: { value: 'x' } });\n          h({ key: 'Enter', currentTarget: { value: 'eggs' } });\n          assert.deepStrictEqual(seen, ['eggs']);\n        "
+        }
+       ],
+       "hints": [
+        "Each starter error is TS7006 (\"Parameter implicitly has an 'any' type\"): every parameter needs a type.",
+        "The returned arrow needs `(e: ChangeEvent<HTMLInputElement>)` or `(e: KeyboardEvent<HTMLInputElement>)`; the outer parameter is a callback type."
+       ],
+       "explanation": "React wraps DOM events in its own event types, generic over the element: `ChangeEvent<HTMLInputElement>` gives `e.target.value: string` and `e.target.checked: boolean`. Typing the returned arrow lets the adapter drop straight into `onChange` or `onKeyDown`, and typing the callback parameter means the parent's setter is checked too: a `(n: number) => void` setter is rejected because the adapter will hand it a string. `currentTarget` is the element the handler is attached to, typed from the generic; `target` on a keyboard event is only an `EventTarget`.",
+       "skills": [
+        "react-ts/typed-components",
+        "higher-order-functions",
+        "dom-events"
+       ],
+       "tier": "core",
+       "typeTests": "import type { ChangeEvent, KeyboardEvent } from 'react';\n\n// test: valueHandler takes a ChangeEvent on an input and reports a string\nconst p1: Expect<Equal<Parameters<ReturnType<typeof mod.valueHandler>>[0], ChangeEvent<HTMLInputElement>>> = true;\nconst i1 = <input onChange={mod.valueHandler((v) => { const s: Expect<Equal<typeof v, string>> = true; })} />;\n\n// test: checkedHandler reports a boolean\nconst i2 = <input type=\"checkbox\" onChange={mod.checkedHandler((c) => { const b: Expect<Equal<typeof c, boolean>> = true; })} />;\n\n// test: onEnter handles keyboard events\nconst p3: Expect<Equal<Parameters<ReturnType<typeof mod.onEnter>>[0], KeyboardEvent<HTMLInputElement>>> = true;\nconst i3 = <input onKeyDown={mod.onEnter(() => {})} />;\n\n// test: a setter for numbers is rejected\n// @ts-expect-error\nmod.valueHandler((n: number) => {});"
+      },
+      {
+       "id": "react-ts/typed-components/events-and-handlers/tag-input-component",
+       "type": "code",
+       "title": "Real React: a tag input with typed keyboard events",
+       "prompt": "Write `TagInput({ tags, onAdd, onRemove }: TagInputProps)` as a real React component. Export the type\n`TagInputProps = { tags: string[]; onAdd: (tag: string) => void; onRemove: (tag: string) => void }`.\n\n- A text input labelled **Add tag** (use `<label>Add tag <input ... /></label>` or `aria-label`).\n  The component keeps the draft text in its own state.\n- Pressing **Enter** in the input calls `onAdd(draft.trim())` and clears the draft, but only when the\n  trimmed draft is not empty and not already in `tags`.\n- Each tag renders as a list item with its text and a button named **Remove &lt;tag&gt;** (for example\n  \"Remove milk\") that calls `onRemove(tag)`.\n\nType the key handler as `KeyboardEvent<HTMLInputElement>` and the change handler as\n`ChangeEvent<HTMLInputElement>` (import both as types from `react`).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import { useState } from 'react';\n\nexport type TagInputProps = { tags: string[]; onAdd: (tag: string) => void; onRemove: (tag: string) => void };\n\nexport function TagInput({ tags, onAdd, onRemove }: TagInputProps) {\n  const [draft, setDraft] = useState('');\n  // your code here\n  return <input aria-label=\"Add tag\" value={draft} readOnly />;\n}",
+       "solution": "import { useState } from 'react';\nimport type { ChangeEvent, KeyboardEvent } from 'react';\n\nexport type TagInputProps = { tags: string[]; onAdd: (tag: string) => void; onRemove: (tag: string) => void };\n\nexport function TagInput({ tags, onAdd, onRemove }: TagInputProps) {\n  const [draft, setDraft] = useState('');\n\n  function handleChange(e: ChangeEvent<HTMLInputElement>) {\n    setDraft(e.target.value);\n  }\n\n  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {\n    if (e.key !== 'Enter') return;\n    e.preventDefault();\n    const tag = draft.trim();\n    if (tag === '' || tags.includes(tag)) return;\n    onAdd(tag);\n    setDraft('');\n  }\n\n  return (\n    <div>\n      <label>\n        Add tag <input value={draft} onChange={handleChange} onKeyDown={handleKeyDown} />\n      </label>\n      <ul>\n        {tags.map((tag) => (\n          <li key={tag}>\n            {tag} <button type=\"button\" onClick={() => onRemove(tag)}>Remove {tag}</button>\n          </li>\n        ))}\n      </ul>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "Enter adds the trimmed tag and clears the input",
+         "code": "\n          assert.equal(typeof mod.TagInput, 'function', 'export a component named TagInput');\n          const added = [];\n          rtl.render(React.createElement(mod.TagInput, { tags: [], onAdd: (t) => added.push(t), onRemove: () => {} }));\n          const input = rtl.screen.getByRole('textbox', { name: 'Add tag' });\n          rtl.fireEvent.change(input, { target: { value: '  eggs ' } });\n          assert.equal(input.value, '  eggs ', 'the input shows the draft');\n          rtl.fireEvent.keyDown(input, { key: 'Enter' });\n          assert.deepStrictEqual(added, ['eggs']);\n          assert.equal(input.value, '');\n        "
+        },
+        {
+         "name": "blank tags, duplicates and other keys add nothing",
+         "code": "\n          const added = [];\n          rtl.render(React.createElement(mod.TagInput, { tags: ['milk'], onAdd: (t) => added.push(t), onRemove: () => {} }));\n          const input = rtl.screen.getByRole('textbox', { name: 'Add tag' });\n          rtl.fireEvent.change(input, { target: { value: '   ' } });\n          rtl.fireEvent.keyDown(input, { key: 'Enter' });\n          rtl.fireEvent.change(input, { target: { value: 'milk' } });\n          rtl.fireEvent.keyDown(input, { key: 'Enter' });\n          rtl.fireEvent.change(input, { target: { value: 'bread' } });\n          rtl.fireEvent.keyDown(input, { key: 'a' });\n          rtl.fireEvent.keyDown(input, { key: 'Tab' });\n          assert.deepStrictEqual(added, []);\n          assert.equal(input.value, 'bread', 'the input keeps the draft');\n        "
+        },
+        {
+         "name": "each tag has a Remove button",
+         "code": "\n          const removed = [];\n          rtl.render(React.createElement(mod.TagInput, { tags: ['milk', 'eggs'], onAdd: () => {}, onRemove: (t) => removed.push(t) }));\n          assert.equal(rtl.screen.getAllByRole('listitem').length, 2);\n          rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Remove eggs' }));\n          assert.deepStrictEqual(removed, ['eggs']);\n        "
+        }
+       ],
+       "hints": [
+        "Keep `draft` in `useState`; the input is controlled: `value={draft}` plus an `onChange` that sets it.",
+        "In the `onKeyDown` handler, return early unless `e.key === 'Enter'`, then check the trimmed draft against `tags`."
+       ],
+       "explanation": "The draft is local state because only this component cares about half-typed text; the list of tags belongs to the parent, so the component reports `onAdd(tag)` with a plain string instead of the event. Typing the handlers with `ChangeEvent<HTMLInputElement>` and `KeyboardEvent<HTMLInputElement>` gives `e.target.value` and `e.key` their real types. Labelling the input and naming each button \"Remove <tag>\" is what lets a user of a screen reader, and the tests, find the right control.",
+       "skills": [
+        "react-ts/typed-components",
+        "dom-events",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "previewEntry": "function Host() {\n  const [tags, setTags] = React.useState(['milk']);\n  return <mod.TagInput tags={tags} onAdd={(t) => setTags([...tags, t])} onRemove={(t) => setTags(tags.filter((x) => x !== t))} />;\n}\nroot.render(<Host />);"
       }
      ]
     },
     {
      "id": "generic-components",
      "title": "Generic Components: List<T>, Select<T>, Table<T>",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## One component, any row type\n\nA generic component takes its data type as a parameter. The component never touches `T`'s insides directly — the caller supplies the accessor functions:\n\n```ts\ninterface SelectProps<T> {\n  options: T[];\n  getValue: (opt: T) => string;   // the caller knows how to identify an option\n  getLabel: (opt: T) => string;   // ...and how to display it\n  selected: string;\n}\n```\n\nThe division of knowledge is the design: `Select` owns structure (the `option` elements, the selected flag); the caller owns domain (what a User or a Currency looks like).\n\n### Column definitions drive tables\n\nThe flagship pattern. A table is configured by an array of typed column definitions:\n\n```ts\ninterface ColumnDef<T> {\n  header: string;\n  cell: (row: T) => string;    // every column knows how to render its cell from a row\n}\n\nconst cols: ColumnDef<User>[] = [\n  { header: 'Name',  cell: (u) => u.name },\n  { header: 'Email', cell: (u) => u.email.toLowerCase() },\n];\n```\n\nWalk it: the table component loops rows × columns calling `col.cell(row)` — it needs zero knowledge of User. Adding a column is DATA (a new entry), not new component code. Every serious table library (TanStack Table, AG Grid) is this pattern grown up.\n\n### Common mistakes\n\n- Writing `options: any[]` — then `getLabel` for the wrong type is accepted silently.\n- The component reaching into `T` (`opt.label`) — now it only works for one shape; accessors exist so it never has to.\n- Forgetting generics are ERASED: at runtime there is no `T`, so behavior tests look identical to JS — the types pay off at the call sites.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## One component, any row type\n\nA generic component takes its data type as a parameter. The component never touches `T`'s insides directly — the caller supplies the accessor functions:\n\n```ts\ninterface SelectProps<T> {\n  options: T[];\n  getValue: (opt: T) => string;   // the caller knows how to identify an option\n  getLabel: (opt: T) => string;   // ...and how to display it\n  selected: string;\n}\n```\n\nThe division of knowledge is the design: `Select` owns structure (the `option` elements, the selected flag); the caller owns domain (what a User or a Currency looks like).\n\n### Column definitions drive tables\n\nThe flagship pattern. A table is configured by an array of typed column definitions:\n\n```ts\ninterface ColumnDef<T> {\n  header: string;\n  cell: (row: T) => string;    // every column knows how to render its cell from a row\n}\n\nconst cols: ColumnDef<User>[] = [\n  { header: 'Name',  cell: (u) => u.name },\n  { header: 'Email', cell: (u) => u.email.toLowerCase() },\n];\n```\n\nWalk it: the table component loops rows × columns calling `col.cell(row)` — it needs zero knowledge of User. Adding a column is DATA (a new entry), not new component code. Every serious table library (TanStack Table, AG Grid) is this pattern grown up.\n\n### Common mistakes\n\n- Writing `options: any[]` — then `getLabel` for the wrong type is accepted silently.\n- The component reaching into `T` (`opt.label`) — now it only works for one shape; accessors exist so it never has to.\n- Forgetting generics are ERASED: at runtime there is no `T`, so behavior tests look identical to JS — the types pay off at the call sites.\n",
      "exercises": [
       {
        "id": "react-ts/typed-components/generic-components/quiz-accessor-why",
@@ -2995,8 +3177,8 @@
        "xp": 5,
        "options": [
         "Property access is slow",
-        "So Select works for ANY option type — the caller supplies the knowledge of its own shape, and the compiler checks the accessor against T",
-        "Because generics cannot access properties",
+        "So Select works for any option type, with the accessor checked against T",
+        "Because `opt.label` on a generic `T` compiles but returns undefined at runtime",
         "To avoid re-renders"
        ],
        "answerIndex": 1,
@@ -3015,14 +3197,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A runtime type check on items",
-        "Just `function List(props)` — generics and annotations are erased at compile time",
+        "A runtime `Array.isArray` check on `items`, emitted from the `T[]` annotation",
+        "`function List(props)`, with no trace of `T`",
         "A hidden `T` argument",
-        "A Proxy that validates property access"
+        "A Proxy around `props` that checks each property read against `T`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "TypeScript types exist only before transpilation; emitted JS has no trace of them. That is why our grader tests behavior — and why \"it compiles\" never replaces tests: the types verify CONSISTENCY between call sites, the tests verify what the code does.",
+       "explanation": "TypeScript types exist only before transpilation; generics and annotations are erased at compile time, so emitted JS has no trace of them. That is why our grader tests behavior — and why \"it compiles\" never replaces tests: the types verify CONSISTENCY between call sites, the tests verify what the code does.",
        "skills": [
         "react-ts/typed-components",
         "generics"
@@ -3729,13 +3911,13 @@
        "xp": 5,
        "options": [
         "Two parameters run faster",
-        "Input and output types are independent: mapping users to strings needs T=User, U=string — one parameter would force fn to return the same type it received",
+        "The output type can differ from the input type, as when users map to strings",
         "U is required for arrays",
-        "One parameter is a syntax error"
+        "With one parameter, TypeScript infers `T` as `unknown` and the callback loses its types"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Each type parameter is an independent degree of freedom. `<T>` alone could only type transformations T→T; the second parameter lets the compiler infer the OUTPUT type from the callback and flow it onward — which is exactly how Array.prototype.map is typed in the standard library.",
+       "explanation": "Each type parameter is an independent degree of freedom. Mapping users to strings needs T=User, U=string; `<T>` alone could only type transformations T→T, forcing fn to return the type it received; the second parameter lets the compiler infer the OUTPUT type from the callback and flow it onward — which is exactly how Array.prototype.map is typed in the standard library.",
        "skills": [
         "react-ts/typed-components",
         "generics"
@@ -3750,13 +3932,13 @@
        "xp": 5,
        "options": [
         "`function Table<T>(...)` and hope",
-        "`function Table<T extends { id: string }>(...)` — a generic constraint",
+        "`function Table<T extends { id: string }>(...)`",
         "`function Table(rows: { id: string }[])` — forget generics",
         "`function Table<T | { id: string }>(...)`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "`T extends { id: string }` keeps the full row type flowing through (cells still see every field) while guaranteeing the one property the component itself reads. Option 3 type-checks but NARROWS rows to just `{id}` inside — your cell accessors lose their fields.",
+       "explanation": "A generic constraint: `T extends { id: string }` keeps the full row type flowing through (cells still see every field) while guaranteeing the one property the component itself reads. The non-generic `rows: { id: string }[]` version type-checks but NARROWS rows to just `{id}` inside — your cell accessors lose their fields.",
        "skills": [
         "react-ts/typed-components",
         "generics"
@@ -3801,6 +3983,90 @@
         "generics",
         "react-rendering"
        ]
+      },
+      {
+       "id": "react-ts/typed-components/generic-components/generic-list-props",
+       "type": "code",
+       "title": "A generic List<T> with a typed renderItem",
+       "prompt": "The starter's `List` takes `items: any[]`, so `renderItem={(u) => u.emial}` compiles and renders\nnothing. Make it generic:\n\n```ts\nexport type ListProps<T> = {\n  items: readonly T[];\n  getKey: (item: T) => string | number;\n  renderItem: (item: T, index: number) => ReactNode;\n  empty?: ReactNode;\n};\nexport function List<T>(props: ListProps<T>) { ... }\n```\n\nKeep the rendering as it is. Do not use `any` or `as`. Graded by the compiler: the tests check that `T` is inferred from\n`items` at the call site and that a wrong property in `renderItem` is an error.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import type { ReactNode } from 'react';\n\nexport type ListProps = {\n  items: any[];\n  getKey: (item: any) => string | number;\n  renderItem: (item: any, index: number) => ReactNode;\n  empty?: ReactNode;\n};\n\nexport function List({ items, getKey, renderItem, empty = null }: ListProps) {\n  if (items.length === 0) return <>{empty}</>;\n  return <ul>{items.map((item, i) => <li key={getKey(item)}>{renderItem(item, i)}</li>)}</ul>;\n}",
+       "solution": "import type { ReactNode } from 'react';\n\nexport type ListProps<T> = {\n  items: readonly T[];\n  getKey: (item: T) => string | number;\n  renderItem: (item: T, index: number) => ReactNode;\n  empty?: ReactNode;\n};\n\nexport function List<T>({ items, getKey, renderItem, empty = null }: ListProps<T>) {\n  if (items.length === 0) return <>{empty}</>;\n  return <ul>{items.map((item, i) => <li key={getKey(item)}>{renderItem(item, i)}</li>)}</ul>;\n}",
+       "tests": [],
+       "hints": [
+        "Add a type parameter to both the props type and the function: `ListProps<T>` and `function List<T>(props: ListProps<T>)`.",
+        "Replace every `any` in the props with `T`. TypeScript infers `T` from the `items` prop when the component is used."
+       ],
+       "explanation": "A generic component is a generic function: `List<T>` declares a type parameter, and JSX infers it from the props at each use, the same way `map` infers from its array. Because `items`, `getKey` and `renderItem` all mention the same `T`, the callbacks get the item type for free and a typo inside them fails to compile. `readonly T[]` accepts both mutable and readonly arrays and promises the component will not change the caller's list.",
+       "skills": [
+        "react-ts/typed-components",
+        "generics",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "typeTests": "type User = { id: number; name: string };\nconst users: User[] = [{ id: 1, name: 'Ada' }];\n\n// test: renderItem receives the item type inferred from items\nconst a = <mod.List items={users} getKey={(u) => u.id} renderItem={(u) => { const ok: Expect<Equal<typeof u, User>> = true; return u.name; }} />;\nconst b = <mod.List items={['a', 'b']} getKey={(s) => s} renderItem={(s) => s.toUpperCase()} />;\n\n// test: a property the item does not have is an error\n// @ts-expect-error\nconst c = <mod.List items={users} getKey={(u) => u.id} renderItem={(u) => u.emial} />;\n\n// test: ListProps is generic, not any\nconst d: Expect<Equal<Parameters<mod.ListProps<User>['renderItem']>[0], User>> = true;\nconst e: Expect<Equal<mod.ListProps<User>['items'], readonly User[]>> = true;"
+      },
+      {
+       "id": "react-ts/typed-components/generic-components/select-props-generic",
+       "type": "code",
+       "title": "A generic Select whose value matches its options",
+       "prompt": "Type the props of a generic `Select` so the value, the label function and the change callback all\nagree with the options:\n\n```ts\nexport type SelectProps<T> = {\n  options: readonly T[];\n  value: T | null;\n  getLabel: (option: T) => string;\n  onChange: (next: T) => void;\n};\n```\n\nand export `optionLabels<T>(props: SelectProps<T>): string[]` returning the label of every option. A\nvalue of a different type than the options (for example a string code when the options are objects)\nmust not compile. Do not use `any` or `as`. Graded by the compiler.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type SelectProps = {\n  options: readonly unknown[];\n  value: unknown;\n  getLabel: (option: unknown) => string;\n  onChange: (next: unknown) => void;\n};\n\nexport function optionLabels(props: SelectProps): string[] {\n  return props.options.map(props.getLabel);\n}",
+       "solution": "export type SelectProps<T> = {\n  options: readonly T[];\n  value: T | null;\n  getLabel: (option: T) => string;\n  onChange: (next: T) => void;\n};\n\nexport function optionLabels<T>(props: SelectProps<T>): string[] {\n  return props.options.map(props.getLabel);\n}",
+       "tests": [],
+       "hints": [
+        "One type parameter `T` is the option type; every prop mentions it.",
+        "Make the function generic too, so `T` is inferred from `options` at each call."
+       ],
+       "explanation": "With one `T` shared by `options`, `value`, `getLabel` and `onChange`, the compiler infers `T` from the options and then checks the rest against it. A string `value` next to object options has no common type with them, so the call fails at the `value` line. With `unknown` the starter compiled everything, but `getLabel` could not read `o.name` without a cast, which is the cost of an untyped component.",
+       "skills": [
+        "react-ts/typed-components",
+        "generics"
+       ],
+       "typeTests": "type Lang = { code: string; name: string };\nconst dutch: Lang = { code: 'nl', name: 'Dutch' };\n\n// test: onChange and getLabel receive the option type\nmod.optionLabels({\n  options: [dutch],\n  value: null,\n  getLabel: (o) => o.name,\n  onChange: (o) => { const ok: Expect<Equal<typeof o, Lang>> = true; },\n});\n\n// test: a value of another type does not compile\nmod.optionLabels({\n  options: [dutch],\n  // @ts-expect-error\n  value: 'nl',\n  getLabel: (o) => o.name,\n  onChange: () => {},\n});\n\n// test: optionLabels returns string[]\nconst r: Expect<Equal<ReturnType<typeof mod.optionLabels<Lang>>, string[]>> = true;\nconst v: Expect<Equal<mod.SelectProps<Lang>['value'], Lang | null>> = true;"
+      },
+      {
+       "id": "react-ts/typed-components/generic-components/list-component",
+       "type": "code",
+       "title": "Real React: a generic List component",
+       "prompt": "Write a real generic component `List<T>` and export it with its props type:\n\n```ts\nexport type ListProps<T> = {\n  label: string;                       // accessible name of the list\n  items: readonly T[];\n  getKey: (item: T) => string | number;\n  renderItem: (item: T) => ReactNode;\n  emptyText: string;\n};\n```\n\n- With items: `<ul aria-label={label}>` with one `<li key={getKey(item)}>` per item containing\n  `renderItem(item)`.\n- Without items: a `<p>` containing `emptyText`, and no list.\n\nTests query the list by role and name and count its list items; the type tests check that\n`renderItem` gets the inferred item type.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import type { ReactNode } from 'react';\n\nexport type ListProps<T> = {\n  label: string;\n  items: readonly T[];\n  getKey: (item: T) => string | number;\n  renderItem: (item: T) => ReactNode;\n  emptyText: string;\n};\n\nexport function List<T>(props: ListProps<T>) {\n  // your code here\n  return null;\n}",
+       "solution": "import type { ReactNode } from 'react';\n\nexport type ListProps<T> = {\n  label: string;\n  items: readonly T[];\n  getKey: (item: T) => string | number;\n  renderItem: (item: T) => ReactNode;\n  emptyText: string;\n};\n\nexport function List<T>({ label, items, getKey, renderItem, emptyText }: ListProps<T>) {\n  if (items.length === 0) return <p>{emptyText}</p>;\n  return (\n    <ul aria-label={label}>\n      {items.map((item) => <li key={getKey(item)}>{renderItem(item)}</li>)}\n    </ul>\n  );\n}",
+       "tests": [
+        {
+         "name": "renders one list item per item, inside a named list",
+         "code": "\n          assert.equal(typeof mod.List, 'function', 'export a component named List');\n          const users = [{ id: 1, name: 'Ada' }, { id: 2, name: 'Linus' }];\n          rtl.render(React.createElement(mod.List, { label: 'Team', items: users, getKey: (u) => u.id, renderItem: (u) => u.name, emptyText: 'Nobody' }));\n          const list = rtl.screen.getByRole('list', { name: 'Team' });\n          const rows = rtl.within(list).getAllByRole('listitem');\n          assert.deepStrictEqual(rows.map((r) => r.textContent), ['Ada', 'Linus']);\n        "
+        },
+        {
+         "name": "renderItem output is rendered as elements",
+         "code": "\n          rtl.render(React.createElement(mod.List, {\n            label: 'Links', items: ['docs', 'blog'], getKey: (s) => s,\n            renderItem: (s) => React.createElement('a', { href: '/' + s }, s), emptyText: 'None',\n          }));\n          assert.equal(rtl.screen.getByRole('link', { name: 'blog' }).getAttribute('href'), '/blog');\n        "
+        },
+        {
+         "name": "empty items show the empty text and no list",
+         "code": "\n          rtl.render(React.createElement(mod.List, { label: 'Team', items: [], getKey: (u) => u, renderItem: (u) => u, emptyText: 'Nobody yet' }));\n          assert.ok(rtl.screen.getByText('Nobody yet'));\n          assert.equal(rtl.screen.queryByRole('list'), null);\n        "
+        }
+       ],
+       "hints": [
+        "Destructure the props, return the `<p>` early when `items.length === 0`.",
+        "`aria-label={label}` on the `<ul>` gives the list its accessible name."
+       ],
+       "explanation": "The component is generic in exactly the way `Array.prototype.map` is: the caller's `items` fix `T`, and the callbacks are checked against it. Keys come from the caller through `getKey` because only the caller knows which field is stable; using the index would make React reuse the wrong row after a reorder. The empty state is a separate branch, so a screen reader does not announce an empty list.",
+       "skills": [
+        "react-ts/typed-components",
+        "generics",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "typeTests": "type User = { id: number; name: string };\nconst users: User[] = [{ id: 1, name: 'Ada' }];\n\n// test: renderItem receives the inferred item type\nconst a = <mod.List label=\"Team\" items={users} getKey={(u) => u.id} renderItem={(u) => { const ok: Expect<Equal<typeof u, User>> = true; return u.name; }} emptyText=\"-\" />;\n\n// test: a wrong property in renderItem does not compile\n// @ts-expect-error\nconst b = <mod.List label=\"Team\" items={users} getKey={(u) => u.id} renderItem={(u) => u.title} emptyText=\"-\" />;",
+       "previewEntry": "<mod.List label=\"Team\" items={[{ id: 1, name: 'Ada' }, { id: 2, name: 'Linus' }]} getKey={(u) => u.id} renderItem={(u) => <strong>{u.name}</strong>} emptyText=\"Nobody yet\" />"
       }
      ]
     }
@@ -3813,7 +4079,7 @@
     {
      "id": "typed-hooks-logic",
      "title": "Custom-Hook Logic as Pure Functions",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## The hook is a wrapper; the logic is a function\n\nA custom hook like `useCounter` is 90% plain logic and 10% React wiring. We extract the 90% and type it:\n\n```ts\ninterface CounterLogic {\n  value: number;\n  increment: () => CounterLogic;   // transitions return the NEXT logic object\n  decrement: () => CounterLogic;\n  reset: () => CounterLogic;\n}\n\nfunction makeCounterLogic(value: number, initial = value): CounterLogic {\n  return {\n    value,\n    increment: () => makeCounterLogic(value + 1, initial),\n    decrement: () => makeCounterLogic(value - 1, initial),\n    reset: () => makeCounterLogic(initial, initial),\n  };\n}\n```\n\nWalk it: each action **returns a new logic object** instead of mutating — the same replace-don't-mutate contract as setState. The real hook becomes a four-liner (`useState` + delegating callbacks), and THIS function is where tests and types live.\n\nPagination is the other classic:\n\n```ts\ninterface PageInfo {\n  page: number; totalPages: number;\n  canPrev: boolean; canNext: boolean;\n  start: number; end: number;      // slice window for the current page\n}\n```\n\nEverything in `PageInfo` derives from three numbers (totalItems, pageSize, requested page). One pure function computes it; the component slices with `items.slice(start, end)`.\n\n### Common mistakes\n\n- Logic buried inside the hook closure — untestable without rendering.\n- Mutating the returned object (`logic.value++`) instead of calling a transition.\n- Pagination recomputed ad-hoc in five components, each with its own off-by-one.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## The hook is a wrapper; the logic is a function\n\nA custom hook like `useCounter` is 90% plain logic and 10% React wiring. We extract the 90% and type it:\n\n```ts\ninterface CounterLogic {\n  value: number;\n  increment: () => CounterLogic;   // transitions return the NEXT logic object\n  decrement: () => CounterLogic;\n  reset: () => CounterLogic;\n}\n\nfunction makeCounterLogic(value: number, initial = value): CounterLogic {\n  return {\n    value,\n    increment: () => makeCounterLogic(value + 1, initial),\n    decrement: () => makeCounterLogic(value - 1, initial),\n    reset: () => makeCounterLogic(initial, initial),\n  };\n}\n```\n\nWalk it: each action **returns a new logic object** instead of mutating — the same replace-don't-mutate contract as setState. The real hook becomes a four-liner (`useState` + delegating callbacks), and THIS function is where tests and types live.\n\nPagination is the other classic:\n\n```ts\ninterface PageInfo {\n  page: number; totalPages: number;\n  canPrev: boolean; canNext: boolean;\n  start: number; end: number;      // slice window for the current page\n}\n```\n\nEverything in `PageInfo` derives from three numbers (totalItems, pageSize, requested page). One pure function computes it; the component slices with `items.slice(start, end)`.\n\n### Common mistakes\n\n- Logic buried inside the hook closure — untestable without rendering.\n- Mutating the returned object (`logic.value++`) instead of calling a transition.\n- Pagination recomputed ad-hoc in five components, each with its own off-by-one.\n",
      "exercises": [
       {
        "id": "react-ts/typed-logic/typed-hooks-logic/quiz-why-extract",
@@ -3823,14 +4089,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Hooks cannot contain arithmetic",
-        "The pure function is testable with plain asserts and reusable outside React; the hook shrinks to state wiring",
+        "React forbids plain helper functions inside a hook body, so logic must live outside",
+        "The logic becomes a pure function you can test with plain asserts",
         "It avoids re-renders",
-        "TypeScript requires separate files for logic"
+        "Hooks re-run their whole body each render, so inline logic would reset the count"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Everything interesting (transitions, clamps, invariants) lives in a function you can call a hundred times in a unit test with zero rendering. The hook that remains is trivial glue: hold the logic object in state, replace it on each action. This is also exactly how reducer-based hooks are structured.",
+       "explanation": "The pure function is also reusable outside React. Everything interesting (transitions, clamps, invariants) lives in a function you can call a hundred times in a unit test with zero rendering. The hook that remains is trivial glue: hold the logic object in state, replace it on each action. This is also exactly how reducer-based hooks are structured.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -3844,8 +4110,8 @@
        "xp": 5,
        "options": [
         "Nothing, they are identical",
-        "Position-specific types: index 0 IS the value, index 1 IS the setter — destructuring gets precise types for each",
-        "Tuples are mutable, arrays are not",
+        "Each position has its own type: a number, then a setter",
+        "A tuple is frozen at runtime, so the setter cannot be reassigned",
         "Tuples allocate less memory"
        ],
        "answerIndex": 1,
@@ -4165,13 +4431,13 @@
        "xp": 5,
        "options": [
         "`counter.increment()` — the object updates itself",
-        "`setCounter(counter.increment())` — the transition returns the NEXT object, which replaces the state",
+        "`setCounter(counter.increment())`",
         "`setCounter(counter)` after calling increment",
         "Logic objects cannot live in state"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Calling `counter.increment()` alone computes a new object and throws it away — nothing re-renders. The transition’s RETURN VALUE must go through the setter. (And the functional form `setCounter(c => c.increment())` is the batch-safe version — the same rules as any state.)",
+       "explanation": "Calling `counter.increment()` alone computes a new object and throws it away — nothing re-renders. The transition returns the NEXT object, and that RETURN VALUE must go through the setter to replace the state. (And the functional form `setCounter(c => c.increment())` is the batch-safe version — the same rules as any state.)",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -4431,7 +4697,7 @@
        "xp": 20,
        "language": "ts",
        "starter": "interface ListLogic<T> {\n  items: T[];\n  count: number;\n  isEmpty: boolean;\n  add: (item: T) => ListLogic<T>;\n  removeAt: (index: number) => ListLogic<T>;\n  clear: () => ListLogic<T>;\n}\n\nexport function makeListLogic<T>(items: T[]): ListLogic<T> {\n  // your code here\n}",
-       "solution": "interface ListLogic<T> {\n  items: T[];\n  count: number;\n  isEmpty: boolean;\n  add: (item: T) => ListLogic<T>;\n  removeAt: (index: number) => ListLogic<T>;\n  clear: () => ListLogic<T>;\n}\n\nexport function makeListLogic<T>(items: T[]): ListLogic<T> {\n  const self: ListLogic<T> = {\n    items,\n    count: items.length,\n    isEmpty: items.length === 0,\n    add: (item: T) => makeListLogic([...items, item]),\n    removeAt: (index: number) => {\n      if (index < 0 || index >= items.length) return self;\n      return makeListLogic(items.filter((_, i) => i !== index));\n    },\n    clear: () => makeListLogic([]),\n  };\n  return self;\n}",
+       "solution": "interface ListLogic<T> {\n  items: T[];\n  count: number;\n  isEmpty: boolean;\n  add: (item: T) => ListLogic<T>;\n  removeAt: (index: number) => ListLogic<T>;\n  clear: () => ListLogic<T>;\n}\n\nexport function makeListLogic<T>(items: T[]): ListLogic<T> {\n  const self: ListLogic<T> = {\n    items,\n    count: items.length,\n    isEmpty: items.length === 0,\n    add: (item: T) => makeListLogic([...items, item]),\n    removeAt: (index: number) => {\n      if (index < 0 || index >= items.length) return self;\n      return makeListLogic(items.filter((_, i) => i !== index));\n    },\n    clear: () => makeListLogic<T>([]),\n  };\n  return self;\n}",
        "tests": [
         {
          "name": "add and derived fields",
@@ -4452,9 +4718,10 @@
        ],
        "hints": [
         "Build the object into a `self` constant so removeAt can return it for the no-op case.",
-        "filter by index removes one position immutably."
+        "filter by index removes one position immutably.",
+        "In `clear`, write `makeListLogic<T>([])`: from a bare `[]` the compiler infers `T = never`, and a `ListLogic<never>` is not a `ListLogic<T>`."
        ],
-       "explanation": "The `self` constant enables the bail-out convention inside a factory: invalid transitions return the same object so a `setLogic` with it changes nothing and React skips the render. `count` and `isEmpty` baked in at construction are derivations priced at zero.",
+       "explanation": "The `self` constant enables the bail-out convention inside a factory: invalid transitions return the same object so a `setLogic` with it changes nothing and React skips the render. `count` and `isEmpty` baked in at construction are derivations priced at zero. `clear` passes the type argument explicitly (`makeListLogic<T>([])`): an empty array literal gives the compiler nothing to infer from, so it would pick `never`, and `add: (item: never) => ...` does not fit the declared `add: (item: T) => ...`.",
        "skills": [
         "react-ts/typed-logic",
         "closures",
@@ -4640,8 +4907,8 @@
        "xp": 5,
        "options": [
         "Reducers are always better",
-        "When you need an action LOG: serializable actions enable replay, devtools, undo wrappers, and testing transitions as data",
-        "When the state is a single number",
+        "When you need actions as data, for logging, replay, undo, or devtools",
+        "When transitions are async, since a reducer case can await and a method cannot",
         "Logic objects cannot be immutable"
        ],
        "answerIndex": 1,
@@ -4698,13 +4965,37 @@
         "pagination",
         "closures"
        ]
+      },
+      {
+       "id": "react-ts/typed-logic/typed-hooks-logic/typed-use-state-init",
+       "type": "code",
+       "title": "Type useState when the initial value is too narrow",
+       "prompt": "This hook does not compile under `strict`:\n\n```\nTS2345 Argument of type 'User' is not assignable to parameter of type 'SetStateAction<null>'.\nTS2322 Type 'string' is not assignable to type 'never'.\n```\n\n`useState` infers the state type from the initial value: `useState(null)` gives a state that can only\never be `null`, and `useState([])` gives `never[]`. `useState('idle')` compiles but widens to\n`string`, so `setStatus('done')` (a typo for `'saved'`) is accepted.\n\nPass type arguments so that `user` is `User | null`, `tags` is `string[]` and `status` is `Status`.\nDo not change the initial values. Do not use `any` or `as`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import { useState } from 'react';\n\nexport type User = { id: number; name: string };\nexport type Status = 'idle' | 'saving' | 'saved' | 'failed';\n\nexport function useProfile() {\n  const [user, setUser] = useState(null);\n  const [tags, setTags] = useState([]);\n  const [status, setStatus] = useState('idle');\n  return {\n    user,\n    tags,\n    status,\n    signIn: (u: User) => setUser(u),\n    signOut: () => setUser(null),\n    addTag: (tag: string) => setTags((current) => [...current, tag]),\n    setStatus,\n  };\n}",
+       "solution": "import { useState } from 'react';\n\nexport type User = { id: number; name: string };\nexport type Status = 'idle' | 'saving' | 'saved' | 'failed';\n\nexport function useProfile() {\n  const [user, setUser] = useState<User | null>(null);\n  const [tags, setTags] = useState<string[]>([]);\n  const [status, setStatus] = useState<Status>('idle');\n  return {\n    user,\n    tags,\n    status,\n    signIn: (u: User) => setUser(u),\n    signOut: () => setUser(null),\n    addTag: (tag: string) => setTags((current) => [...current, tag]),\n    setStatus,\n  };\n}",
+       "tests": [],
+       "hints": [
+        "The type argument goes between `useState` and the parentheses: `useState<User | null>(null)`.",
+        "Each of the three calls needs one: `User | null`, `string[]`, `Status`."
+       ],
+       "explanation": "`useState<S>(initial: S)` infers `S` from its argument when you do not pass one. `null` and `[]` carry almost no information, so the inferred state is `null` or `never[]` and every later update fails to compile. A string literal widens to `string`, which compiles but loses the union. Writing the type argument states the full set of values the state may hold; the initial value then only has to be one of them.",
+       "skills": [
+        "react-ts/typed-logic",
+        "state-management",
+        "type-narrowing"
+       ],
+       "tier": "core",
+       "typeTests": "type Profile = ReturnType<typeof mod.useProfile>;\ndeclare const p: Profile;\n\n// test: user is User | null\nconst u: Expect<Equal<Profile['user'], mod.User | null>> = true;\n\n// test: tags is string[]\nconst t: Expect<Equal<Profile['tags'], string[]>> = true;\n\n// test: status is the Status union\nconst s: Expect<Equal<Profile['status'], mod.Status>> = true;\np.setStatus('saved');\np.setStatus((prev) => (prev === 'saving' ? 'saved' : prev));\n\n// test: an unknown status does not compile\n// @ts-expect-error\np.setStatus('done');"
       }
      ]
     },
     {
      "id": "typed-reducers",
      "title": "Discriminated-Union Reducers & Exhaustiveness",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## Actions as a discriminated union\n\nType the WHOLE action vocabulary as one union; `type` is the discriminant:\n\n```ts\ntype TodoAction =\n  | { type: 'add'; text: string }\n  | { type: 'toggle'; id: number }\n  | { type: 'remove'; id: number }\n  | { type: 'clearCompleted' };\n\nfunction todoReducer(state: Todo[], action: TodoAction): Todo[] {\n  switch (action.type) {\n    case 'add':    return [...state, { id: nextId(state), text: action.text, done: false }];\n    case 'toggle': return state.map(t => t.id === action.id ? { ...t, done: !t.done } : t);\n    case 'remove': return state.filter(t => t.id !== action.id);\n    case 'clearCompleted': return state.filter(t => !t.done);\n  }\n}\n```\n\nInside `case 'add'`, TypeScript has NARROWED the action: `action.text` exists, `action.id` does not — touching the wrong payload is a compile error. That is the whole payoff of the union: every case sees exactly its own payload.\n\n### Exhaustiveness\n\nWith a typed union, a switch that handles every member needs no default — and you can make the compiler ENFORCE completeness:\n\n```ts\ndefault: {\n  const _exhaustive: never = action;   // if a new action type is added and unhandled,\n  return state;                        // this line stops compiling\n}\n```\n\n`never` is the type with no values. If all cases are handled, `action` in the default is `never` and the assignment compiles; add a fifth action without a case, and `action` still has that type there — compile error at the reducer, not a bug report from production.\n\n### Common mistakes\n\n- `action: { type: string; payload?: any }` — the \"flexible\" shape that checks nothing.\n- Payloads carrying the computed next state instead of event facts.\n- Forgetting that at RUNTIME an unknown action can still arrive (from a typo in JS, a replay log): return state, don't throw.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## Actions as a discriminated union\n\nType the WHOLE action vocabulary as one union; `type` is the discriminant:\n\n```ts\ntype TodoAction =\n  | { type: 'add'; text: string }\n  | { type: 'toggle'; id: number }\n  | { type: 'remove'; id: number }\n  | { type: 'clearCompleted' };\n\nfunction todoReducer(state: Todo[], action: TodoAction): Todo[] {\n  switch (action.type) {\n    case 'add':    return [...state, { id: nextId(state), text: action.text, done: false }];\n    case 'toggle': return state.map(t => t.id === action.id ? { ...t, done: !t.done } : t);\n    case 'remove': return state.filter(t => t.id !== action.id);\n    case 'clearCompleted': return state.filter(t => !t.done);\n  }\n}\n```\n\nInside `case 'add'`, TypeScript has NARROWED the action: `action.text` exists, `action.id` does not — touching the wrong payload is a compile error. That is the whole payoff of the union: every case sees exactly its own payload.\n\n### Exhaustiveness\n\nWith a typed union, a switch that handles every member needs no default — and you can make the compiler ENFORCE completeness:\n\n```ts\ndefault: {\n  const _exhaustive: never = action;   // if a new action type is added and unhandled,\n  return state;                        // this line stops compiling\n}\n```\n\n`never` is the type with no values. If all cases are handled, `action` in the default is `never` and the assignment compiles; add a fifth action without a case, and `action` still has that type there — compile error at the reducer, not a bug report from production.\n\n### Common mistakes\n\n- `action: { type: string; payload?: any }` — the \"flexible\" shape that checks nothing.\n- Payloads carrying the computed next state instead of event facts.\n- Forgetting that at RUNTIME an unknown action can still arrive (from a typo in JS, a replay log): return state, don't throw.\n",
      "exercises": [
       {
        "id": "react-ts/typed-logic/typed-reducers/quiz-narrowing",
@@ -4714,8 +5005,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The full TodoAction union",
-        "Exactly `{ type: 'add'; text: string }` — the switch narrowed it by the discriminant",
+        "The full TodoAction union, until `action.text` is checked",
+        "`{ type: 'add'; text: string }`",
         "`{ type: string }`",
         "`any` — switch disables checking"
        ],
@@ -4735,10 +5026,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It throws on unknown actions at runtime",
-        "Compile-time exhaustiveness: adding a new action member without a case makes this assignment a type error",
+        "It throws a TypeError at runtime when an unknown action reaches the default arm",
+        "A compile error when a new action member has no case",
         "It removes the need for a return",
-        "It improves switch performance"
+        "It lets the compiler turn the switch into a lookup table with no default arm"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5202,8 +5493,8 @@
        "xp": 5,
        "options": [
         "It makes actions serializable",
-        "The wrapper can safely read `action.type` to detect undo/redo, while A keeps each reducer’s full action union",
-        "It forbids extra fields on actions",
+        "The wrapper can read `action.type`, while A keeps the full action union",
+        "It widens A to `{ type: string }`, so inner reducers lose their payload types",
         "It is required for switch statements"
        ],
        "answerIndex": 1,
@@ -5223,7 +5514,7 @@
        "xp": 5,
        "options": [
         "`{ type: 'rename'; todo: Todo }` — the whole updated todo",
-        "`{ type: 'rename'; id: number; text: string }` — identity plus the new fact",
+        "`{ type: 'rename'; id: number; text: string }`",
         "`{ type: 'rename'; nextState: Todo[] }`",
         "`{ type: 'rename'; payload: any }`"
        ],
@@ -5328,8 +5619,8 @@
        "xp": 5,
        "options": [
         "Enums are deprecated",
-        "Literal unions are erased to plain strings — zero runtime artifact, structurally match plain `{ type: \"add\" }` objects from logs/tests/JS, and narrow in switches just as well",
-        "Enums cannot be used in switch statements",
+        "Literal unions leave no runtime object and match plain `{ type: \"add\" }` data",
+        "Enum members do not narrow in a `switch`, so exhaustiveness checks fail",
         "Unions are faster at runtime"
        ],
        "answerIndex": 1,
@@ -5542,13 +5833,93 @@
         "reducers",
         "generics"
        ]
+      },
+      {
+       "id": "react-ts/typed-logic/typed-reducers/exhaustive-reducer-never",
+       "type": "code",
+       "title": "An exhaustive reducer with a never check",
+       "prompt": "Product added two actions to `TodoAction` (`remove` and `clearDone`). The reducer already ends in\n`default: return assertNever(action);`, so it now fails to compile:\n\n```\nTS2345 Argument of type '{ type: \"remove\"; id: number; } | { type: \"clearDone\"; }' is not assignable\nto parameter of type 'never'.\n```\n\nThat error is the point of the `never` check: it lists the actions nobody handles. Handle both:\n\n- `remove` drops the todo with that `id`.\n- `clearDone` drops every todo with `done: true`.\n\nReturn new state objects; keep `nextId` unchanged for both. Keep the `assertNever` default and export it.\nThe compiler and run-time tests both grade this.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type Todo = { id: number; text: string; done: boolean };\nexport type TodoState = { todos: Todo[]; nextId: number };\nexport type TodoAction =\n  | { type: 'add'; text: string }\n  | { type: 'toggle'; id: number }\n  | { type: 'remove'; id: number }\n  | { type: 'clearDone' };\n\nexport function assertNever(value: never): never {\n  throw new Error('Unhandled action: ' + JSON.stringify(value));\n}\n\nexport function todoReducer(state: TodoState, action: TodoAction): TodoState {\n  switch (action.type) {\n    case 'add':\n      return {\n        todos: [...state.todos, { id: state.nextId, text: action.text, done: false }],\n        nextId: state.nextId + 1,\n      };\n    case 'toggle':\n      return {\n        ...state,\n        todos: state.todos.map((t) => (t.id === action.id ? { ...t, done: !t.done } : t)),\n      };\n    default:\n      return assertNever(action);\n  }\n}",
+       "solution": "export type Todo = { id: number; text: string; done: boolean };\nexport type TodoState = { todos: Todo[]; nextId: number };\nexport type TodoAction =\n  | { type: 'add'; text: string }\n  | { type: 'toggle'; id: number }\n  | { type: 'remove'; id: number }\n  | { type: 'clearDone' };\n\nexport function assertNever(value: never): never {\n  throw new Error('Unhandled action: ' + JSON.stringify(value));\n}\n\nexport function todoReducer(state: TodoState, action: TodoAction): TodoState {\n  switch (action.type) {\n    case 'add':\n      return {\n        todos: [...state.todos, { id: state.nextId, text: action.text, done: false }],\n        nextId: state.nextId + 1,\n      };\n    case 'toggle':\n      return {\n        ...state,\n        todos: state.todos.map((t) => (t.id === action.id ? { ...t, done: !t.done } : t)),\n      };\n    case 'remove':\n      return { ...state, todos: state.todos.filter((t) => t.id !== action.id) };\n    case 'clearDone':\n      return { ...state, todos: state.todos.filter((t) => !t.done) };\n    default:\n      return assertNever(action);\n  }\n}",
+       "tests": [
+        {
+         "name": "remove drops the todo with that id",
+         "code": "\n          assert.equal(typeof mod.todoReducer, 'function', 'export todoReducer');\n          const s = { todos: [{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: false }], nextId: 3 };\n          const next = mod.todoReducer(s, { type: 'remove', id: 1 });\n          assert.deepStrictEqual(next, { todos: [{ id: 2, text: 'b', done: false }], nextId: 3 });\n          assert.equal(s.todos.length, 2, 'do not mutate the old state');\n        "
+        },
+        {
+         "name": "clearDone drops finished todos",
+         "code": "\n          const s = { todos: [{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: false }, { id: 3, text: 'c', done: true }], nextId: 4 };\n          assert.deepStrictEqual(mod.todoReducer(s, { type: 'clearDone' }), { todos: [{ id: 2, text: 'b', done: false }], nextId: 4 });\n        "
+        },
+        {
+         "name": "add and toggle still work",
+         "code": "\n          let s = mod.todoReducer({ todos: [], nextId: 1 }, { type: 'add', text: 'milk' });\n          s = mod.todoReducer(s, { type: 'toggle', id: 1 });\n          assert.deepStrictEqual(s, { todos: [{ id: 1, text: 'milk', done: true }], nextId: 2 });\n        "
+        }
+       ],
+       "hints": [
+        "Read the error: it names the two members of the union that reach `default`.",
+        "Add `case 'remove':` and `case 'clearDone':` before `default`; inside `case 'remove'` the compiler knows `action.id` exists."
+       ],
+       "explanation": "In each `case`, TypeScript narrows `action` to the members with that `type`. After the last case, whatever is left reaches `default`; when every member is handled, nothing is left and `action` has type `never`, so `assertNever(action)` compiles. Adding an action to the union without a case makes the leftover non-empty, and the compiler names it. The function still throws at run time, which catches a bad action that arrives from untyped code such as a server message.",
+       "skills": [
+        "react-ts/typed-logic",
+        "reducers",
+        "discriminated-unions"
+       ],
+       "tier": "core",
+       "typeTests": "declare const s: mod.TodoState;\n\n// test: the reducer takes TodoAction and returns TodoState\nconst p: Expect<Equal<Parameters<typeof mod.todoReducer>[1], mod.TodoAction>> = true;\nconst r: Expect<Equal<ReturnType<typeof mod.todoReducer>, mod.TodoState>> = true;\n\n// test: unknown or incomplete actions do not compile\n// @ts-expect-error\nmod.todoReducer(s, { type: 'rename', id: 1 });\n// @ts-expect-error\nmod.todoReducer(s, { type: 'remove' });\n\n// test: assertNever accepts only never\nconst n: Expect<Equal<Parameters<typeof mod.assertNever>[0], never>> = true;\n// @ts-expect-error\nmod.assertNever('remove');"
+      },
+      {
+       "id": "react-ts/typed-logic/typed-reducers/todo-reducer-component",
+       "type": "code",
+       "title": "Real React: a todo list driven by a typed reducer",
+       "prompt": "Build `TodoApp({ initial }: { initial?: string[] })` with `useReducer` and a typed reducer. Export both\n`TodoApp` and `todoReducer(state: TodoState, action: TodoAction): TodoState` where\n\n```ts\ntype Todo = { id: number; text: string; done: boolean };\ntype TodoState = { todos: Todo[]; nextId: number };\ntype TodoAction = { type: 'add'; text: string } | { type: 'toggle'; id: number } | { type: 'remove'; id: number };\n```\n\nIds start at 1 (the `initial` texts get ids 1, 2, ...). The UI:\n\n- a text input labelled **New todo** and a button **Add** (in a `<form>`; submitting adds the trimmed\n  text and clears the input; blank text adds nothing)\n- each todo as a list item with a checkbox labelled with the todo text (checked when done; toggles it)\n  and a button **Delete &lt;text&gt;**\n- a status line `<p role=\"status\">` reading `N left` (todos not done)",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import { useReducer, useState } from 'react';\n\nexport type Todo = { id: number; text: string; done: boolean };\nexport type TodoState = { todos: Todo[]; nextId: number };\nexport type TodoAction = { type: 'add'; text: string } | { type: 'toggle'; id: number } | { type: 'remove'; id: number };\n\nexport function todoReducer(state: TodoState, action: TodoAction): TodoState {\n  // your code here\n  return state;\n}\n\nexport function TodoApp({ initial = [] }: { initial?: string[] }) {\n  // your code here\n  return <p role=\"status\">0 left</p>;\n}",
+       "solution": "import { useReducer, useState } from 'react';\nimport type { FormEvent } from 'react';\n\nexport type Todo = { id: number; text: string; done: boolean };\nexport type TodoState = { todos: Todo[]; nextId: number };\nexport type TodoAction = { type: 'add'; text: string } | { type: 'toggle'; id: number } | { type: 'remove'; id: number };\n\nexport function todoReducer(state: TodoState, action: TodoAction): TodoState {\n  switch (action.type) {\n    case 'add':\n      return { todos: [...state.todos, { id: state.nextId, text: action.text, done: false }], nextId: state.nextId + 1 };\n    case 'toggle':\n      return { ...state, todos: state.todos.map((t) => (t.id === action.id ? { ...t, done: !t.done } : t)) };\n    case 'remove':\n      return { ...state, todos: state.todos.filter((t) => t.id !== action.id) };\n  }\n}\n\nfunction init(texts: string[]): TodoState {\n  return { todos: texts.map((text, i) => ({ id: i + 1, text, done: false })), nextId: texts.length + 1 };\n}\n\nexport function TodoApp({ initial = [] }: { initial?: string[] }) {\n  const [state, dispatch] = useReducer(todoReducer, initial, init);\n  const [draft, setDraft] = useState('');\n  const left = state.todos.filter((t) => !t.done).length;\n\n  function submit(e: FormEvent<HTMLFormElement>) {\n    e.preventDefault();\n    const text = draft.trim();\n    if (text === '') return;\n    dispatch({ type: 'add', text });\n    setDraft('');\n  }\n\n  return (\n    <div>\n      <form onSubmit={submit}>\n        <label>New todo <input value={draft} onChange={(e) => setDraft(e.target.value)} /></label>\n        <button type=\"submit\">Add</button>\n      </form>\n      <ul>\n        {state.todos.map((t) => (\n          <li key={t.id}>\n            <label>\n              <input type=\"checkbox\" checked={t.done} onChange={() => dispatch({ type: 'toggle', id: t.id })} /> {t.text}\n            </label>\n            <button type=\"button\" onClick={() => dispatch({ type: 'remove', id: t.id })}>Delete {t.text}</button>\n          </li>\n        ))}\n      </ul>\n      <p role=\"status\">{left} left</p>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "the reducer is pure and handles every action",
+         "code": "\n          assert.equal(typeof mod.todoReducer, 'function', 'export todoReducer');\n          const s0 = { todos: [], nextId: 1 };\n          const s1 = mod.todoReducer(s0, { type: 'add', text: 'a' });\n          assert.deepStrictEqual(s0, { todos: [], nextId: 1 }, 'do not mutate state');\n          const s2 = mod.todoReducer(s1, { type: 'toggle', id: 1 });\n          assert.equal(s2.todos[0].done, true);\n          assert.deepStrictEqual(mod.todoReducer(s2, { type: 'remove', id: 1 }).todos, []);\n        "
+        },
+        {
+         "name": "adding through the form updates the list and the count",
+         "code": "\n          assert.equal(typeof mod.TodoApp, 'function', 'export a component named TodoApp');\n          rtl.render(React.createElement(mod.TodoApp));\n          const input = rtl.screen.getByRole('textbox', { name: 'New todo' });\n          rtl.fireEvent.change(input, { target: { value: ' Buy milk ' } });\n          rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Add' }));\n          assert.ok(rtl.screen.getByRole('checkbox', { name: 'Buy milk' }));\n          assert.equal(input.value, '');\n          assert.equal(rtl.screen.getByRole('status').textContent, '1 left');\n          rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Add' }));\n          assert.equal(rtl.screen.getAllByRole('listitem').length, 1, 'blank text adds nothing');\n        "
+        },
+        {
+         "name": "toggling a checkbox changes the count",
+         "code": "\n          rtl.render(React.createElement(mod.TodoApp, { initial: ['a', 'b'] }));\n          assert.equal(rtl.screen.getByRole('status').textContent, '2 left');\n          const box = rtl.screen.getByRole('checkbox', { name: 'a' });\n          rtl.fireEvent.click(box);\n          assert.equal(box.checked, true);\n          assert.equal(rtl.screen.getByRole('status').textContent, '1 left');\n        "
+        },
+        {
+         "name": "Delete removes only that todo",
+         "code": "\n          rtl.render(React.createElement(mod.TodoApp, { initial: ['a', 'b', 'c'] }));\n          rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Delete b' }));\n          assert.deepStrictEqual(rtl.screen.getAllByRole('checkbox').map((c) => c.parentElement.textContent.trim()), ['a', 'c']);\n          assert.equal(rtl.screen.getByRole('status').textContent, '2 left');\n        "
+        }
+       ],
+       "hints": [
+        "Write and test `todoReducer` first; the component only dispatches actions and renders `state`.",
+        "`useReducer(todoReducer, initial, init)` builds the first state from the texts with a third \"init\" argument.",
+        "Derive the count with `state.todos.filter((t) => !t.done).length`; do not store it."
+       ],
+       "explanation": "All state changes go through one typed function, so the component code is a list of `dispatch` calls whose action objects the compiler checks against `TodoAction`. Because every case returns, a `switch` over the full union needs no default to satisfy the `TodoState` return type; a missing case would be a compile error. The count is derived on every render instead of kept in state, so it cannot drift from the list.",
+       "skills": [
+        "react-ts/typed-logic",
+        "reducers",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "typeTests": "declare const s: mod.TodoState;\n// test: the reducer rejects unknown actions\n// @ts-expect-error\nmod.todoReducer(s, { type: 'clear' });\n// test: the reducer returns TodoState\nconst r: Expect<Equal<ReturnType<typeof mod.todoReducer>, mod.TodoState>> = true;",
+       "previewEntry": "<mod.TodoApp initial={['Buy milk', 'Write tests']} />"
       }
      ]
     },
     {
      "id": "api-data-types",
      "title": "API Data: DTOs, Page<T>, and Normalization",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## The wire shape is not your shape\n\nWhat the API sends (the **DTO** — data transfer object) is optimized for the server: snake_case, nullable everything, nested envelopes. Components deserve a **view model**: the fields the UI needs, in UI shapes, with nulls resolved. A **mapper** converts at the boundary:\n\n```ts\ninterface UserDto {\n  id: number;\n  first_name: string;\n  last_name: string | null;\n  avatar_url: string | null;\n}\n\ninterface UserVM {\n  id: number;\n  fullName: string;        // built, trimmed\n  avatarUrl: string;       // null resolved to a default\n}\n\nfunction toUserVM(dto: UserDto): UserVM {\n  return {\n    id: dto.id,\n    fullName: (dto.first_name + ' ' + (dto.last_name ?? '')).trim(),\n    avatarUrl: dto.avatar_url ?? '/img/default-avatar.png',\n  };\n}\n```\n\nEvery `??` is a decision made ONCE, at the boundary — no component ever writes `user.avatar_url ?? default` again.\n\n## Envelopes and normalization\n\nPaginated APIs wrap data: `Page<T> = { items: T[]; page: number; totalPages: number }`. Generic helpers (`mapPage`, `emptyPage`) work for every T.\n\nLists keyed by id beat arrays for lookup-heavy state. The **normalized** shape is:\n\n```ts\n{ byId: Record<string, T>, allIds: string[] }   // allIds preserves order\n```\n\n### Common mistakes\n\n- Spreading DTO fields into state \"for later\" — snake_case leaks everywhere, and nobody knows which fields are trusted.\n- `||` instead of `??` (a 0 or '' from the API becomes your default).\n- Normalizing but forgetting `allIds` — objects don't promise ordering; the array does.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## The wire shape is not your shape\n\nWhat the API sends (the **DTO** — data transfer object) is optimized for the server: snake_case, nullable everything, nested envelopes. Components deserve a **view model**: the fields the UI needs, in UI shapes, with nulls resolved. A **mapper** converts at the boundary:\n\n```ts\ninterface UserDto {\n  id: number;\n  first_name: string;\n  last_name: string | null;\n  avatar_url: string | null;\n}\n\ninterface UserVM {\n  id: number;\n  fullName: string;        // built, trimmed\n  avatarUrl: string;       // null resolved to a default\n}\n\nfunction toUserVM(dto: UserDto): UserVM {\n  return {\n    id: dto.id,\n    fullName: (dto.first_name + ' ' + (dto.last_name ?? '')).trim(),\n    avatarUrl: dto.avatar_url ?? '/img/default-avatar.png',\n  };\n}\n```\n\nEvery `??` is a decision made ONCE, at the boundary — no component ever writes `user.avatar_url ?? default` again.\n\n## Envelopes and normalization\n\nPaginated APIs wrap data: `Page<T> = { items: T[]; page: number; totalPages: number }`. Generic helpers (`mapPage`, `emptyPage`) work for every T.\n\nLists keyed by id beat arrays for lookup-heavy state. The **normalized** shape is:\n\n```ts\n{ byId: Record<string, T>, allIds: string[] }   // allIds preserves order\n```\n\n### Common mistakes\n\n- Spreading DTO fields into state \"for later\" — snake_case leaks everywhere, and nobody knows which fields are trusted.\n- `||` instead of `??` (a 0 or '' from the API becomes your default).\n- Normalizing but forgetting `allIds` — objects don't promise ordering; the array does.\n",
      "exercises": [
       {
        "id": "react-ts/typed-logic/api-data-types/quiz-why-map",
@@ -5559,9 +5930,9 @@
        "xp": 5,
        "options": [
         "JSON objects are read-only",
-        "Null-resolution and renaming happen ONCE; components get guaranteed-complete, UI-shaped data; API changes touch one mapper, not every component",
+        "Null handling and renaming happen once, and components get UI-shaped data",
         "DTOs are slower to render",
-        "React cannot render snake_case fields"
+        "TypeScript cannot type snake_case keys, so raw DTO fields reach components as `any`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5585,7 +5956,7 @@
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "`?.` short-circuits to undefined when company is null; `??` then supplies the fallback. Option 1 crashes on null; option 3 evaluates to null (not a string) with no fallback; option 4 (`!`) ASSERTS non-null — lying to the compiler and keeping the runtime crash.",
+       "explanation": "`?.` short-circuits to undefined when company is null; `??` then supplies the fallback. `dto.company.name || \"—\"` crashes on null; `dto.company && dto.company.name` evaluates to null (not a string) with no fallback; `dto.company!.name` ASSERTS non-null — lying to the compiler and keeping the runtime crash.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -6132,13 +6503,13 @@
        "xp": 5,
        "options": [
         "Always — arrays are legacy",
-        "When items are frequently looked up, updated, or cross-referenced by id (the array forces O(n) find for every edit)",
-        "Only for more than 1000 items",
+        "When items are often looked up, updated, or cross-referenced by id",
+        "When the list is long, since React diffs a plain array in O(n²)",
         "When the API returns XML"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "A chat with incoming edits-by-id, entities referenced from several lists, or frequent single-item patches: byId turns each `find` into a key lookup and each update into `{ ...byId, [id]: next }`. For a small read-only list, the plain array is simpler and just fine — normalize when access patterns demand it.",
+       "explanation": "With a plain array, every edit by id starts with an O(n) `find`. A chat with incoming edits-by-id, entities referenced from several lists, or frequent single-item patches: byId turns each `find` into a key lookup and each update into `{ ...byId, [id]: next }`. For a small read-only list, the plain array is simpler and just fine — normalize when access patterns demand it.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -6238,14 +6609,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing — they are equivalent",
-        "Honesty: the compiler forces a runtime check/parse before any property access, because an interface is a PROMISE the network never signed",
+        "Nothing: both `unknown` and the DTO type allow property access without a check",
+        "The compiler forces a runtime check before any property access",
         "unknown is faster to parse",
-        "It enables optional chaining"
+        "`unknown` makes `res.json()` validate the body against the DTO before returning it"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "A DTO interface is a compile-time assumption; the server can still send anything. Typing the response `unknown` makes property access illegal until you narrow (schema validation à la zod, or hand-written guards) — turning \"trust\" into \"verify\". For graded exercises we trust the declared DTO; production boundaries increasingly verify.",
+       "explanation": "A DTO interface is a compile-time assumption, a promise the network never signed; the server can still send anything. Typing the response `unknown` makes property access illegal until you narrow (schema validation à la zod, or hand-written guards) — turning \"trust\" into \"verify\". For graded exercises we trust the declared DTO; production boundaries increasingly verify.",
        "skills": [
         "react-ts/typed-logic",
         "type-narrowing"
@@ -6289,13 +6660,119 @@
         "react-ts/typed-logic",
         "data-transformation"
        ]
+      },
+      {
+       "id": "react-ts/typed-logic/api-data-types/infer-from-validator",
+       "type": "code",
+       "title": "Infer the User type from its validator",
+       "prompt": "The team keeps a `User` interface and a separate `parseUser` validator, and they drift apart. Make the\nvalidator the single source: write `parseUser(input: unknown)` **without a return type annotation**, and\nexport `type User = ReturnType<typeof parseUser>`.\n\n`parseUser` must:\n- throw `Error('user must be an object')` unless `input` is a non-null object\n- throw `Error('id must be a number')` unless `input.id` is a number\n- throw `Error('name must be a string')` unless `input.name` is a string\n- return `{ id, name, email }` where `email` is `input.email` when it is a string, else `null`\n\nNarrow with `typeof` and `'key' in input`. Do not use `any` or `as`. The inferred `User` must come out as\n`{ id: number; name: string; email: string | null }`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export function parseUser(input: any) {\n  return { id: input.id, name: input.name, email: input.email ?? null };\n}\n\nexport type User = ReturnType<typeof parseUser>;",
+       "solution": "export function parseUser(input: unknown) {\n  if (typeof input !== 'object' || input === null) throw new Error('user must be an object');\n  if (!('id' in input) || typeof input.id !== 'number') throw new Error('id must be a number');\n  if (!('name' in input) || typeof input.name !== 'string') throw new Error('name must be a string');\n  const email = 'email' in input && typeof input.email === 'string' ? input.email : null;\n  return { id: input.id, name: input.name, email };\n}\n\nexport type User = ReturnType<typeof parseUser>;",
+       "tests": [
+        {
+         "name": "parses a full user",
+         "code": "\n          assert.equal(typeof mod.parseUser, 'function', 'export parseUser');\n          assert.deepStrictEqual(mod.parseUser({ id: 1, name: 'Ada', email: 'ada@example.com', role: 'admin' }), { id: 1, name: 'Ada', email: 'ada@example.com' });\n        "
+        },
+        {
+         "name": "missing or non-string email becomes null",
+         "code": "\n          assert.deepStrictEqual(mod.parseUser({ id: 2, name: 'Linus' }), { id: 2, name: 'Linus', email: null });\n          assert.deepStrictEqual(mod.parseUser({ id: 3, name: 'Grace', email: 42 }), { id: 3, name: 'Grace', email: null });\n        "
+        },
+        {
+         "name": "bad input throws the right message",
+         "code": "\n          assert.throws(() => mod.parseUser(null), /user must be an object/);\n          assert.throws(() => mod.parseUser({ id: '1', name: 'Ada' }), /id must be a number/);\n          assert.throws(() => mod.parseUser({ id: 1 }), /name must be a string/);\n        "
+        }
+       ],
+       "hints": [
+        "Start with `input: unknown`; the compiler will then refuse `input.id` until you have checked `typeof input === 'object'`, `input !== null` and `'id' in input`.",
+        "After `if (!('id' in input) || typeof input.id !== 'number') throw ...`, the compiler knows `input.id` is a number on the next line."
+       ],
+       "explanation": "With `unknown` the compiler makes you prove every property before use, and each check narrows the type: `'id' in input` adds an `id: unknown` property, and `typeof input.id !== 'number'` followed by a throw leaves `number`. The returned object literal then has an exact inferred type, and `ReturnType` turns it into `User`. Change the validator and the type follows; with `any` the starter inferred `User` as `any`, which accepted everything.",
+       "skills": [
+        "react-ts/typed-logic",
+        "type-narrowing",
+        "crud-validation"
+       ],
+       "tier": "core",
+       "typeTests": "// test: User is inferred exactly\nconst shape: Expect<Equal<mod.User, { id: number; name: string; email: string | null }>> = true;\n\n// test: parseUser accepts unknown input\nconst p: Expect<Equal<Parameters<typeof mod.parseUser>, [input: unknown]>> = true;\n\n// test: a User with a string id does not compile\n// @ts-expect-error\nconst bad: mod.User = { id: '1', name: 'Ada', email: null };"
+      },
+      {
+       "id": "react-ts/typed-logic/api-data-types/branded-ids",
+       "type": "code",
+       "title": "Branded ids that cannot be swapped",
+       "prompt": "`orderUrl(userId, orderId)` takes two strings, and a caller passed them in the wrong order. Brand them:\n\n```ts\nexport type UserId = string & { readonly __brand: 'UserId' };\nexport type OrderId = string & { readonly __brand: 'OrderId' };\n```\n\n- `isUserId(raw: string): raw is UserId` is true for strings starting with `'u_'`; `isOrderId` the same for\n  `'o_'`.\n- `toUserId(raw: string): UserId` returns `raw` when `isUserId(raw)`, else throws\n  `Error('bad user id: ' + raw)`. `toOrderId` likewise (`'bad order id: '`).\n- `orderUrl(userId: UserId, orderId: OrderId): string` returns `'/users/' + userId + '/orders/' + orderId`.\n\nUse the type predicates instead of `as`, and no `any`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type UserId = string;\nexport type OrderId = string;\n\nexport function isUserId(raw: string) { return raw.startsWith('u_'); }\nexport function isOrderId(raw: string) { return raw.startsWith('o_'); }\n\nexport function toUserId(raw: string): UserId {\n  if (!isUserId(raw)) throw new Error('bad user id: ' + raw);\n  return raw;\n}\n\nexport function toOrderId(raw: string): OrderId {\n  if (!isOrderId(raw)) throw new Error('bad order id: ' + raw);\n  return raw;\n}\n\nexport function orderUrl(userId: UserId, orderId: OrderId): string {\n  return '/users/' + userId + '/orders/' + orderId;\n}",
+       "solution": "export type UserId = string & { readonly __brand: 'UserId' };\nexport type OrderId = string & { readonly __brand: 'OrderId' };\n\nexport function isUserId(raw: string): raw is UserId { return raw.startsWith('u_'); }\nexport function isOrderId(raw: string): raw is OrderId { return raw.startsWith('o_'); }\n\nexport function toUserId(raw: string): UserId {\n  if (!isUserId(raw)) throw new Error('bad user id: ' + raw);\n  return raw;\n}\n\nexport function toOrderId(raw: string): OrderId {\n  if (!isOrderId(raw)) throw new Error('bad order id: ' + raw);\n  return raw;\n}\n\nexport function orderUrl(userId: UserId, orderId: OrderId): string {\n  return '/users/' + userId + '/orders/' + orderId;\n}",
+       "tests": [
+        {
+         "name": "valid ids pass through",
+         "code": "\n          assert.equal(typeof mod.toUserId, 'function', 'export toUserId');\n          assert.equal(mod.orderUrl(mod.toUserId('u_7'), mod.toOrderId('o_42')), '/users/u_7/orders/o_42');\n        "
+        },
+        {
+         "name": "invalid ids throw",
+         "code": "\n          assert.throws(() => mod.toUserId('o_42'), /bad user id: o_42/);\n          assert.throws(() => mod.toOrderId('u_7'), /bad order id: u_7/);\n        "
+        }
+       ],
+       "hints": [
+        "An intersection with a property that no plain string has (`{ readonly __brand: 'UserId' }`) makes a type that a plain string is not assignable to.",
+        "Return type `raw is UserId` makes `isUserId` a type predicate: after `if (!isUserId(raw)) throw`, `raw` is a `UserId`."
+       ],
+       "explanation": "TypeScript compares types by structure, so two `string` aliases are interchangeable. Intersecting with a different `__brand` property makes `UserId` and `OrderId` incompatible with each other and with plain strings, while both stay usable wherever a `string` is expected. The brand exists only in the type system; at run time the value is the same string. The type predicate is the one place that turns a checked string into a `UserId`, so every id in the program has passed the check.",
+       "skills": [
+        "react-ts/typed-logic",
+        "type-narrowing"
+       ],
+       "typeTests": "const u = mod.toUserId('u_7');\nconst o = mod.toOrderId('o_42');\n\n// test: branded ids pass in the right order and still work as strings\nmod.orderUrl(u, o);\nconst asText: string = u;\n\n// test: swapped ids do not compile\n// @ts-expect-error\nmod.orderUrl(o, u);\n\n// test: plain strings do not compile\n// @ts-expect-error\nmod.orderUrl('u_7', 'o_42');\n\n// test: the brands are distinct types, not any\nconst r: Expect<Equal<ReturnType<typeof mod.toUserId>, mod.UserId>> = true;\nconst d: Expect<NotEqual<mod.UserId, mod.OrderId>> = true;\nconst n: Expect<Equal<IsAny<mod.UserId>, false>> = true;"
+      },
+      {
+       "id": "react-ts/typed-logic/api-data-types/remote-user-panel",
+       "type": "code",
+       "title": "Real React: render every state of a RemoteData union",
+       "prompt": "Write `UserPanel({ state, onRetry }: UserPanelProps)` where\n\n```ts\nexport type User = { id: number; name: string; email: string };\nexport type RemoteData<T> =\n  | { status: 'loading' }\n  | { status: 'error'; message: string }\n  | { status: 'success'; data: T };\nexport type UserPanelProps = { state: RemoteData<User>; onRetry: () => void };\n```\n\nRender, by `state.status`:\n- loading: `<p role=\"status\">Loading user…</p>`\n- error: `<div role=\"alert\">` with the message and a button **Retry** that calls `onRetry`\n- success: `<h2>` with the name and a `mailto:` link whose text is the email\n\nUse a `switch` on `state.status` so each branch reads only the fields its member has.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "export type User = { id: number; name: string; email: string };\nexport type RemoteData<T> =\n  | { status: 'loading' }\n  | { status: 'error'; message: string }\n  | { status: 'success'; data: T };\nexport type UserPanelProps = { state: RemoteData<User>; onRetry: () => void };\n\nexport function UserPanel({ state, onRetry }: UserPanelProps) {\n  // your code here\n  return null;\n}",
+       "solution": "export type User = { id: number; name: string; email: string };\nexport type RemoteData<T> =\n  | { status: 'loading' }\n  | { status: 'error'; message: string }\n  | { status: 'success'; data: T };\nexport type UserPanelProps = { state: RemoteData<User>; onRetry: () => void };\n\nexport function UserPanel({ state, onRetry }: UserPanelProps) {\n  switch (state.status) {\n    case 'loading':\n      return <p role=\"status\">Loading user…</p>;\n    case 'error':\n      return (\n        <div role=\"alert\">\n          <p>{state.message}</p>\n          <button type=\"button\" onClick={onRetry}>Retry</button>\n        </div>\n      );\n    case 'success':\n      return (\n        <section>\n          <h2>{state.data.name}</h2>\n          <a href={'mailto:' + state.data.email}>{state.data.email}</a>\n        </section>\n      );\n  }\n}",
+       "tests": [
+        {
+         "name": "loading shows a status message",
+         "code": "\n          assert.equal(typeof mod.UserPanel, 'function', 'export a component named UserPanel');\n          rtl.render(React.createElement(mod.UserPanel, { state: { status: 'loading' }, onRetry: () => {} }));\n          assert.equal(rtl.screen.getByRole('status').textContent, 'Loading user…');\n          assert.equal(rtl.screen.queryByRole('alert'), null);\n        "
+        },
+        {
+         "name": "error shows an alert with a Retry button",
+         "code": "\n          let retries = 0;\n          rtl.render(React.createElement(mod.UserPanel, { state: { status: 'error', message: 'Network error' }, onRetry: () => { retries++; } }));\n          const alert = rtl.screen.getByRole('alert');\n          assert.match(alert.textContent, /Network error/);\n          rtl.fireEvent.click(rtl.within(alert).getByRole('button', { name: 'Retry' }));\n          assert.equal(retries, 1);\n        "
+        },
+        {
+         "name": "success shows the name and a mailto link",
+         "code": "\n          rtl.render(React.createElement(mod.UserPanel, { state: { status: 'success', data: { id: 1, name: 'Ada', email: 'ada@example.com' } }, onRetry: () => {} }));\n          assert.ok(rtl.screen.getByRole('heading', { name: 'Ada' }));\n          assert.equal(rtl.screen.getByRole('link', { name: 'ada@example.com' }).getAttribute('href'), 'mailto:ada@example.com');\n          assert.equal(rtl.screen.queryByRole('status'), null);\n        "
+        }
+       ],
+       "hints": [
+        "Inside `case 'error':` TypeScript has narrowed `state` to the member with `message`.",
+        "Give each branch its own role: `status` for loading, `alert` for the error."
+       ],
+       "explanation": "The union makes impossible states unrepresentable: there is no way to build a success without data or an error without a message, and the component cannot read `state.data` outside the success branch. The `switch` returns in every case, so the compiler accepts the function without a default. The roles matter for users: `status` is announced politely, `alert` immediately, and the Retry button sits inside the alert where a screen-reader user lands.",
+       "skills": [
+        "react-ts/typed-logic",
+        "discriminated-unions",
+        "react-rendering"
+       ],
+       "tier": "core",
+       "typeTests": "// test: a success state without data does not compile\n// @ts-expect-error\nconst a = <mod.UserPanel state={{ status: 'success' }} onRetry={() => {}} />;\n// test: an error state needs a message\n// @ts-expect-error\nconst b = <mod.UserPanel state={{ status: 'error' }} onRetry={() => {}} />;",
+       "previewEntry": "<div><mod.UserPanel state={{ status: 'loading' }} onRetry={() => {}} /><mod.UserPanel state={{ status: 'error', message: 'Network error' }} onRetry={() => alert('retry')} /><mod.UserPanel state={{ status: 'success', data: { id: 1, name: 'Ada Lovelace', email: 'ada@example.com' } }} onRetry={() => {}} /></div>"
       }
      ]
     },
     {
      "id": "forms-typed",
      "title": "Typed Forms: FormState<T>, Validators, Submit Gates",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## One generic shape for every form\n\nA form over values `T` tracks three parallel records:\n\n```ts\ninterface FormState<T> {\n  values: T;                                    // what the user typed\n  errors: Partial<Record<keyof T, string>>;     // field → message (absent = valid)\n  touched: Partial<Record<keyof T, boolean>>;   // has the user visited the field?\n}\n```\n\nThe mapped types are doing real work: `errors` can ONLY have keys that exist in `T` — a typo like `errors.emial` is a compile error. `Partial` makes every key optional, encoding \"no entry means no error\".\n\nWhy `touched`? UX: you validate on every keystroke but only SHOW a field's error once the user has been there — otherwise a fresh form screams red everywhere.\n\n### Validators are data\n\n```ts\ntype Validator = (value: string) => string | null;   // null = valid\n\nconst required: Validator = (v) => (v.trim() === '' ? 'Required' : null);\nconst minLength = (n: number): Validator =>\n  (v) => (v.length < n ? 'Must be at least ' + n + ' characters' : null);\n```\n\n`minLength` is a validator FACTORY — configuration in, validator out (the same closure pattern as updater factories). Running a rules map over values produces the errors record; `canSubmit` derives from it. Nothing here is React-specific — which is why it is all unit-testable.\n\n### Common mistakes\n\n- Storing `isValid` in state instead of deriving it from errors.\n- Validating only on submit — then `touched` has no purpose and users get one giant error dump.\n- Returning `''` for \"valid\" — empty string is falsy but still a string; use `null` so the type says what it means.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## One generic shape for every form\n\nA form over values `T` tracks three parallel records:\n\n```ts\ninterface FormState<T> {\n  values: T;                                    // what the user typed\n  errors: Partial<Record<keyof T, string>>;     // field → message (absent = valid)\n  touched: Partial<Record<keyof T, boolean>>;   // has the user visited the field?\n}\n```\n\nThe mapped types are doing real work: `errors` can ONLY have keys that exist in `T` — a typo like `errors.emial` is a compile error. `Partial` makes every key optional, encoding \"no entry means no error\".\n\nWhy `touched`? UX: you validate on every keystroke but only SHOW a field's error once the user has been there — otherwise a fresh form screams red everywhere.\n\n### Validators are data\n\n```ts\ntype Validator = (value: string) => string | null;   // null = valid\n\nconst required: Validator = (v) => (v.trim() === '' ? 'Required' : null);\nconst minLength = (n: number): Validator =>\n  (v) => (v.length < n ? 'Must be at least ' + n + ' characters' : null);\n```\n\n`minLength` is a validator FACTORY — configuration in, validator out (the same closure pattern as updater factories). Running a rules map over values produces the errors record; `canSubmit` derives from it. Nothing here is React-specific — which is why it is all unit-testable.\n\n### Common mistakes\n\n- Storing `isValid` in state instead of deriving it from errors.\n- Validating only on submit — then `touched` has no purpose and users get one giant error dump.\n- Returning `''` for \"valid\" — empty string is falsy but still a string; use `null` so the type says what it means.\n",
      "exercises": [
       {
        "id": "react-ts/typed-logic/forms-typed/quiz-partial-record",
@@ -6305,14 +6782,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Record makes it an array; Partial sorts it",
-        "`keyof T` restricts keys to real field names; `Record` maps them to string messages; `Partial` makes each optional so absence means valid",
+        "`keyof T` lists field values; `Record` makes every key required; `Partial` adds extra keys",
+        "`keyof T` limits keys to field names; `Record` maps each to a string; `Partial` makes each optional",
         "Partial allows extra unknown keys",
-        "It is equivalent to `{ [k: string]: string }`"
+        "`keyof T` is erased to `string`, so the whole type equals `{ [k: string]: string }`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Three types compose into a precise contract: only real fields (keyof T), each mapped to a message (Record), each omittable (Partial). The plain index signature in option 4 would accept `errors.anything` — including typos — which is exactly what keyof exists to prevent.",
+       "explanation": "Three types compose into a precise contract: only real fields (keyof T), each mapped to a message (Record), each omittable (Partial), so a missing key means the field is valid. The plain index signature `{ [k: string]: string }` would accept `errors.anything` — including typos — which is exactly what keyof exists to prevent.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -6325,14 +6802,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Errors are expensive to compute",
-        "Show-error UX: a field’s message appears only after the user visited it — a pristine form should not open covered in red",
+        "Validating on every keystroke is too slow, so touched limits validation to visited fields",
+        "So a field’s error shows only after the user has visited it",
         "touched is required by the DOM",
-        "It prevents double submits"
+        "Errors for untouched fields are never computed, which keeps canSubmit accurate"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Validation state and PRESENTATION state are different things: errors are recomputed continuously (so canSubmit is always accurate), but each field shows its message only once touched (or after a submit attempt, which conventionally marks everything touched). Deriving \"visible errors\" = errors ∩ touched.",
+       "explanation": "A pristine form should not open covered in red. Validation state and PRESENTATION state are different things: errors are recomputed continuously (so canSubmit is always accurate), but each field shows its message only once touched (or after a submit attempt, which conventionally marks everything touched). Deriving \"visible errors\" = errors ∩ touched.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -6962,12 +7439,12 @@
        "options": [
         "A useState updated by every input handler",
         "Derived each render: `Object.keys(validateAll(values, rules)).length === 0`",
-        "A useEffect that sets a canSubmit state when errors change",
+        "A useEffect on `[values]` that runs validateAll and stores the result in canSubmit state",
         "The submit button’s onClick checks it after the click"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "canSubmit is a derivation of values (through validation) — the derived-state rule from the state course applies unchanged in TypeScript. The state and effect versions both create a second truth that can lag; checking only on click (option 4) works but leaves the button enabled-looking while invalid.",
+       "explanation": "canSubmit is a derivation of values (through validation) — the derived-state rule from the state course applies unchanged in TypeScript. The state and effect versions both create a second truth that can lag; checking only in the button’s onClick works but leaves the button enabled-looking while invalid.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -7123,14 +7600,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The next form needs no validation",
-        "The machinery is generic: a new form is just a values interface + a rules map — the state shape, reducer, and helpers are reused with the new T, compiler-checked end to end",
+        "The next form needs no tests, since the compiler checks every rule against T",
+        "A new form is a values interface plus a rules map; the rest is reused",
         "Forms render faster",
-        "TypeScript generates the form UI"
+        "TypeScript infers the rules map from the values interface, so validation is written once"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "That is the generic-abstraction endgame: invest once in typed machinery, then each concrete form is declarative data (field types + rules) with every field name checked against T everywhere it appears. Form libraries (react-hook-form, formik) are this idea productized — you now know what their types are doing.",
+       "explanation": "The state shape, reducer, and helpers are generic, so they are reused with the new T and compiler-checked end to end. That is the generic-abstraction endgame: invest once in typed machinery, then each concrete form is declarative data (field types + rules) with every field name checked against T everywhere it appears. Form libraries (react-hook-form, formik) are this idea productized — you now know what their types are doing.",
        "skills": [
         "react-ts/typed-logic"
        ]
@@ -7178,13 +7655,121 @@
         "crud-validation",
         "discriminated-unions"
        ]
+      },
+      {
+       "id": "react-ts/typed-logic/forms-typed/patch-dto-types",
+       "type": "code",
+       "title": "Derive create and PATCH DTOs with Omit, Pick and Partial",
+       "prompt": "The task form posts a create DTO and the edit form sends a PATCH. Derive both from `Task` instead of\ncopying fields:\n\n- `NewTask`: every field of `Task` except the server-owned `id` and `createdAt` (use `Omit`).\n- `TaskPatch`: `title`, `notes` and `done`, each optional (use `Partial` and `Pick`). `id`,\n  `ownerId` and `createdAt` cannot be patched.\n- `applyPatch(task: Task, patch: TaskPatch): Task` returns a new task with the fields the patch sets.\n  A field present with the value `undefined` is ignored.\n\nDo not use `any` or `as`. The compiler checks the DTO types; run-time tests check `applyPatch`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export interface Task {\n  id: number;\n  title: string;\n  notes: string;\n  done: boolean;\n  createdAt: string;\n  ownerId: number;\n}\n\nexport type NewTask = Task;\nexport type TaskPatch = Task;\n\nexport function applyPatch(task: Task, patch: TaskPatch): Task {\n  return { ...task, ...patch };\n}",
+       "solution": "export interface Task {\n  id: number;\n  title: string;\n  notes: string;\n  done: boolean;\n  createdAt: string;\n  ownerId: number;\n}\n\nexport type NewTask = Omit<Task, 'id' | 'createdAt'>;\nexport type TaskPatch = Partial<Pick<Task, 'title' | 'notes' | 'done'>>;\n\nexport function applyPatch(task: Task, patch: TaskPatch): Task {\n  const next = { ...task };\n  if (patch.title !== undefined) next.title = patch.title;\n  if (patch.notes !== undefined) next.notes = patch.notes;\n  if (patch.done !== undefined) next.done = patch.done;\n  return next;\n}",
+       "tests": [
+        {
+         "name": "applies only the fields the patch sets",
+         "code": "\n          assert.equal(typeof mod.applyPatch, 'function', 'export applyPatch');\n          const task = { id: 1, title: 'Old', notes: 'n', done: false, createdAt: '2026-01-01', ownerId: 3 };\n          const next = mod.applyPatch(task, { title: 'New' });\n          assert.deepStrictEqual(next, { ...task, title: 'New' });\n          assert.equal(task.title, 'Old', 'do not mutate the task');\n          assert.notStrictEqual(next, task);\n        "
+        },
+        {
+         "name": "undefined values are ignored",
+         "code": "\n          const task = { id: 1, title: 'Keep', notes: 'n', done: false, createdAt: '2026-01-01', ownerId: 3 };\n          assert.deepStrictEqual(mod.applyPatch(task, { title: undefined, done: true }), { ...task, done: true });\n        "
+        }
+       ],
+       "hints": [
+        "`Omit<Task, 'id' | 'createdAt'>` removes keys; `Pick<Task, 'title' | 'notes' | 'done'>` keeps only those.",
+        "Wrap the `Pick` in `Partial` to make each kept field optional. In `applyPatch`, copy the task and set each field only when it is not `undefined`."
+       ],
+       "explanation": "Deriving DTOs from the entity keeps them in step: rename `notes` on `Task` and both DTOs follow, and every form using the old name fails to compile. `Omit` expresses \"what the client sends on create\", `Pick` plus `Partial` expresses \"what a PATCH may change\", and excess-property checks reject `id` or `ownerId` in a patch literal. Optional fields can still arrive as an explicit `undefined`, so `applyPatch` checks each one instead of spreading the patch over the task.",
+       "skills": [
+        "react-ts/typed-logic",
+        "crud-validation",
+        "immutability"
+       ],
+       "tier": "core",
+       "typeTests": "// test: NewTask has every field except id and createdAt\nconst n: Expect<Equal<mod.NewTask, { title: string; notes: string; done: boolean; ownerId: number }>> = true;\n\n// test: TaskPatch makes the three editable fields optional\nconst p: Expect<Equal<mod.TaskPatch, { title?: string; notes?: string; done?: boolean }>> = true;\nconst empty: mod.TaskPatch = {};\n\n// test: server-owned fields cannot be patched\n// @ts-expect-error\nconst withId: mod.TaskPatch = { id: 2 };\n// @ts-expect-error\nconst withOwner: mod.TaskPatch = { ownerId: 9 };\n\n// test: applyPatch returns a Task\nconst r: Expect<Equal<ReturnType<typeof mod.applyPatch>, mod.Task>> = true;"
+      },
+      {
+       "id": "react-ts/typed-logic/forms-typed/form-errors-type",
+       "type": "code",
+       "title": "A FieldErrors type keyed by the form values",
+       "prompt": "Error maps for forms are typed `Record<string, string>`, so a validator can report an error under\n`'emial'` and no field ever shows it. Write:\n\n- `export type FieldErrors<V> = Partial<Record<keyof V, string>>`\n- `validateSignup(v: SignupValues): FieldErrors<SignupValues>` with these rules: `email` must contain\n  `'@'` (message `'Enter a valid email'`), `password` at least 8 characters (`'At least 8 characters'`),\n  `age` at least 13 (`'You must be 13 or older'`). Only failing fields appear.\n- `firstError<K extends string>(errors: Partial<Record<K, string>>, order: readonly NoInfer<K>[]): string | null`\n  returns the first message in `order`, or `null`. `NoInfer` makes the compiler take `K` from\n  `errors` only, so `order` is checked against the fields instead of widening `K`.\n\nDo not use `any` or `as`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type SignupValues = { email: string; password: string; age: number };\n\nexport type FieldErrors = Record<string, string>;\n\nexport function validateSignup(v: SignupValues): FieldErrors {\n  const errors: FieldErrors = {};\n  if (!v.email.includes('@')) errors.emial = 'Enter a valid email';\n  if (v.password.length < 8) errors.password = 'At least 8 characters';\n  if (v.age < 13) errors.age = 'You must be 13 or older';\n  return errors;\n}\n\nexport function firstError(errors: FieldErrors, order: string[]): string | null {\n  for (const key of order) if (errors[key]) return errors[key];\n  return null;\n}",
+       "solution": "export type SignupValues = { email: string; password: string; age: number };\n\nexport type FieldErrors<V> = Partial<Record<keyof V, string>>;\n\nexport function validateSignup(v: SignupValues): FieldErrors<SignupValues> {\n  const errors: FieldErrors<SignupValues> = {};\n  if (!v.email.includes('@')) errors.email = 'Enter a valid email';\n  if (v.password.length < 8) errors.password = 'At least 8 characters';\n  if (v.age < 13) errors.age = 'You must be 13 or older';\n  return errors;\n}\n\nexport function firstError<K extends string>(errors: Partial<Record<K, string>>, order: readonly NoInfer<K>[]): string | null {\n  for (const key of order) {\n    const message = errors[key];\n    if (message !== undefined) return message;\n  }\n  return null;\n}",
+       "tests": [
+        {
+         "name": "validateSignup reports only failing fields",
+         "code": "\n          assert.equal(typeof mod.validateSignup, 'function', 'export validateSignup');\n          assert.deepStrictEqual(mod.validateSignup({ email: 'a@b.c', password: 'longenough', age: 30 }), {});\n          assert.deepStrictEqual(mod.validateSignup({ email: 'nope', password: 'short', age: 12 }), {\n            email: 'Enter a valid email', password: 'At least 8 characters', age: 'You must be 13 or older',\n          });\n        "
+        },
+        {
+         "name": "firstError follows the given order",
+         "code": "\n          const errs = { password: 'At least 8 characters', age: 'You must be 13 or older' };\n          assert.equal(mod.firstError(errs, ['email', 'age', 'password']), 'You must be 13 or older');\n          assert.equal(mod.firstError({}, ['email']), null);\n        "
+        }
+       ],
+       "hints": [
+        "`Record<keyof V, string>` has exactly the field names of `V`; `Partial` makes each optional.",
+        "Once `errors` is a `FieldErrors<SignupValues>`, the compiler points at the `emial` typo in the starter.",
+        "For `firstError`, take `K` from `errors` alone by writing the `order` element type as `NoInfer<K>`."
+       ],
+       "explanation": "`keyof V` ties the error map to the form's own field names, so a misspelled key is a compile error instead of an error message nobody sees. `Partial` matches the run-time shape: a valid field has no entry at all. `firstError` is generic over the key union `K`; without `NoInfer`, the compiler would also infer `K` from `order` and widen it to include `'nickname'`, so the bad call would compile.",
+       "skills": [
+        "react-ts/typed-logic",
+        "crud-validation",
+        "generics"
+       ],
+       "typeTests": "// test: FieldErrors has one optional string per field\nconst shape: Expect<Equal<mod.FieldErrors<{ a: string; b: number }>, { a?: string; b?: string }>> = true;\nconst r: Expect<Equal<ReturnType<typeof mod.validateSignup>, mod.FieldErrors<mod.SignupValues>>> = true;\n\n// test: an error under an unknown field does not compile\n// @ts-expect-error\nconst typo: mod.FieldErrors<mod.SignupValues> = { emial: 'Enter a valid email' };\n\n// test: firstError only accepts field names in order\nconst errs = mod.validateSignup({ email: 'x', password: 'secret', age: 20 });\nmod.firstError(errs, ['email', 'password']);\n// @ts-expect-error\nmod.firstError(errs, ['email', 'nickname']);"
+      },
+      {
+       "id": "react-ts/typed-logic/forms-typed/signup-form-component",
+       "type": "code",
+       "title": "Real React: a typed controlled signup form",
+       "prompt": "Build `SignupForm({ onSubmit }: { onSubmit: (values: SignupValues) => void })` with controlled inputs,\nwhere `SignupValues = { email: string; password: string }` (export the type).\n\n- Inputs labelled **Email** (`type=\"email\"`) and **Password** (`type=\"password\"`), each controlled by\n  state and updated with a handler typed `ChangeEvent<HTMLInputElement>`.\n- Errors: email must contain `'@'` (`Enter a valid email`), password at least 8 characters\n  (`At least 8 characters`). Show a field's error in an element with `role=\"alert\"` only after that\n  field has lost focus once (blur), and set `aria-invalid` on the input when its error is shown.\n- A submit button **Create account**, disabled while any field is invalid. Submitting calls\n  `onSubmit({ email, password })` and must not reload the page.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "tsx",
+       "starter": "import { useState } from 'react';\n\nexport type SignupValues = { email: string; password: string };\n\nexport function SignupForm({ onSubmit }: { onSubmit: (values: SignupValues) => void }) {\n  // your code here\n  return <form aria-label=\"Sign up\"></form>;\n}",
+       "solution": "import { useState } from 'react';\nimport type { ChangeEvent, FormEvent } from 'react';\n\nexport type SignupValues = { email: string; password: string };\ntype Field = keyof SignupValues;\n\nfunction validate(v: SignupValues): Partial<Record<Field, string>> {\n  const errors: Partial<Record<Field, string>> = {};\n  if (!v.email.includes('@')) errors.email = 'Enter a valid email';\n  if (v.password.length < 8) errors.password = 'At least 8 characters';\n  return errors;\n}\n\nexport function SignupForm({ onSubmit }: { onSubmit: (values: SignupValues) => void }) {\n  const [values, setValues] = useState<SignupValues>({ email: '', password: '' });\n  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});\n  const errors = validate(values);\n  const valid = Object.keys(errors).length === 0;\n\n  const change = (field: Field) => (e: ChangeEvent<HTMLInputElement>) =>\n    setValues((v) => ({ ...v, [field]: e.target.value }));\n  const blur = (field: Field) => () => setTouched((t) => ({ ...t, [field]: true }));\n  const shown = (field: Field) => (touched[field] ? errors[field] : undefined);\n\n  function submit(e: FormEvent<HTMLFormElement>) {\n    e.preventDefault();\n    if (valid) onSubmit(values);\n  }\n\n  return (\n    <form aria-label=\"Sign up\" onSubmit={submit}>\n      <label>\n        Email\n        <input type=\"email\" value={values.email} onChange={change('email')} onBlur={blur('email')} aria-invalid={shown('email') ? true : undefined} />\n      </label>\n      {shown('email') && <p role=\"alert\">{shown('email')}</p>}\n      <label>\n        Password\n        <input type=\"password\" value={values.password} onChange={change('password')} onBlur={blur('password')} aria-invalid={shown('password') ? true : undefined} />\n      </label>\n      {shown('password') && <p role=\"alert\">{shown('password')}</p>}\n      <button type=\"submit\" disabled={!valid}>Create account</button>\n    </form>\n  );\n}",
+       "tests": [
+        {
+         "name": "submit is disabled until both fields are valid",
+         "code": "\n          assert.equal(typeof mod.SignupForm, 'function', 'export a component named SignupForm');\n          rtl.render(React.createElement(mod.SignupForm, { onSubmit: () => {} }));\n          const button = rtl.screen.getByRole('button', { name: 'Create account' });\n          assert.equal(button.disabled, true);\n          rtl.fireEvent.change(rtl.screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });\n          assert.equal(button.disabled, true, 'password is still empty');\n          rtl.fireEvent.change(rtl.screen.getByLabelText('Password'), { target: { value: 'correct horse' } });\n          assert.equal(button.disabled, false);\n        "
+        },
+        {
+         "name": "no error before blur; the error shows after blur",
+         "code": "\n          rtl.render(React.createElement(mod.SignupForm, { onSubmit: () => {} }));\n          const email = rtl.screen.getByLabelText('Email');\n          rtl.fireEvent.change(email, { target: { value: 'ada' } });\n          assert.equal(rtl.screen.queryByRole('alert'), null, 'do not show errors while the user is still typing');\n          rtl.fireEvent.blur(email);\n          assert.equal(rtl.screen.getByRole('alert').textContent, 'Enter a valid email');\n          assert.equal(email.getAttribute('aria-invalid'), 'true');\n        "
+        },
+        {
+         "name": "fixing the field removes its error",
+         "code": "\n          rtl.render(React.createElement(mod.SignupForm, { onSubmit: () => {} }));\n          const pw = rtl.screen.getByLabelText('Password');\n          rtl.fireEvent.change(pw, { target: { value: 'short' } });\n          rtl.fireEvent.blur(pw);\n          assert.equal(rtl.screen.getByRole('alert').textContent, 'At least 8 characters');\n          rtl.fireEvent.change(pw, { target: { value: 'short and long' } });\n          assert.equal(rtl.screen.queryByRole('alert'), null);\n          assert.notEqual(pw.getAttribute('aria-invalid'), 'true');\n        "
+        },
+        {
+         "name": "submitting calls onSubmit with the typed values",
+         "code": "\n          const sent = [];\n          rtl.render(React.createElement(mod.SignupForm, { onSubmit: (v) => sent.push(v) }));\n          rtl.fireEvent.change(rtl.screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });\n          rtl.fireEvent.change(rtl.screen.getByLabelText('Password'), { target: { value: 'correct horse' } });\n          rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Create account' }));\n          assert.deepStrictEqual(sent, [{ email: 'ada@example.com', password: 'correct horse' }]);\n        "
+        }
+       ],
+       "hints": [
+        "Keep `values` and `touched` in state; compute `errors` from `values` on every render instead of storing them.",
+        "A field shows its error when `touched[field]` is true and `errors[field]` exists. `onBlur` sets `touched`.",
+        "Call `e.preventDefault()` in the form's `onSubmit` handler, typed `FormEvent<HTMLFormElement>`."
+       ],
+       "explanation": "The form keeps only what the user did (values and which fields they left) and derives errors and the disabled state from it, so they never disagree. Showing an error only after blur avoids shouting at someone who has typed one letter. `keyof SignupValues` keeps the field names in the handlers, the touched map and the error map in step, and the typed `onSubmit` prop tells the parent exactly what it receives.",
+       "skills": [
+        "react-ts/typed-logic",
+        "forms",
+        "crud-validation"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.SignupForm onSubmit={(v) => alert(JSON.stringify(v))} />"
       }
      ]
     },
     {
      "id": "systems-view",
      "title": "Systems view: typed React data at scale",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => Element` where an element is the plain object\n> `{ type: string, props: object, children: array }` (children: strings or nested elements).\n> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests\n> verify runtime behavior — but the starters give you the real type signatures, and writing the types\n> is the point: they make the correct implementation the natural one.\n\n\n## Types stop at the network boundary\n\nInside one TypeScript program the compiler checks every call. Between a browser and a fleet of servers, nothing does.\nThe server is deployed separately, on its own schedule; during a **rolling deploy** half the servers run the old version\nand half run the new one, and old browser tabs stay open for days. So in a real system your client talks to *several\nversions* of an API at once. A line like `const users = (await res.json()) as User[]` is a promise the compiler cannot\nkeep: `as` is erased at runtime.\n\nThis lesson takes the techniques of this course to that boundary:\n\n- **DTO mappers** from **API Data: DTOs, Page<T>, and Normalization** become **tolerant readers** that accept every API version still in the wild.\n- The **discriminated-union reducers** from **Typed Reducers** become a `RemoteData` state machine that survives timeouts and retries.\n- The runtime validation from **TypeScript for Applications** (the runtime-validation lesson) becomes the gate every response passes through.\n- The retry and timeout helpers from **Asynchronous JavaScript** get a type for *which* failures are worth retrying.\n\n> **Honest label:** networks, servers, and clocks here are **simulated**: a \"response\" is a plain object\n> `{ status, body }`, and random jitter comes from numbers you pass in. The logic is what a real typed API client runs.\n\n## Worked example: parse, don't cast\n\n```ts\ntype Result<T> = { ok: true; value: T } | { ok: false; error: string };\n\nfunction parseUser(input: unknown): Result<User> {\n  if (typeof input !== 'object' || input === null) return { ok: false, error: 'not an object' };   // 1\n  const o = input as Record<string, unknown>;                                                      // 2\n  if (typeof o.id !== 'number') return { ok: false, error: 'id must be a number' };              // 3\n  if (typeof o.name !== 'string') return { ok: false, error: 'name must be a string' };          // 4\n  return { ok: true, value: { id: o.id, name: o.name } };                                         // 5\n}\n```\n\nLine 1 rejects `null`, strings, and arrays-of-nothing before any property access. Line 2 is the one safe cast: from\n`unknown` to \"some object whose fields we have not trusted yet\". Lines 3 and 4 *narrow* each field, and line 5 builds a\nfresh `User` with only the fields we checked, so a server that starts sending `passwordHash` does not leak it into\nstate. The caller must switch on `ok`, so the compiler forces it to handle a bad payload.\n\n## Flaky networks need a richer union\n\nAt scale, some fraction of requests always fails: a phone enters a tunnel, a load balancer drains a server, a dependency\ntimes out. The four-state union from the fetch lessons needs two refinements:\n\n- **refreshing**: we have data and are fetching newer data. Going back to `loading` would blank the screen on every refetch.\n- **failure with stale data**: the refetch failed, but the old data is still worth showing next to an error banner.\n\nAnd errors need a type: a `503` or a dropped connection is *retryable*, a `401` needs re-authentication, a `422` will\nfail identically forever. Retrying the wrong class multiplies load during an outage; that is how one sick service takes\ndown its neighbours.\n\n## Common mistakes\n\n- `as User[]` on a response: the type says \"safe\" while the value can be anything.\n- Retrying every error, including 400/422, and retrying immediately without backoff or jitter (synchronized retry storms).\n- Renaming a field in one deploy: old clients break. Make changes **additive**, then remove the old field later.\n- Collapsing \"refreshing\" into \"loading\", so every background refetch flashes a spinner.\n- Building cache keys from object property order: `{a, b}` and `{b, a}` become two cache entries for one query.\n",
+     "explanation": "\n\n> **Two kinds of exercises in this course.**\n> Most drills use a **simulation**: a \"component\" is a **pure function** `(props) => Element` where an\n> element is the plain object `{ type: string, props: object, children: array }` (children: strings or\n> nested elements), and the tests check run-time behaviour.\n> The exercises titled **\"Real React: ...\"** are real components in TSX, rendered in a DOM and tested\n> with Testing Library by role and label.\n> Every TypeScript answer is **type-checked** under `strict`: an answer that runs but does not compile\n> fails. The type-level exercises are graded by the compiler: their type tests are lines that must\n> compile, lines marked `// @ts-expect-error` that must NOT compile, and `Expect<Equal<A, B>>` checks\n> that pin a type exactly, so an `any` does not pass.\n\n\n## Types stop at the network boundary\n\nInside one TypeScript program the compiler checks every call. Between a browser and a fleet of servers, nothing does.\nThe server is deployed separately, on its own schedule; during a **rolling deploy** half the servers run the old version\nand half run the new one, and old browser tabs stay open for days. So in a real system your client talks to *several\nversions* of an API at once. A line like `const users = (await res.json()) as User[]` is a promise the compiler cannot\nkeep: `as` is erased at runtime.\n\nThis lesson takes the techniques of this course to that boundary:\n\n- **DTO mappers** from **API Data: DTOs, Page<T>, and Normalization** become **tolerant readers** that accept every API version still in the wild.\n- The **discriminated-union reducers** from **Typed Reducers** become a `RemoteData` state machine that survives timeouts and retries.\n- The runtime validation from **TypeScript for Applications** (the runtime-validation lesson) becomes the gate every response passes through.\n- The retry and timeout helpers from **Asynchronous JavaScript** get a type for *which* failures are worth retrying.\n\n> **Honest label:** networks, servers, and clocks here are **simulated**: a \"response\" is a plain object\n> `{ status, body }`, and random jitter comes from numbers you pass in. The logic is what a real typed API client runs.\n\n## Worked example: parse, don't cast\n\n```ts\ntype Result<T> = { ok: true; value: T } | { ok: false; error: string };\n\nfunction parseUser(input: unknown): Result<User> {\n  if (typeof input !== 'object' || input === null) return { ok: false, error: 'not an object' };   // 1\n  const o = input as Record<string, unknown>;                                                      // 2\n  if (typeof o.id !== 'number') return { ok: false, error: 'id must be a number' };              // 3\n  if (typeof o.name !== 'string') return { ok: false, error: 'name must be a string' };          // 4\n  return { ok: true, value: { id: o.id, name: o.name } };                                         // 5\n}\n```\n\nLine 1 rejects `null`, strings, and arrays-of-nothing before any property access. Line 2 is the one safe cast: from\n`unknown` to \"some object whose fields we have not trusted yet\". Lines 3 and 4 *narrow* each field, and line 5 builds a\nfresh `User` with only the fields we checked, so a server that starts sending `passwordHash` does not leak it into\nstate. The caller must switch on `ok`, so the compiler forces it to handle a bad payload.\n\n## Flaky networks need a richer union\n\nAt scale, some fraction of requests always fails: a phone enters a tunnel, a load balancer drains a server, a dependency\ntimes out. The four-state union from the fetch lessons needs two refinements:\n\n- **refreshing**: we have data and are fetching newer data. Going back to `loading` would blank the screen on every refetch.\n- **failure with stale data**: the refetch failed, but the old data is still worth showing next to an error banner.\n\nAnd errors need a type: a `503` or a dropped connection is *retryable*, a `401` needs re-authentication, a `422` will\nfail identically forever. Retrying the wrong class multiplies load during an outage; that is how one sick service takes\ndown its neighbours.\n\n## Common mistakes\n\n- `as User[]` on a response: the type says \"safe\" while the value can be anything.\n- Retrying every error, including 400/422, and retrying immediately without backoff or jitter (synchronized retry storms).\n- Renaming a field in one deploy: old clients break. Make changes **additive**, then remove the old field later.\n- Collapsing \"refreshing\" into \"loading\", so every background refetch flashes a spinner.\n- Building cache keys from object property order: `{a, b}` and `{b, a}` become two cache entries for one query.\n",
      "exercises": [
       {
        "id": "react-ts/typed-logic/systems-view/quiz-types-erased",
@@ -7194,16 +7779,16 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "TypeScript throws a TypeError at runtime",
-        "Nothing: `as` is erased, so the wrong shape flows into state until something crashes later",
+        "The compiler emits a runtime check for `as`, which throws a TypeError on the string",
+        "Nothing: `as` is erased, so the string flows into state",
         "React rejects props of the wrong type",
-        "The JSON parser enforces the interface"
+        "`res.json()` coerces each field to the type named in `as`, so total becomes 12.5"
        ],
        "answerIndex": 1,
        "hints": [
         "What does the transpiled JavaScript look like?"
        ],
-       "explanation": "Type assertions disappear when TypeScript compiles to JavaScript. Only a runtime check at the boundary (a parser returning a Result) actually protects state, and it fails close to the cause instead of three components away.",
+       "explanation": "Type assertions disappear when TypeScript compiles to JavaScript, so the wrong shape sits in state until something crashes later. Only a runtime check at the boundary (a parser returning a Result) actually protects state, and it fails close to the cause instead of three components away.",
        "skills": [
         "react-ts/typed-logic",
         "system-design",
@@ -7219,15 +7804,15 @@
        "xp": 5,
        "options": [
         "Rename it in one deploy; clients will reload eventually",
-        "Add `displayName` alongside `name`, ship clients that read `displayName ?? name`, and remove `name` only after old clients are gone",
-        "Bump the TypeScript version",
+        "Add `displayName` next to `name`, read `displayName ?? name`, remove `name` last",
+        "Ship clients that read `displayName` first, then rename the field in one server deploy",
         "Make the field optional in the interface"
        ],
        "answerIndex": 1,
        "hints": [
         "During the rollout, which server versions can an old tab talk to?"
        ],
-       "explanation": "Expand, migrate, contract: the same pattern as database migrations, applied to an API contract. A tolerant reader handles both shapes, so neither old servers nor old clients break while versions are mixed.",
+       "explanation": "Expand, migrate, contract: the same pattern as database migrations, applied to an API contract. A tolerant reader handles both shapes, so neither old servers nor old clients break while versions are mixed. `name` is removed only after old clients are gone. Shipping `displayName`-only clients first breaks them against servers the rollout has not reached yet.",
        "skills": [
         "react-ts/typed-logic",
         "system-design",
@@ -7242,8 +7827,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "So a background refetch keeps showing the current data instead of flashing a spinner, and the type proves data is present",
-        "Because loading cannot hold a type parameter",
+        "So a refetch keeps showing the current data, and the type proves it is there",
+        "Because a union can have only one payload-free variant, and `idle` already is one",
         "To make the reducer shorter",
         "Because refetches never fail"
        ],
@@ -7251,7 +7836,7 @@
        "hints": [
         "What does the user see during a refetch if the state goes back to loading?"
        ],
-       "explanation": "Refetches happen constantly (focus, polling, invalidation). Carrying `data` in a refreshing variant keeps the screen stable, and because the variant requires `data: T`, a component that switches on status can render it without a null check.",
+       "explanation": "Refetches happen constantly (focus, polling, invalidation). Carrying `data` in a refreshing variant keeps the screen stable instead of flashing a spinner, and because the variant requires `data: T`, a component that switches on status can render it without a null check.",
        "skills": [
         "react-ts/typed-logic",
         "system-design",
@@ -7266,7 +7851,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "400, 404, 422",
+        "400 Bad Request, 404 Not Found, and 422",
         "A dropped connection, 429, and 503",
         "401 and 403",
         "Every non-2xx status"

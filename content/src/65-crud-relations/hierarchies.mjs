@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, flashcard, spotEx, matchEx, stepsEx, parsonsEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { ticketPathHelpers } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
 const M = 'hierarchies';
@@ -75,6 +76,7 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
   }),
   pureFnEx({
     slug: 'ancestors-from-path',
+    tier: 'core',
     title: 'Breadcrumbs from a path',
     prompt: 'Export `ancestorIds(path)`. For a path like `"/1/4/9/"` return the ids of the ancestors from the root down, excluding the node itself: `[1, 4]`. The root path `"/1/"` has no ancestors.',
     fn: 'ancestorIds',
@@ -87,7 +89,7 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
       { args: ['/1/'], expect: [] },
       { args: ['/1/40/41/77/'], expect: [1, 40, 41] },
     ],
-    hints: ['Split on `/`, drop empty strings, drop the last id.'],
+    hints: ['Split on `/`, drop empty strings, drop the last id.', 'Chain array methods: `split`, a `filter` that drops the empty strings at both ends, `map(Number)`, then `slice`.', 'Shape: `<the ids of the whole path>.slice(0, -1)`. The ids come from `path.split(\'/\')` after the empty strings are filtered out.'],
     explanation: 'The path already is the breadcrumb trail, so no query is needed. Load the names of these ids in one `IN (...)` query to render it.',
     skills: ['data-transformation'],
   }),
@@ -107,7 +109,7 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
       { args: ['/1/4/9/', '/1/'], expect: true },
       { args: ['/1/4/', '/1/4/9/12/'], expect: false },
     ],
-    hints: ['With trailing slashes, "is inside the subtree" is a plain `startsWith`.'],
+    hints: ['With trailing slashes, "is inside the subtree" is a plain `startsWith`.', 'The node\'s own path also starts with `nodePath`, so one test covers both "itself" and "a descendant".', 'Shape: `return !destPath.startsWith(<the path of the node being moved>);`.'],
     explanation: 'A node cannot become its own ancestor. With slash-terminated paths, the check is one prefix comparison, which is also why the separator matters.',
     skills: ['data-integrity'],
   }),
@@ -250,6 +252,7 @@ Use placeholders for every value. On any exception, roll back and rethrow.`,
     explanation: 'The path gives both the set and the order of ancestors; the database only supplies the names.',
     skills: ['data-transformation'],
   }),
+  ticketPathHelpers,
 ]);
 
 export default module_(M, 'Hierarchies', [treePaths]);

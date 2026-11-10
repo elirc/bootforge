@@ -42,7 +42,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
         'A component stores `items` in state AND stores `itemCount` in state, updating both in every handler. What is the idiomatic fix?',
       options: [
         'Move `itemCount` into a useEffect that calls `setItemCount(items.length)`',
-        'Delete the `itemCount` state and compute `const itemCount = items.length` during render',
+        'Delete the `itemCount` state; compute `items.length` during render',
         'Combine both into one useReducer',
         'Memoize `itemCount` with useMemo',
       ],
@@ -55,8 +55,8 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       prompt:
         'A child does `const [user, setUser] = useState(props.user)` so it can display the user. The parent later passes a different `props.user`. What does the child show?',
       options: [
-        'The new user — state follows props',
-        'The OLD user — the initializer only ran on the first render',
+        'The new user: state initialized from a prop follows that prop',
+        'The OLD user from the first render',
         'Nothing — it crashes',
         'The new user, but one render late',
       ],
@@ -454,7 +454,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       prompt: 'What does `useMemo(() => heavyCalc(data), [data])` actually do?',
       options: [
         'Runs heavyCalc in a background thread',
-        'Caches the result and recomputes only when `data` changes between renders',
+        'Caches the result and recomputes only when `data` changes',
         'Prevents the component from re-rendering when `data` changes',
         'Runs heavyCalc after the render is committed',
       ],
@@ -554,7 +554,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
         'Inside a component: `const view = useMemo(() => filter(items, opts), [items, opts]);` where `opts = { min: 5 }` is created fresh in the same component body each render. How often does `filter` run?',
       options: [
         'Only when items change',
-        'Every render — the fresh `opts` object breaks the dependency comparison',
+        'On every render',
         'Once, on mount',
         'Never — useMemo is lazy',
       ],

@@ -52,8 +52,8 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       prompt: 'Why does `Select<T>` take `getLabel: (opt: T) => string` instead of reading `opt.label` itself?',
       options: [
         'Property access is slow',
-        'So Select works for ANY option type — the caller supplies the knowledge of its own shape, and the compiler checks the accessor against T',
-        'Because generics cannot access properties',
+        'So Select works for any option type, with the accessor checked against T',
+        'Because `opt.label` on a generic `T` compiles but returns undefined at runtime',
         'To avoid re-renders',
       ],
       answer: 1,
@@ -64,14 +64,14 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       slug: 'quiz-erasure',
       prompt: 'What remains of `function List<T>(props: ListProps<T>)` in the JavaScript that actually runs?',
       options: [
-        'A runtime type check on items',
-        'Just `function List(props)` — generics and annotations are erased at compile time',
+        'A runtime `Array.isArray` check on `items`, emitted from the `T[]` annotation',
+        '`function List(props)`, with no trace of `T`',
         'A hidden `T` argument',
-        'A Proxy that validates property access',
+        'A Proxy around `props` that checks each property read against `T`',
       ],
       answer: 1,
       explanation:
-        'TypeScript types exist only before transpilation; emitted JS has no trace of them. That is why our grader tests behavior — and why "it compiles" never replaces tests: the types verify CONSISTENCY between call sites, the tests verify what the code does.',
+        'TypeScript types exist only before transpilation; generics and annotations are erased at compile time, so emitted JS has no trace of them. That is why our grader tests behavior — and why "it compiles" never replaces tests: the types verify CONSISTENCY between call sites, the tests verify what the code does.',
     }),
     outputEx({
       slug: 'output-coldef',
@@ -713,26 +713,26 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       prompt: 'mapPage-style helpers use TWO type parameters: `map<T, U>(items: T[], fn: (t: T) => U): U[]`. Why not just one?',
       options: [
         'Two parameters run faster',
-        'Input and output types are independent: mapping users to strings needs T=User, U=string — one parameter would force fn to return the same type it received',
+        'The output type can differ from the input type, as when users map to strings',
         'U is required for arrays',
-        'One parameter is a syntax error',
+        'With one parameter, TypeScript infers `T` as `unknown` and the callback loses its types',
       ],
       answer: 1,
       explanation:
-        'Each type parameter is an independent degree of freedom. `<T>` alone could only type transformations T→T; the second parameter lets the compiler infer the OUTPUT type from the callback and flow it onward — which is exactly how Array.prototype.map is typed in the standard library.',
+        'Each type parameter is an independent degree of freedom. Mapping users to strings needs T=User, U=string; `<T>` alone could only type transformations T→T, forcing fn to return the type it received; the second parameter lets the compiler infer the OUTPUT type from the callback and flow it onward — which is exactly how Array.prototype.map is typed in the standard library.',
     }),
     quiz({
       slug: 'quiz-generic-constraint',
       prompt: 'A table needs each row to have an `id: string` for keys. How do you express "any row type, as long as it has an id"?',
       options: [
         '`function Table<T>(...)` and hope',
-        '`function Table<T extends { id: string }>(...)` — a generic constraint',
+        '`function Table<T extends { id: string }>(...)`',
         '`function Table(rows: { id: string }[])` — forget generics',
         '`function Table<T | { id: string }>(...)`',
       ],
       answer: 1,
       explanation:
-        '`T extends { id: string }` keeps the full row type flowing through (cells still see every field) while guaranteeing the one property the component itself reads. Option 3 type-checks but NARROWS rows to just `{id}` inside — your cell accessors lose their fields.',
+        'A generic constraint: `T extends { id: string }` keeps the full row type flowing through (cells still see every field) while guaranteeing the one property the component itself reads. The non-generic `rows: { id: string }[]` version type-checks but NARROWS rows to just `{id}` inside — your cell accessors lose their fields.',
     }),
     tsCodeEx({
       slug: 'table-challenge',

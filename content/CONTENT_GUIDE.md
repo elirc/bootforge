@@ -245,3 +245,38 @@ Track id `code-reading` ("Code reading & bug hunts"): `read-js` (66), `read-ts` 
 **Many bugs, one file** (`hunt` in `_reading.mjs`, added in the CRUD expansion): `await hunt(base, { lang, prelude, skills }, variants)` turns one correct base file into one spot-the-bug exercise per variant. Each variant is `{ slug, title, from, to, prompt, driver, buggy, fixed, hints, explanation }`: the learner sees the base with `from` replaced by `to` (exactly one occurrence, or the build fails), the fix is the base itself, and the driver's output in both versions must equal `buggy`/`fixed`. `prelude` is shared setup prepended to every driver. This is the cheapest way to author realistic bugs: the base file is reviewed once, and each variant is a one-line change with a proven symptom. SQL variants run real `node:sqlite` (its ExperimentalWarning on stderr is ignored by the checks), but avoid `outputEx` with `node:sqlite`, because the generator treats any stderr as a failure; use `checkedQuiz` instead, which runs in-process.
 
 Lessons learned while authoring: probes on blank or closing lines fail fast; count probe *hits* before writing note arrays (inspect the built JSON); a variant built with `BASE.replace(...)` must throw if the replacement did not apply; a fix that swaps two lines "removes" only one of them under a line diff; tests for a starter that leaks unhandled rejections must install `process.on('unhandledRejection', () => {})` so learners see per-test failures instead of a crashed runner.
+
+### Tiers, real React, type-level TypeScript, real HTTP, tickets (2026-11 review pass)
+
+- **Tiers.** Every exercise is `core`, `extra` or `challenge`. The default is derived at load time by
+  `server/tiers-core.mjs` (first quiz; first difficulty-2 output or spot; first code exercise; a middle code
+  exercise with a different slug prefix; the difficulty-2 `reviewOf` alternate of the lesson's challenge, else
+  the last code exercise; filled to 4, capped at 5; never flashcards or written). Mark an exercise
+  `tier: 'core'` to make it the lesson's main practice: author-marked core exercises replace the derived code
+  picks, with one quiz and one output/spot kept in front. Everything in `practice-lab` and every
+  `systems-view` lesson outside the design tracks is optional. The validator fails a lesson with fewer than
+  3 core exercises.
+- **Titles.** The helper defaults ("Recall", "Quick check", "Predict the output", "Match them up") are replaced
+  at load time by a humanised slug, so write slugs that read well and do not give the answer away.
+- **Course metadata** (`summary`, `outcomes`, `prerequisites`, lesson `goal`) lives in
+  `content/course-meta.json`, merged at load time.
+- **`componentEx`** (`jsx`/`tsx`): real React in jsdom. Tests get `rtl` (`render`, `screen`, `within`,
+  `waitFor`, `userEvent`, `fireEvent`, `act`, `cleanup`) and a global `React`. Query by role and accessible
+  name. Inject timers and fetchers as props. Use `userEvent.setup({ delay: null })`. Never pass a DOM node to
+  `assert.equal` (formatting the node for the failure message is slow enough to time out): assert on
+  `el === null` or on text.
+- **`typeEx`** (`ts`/`tsx`): graded by the compiler. `typeTests` is a separate file that imports the solution
+  as `mod`, with `Expect`/`Equal` and `// test: <label>` comments; `// @ts-expect-error` lines assert that
+  something must not compile. Learner code containing `@ts-ignore`, `@ts-nocheck` or `@ts-expect-error` is
+  rejected. All TypeScript reference solutions must type-check under `strict` (set `typecheck: false` only
+  for an exercise that depends on loose typing).
+- **Network: loopback via `httpEx` only.** Express exercises export `createApp(deps)`; tests reach it through
+  real requests on 127.0.0.1 port 0. No other network; inject `db` and `now`.
+- **`format: 'ticket'`**: a working 60–150 line starter plus a ticket; tests cover the new behaviour and the
+  existing behaviour.
+- **Quiz options.** The correct option must not be identifiable by length. The validator warns when it is
+  strictly the longest in more than 40% of a course's quizzes. Keep rationale ("because…") in the
+  explanation, not in the option.
+- **Projects** live in `content/projects/<id>/` (`project.json`, `starter/`, `steps/`, `checks/`,
+  `solutions/NN-<id>/` snapshots). `node tools/validate-project.mjs --project <id>` must print
+  `Project <id> valid. ✓`.

@@ -36,7 +36,7 @@ Line by line: \`tap(fn)\` returns a pipeline step that calls \`fn\` purely for i
       prompt:
         'With `const tap = (fn) => (x) => { fn(x); return x; };` — in `pipe(double, tap(console.log), addOne)(5)`, what value does `addOne` receive?',
       options: [
-        'The doubled value, unchanged — tap passes its input through',
+        'The doubled value, unchanged',
         '`undefined`, because console.log returns undefined',
         'The original 5',
         'Whatever console.log returns',
@@ -50,7 +50,7 @@ Line by line: \`tap(fn)\` returns a pipeline step that calls \`fn\` purely for i
       slug: 'quiz-combinator-configures',
       prompt: 'What does the expression `when((n) => n < 0, (n) => -n)` evaluate to?',
       options: [
-        'A new pipeline step — a function waiting for a value',
+        'A function waiting for a value',
         'The absolute value of n',
         '`true` or `false`',
         'It throws, because no number was supplied',
@@ -271,7 +271,7 @@ The payoff shows up in API code: shaping a database row into a response is \`pip
       slug: 'quiz-point-free',
       prompt: 'Which definition of `shout` is written point-free?',
       options: [
-        '`const shout = pipe(trim, toUpper)` — built purely by combining functions',
+        '`const shout = pipe(trim, toUpper)`',
         '`const shout = (s) => toUpper(trim(s))`',
         '`function shout(s) { return s.trim().toUpperCase(); }`',
         '`const shout = (s) => pipe(trim, toUpper)(s)`',

@@ -60,27 +60,27 @@ async function load(q) {
         'Why is `{ status: "loading" } | { status: "success", data }` better than `{ isLoading: boolean, data: any, error: any }`?',
       options: [
         'It uses less memory',
-        'Impossible combinations (loading AND error, data AND error) cannot even be expressed',
-        'It avoids re-renders',
+        'Impossible combinations, like loading AND error, cannot be expressed',
+        'It avoids re-renders, since React compares one status string instead of three separate fields',
         'Booleans are slower to compare',
       ],
       answer: 1,
       explanation:
-        'With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states, so every consumer is a total switch over `status`.',
+        'With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states (no loading AND error, no data AND error), so every consumer is a total switch over `status`. The shape does not change how often React re-renders.',
     }),
     quiz({
       slug: 'quiz-race-fix',
       prompt:
         'Search results sometimes show matches for the PREVIOUS query when responses arrive out of order. What is the standard fix?',
       options: [
-        'Debounce the input so requests never overlap',
+        'Debounce the input by 300ms so a new request never starts before the previous response returns',
         'Tag each request with an increasing id and ignore any response whose id is not the latest',
         'Disable the input while a request is in flight',
         'Sort the responses by timestamp before rendering',
       ],
       answer: 1,
       explanation:
-        'Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup "ignore" flag) does precisely. Debouncing reduces overlap but cannot eliminate it; disabling the input trades correctness for terrible UX.',
+        'Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup "ignore" flag) does precisely. Debouncing reduces overlap but cannot eliminate it, because a response can take longer than any debounce delay; disabling the input trades correctness for terrible UX.',
     }),
     outputEx({
       slug: 'output-fetch-trace',
@@ -567,13 +567,13 @@ async function load(q) {
         'With the strict union (loading has no data), typing in a live-search box makes results vanish and a spinner flash on every keystroke. Which state-model change fixes the UX?',
       options: [
         'Dispatch success twice',
-        'Let the loading state carry the previous data, and render it dimmed while the request runs',
-        'Block typing while loading',
+        'Let the loading state carry the previous data and show it dimmed during the request',
+        'Block typing while loading, so the input cannot change while a request is still in flight',
         'Cache responses in localStorage',
       ],
       answer: 1,
       explanation:
-        'The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards.',
+        'The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards. Blocking typing does not change the state model; it only makes the search box unusable while a request runs.',
     }),
     codeEx({
       slug: 'with-timeout',
@@ -656,7 +656,7 @@ async function load(q) {
       prompt:
         'Inside `useEffect(() => { let ignore = false; fetchUser(id).then(u => { if (!ignore) setUser(u); }); return () => { ignore = true; }; }, [id])` — what does the `ignore` flag accomplish?',
       options: [
-        'It cancels the network request',
+        'It cancels the old id’s network request when the cleanup runs, the way `controller.abort()` does',
         'It prevents a response from an OUTDATED id (or an unmounted component) from writing state',
         'It debounces rapid id changes',
         'It retries failed requests',

@@ -302,13 +302,15 @@ describe('learning API contracts', () => {
     expect(state.submissions[0]).toMatchObject({ answer, result: { submissionId: result.submissionId } });
   });
 
-  it('counts the exact expected answer in output feedback as assistance on retry', async () => {
+  it('does not show the expected output on a miss, so a retry still earns full credit', async () => {
     const failed = await (await post('/api/grade-output', { exerciseId: prediction.id, answer: '5' })).json();
-    expect(failed).toMatchObject({ pass: false, results: [{ actual: '5', expected: '4' }] });
+    expect(failed).toMatchObject({ pass: false, results: [{ actual: '5' }] });
+    expect(JSON.stringify(failed)).not.toContain('"expected"');
     const retry = await (await post('/api/grade-output', { exerciseId: prediction.id, answer: '4' })).json();
-    expect(retry).toMatchObject({ pass: true, mastery: 'assisted', xpAwarded: 0 });
+    expect(retry).toMatchObject({ pass: true, mastery: 'independent' });
+    expect(retry.xpAwarded).toBeGreaterThan(0);
     const state = await (await fetch(`${base}/api/exercise-state?exerciseId=${encodeURIComponent(prediction.id)}`)).json();
-    expect(state).toMatchObject({ attempts: 2, revealed: true, mastery: 'assisted' });
+    expect(state).toMatchObject({ attempts: 2, revealed: false, mastery: 'independent' });
     expect(state.submissions).toHaveLength(2);
   });
 
@@ -327,7 +329,7 @@ describe('learning API contracts', () => {
   it('serves stats, achievements, and answer-free practice sets', async () => {
     const activity = await (await fetch(`${base}/api/activity`)).json();
     expect(activity.totals.solved).toBeGreaterThanOrEqual(2); // written + prediction passed above
-    expect(activity.totals.assisted).toBeGreaterThanOrEqual(2);
+    expect(activity.totals.assisted).toBeGreaterThanOrEqual(1); // the written response is self-assessed
     expect(activity.days.at(-1).solves).toBeGreaterThanOrEqual(2);
     expect(activity.courses).toMatchObject([{ id: 'test', total: 6 }, { id: 'later', total: 2 }]);
     const badges = await (await fetch(`${base}/api/achievements`)).json();
@@ -388,7 +390,10 @@ describe('streaks', () => {
     expect(database.saveNote('test', 'core', 'first', '   ')).toBeNull();
     expect(database.allNotes()).toEqual([]);
 
-    expect(database.stats()).toMatchObject({ todayXp: 0, dailyGoal: 0 });
+    // A learner who never chose a goal gets the default.
+    expect(database.stats()).toMatchObject({ todayXp: 0, dailyGoal: 50 });
+    database.setDailyGoal(0);
+    expect(database.getDailyGoal()).toBe(0);
     database.setDailyGoal(50);
     const now = new Date();
     database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(now.toISOString(), 'x', 20);
@@ -409,10 +414,10 @@ describe('streaks', () => {
     database.db.exec('DELETE FROM notes');
   });
 
-  it('builds a skill check with one quick probe per lesson, in course order, skipping lessons without one', () => {
+  it('builds a skill check for one course and nothing for an unknown one (details in path.test.mjs)', () => {
     const check = insights.practiceSet({ mode: 'check', courseId: 'test', count: 10 }, () => 0);
-    expect(check.items.map((item) => [item.lessonTitle, item.exercise.type, item.reason])).toEqual([['First lesson', 'output', 'check']]);
-    expect(check.available).toBe(1);
+    expect(check.items.length).toBeGreaterThan(0);
+    expect(check.items.every((item) => item.reason === 'check' && item.courseId === 'test')).toBe(true);
     expect(check.items[0].exercise).not.toHaveProperty('expected');
     expect(insights.practiceSet({ mode: 'check', courseId: 'missing', count: 10 })).toEqual({ items: [], available: 0 });
   });

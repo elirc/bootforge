@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx } from '../_crud.mjs';
+import { ticketAssigneeFilter } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'list-states';
@@ -54,9 +55,9 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
     prompt: 'A user with 300 projects filters by `status = archived` and gets zero rows. What should the screen say?',
     options: [
       '"No projects match this filter" and Clear filters',
-      '"No projects yet. Create your first project." with the onboarding illustration',
-      'A generic error panel saying something went wrong, with a Retry button',
-      'Nothing at all: the table header with an empty body underneath it',
+      '"No projects yet. Create your first project."',
+      'A generic error panel with a Retry button',
+      'Nothing: the table header with an empty body',
     ],
     answer: 0,
     hints: ['Is the user\'s problem that nothing exists, or that nothing matches?'],
@@ -71,6 +72,7 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
   }),
   fnEx({
     slug: 'list-view',
+    tier: 'core',
     title: 'Derive the view state',
     prompt: 'Export `listView({ status, items, hasFilters })`. `status` is `"loading" | "error" | "success"`; `items` is `null` before the first successful load and otherwise an array (kept during refetches). Return `"loading"`, `"refreshing"`, `"error"`, `"error-stale"`, `"empty"`, `"no-matches"` or `"ready"` according to the table in the lesson.',
     fn: 'listView',
@@ -91,7 +93,7 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
       { args: [{ status: 'success', items: [], hasFilters: true }], expect: 'no-matches' },
       { args: [{ status: 'success', items: [{ id: 1 }], hasFilters: true }], expect: 'ready' },
     ],
-    hints: ['Branch on status first, then on whether you have rows from before.'],
+    hints: ['Branch on status first, then on whether you have rows from before.', 'Use three early returns: one for `loading`, one for `error`, and the rest is `success`. In the first two, `items === null` tells you whether there is anything from before to keep on screen.', 'Shape: `if (status === \'loading\') return items === null ? \'loading\' : \'refreshing\';`, the same pattern for `error`, then `items.length === 0` decides between `no-matches` and `empty` by `hasFilters`.'],
     explanation: 'Two facts (request status and whether a previous result exists) give the loading/refreshing and error/stale splits. A third fact (filters active) splits empty from no-matches. Each state gets its own, more useful UI.',
     skills: ['state-management'],
   }),
@@ -112,7 +114,7 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
       { args: ['no-matches', { entity: 'invoices', filterCount: 3 }], expect: 'No invoices match 3 filters.' },
       { args: ['ready', { entity: 'projects', filterCount: 0 }], expect: null },
     ],
-    hints: ['Pluralise on `filterCount === 1`.'],
+    hints: ['Pluralise on `filterCount === 1`.', 'Two `if` statements on `view`, then `return null` for everything else. Build the strings with concatenation.', 'Shape of the second string: `\'No \' + entity + \' match \' + filterCount + \' \' + <filter or filters> + \'.\'`.'],
     explanation: 'Saying how many filters are active tells the user why the list is empty and hints at the fix. The "Clear filters" button sits next to this message.',
     skills: ['state-management'],
   }),
@@ -213,6 +215,7 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
     explanation: 'Thinking through the transitions up front avoids blank flashes, misleading empty copy and lost context on errors.',
     skills: ['state-management'],
   }),
+  ticketAssigneeFilter,
 ]);
 
 // ---------- Lesson 2: saved views ----------
@@ -257,7 +260,7 @@ Compare a **canonical** form: filter keys in sorted order, filter arrays sorted 
       'Their layout, plus `priority` appended with its default visibility',
       'Their saved layout exactly, with `priority` hidden because it was not part of what they saved',
       'The product\'s default layout, because saved layouts are discarded whenever the column set changes',
-      'An error banner asking them to delete and re-create the saved view before continuing',
+      'An error banner asking them to re-create the saved view',
     ],
     answer: 0,
     hints: ['Respect the user\'s choices, but they never chose to hide a column that did not exist.'],
@@ -329,7 +332,7 @@ Return \`[{ id, visible }]\`: first the saved columns in saved order, with renam
       { args: [[{ id: 'gone', visible: true }], [{ id: 'a', defaultVisible: false }, { id: 'b', defaultVisible: true }]], expect: ['b'] },
       { args: [[{ id: 'b', visible: true }, { id: 'a', visible: true }], [{ id: 'a', defaultVisible: true }, { id: 'b', defaultVisible: true }]], expect: ['b', 'a'] },
     ],
-    hints: ['Same two passes as the challenge, but collect only visible ids.'],
+    hints: ['Same two passes as the challenge, but collect only visible ids.', 'Keep a `Set` of known definition ids and a `Set` of ids already seen. Pass 1 walks `saved` and skips unknown or repeated ids; pass 2 walks `defs` for the ids pass 1 never saw.', 'Shape: in pass 1 `seen.add(col.id); if (col.visible) out.push(col.id);`, in pass 2 `if (!seen.has(def.id) && def.defaultVisible) out.push(def.id);`.'],
     explanation: 'This is the render-time version of reconciliation. It is a pure function of the saved prefs and the current defs, so it is cheap to run on every render.',
     skills: ['data-transformation'],
     reviewOf: ref(M, 'saved-views', 'reconcile-columns'),
@@ -355,7 +358,7 @@ Return \`[{ id, visible }]\`: first the saved columns in saved order, with renam
       { args: [[{ id: 's1', scope: 'system', ownerId: null, isDefault: false }, { id: 'u1', scope: 'user', ownerId: 'U', isDefault: false }], { userId: 'U', teamId: 'T' }], expect: 's1' },
       { args: [[], { userId: 'U', teamId: 'T' }], expect: null },
     ],
-    hints: ['Try each rule in order; the first one that finds a view wins.'],
+    hints: ['Try each rule in order; the first one that finds a view wins.', 'Write a small `pick(predicate)` that returns the id of the first matching view or `null`, and chain the four rules with `??`.', 'Shape: `pick((v) => v.scope === \'user\' && v.ownerId === userId && v.isDefault) ?? pick(<team rule>) ?? pick(<system default>) ?? pick(<any system view>)`.'],
     explanation: 'Writing the fallback chain as ordered predicates makes the priority explicit and testable. Checking `ownerId` matters: another user\'s or another team\'s default must never leak into this user\'s screen.',
     skills: ['authorization'],
   }),

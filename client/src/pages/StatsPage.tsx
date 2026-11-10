@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errMsg, type ActivityStats, type Achievement } from '../api';
 import { METHODS } from '../../../shared/tracks';
-import { useTitle } from '../title';
+import { Icon, MethodIcon } from '../icons';
 import './stats.css';
+
+/* Sections of the Progress page: Overview (level, streak, heatmap, breakdowns, courses) and Achievements. */
 
 const WEEKS = 52;
 const DIFFICULTY = { 1: 'Warmups', 2: 'Standard drills', 3: 'Challenges' } as const;
-const TYPES: Record<string, string> = Object.fromEntries(METHODS.map((m) => [m.type, `${m.icon} ${m.label}`]));
-/** Types are listed in the shared METHODS order, matching Study modes and the practice type filter. */
+const TYPE_LABELS: Record<string, string> = Object.fromEntries(METHODS.map((m) => [m.type, m.label]));
+/** Types are listed in the shared METHODS order, matching the practice method chips. */
 const methodRank = (type: string) => { const i = METHODS.findIndex((m) => m.type === type); return i < 0 ? METHODS.length : i; };
 const CATEGORIES: { id: Achievement['category']; title: string }[] = [
   { id: 'milestones', title: 'Milestones' }, { id: 'mastery', title: 'Mastery' },
@@ -98,13 +100,112 @@ function Heatmap({ days }: { days: ActivityStats['days'] }) {
   </div>;
 }
 
-function Breakdown({ rows }: { rows: { label: string; solved: number; total: number }[] }) {
+function Breakdown({ rows }: { rows: { key: string; label: ReactNode; text: string; solved: number; total: number }[] }) {
   return <ul className="breakdown">
-    {rows.map((row) => <li key={row.label}>
+    {rows.map((row) => <li key={row.key}>
       <div className="breakdown-label"><span>{row.label}</span><span className="muted small">{row.solved}/{row.total} · {pct(row.solved, row.total)}%</span></div>
       <span className="xpbar wide breakdown-bar" aria-hidden="true"><span className="xpfill" style={{ width: `${pct(row.solved, row.total)}%` }} /></span>
     </li>)}
   </ul>;
+}
+
+function useLoad<T>(load: () => Promise<T>): { data: T | null; error: string; retry: () => void } {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setError('');
+    load().then((value) => { if (!cancelled) setData(value); }, (e) => { if (!cancelled) setError(errMsg(e)); });
+    return () => { cancelled = true; };
+  }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { data, error, retry: () => setAttempt((n) => n + 1) };
+}
+
+export function OverviewSection() {
+  const { data, error, retry } = useLoad(api.activity);
+  const [showAllCourses, setShowAllCourses] = useState(false);
+
+  if (error) return <p className="error" role="alert">Unable to load your stats: {error} <button className="btn secondary" onClick={retry}>Try again</button></p>;
+  if (!data) return <p className="muted" role="status">Loading your stats…</p>;
+
+  const t = data.totals;
+  if (t.solved === 0) {
+    return <div className="stats-page">
+      <div className="surface-card first-solve">
+        <span className="first-solve-icon" aria-hidden="true"><Icon name="practice" size={28} /></span>
+        <div>
+          <h2>Solve your first exercise</h2>
+          <p className="muted">Your level, streak, activity and course progress show up here once you pass an exercise. A lesson's core set takes about ten minutes.</p>
+          <div className="review-actions">
+            <Link className="btn primary inline-button" to="/">Go to Today</Link>
+            <Link className="btn secondary inline-button" to="/courses">Browse the path</Link>
+          </div>
+        </div>
+      </div>
+    </div>;
+  }
+
+  const started = data.courses.filter((course) => course.solved > 0);
+  const shownCourses = showAllCourses ? data.courses : started;
+  const levelPct = Math.min(100, pct(t.totalXp, t.nextLevelXp));
+
+  return <div className="stats-page">
+    <div className="learning-metrics stats-metrics">
+      <div className="surface-card"><strong>Level {t.level}</strong><span>{t.totalXp.toLocaleString()} XP</span>
+        <span className="xpbar wide" aria-hidden="true"><span className="xpfill" style={{ width: `${levelPct}%` }} /></span>
+        <span className="muted small">Next level at {t.nextLevelXp.toLocaleString()} XP</span></div>
+      <div className="surface-card"><strong>{t.streak}d</strong><span>Current streak</span><span className="muted small">Best: {t.bestStreak} {t.bestStreak === 1 ? 'day' : 'days'}</span></div>
+      <div className="surface-card"><strong>{t.solved.toLocaleString()}</strong><span>Exercises completed</span><span className="muted small">{t.independent.toLocaleString()} without help</span></div>
+      <div className="surface-card"><strong>{t.activeDays}</strong><span>Active days</span><span className="muted small">{t.submissions.toLocaleString()} submissions</span></div>
+    </div>
+
+    <section className="learning-section" aria-labelledby="activity-title">
+      <h2 id="activity-title">Activity</h2>
+      <div className="surface-card"><Heatmap days={data.days} /></div>
+    </section>
+
+    <section className="learning-section stats-two-col" aria-label="Progress breakdowns">
+      <div className="surface-card">
+        <h2>Courses</h2>
+        <p className="muted small course-progress-note">Bars show the core set, the exercises that finish each lesson. All-exercise totals are in grey.</p>
+        <ul className="course-progress-list" id="stats-course-list">
+          {shownCourses.map((course) => {
+            const core = course.coreTotal > 0;
+            const p = core ? pct(course.coreSolved, course.coreTotal) : pct(course.solved, course.total);
+            return <li key={course.id} className={course.solved ? '' : 'untouched'}>
+              <Link to={`/course/${course.id}`} className="course-progress-title"><span className="muted">{String(course.order).padStart(2, '0')}</span> {course.title}</Link>
+              <span className="xpbar wide" role="img" aria-label={`${p}% of the core set`}><span className="xpfill" style={{ width: `${p}%` }} /></span>
+              <span className="small course-progress-count">
+                {core ? <>{course.coreSolved}/{course.coreTotal} core</> : <>{course.solved}/{course.total}</>}
+                <span className="muted"> · {course.solved}/{course.total} all</span>
+              </span>
+            </li>;
+          })}
+        </ul>
+        {started.length < data.courses.length && <button type="button" className="link-button course-progress-toggle" aria-controls="stats-course-list"
+          aria-expanded={showAllCourses} onClick={() => setShowAllCourses((v) => !v)}>
+          {showAllCourses ? `Show only the ${started.length} started ${started.length === 1 ? 'course' : 'courses'}` : `Show all ${data.courses.length} courses`}
+        </button>}
+      </div>
+      <div className="surface-card">
+        <h2>How you solved</h2>
+        <div className="skill-progress" role="img" aria-label={`${t.independent} independent, ${t.assisted} assisted, ${t.legacy} earlier completions`}>
+          <span className="independent" style={{ width: `${pct(t.independent, t.solved)}%` }} />
+          <span className="assisted" style={{ width: `${pct(t.assisted, t.solved)}%` }} />
+          <span className="legacy" style={{ width: `${pct(t.legacy, t.solved)}%` }} />
+        </div>
+        <div className="skill-counts"><span className="independent-text">{t.independent} independent</span><span className="assisted-text">{t.assisted} assisted</span>{t.legacy > 0 && <span className="muted">{t.legacy} earlier</span>}</div>
+        <h3 className="breakdown-heading">By difficulty</h3>
+        <Breakdown rows={data.byDifficulty.map((row) => ({ key: String(row.difficulty), label: DIFFICULTY[row.difficulty], text: DIFFICULTY[row.difficulty], solved: row.solved, total: row.total }))} />
+        <h3 className="breakdown-heading">By exercise type</h3>
+        <Breakdown rows={[...data.byType].sort((a, b) => methodRank(a.type) - methodRank(b.type)).map((row) => ({
+          key: row.type, text: TYPE_LABELS[row.type] ?? row.type, solved: row.solved, total: row.total,
+          label: <span className="method-label"><MethodIcon type={row.type} size={16} />{TYPE_LABELS[row.type] ?? row.type}</span>,
+        }))} />
+      </div>
+    </section>
+  </div>;
 }
 
 export function AchievementGrid({ achievements }: { achievements: Achievement[] }) {
@@ -116,7 +217,11 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
       <ul className="badge-grid">
         {items.map((badge) => <li key={badge.id} className={`badge-card${badge.earned ? ' earned' : ''}`}
           aria-label={`${badge.title}: ${badge.earned ? 'earned' : `locked, ${badge.progress} of ${badge.goal}`}. ${badge.description}`}>
-          <span className="badge-icon" aria-hidden="true">{badge.icon}</span>
+          {/* The server's emoji sits in a fixed tile so every badge lines up; the corner mark says earned or not. */}
+          <span className="badge-tile" aria-hidden="true">
+            <span className="badge-emoji">{badge.icon || <Icon name="badge" size={22} />}</span>
+            {badge.earned && <span className="badge-mark"><Icon name="check" size={12} /></span>}
+          </span>
           <div className="badge-body">
             <strong>{badge.title}</strong>
             <span className="muted small">{badge.description}</span>
@@ -132,88 +237,13 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
   })}</>;
 }
 
-export function StatsPage() {
-  const [data, setData] = useState<ActivityStats | null>(null);
-  const [badges, setBadges] = useState<Achievement[] | null>(null);
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const [showAllCourses, setShowAllCourses] = useState(false);
-  useTitle('Stats');
-
-  useEffect(() => {
-    let cancelled = false;
-    setError('');
-    Promise.all([api.activity(), api.achievements()])
-      .then(([activity, achievements]) => { if (!cancelled) { setData(activity); setBadges(achievements); } })
-      .catch((e) => { if (!cancelled) setError(errMsg(e)); });
-    return () => { cancelled = true; };
-  }, [retry]);
-
-  if (error) return <p className="error" role="alert">Unable to load your stats: {error} <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>Try again</button></p>;
-  if (!data || !badges) return <p className="muted" role="status">Loading your stats…</p>;
-
-  const t = data.totals;
-  const earned = badges.filter((badge) => badge.earned).length;
-  const started = data.courses.filter((course) => course.solved > 0);
-
+export function AchievementsSection() {
+  const { data, error, retry } = useLoad(api.achievements);
+  if (error) return <p className="error" role="alert">Unable to load achievements: {error} <button className="btn secondary" onClick={retry}>Try again</button></p>;
+  if (!data) return <p className="muted" role="status">Loading achievements…</p>;
+  const earned = data.filter((badge) => badge.earned).length;
   return <div className="stats-page">
-    <p className="breadcrumb"><Link to="/">Courses</Link> / Stats</p>
-    <div className="page-heading">
-      <div><h1>Stats &amp; achievements</h1><p className="muted">Your activity, progress across the curriculum, and badges earned along the way.</p></div>
-      <Link to="/practice" className="btn primary inline-button">Start a practice drill</Link>
-    </div>
-
-    <div className="learning-metrics stats-metrics">
-      <div className="surface-card"><strong>{t.totalXp.toLocaleString()}</strong><span>Total XP</span><span className="muted small">Level {t.level} · next at {t.nextLevelXp.toLocaleString()}</span></div>
-      <div className="surface-card"><strong>{t.solved.toLocaleString()}</strong><span>Exercises completed</span><span className="muted small">{pct(t.solved, t.totalExercises)}% of {t.totalExercises.toLocaleString()}</span></div>
-      <div className="surface-card"><strong>{t.streak}d</strong><span>Current streak</span><span className="muted small">Best: {t.bestStreak} {t.bestStreak === 1 ? 'day' : 'days'}</span></div>
-      <div className="surface-card"><strong>{t.activeDays}</strong><span>Active days</span><span className="muted small">{t.submissions.toLocaleString()} submissions</span></div>
-    </div>
-
-    <section className="learning-section" aria-labelledby="activity-title">
-      <h2 id="activity-title">Activity</h2>
-      <div className="surface-card"><Heatmap days={data.days} /></div>
-    </section>
-
-    <section className="learning-section stats-two-col" aria-label="Completion breakdowns">
-      <div className="surface-card">
-        <h2>How you solved</h2>
-        <div className="skill-progress" role="img" aria-label={`${t.independent} independent, ${t.assisted} assisted, ${t.legacy} earlier completions`}>
-          <span className="independent" style={{ width: `${pct(t.independent, t.solved)}%` }} />
-          <span className="assisted" style={{ width: `${pct(t.assisted, t.solved)}%` }} />
-          <span className="legacy" style={{ width: `${pct(t.legacy, t.solved)}%` }} />
-        </div>
-        <div className="skill-counts"><span className="independent-text">{t.independent} independent</span><span className="assisted-text">{t.assisted} assisted</span>{t.legacy > 0 && <span className="muted">{t.legacy} earlier</span>}</div>
-        <h3 className="breakdown-heading">By difficulty</h3>
-        <Breakdown rows={data.byDifficulty.map((row) => ({ label: DIFFICULTY[row.difficulty], solved: row.solved, total: row.total }))} />
-        <h3 className="breakdown-heading">By exercise type</h3>
-        <Breakdown rows={[...data.byType].sort((a, b) => methodRank(a.type) - methodRank(b.type)).map((row) => ({ label: TYPES[row.type] ?? row.type, solved: row.solved, total: row.total }))} />
-      </div>
-      <div className="surface-card">
-        <h2>Courses</h2>
-        {started.length ? <>
-          <ul className="course-progress-list" id="stats-course-list">
-            {(showAllCourses ? data.courses : started).map((course) => {
-              const p = pct(course.solved, course.total);
-              return <li key={course.id} className={course.solved ? '' : 'untouched'}>
-                <Link to={`/course/${course.id}`} className="course-progress-title"><span className="muted">{String(course.order).padStart(2, '0')}</span> {course.title}</Link>
-                <span className="xpbar wide" aria-hidden="true"><span className="xpfill" style={{ width: `${p}%` }} /></span>
-                <span className="muted small course-progress-count">{course.solved}/{course.total} · {course.xp.toLocaleString()} XP</span>
-              </li>;
-            })}
-          </ul>
-          {started.length < data.courses.length && <button type="button" className="link-button course-progress-toggle" aria-controls="stats-course-list"
-            aria-expanded={showAllCourses} onClick={() => setShowAllCourses((v) => !v)}>
-            {showAllCourses ? `Show only the ${started.length} started ${started.length === 1 ? 'course' : 'courses'}` : `Show all ${data.courses.length} courses`}
-          </button>}
-        </> : <div className="empty-state">No course progress yet. <Link to="/">Pick a course</Link> to get started.</div>}
-      </div>
-    </section>
-
-    <section className="learning-section" aria-labelledby="badges-title">
-      <h2 id="badges-title">Achievements <span className="muted small">{earned}/{badges.length} earned</span></h2>
-      <p className="muted">Assisted completions count toward totals; badges marked “independent solves only” need work done without hints or revealed answers.</p>
-      <AchievementGrid achievements={badges} />
-    </section>
+    <p className="muted"><strong className="badge-count">{earned} of {data.length}</strong> earned. Assisted completions count toward totals; badges marked “independent solves only” need work done without hints or revealed answers. Tested-out lessons do not count.</p>
+    <AchievementGrid achievements={data} />
   </div>;
 }

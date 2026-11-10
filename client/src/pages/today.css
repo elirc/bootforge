@@ -1,0 +1,79 @@
+/* ---- Today (/) ---- scoped under .today-page: this file loads before styles.css. */
+.today-page { min-width: 0; }
+.today-page .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Header: title and streak on the left, the daily goal on the right. */
+.today-page .today-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+.today-page .today-head h1 { margin: 0; }
+.today-page .today-streak { margin: 2px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.today-page .today-streak .icon { color: var(--gold); }
+
+.today-page .daily-goal { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg2); }
+.today-page .daily-goal.is-off { padding-left: 16px; border-radius: var(--radius); }
+.today-page .daily-goal-text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.today-page .daily-goal-count { font-variant-numeric: tabular-nums; }
+.today-page .daily-goal-picker { display: inline-flex; align-items: center; gap: 6px; }
+.today-page .daily-goal-picker select { padding: 1px 6px; font-size: 0.85rem; }
+.today-page .daily-goal-picker select[aria-disabled='true'] { opacity: 0.6; }
+
+.today-page .progress-ring .ring-label { font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.today-page .today-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.today-page .today-main, .today-page .today-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.today-page .today-side > .surface-card { padding: 16px 18px; }
+
+/* The one primary action. */
+.today-page .today-next.surface-card { padding: 22px 24px; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.today-page .today-next .eyebrow { margin: 0 0 10px; }
+.today-page .today-cta { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; max-width: 100%; padding: 12px 20px; font-size: 1.1rem; line-height: 1.35; text-align: left; overflow-wrap: anywhere; }
+.today-page .today-cta:hover { text-decoration: none; }
+.today-page .today-cta-verb { font-weight: 800; }
+.today-page .today-next-meta { margin: 10px 0 0; }
+.today-page .today-finished { margin: 0 0 6px; }
+.today-page .today-finished-links { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; }
+
+/* Today's plan */
+.today-page .today-plan h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.today-page .plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.today-page .plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.today-page .plan-check { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1.5px solid var(--muted); border-radius: 50%; font-size: 0.75rem; font-weight: 800; line-height: 1; }
+.today-page .plan-row.done .plan-check { border-color: var(--green); background: var(--green); color: var(--bg); }
+.today-page .plan-link { flex: 1 1 200px; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.today-page .plan-label { font-weight: 700; }
+.today-page .plan-row.done:not(.keep-text) .plan-text { color: var(--muted); }
+.today-page .plan-row.finished .plan-link { color: var(--muted); }
+.today-page .plan-row.finished .plan-text { color: var(--text); }
+.today-page .daily-goal-met { color: var(--green); font-weight: 600; }
+.today-page .plan-note { flex: 0 1 auto; margin-left: auto; text-align: right; }
+
+/* Skill check offer */
+.today-page .today-testout { border-style: dashed; }
+.today-page .today-testout p { margin: 0 0 6px; }
+.today-page .today-testout .btn { margin-top: 6px; }
+
+/* This week */
+.today-page .today-week-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 10px; }
+.today-page .today-week-head h2 { margin: 0; font-size: 1rem; }
+.today-page .week-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.today-page .week-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; border-radius: 6px; }
+.today-page .week-day.today { background: var(--bg3); }
+.today-page .week-name { font-size: 0.72rem; color: var(--muted); }
+.today-page .week-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border); }
+.today-page .week-day.active .week-dot { border-color: var(--green); background: var(--green); }
+.today-page .week-day.today:not(.active) .week-dot { border-color: var(--accent); border-style: dashed; }
+.today-page .week-xp { min-height: 1.2em; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.today-page .today-weakest { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+
+/* Tablets and phones: one column, plan first, then the week. */
+@media (max-width: 860px) {
+  .today-page .today-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .today-page .today-head { margin-bottom: 14px; }
+  .today-page .daily-goal { width: 100%; border-radius: var(--radius); }
+  .today-page .today-next.surface-card { padding: 16px; }
+  .today-page .today-cta { display: flex; width: 100%; min-height: 48px; padding: 12px 16px; font-size: 1rem; }
+  .today-page .today-finished-links .btn { flex: 1 1 0; }
+  .today-page .plan-row { min-height: 48px; }
+  .today-page .plan-note { margin-left: 32px; text-align: left; }
+}

@@ -1,5 +1,5 @@
-import type { LearningOverview, SearchResult, ProjectEvidence, Submission, LessonLocation, ActivityStats, Achievement, PracticeSet, PracticeMode, MissReason } from '../../shared/types';
-export type { LearningOverview, SearchResult, ProjectEvidence, Submission, LessonLocation, ActivityStats, Achievement, PracticeSet, PracticeMode, MissReason, WeakSkill } from '../../shared/types';
+import type { LearningOverview, SearchResult, ProjectEvidence, Submission, LessonLocation, ActivityStats, Achievement, PracticeSet, PracticeMode, MissReason, Today, ProfileInput, Tier, LessonKind } from '../../shared/types';
+export type { LearningOverview, SearchResult, ProjectEvidence, Submission, LessonLocation, ActivityStats, Achievement, PracticeSet, PracticeMode, MissReason, WeakSkill, Today, ProfileInput, Tier, LessonKind } from '../../shared/types';
 
 async function j<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -29,33 +29,68 @@ export interface CourseSummary {
   order: number;
   title: string;
   description: string;
+  /** Card text: at most about 20 words. */
+  summary: string;
+  prerequisites: string[];
   moduleCount: number;
+  /** All exercises, including optional extra practice and challenges. */
   total: number;
   solved: number;
+  /** The exercises that define completion. Progress bars use these. */
+  coreTotal: number;
+  coreSolved: number;
+  /** Lessons that have a core set, and how many of them are finished or tested out. */
+  lessons: number;
+  lessonsDone: number;
+  /** Estimated minutes of core work left. */
+  minutesLeft: number;
   track: string;
   types: string[];
 }
 
+/** Per-lesson progress on the course page. `complete` = core set solved; `optional` = no core set (drills, going further). */
+export interface LessonRow {
+  id: string; title: string; types: string[];
+  total: number; solved: number; coreTotal: number; coreSolved: number; extraTotal: number; challengeTotal: number;
+  kind: LessonKind; optional: boolean; known: boolean; complete: boolean;
+}
+
 export interface CourseDetail {
   id: string;
+  order: number;
+  track: string;
   title: string;
   description: string;
+  outcomes: string[];
+  prerequisites: { id: string; title: string }[];
+  coreTotal: number;
+  coreSolved: number;
+  minutesLeft: number;
   modules: {
     id: string;
     title: string;
-    lessons: { id: string; title: string; total: number; solved: number; types: string[] }[];
+    /** True for a module of optional drills (the practice lab). */
+    optional: boolean;
+    lessons: LessonRow[];
   }[];
 }
 
 export interface LessonPayload {
+  kind: LessonKind;
+  /** The learner tested out of this lesson in a skill check. */
+  known: boolean;
   bookmarked: boolean;
   previousLesson: LessonLocation | null;
   nextLesson: LessonLocation | null;
+  /** Where "Next lesson" should go: the next unfinished lesson that was not tested out (skips optional lessons). */
+  pathNext: { title: string; courseId: string; courseTitle: string; url: string } | null;
   courseTitle: string;
   moduleTitle: string;
   lesson: {
     id: string;
     title: string;
+    /** One line: what the learner can do after this lesson. */
+    goal: string | null;
     explanation: string;
     exercises: PublicExercise[];
   };
@@ -64,9 +99,13 @@ export interface LessonPayload {
 export interface PublicExercise {
   id: string;
   type: 'code' | 'quiz' | 'output' | 'written' | 'parsons' | 'fill' | 'spot' | 'match' | 'flashcard' | 'steps';
-  format?: 'debugging' | 'test-writing' | 'pr-review' | 'schema-migration' | 'incident' | 'project';
+  format?: 'debugging' | 'test-writing' | 'pr-review' | 'schema-migration' | 'incident' | 'project' | 'ticket';
   skills?: string[];
   reviewOf?: string;
+  /** The title was derived from the slug and may hint at the answer: show it only once solved. */
+  titleDerived?: boolean;
+  /** core = counts toward finishing the lesson; challenge and extra are optional. Always set by the server. */
+  tier?: Tier;
   mastery?: string | null;
   rubric?: { id: string; label: string }[];
   title: string;
@@ -76,7 +115,7 @@ export interface PublicExercise {
   hints: string[];
   status: 'new' | 'attempted' | 'solved' | 'revealed';
   // code
-  language?: 'js' | 'ts';
+  language?: 'js' | 'ts' | 'jsx' | 'tsx';
   starter?: string;
   testNames?: string[];
   // quiz
@@ -111,6 +150,12 @@ export interface GradeResult {
   stderr?: string;
   reviewCleared?: boolean;
   reviewXp?: number;
+  /** Moments this submission caused (see shared/types GradeResult). */
+  leveledUp?: number;
+  goalReached?: boolean;
+  streakExtended?: number;
+  newAchievements?: { id: string; title: string; icon: string }[];
+  lessonCompleted?: boolean;
   xpAwarded: number;
   explanation?: string;
   solution?: string;
@@ -158,7 +203,22 @@ let gradeContext: 'check' | undefined;
 export const setGradeContext = (context: 'check' | undefined) => { gradeContext = context; };
 const withContext = <T extends object,>(body: T) => (gradeContext ? { ...body, context: gradeContext } : body);
 
+export interface Profile extends ProfileInput { setAt: string }
+export interface BackupFile { name: string; bytes: number }
+type LessonRef = { courseId: string; moduleId: string; lessonId: string };
+
 export const api = {
+  today: () => get<Today>('/api/today'),
+  profile: () => get<{ profile: Profile | null }>('/api/profile'),
+  saveProfile: (profile: ProfileInput) => post<{ profile: Profile }>('/api/profile', profile),
+  clearProfile: () => fetch('/api/profile', { method: 'DELETE' }).then(j<{ profile: null }>),
+  /** Marks lessons as tested out (known: true) or undoes it. */
+  lessonStatus: (lessons: LessonRef[], known: boolean) => post<{ ok: true; known: number }>('/api/lesson-status', { lessons, known }),
+  backups: () => get<BackupFile[]>('/api/backups'),
+  backupNow: () => post<{ created: boolean; backups: BackupFile[] }>('/api/backup', {}),
+  /** URL of the JSON export download. */
+  exportUrl: '/api/export',
+  importData: (data: unknown) => post<{ rows: number }>('/api/import', { confirm: true, data }),
   exerciseState: (exerciseId: string) => get<ExerciseState>(`/api/exercise-state?exerciseId=${encodeURIComponent(exerciseId)}`),
   learning: () => get<LearningOverview>('/api/learning'),
   activity: () => get<ActivityStats>('/api/activity'),
@@ -215,7 +275,8 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(withContext({ exerciseId })),
     }).then((r) => j<{ solution: string; explanation: string }>(r)),
-  run: (code: string, language: 'js' | 'ts') =>
+  preview: (exerciseId: string, code: string) => post<{ html: string }>('/api/preview', { exerciseId, code }),
+  run: (code: string, language: 'js' | 'ts' | 'jsx' | 'tsx') =>
     fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

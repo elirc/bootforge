@@ -13,7 +13,10 @@ import {
   lessonNeighbors,
   searchContent,
 } from './content.ts';
-import { recordReveal, recordHint, allProgress, stats, saveResume, setBookmark, isBookmarked, exerciseState, addProjectEvidence, DAILY_GOALS, setDailyGoal, getNote, saveNote, allNotes, NOTE_MAX_CHARS } from './db.ts';
+import { recordReveal, recordHint, allProgress, stats, saveResume, setBookmark, isBookmarked, exerciseState, addProjectEvidence, DAILY_GOALS, setDailyGoal, getNote, saveNote, allNotes, NOTE_MAX_CHARS, getProfile, setProfile, clearProfile, PROFILE_GOALS, PROFILE_LEVELS, knownLessons, setLessonKnown, backupDatabase, listBackups, exportData, importData, seenBadges, rememberBadges, setOnboardingPending } from './db.ts';
+import { today, nextAfter, courseCore, lessonEntry, lessonOfExercise, lessonProgress, allLessons, progressMap } from './path.ts';
+import { registerProjects } from './projects.ts';
+import { registerEngineRoutes } from './engine-routes.ts';
 import { learningOverview, skillCatalog, completeSubmission, scheduleReview, deferReview, gradeWritten, tagMissReason, MISS_REASONS } from './learning.ts';
 import { activityStats, achievements, practiceSet } from './insights.ts';
 // @ts-ignore - plain JS module shared with tooling
@@ -30,12 +33,54 @@ const EXERCISE_TYPES = ['code', 'quiz', 'output', 'written', ...INTERACTIVE_TYPE
 
 const PORT = Number(process.env.PORT ?? 8020);
 const app = express();
+// Imports carry a whole learning history; everything else stays small.
+app.use('/api/import', express.json({ limit: '50mb' }));
 app.use(express.json({ limit: '256kb' }));
 
 loadContent();
 
 const progressById = () => new Map(allProgress().map((p) => [p.exercise_id, p]));
 const isSolved = (progress: ReturnType<typeof progressById>, id: string) => progress.get(id)?.status === 'solved';
+
+
+
+/** Card text: the authored summary, else the first sentence of the description. */
+const summaryOf = (course: { summary?: string; description: string }) => course.summary ?? (/^(.+?[.!?])(?:\s|$)/.exec(course.description)?.[1] ?? course.description);
+
+/**
+ * Saves a graded submission and reports the moments it caused (lesson finished, level up, daily goal reached,
+ * badges earned), so the client can celebrate without extra requests.
+ */
+function recordGrade(ex: Exercise, answer: string, out: GradeResult, req: express.Request): GradeResult {
+  const options = { probe: isProbe(req) };
+  // A miss causes no moments: skip the before/after bookkeeping entirely.
+  if (!out.pass) return completeSubmission(ex, answer, out, undefined, options);
+  const before = stats();
+  const entry = lessonOfExercise(ex.id);
+  const wasComplete = entry ? lessonProgress(entry, progressMap(), knownLessons()).complete : false;
+  const saved = completeSubmission(ex, answer, out, undefined, options);
+  if (!saved.pass) return saved;
+  const after = stats();
+  // Finishing a lesson and extending the streak do not depend on XP (an assisted solve earns none).
+  if (after.streak > before.streak) saved.streakExtended = after.streak;
+  if (entry && !wasComplete && lessonProgress(entry, progressMap(), knownLessons()).complete) saved.lessonCompleted = true;
+  if (saved.xpAwarded) {
+    if (after.level > before.level) saved.leveledUp = after.level;
+    if (after.dailyGoal > 0 && before.todayXp < after.dailyGoal && after.todayXp >= after.dailyGoal) saved.goalReached = true;
+  }
+  // Badges already announced are remembered, so this is one scan per pass instead of a before/after pair.
+  const earned = achievements().filter((badge) => badge.earned);
+  // First pass with this record: a learner with history already holds their badges (nothing to announce);
+  // a brand-new learner starts from none.
+  const known = seenBadges() ?? (before.solved > 0 ? earned.map((badge) => badge.id) : []);
+  if (seenBadges() === null) rememberBadges(known);
+  const fresh = earned.filter((badge) => !known.includes(badge.id));
+  if (fresh.length) {
+    saved.newAchievements = fresh.map((badge) => ({ id: badge.id, title: badge.title, icon: badge.icon }));
+    rememberBadges([...known, ...fresh.map((badge) => badge.id)]);
+  }
+  return saved;
+}
 
 // ---- Courses ----
 
@@ -45,7 +90,9 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/courses', (_req, res) => {
   const progress = progressById();
+  const known = knownLessons();
   const list = getCourses().map((c) => {
+    const core = courseCore(c, progress, known);
     const exercises = c.modules.flatMap((m) => m.lessons.flatMap((l) => l.exercises));
     const total = exercises.length;
     const solved = exercises.filter((ex) => isSolved(progress, ex.id)).length;
@@ -55,7 +102,14 @@ app.get('/api/courses', (_req, res) => {
       track: trackFor(c),
       title: c.title,
       description: c.description,
+      summary: summaryOf(c),
+      prerequisites: c.prerequisites ?? [],
       moduleCount: c.modules.length,
+      coreTotal: core.coreTotal,
+      coreSolved: core.coreSolved,
+      lessons: core.lessons,
+      lessonsDone: core.lessonsDone,
+      minutesLeft: core.minutesLeft,
       types: [...new Set(exercises.map((ex) => ex.type))],
       total,
       solved,
@@ -68,20 +122,28 @@ app.get('/api/courses/:courseId', (req, res) => {
   const course = getCourse(req.params.courseId);
   if (!course) return res.status(404).json({ error: 'course not found' });
   const progress = progressById();
+  const known = knownLessons();
+  const core = courseCore(course, progress, known);
   res.json({
     id: course.id,
+    order: course.order,
+    track: trackFor(course),
     title: course.title,
     description: course.description,
+    outcomes: course.outcomes ?? [],
+    prerequisites: (course.prerequisites ?? []).flatMap((id) => { const c = getCourse(id); return c ? [{ id: c.id, title: c.title }] : []; }),
+    coreTotal: core.coreTotal,
+    coreSolved: core.coreSolved,
+    minutesLeft: core.minutesLeft,
     modules: course.modules.map((m) => ({
       id: m.id,
       title: m.title,
-      lessons: m.lessons.map((l) => ({
-        id: l.id,
-        title: l.title,
-        total: l.exercises.length,
-        solved: l.exercises.filter((e) => isSolved(progress, e.id)).length,
-        types: [...new Set(l.exercises.map((e) => e.type))],
-      })),
+      // A module of optional drills (the practice lab) has no core lessons.
+      optional: m.lessons.every((l) => !lessonEntry(course.id, m.id, l.id)?.core.length),
+      lessons: m.lessons.map((l) => {
+        const state = lessonProgress(lessonEntry(course.id, m.id, l.id)!, progress, known);
+        return { id: l.id, title: l.title, ...state, types: [...new Set(l.exercises.map((e) => e.type))] };
+      }),
     })),
   });
 });
@@ -91,14 +153,19 @@ app.get('/api/lessons/:courseId/:moduleId/:lessonId', (req, res) => {
   const found = getLesson(courseId, moduleId, lessonId);
   if (!found) return res.status(404).json({ error: 'lesson not found' });
   const progress = progressById();
+  const entry = lessonEntry(courseId, moduleId, lessonId)!;
   res.json({
+    kind: entry.kind,
+    known: knownLessons().has(entry.key),
     courseTitle: found.courseTitle,
     moduleTitle: found.moduleTitle,
     ...lessonNeighbors(courseId, moduleId, lessonId),
+    pathNext: nextAfter(entry, progress, knownLessons()),
     bookmarked: isBookmarked(courseId, moduleId, lessonId),
     lesson: {
       id: found.lesson.id,
       title: found.lesson.title,
+      goal: found.lesson.goal ?? null,
       explanation: found.lesson.explanation,
       exercises: found.lesson.exercises.map((ex) => ({
         ...toPublic(ex),
@@ -177,13 +244,13 @@ app.post('/api/grade', async (req, res, next) => {
       return res.status(400).json({ error: 'exerciseId and code required' });
     const ex = getExercise(exerciseId);
     if (!ex || ex.type !== 'code') return res.status(404).json({ error: 'code exercise not found' });
-    const { pass, results, stdout, stderr } = await gradeCode(code, ex.language, ex.tests);
+    const { pass, results, stdout, stderr } = await gradeCode(code, ex.language, ex.tests, ex);
     const out: GradeResult = { pass, results, stdout, stderr, xpAwarded: 0 };
     if (pass) {
       out.explanation = ex.explanation;
       out.solution = ex.solution;
     }
-    res.json(completeSubmission(ex, code, out, undefined, { probe: isProbe(req) }));
+    res.json(recordGrade(ex, code, out, req));
   } catch (error) { next(error); }
 });
 
@@ -203,7 +270,7 @@ app.post('/api/grade-quiz', (req, res) => {
   if (pass) {
     out.explanation = ex.explanation;
   }
-  res.json(completeSubmission(ex, String(answerIndex), out, undefined, { probe: isProbe(req) }));
+  res.json(recordGrade(ex, String(answerIndex), out, req));
 });
 
 app.post('/api/grade-output', (req, res) => {
@@ -212,20 +279,23 @@ app.post('/api/grade-output', (req, res) => {
   if (!ex || ex.type !== 'output') return res.status(404).json({ error: 'exercise not found' });
   if (typeof answer !== 'string') return res.status(400).json({ error: 'answer required' });
   const pass = normalizeOutput(answer) === normalizeOutput(ex.expected);
-  // Expected output is the entire answer for this exercise format. Once shown in
-  // diagnostic feedback it must count as assistance on subsequent submissions.
-  if (!pass) recordReveal(ex.id);
+  // The expected output is the whole answer, so a miss does not show it: the learner can try again for full
+  // credit, and sees the expected output only by choosing Reveal (which counts as assistance).
+  const lines = (text: string) => normalizeOutput(text).split('\n').length;
+  const hint = pass ? undefined : lines(answer) !== lines(ex.expected)
+    ? `Output does not match: you wrote ${lines(answer)} line${lines(answer) === 1 ? '' : 's'}, the program prints ${lines(ex.expected)}. Trace through the code line by line.`
+    : 'Output does not match. Trace through the code line by line.';
   const out: GradeResult = {
     pass,
     results: [
-      { name: 'output matches', pass, input: ex.code, expected: ex.expected, actual: answer, operator: 'normalized equality', message: pass ? undefined : 'Output does not match. Trace through the code line by line.' },
+      { name: 'Predicted output', pass, actual: answer, ...(pass ? { expected: ex.expected } : {}), message: hint },
     ],
     xpAwarded: 0,
   };
   if (pass) {
     out.explanation = ex.explanation;
   }
-  res.json(completeSubmission(ex, answer, out, undefined, { probe: isProbe(req) }));
+  res.json(recordGrade(ex, answer, out, req));
 });
 
 app.post('/api/grade-written', (req, res) => {
@@ -234,7 +304,7 @@ app.post('/api/grade-written', (req, res) => {
   if (!ex || ex.type !== 'written') return res.status(404).json({ error: 'written exercise not found' });
   if (typeof answer !== 'string' || !Array.isArray(criteria) || criteria.some((id) => typeof id !== 'string'))
     return res.status(400).json({ error: 'An answer and an array of rubric criteria are required.' });
-  res.json(completeSubmission(ex, answer, gradeWritten(ex, answer, criteria), undefined, { probe: isProbe(req) }));
+  res.json(recordGrade(ex, answer, gradeWritten(ex, answer, criteria), req));
 });
 
 app.post('/api/grade-interactive', (req, res) => {
@@ -249,7 +319,7 @@ app.post('/api/grade-interactive', (req, res) => {
     out.explanation = ex.explanation;
     out.solution = solutionText(ex);
   }
-  res.json(completeSubmission(ex, JSON.stringify(answer), out, undefined, { probe: isProbe(req) }));
+  res.json(recordGrade(ex, JSON.stringify(answer), out, req));
 });
 
 app.post('/api/reveal', (req, res) => {
@@ -270,10 +340,10 @@ app.post('/api/reveal', (req, res) => {
 
 // ---- Run arbitrary scratch code (sandbox playground) ----
 app.post('/api/run', async (req, res) => {
-  const { code, language } = req.body as { code?: string; language?: 'js' | 'ts' };
+  const { code, language } = req.body as { code?: string; language?: 'js' | 'ts' | 'jsx' | 'tsx' };
   if (typeof code !== 'string') return res.status(400).json({ error: 'code required' });
   try {
-    const r = await runSnippet(code, language === 'ts' ? 'ts' : 'js');
+    const r = await runSnippet(code, ['ts', 'jsx', 'tsx'].includes(language as string) ? language! : 'js');
     res.json({ stdout: r.stdout, stderr: r.stderr, timedOut: r.timedOut, exitCode: r.exitCode, error: r.error });
   } catch (err: any) {
     res.status(500).json({ error: `Could not run the code: ${String(err?.message ?? err)}` });
@@ -302,11 +372,60 @@ app.get('/api/practice', (req, res) => {
   res.json(practiceSet({ mode: mode as PracticeMode | undefined, courseId, difficulty: difficulty ? Number(difficulty) : undefined, type, skill, count: count ? Number(count) || 10 : 10 }));
 });
 
+// ---- Today, profile, tested-out lessons ----
+
+app.get('/api/today', (_req, res) => res.json(today()));
+
+app.get('/api/profile', (_req, res) => res.json({ profile: getProfile() }));
+
+app.post('/api/profile', (req, res) => {
+  const { goal, level, minutes } = req.body ?? {};
+  if (!(PROFILE_GOALS as readonly string[]).includes(goal) || !(PROFILE_LEVELS as readonly string[]).includes(level) || ![10, 20, 40].includes(minutes))
+    return res.status(400).json({ error: 'A goal, an experience level, and 10, 20 or 40 minutes a day are required.' });
+  const profile = setProfile({ goal, level, minutes });
+  setOnboardingPending(false);
+  // Time per day sets the daily XP goal; it can still be changed on its own afterwards.
+  setDailyGoal(minutes === 10 ? 20 : minutes === 20 ? 50 : 100);
+  res.json({ profile });
+});
+
+// Clearing the profile is "reset onboarding": the setup questions show on Today again.
+app.delete('/api/profile', (_req, res) => { clearProfile(); setOnboardingPending(true); res.json({ profile: null }); });
+
+app.post('/api/lesson-status', (req, res) => {
+  const { lessons, known } = req.body ?? {};
+  if (!Array.isArray(lessons) || !lessons.length || lessons.length > 200 || typeof known !== 'boolean') return res.status(400).json({ error: 'A list of lessons and a known boolean are required.' });
+  const entries = lessons.map((item) => (item && [item.courseId, item.moduleId, item.lessonId].every((value) => typeof value === 'string')) ? lessonEntry(item.courseId, item.moduleId, item.lessonId) : undefined);
+  if (entries.some((entry) => !entry)) return res.status(404).json({ error: 'lesson not found' });
+  for (const entry of entries) setLessonKnown(entry!.key, known);
+  res.json({ ok: true, known: [...knownLessons()].length });
+});
+
+// ---- Backup, export, import ----
+
+app.get('/api/backups', (_req, res) => res.json(listBackups()));
+app.post('/api/backup', (_req, res) => { const file = backupDatabase(true); res.json({ created: Boolean(file), backups: listBackups() }); });
+app.get('/api/export', (_req, res) => {
+  res.setHeader('Content-Disposition', `attachment; filename="bootforge-export-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json(exportData());
+});
+app.post('/api/import', (req, res, next) => {
+  try {
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'Importing replaces all current progress. Send confirm: true to proceed.' });
+    res.json(importData(req.body.data));
+  } catch (error) { next(error); }
+});
+
+registerProjects(app);
+registerEngineRoutes(app);
+
 // ---- Daily goal ----
 app.post('/api/daily-goal', (req, res) => {
   const goal = req.body?.goal;
   if (!(DAILY_GOALS as readonly number[]).includes(goal)) return res.status(400).json({ error: `goal must be one of ${DAILY_GOALS.join(', ')}` });
   setDailyGoal(goal);
+  // Choosing a goal by hand (including through Skip) settles onboarding.
+  setOnboardingPending(false);
   res.json({ dailyGoal: goal });
 });
 
@@ -381,6 +500,11 @@ if (fs.existsSync(dist)) {
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(indexHtml, { headers: { 'Cache-Control': 'no-cache' } }));
 }
 
-app.listen(PORT, () => {
+// HOST=127.0.0.1 keeps the server (which runs learner code) off the local network; unset, it listens on all interfaces.
+const HOST = process.env.HOST;
+const onListen = () => {
   console.log(`BootForge server on http://localhost:${PORT}`);
-});
+  try { const file = backupDatabase(); if (file) console.log(`[backup] wrote ${file}`); }
+  catch (error) { console.warn('[backup] failed:', error); }
+};
+if (HOST) app.listen(PORT, HOST, onListen); else app.listen(PORT, onListen);

@@ -92,8 +92,8 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       skills: [SD, 'scalability'],
       prompt: 'An API stores logged-in sessions in a `Map` inside the Node process. It works on one server. What happens behind a load balancer with four instances?',
       options: [
-        'Nothing changes; Maps are shared between processes',
-        'Requests that land on a different instance do not find the session, so users are randomly logged out',
+        'Nothing changes: Node keeps one Map per machine, and all four instances share it',
+        'Users are randomly logged out when a request hits another instance',
         'The load balancer copies the Map to every instance',
         'Sessions become faster because they are spread out',
       ],
@@ -110,8 +110,8 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       options: [
         'Do all three inside one database transaction, sending the email before COMMIT',
         'Send the email first, then run the transaction',
-        'Decrement stock and insert the order in one transaction that also inserts an outbox row; a relay sends the email after commit',
-        'Use three separate transactions so each step is fast',
+        'One transaction writes stock, the order, and an outbox row; a relay emails after commit',
+        'Run stock and order in separate transactions, then send the email once both have committed',
       ],
       answer: 2,
       hints: ['Which steps live in your database, and which talk to the outside world?'],
@@ -125,14 +125,14 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       prompt: 'With a cache-aside cache in front of the database, what should a successful `PUT /todos/7` do?',
       options: [
         'Write the new value into the cache, then into the database',
-        'Write the database, then delete the cache key `todo:7` so the next read reloads it',
+        'Write the database, then delete the cache key `todo:7`',
         'Only write the cache; a background job syncs the database',
         'Write the database and leave the cache alone until its TTL expires',
       ],
       answer: 1,
       hints: ['What happens if the process crashes between the two steps?'],
       explanation:
-        'The database is the source of truth, so it is written first. Deleting the cache key (instead of writing it) avoids races where two writers leave the cache holding the older value. Waiting for the TTL shows stale data to everyone for up to the TTL.',
+        'The database is the source of truth, so it is written first. Deleting the cache key makes the next read miss and reload the fresh row, and (unlike writing the key) it avoids races where two writers leave the cache holding the older value. Waiting for the TTL shows stale data to everyone for up to the TTL.',
     }),
     quiz({
       slug: 'quiz-read-your-writes',
@@ -141,8 +141,8 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       prompt: 'Reads go to a read replica that lags the primary by up to 2 seconds. A user saves their profile and is redirected to it, which shows the OLD name. What is the standard fix?',
       options: [
         'Add more replicas',
-        'Route that user\'s reads to the primary for a short window after they write (read-your-writes)',
-        'Make the redirect wait exactly 2 seconds',
+        'Read from the primary for that user for a short time after a write',
+        'Make the redirect wait 2 seconds so the replica has time to catch up',
         'Stop using replicas entirely',
       ],
       answer: 1,

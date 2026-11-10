@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, errMsg, setGradeContext, type CourseSummary, type PracticeMode, type PracticeSet, type PublicExercise } from '../api';
+import { api, errMsg, setGradeContext, type ActivityStats, type CourseSummary, type PracticeMode, type PracticeSet, type PublicExercise } from '../api';
 import { ExercisePanel } from '../components/ExercisePanel';
+import { prefersReducedMotion } from '../components/Settings';
 import { METHODS, TRACKS } from '../../../shared/tracks';
+import { Icon, MethodIcon } from '../icons';
 import { useTitle } from '../title';
 import './practice.css';
 
@@ -12,17 +14,23 @@ const MODES: { id: PracticeMode; label: string; help: string }[] = [
   { id: 'due', label: 'Due reviews', help: 'Review exercises your schedule says are due now.' },
   { id: 'solved', label: 'Refresh solved work', help: 'Re-solve completed exercises to keep them fresh. No extra XP.' },
   { id: 'any', label: 'Anything', help: 'A random mix from the whole pool.' },
-  { id: 'check', label: 'Skill check', help: 'One quick question per lesson of the course you pick below, to find what you already know and where to start. Difficulty and type filters do not apply.' },
+  { id: 'check', label: 'Skill check', help: 'Two quick questions per lesson of the course you pick, up to 12 lessons per run. Lessons you pass can be marked as known so the path skips them. A long course continues where the last run stopped. Difficulty, type and count do not apply.' },
 ];
 const COUNTS = [5, 10, 15, 25];
 const ACRONYMS = new Set(['api', 'aria', 'crud', 'css', 'csv', 'dom', 'dto', 'fp', 'html', 'http', 'id', 'io', 'js', 'json', 'jwt', 'lru', 'slo', 'sql', 'sse', 'ts', 'ttl', 'ui', 'url']);
+/** Timed mode: seconds per exercise by type. A visible countdown only; nothing is enforced. */
+const TIME_LIMIT: Record<string, number> = { code: 300, written: 240, steps: 180 };
+const DEFAULT_TIME_LIMIT = 90;
 
 type Outcome = 'passed' | 'skipped';
 /** What the last request asked for, so an empty result explains itself even if the form changes afterwards. */
 type Query = { mode: PracticeMode; filtered: boolean };
+type Item = PracticeSet['items'][number];
+type LessonRef = { courseId: string; moduleId: string; lessonId: string };
 
 const prettify = (part: string) => part.split(/[-_.]+/).filter(Boolean)
   .map((word) => ACRONYMS.has(word.toLowerCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)).join(' ');
+const methodLabel = (type: string) => METHODS.find((m) => m.type === type)?.label ?? type;
 
 /** `algorithms/two-pointers` -> "Algorithms › Two Pointers", using the course title when the first segment is a course id. */
 function skillLabel(id: string, courses: CourseSummary[]): string {
@@ -39,6 +47,29 @@ function gradeInfo(result: unknown): { xp: number; cleared: boolean } | null {
   return { xp: typeof r.xpAwarded === 'number' && Number.isFinite(r.xpAwarded) ? r.xpAwarded : 0, cleared: r.reviewCleared === true };
 }
 
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(total / 60), s = total % 60;
+  return m ? `${m} min${s ? ` ${s} s` : ''}` : `${s} s`;
+}
+const clock = (seconds: number) => `${Math.floor(Math.abs(seconds) / 60)}:${String(Math.abs(seconds) % 60).padStart(2, '0')}`;
+
+/** Timed mode countdown for one exercise; keyed by exercise id so it restarts on each one. */
+function Countdown({ seconds }: { seconds: number }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setLeft(seconds - Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [seconds]);
+  const up = left <= 0;
+  return <span className={`practice-timer${up ? ' up' : left <= 15 ? ' low' : ''}`}>
+    <Icon name="clock" size={16} />
+    <span role="timer" aria-label={up ? 'Time is up' : `${clock(left)} left`}>{up ? `Time is up · ${clock(left)} over` : `${clock(left)} left`}</span>
+    {up && <span className="visually-hidden" role="status">Time is up. Finish when you are ready.</span>}
+  </span>;
+}
+
 export function PracticePage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -49,14 +80,30 @@ export function PracticePage() {
   const [difficulty, setDifficulty] = useState('');
   const [type, setType] = useState(METHODS.some((m) => m.type === params.get('type')) ? params.get('type')! : '');
   const [count, setCount] = useState(10);
+  const [timed, setTimed] = useState(params.get('timed') === '1');
   const [courses, setCourses] = useState<CourseSummary[]>([]);
+  const [activity, setActivity] = useState<ActivityStats | null>(null);
   const [session, setSession] = useState<PracticeSet | null>(null);
   const [query, setQuery] = useState<Query | null>(null);
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
+  // Passes that used hints or a reveal; a skill check only counts unassisted passes as "known".
+  const [assisted, setAssisted] = useState<Record<string, true>>({});
+  // Exercises with at least one submission that did not pass; skipping one afterwards still counts as not passed.
+  const [failed, setFailed] = useState<Record<string, true>>({});
   // XP per exercise from grade responses (a key means a response arrived), and exercises whose pass cleared a review.
   const [xpById, setXpById] = useState<Record<string, number>>({});
   const [cleared, setCleared] = useState<Record<string, true>>({});
+  // Session timing: wall clock for the whole set, and time spent on each exercise.
+  const [startedAt, setStartedAt] = useState(0);
+  const [endedAt, setEndedAt] = useState(0);
+  const timeById = useRef<Record<string, number>>({});
+  const entered = useRef<{ id: string; at: number } | null>(null);
+  // Skill check: lessons marked known from this summary (kept for Undo).
+  const [marked, setMarked] = useState<LessonRef[] | null>(null);
+  const [markBusy, setMarkBusy] = useState(false);
+  const [markError, setMarkError] = useState('');
+  const [markNote, setMarkNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -65,6 +112,8 @@ export function PracticePage() {
   const formHeadingRef = useRef<HTMLHeadingElement>(null);
   const summaryHeadingRef = useRef<HTMLHeadingElement>(null);
   const emptyRef = useRef<HTMLDivElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const markRef = useRef<HTMLButtonElement>(null);
   const autoStart = useRef(params.get('start') === '1');
   // setParams navigates even after unmount (react-router keeps the route alive), so async work must bail.
   const alive = useRef(true);
@@ -91,6 +140,7 @@ export function PracticePage() {
 
   // Load courses first so a deep link with an unknown ?course= is caught before it fails the request.
   useEffect(() => {
+    api.activity().then((value) => { if (alive.current) setActivity(value); }, () => { /* Method chips just show no counts. */ });
     api.courses().then((list) => list, () => null).then((list) => {
       if (!alive.current) return;
       if (list) setCourses(list);
@@ -103,7 +153,7 @@ export function PracticePage() {
         next.delete('course');
         setParams(next, { replace: true });
       }
-      // Study modes link here with ?start=1 to begin a drill immediately.
+      // Links from Today, Skills and the course page use ?start=1 to begin a drill immediately.
       if (autoStart.current) {
         autoStart.current = false;
         // An unknown course already dropped start=1 above and does not auto-start. Otherwise drop start=1
@@ -121,6 +171,14 @@ export function PracticePage() {
   }, [inSessionUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (session) panelRef.current?.focus(); }, [index, session]);
+  // Time per exercise: close the previous item's stint whenever the visible item changes.
+  useEffect(() => {
+    const now = Date.now();
+    if (entered.current) timeById.current[entered.current.id] = (timeById.current[entered.current.id] ?? 0) + now - entered.current.at;
+    const item = session && index < session.items.length ? session.items[index] : null;
+    entered.current = item ? { id: item.exercise.id, at: now } : null;
+  }, [index, session]);
+  useEffect(() => { if (finished) setEndedAt(Date.now()); }, [finished]);
   // Move focus to the heading of whichever view replaced the previous one.
   const prevView = useRef(view);
   useEffect(() => {
@@ -138,8 +196,7 @@ export function PracticePage() {
     const step = strip?.querySelector<HTMLElement>('[aria-current="step"]');
     if (!strip || !step || strip.scrollWidth <= strip.clientWidth) return;
     const s = strip.getBoundingClientRect(), e = step.getBoundingClientRect();
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    strip.scrollBy({ left: e.left + e.width / 2 - (s.left + s.width / 2), behavior: reduce ? 'auto' : 'smooth' });
+    strip.scrollBy({ left: e.left + e.width / 2 - (s.left + s.width / 2), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [index, session]);
 
   const start = async () => {
@@ -150,12 +207,19 @@ export function PracticePage() {
     try {
       const set = await api.practice({ mode, courseId, difficulty, type, skill, count });
       if (!alive.current) return;
+      timeById.current = {};
+      entered.current = null;
       setSession(set);
       setQuery({ mode, filtered: !!(courseId || difficulty || type || skill) });
       setIndex(0);
       setOutcomes({});
+      setAssisted({});
+      setFailed({});
       setXpById({});
       setCleared({});
+      setMarked(null); setMarkNote(''); setMarkError('');
+      setStartedAt(Date.now());
+      setEndedAt(0);
       // A new session gets its own history entry (?session=1) so Back returns to the form instead of leaving
       // the page; "Another round" reuses the entry it is already on. Deep links dropped start=1 before the
       // request (see the courses effect), so a reload never silently rolls a new set.
@@ -171,7 +235,7 @@ export function PracticePage() {
     } catch (e) { setError(errMsg(e)); }
     finally { setLoading(false); }
   };
-  const submit = (event: FormEvent) => { event.preventDefault(); void start(); };
+  const submit = (event: FormEvent) => { event.preventDefault(); if (!loading) void start(); };
   const leaveSession = () => {
     if (pushedSession.current) { navigate(-1); return; } // the URL effect clears the session
     setSession(null);
@@ -185,7 +249,7 @@ export function PracticePage() {
     const last = index === items.length - 1;
     const lessonSkill = item.skillTitle === `${item.courseTitle}: ${item.lessonTitle}`;
     const passed = items.filter((entry) => outcomes[entry.exercise.id] === 'passed').length;
-    const skipped = items.filter((entry) => outcomes[entry.exercise.id] === 'skipped').length;
+    const skipped = items.filter((entry) => outcomes[entry.exercise.id] === 'skipped' && !failed[entry.exercise.id]).length;
     const notPassed = items.length - passed - skipped;
     const xpKnown = Object.keys(xpById).length > 0 || passed === 0;
     const xpTotal = Object.values(xpById).reduce((sum, n) => sum + n, 0);
@@ -194,62 +258,160 @@ export function PracticePage() {
     const isCheck = items.length > 0 && items.every((entry) => entry.reason === 'check');
     // Lesson URL without the ?exercise= deep link, for "study this lesson" links in the check summary.
     const lessonUrl = (url: string) => url.split('?')[0];
-    const firstGap = isCheck ? items.find((entry) => outcomes[entry.exercise.id] !== 'passed') : undefined;
-    const recordPass = (id: string, result?: unknown) => {
+    const recordPass = (id: string, mastery?: string, result?: unknown) => {
       setOutcomes((o) => ({ ...o, [id]: 'passed' }));
+      if (mastery === 'assisted') setAssisted((m) => ({ ...m, [id]: true }));
       const info = gradeInfo(result);
       if (!info) return;
       setXpById((m) => ({ ...m, [id]: (m[id] ?? 0) + info.xp }));
       if (info.cleared) setCleared((m) => ({ ...m, [id]: true }));
     };
+
+    // Skill check: group the probes by lesson. A lesson is known only if every probe passed without help.
+    // `known` here means eligible: nothing is marked as known until the learner presses the button.
+    const lessons: { key: string; ref: LessonRef; title: string; url: string; probes: Item[]; known: boolean; passedCount: number; skippedCount: number; state: 'passed' | 'missed' | 'skipped' }[] = [];
+    if (isCheck) {
+      for (const entry of items) {
+        const key = `${entry.courseId}/${entry.moduleId}/${entry.lessonId}`;
+        let lesson = lessons.find((l) => l.key === key);
+        if (!lesson) {
+          lesson = { key, ref: { courseId: entry.courseId, moduleId: entry.moduleId, lessonId: entry.lessonId }, title: entry.lessonTitle, url: lessonUrl(entry.url), probes: [], known: false, passedCount: 0, skippedCount: 0, state: 'skipped' };
+          lessons.push(lesson);
+        }
+        lesson.probes.push(entry);
+      }
+      for (const lesson of lessons) {
+        lesson.passedCount = lesson.probes.filter((p) => outcomes[p.exercise.id] === 'passed').length;
+        lesson.known = lesson.probes.every((p) => outcomes[p.exercise.id] === 'passed' && !assisted[p.exercise.id]);
+        // Skipped = left unanswered without a failed attempt; a probe that was failed and then skipped is a miss.
+        const missedCount = lesson.probes.filter((p) => outcomes[p.exercise.id] !== 'passed' && failed[p.exercise.id]).length;
+        lesson.skippedCount = lesson.probes.length - lesson.passedCount - missedCount;
+        lesson.state = lesson.known ? 'passed' : lesson.passedCount === 0 && missedCount === 0 ? 'skipped' : 'missed';
+      }
+    }
+    const knownLessons = lessons.filter((l) => l.known);
+    const firstMissed = lessons.find((l) => l.state === 'missed');
+    const firstSkipped = lessons.find((l) => l.state === 'skipped');
+    const markedKeys = new Set((marked ?? []).map((ref) => `${ref.courseId}/${ref.moduleId}/${ref.lessonId}`));
+    const passedLabel = (count: number) => (count === 1 ? 'passed the question' : count === 2 ? 'passed both questions' : `passed all ${count} questions`);
+    const canMark = knownLessons.length > 0 && !marked;
+    const moreLessons = isCheck ? Math.max(0, session!.available - lessons.length) : 0;
+
+    const markKnown = async () => {
+      if (markBusy || !knownLessons.length) return;
+      setMarkBusy(true); setMarkError(''); setMarkNote('');
+      const refs = knownLessons.map((l) => l.ref);
+      try {
+        await api.lessonStatus(refs, true);
+        setMarked(refs);
+        setMarkNote(`Marked ${refs.length} ${refs.length === 1 ? 'lesson' : 'lessons'} as known. The path skips ${refs.length === 1 ? 'it' : 'them'} and shows "Tested out".`);
+        window.requestAnimationFrame(() => undoRef.current?.focus());
+      } catch (e) { setMarkError(errMsg(e)); }
+      finally { setMarkBusy(false); }
+    };
+    const undoMark = async () => {
+      if (markBusy || !marked) return;
+      setMarkBusy(true); setMarkError('');
+      try {
+        await api.lessonStatus(marked, false);
+        setMarked(null);
+        setMarkNote('Undone. Those lessons are back on your path.');
+        window.requestAnimationFrame(() => markRef.current?.focus());
+      } catch (e) { setMarkError(errMsg(e)); }
+      finally { setMarkBusy(false); }
+    };
+
+    // Session summary: time, missed items, and the slowest passes.
+    const elapsed = endedAt && startedAt ? endedAt - startedAt : 0;
+    const missed = items.filter((entry) => outcomes[entry.exercise.id] !== 'passed');
+    const slowest = items.filter((entry) => outcomes[entry.exercise.id] === 'passed' && (timeById.current[entry.exercise.id] ?? 0) >= 20000)
+      .sort((a, b) => (timeById.current[b.exercise.id] ?? 0) - (timeById.current[a.exercise.id] ?? 0)).slice(0, 3);
+    const outcomeIcon = (id: string) => outcomes[id] === 'passed' ? <Icon name="check" size={16} /> : outcomes[id] === 'skipped' ? '–' : null;
+
     return <div className="practice-session">
-      <p className="breadcrumb"><Link to="/">Courses</Link> / <button className="link-button" onClick={leaveSession}>Practice</button> / Session</p>
+      <p className="breadcrumb"><button className="link-button" onClick={leaveSession}>Practice</button> / {isCheck ? 'Skill check' : 'Session'}</p>
       <ol className="practice-progress" aria-label="Session progress" ref={progressRef}>
         {items.map((entry, i) => <li key={entry.exercise.id}><button type="button"
           className={`ex-tab${i === index ? ' active' : ''}${outcomes[entry.exercise.id] === 'passed' ? ' solved' : ''}${outcomes[entry.exercise.id] === 'skipped' ? ' skipped' : ''}`}
           onClick={() => setIndex(i)} aria-current={i === index ? 'step' : undefined}
-          aria-label={`Exercise ${i + 1}: ${entry.exercise.title}${outcomes[entry.exercise.id] ? `, ${outcomes[entry.exercise.id]}` : ''}`}>
-          {outcomes[entry.exercise.id] === 'passed' ? '✓' : outcomes[entry.exercise.id] === 'skipped' ? '–' : i + 1}
+          aria-label={`Exercise ${i + 1}: ${entry.exercise.status === 'solved' || outcomes[entry.exercise.id] === 'passed' ? entry.exercise.title : methodLabel(entry.exercise.type)}${outcomes[entry.exercise.id] === 'passed' ? ', passed' : failed[entry.exercise.id] ? ', not passed' : outcomes[entry.exercise.id] ? ', skipped' : ''}`}>
+          {outcomeIcon(entry.exercise.id) ?? i + 1}
         </button></li>)}
       </ol>
-      {finished ? <div className="surface-card practice-summary" role="status">
+      {finished ? <div className="surface-card practice-summary">
         <h1 ref={summaryHeadingRef} tabIndex={-1}>{isCheck ? 'Skill check complete' : 'Session complete'}</h1>
         <p className="practice-summary-counts">Passed <strong>{passed}</strong> · not passed <strong>{notPassed}</strong> · skipped <strong>{skipped}</strong> <span className="muted">of {items.length} {items.length === 1 ? 'exercise' : 'exercises'}</span></p>
-        {(xpKnown || clearedCount > 0) && <p className="practice-summary-earned">
+        <p className="practice-summary-earned">
+          {elapsed > 0 && <><Icon name="clock" size={16} /> <strong>{formatDuration(elapsed)}</strong> spent</>}
+          {elapsed > 0 && (xpKnown || clearedCount > 0) && ' · '}
           {xpKnown && <><strong>{xpTotal.toLocaleString()} XP</strong> earned</>}
           {xpKnown && (hadReviews || clearedCount > 0) && ' · '}
           {(hadReviews || clearedCount > 0) && <><strong>{clearedCount}</strong> {clearedCount === 1 ? 'review' : 'reviews'} cleared</>}
-        </p>}
-        {isCheck && <div className="check-result">
-          <p>{firstGap
-            ? <>Start with <Link to={lessonUrl(firstGap.url)}><strong>{firstGap.lessonTitle}</strong></Link>, the first lesson you did not pass. Lessons you passed are worth a quick skim rather than a full study.</>
-            : <>You passed every lesson probe in <strong>{items[0].courseTitle}</strong>. Go straight to the challenges, or try the Practice Lab to confirm.</>}</p>
+        </p>
+        {isCheck ? <div className="check-result">
+          <p>{firstMissed
+            ? <>Start with <Link to={firstMissed.url}><strong>{firstMissed.title}</strong></Link>, the first lesson where a question was missed{knownLessons.length ? '. Lessons you passed in full can be marked as known' : ''}.</>
+            : firstSkipped
+              ? <>No question was missed. Start with <Link to={firstSkipped.url}><strong>{firstSkipped.title}</strong></Link>, the first lesson you skipped{knownLessons.length ? '. Lessons you passed in full can be marked as known' : ''}.</>
+              : <>You passed every question in <strong>{items[0].courseTitle}</strong>{moreLessons ? ' so far' : ''}.</>}</p>
           <ol className="check-lessons">
-            {items.map((entry) => { const outcome = outcomes[entry.exercise.id]; return <li key={entry.exercise.id} className={outcome === 'passed' ? 'known' : 'gap'}>
-              <span aria-hidden="true">{outcome === 'passed' ? '✓' : outcome === 'skipped' ? '–' : '✗'}</span>{' '}
-              <Link to={lessonUrl(entry.url)}>{entry.lessonTitle}</Link>{' '}
-              <span className="muted small">{outcome === 'passed' ? 'known' : outcome === 'skipped' ? 'skipped: study it' : 'study it'}</span>
-            </li>; })}
+            {lessons.map((lesson) => <li key={lesson.key} className={lesson.state === 'passed' ? 'known' : lesson.state === 'skipped' ? 'skipped' : 'gap'}>
+              <span className="check-mark" aria-hidden="true">{lesson.state === 'passed' ? <Icon name="check" size={16} /> : lesson.state === 'skipped' ? '–' : <Icon name="arrow" size={16} />}</span>
+              <span className="check-lesson-text">
+                <Link to={lesson.url}>{lesson.title}</Link>{' '}
+                <span className="muted small">{markedKeys.has(lesson.key) ? 'marked as known'
+                  : lesson.state === 'passed' ? passedLabel(lesson.probes.length)
+                  : lesson.state === 'skipped' ? 'skipped'
+                  : `study it · passed ${lesson.passedCount} of ${lesson.probes.length}${lesson.probes.some((p) => assisted[p.exercise.id]) ? ', with help' : ''}${lesson.skippedCount ? `, skipped ${lesson.skippedCount}` : ''}`}</span>
+              </span>
+            </li>)}
           </ol>
-        </div>}
-        <p className="muted small">{isCheck ? 'Missed check questions are not added to your review queue; passed ones are, so they stay fresh.' : 'Failed or assisted work is scheduled for review automatically.'} See <Link to="/learning">My learning</Link> for your queue.</p>
+          <div className="check-mark-row">
+            {canMark && <button ref={markRef} type="button" className="btn primary" aria-disabled={markBusy || undefined} onClick={() => void markKnown()}>
+              {markBusy ? 'Saving…' : `Mark the ${knownLessons.length} passed ${knownLessons.length === 1 ? 'lesson' : 'lessons'} as known`}</button>}
+            {marked && <button ref={undoRef} type="button" className="btn secondary" aria-disabled={markBusy || undefined} onClick={() => void undoMark()}><Icon name="undo" size={16} /> {markBusy ? 'Undoing…' : 'Undo'}</button>}
+            <span className="small" role="status">{markNote}</span>
+          </div>
+          {markError && <p className="error" role="alert">Could not update those lessons: {markError}</p>}
+          {moreLessons > 0 && <p className="muted small">This run covered {lessons.length} of the {session!.available} lessons left in this course. Run the check again to continue: lessons marked as known or already finished are skipped.</p>}
+        </div> : <>
+          {missed.length > 0 && <div className="summary-list">
+            <h2>Missed or skipped</h2>
+            <ul>{missed.map((entry) => <li key={entry.exercise.id}>
+              <MethodIcon type={entry.exercise.type} size={16} />
+              <span><Link to={entry.url}>{methodLabel(entry.exercise.type)} in {entry.lessonTitle}</Link> <span className="muted small">{entry.courseTitle}{outcomes[entry.exercise.id] === 'skipped' ? ' · skipped' : ''}</span></span>
+            </li>)}</ul>
+          </div>}
+          {slowest.length > 0 && <div className="summary-list">
+            <h2>Slowest passes</h2>
+            <ul>{slowest.map((entry) => <li key={entry.exercise.id}>
+              <MethodIcon type={entry.exercise.type} size={16} />
+              <span><Link to={entry.url}>{entry.exercise.title}</Link> <span className="muted small">{formatDuration(timeById.current[entry.exercise.id] ?? 0)} · {entry.lessonTitle}</span></span>
+            </li>)}</ul>
+          </div>}
+        </>}
+        <p className="muted small">{isCheck ? 'Missed check questions are not added to your review queue; passed ones are, so they stay fresh.' : 'Failed or assisted work is scheduled for review automatically.'} See <Link to="/progress?tab=reviews">your review queue</Link>.</p>
         <div className="review-actions">
-          <button className="btn primary" onClick={() => void start()} disabled={loading}>{loading ? 'Loading…' : isCheck ? 'Retake the check' : 'Another round, same filters'}</button>
+          {/* One primary action: marking the passed lessons while that is still open, otherwise the next run. */}
+          <button className={`btn ${isCheck && canMark ? 'secondary' : 'primary'}`} onClick={() => { if (!loading) void start(); }} aria-disabled={loading || undefined}>{loading ? 'Loading…' : isCheck ? (moreLessons > 0 ? 'Continue the check' : 'Retake the check') : 'Another round, same filters'}</button>
           <button className="btn secondary" onClick={leaveSession}>Change filters</button>
-          <Link className="btn ghost inline-button" to="/stats">View stats</Link>
+          <Link className="btn ghost inline-button" to="/progress">View progress</Link>
         </div>
         {error && <p className="error" role="alert">Could not build a practice set: {error}</p>}
       </div> : <>
         <div className="practice-context">
           <span className="muted small practice-context-text">{index + 1} of {items.length} · {item.courseTitle} · {item.lessonTitle}</span>
+          {timed && <Countdown key={item.exercise.id} seconds={TIME_LIMIT[item.exercise.type] ?? DEFAULT_TIME_LIMIT} />}
           <Link className="small practice-context-link" to={item.url} target="_blank" rel="noopener">Open lesson ↗</Link>
         </div>
         {item.reason === 'review' && <div className="review-banner" role="note"><strong>Review{item.skillTitle && !lessonSkill ? `: ${item.skillTitle}` : ''}.</strong> {item.reviewReason ?? 'Solve this without hints to clear it.'}</div>}
         {item.reason === 'refresh' && <div className="review-banner refresh" role="note"><strong>Refresh.</strong> You solved this a while ago; retrieving it again keeps it fresh.</div>}
         {item.reason === 'check' && <div className="review-banner refresh" role="note"><strong>Skill check.</strong> Answer without hints or reveals so the result shows what you already know. Skip anything you have not learned yet.</div>}
-        <div ref={panelRef} tabIndex={-1} className="practice-panel" role="group" aria-label={`Exercise ${index + 1} of ${items.length}: ${item.exercise.title}`}>
+        <div ref={panelRef} tabIndex={-1} className="practice-panel" role="group" aria-label={`Exercise ${index + 1} of ${items.length}`}>
           <ExercisePanel key={item.exercise.id} exercise={item.exercise as unknown as PublicExercise}
-            onSolved={(_mastery?: string, result?: unknown) => recordPass(item.exercise.id, result)}
+            onSolved={(mastery?: string, result?: unknown) => recordPass(item.exercise.id, mastery, result)}
+            onAttempted={() => setFailed((m) => ({ ...m, [item.exercise.id]: true }))}
+            resolving neutralTitle={`${methodLabel(item.exercise.type)} ${index + 1}`}
             onNext={advance} nextLabel={last ? 'Finish session →' : undefined} />
         </div>
         <div className="practice-nav">
@@ -263,10 +425,10 @@ export function PracticePage() {
   }
 
   const emptyMessage = (q: Query) => {
-    if (q.mode === 'check') return <>This course has no quick-check questions. Try <button type="button" className="link-button" onClick={() => setMode('unsolved')}>New material</button> instead.</>;
+    if (q.mode === 'check') return <>Nothing left to check in this course: every lesson is finished, tested out, or has no quick questions. Try <button type="button" className="link-button" onClick={() => setMode('unsolved')}>New material</button> instead.</>;
     const review = q.mode === 'due' || q.mode === 'daily';
     const tryNew = <> Try <button type="button" className="link-button" onClick={() => setMode('unsolved')}>New material</button>.</>;
-    if (review && !q.filtered) return <>You’re all caught up — nothing is due for review right now.{tryNew}</>;
+    if (review && !q.filtered) return <>You’re all caught up: nothing is due for review right now.{tryNew}</>;
     if (review) return <>Nothing is due for review with these filters. Widen the course, difficulty, type, or skill, or{' '}
       <button type="button" className="link-button" onClick={() => setMode('unsolved')}>try New material</button>.</>;
     if (q.filtered) return <>No exercises match these filters. Try widening the course, difficulty, type, or skill.</>;
@@ -275,10 +437,20 @@ export function PracticePage() {
     return <>No exercises are available right now.</>;
   };
 
+  const course = courses.find((c) => c.id === courseId);
+  const counts = new Map((activity?.byType ?? []).map((row) => [row.type as string, row]));
+  const methods = METHODS.filter((m) => (!activity || counts.get(m.type)?.total) && (!course || course.types.includes(m.type)));
+  const chipCount = (t: string) => {
+    const row = counts.get(t);
+    if (!row || course) return null;
+    return mode === 'unsolved' ? row.total - row.solved : row.total;
+  };
+  const picked = METHODS.find((m) => m.type === type);
+  const isCheckMode = mode === 'check';
+
   return <div className="practice-page">
-    <p className="breadcrumb"><Link to="/">Courses</Link> / Practice</p>
-    <h1 ref={formHeadingRef} tabIndex={-1}>Practice drill</h1>
-    <p className="muted">Work through a random set of exercises from anywhere in the curriculum. Grading, XP, and review scheduling work exactly as they do in lessons.</p>
+    <h1 ref={formHeadingRef} tabIndex={-1}>Practice</h1>
+    <p className="muted">Build a set from anywhere in the curriculum, drill one method, or check what you already know. Grading, XP, and review scheduling work exactly as they do in lessons.</p>
     <form className="surface-card practice-form" onSubmit={submit}>
       {session && !session.items.length && query && <div className="empty-state practice-empty" role="status" tabIndex={-1} ref={emptyRef}>{emptyMessage(query)}</div>}
       {error && <p className="error" role="alert">Could not build a practice set: {error}</p>}
@@ -291,36 +463,48 @@ export function PracticePage() {
         </label>)}
       </fieldset>
       {skill && <p className="small">Filtered to skill <strong title={skill}>{skillLabel(skill, courses)}</strong> <button type="button" className="link-button" onClick={() => setSkill('')}>Clear</button></p>}
+      <fieldset className="method-chips" disabled={isCheckMode}>
+        <legend className="field-label">Method {isCheckMode && <span className="muted small">(the skill check picks its own)</span>}</legend>
+        <label className={`chip method-chip${type === '' ? ' picked' : ''}`}>
+          <input type="radio" name="method" value="" checked={type === ''} onChange={() => setType('')} />
+          <span>Any method</span>
+        </label>
+        {methods.map((m) => { const n = chipCount(m.type); return <label key={m.type} className={`chip method-chip${type === m.type ? ' picked' : ''}`} title={m.blurb}>
+          <input type="radio" name="method" value={m.type} checked={type === m.type} onChange={() => setType(m.type)} />
+          <MethodIcon type={m.type} size={16} /><span>{m.label}</span>{n !== null && <span className="method-count">{n.toLocaleString()}</span>}
+        </label>; })}
+      </fieldset>
+      <p className="muted small method-help" aria-live="polite">{picked && !isCheckMode
+        ? <><strong>{picked.method}.</strong> {picked.blurb}</>
+        : course ? 'Methods this course does not use are hidden.' : `Counts are ${mode === 'unsolved' ? 'exercises you have not completed' : 'all exercises'} of each method. Mixing methods over a week works better than sticking to one.`}</p>
       <div className="practice-filters">
         <div>
           <label className="field-label" htmlFor="practice-course">Course</label>
           <select id="practice-course" className="text-input" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            <option value="">All courses</option>
-            {TRACKS.map((t) => { const items = courses.filter((c) => c.track === t.id); return items.length ? <optgroup key={t.id} label={t.title}>
-              {items.map((c) => <option key={c.id} value={c.id}>{String(c.order).padStart(2, '0')} · {c.title}</option>)}
+            <option value="">{isCheckMode ? 'Choose a course' : 'All courses'}</option>
+            {TRACKS.map((t) => { const group = courses.filter((c) => c.track === t.id); return group.length ? <optgroup key={t.id} label={t.title}>
+              {group.map((c) => <option key={c.id} value={c.id}>{String(c.order).padStart(2, '0')} · {c.title}</option>)}
             </optgroup> : null; })}
           </select>
         </div>
         <div>
           <label className="field-label" htmlFor="practice-difficulty">Difficulty</label>
-          <select id="practice-difficulty" className="text-input" disabled={mode === 'check'} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <select id="practice-difficulty" className="text-input" disabled={isCheckMode} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
             <option value="">Any</option><option value="1">Warmup</option><option value="2">Standard</option><option value="3">Challenge</option>
           </select>
         </div>
         <div>
-          <label className="field-label" htmlFor="practice-type">Type</label>
-          <select id="practice-type" className="text-input" disabled={mode === 'check'} value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">Any</option>{METHODS.map((m) => <option key={m.type} value={m.type}>{m.label}</option>)}
-          </select>
-        </div>
-        <div>
           <label className="field-label" htmlFor="practice-count">Exercises</label>
-          <select id="practice-count" className="text-input" disabled={mode === 'check'} value={count} onChange={(e) => setCount(Number(e.target.value))}>
+          <select id="practice-count" className="text-input" disabled={isCheckMode} value={count} onChange={(e) => setCount(Number(e.target.value))}>
             {COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>
       </div>
-      <button className="btn primary" type="submit" disabled={loading}>{loading ? 'Building your set…' : 'Start practice'}</button>
+      <label className="practice-timed">
+        <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
+        <span>Timed mode <span className="muted small">Shows a countdown on each exercise (90 s for quick formats, 5 min for code). Nothing happens when it runs out.</span></span>
+      </label>
+      <button className="btn primary" type="submit" aria-disabled={loading || undefined}>{loading ? 'Building your set…' : isCheckMode ? 'Start the skill check' : 'Start practice'}</button>
     </form>
   </div>;
 }

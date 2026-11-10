@@ -61,7 +61,7 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
         'A middleware validates `req.body`. When the body is invalid it calls `res.status(400).json(...)`. What should it do next?',
       options: [
         'Call `next()` so the route handler can log the error',
-        'Return without calling `next()`: the response is already sent, so the chain stops here',
+        'Return without calling `next()`',
         'Throw an error so Express retries the request',
         'Call `next()` and also `res.end()` to be safe',
       ],
@@ -272,7 +272,7 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
       prompt: '`POST /todos` succeeds and inserts a row. Which response best follows HTTP semantics?',
       options: [
         '`200` with `{ ok: true }`',
-        '`201` with the created todo (including its new id)',
+        '`201` with the created todo',
         '`204` with no body',
         '`302` redirecting to `/todos`',
       ],

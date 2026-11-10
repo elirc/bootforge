@@ -60,7 +60,7 @@ The try/catch shape is not optional decoration. Skip the ROLLBACK and the connec
       slug: 'quiz-why-transactions',
       prompt: 'A money transfer debits account A, then credits account B. Without a transaction, what can go wrong?',
       options: [
-        'If the credit fails (crash, constraint, bug) after the debit auto-committed, the money is simply gone — a half-applied operation persists',
+        'If the credit fails after the debit committed, the money is gone',
         'Nothing — each statement is atomic, so the pair is too',
         'The database detects related statements and groups them automatically',
         'Only read queries can interleave incorrectly; writes are safe',
@@ -74,7 +74,7 @@ The try/catch shape is not optional decoration. Skip the ROLLBACK and the connec
       slug: 'quiz-rollback-semantics',
       prompt: 'Inside a transaction, two UPDATEs have succeeded when the third statement throws. You run ROLLBACK. What is the state?',
       options: [
-        'All three are undone — the database returns to exactly its state at BEGIN, and the connection is ready for new work',
+        'All three are undone and the connection is ready for new work',
         'The two successful updates stay; only the failed one is undone',
         'The data reverts but the connection must be closed and reopened',
         'ROLLBACK only works before any statement has succeeded',
@@ -88,7 +88,7 @@ The try/catch shape is not optional decoration. Skip the ROLLBACK and the connec
       slug: 'quiz-forgot-rollback',
       prompt: 'Your code runs BEGIN, a statement throws, you catch the error and return — without ROLLBACK. What happens on this connection\'s next `db.exec("BEGIN")`?',
       options: [
-        "It throws 'cannot start a transaction within a transaction' — the old transaction is still open, and its uncommitted changes still pending",
+        "It throws, because the old transaction is still open",
         'Nothing — BEGIN silently commits the previous transaction first',
         'The new BEGIN works and the old changes are auto-rolled-back',
         'SQLite detects the earlier error and rolls back automatically in all cases',

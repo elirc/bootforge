@@ -23,9 +23,9 @@
        "xp": 5,
        "options": [
         "404, because task 102 is not a task of project 1",
-        "200 with task 102, because you are allowed to see it anyway",
+        "200 with task 102, because you may see it",
         "301 redirect to `/projects/2/tasks/102`, the task's canonical location",
-        "403, because the task belongs to a different project than the URL says"
+        "403, because the task is in a different project"
        ],
        "answerIndex": 0,
        "hints": [
@@ -80,7 +80,8 @@
         "authorization",
         "sql-joins"
        ],
-       "reviewOf": "crud-relations/parent-child/scoped-children/move-task"
+       "reviewOf": "crud-relations/parent-child/scoped-children/move-task",
+       "tier": "core"
       },
       {
        "id": "crud-relations/parent-child/scoped-children/move-task",
@@ -204,6 +205,72 @@
         "crud-relations/parent-child",
         "authorization"
        ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/ticket-resolve-comments",
+       "type": "code",
+       "title": "Ticket: resolve comments on a task",
+       "prompt": "**COLLAB-56 · Resolve comments**\n\nReviewers want to mark a comment as dealt with and filter the thread by it. Add this to the comment service, from the stored row to the list filter.\n\n**Acceptance criteria**\n\n- A comment has `resolvedAt` and `resolvedBy`. Both are `null` on a new comment, and both are part of every comment in a response.\n- New export `resolveComment(db, user, projectId, taskId, commentId, now)`. Anyone who can reach the comment through the parent chain may resolve it (not only the author). It stores `resolvedAt: now` and `resolvedBy: user.id` and responds `200` with the comment. A comment reached through the wrong project or task, or from another organisation, is the usual `404`.\n- Resolving an already resolved comment responds `200` with the comment unchanged: the first resolver and time stay.\n- `listComments` accepts `query.resolved`: `'true'` returns only resolved comments, `'false'` only unresolved ones, absent returns all. Any other value is `400` with the field error `{ resolved: 'must be true or false' }`. It combines with `authorId`, and `total` counts the filtered comments.\n- A resolved comment can no longer be edited: `updateComment` responds `409` `{ error: { code: 'comment_resolved' } }`. A non-author still gets the `403` first, and the `409` comes before the text is validated.\n\n**Do not change**\n\n- The parent-chain checks, the existing status codes and error bodies, and the existing keys of a comment response.\n\nThe starter is the current, working module. Read it before you change it: the tests also cover what it already does.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// comments/service.js: comments live under a task, tasks under a project, projects under an organisation.\n// Every function walks the whole chain: a comment reached through the wrong parent is a 404.\n// 'db' holds Maps of id -> row (projects, tasks, comments) and a nextCommentId counter.\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\nconst invalid = (fields) => ({ status: 400, body: { error: { code: 'validation_failed', fields } } });\n\nfunction loadTask(db, user, projectId, taskId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return null;\n  const task = db.tasks.get(taskId);\n  if (!task || task.projectId !== projectId) return null;\n  return task;\n}\n\nfunction loadComment(db, user, projectId, taskId, commentId) {\n  if (!loadTask(db, user, projectId, taskId)) return null;\n  const comment = db.comments.get(commentId);\n  if (!comment || comment.taskId !== taskId) return null;\n  return comment;\n}\n\nfunction checkText(body) {\n  const text = typeof body?.text === 'string' ? body.text.trim() : '';\n  if (text === '') return { error: 'is required' };\n  if (text.length > 2000) return { error: 'must be at most 2000 characters' };\n  return { text };\n}\n\nexport function toResponse(comment) {\n  return {\n    id: comment.id,\n    taskId: comment.taskId,\n    authorId: comment.authorId,\n    text: comment.text,\n    createdAt: comment.createdAt,\n    editedAt: comment.editedAt,\n  };\n}\n\n// POST /projects/:projectId/tasks/:taskId/comments\nexport function createComment(db, user, projectId, taskId, body, now) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const comment = { id: db.nextCommentId++, taskId, authorId: user.id, text: checked.text, createdAt: now, editedAt: null };\n  db.comments.set(comment.id, comment);\n  return { status: 201, body: toResponse(comment) };\n}\n\n// GET /projects/:projectId/tasks/:taskId/comments?authorId=   (oldest first)\nexport function listComments(db, user, projectId, taskId, query = {}) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  let authorId = null;\n  if (query.authorId !== undefined) {\n    authorId = Number(query.authorId);\n    if (!Number.isInteger(authorId) || authorId <= 0) return invalid({ authorId: 'must be a positive integer' });\n  }\n  const items = [...db.comments.values()]\n    .filter((comment) => comment.taskId === taskId)\n    .filter((comment) => authorId === null || comment.authorId === authorId)\n    .sort((a, b) => a.id - b.id)\n    .map(toResponse);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// PATCH /projects/:projectId/tasks/:taskId/comments/:commentId   (only the author may edit)\nexport function updateComment(db, user, projectId, taskId, commentId, body, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.authorId !== user.id) return { status: 403, body: { error: { code: 'not_author' } } };\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const next = { ...comment, text: checked.text, editedAt: now };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
+       "solution": "// comments/service.js: comments live under a task, tasks under a project, projects under an organisation.\n// Every function walks the whole chain: a comment reached through the wrong parent is a 404.\n// 'db' holds Maps of id -> row (projects, tasks, comments) and a nextCommentId counter.\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\nconst invalid = (fields) => ({ status: 400, body: { error: { code: 'validation_failed', fields } } });\n\nfunction loadTask(db, user, projectId, taskId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return null;\n  const task = db.tasks.get(taskId);\n  if (!task || task.projectId !== projectId) return null;\n  return task;\n}\n\nfunction loadComment(db, user, projectId, taskId, commentId) {\n  if (!loadTask(db, user, projectId, taskId)) return null;\n  const comment = db.comments.get(commentId);\n  if (!comment || comment.taskId !== taskId) return null;\n  return comment;\n}\n\nfunction checkText(body) {\n  const text = typeof body?.text === 'string' ? body.text.trim() : '';\n  if (text === '') return { error: 'is required' };\n  if (text.length > 2000) return { error: 'must be at most 2000 characters' };\n  return { text };\n}\n\nexport function toResponse(comment) {\n  return {\n    id: comment.id,\n    taskId: comment.taskId,\n    authorId: comment.authorId,\n    text: comment.text,\n    createdAt: comment.createdAt,\n    editedAt: comment.editedAt,\n    resolvedAt: comment.resolvedAt,\n    resolvedBy: comment.resolvedBy,\n  };\n}\n\n// POST /projects/:projectId/tasks/:taskId/comments\nexport function createComment(db, user, projectId, taskId, body, now) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const comment = { id: db.nextCommentId++, taskId, authorId: user.id, text: checked.text, createdAt: now, editedAt: null, resolvedAt: null, resolvedBy: null };\n  db.comments.set(comment.id, comment);\n  return { status: 201, body: toResponse(comment) };\n}\n\n// GET /projects/:projectId/tasks/:taskId/comments?authorId=   (oldest first)\nexport function listComments(db, user, projectId, taskId, query = {}) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  let authorId = null;\n  if (query.authorId !== undefined) {\n    authorId = Number(query.authorId);\n    if (!Number.isInteger(authorId) || authorId <= 0) return invalid({ authorId: 'must be a positive integer' });\n  }\n  let resolved = null;\n  if (query.resolved !== undefined) {\n    if (query.resolved !== 'true' && query.resolved !== 'false') return invalid({ resolved: 'must be true or false' });\n    resolved = query.resolved === 'true';\n  }\n  const items = [...db.comments.values()]\n    .filter((comment) => comment.taskId === taskId)\n    .filter((comment) => authorId === null || comment.authorId === authorId)\n    .filter((comment) => resolved === null || (comment.resolvedAt !== null) === resolved)\n    .sort((a, b) => a.id - b.id)\n    .map(toResponse);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// PATCH /projects/:projectId/tasks/:taskId/comments/:commentId   (only the author may edit)\nexport function updateComment(db, user, projectId, taskId, commentId, body, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.authorId !== user.id) return { status: 403, body: { error: { code: 'not_author' } } };\n  if (comment.resolvedAt !== null) return { status: 409, body: { error: { code: 'comment_resolved' } } };\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const next = { ...comment, text: checked.text, editedAt: now };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n// POST /projects/:projectId/tasks/:taskId/comments/:commentId/resolve\nexport function resolveComment(db, user, projectId, taskId, commentId, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.resolvedAt !== null) return { status: 200, body: toResponse(comment) };\n  const next = { ...comment, resolvedAt: now, resolvedBy: user.id };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
+       "tests": [
+        {
+         "name": "new: a new comment is unresolved and the response says so",
+         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const res = mod.createComment(db, ana, 1, 10, { text: ' First ' }, T1); assert.equal(res.status, 201); assert.deepStrictEqual(res.body, { id: 1, taskId: 10, authorId: 1, text: 'First', createdAt: T1, editedAt: null, resolvedAt: null, resolvedBy: null }); assert.deepStrictEqual(Object.keys(mod.listComments(db, ana, 1, 10).body.items[0]).sort(), ['authorId', 'createdAt', 'editedAt', 'id', 'resolvedAt', 'resolvedBy', 'taskId', 'text']);"
+        },
+        {
+         "name": "new: anyone in the chain can resolve, and the row is stored",
+         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); assert.equal(typeof mod.resolveComment, 'function', 'export a function named resolveComment'); const c = add(ana, 10, 'Please rename'); const res = mod.resolveComment(db, bo, 1, 10, c.id, T2); assert.equal(res.status, 200); assert.deepStrictEqual(res.body, { id: c.id, taskId: 10, authorId: 1, text: 'Please rename', createdAt: T1, editedAt: null, resolvedAt: T2, resolvedBy: 2 }); assert.equal(db.comments.get(c.id).resolvedAt, T2); assert.equal(mod.listComments(db, ana, 1, 10).body.items[0].resolvedBy, 2);"
+        },
+        {
+         "name": "new: resolving again keeps the first resolver and time",
+         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); assert.equal(typeof mod.resolveComment, 'function', 'export a function named resolveComment'); const c = add(ana, 10, 'x'); mod.resolveComment(db, bo, 1, 10, c.id, T2); const again = mod.resolveComment(db, ana, 1, 10, c.id, T3); assert.equal(again.status, 200); assert.equal(again.body.resolvedAt, T2); assert.equal(again.body.resolvedBy, 2); assert.equal(db.comments.get(c.id).resolvedBy, 2);"
+        },
+        {
+         "name": "new: resolve walks the whole parent chain",
+         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); assert.equal(typeof mod.resolveComment, 'function', 'export a function named resolveComment'); const c = add(ana, 10, 'x'); const other = add(eve, 30, 'theirs'); assert.deepStrictEqual(mod.resolveComment(db, ana, 1, 11, c.id, T2), NOT_FOUND); assert.deepStrictEqual(mod.resolveComment(db, ana, 2, 10, c.id, T2), NOT_FOUND); assert.deepStrictEqual(mod.resolveComment(db, ana, 3, 30, other.id, T2), NOT_FOUND); assert.deepStrictEqual(mod.resolveComment(db, eve, 1, 10, c.id, T2), NOT_FOUND); assert.deepStrictEqual(mod.resolveComment(db, ana, 1, 10, 999, T2), NOT_FOUND); assert.equal(db.comments.get(c.id).resolvedAt, null); assert.equal(db.comments.get(other.id).resolvedAt, null);"
+        },
+        {
+         "name": "new: the list filters by resolved and combines with authorId",
+         "code": "assert.equal(typeof mod.listComments, 'function', 'export a function named listComments'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); assert.equal(typeof mod.resolveComment, 'function', 'export a function named resolveComment'); const a = add(ana, 10, 'a'); const b = add(bo, 10, 'b'); const c = add(ana, 10, 'c'); add(ana, 11, 'other task'); mod.resolveComment(db, bo, 1, 10, a.id, T2); mod.resolveComment(db, ana, 1, 10, b.id, T2); assert.deepStrictEqual(listIds({ resolved: 'true' }), [a.id, b.id]); assert.deepStrictEqual(listIds({ resolved: 'false' }), [c.id]); assert.deepStrictEqual(listIds({}), [a.id, b.id, c.id]); assert.deepStrictEqual(listIds({ resolved: 'true', authorId: '1' }), [a.id]); assert.equal(mod.listComments(db, ana, 1, 10, { resolved: 'true' }).body.total, 2);"
+        },
+        {
+         "name": "new: a bad resolved value is a validation error",
+         "code": "assert.equal(typeof mod.listComments, 'function', 'export a function named listComments'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); for (const bad of ['yes', '1', '', 'TRUE']) assert.deepStrictEqual(mod.listComments(db, ana, 1, 10, { resolved: bad }), { status: 400, body: { error: { code: 'validation_failed', fields: { resolved: 'must be true or false' } } } }); assert.deepStrictEqual(mod.listComments(db, eve, 1, 10, { resolved: 'yes' }), NOT_FOUND);"
+        },
+        {
+         "name": "new: a resolved comment cannot be edited",
+         "code": "assert.equal(typeof mod.updateComment, 'function', 'export a function named updateComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); assert.equal(typeof mod.resolveComment, 'function', 'export a function named resolveComment'); const c = add(ana, 10, 'before'); mod.resolveComment(db, bo, 1, 10, c.id, T2); assert.deepStrictEqual(mod.updateComment(db, ana, 1, 10, c.id, { text: 'after' }, T3), { status: 409, body: { error: { code: 'comment_resolved' } } }); assert.equal(mod.updateComment(db, ana, 1, 10, c.id, { text: '' }, T3).status, 409); assert.equal(mod.updateComment(db, bo, 1, 10, c.id, { text: 'after' }, T3).status, 403); assert.equal(db.comments.get(c.id).text, 'before'); assert.equal(db.comments.get(c.id).editedAt, null);"
+        },
+        {
+         "name": "existing: create validates the text and checks the chain",
+         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const fields = (r) => r.body.error.fields; assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, { text: '   ' }, T1)), { text: 'is required' }); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, {}, T1)), { text: 'is required' }); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, { text: 'x'.repeat(2001) }, T1)), { text: 'must be at most 2000 characters' }); assert.deepStrictEqual(mod.createComment(db, ana, 2, 10, { text: 'x' }, T1), NOT_FOUND); assert.deepStrictEqual(mod.createComment(db, ana, 3, 30, { text: 'x' }, T1), NOT_FOUND); assert.equal(db.comments.size, 0); const ok = mod.createComment(db, bo, 1, 10, { text: 'ok' }, T1); assert.equal(ok.status, 201); assert.equal(ok.body.authorId, 2); assert.equal(ok.body.taskId, 10);"
+        },
+        {
+         "name": "existing: the list is scoped to the task, oldest first, with the author filter",
+         "code": "assert.equal(typeof mod.listComments, 'function', 'export a function named listComments'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const a = add(ana, 10, 'a'); const b = add(bo, 10, 'b'); add(ana, 11, 'c'); const d = add(ana, 10, 'd'); assert.deepStrictEqual(listIds({}), [a.id, b.id, d.id]); assert.deepStrictEqual(listIds({ authorId: '2' }), [b.id]); assert.equal(mod.listComments(db, ana, 1, 10, { authorId: '1' }).body.total, 2); assert.deepStrictEqual(mod.listComments(db, ana, 1, 10, { authorId: 'x' }).body.error.fields, { authorId: 'must be a positive integer' }); assert.deepStrictEqual(mod.listComments(db, ana, 2, 10), NOT_FOUND); assert.deepStrictEqual(mod.listComments(db, eve, 1, 10), NOT_FOUND); assert.deepStrictEqual(mod.listComments(db, ana, 2, 20).body, { items: [], total: 0 });"
+        },
+        {
+         "name": "existing: only the author edits, through the right parents",
+         "code": "assert.equal(typeof mod.updateComment, 'function', 'export a function named updateComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const c = add(ana, 10, 'before'); const res = mod.updateComment(db, ana, 1, 10, c.id, { text: ' after ' }, T2); assert.equal(res.status, 200); assert.equal(res.body.text, 'after'); assert.equal(res.body.editedAt, T2); assert.deepStrictEqual(mod.updateComment(db, bo, 1, 10, c.id, { text: 'x' }, T2), { status: 403, body: { error: { code: 'not_author' } } }); assert.deepStrictEqual(mod.updateComment(db, ana, 1, 11, c.id, { text: 'x' }, T2), NOT_FOUND); assert.deepStrictEqual(mod.updateComment(db, eve, 1, 10, c.id, { text: 'x' }, T2), NOT_FOUND); assert.deepStrictEqual(mod.updateComment(db, ana, 1, 10, c.id, { text: '' }, T2).body.error.fields, { text: 'is required' }); assert.equal(db.comments.get(c.id).text, 'after');"
+        }
+       ],
+       "hints": [
+        "List the places a comment field passes through: the object built in `createComment`, `toResponse`, the list filter, and the edit rules. Then add the new operation next to `updateComment`, because it needs the same first two lines.",
+        "`resolveComment` loads through `loadComment`, so every wrong-parent case is already a 404. Return early when the comment is resolved already, otherwise store a spread copy with the two new values. In `listComments`, parse `query.resolved` the way `authorId` is parsed: validate, then turn it into `true`, `false` or `null`.",
+        "Shape of the key lines: `.filter((comment) => resolved === null || (comment.resolvedAt !== null) === resolved)` in the list, and in `updateComment`, directly after the author check, `if (comment.resolvedAt !== null) return { status: 409, body: { error: { code: 'comment_resolved' } } };`."
+       ],
+       "explanation": "The two fields are added where a comment is created and where it is serialised, the new operation reuses `loadComment` so it inherits the whole parent-chain check, and the list parses the query value before it filters. Returning early for an already resolved comment keeps the first resolver and makes a retried request harmless. The order in `updateComment` is 404, then 403, then 409, then 400, so a non-author learns nothing new about the comment. The most common wrong approach looks the comment up by id alone inside `resolveComment`: the happy path works, and any user can then resolve a comment in another organisation by guessing its id.",
+       "format": "ticket",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "crud-validation"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -223,7 +290,7 @@
         "RESTRICT: refuse the delete while invoices reference the customer",
         "CASCADE: delete the invoices too, so that nothing is left referencing a missing customer",
         "SET NULL: keep the invoices but clear their customer_id so they no longer point anywhere",
-        "Nothing at all: the application code is responsible for cleaning up the invoices later"
+        "Nothing: application code cleans up the invoices later"
        ],
        "answerIndex": 0,
        "hints": [
@@ -271,7 +338,8 @@
        "skills": [
         "crud-relations/parent-child",
         "schema-design"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "crud-relations/parent-child/delete-policies/plan-delete",
@@ -431,7 +499,9 @@
         }
        ],
        "hints": [
-        "Comments are reached through tasks: JOIN them."
+        "Comments are reached through tasks: JOIN them.",
+        "Run two prepared statements and read `.n` from each row. The task count filters on `project_id`; the comment count joins `comments` to `tasks` and filters on the task's `project_id`.",
+        "Shape of the second query: `SELECT COUNT(*) AS n FROM comments c JOIN tasks t ON t.id = c.task_id WHERE t.project_id = ?`."
        ],
        "explanation": "Counting in SQL keeps the preview fast even for projects with thousands of rows. The JOIN follows the same cascade path the delete itself will take.",
        "skills": [
@@ -531,6 +601,60 @@
         "crud-relations/parent-child",
         "schema-design"
        ]
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/ticket-cascade-orphans",
+       "type": "code",
+       "title": "Ticket: deleted projects leave comments behind",
+       "prompt": "**BUG-640 · Orphaned comments after deleting a project**\n\nThe nightly integrity job reports comments whose task no longer exists. Support traced the first ones to a project that was deleted the same afternoon. The confirmation dialog had promised to delete three comments.\n\n**Log excerpt**\n\n```\n14:22:05 [api] GET /projects/7/delete-preview -> {\"tasks\":2,\"comments\":3,\"timeEntriesDetached\":1,\"blockingInvoices\":0}\n14:22:10 [api] DELETE /projects/7 user=12 -> 200 {\"deleted\":{\"tasks\":2,\"comments\":0,\"timeEntriesDetached\":1}}\n03:00:02 [integrity] orphans: tasks=0 comments=3 (ids 41,42,57) timeEntries=0\n```\n\n**Failing test added by QA**\n\n```js\nconst preview = deletePreview(db, 7);                 // { tasks: 2, comments: 3, ... }\nconst res = deleteProject(db, user, 7);\nassert.equal(res.body.deleted.comments, preview.comments);   // fails: 0 !== 3\nassert.deepStrictEqual(findOrphans(db), { tasks: [], comments: [], timeEntries: [] });\n```\n\n**Acceptance criteria**\n\n- After a successful delete there are no orphans, and the counts in the response equal what `deletePreview` reported just before.\n- The delete rules in the header comment still hold: time entries are detached (kept, with `taskId: null`), invoices block the delete, and a blocked or not-found delete changes nothing.\n- Rows of other projects are untouched.\n\nThe starter is the current, working module. Read it before you change it: the tests also cover what it already does.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// projects/delete.js: deleting a project and everything that hangs off it.\n// Delete rules (one product decision per relationship):\n//   project -> tasks          cascade   tasks have no meaning without their project\n//   task    -> comments       cascade\n//   task    -> time entries   detach    billing history stays; taskId becomes null\n//   project -> invoices       restrict  a project with invoices cannot be deleted\n// 'db' holds Maps of id -> row: projects, tasks, comments, timeEntries, invoices.\n\nconst where = (map, test) => [...map.values()].filter(test);\n\nfunction tasksOf(db, projectId) {\n  return where(db.tasks, (task) => task.projectId === projectId);\n}\n\n// For rows that point at a task (comments, time entries): is that task in this project?\nfunction belongsToProject(db, row, projectId) {\n  const task = db.tasks.get(row.taskId);\n  return Boolean(task) && task.projectId === projectId;\n}\n\n// What a delete would do, for the confirmation dialog. Changes nothing.\nexport function deletePreview(db, projectId) {\n  if (!db.projects.has(projectId)) return null;\n  return {\n    tasks: tasksOf(db, projectId).length,\n    comments: where(db.comments, (comment) => belongsToProject(db, comment, projectId)).length,\n    timeEntriesDetached: where(db.timeEntries, (entry) => belongsToProject(db, entry, projectId)).length,\n    blockingInvoices: where(db.invoices, (invoice) => invoice.projectId === projectId).length,\n  };\n}\n\n// DELETE /projects/:id\nexport function deleteProject(db, user, projectId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return { status: 404, body: { error: { code: 'not_found' } } };\n  const preview = deletePreview(db, projectId);\n  if (preview.blockingInvoices > 0) {\n    return { status: 409, body: { error: { code: 'has_invoices', count: preview.blockingInvoices } } };\n  }\n  const deleted = { tasks: 0, comments: 0, timeEntriesDetached: 0 };\n\n  for (const entry of where(db.timeEntries, (row) => belongsToProject(db, row, projectId))) {\n    db.timeEntries.set(entry.id, { ...entry, taskId: null });\n    deleted.timeEntriesDetached++;\n  }\n  for (const task of tasksOf(db, projectId)) {\n    db.tasks.delete(task.id);\n    deleted.tasks++;\n  }\n  for (const comment of where(db.comments, (row) => belongsToProject(db, row, projectId))) {\n    db.comments.delete(comment.id);\n    deleted.comments++;\n  }\n  db.projects.delete(projectId);\n  return { status: 200, body: { deleted } };\n}\n\n// Integrity report for the nightly job: ids of rows whose parent is gone.\nexport function findOrphans(db) {\n  return {\n    tasks: where(db.tasks, (task) => !db.projects.has(task.projectId)).map((task) => task.id),\n    comments: where(db.comments, (comment) => !db.tasks.has(comment.taskId)).map((comment) => comment.id),\n    timeEntries: where(db.timeEntries, (entry) => entry.taskId !== null && !db.tasks.has(entry.taskId)).map((entry) => entry.id),\n  };\n}\n",
+       "solution": "// projects/delete.js: deleting a project and everything that hangs off it.\n// Delete rules (one product decision per relationship):\n//   project -> tasks          cascade   tasks have no meaning without their project\n//   task    -> comments       cascade\n//   task    -> time entries   detach    billing history stays; taskId becomes null\n//   project -> invoices       restrict  a project with invoices cannot be deleted\n// 'db' holds Maps of id -> row: projects, tasks, comments, timeEntries, invoices.\n\nconst where = (map, test) => [...map.values()].filter(test);\n\nfunction tasksOf(db, projectId) {\n  return where(db.tasks, (task) => task.projectId === projectId);\n}\n\n// For rows that point at a task (comments, time entries): is that task in this project?\nfunction belongsToProject(db, row, projectId) {\n  const task = db.tasks.get(row.taskId);\n  return Boolean(task) && task.projectId === projectId;\n}\n\n// What a delete would do, for the confirmation dialog. Changes nothing.\nexport function deletePreview(db, projectId) {\n  if (!db.projects.has(projectId)) return null;\n  return {\n    tasks: tasksOf(db, projectId).length,\n    comments: where(db.comments, (comment) => belongsToProject(db, comment, projectId)).length,\n    timeEntriesDetached: where(db.timeEntries, (entry) => belongsToProject(db, entry, projectId)).length,\n    blockingInvoices: where(db.invoices, (invoice) => invoice.projectId === projectId).length,\n  };\n}\n\n// DELETE /projects/:id\nexport function deleteProject(db, user, projectId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return { status: 404, body: { error: { code: 'not_found' } } };\n  const preview = deletePreview(db, projectId);\n  if (preview.blockingInvoices > 0) {\n    return { status: 409, body: { error: { code: 'has_invoices', count: preview.blockingInvoices } } };\n  }\n  const deleted = { tasks: 0, comments: 0, timeEntriesDetached: 0 };\n\n  for (const entry of where(db.timeEntries, (row) => belongsToProject(db, row, projectId))) {\n    db.timeEntries.set(entry.id, { ...entry, taskId: null });\n    deleted.timeEntriesDetached++;\n  }\n  // Children first: belongsToProject looks the task up, so the comments must go while their tasks still exist.\n  for (const comment of where(db.comments, (row) => belongsToProject(db, row, projectId))) {\n    db.comments.delete(comment.id);\n    deleted.comments++;\n  }\n  for (const task of tasksOf(db, projectId)) {\n    db.tasks.delete(task.id);\n    deleted.tasks++;\n  }\n  db.projects.delete(projectId);\n  return { status: 200, body: { deleted } };\n}\n\n// Integrity report for the nightly job: ids of rows whose parent is gone.\nexport function findOrphans(db) {\n  return {\n    tasks: where(db.tasks, (task) => !db.projects.has(task.projectId)).map((task) => task.id),\n    comments: where(db.comments, (comment) => !db.tasks.has(comment.taskId)).map((comment) => comment.id),\n    timeEntries: where(db.timeEntries, (entry) => entry.taskId !== null && !db.tasks.has(entry.taskId)).map((entry) => entry.id),\n  };\n}\n",
+       "tests": [
+        {
+         "name": "reported: the delete removes the comments it promised and leaves no orphans",
+         "code": "assert.equal(typeof mod.deleteProject, 'function', 'export a function named deleteProject'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); const preview = mod.deletePreview(db, 7); assert.deepStrictEqual(preview, { tasks: 2, comments: 3, timeEntriesDetached: 1, blockingInvoices: 0 }); const res = mod.deleteProject(db, ana, 7); assert.equal(res.status, 200); assert.deepStrictEqual(res.body, { deleted: { tasks: 2, comments: 3, timeEntriesDetached: 1 } }); assert.deepStrictEqual(mod.findOrphans(db), NO_ORPHANS); assert.deepStrictEqual([...db.comments.keys()], [58, 59]);"
+        },
+        {
+         "name": "the project and its tasks are gone, other projects are untouched",
+         "code": "assert.equal(typeof mod.deleteProject, 'function', 'export a function named deleteProject'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); mod.deleteProject(db, ana, 7); assert.equal(db.projects.has(7), false); assert.deepStrictEqual([...db.tasks.keys()], [80, 90]); assert.deepStrictEqual([...db.projects.keys()], [8, 9]); assert.deepStrictEqual(db.comments.get(58), { id: 58, taskId: 80 }); assert.deepStrictEqual(db.timeEntries.get(501), { id: 501, taskId: 80, minutes: 15 }); assert.equal(db.invoices.size, 1);"
+        },
+        {
+         "name": "existing: time entries are detached, not deleted",
+         "code": "assert.equal(typeof mod.deleteProject, 'function', 'export a function named deleteProject'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); mod.deleteProject(db, ana, 7); assert.equal(db.timeEntries.size, 2); assert.deepStrictEqual(db.timeEntries.get(500), { id: 500, taskId: null, minutes: 30 });"
+        },
+        {
+         "name": "existing: invoices block the delete and nothing changes",
+         "code": "assert.equal(typeof mod.deleteProject, 'function', 'export a function named deleteProject'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); const before = snapshot(); const res = mod.deleteProject(db, ana, 8); assert.deepStrictEqual(res, { status: 409, body: { error: { code: 'has_invoices', count: 1 } } }); assert.equal(snapshot(), before);"
+        },
+        {
+         "name": "existing: missing projects and other organisations are 404 and change nothing",
+         "code": "assert.equal(typeof mod.deleteProject, 'function', 'export a function named deleteProject'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); const before = snapshot(); assert.deepStrictEqual(mod.deleteProject(db, ana, 9), { status: 404, body: { error: { code: 'not_found' } } }); assert.deepStrictEqual(mod.deleteProject(db, ana, 123), { status: 404, body: { error: { code: 'not_found' } } }); assert.equal(snapshot(), before); assert.equal(mod.deletePreview(db, 123), null);"
+        },
+        {
+         "name": "existing: the preview changes nothing and findOrphans reports real orphans",
+         "code": "assert.equal(typeof mod.findOrphans, 'function', 'export a function named findOrphans'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); const before = snapshot(); mod.deletePreview(db, 7); mod.deletePreview(db, 8); assert.equal(snapshot(), before); assert.deepStrictEqual(mod.findOrphans(db), NO_ORPHANS); db.tasks.delete(80); assert.deepStrictEqual(mod.findOrphans(db), { tasks: [], comments: [58], timeEntries: [501] });"
+        },
+        {
+         "name": "the same holds for another project, and an empty project deletes cleanly",
+         "code": "assert.equal(typeof mod.deleteProject, 'function', 'export a function named deleteProject'); const rows = (list) => new Map(list.map((row) => [row.id, row])); const db = { projects: rows([{ id: 7, orgId: 1, name: 'Website' }, { id: 8, orgId: 1, name: 'App' }, { id: 9, orgId: 2, name: 'Other org' }]), tasks: rows([{ id: 70, projectId: 7 }, { id: 71, projectId: 7 }, { id: 80, projectId: 8 }, { id: 90, projectId: 9 }]), comments: rows([{ id: 41, taskId: 70 }, { id: 42, taskId: 70 }, { id: 57, taskId: 71 }, { id: 58, taskId: 80 }, { id: 59, taskId: 90 }]), timeEntries: rows([{ id: 500, taskId: 70, minutes: 30 }, { id: 501, taskId: 80, minutes: 15 }]), invoices: rows([{ id: 900, projectId: 8 }]) }; const ana = { id: 12, orgId: 1 }; const NO_ORPHANS = { tasks: [], comments: [], timeEntries: [] }; const snapshot = () => JSON.stringify(Object.values(db).map((map) => [...map.entries()])); db.invoices.clear(); const res = mod.deleteProject(db, ana, 8); assert.deepStrictEqual(res.body, { deleted: { tasks: 1, comments: 1, timeEntriesDetached: 1 } }); assert.deepStrictEqual(mod.findOrphans(db), NO_ORPHANS); db.projects.set(5, { id: 5, orgId: 1, name: 'Empty' }); assert.deepStrictEqual(mod.deleteProject(db, ana, 5).body, { deleted: { tasks: 0, comments: 0, timeEntriesDetached: 0 } });"
+        }
+       ],
+       "hints": [
+        "The preview counts three comments and the delete removes none, yet both use the same test, `belongsToProject`. Read what that helper needs in order to answer, and then look at what `deleteProject` has already done by the time it asks.",
+        "`belongsToProject` finds the comment's task in `db.tasks`. The time-entry loop runs while the tasks still exist and works; the comment loop runs after the tasks were deleted, so no comment matches any more. In a cascade, rows are removed from the leaves up.",
+        "Shape of the fix: the same three loops in a different order: detach the time entries, delete the comments, then delete the tasks, then the project. (Collecting the task ids into a `Set` first and filtering comments by `ids.has(comment.taskId)` works as well.)"
+       ],
+       "explanation": "A comment belongs to a project only through its task. `deleteProject` removed the tasks first and then asked which comments belong to the project, and with the tasks gone the answer was \"none\". The comments stayed behind with a `taskId` that points nowhere, which is exactly what the integrity job reported. Deleting children before their parents fixes the count and the orphans together; the time-entry loop already ran early enough. A real database with foreign keys would have refused the task delete or cascaded it itself. The most common wrong fix deletes every comment whose task is missing after the loop: it also cleans up orphans from other projects, hides the cause, and the count in the response no longer matches the preview.",
+       "format": "ticket",
+       "skills": [
+        "crud-relations/parent-child",
+        "debugging",
+        "schema-design"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -619,13 +743,16 @@
         }
        ],
        "hints": [
-        "Split on `/`, drop empty strings, drop the last id."
+        "Split on `/`, drop empty strings, drop the last id.",
+        "Chain array methods: `split`, a `filter` that drops the empty strings at both ends, `map(Number)`, then `slice`.",
+        "Shape: `<the ids of the whole path>.slice(0, -1)`. The ids come from `path.split('/')` after the empty strings are filtered out."
        ],
        "explanation": "The path already is the breadcrumb trail, so no query is needed. Load the names of these ids in one `IN (...)` query to render it.",
        "skills": [
         "crud-relations/hierarchies",
         "data-transformation"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "crud-relations/hierarchies/tree-paths/can-move",
@@ -680,7 +807,9 @@
         }
        ],
        "hints": [
-        "With trailing slashes, \"is inside the subtree\" is a plain `startsWith`."
+        "With trailing slashes, \"is inside the subtree\" is a plain `startsWith`.",
+        "The node's own path also starts with `nodePath`, so one test covers both \"itself\" and \"a descendant\".",
+        "Shape: `return !destPath.startsWith(<the path of the node being moved>);`."
        ],
        "explanation": "A node cannot become its own ancestor. With slash-terminated paths, the check is one prefix comparison, which is also why the separator matters.",
        "skills": [
@@ -989,6 +1118,354 @@
         "crud-relations/hierarchies",
         "data-transformation"
        ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/ticket-path-helpers",
+       "type": "code",
+       "title": "Ticket: one place that knows the path format",
+       "prompt": "**TECH-140 · Put the path format in one place (no behaviour change)**\n\nSeven functions in `categories/paths.js` take a materialized path such as `'/1/4/9/'` apart or put one together, each in its own way. The id format is going to change next quarter, and nobody wants to find every `split('/')` again. Move the knowledge of the format into two functions and make the rest use them.\n\n**Acceptance criteria**\n\n- Export `parsePath(path)`: the ids of the path as numbers, root first, the node itself last. `'/1/4/9/'` gives `[1, 4, 9]` and `''` gives `[]`.\n- Export `formatPath(ids)`: the inverse. `[1, 4, 9]` gives `'/1/4/9/'` and `[]` gives `''`.\n- `ancestorIds`, `depth`, `parentId`, `isDescendant`, `childPath`, `breadcrumbs`, `canMove` and `movePaths` return exactly what they return now.\n- **Structural check:** the tests read the source of each function with `String(fn)`. Outside `parsePath` and `formatPath`, no function may call `split(` or contain the separator as a string literal (`'/'`). `isDescendant` may stay as it is: comparing whole path strings with `startsWith` does not depend on how the ids are written.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// categories/paths.js: helpers for the category tree.\n// Each category row has a materialized path of ids from the root down to itself: '/1/4/9/'.\n\n// Ids of the ancestors of the node with this path, root first (the node itself is not included).\nexport function ancestorIds(path) {\n  const ids = path.split('/').filter((part) => part !== '').map(Number);\n  return ids.slice(0, -1);\n}\n\n// 0 for a root category.\nexport function depth(path) {\n  return path.split('/').filter((part) => part !== '').length - 1;\n}\n\n// The id of the parent, or null for a root.\nexport function parentId(path) {\n  const parts = path.split('/').filter((part) => part !== '');\n  return parts.length > 1 ? Number(parts[parts.length - 2]) : null;\n}\n\n// True when 'path' is strictly below 'ancestorPath'.\nexport function isDescendant(path, ancestorPath) {\n  return path !== ancestorPath && path.startsWith(ancestorPath);\n}\n\n// The path of a child with the given id under a parent path ('' makes a root).\nexport function childPath(parentPath, id) {\n  return (parentPath === '' ? '/' : parentPath) + id + '/';\n}\n\n// [{ id, name }] from the root down to the node, for the breadcrumb bar. Unknown ids are skipped.\nexport function breadcrumbs(path, namesById) {\n  const crumbs = [];\n  for (const part of path.split('/')) {\n    if (part === '') continue;\n    const id = Number(part);\n    if (Object.hasOwn(namesById, id)) crumbs.push({ id, name: namesById[id] });\n  }\n  return crumbs;\n}\n\n// Whether the node may be moved under the target: not under itself, not under one of its descendants.\nexport function canMove(nodePath, targetPath) {\n  const nodeParts = nodePath.split('/').filter((part) => part !== '');\n  const targetParts = targetPath.split('/').filter((part) => part !== '');\n  if (targetParts.length < nodeParts.length) return true;\n  for (let i = 0; i < nodeParts.length; i++) {\n    if (nodeParts[i] !== targetParts[i]) return true;\n  }\n  return false;\n}\n\n// New paths for a node and its subtree after the node moves under newParentPath ('' makes it a root).\n// rows: [{ id, path }]. Returns [{ id, path }] for the rows that change, in input order.\nexport function movePaths(rows, nodePath, newParentPath) {\n  const nodeParts = nodePath.split('/').filter((part) => part !== '');\n  const nodeId = nodeParts[nodeParts.length - 1];\n  const newNodePath = (newParentPath === '' ? '/' : newParentPath) + nodeId + '/';\n  const changed = [];\n  for (const row of rows) {\n    if (row.path.startsWith(nodePath)) {\n      changed.push({ id: row.id, path: newNodePath + row.path.slice(nodePath.length) });\n    }\n  }\n  return changed;\n}\n",
+       "solution": "// categories/paths.js: helpers for the category tree.\n// Each category row has a materialized path of ids from the root down to itself: '/1/4/9/'.\n// parsePath and formatPath are the only functions that know how a path is written.\n\n// '/1/4/9/' -> [1, 4, 9]; '' -> [].\nexport function parsePath(path) {\n  return path.split('/').filter((part) => part !== '').map(Number);\n}\n\n// [1, 4, 9] -> '/1/4/9/'; [] -> ''.\nexport function formatPath(ids) {\n  return ids.length === 0 ? '' : '/' + ids.join('/') + '/';\n}\n\n// Ids of the ancestors of the node with this path, root first (the node itself is not included).\nexport function ancestorIds(path) {\n  return parsePath(path).slice(0, -1);\n}\n\n// 0 for a root category.\nexport function depth(path) {\n  return parsePath(path).length - 1;\n}\n\n// The id of the parent, or null for a root.\nexport function parentId(path) {\n  const ids = parsePath(path);\n  return ids.length > 1 ? ids[ids.length - 2] : null;\n}\n\n// True when 'path' is strictly below 'ancestorPath'.\nexport function isDescendant(path, ancestorPath) {\n  return path !== ancestorPath && path.startsWith(ancestorPath);\n}\n\n// The path of a child with the given id under a parent path ('' makes a root).\nexport function childPath(parentPath, id) {\n  return formatPath([...parsePath(parentPath), id]);\n}\n\n// [{ id, name }] from the root down to the node, for the breadcrumb bar. Unknown ids are skipped.\nexport function breadcrumbs(path, namesById) {\n  return parsePath(path)\n    .filter((id) => Object.hasOwn(namesById, id))\n    .map((id) => ({ id, name: namesById[id] }));\n}\n\n// Whether the node may be moved under the target: not under itself, not under one of its descendants.\nexport function canMove(nodePath, targetPath) {\n  const node = parsePath(nodePath);\n  const target = parsePath(targetPath);\n  return target.length < node.length || node.some((id, i) => id !== target[i]);\n}\n\n// New paths for a node and its subtree after the node moves under newParentPath ('' makes it a root).\n// rows: [{ id, path }]. Returns [{ id, path }] for the rows that change, in input order.\nexport function movePaths(rows, nodePath, newParentPath) {\n  const nodeId = parsePath(nodePath).at(-1);\n  const newNodePath = formatPath([...parsePath(newParentPath), nodeId]);\n  return rows\n    .filter((row) => row.path.startsWith(nodePath))\n    .map((row) => ({ id: row.id, path: newNodePath + row.path.slice(nodePath.length) }));\n}\n",
+       "tests": [
+        {
+         "name": "parsePath(\"/1/4/9/\") → [1,4,9] (inputs frozen)",
+         "input": [
+          "/1/4/9/"
+         ],
+         "code": "\n      assert.equal(typeof mod.parsePath, 'function', 'export a function named parsePath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\"]);\n      let got;\n      try { got = mod.parsePath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('parsePath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [1,4,9]);\n    "
+        },
+        {
+         "name": "parsePath(\"/12/\") → [12] (inputs frozen)",
+         "input": [
+          "/12/"
+         ],
+         "code": "\n      assert.equal(typeof mod.parsePath, 'function', 'export a function named parsePath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/12/\"]);\n      let got;\n      try { got = mod.parsePath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('parsePath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [12]);\n    "
+        },
+        {
+         "name": "parsePath(\"\") → [] (inputs frozen)",
+         "input": [
+          ""
+         ],
+         "code": "\n      assert.equal(typeof mod.parsePath, 'function', 'export a function named parsePath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"\"]);\n      let got;\n      try { got = mod.parsePath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('parsePath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "formatPath([1,4,9]) → \"/1/4/9/\" (inputs frozen)",
+         "input": [
+          [
+           1,
+           4,
+           9
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.formatPath, 'function', 'export a function named formatPath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[1,4,9]]);\n      let got;\n      try { got = mod.formatPath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('formatPath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"/1/4/9/\");\n    "
+        },
+        {
+         "name": "formatPath([12]) → \"/12/\" (inputs frozen)",
+         "input": [
+          [
+           12
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.formatPath, 'function', 'export a function named formatPath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[12]]);\n      let got;\n      try { got = mod.formatPath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('formatPath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"/12/\");\n    "
+        },
+        {
+         "name": "formatPath([]) → \"\" (inputs frozen)",
+         "input": [
+          []
+         ],
+         "code": "\n      assert.equal(typeof mod.formatPath, 'function', 'export a function named formatPath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[]]);\n      let got;\n      try { got = mod.formatPath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('formatPath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"\");\n    "
+        },
+        {
+         "name": "structure: only parsePath and formatPath know the separator",
+         "code": "assert.equal(typeof mod.parsePath, 'function', 'export a function named parsePath'); assert.equal(typeof mod.formatPath, 'function', 'export a function named formatPath'); for (const name of ['ancestorIds', 'depth', 'parentId', 'isDescendant', 'childPath', 'breadcrumbs', 'canMove', 'movePaths']) { assert.equal(typeof mod[name], 'function', 'export a function named ' + name); const source = String(mod[name]); assert.ok(!source.includes('split('), name + ' still splits the path itself: call parsePath'); assert.ok(!source.includes(\"'/'\") && !source.includes('\"/\"') && !source.includes('`/`'), name + ' still contains the separator: use parsePath or formatPath'); } for (const path of ['/1/4/9/', '/7/', '']) assert.equal(mod.formatPath(mod.parsePath(path)), path);"
+        },
+        {
+         "name": "ancestorIds(\"/1/4/9/\") → [1,4] (inputs frozen)",
+         "input": [
+          "/1/4/9/"
+         ],
+         "code": "\n      assert.equal(typeof mod.ancestorIds, 'function', 'export a function named ancestorIds');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\"]);\n      let got;\n      try { got = mod.ancestorIds(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('ancestorIds must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [1,4]);\n    "
+        },
+        {
+         "name": "ancestorIds(\"/1/\") → [] (inputs frozen)",
+         "input": [
+          "/1/"
+         ],
+         "code": "\n      assert.equal(typeof mod.ancestorIds, 'function', 'export a function named ancestorIds');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/\"]);\n      let got;\n      try { got = mod.ancestorIds(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('ancestorIds must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "depth(\"/1/\") → 0 (inputs frozen)",
+         "input": [
+          "/1/"
+         ],
+         "code": "\n      assert.equal(typeof mod.depth, 'function', 'export a function named depth');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/\"]);\n      let got;\n      try { got = mod.depth(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('depth must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 0);\n    "
+        },
+        {
+         "name": "depth(\"/1/4/9/12/\") → 3 (inputs frozen)",
+         "input": [
+          "/1/4/9/12/"
+         ],
+         "code": "\n      assert.equal(typeof mod.depth, 'function', 'export a function named depth');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/12/\"]);\n      let got;\n      try { got = mod.depth(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('depth must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 3);\n    "
+        },
+        {
+         "name": "parentId(\"/1/4/9/\") → 4 (inputs frozen)",
+         "input": [
+          "/1/4/9/"
+         ],
+         "code": "\n      assert.equal(typeof mod.parentId, 'function', 'export a function named parentId');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\"]);\n      let got;\n      try { got = mod.parentId(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('parentId must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 4);\n    "
+        },
+        {
+         "name": "parentId(\"/1/40/\") → 1 (inputs frozen)",
+         "input": [
+          "/1/40/"
+         ],
+         "code": "\n      assert.equal(typeof mod.parentId, 'function', 'export a function named parentId');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/40/\"]);\n      let got;\n      try { got = mod.parentId(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('parentId must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, 1);\n    "
+        },
+        {
+         "name": "parentId(\"/1/\") → null (inputs frozen)",
+         "input": [
+          "/1/"
+         ],
+         "code": "\n      assert.equal(typeof mod.parentId, 'function', 'export a function named parentId');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/\"]);\n      let got;\n      try { got = mod.parentId(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('parentId must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "isDescendant(\"/1/4/9/\", \"/1/4/\") → true (inputs frozen)",
+         "input": [
+          "/1/4/9/",
+          "/1/4/"
+         ],
+         "code": "\n      assert.equal(typeof mod.isDescendant, 'function', 'export a function named isDescendant');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\",\"/1/4/\"]);\n      let got;\n      try { got = mod.isDescendant(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isDescendant must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isDescendant(\"/1/4/\", \"/1/4/\") → false (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/4/"
+         ],
+         "code": "\n      assert.equal(typeof mod.isDescendant, 'function', 'export a function named isDescendant');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/4/\"]);\n      let got;\n      try { got = mod.isDescendant(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isDescendant must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isDescendant(\"/1/40/\", \"/1/4/\") → false (inputs frozen)",
+         "input": [
+          "/1/40/",
+          "/1/4/"
+         ],
+         "code": "\n      assert.equal(typeof mod.isDescendant, 'function', 'export a function named isDescendant');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/40/\",\"/1/4/\"]);\n      let got;\n      try { got = mod.isDescendant(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isDescendant must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "childPath(\"/1/4/\", 9) → \"/1/4/9/\" (inputs frozen)",
+         "input": [
+          "/1/4/",
+          9
+         ],
+         "code": "\n      assert.equal(typeof mod.childPath, 'function', 'export a function named childPath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",9]);\n      let got;\n      try { got = mod.childPath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('childPath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"/1/4/9/\");\n    "
+        },
+        {
+         "name": "childPath(\"\", 7) → \"/7/\" (inputs frozen)",
+         "input": [
+          "",
+          7
+         ],
+         "code": "\n      assert.equal(typeof mod.childPath, 'function', 'export a function named childPath');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"\",7]);\n      let got;\n      try { got = mod.childPath(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('childPath must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"/7/\");\n    "
+        },
+        {
+         "name": "breadcrumbs(\"/1/4/9/\", {\"1\":\"Home\",\"4\":\"Kitchen\",\"9\":\"Knives\"}) → [{\"id\":1,\"name\":\"Home\"},{\"id\":4,\"name\":\"Kitchen\"},{\"id\":9,\"name\":\"Knives\"}] (inputs frozen)",
+         "input": [
+          "/1/4/9/",
+          {
+           "1": "Home",
+           "4": "Kitchen",
+           "9": "Knives"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.breadcrumbs, 'function', 'export a function named breadcrumbs');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\",{\"1\":\"Home\",\"4\":\"Kitchen\",\"9\":\"Knives\"}]);\n      let got;\n      try { got = mod.breadcrumbs(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('breadcrumbs must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"name\":\"Home\"},{\"id\":4,\"name\":\"Kitchen\"},{\"id\":9,\"name\":\"Knives\"}]);\n    "
+        },
+        {
+         "name": "breadcrumbs(\"/1/4/9/\", {\"1\":\"Home\",\"9\":\"Knives\"}) → [{\"id\":1,\"name\":\"Home\"},{\"id\":9,\"name\":\"Knives\"}] (inputs frozen)",
+         "input": [
+          "/1/4/9/",
+          {
+           "1": "Home",
+           "9": "Knives"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.breadcrumbs, 'function', 'export a function named breadcrumbs');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\",{\"1\":\"Home\",\"9\":\"Knives\"}]);\n      let got;\n      try { got = mod.breadcrumbs(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('breadcrumbs must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"name\":\"Home\"},{\"id\":9,\"name\":\"Knives\"}]);\n    "
+        },
+        {
+         "name": "breadcrumbs(\"/1/\", {}) → [] (inputs frozen)",
+         "input": [
+          "/1/",
+          {}
+         ],
+         "code": "\n      assert.equal(typeof mod.breadcrumbs, 'function', 'export a function named breadcrumbs');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/\",{}]);\n      let got;\n      try { got = mod.breadcrumbs(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('breadcrumbs must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/4/\") → false (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/4/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/4/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/4/9/\") → false (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/4/9/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/4/9/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/40/\") → true (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/40/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/40/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"/1/\") → true (inputs frozen)",
+         "input": [
+          "/1/4/",
+          "/1/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"/1/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/9/\", \"/2/\") → true (inputs frozen)",
+         "input": [
+          "/1/4/9/",
+          "/2/"
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/9/\",\"/2/\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "canMove(\"/1/4/\", \"\") → true (inputs frozen)",
+         "input": [
+          "/1/4/",
+          ""
+         ],
+         "code": "\n      assert.equal(typeof mod.canMove, 'function', 'export a function named canMove');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"/1/4/\",\"\"]);\n      let got;\n      try { got = mod.canMove(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('canMove must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":2,\"path\":\"/2/\"}], \"/1/4/\", \"/2/\") → [{\"id\":4,\"path\":\"/2/4/\"},{\"id\":9,\"path\":\"/2/4/9/\"},{\"id\":12,\"path\":\"/2/4/9/12/\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/"
+           },
+           {
+            "id": 9,
+            "path": "/1/4/9/"
+           },
+           {
+            "id": 12,
+            "path": "/1/4/9/12/"
+           },
+           {
+            "id": 40,
+            "path": "/1/40/"
+           },
+           {
+            "id": 2,
+            "path": "/2/"
+           }
+          ],
+          "/1/4/",
+          "/2/"
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":2,\"path\":\"/2/\"}],\"/1/4/\",\"/2/\"]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":4,\"path\":\"/2/4/\"},{\"id\":9,\"path\":\"/2/4/9/\"},{\"id\":12,\"path\":\"/2/4/9/12/\"}]);\n    "
+        },
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":2,\"path\":\"/2/\"}], \"/1/4/9/\", \"\") → [{\"id\":9,\"path\":\"/9/\"},{\"id\":12,\"path\":\"/9/12/\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/"
+           },
+           {
+            "id": 9,
+            "path": "/1/4/9/"
+           },
+           {
+            "id": 12,
+            "path": "/1/4/9/12/"
+           },
+           {
+            "id": 40,
+            "path": "/1/40/"
+           },
+           {
+            "id": 2,
+            "path": "/2/"
+           }
+          ],
+          "/1/4/9/",
+          ""
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":2,\"path\":\"/2/\"}],\"/1/4/9/\",\"\"]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":9,\"path\":\"/9/\"},{\"id\":12,\"path\":\"/9/12/\"}]);\n    "
+        },
+        {
+         "name": "movePaths([{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":2,\"path\":\"/2/\"}], \"/2/\", \"/1/40/\") → [{\"id\":2,\"path\":\"/1/40/2/\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 1,
+            "path": "/1/"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/"
+           },
+           {
+            "id": 9,
+            "path": "/1/4/9/"
+           },
+           {
+            "id": 12,
+            "path": "/1/4/9/12/"
+           },
+           {
+            "id": 40,
+            "path": "/1/40/"
+           },
+           {
+            "id": 2,
+            "path": "/2/"
+           }
+          ],
+          "/2/",
+          "/1/40/"
+         ],
+         "code": "\n      assert.equal(typeof mod.movePaths, 'function', 'export a function named movePaths');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":1,\"path\":\"/1/\"},{\"id\":4,\"path\":\"/1/4/\"},{\"id\":9,\"path\":\"/1/4/9/\"},{\"id\":12,\"path\":\"/1/4/9/12/\"},{\"id\":40,\"path\":\"/1/40/\"},{\"id\":2,\"path\":\"/2/\"}],\"/2/\",\"/1/40/\"]);\n      let got;\n      try { got = mod.movePaths(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('movePaths must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":2,\"path\":\"/1/40/2/\"}]);\n    "
+        }
+       ],
+       "hints": [
+        "Every function does one of two things with the format: it turns a path into a list of ids, or it builds a path from ids. Write those two functions first and check that `formatPath(parsePath(path))` gives the path back, including for the empty string.",
+        "Then go through the functions one at a time and replace the hand-written splitting with `parsePath(path)`. The two that build paths (`childPath`, and the new node path in `movePaths`) become \"parse the parent, append the id, format\". Run the tests after each function: nothing may change.",
+        "Shape of the two helpers: `path.split('/').filter((part) => part !== '').map(Number)` and `ids.length === 0 ? '' : '/' + ids.join('/') + '/'`. After that, for example, `childPath` is `formatPath([...parsePath(parentPath), id])`."
+       ],
+       "explanation": "Before the change, seven functions each knew that a path is ids between slashes with a slash at both ends, and two of them rebuilt that format by concatenation. After it, `parsePath` and `formatPath` are the only code that knows, and the rest works on arrays of ids, so a new id format is a change to two functions. `isDescendant` and the subtree test in `movePaths` keep comparing whole path strings, which is safe because of the trailing slash and does not depend on how ids are written. The most common wrong approach adds `parsePath` and uses it in the readers but leaves `childPath` and `movePaths` gluing strings together: all behaviour tests pass, and the format still lives in three places.",
+       "format": "ticket",
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-transformation",
+        "design-patterns"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -1011,7 +1488,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It places the item relative to a neighbour the user saw, so concurrent inserts elsewhere do not shift the target",
+        "The neighbour id still marks the drop target after other clients insert or remove items",
         "Integer positions cannot be sent safely in JSON request bodies, so ids are used instead",
         "PATCH requests are not allowed to change ordering columns under the HTTP specification",
         "It avoids having a position column in the table at all, so no data needs to be stored"
@@ -1020,7 +1497,7 @@
        "hints": [
         "What does \"index 3\" mean if someone inserted an item a second ago?"
        ],
-       "explanation": "An index is only meaningful for the exact list the client rendered. A neighbour id still means \"where I dropped it\" after other changes, and the server derives the position from current data.",
+       "explanation": "An index is only meaningful for the exact list the client rendered. A neighbour id still means \"where I dropped it\" after other changes: the item is placed relative to a row the user saw, so concurrent inserts elsewhere do not shift the target, and the server derives the position from current data.",
        "skills": [
         "crud-relations/ordering",
         "http-semantics",
@@ -1146,14 +1623,17 @@
         }
        ],
        "hints": [
-        "Remove the item, insert it at `toIndex`, renumber, then keep only the changed ones."
+        "Remove the item, insert it at `toIndex`, renumber, then keep only the changed ones.",
+        "`findIndex` the item and return `[]` when it is missing. Build the new order with `filter` and `splice`, then `map` each item to its new position while keeping the old one beside it for the comparison.",
+        "Shape: `.map((item, i) => ({ id: item.id, position: i + 1, old: item.position })).filter((item) => item.position !== item.old)`, then a last `map` that drops `old`."
        ],
        "explanation": "Rebuilding the order and diffing positions avoids hand-written range arithmetic, which is where off-by-one bugs live. Only the items between the old and new index change, so that is all you write.",
        "skills": [
         "crud-relations/ordering",
         "data-transformation"
        ],
-       "reviewOf": "crud-relations/ordering/positions/move-before"
+       "reviewOf": "crud-relations/ordering/positions/move-before",
+       "tier": "core"
       },
       {
        "id": "crud-relations/ordering/positions/position-between",
@@ -1308,7 +1788,9 @@
         }
        ],
        "hints": [
-        "Index in display order times the gap."
+        "Index in display order times the gap.",
+        "`map` with the index to compute the new position and keep the old one beside it, `filter` the items where the two differ, then `map` to `{ id, position }`.",
+        "Shape of the new position: `(i + 1) * gap`."
        ],
        "explanation": "Writing only the changed rows keeps renumbering cheap when most of the list is already well spaced.",
        "skills": [
@@ -1427,6 +1909,64 @@
         "crud-relations/ordering",
         "data-transformation"
        ]
+      },
+      {
+       "id": "crud-relations/ordering/positions/ticket-review-move-to-list",
+       "type": "code",
+       "title": "Ticket: review the cross-list move PR, then fix it",
+       "prompt": "**PR #77 · \"Drag a card to another list\"** is assigned to you for review. The starter is the PR branch: everything above the marker comment is on main and works; `moveToList` is new.\n\nThe rules of this module (they are in its header comment and in the review checklist):\n\n1. **Positions stay dense in every list.** After any operation each list has positions `0, 1, 2, ...` with no gaps and no duplicates. The list a card leaves closes the gap; the list it enters makes room at the index.\n2. **The input is never modified.** The function returns a new array, and a card that changes is a new object. The board state is frozen in development builds.\n3. **The index is clamped** to the target list: below `0` means the top, beyond the end means the end.\n4. **An unknown card id returns the same array**, like `moveWithin` and `removeCard`.\n5. **A move to the list the card is already in** behaves exactly like `moveWithin`.\n\n**Your task:** review `moveToList` against the five rules, then fix every violation you find. The functions on main must keep working, and they already do most of what you need.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// board/positions.js: card order on a board. A card is { id, listId, position }.\n// Invariant: inside every list the positions are 0, 1, 2, ... with no gaps and no duplicates.\n// Every function returns a new array. A card that changes is a new object; the input is never modified.\n\nconst inList = (cards, listId) => cards.filter((card) => card.listId === listId).sort((a, b) => a.position - b.position);\nconst clamp = (index, max) => Math.max(0, Math.min(index, max));\n\n// Cards of one list in display order.\nexport function listCards(cards, listId) {\n  return inList(cards, listId);\n}\n\n// Sets the positions of one list to follow the given order of ids. Other cards are returned as they are.\nfunction renumber(cards, listId, orderedIds) {\n  return cards.map((card) => {\n    if (card.listId !== listId) return card;\n    const position = orderedIds.indexOf(card.id);\n    return card.position === position ? card : { ...card, position };\n  });\n}\n\n// True when every list satisfies the invariant. Used by the board's debug overlay.\nexport function isDense(cards) {\n  const byList = new Map();\n  for (const card of cards) byList.set(card.listId, [...(byList.get(card.listId) ?? []), card.position]);\n  return [...byList.values()].every((positions) => positions.sort((a, b) => a - b).every((position, i) => position === i));\n}\n\n// Adds a new card to a list at the given index (clamped to the list).\nexport function insertCard(cards, card, listId, index) {\n  const ids = inList(cards, listId).map((c) => c.id);\n  ids.splice(clamp(index, ids.length), 0, card.id);\n  return renumber([...cards, { ...card, listId, position: 0 }], listId, ids);\n}\n\n// Moves a card to another index of its own list (clamped). Unknown id: the same array is returned.\nexport function moveWithin(cards, id, toIndex) {\n  const card = cards.find((c) => c.id === id);\n  if (!card) return cards;\n  const ids = inList(cards, card.listId).map((c) => c.id).filter((other) => other !== id);\n  ids.splice(clamp(toIndex, ids.length), 0, id);\n  return renumber(cards, card.listId, ids);\n}\n\n// Removes a card and closes the gap it leaves.\nexport function removeCard(cards, id) {\n  const card = cards.find((c) => c.id === id);\n  if (!card) return cards;\n  const rest = cards.filter((c) => c.id !== id);\n  return renumber(rest, card.listId, inList(rest, card.listId).map((c) => c.id));\n}\n\n// ---- added in PR #77: \"Drag a card to another list\" ----\n\n// Moves a card to the given index of another list.\nexport function moveToList(cards, id, toListId, toIndex) {\n  const card = cards.find((c) => c.id === id);\n  card.listId = toListId;\n  card.position = toIndex;\n  return cards;\n}\n",
+       "solution": "// board/positions.js: card order on a board. A card is { id, listId, position }.\n// Invariant: inside every list the positions are 0, 1, 2, ... with no gaps and no duplicates.\n// Every function returns a new array. A card that changes is a new object; the input is never modified.\n\nconst inList = (cards, listId) => cards.filter((card) => card.listId === listId).sort((a, b) => a.position - b.position);\nconst clamp = (index, max) => Math.max(0, Math.min(index, max));\n\n// Cards of one list in display order.\nexport function listCards(cards, listId) {\n  return inList(cards, listId);\n}\n\n// Sets the positions of one list to follow the given order of ids. Other cards are returned as they are.\nfunction renumber(cards, listId, orderedIds) {\n  return cards.map((card) => {\n    if (card.listId !== listId) return card;\n    const position = orderedIds.indexOf(card.id);\n    return card.position === position ? card : { ...card, position };\n  });\n}\n\n// True when every list satisfies the invariant. Used by the board's debug overlay.\nexport function isDense(cards) {\n  const byList = new Map();\n  for (const card of cards) byList.set(card.listId, [...(byList.get(card.listId) ?? []), card.position]);\n  return [...byList.values()].every((positions) => positions.sort((a, b) => a - b).every((position, i) => position === i));\n}\n\n// Adds a new card to a list at the given index (clamped to the list).\nexport function insertCard(cards, card, listId, index) {\n  const ids = inList(cards, listId).map((c) => c.id);\n  ids.splice(clamp(index, ids.length), 0, card.id);\n  return renumber([...cards, { ...card, listId, position: 0 }], listId, ids);\n}\n\n// Moves a card to another index of its own list (clamped). Unknown id: the same array is returned.\nexport function moveWithin(cards, id, toIndex) {\n  const card = cards.find((c) => c.id === id);\n  if (!card) return cards;\n  const ids = inList(cards, card.listId).map((c) => c.id).filter((other) => other !== id);\n  ids.splice(clamp(toIndex, ids.length), 0, id);\n  return renumber(cards, card.listId, ids);\n}\n\n// Removes a card and closes the gap it leaves.\nexport function removeCard(cards, id) {\n  const card = cards.find((c) => c.id === id);\n  if (!card) return cards;\n  const rest = cards.filter((c) => c.id !== id);\n  return renumber(rest, card.listId, inList(rest, card.listId).map((c) => c.id));\n}\n\n// ---- added in PR #77: \"Drag a card to another list\" ----\n\n// Moves a card to the given index of another list.\nexport function moveToList(cards, id, toListId, toIndex) {\n  const card = cards.find((c) => c.id === id);\n  if (!card) return cards;\n  if (card.listId === toListId) return moveWithin(cards, id, toIndex);\n  const sourceIds = inList(cards, card.listId).map((c) => c.id).filter((other) => other !== id);\n  const targetIds = inList(cards, toListId).map((c) => c.id);\n  targetIds.splice(clamp(toIndex, targetIds.length), 0, id);\n  const moved = cards.map((c) => (c.id === id ? { ...c, listId: toListId } : c));\n  return renumber(renumber(moved, card.listId, sourceIds), toListId, targetIds);\n}\n",
+       "tests": [
+        {
+         "name": "rule 1: the source list closes the gap and the target list makes room",
+         "code": "assert.equal(typeof mod.moveToList, 'function', 'export a function named moveToList'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; const next = guard(() => mod.moveToList(cards, 'b', 'doing', 1)); assert.deepStrictEqual(view(next), { todo: ['a:0', 'c:1'], doing: ['d:0', 'b:1', 'e:2'] }); assert.equal(mod.isDense(next), true); assert.equal(next.length, 5); const top = guard(() => mod.moveToList(cards, 'a', 'doing', 0)); assert.deepStrictEqual(view(top), { todo: ['b:0', 'c:1'], doing: ['a:0', 'd:1', 'e:2'] });"
+        },
+        {
+         "name": "rule 2: the input array and its cards are not modified",
+         "code": "assert.equal(typeof mod.moveToList, 'function', 'export a function named moveToList'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; const before = JSON.stringify(cards); const next = guard(() => mod.moveToList(cards, 'c', 'doing', 2)); assert.notEqual(next, cards); assert.equal(JSON.stringify(cards), before); assert.deepStrictEqual(view(next), { todo: ['a:0', 'b:1'], doing: ['d:0', 'e:1', 'c:2'] });"
+        },
+        {
+         "name": "rule 3: the index is clamped to the target list",
+         "code": "assert.equal(typeof mod.moveToList, 'function', 'export a function named moveToList'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; assert.deepStrictEqual(view(guard(() => mod.moveToList(cards, 'a', 'doing', 99))).doing, ['d:0', 'e:1', 'a:2']); assert.deepStrictEqual(view(guard(() => mod.moveToList(cards, 'a', 'doing', -5))).doing, ['a:0', 'd:1', 'e:2']); const toEmpty = guard(() => mod.moveToList(cards, 'e', 'done', 3)); assert.deepStrictEqual(view(toEmpty), { todo: ['a:0', 'b:1', 'c:2'], doing: ['d:0'], done: ['e:0'] }); assert.equal(mod.isDense(toEmpty), true);"
+        },
+        {
+         "name": "rule 4: an unknown id returns the same array",
+         "code": "assert.equal(typeof mod.moveToList, 'function', 'export a function named moveToList'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; assert.equal(guard(() => mod.moveToList(cards, 'zzz', 'doing', 0)), cards);"
+        },
+        {
+         "name": "rule 5: a move inside the same list is moveWithin",
+         "code": "assert.equal(typeof mod.moveToList, 'function', 'export a function named moveToList'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; const same = guard(() => mod.moveToList(cards, 'a', 'todo', 2)); assert.deepStrictEqual(view(same), { todo: ['b:0', 'c:1', 'a:2'], doing: ['d:0', 'e:1'] }); assert.deepStrictEqual(same, mod.moveWithin(cards, 'a', 2)); assert.equal(mod.isDense(same), true);"
+        },
+        {
+         "name": "several moves in a row keep every list dense",
+         "code": "assert.equal(typeof mod.moveToList, 'function', 'export a function named moveToList'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; let state = cards; for (const [id, list, index] of [['b', 'doing', 0], ['d', 'todo', 5], ['a', 'done', 0], ['b', 'done', 0], ['e', 'todo', 1], ['c', 'doing', 0]]) { state = guard(() => mod.moveToList(freeze(state), id, list, index)); assert.equal(mod.isDense(state), true, 'not dense after moving ' + id + ' to ' + list); assert.equal(state.length, 5); } assert.deepStrictEqual(view(state), { todo: ['e:0', 'd:1'], doing: ['c:0'], done: ['b:0', 'a:1'] });"
+        },
+        {
+         "name": "existing: listCards, insertCard, moveWithin and removeCard",
+         "code": "assert.equal(typeof mod.moveWithin, 'function', 'export a function named moveWithin'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; assert.deepStrictEqual(mod.listCards(cards, 'todo').map((c) => c.id), ['a', 'b', 'c']); assert.deepStrictEqual(mod.listCards(cards, 'done'), []); assert.deepStrictEqual(view(mod.insertCard(cards, { id: 'x' }, 'todo', 1)).todo, ['a:0', 'x:1', 'b:2', 'c:3']); assert.deepStrictEqual(view(mod.insertCard(cards, { id: 'x' }, 'done', 7)).done, ['x:0']); assert.deepStrictEqual(view(mod.moveWithin(cards, 'c', 0)).todo, ['c:0', 'a:1', 'b:2']); assert.deepStrictEqual(view(mod.moveWithin(cards, 'a', 99)).todo, ['b:0', 'c:1', 'a:2']); assert.equal(mod.moveWithin(cards, 'zzz', 0), cards); assert.deepStrictEqual(view(mod.removeCard(cards, 'a')), { todo: ['b:0', 'c:1'], doing: ['d:0', 'e:1'] }); assert.equal(mod.removeCard(cards, 'zzz'), cards);"
+        },
+        {
+         "name": "existing: isDense detects gaps and duplicates",
+         "code": "assert.equal(typeof mod.isDense, 'function', 'export a function named isDense'); const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const cards = freeze([{ id: 'a', listId: 'todo', position: 0 }, { id: 'd', listId: 'doing', position: 0 }, { id: 'b', listId: 'todo', position: 1 }, { id: 'e', listId: 'doing', position: 1 }, { id: 'c', listId: 'todo', position: 2 }]); const view = (cs) => { const out = {}; for (const c of [...cs].sort((x, y) => x.position - y.position)) (out[c.listId] ??= []).push(c.id + ':' + c.position); return out; }; const guard = (fn) => { try { return fn(); } catch (error) { if (error instanceof TypeError) assert.fail('the input must not be modified, and an unknown id must not crash (' + error.message + ')'); throw error; } }; assert.equal(mod.isDense(cards), true); assert.equal(mod.isDense([]), true); assert.equal(mod.isDense([{ id: 'a', listId: 't', position: 0 }, { id: 'b', listId: 't', position: 2 }]), false); assert.equal(mod.isDense([{ id: 'a', listId: 't', position: 1 }, { id: 'b', listId: 't', position: 1 }, { id: 'c', listId: 'u', position: 0 }]), false);"
+        }
+       ],
+       "hints": [
+        "Read the four lines of `moveToList` against the rules one by one. Two of them assign to the card that `find` returned, which is an object inside the input array. Nothing looks at the other cards of either list, nothing checks the index, and `card` may be `undefined`.",
+        "The functions on main already contain every building block: `inList` gives the ids of a list in order, `clamp` limits an index, `splice` inserts an id into that order, and `renumber` turns an order back into positions without touching cards that are already right. A cross-list move is: the source order without the card, the target order with the card spliced in, one copy of the card with the new `listId`, then `renumber` for both lists.",
+        "Shape of the fix: `if (!card) return cards; if (card.listId === toListId) return moveWithin(cards, id, toIndex);` then `targetIds.splice(clamp(toIndex, targetIds.length), 0, id);`, `const moved = cards.map((c) => (c.id === id ? { ...c, listId: toListId } : c));` and `return renumber(renumber(moved, card.listId, sourceIds), toListId, targetIds);`."
+       ],
+       "explanation": "The PR broke every rule. It assigned to the card inside the input array (which throws on a frozen board and otherwise changes state behind the reducer's back), left a gap where the card had been, put the card on top of whatever already had that position in the target list, used the index without clamping, and crashed on an unknown id. The fix builds the new order of both lists as arrays of ids and lets `renumber` assign positions, so the invariant holds by construction, and it delegates the same-list case to `moveWithin`. The most common partial fix copies the card and sets `position: toIndex` on the copy: the mutation is gone, but both lists still break the invariant, which shows up as two cards that swap places on every re-render.",
+       "format": "ticket",
+       "skills": [
+        "crud-relations/ordering",
+        "immutability",
+        "data-transformation"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -1443,7 +1983,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Sorting by `rank, id`, and having the server nudge one rank when it detects a duplicate",
+        "Sorting by `rank, id`, with the server nudging one rank when it finds a duplicate",
         "Nothing is needed: two different clients can never compute the same rank for a slot",
         "Rejecting the second card permanently, because ranks must be unique in every list",
         "Sorting by `rank` only, because string sorting is always stable across queries"
@@ -1583,7 +2123,9 @@
         }
        ],
        "hints": [
-        "One regex can check the alphabet and the last character."
+        "One regex can check the alphabet and the last character.",
+        "Check the type and the two length bounds first, then test a pattern. The character class for the last character leaves out `0`.",
+        "Shape of the pattern: `/^[0-9a-z]*[<the alphabet without 0>]$/`."
        ],
        "explanation": "If clients may send ranks, the server must validate them: wrong characters break ordering, a trailing `0` removes the room before the key, and a length cap stops one client from bloating the column. Many APIs avoid the question by taking `beforeId`/`afterId` and computing the rank server-side.",
        "skills": [
@@ -1665,7 +2207,9 @@
         }
        ],
        "hints": [
-        "Copy first; compare ranks with `<` and `>`, then ids."
+        "Copy first; compare ranks with `<` and `>`, then ids.",
+        "Spread into a new array, then `sort` with a comparator that returns -1 or 1 when the ranks differ and falls through to the id difference when they are equal.",
+        "Shape: `(x, y) => (x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : <id difference>)`."
        ],
        "explanation": "Plain string comparison matches how the keys were generated (and SQL's binary collation). The id tie-breaker keeps duplicate ranks deterministic.",
        "skills": [

@@ -21,7 +21,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`/posts/comments/10`",
+        "`/posts/comments/10/5`",
         "`/posts/10/comments/5`",
         "`/comments?post=10`",
         "`/posts/10/comments`"
@@ -42,7 +42,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It produces `/files/a/b` — three segments instead of two; encode the id with `encodeURIComponent` first",
+        "`/files/a/b`, three segments; encode the id with `encodeURIComponent`",
         "It produces `/files/a%2Fb` automatically — JavaScript escapes strings in URLs",
         "Nothing wrong — servers treat `/files/a/b` and `/files/a%2Fb` identically",
         "Use `JSON.stringify(id)` to escape it"
@@ -635,10 +635,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Exactly one path segment — any value, but never across a `/`",
-        "Any number of segments, including slashes",
-        "Only numeric segments",
-        "One segment, but only if it is quoted"
+        "Exactly one path segment, with any value",
+        "Any number of segments, including the slashes between them",
+        "Only numeric segments, such as `/users/42`",
+        "One segment, but only if the value is quoted"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -656,10 +656,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Route 2 wins — exact matches always beat parameters",
-        "Route 1 wins and the handler receives `params.id === \"me\"` — static routes must be registered first (or sorted by specificity)",
-        "The router throws an ambiguity error",
-        "Both handlers run"
+        "Route 2 wins, because an exact match always beats a parameter",
+        "Route 1 wins and the handler receives `params.id === \"me\"`",
+        "The router throws an ambiguity error at startup, when the second route is registered",
+        "Both handlers run, in registration order, and the last response wins"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1253,14 +1253,14 @@
        "id": "api-design/resource-modeling/query-contracts/quiz-list-conventions",
        "type": "quiz",
        "title": "Quick check",
-       "prompt": "An endpoint accepts multiple tags. Which statement about the two common spellings is TRUE?",
+       "prompt": "An endpoint accepts multiple tags. Clients could send `?tag=a&tag=b` (repeated key) or `?tags=a,b` (comma list). Which statement about the two spellings is TRUE?",
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`?tag=a&tag=b` (repeated key) and `?tags=a,b` (comma list) are both legitimate conventions — the API must document which one it accepts",
+        "Both are legitimate conventions; the API must document which one it accepts",
         "Repeated keys are invalid HTTP",
-        "Comma lists are parsed automatically by URLSearchParams",
-        "Browsers convert one form to the other, so servers see only one"
+        "Comma lists are parsed automatically by URLSearchParams, which returns them as an array",
+        "Browsers convert one form to the other, so a server only ever sees repeated keys"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1884,7 +1884,7 @@
        "xp": 5,
        "options": [
         "4 — integer division truncates",
-        "5 — `Math.ceil(45 / 10)`: the 5 leftover items still need a page",
+        "5 — `Math.ceil(45 / 10)`",
         "4.5 — pages can be fractional",
         "10 — one page per item batch of 4.5"
        ],
@@ -2456,7 +2456,7 @@
        "xp": 5,
        "options": [
         "Nothing unusual — offsets are position-independent",
-        "Duplicated items at page boundaries (and skipped items after deletes), because every insert shifts all positions",
+        "Duplicated items at page boundaries, and skipped items after deletes",
         "An error — the server detects the shift",
         "Pages load slower but stay correct"
        ],
@@ -2476,9 +2476,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Decode it to read the position, but never modify it",
-        "Treat it as a magic string: pass it back exactly as received, never parse or construct one",
-        "Base64-decode it to verify integrity before use",
+        "Decode it to read the position when needed, but never modify the value it sends back",
+        "Pass it back exactly as received; never parse or construct one",
+        "Base64-decode it and check its fields to verify integrity before sending it back",
         "Store it in a cookie"
        ],
        "answerIndex": 1,
@@ -2497,8 +2497,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Unique keys compress better in the cursor",
-        "Without a total order, 'items after X' is ambiguous at ties — rows equal to X's sort value get skipped or duplicated",
+        "Unique keys compress better, which keeps the encoded cursor under the URL length limit of most servers",
+        "Without a total order, rows that tie with the cursor's sort value get skipped or duplicated",
         "Databases refuse to sort non-unique columns",
         "It is only a style convention"
        ],
@@ -2954,9 +2954,9 @@
        "xp": 5,
        "options": [
         "Sort by price descending; break ties by name ascending",
-        "Remove the price field, then sort by name",
-        "Sort by name first, then price",
-        "Sort by price minus name"
+        "Remove the price field from each item, then sort by name ascending",
+        "Sort by name ascending first, then by price descending within each name",
+        "Sort by the numeric value of price minus name, ascending"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -3516,7 +3516,7 @@
        "xp": 5,
        "options": [
         "Arrays compress better over the wire",
-        "So the client can fix everything in one round trip and highlight each offending form field by name",
+        "So the client can fix everything in one round trip and mark each field by name",
         "Because HTTP requires arrays in error bodies",
         "Strings cannot be serialized to JSON"
        ],
@@ -3537,9 +3537,9 @@
        "xp": 5,
        "options": [
         "Both a 'type' and a 'min' error",
-        "Only 'type' — when the type is wrong, range checks on that value are meaningless, so type gates the rest",
-        "Only 'min' — it is the more specific check",
-        "Nothing — 'x' < 13 is false, so min passes"
+        "Only 'type': range checks on a value of the wrong type are meaningless",
+        "Only 'min', because it is the more specific check and implies that the type is wrong too",
+        "Nothing: `'x' < 13` is false, so the value is not below the minimum and the rule passes"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4351,9 +4351,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`false` — JavaScript parses the string",
-        "`true` — ANY non-empty string is truthy, including 'false'; you must compare against the literal spellings",
-        "`null` — query values have no boolean form",
+        "`false`, because JavaScript parses the string, but only for this exact lowercase spelling",
+        "`true`, because any non-empty string is truthy, including `'false'`",
+        "`null`, because query values have no boolean form and `Boolean` cannot convert them",
         "A TypeError"
        ],
        "answerIndex": 1,
@@ -5066,10 +5066,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`200 OK` with the resource",
-        "`201 Created` (classically with a `Location` header naming the new resource's URL)",
-        "`204 No Content`",
-        "`302 Found` redirecting to the resource"
+        "`200 OK` with the resource in the body and no extra headers",
+        "`201 Created`, with a `Location` header",
+        "`204 No Content`, because the client already has the data it sent",
+        "`302 Found`, redirecting the client to the new resource"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5089,7 +5089,7 @@
        "xp": 5,
        "options": [
         "`200` with `{ \"deleted\": true }`",
-        "`204 No Content` — success signaled by status alone, body absent",
+        "`204 No Content`",
         "`404` — the resource no longer exists",
         "`202 Accepted`"
        ],
@@ -5110,9 +5110,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`400` — all client errors are 400",
-        "`422` — the request was well-formed but fails business validation; `400` is reserved for malformed requests (unparseable JSON, bad cursor)",
-        "`500` — validation happens on the server",
+        "`400`: every client error is a 400, and the body explains what went wrong",
+        "`422`: the request is well-formed but fails validation",
+        "`500`: validation happens on the server, so its failures are server errors",
         "`406 Not Acceptable`"
        ],
        "answerIndex": 1,
@@ -5132,14 +5132,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`401` — authorization failed",
-        "`403 Forbidden` — identity is established; permission is denied. `401` means credentials are missing or invalid",
+        "`401 Unauthorized`: the name says it, authorization failed for this user",
+        "`403 Forbidden`: identity is established, permission is denied",
         "`404` is never acceptable here",
         "`400` — the request was wrong"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "The names mislead: 401 is labeled 'Unauthorized' but means UNAUTHENTICATED (who are you? — retry with credentials); 403 means authenticated-but-forbidden (we know who you are; no). The distinction drives client behavior: 401 → show the login screen; 403 → show 'access denied'. (And some APIs deliberately answer 404 instead of 403 to avoid confirming a resource exists — an information-hiding choice, which is why option 3 is wrong.)",
+       "explanation": "The names mislead: 401 is labeled 'Unauthorized' but means UNAUTHENTICATED (who are you? Retry with credentials); 403 means authenticated-but-forbidden (we know who you are; no). The distinction drives client behavior: 401 → show the login screen; 403 → show 'access denied'. Some APIs deliberately answer 404 instead of 403 to avoid confirming that a resource exists. That is an information-hiding choice, which is why the claim that 404 is never acceptable here is wrong.",
        "skills": [
         "api-design/error-contracts",
         "error-contracts",
@@ -5154,10 +5154,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`409 Conflict` — the request is valid but collides with current server state",
-        "`422` — validation failed",
-        "`500` — the database threw",
-        "`403` — not allowed"
+        "`409` — it collides with current state",
+        "`422` — validation of the username failed",
+        "`500` — the database threw a constraint error",
+        "`403` — the client is not allowed to take that name"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -5591,7 +5591,7 @@
        "xp": 5,
        "options": [
         "It does not — the code field is redundant",
-        "Machine-readable codes can be FINER-grained than status codes (one 422 can be VALIDATION_FAILED or BUSINESS_RULE), stay stable while messages change, and survive proxies that rewrite statuses",
+        "Codes can be finer-grained than statuses and stay stable while messages change",
         "HTTP statuses are not visible to JavaScript clients",
         "Codes make responses smaller"
        ],
@@ -5612,9 +5612,9 @@
        "xp": 5,
        "options": [
         "The message — clients deserve details",
-        "A generic envelope like `{ error: { code: 'INTERNAL', message: 'internal error' } }`; the real message goes to server logs only",
-        "The full stack trace, for easier bug reports",
-        "Nothing — close the connection without a response"
+        "A generic envelope such as `{ error: { code: 'INTERNAL' } }`; the real message goes to the logs",
+        "The full stack trace and message, so that bug reports from clients point at the exact line that failed",
+        "Nothing: close the connection without a response, so that no detail of the failure can leak to the client"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -6065,9 +6065,9 @@
        "xp": 5,
        "options": [
         "Rename in place — the app team can hotfix",
-        "Add the new fields alongside `name`, keep serving both during a deprecation window, remove `name` only in a new API version",
+        "Add the new fields alongside `name`, serve both for a deprecation window, then remove `name` in a new version",
         "Return both shapes randomly to smoke out broken clients",
-        "Block old app versions at the load balancer"
+        "Block old app versions at the load balancer, so that every remaining client is one that already reads the new fields"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -6085,10 +6085,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "URL versions are visible, cacheable, and trivially routable, but ugly and viral (every link carries them); header versions keep URLs clean and stable but are invisible in logs/browsers and easy to forget to send",
+        "URL versions are visible and easy to route but end up in every link; header versions keep URLs clean but are easy to miss",
         "Header versioning is impossible with JSON APIs",
         "URL versioning cannot coexist with query parameters",
-        "There is no difference — they are isomorphic in every respect"
+        "There is no real tradeoff: a gateway can rewrite one form into the other, so they behave the same in logs, caches and stored links"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -6597,9 +6597,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Faster responses via caching",
-        "Safe retries of non-idempotent requests: a timed-out POST can be resent with the same key, and the server will replay the first outcome instead of repeating the work",
-        "Encryption of the request body",
+        "Faster responses, because the server caches every reply under the key for all clients to reuse",
+        "Safe retries: a timed-out POST can be resent and the server replays the first outcome",
+        "Encryption of the request body, with the key as the shared secret between client and server",
         "Priority routing"
        ],
        "answerIndex": 1,
@@ -6619,7 +6619,7 @@
        "xp": 5,
        "options": [
         "It wins — last write always wins",
-        "The server answers `412 Precondition Failed`; the client must re-GET, re-apply its edit, and retry with the fresh ETag",
+        "The server answers `412 Precondition Failed` and the client must re-fetch and retry",
         "The server merges both edits automatically",
         "It is queued until the other client releases the lock"
        ],
@@ -7127,9 +7127,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Date.now() is too slow for hot paths",
-        "Injected time makes the function pure and deterministic: tests can replay exact timelines, and the same inputs always give the same verdict",
-        "Date.now() is unavailable inside functions",
+        "`Date.now()` is a system call, which is too slow for a function on the hot path of every request",
+        "Injected time makes the function deterministic, so tests can replay exact timelines",
+        "`Date.now()` is unavailable inside pure functions, so the runtime throws when one calls it",
         "It saves memory"
        ],
        "answerIndex": 1,
@@ -7149,9 +7149,9 @@
        "xp": 5,
        "options": [
         "They are equivalent",
-        "A bucket allows controlled BURSTS up to capacity and refills smoothly; a fixed window allows up to 2x the limit across a boundary (end of one window + start of the next) and resets in cliffs",
+        "A bucket allows bursts up to capacity and refills smoothly; a fixed window allows up to 2x the limit across a boundary",
         "Fixed windows are more accurate",
-        "Buckets require a database; windows do not"
+        "A bucket needs a database row per client to store its tokens and timestamps, while a fixed window keeps no state between requests"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -7727,7 +7727,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Verifying API keys, applying per-tenant rate limits and assigning request ids, since every service needs them identically",
+        "Verifying API keys, applying per-tenant rate limits and assigning request ids",
         "Checking that an order's quantity does not exceed stock",
         "Deciding which fields of a user record a support agent may edit",
         "Validating that a shipping address has a postal code"
@@ -7751,10 +7751,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Each shard must return its first 50,050 rows so the gateway can merge and skip 50,000. A keyset cursor that stores the last id seen per shard lets each shard return just the next 50",
-        "It is not expensive, because each shard can skip 12,500 rows on its own",
+        "Each shard must return its first 50,050 rows for the merge; a keyset cursor lets each shard return the next 50",
+        "It is not expensive: each shard skips its 12,500 rows on its own and returns 50, and the gateway only merges 200 rows",
         "OFFSET fails on sharded data, so the database returns an error",
-        "The gateway should cache all orders in memory to make offsets cheap"
+        "The gateway should cache every order in memory, sorted by id, so that any offset becomes a cheap slice of one array"
        ],
        "answerIndex": 0,
        "hints": [
@@ -7775,9 +7775,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The client's Idempotency-Key header: the payments service (or gateway) recognizes the repeated key with the same body and replays the stored result instead of charging again",
-        "POST is idempotent by definition in HTTP",
-        "The gateway's timeout cancels the first request inside the payments service",
+        "The client's Idempotency-Key header: the repeated key is recognized and the stored result is replayed",
+        "POST is idempotent by definition in HTTP, so the payments service ignores the second request by itself",
+        "The gateway's timeout closes the connection, which cancels the first request inside the payments service",
         "Returning 504 to the client after the retry"
        ],
        "answerIndex": 0,
@@ -7799,7 +7799,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Keep v1 as a stable public contract and translate at the gateway (or an adapter layer): v1 requests are mapped to the internal model and responses mapped back",
+        "Keep v1 as a stable public contract and translate to the internal model at the gateway",
         "Change v1 to return `name` and ask users to update their apps",
         "Make the users service keep both field names in its database forever",
         "Remove v1 the day v2 ships"

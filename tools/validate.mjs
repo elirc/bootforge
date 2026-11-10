@@ -3,18 +3,27 @@
 // - EVERY code exercise's reference solution is run against its own tests
 // - every output exercise's `expected` matches nothing-empty
 // - interactive formats (parsons, fill, spot, match, flashcard, steps) pass their own reference answer
-// Usage: node tools/validate.mjs [--course <id>] [--skip-run] [--concurrency <n>]
+// - tiers (server/tiers-core.mjs), and a warning when the correct quiz option is too often the longest
+// - ts/tsx reference solutions type-check strictly unless opted out (content/typecheck-optout.json)
+// Usage: node tools/validate.mjs [--course <id>] [--skip-run] [--concurrency <n>] [--write-typecheck-optout]
 import fs from 'node:fs';
 import path from 'node:path';
-import { gradeCode } from '../server/grade-core.mjs';
+import { gradeCode, typecheckEnabled, stopTypechecker, TYPECHECK_OPTOUT_FILE } from '../server/grade-core.mjs';
 import { EXERCISE_FORMATS } from '../content/src/_lib.mjs';
 import { INTERACTIVE_TYPES, interactiveErrors } from '../server/interactive-core.mjs';
+import { assignTiers, tierErrors } from '../server/tiers-core.mjs';
 
 const BUILD = path.resolve('content/build');
 const args = process.argv.slice(2);
 const only = args.includes('--course') ? args[args.indexOf('--course') + 1] : null;
 const skipRun = args.includes('--skip-run');
 const workerCount = args.includes('--concurrency') ? Math.max(1, Number(args[args.indexOf('--concurrency') + 1]) || 8) : 8;
+// Reference solutions that run correctly but fail strict type checking are written to
+// content/typecheck-optout.json (graded without the check) instead of being reported as errors.
+const writeOptOut = args.includes('--write-typecheck-optout');
+const optOutIds = new Map();
+const validatedCourses = [];
+let typeChecked = 0;
 
 const files = fs
   .readdirSync(BUILD)
@@ -22,7 +31,10 @@ const files = fs
   .filter((f) => !only || f === `${only}.json`)
   .sort();
 
+const QUIZ_TELL_LIMIT = 0.4;
+const CODE_LANGUAGES = ['js', 'ts', 'jsx', 'tsx'];
 const errors = [];
+const warnings = [];
 const allIds = new Set();
 const codeExercises = [];
 const reviewReferences = [];
@@ -34,6 +46,22 @@ for (const f of files) {
   const course = JSON.parse(fs.readFileSync(path.join(BUILD, f), 'utf8'));
   for (const key of ['id', 'title', 'description', 'modules'])
     if (!course[key]) errors.push(`${f}: course missing ${key}`);
+  validatedCourses.push(course.id);
+  // Tiers are assigned at load time by the server; validate exactly what it will serve.
+  assignTiers(course);
+  for (const problem of tierErrors(course)) errors.push(problem);
+  // Quiz length tell: the correct option should not usually be the longest one.
+  let quizCount = 0;
+  const longestCorrect = [];
+  for (const m of course.modules ?? []) for (const l of m.lessons ?? []) for (const ex of l.exercises ?? []) {
+    if (ex.type !== 'quiz' || !Array.isArray(ex.options) || !(ex.answerIndex >= 0)) continue;
+    quizCount++;
+    const lengths = ex.options.map((o) => String(o).length);
+    const right = lengths[ex.answerIndex];
+    if (lengths.every((len, i) => i === ex.answerIndex || len < right)) longestCorrect.push(ex.id);
+  }
+  if (quizCount && longestCorrect.length / quizCount > QUIZ_TELL_LIMIT)
+    warnings.push(`${course.id}: ${longestCorrect.length}/${quizCount} quizzes (${Math.round((100 * longestCorrect.length) / quizCount)}%) have the correct option as the strictly longest (limit ${QUIZ_TELL_LIMIT * 100}%): ${longestCorrect.slice(0, 12).join(', ')}${longestCorrect.length > 12 ? `, … ${longestCorrect.length - 12} more` : ''}`);
   for (const m of course.modules ?? []) {
     if (!m.lessons?.length) errors.push(`${course.id}/${m.id}: module has no lessons`);
     for (const l of m.lessons ?? []) {
@@ -65,8 +93,13 @@ for (const f of files) {
           if (!ex.expected) errors.push(`${ex.id}: output exercise missing expected`);
         } else if (ex.type === 'code') {
           if (!ex.solution) errors.push(`${ex.id}: missing solution`);
-          if (!ex.tests?.length) errors.push(`${ex.id}: missing tests`);
-          if (!['js', 'ts'].includes(ex.language)) errors.push(`${ex.id}: bad language`);
+          if (!ex.tests?.length && !ex.typeTests?.trim()) errors.push(`${ex.id}: missing tests (needs run-time tests or typeTests)`);
+          if (!Array.isArray(ex.tests ?? [])) errors.push(`${ex.id}: tests must be an array`);
+          if (!CODE_LANGUAGES.includes(ex.language)) errors.push(`${ex.id}: bad language`);
+          if (ex.typeTests !== undefined && !['ts', 'tsx'].includes(ex.language)) errors.push(`${ex.id}: typeTests need language ts or tsx`);
+          if (ex.typecheck !== undefined && typeof ex.typecheck !== 'boolean') errors.push(`${ex.id}: typecheck must be a boolean`);
+          if (ex.typeTests !== undefined && ex.typecheck === false) errors.push(`${ex.id}: typeTests are graded by the type checker; remove typecheck: false`);
+          if (ex.previewEntry !== undefined && !['jsx', 'tsx'].includes(ex.language)) errors.push(`${ex.id}: previewEntry needs language jsx or tsx`);
           codeExercises.push(ex);
         } else if (ex.type === 'written') {
           if (!ex.solution?.trim()) errors.push(`${ex.id}: written response needs a model answer`);
@@ -99,23 +132,39 @@ console.log(`Schema pass: ${files.length} courses, ${total} exercises, ${errors.
 
 if (!skipRun && codeExercises.length) {
   console.log(`Running ${codeExercises.length} reference solutions against their tests...`);
+  const started = performance.now();
   let done = 0;
   const queue = [...codeExercises];
   const workers = Array.from({ length: workerCount }, async () => {
     while (queue.length) {
       const ex = queue.shift();
       try {
-        const { pass, results } = await gradeCode(ex.solution, ex.language, ex.tests);
+        // Grade exactly as the server does; with --write-typecheck-optout, ignore the current opt-out list.
+        const checked = typecheckEnabled(ex, { optOut: !writeOptOut });
+        if (checked) typeChecked++;
+        const { pass, results, typeResults = 0 } = await gradeCode(ex.solution, ex.language, ex.tests ?? [], { ...ex, typecheck: checked });
         if (!pass) {
-          const failed = results.filter((r) => !r.pass);
-          errors.push(
-            `${ex.id}: SOLUTION FAILS — ${failed.map((r) => `${r.name}: ${r.message ?? ''}`).join(' | ').slice(0, 300)}`
-          );
+          const typeFailed = results.slice(0, typeResults).filter((r) => !r.pass);
+          const runFailed = results.slice(typeResults).filter((r) => !r.pass);
+          if (results.some((r) => r.infra)) {
+            errors.push(`${ex.id}: the type checker could not run; re-run the validator (this is not a verdict on the solution)`);
+          } else if (writeOptOut && typeFailed.length && !runFailed.length && !ex.typeTests) {
+            // Reference solution works but is not strict-clean: grade it without the type check.
+            optOutIds.set(ex.id, typeFailed.map((r) => r.message ?? '').join(' | ').replace(/\s+/g, ' ').slice(0, 240));
+          } else {
+            const failed = [...typeFailed, ...runFailed];
+            errors.push(
+              `${ex.id}: SOLUTION FAILS${typeFailed.length ? ' (type check)' : ''} — ${failed.map((r) => `${r.name}: ${r.message ?? ''}`).join(' | ').slice(0, 300)}`
+            );
+          }
         }
         // Every starter must leave real work: it may not already pass the tests.
+        // Starters are never required to type-check; run-time tests first, the type check only if those pass.
         if (ex.starter?.trim()) {
-          const starterResult = await gradeCode(ex.starter, ex.language, ex.tests);
-          if (starterResult.pass) errors.push(`${ex.id}: starter already passes all tests`);
+          const runtimeOnly = ex.tests?.length ? await gradeCode(ex.starter, ex.language, ex.tests, { ...ex, typecheck: false }) : null;
+          let starterPasses = runtimeOnly ? runtimeOnly.pass : true;
+          if (starterPasses && checked && !optOutIds.has(ex.id)) starterPasses = (await gradeCode(ex.starter, ex.language, ex.tests ?? [], { ...ex, typecheck: true })).pass;
+          if (starterPasses) errors.push(`${ex.id}: starter already passes all tests`);
         }
       } catch (err) {
         errors.push(`${ex.id}: grader crashed — ${String(err).slice(0, 200)}`);
@@ -125,8 +174,27 @@ if (!skipRun && codeExercises.length) {
     }
   });
   await Promise.all(workers);
+  const ms = Math.round(performance.now() - started);
+  console.log(`Graded ${codeExercises.length} exercises in ${(ms / 1000).toFixed(1)} s; ${typeChecked} reference solutions type-checked.`);
+  await stopTypechecker();
 }
 
+if (writeOptOut && !skipRun) {
+  // Rebuild the opt-out entries of the courses just validated; keep everyone else's.
+  const courseIds = new Set(validatedCourses);
+  let previous = [];
+  try { previous = JSON.parse(fs.readFileSync(TYPECHECK_OPTOUT_FILE, 'utf8')); } catch {}
+  const kept = (Array.isArray(previous) ? previous : []).filter((id) => typeof id === 'string' && !courseIds.has(id.split('/')[0]));
+  const next = [...new Set([...kept, ...optOutIds.keys()])].sort();
+  fs.writeFileSync(TYPECHECK_OPTOUT_FILE, JSON.stringify(next, null, 1) + '\n');
+  console.log(`\nType-check opt-out: ${optOutIds.size} in ${[...courseIds].join(', ')}; ${next.length} total in ${path.relative(process.cwd(), TYPECHECK_OPTOUT_FILE)}`);
+  for (const [id, why] of optOutIds) console.log(`  - ${id}: ${why}`);
+}
+
+if (warnings.length) {
+  console.warn(`\n${warnings.length} WARNINGS:`);
+  for (const w of warnings) console.warn('  - ' + w);
+}
 if (errors.length) {
   console.error(`\n${errors.length} ERRORS:`);
   for (const e of errors) console.error('  - ' + e);

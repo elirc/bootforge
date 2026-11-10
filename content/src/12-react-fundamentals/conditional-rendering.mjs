@@ -40,7 +40,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       slug: 'quiz-zero-and',
       prompt: 'With `count = 0`, what does `<div>{count && <p>new!</p>}</div>` render inside the div?',
       options: [
-        'The number 0 — `0 && x` evaluates to 0, and 0 is a renderable child, unlike false',
+        'The number 0, as a text node in the div',
         'Nothing — falsy children never render',
         'The paragraph — && renders the right side regardless',
         'It throws at render time',
@@ -53,21 +53,21 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       slug: 'quiz-ternary-vs-and',
       prompt: 'When should you prefer a ternary (`cond ? <A/> : <B/>`) over `&&`?',
       options: [
-        'Whenever there is an either/or — && can only express "render or nothing", and only safely with a boolean left side',
+        'Whenever there is an either/or choice between two things to render',
         'Never — && is strictly more powerful',
         'Only when rendering lists',
-        'Ternaries are required for strings, && for elements',
+        'Ternaries are required when the result is a string, && when the result is an element',
       ],
       answer: 0,
       explanation:
-        '`&&` is the "maybe render" operator; the ternary is the "choose between" operator — and `cond ? <A/> : null` is the explicit, 0-proof spelling of "maybe render" too. Use the construct that says what you mean.',
+        '`&&` can only express "render or nothing", and only safely with a boolean left side. It is the "maybe render" operator; the ternary is the "choose between" operator — and `cond ? <A/> : null` is the explicit, 0-proof spelling of "maybe render" too. Use the construct that says what you mean.',
     }),
     quiz({
       slug: 'quiz-return-null',
       prompt: 'What does returning `null` from a component mean?',
       options: [
-        '"Render nothing" — a deliberate, legal way for a component to contribute no output for these props',
-        'An error — components must return an element',
+        '"Render nothing" for these props: a legal, deliberate result',
+        'An error: a component must return an element, and null makes React throw at render time',
         'It renders the text "null"',
         'It unmounts the entire app',
       ],
@@ -80,7 +80,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       prompt: 'A component shows a spinner while loading, an error box on failure, else the data. The cleanest structure?',
       options: [
         'Guard clauses: `if (loading) return <Spinner/>; if (error) return <ErrorBox/>; return <Data/>;`',
-        'One expression: `loading ? <Spinner/> : error ? <ErrorBox/> : <Data/>` nested forever',
+        'One nested expression: `loading ? <Spinner/> : error ? <ErrorBox/> : <Data/>`, one level per case',
         'Render all three and hide two with CSS',
         'Throw an exception for the error case',
       ],

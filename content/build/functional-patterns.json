@@ -43,9 +43,9 @@
        "xp": 5,
        "options": [
         "`3`",
-        "A function — the inner `(b) => a + b` with `a = 1`; the extra `2` is ignored",
+        "A function waiting for `b`",
         "`NaN`",
-        "A TypeError is thrown"
+        "A TypeError, because `add` takes one argument"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -349,7 +349,7 @@
        "xp": 5,
        "options": [
         "They are the same thing with different names",
-        "Currying restructures a function into a chain of single-argument calls; partial application presets some arguments of an ordinary function",
+        "Currying makes a chain of one-argument calls; partial application presets some arguments",
         "Partial application always runs the function immediately",
         "Currying only works on functions with exactly two arguments"
        ],
@@ -370,8 +370,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`'Hi, Ada!'` — preset arguments are evaluated when partial() is called",
-        "`'Yo, Ada!'` — presets track the variable",
+        "`'Hi, Ada!'`",
+        "`'Yo, Ada!'`",
         "`'undefined, Ada!'`",
         "It throws a ReferenceError"
        ],
@@ -684,9 +684,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It is required by the JavaScript engine",
-        "So the configured function takes only the data — exactly the one-argument shape map, filter, and pipelines expect",
-        "Because data arguments are larger in memory",
+        "The JavaScript engine binds arguments right to left, so the last parameter is the cheapest one to leave open",
+        "The configured function then takes only the data, the shape `map` and `filter` expect",
+        "Because data arguments are larger in memory, and the engine allocates the last argument most cheaply",
         "To make the function run faster"
        ],
        "answerIndex": 1,
@@ -1019,7 +1019,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The doubled value, unchanged — tap passes its input through",
+        "The doubled value, unchanged",
         "`undefined`, because console.log returns undefined",
         "The original 5",
         "Whatever console.log returns"
@@ -1040,7 +1040,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A new pipeline step — a function waiting for a value",
+        "A function waiting for a value",
         "The absolute value of n",
         "`true` or `false`",
         "It throws, because no number was supplied"
@@ -1331,7 +1331,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`const shout = pipe(trim, toUpper)` — built purely by combining functions",
+        "`const shout = pipe(trim, toUpper)`",
         "`const shout = (s) => toUpper(trim(s))`",
         "`function shout(s) { return s.trim().toUpperCase(); }`",
         "`const shout = (s) => pipe(trim, toUpper)(s)`"
@@ -1646,9 +1646,9 @@
        "xp": 5,
        "options": [
         "An object of the shape `{ value, done }`",
-        "The next value, or null when finished",
-        "An array `[value, done]`",
-        "A promise resolving to the next value"
+        "The next value itself, or `null` once the sequence is finished",
+        "An array `[value, done]`, so the consumer can destructure it",
+        "A promise that resolves to the next value"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1666,9 +1666,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`{ value: undefined, done: true }` again — exhaustion is permanent",
+        "`{ value: undefined, done: true }` again",
         "It should throw an error",
-        "It restarts from the first value",
+        "It restarts and returns the first value of the sequence again",
         "Whatever the last real value was"
        ],
        "answerIndex": 0,
@@ -1967,10 +1967,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An iterable has a `[Symbol.iterator]()` method that RETURNS an iterator; an iterator has `next()` and holds one pass’s position",
+        "An iterable has `[Symbol.iterator]()`, which returns an iterator; an iterator has `next()`",
         "They are two names for the same protocol",
-        "An iterator is lazy, an iterable is always an array",
-        "An iterable has `next()`; an iterator has `[Symbol.iterator]()`"
+        "An iterator is lazy and can be infinite; an iterable is always an array that already holds its values",
+        "An iterable has `next()` and holds the position; an iterator has `[Symbol.iterator]()`, which returns it"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1988,7 +1988,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An empty array — the first spread already exhausted the shared iterator",
+        "An empty array",
         "The same values again",
         "A TypeError",
         "The values in reverse order"
@@ -2310,7 +2310,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing — the body does not run until the first next() call",
+        "Nothing yet",
         "'running'",
         "'running' followed by 1",
         "It throws: generator functions cannot be called directly"
@@ -2674,7 +2674,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It never terminates — spread keeps pulling until done, and done never comes",
+        "It never terminates",
         "It returns the first 1000 numbers",
         "It throws a RangeError immediately",
         "It returns an empty array because the generator is lazy"
@@ -3013,7 +3013,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The caller can then inspect, pre-seed, clear, share, or size-limit the cache — none of which a hidden internal Map allows",
+        "The caller can then inspect, pre-seed, clear, share or size-limit the cache",
         "Maps created inside functions are slower",
         "It is required for the closure to work",
         "It prevents the cache from ever growing"
@@ -3034,9 +3034,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Whenever a legitimately cached result IS undefined — it recomputes on every call instead of hitting the cache",
-        "It never goes wrong; get and has are interchangeable",
-        "Only when the key is a number",
+        "When a cached result is itself `undefined`: it is recomputed on every call",
+        "It never goes wrong: `get` and `has` are interchangeable for every key and every stored value",
+        "When the key is a number, because `get` converts keys to strings and `has` does not",
         "When the cache is empty"
        ],
        "answerIndex": 0,
@@ -3260,7 +3260,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Debounce waits for a quiet gap after the LAST event; throttle runs at most once per interval while events keep coming",
+        "Debounce waits for a quiet gap after the last event; throttle runs at most once per interval",
         "They are the same technique with different names",
         "Throttle delays every event; debounce drops every event",
         "Debounce is for clicks, throttle is for keyboards"
@@ -3281,9 +3281,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "With time as an explicit input the function is pure — tests can replay any timeline instantly and get identical results every run",
-        "Date.now() is too slow to call in a loop",
-        "Parameters are hoisted, so it runs faster",
+        "With time as an input the function is pure, so tests can replay any timeline",
+        "`Date.now()` is too slow to call in a loop, and a throttle step runs once for every event",
+        "Parameters are read from the stack, which is faster than a `Date.now()` call inside a hot loop",
         "Date.now() only works in browsers"
        ],
        "answerIndex": 0,
@@ -3615,8 +3615,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`{ admin: [a-record, c-record], user: [b-record] }` — each key maps to the ARRAY of matching items",
-        "An array of [role, user] pairs",
+        "`{ admin: [a-record, c-record], user: [b-record] }`",
+        "An array of `[role, user]` pairs, one pair per user, in input order",
         "`{ admin: 2, user: 1 }`",
         "A Map with role keys"
        ],
@@ -3636,8 +3636,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`'string'` — object keys are always strings, even when the key function returned a number",
-        "`'number'`, because the key function returned numbers",
+        "`'string'`",
+        "`'number'`",
         "`'undefined'`",
         "It depends on the word lengths"
        ],
@@ -4029,8 +4029,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`'Paris'` — the spread copied only the top level, so a and b share the SAME address object",
-        "`'London'` — b is a full copy",
+        "`'Paris'`",
+        "`'London'`",
         "`undefined`",
         "It throws, because address is frozen"
        ],
@@ -4344,7 +4344,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "So that replaying the same log always produces exactly the same state, which is what makes rebuilding, snapshots and multiple replicas agree",
+        "So that replaying the same log always produces exactly the same state",
         "Because impure functions cannot be passed to reduce",
         "Pure functions run faster, which matters during replay",
         "So the replica does not need a log at all"
@@ -4368,9 +4368,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Memory: the array version builds a full intermediate array at each stage, while the generator pipeline holds roughly one item at a time",
-        "The generator version runs each line through fewer functions",
-        "Generators run the stages in parallel on several CPU cores",
+        "Memory: the generator pipeline holds roughly one item at a time",
+        "Speed: the generator version runs each line through fewer functions",
+        "Throughput: generators run the stages in parallel on several CPU cores",
         "There is no difference, because JavaScript optimizes both into the same code"
        ],
        "answerIndex": 0,
@@ -4392,7 +4392,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Remember which event ids (or the highest sequence number) it has applied and skip any event it has already seen",
+        "Remember which event ids it has applied and skip any event it has already seen",
         "Nothing: \"at least once\" means exactly once in practice",
         "Apply every event twice, so that the count is predictable",
         "Acknowledge the message before applying it so the queue never redelivers"
@@ -4416,8 +4416,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Generators are pull-based: the generator body only runs when the consumer calls next(), so it can never get ahead of the consumer",
-        "Nothing; you must add a separate rate limiter",
+        "The generator body only runs when the consumer calls `next()`",
+        "Nothing does; the consumer has to add a separate rate limiter in front of the generator",
         "The JavaScript engine pauses generators that use too much memory",
         "The API refuses to send more pages"
        ],

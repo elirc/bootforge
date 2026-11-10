@@ -45,14 +45,14 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       prompt:
         'A handler runs `todos.push(newTodo); setTodos(todos);`. Why does the list on screen not update?',
       options: [
-        '`push` is asynchronous',
+        '`push` is asynchronous, so `setTodos` runs before the new todo is in the array',
         'The array reference is unchanged, so React bails out of the re-render',
         '`setTodos` only accepts functions',
         'The new todo is missing an `id`',
       ],
       answer: 1,
       explanation:
-        'After `push`, `todos` is the SAME array object React already has in state. `Object.is(old, new)` is true, so React skips the update entirely. `setTodos([...todos, newTodo])` creates a new reference and fixes it.',
+        '`push` is synchronous: the todo is in the array immediately. But after `push`, `todos` is the SAME array object React already has in state. `Object.is(old, new)` is true, so React skips the update entirely. `setTodos([...todos, newTodo])` creates a new reference and fixes it.',
     }),
     quiz({
       slug: 'quiz-mutators',
@@ -642,12 +642,12 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       options: [
         'It saves memory, which is the main concern',
         'Memoized child components (React.memo) see identical props and skip re-rendering those rows',
-        'React requires at least one unchanged reference per update',
+        'React compares the new array to the old one item by item and needs unchanged references to find the edited todo',
         'It prevents the array from being garbage collected',
       ],
       answer: 1,
       explanation:
-        'Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be "safe" but would destroy that signal and force the whole list to re-render.',
+        'Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be "safe" but would destroy that signal and force the whole list to re-render. React itself does not diff the array item by item; the payoff is in the memoized children.',
     }),
     codeEx({
       slug: 'immutable-challenge',

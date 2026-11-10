@@ -59,11 +59,11 @@ interface ListProps<T> {
         '`string[]`',
         '`(Element | string)[]`',
         '`any[]`',
-        '`Element`',
+        '`Element[] | string[]`',
       ],
       answer: 1,
       explanation:
-        'Children are heterogeneous: text nodes are plain strings, everything else is an element object. The union array keeps both legal while still rejecting numbers, null holes, or raw data objects. (`any[]` also "works" — by turning off checking entirely.)',
+        'Children are heterogeneous: text nodes are plain strings, everything else is an element object. The union array keeps both legal while still rejecting numbers, null holes, or raw data objects. `Element[] | string[]` looks close but allows only all-text or all-element lists, never a mix. (`any[]` also "works" — by turning off checking entirely.)',
     }),
     quiz({
       slug: 'quiz-render-prop-generic',
@@ -71,9 +71,9 @@ interface ListProps<T> {
         'Why type List as `List<T>` with `items: T[]; renderItem: (item: T) => Element` instead of using `any`?',
       options: [
         'Generics make the loop faster',
-        'The compiler links the two props: pass `items: User[]` and `renderItem` must accept a `User` — mismatches fail at compile time',
-        'Generics are required for arrays',
-        'So List can render without a renderItem',
+        '`T` is inferred from `items`, so `renderItem` must accept that same type',
+        'Without a type parameter, TypeScript rejects `.map` over an array of objects',
+        'So List can call `renderItem` with a default item when `items` is empty',
       ],
       answer: 1,
       explanation:
@@ -415,9 +415,9 @@ interface ListProps<T> {
       slug: 'quiz-slot-vs-children',
       prompt: 'When do named slots (`header`, `footer` props) beat a single `children` array?',
       options: [
-        'Always — children is legacy',
-        'When the component must place different pieces in DIFFERENT locations of its layout',
-        'When there are more than three children',
+        'Always: React has deprecated the `children` prop in favor of named slots',
+        'When different pieces go in different regions of the layout',
+        'When the children update often, since slot props are compared by value, not by reference',
         'When the children are strings',
       ],
       answer: 1,
@@ -681,9 +681,9 @@ interface ListProps<T> {
       slug: 'quiz-different-roots',
       prompt: 'ListOrEmpty returns a `ul` OR a `div` depending on data. Is a component allowed to return differently-shaped trees across renders?',
       options: [
-        'No — the root type must be stable',
-        'Yes — a component may return any valid tree each render; React reconciles, replacing subtrees whose type changed',
-        'Only with a key prop',
+        'No: React throws when the root element type differs from the previous render',
+        'Yes: when the root type changes, React replaces that subtree',
+        'Only if both roots carry the same `key`, so React can match the two trees',
         'Only class components can do this',
       ],
       answer: 1,

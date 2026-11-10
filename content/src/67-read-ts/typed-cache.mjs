@@ -137,7 +137,7 @@ const cacheLesson = lesson('query-cache', 'A Typed Query Cache', cacheMd, [
   quiz({
     slug: 'quiz-cache-inflight', title: 'Two components, one key', difficulty: 2, skills: ['code-reading', 'caching', 'async-control-flow'],
     prompt: 'Two components mount at the same time and both call `cache.get([\'me\'], loadMe)` on an empty cache. How many times does `loadMe` run with the original `QueryCache`?',
-    options: ['Twice: the entry is stored only after the first load finishes', 'Once: the second call waits for the first', 'Once: Map lookups are atomic', 'Never: the second call gets undefined'],
+    options: ['Twice: the entry is stored only after the first load finishes', 'Once: the second call finds the first call’s pending promise in the Map', 'Once: Map lookups are atomic', 'Never: the second call gets undefined'],
     answer: 0,
     hints: ['When is `this.entries.set` called, relative to the `await`?'],
     explanation: 'Both calls miss, because the entry is written only after `await load()`. This is the same "cache the value after the await" problem as the in-flight cache challenge in the JavaScript course. Storing the **promise** immediately would dedupe concurrent calls, which is exactly what React Query does.',

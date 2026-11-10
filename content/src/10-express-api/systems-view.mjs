@@ -69,7 +69,7 @@ Line 1 turns the time into a window number: every request in the same minute sha
       slug: 'quiz-in-memory-limiter',
       prompt:
         'Your API runs 3 instances behind a round-robin load balancer. Each instance uses `makeRateLimiter({}, 100)` with its own empty state object. Roughly how many requests per window can one client get through?',
-      options: ['100', 'About 300, because each instance counts only the requests it sees', '33', 'Unlimited'],
+      options: ['100', 'About 300', '33', 'Unlimited'],
       answer: 1,
       skills: [SD, 'rate-limiting'],
       hints: ['Round robin spreads one client\'s requests over all instances.'],
@@ -82,7 +82,7 @@ Line 1 turns the time into a window number: every request in the same minute sha
         'Logged-in sessions are kept in a `Map` inside each Express process. After scaling to 4 instances, users get randomly logged out. What is the most robust fix?',
       options: [
         'Sticky sessions on the load balancer, so a user always hits the same instance',
-        'Move sessions to a shared store (or use self-contained signed tokens) so any instance can authenticate any request',
+        'Move sessions to a shared store, or use signed tokens',
         'Go back to 1 instance',
         'Ask users to log in again more often',
       ],
@@ -90,14 +90,14 @@ Line 1 turns the time into a window number: every request in the same minute sha
       skills: [SD, 'scalability'],
       hints: ['What happens to sticky users when their instance is redeployed?'],
       explanation:
-        'Sticky sessions hide the problem until an instance restarts or is removed, and then all of its users are logged out. They also unbalance load. Putting session data in a shared store makes instances interchangeable, which is what lets you add, remove and redeploy them freely. It is the injected-store pattern from `makeAuth(usersByToken)` with a real store.',
+        'Sticky sessions hide the problem until an instance restarts or is removed, and then all of its users are logged out. They also unbalance load. Putting session data in a shared store (or in self-contained signed tokens) lets any instance authenticate any request and makes instances interchangeable, which is what lets you add, remove and redeploy them freely. It is the injected-store pattern from `makeAuth(usersByToken)` with a real store.',
     }),
     quiz({
       slug: 'quiz-liveness-readiness',
       prompt: 'The database is down for 2 minutes. What should the liveness (`/livez`) and readiness (`/readyz`) probes report?',
       options: [
         'Both fail, so the orchestrator restarts every instance',
-        'Liveness passes (the process is fine); readiness fails, so the load balancer stops sending traffic until the database is back',
+        'Liveness passes, readiness fails',
         'Both pass; health checks should never depend on anything',
         'Liveness fails, readiness passes',
       ],
@@ -105,16 +105,16 @@ Line 1 turns the time into a window number: every request in the same minute sha
       skills: [SD, 'reliability'],
       hints: ['Would restarting the Express process fix a database outage?'],
       explanation:
-        'Liveness answers "should this process be restarted?" A restart cannot fix the database, so liveness should stay green. Readiness answers "should this instance get traffic?", and with no database the answer is no. Mixing them causes restart storms during dependency outages.',
+        'Liveness answers "should this process be restarted?" A restart cannot fix the database, so liveness should stay green. Readiness answers "should this instance get traffic?", and with no database the answer is no, so the load balancer stops sending traffic until the database is back. Mixing them causes restart storms during dependency outages.',
     }),
     quiz({
       slug: 'quiz-graceful-drain',
       prompt: 'An instance receives a shutdown signal during a deploy. What is the right order?',
       options: [
         'Exit immediately; the load balancer will retry',
-        'Start failing readiness, stop accepting new requests, let in-flight requests finish (with a time limit), then exit',
+        'Fail readiness, finish in-flight requests with a deadline, then exit',
         'Finish in-flight requests while still reporting ready',
-        'Close the database connection first, then finish requests',
+        'Close the database connection, finish in-flight requests, then fail readiness',
       ],
       answer: 1,
       skills: [SD, 'reliability'],

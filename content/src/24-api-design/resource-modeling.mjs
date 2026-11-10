@@ -34,7 +34,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
     quiz({
       slug: 'quiz-path-grammar',
       prompt: 'In the collection/id grammar, which URL addresses ONE comment that belongs to post 10?',
-      options: ['`/posts/comments/10`', '`/posts/10/comments/5`', '`/comments?post=10`', '`/posts/10/comments`'],
+      options: ['`/posts/comments/10/5`', '`/posts/10/comments/5`', '`/comments?post=10`', '`/posts/10/comments`'],
       answer: 1,
       skills: ['api-modeling'],
       explanation:
@@ -44,7 +44,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
       slug: 'quiz-encode-id',
       prompt: "Your file ids can contain slashes, like `'a/b'`. What does `'/files/' + id` produce, and what should you do instead?",
       options: [
-        'It produces `/files/a/b` — three segments instead of two; encode the id with `encodeURIComponent` first',
+        '`/files/a/b`, three segments; encode the id with `encodeURIComponent`',
         'It produces `/files/a%2Fb` automatically — JavaScript escapes strings in URLs',
         'Nothing wrong — servers treat `/files/a/b` and `/files/a%2Fb` identically',
         'Use `JSON.stringify(id)` to escape it',
@@ -341,10 +341,10 @@ Two consequences worth internalizing: **captured params are always strings** (\`
       slug: 'quiz-param-segment',
       prompt: 'In the pattern `/users/:id`, what exactly can `:id` match?',
       options: [
-        'Exactly one path segment — any value, but never across a `/`',
-        'Any number of segments, including slashes',
-        'Only numeric segments',
-        'One segment, but only if it is quoted',
+        'Exactly one path segment, with any value',
+        'Any number of segments, including the slashes between them',
+        'Only numeric segments, such as `/users/42`',
+        'One segment, but only if the value is quoted',
       ],
       answer: 0,
       skills: ['api-modeling'],
@@ -355,10 +355,10 @@ Two consequences worth internalizing: **captured params are always strings** (\`
       slug: 'quiz-route-order',
       prompt: 'A first-match-wins router has routes registered as 1) `/users/:id` 2) `/users/me`. What happens for a request to `/users/me`?',
       options: [
-        'Route 2 wins — exact matches always beat parameters',
-        'Route 1 wins and the handler receives `params.id === "me"` — static routes must be registered first (or sorted by specificity)',
-        'The router throws an ambiguity error',
-        'Both handlers run',
+        'Route 2 wins, because an exact match always beats a parameter',
+        'Route 1 wins and the handler receives `params.id === "me"`',
+        'The router throws an ambiguity error at startup, when the second route is registered',
+        'Both handlers run, in registration order, and the last response wins',
       ],
       answer: 1,
       skills: ['api-modeling'],
@@ -834,12 +834,12 @@ There is also a caching angle: \`?a=1&b=2\` and \`?b=2&a=1\` mean the same thing
   [
     quiz({
       slug: 'quiz-list-conventions',
-      prompt: 'An endpoint accepts multiple tags. Which statement about the two common spellings is TRUE?',
+      prompt: 'An endpoint accepts multiple tags. Clients could send `?tag=a&tag=b` (repeated key) or `?tags=a,b` (comma list). Which statement about the two spellings is TRUE?',
       options: [
-        '`?tag=a&tag=b` (repeated key) and `?tags=a,b` (comma list) are both legitimate conventions — the API must document which one it accepts',
+        'Both are legitimate conventions; the API must document which one it accepts',
         'Repeated keys are invalid HTTP',
-        'Comma lists are parsed automatically by URLSearchParams',
-        'Browsers convert one form to the other, so servers see only one',
+        'Comma lists are parsed automatically by URLSearchParams, which returns them as an array',
+        'Browsers convert one form to the other, so a server only ever sees repeated keys',
       ],
       answer: 0,
       skills: ['api-modeling'],

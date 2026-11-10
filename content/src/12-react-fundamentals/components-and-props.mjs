@@ -40,10 +40,10 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-props-readonly',
       prompt: 'Inside a component, why must you never write `props.value = 42`?',
       options: [
-        'Props belong to the caller — mutating them changes parent data behind its back and breaks the same-props-same-output contract rendering relies on',
+        "Props belong to the parent; mutating them changes the parent's data behind its back",
         'It throws a TypeError in all JavaScript environments',
         'Because props can only hold strings',
-        'You can — React copies props defensively on every render',
+        'You can: React passes each component a fresh copy of props, so the change stays local to this render',
       ],
       answer: 0,
       explanation:
@@ -53,21 +53,21 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-capitalization',
       prompt: 'What is the difference between `<badge />` and `<Badge />` in JSX?',
       options: [
-        "Lowercase compiles to the host tag *string* 'badge'; capitalized compiles to a call of your Badge function — the case is how the compiler tells them apart",
+        "Lowercase compiles to the host tag *string* 'badge'; capitalized compiles to a call of your Badge function",
         'Only indentation style — both call your component',
         'Lowercase is faster',
-        'Capitalized tags are only for class components',
+        'Capitalized tags are reserved for class components; lowercase tags are how you write function components',
       ],
       answer: 0,
       explanation:
-        "The compiler cannot know your intent, so the convention is load-bearing: lowercase → `h('badge', …)` (a bogus HTML tag, silently wrong), capitalized → `Badge({...})`. A component that mysteriously renders as an unknown element is almost always a casing bug.",
+        "The case is how the compiler tells them apart. It cannot know your intent, so the convention is load-bearing: lowercase → `h('badge', …)` (a bogus HTML tag, silently wrong), capitalized → `Badge({...})`. A component that mysteriously renders as an unknown element is almost always a casing bug.",
     }),
     quiz({
       slug: 'quiz-default-destructure',
       prompt:
         'With `function Avatar({ size = 48 }) {…}`, which calls render with size 48?',
       options: [
-        '`Avatar({})` and `Avatar({ size: undefined })` — destructuring defaults fire only for undefined',
+        '`Avatar({})` and `Avatar({ size: undefined })`',
         'Also `Avatar({ size: null })` — null triggers defaults too',
         'Also `Avatar({ size: 0 })` — all falsy values trigger defaults',
         'Only `Avatar({ size: 48 })`',
@@ -93,14 +93,14 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-purity',
       prompt: 'Why does React insist that rendering be pure (same props → same returned tree, no side effects during render)?',
       options: [
-        'So React may call components whenever and however often it wants — re-rendering, skipping, or restarting safely, because calls have no observable effects beyond the return value',
+        'So React can call a component any number of times, skip it, or restart it safely',
         'Because impure functions are slower to parse',
-        'Purity is only a style convention with no runtime consequence',
+        "So React can cache each component's first output forever and never call the same component twice",
         'To prevent components from using local variables',
       ],
       answer: 0,
       explanation:
-        'React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.',
+        'React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value, with no observable effect beyond the return value. React does not cache a component\'s output unless you opt in (with memo); by default it calls the component again on every re-render. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.',
     }),
     outputComponentDefaults,
     ...variants(

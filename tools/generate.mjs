@@ -49,6 +49,7 @@ for (const f of files) {
   const spec = (await import(url.pathToFileURL(path.join(SRC, f)).href)).default;
   if (only && spec.id !== only) continue;
 
+  const failuresBefore = failures.length;
   const ids = new Set();
   const autos = [];
   for (const m of spec.modules) {
@@ -71,6 +72,7 @@ for (const f of files) {
         ids.add(ex.id);
         totalEx++;
         if (ex.type === 'output' && ex.expected === AUTO) autos.push(ex);
+        else if (ex.type === 'output' && !String(ex.expected ?? '').trim()) failures.push(`output exercise has empty expected: ${ex.id}`);
       }
     }
   }
@@ -95,9 +97,21 @@ for (const f of files) {
         for (const ex of l.exercises) if (ex.type === 'output') delete ex.language;
   }
 
+  // Write to a temp file and rename only when this course built cleanly, so a failed build
+  // never replaces (or half-writes) the last good JSON.
   const outFile = path.join(OUT, `${spec.id}.json`);
-  fs.writeFileSync(outFile, JSON.stringify(spec, null, 1));
+  const tmpFile = `${outFile}.${process.pid}.tmp`;
   const count = [...ids].length;
+  if (failures.length > failuresBefore) {
+    console.error(`NOT written ${spec.id}: ${failures.length - failuresBefore} failure(s); kept the previous build`);
+    continue;
+  }
+  try {
+    fs.writeFileSync(tmpFile, JSON.stringify(spec, null, 1));
+    fs.renameSync(tmpFile, outFile);
+  } finally {
+    fs.rmSync(tmpFile, { force: true });
+  }
   console.log(`built ${spec.id}: ${spec.modules.length} modules, ${count} exercises`);
 }
 

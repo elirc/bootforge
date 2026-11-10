@@ -46,9 +46,9 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-jsx-compiles',
       prompt: 'What does JSX like `<h1 className="big">Hi</h1>` actually become after compilation?',
       options: [
-        "A function call producing a plain object — roughly h('h1', { className: 'big' }, 'Hi')",
-        'An HTML string that gets pasted into the page',
-        'A live DOM node created immediately',
+        "A function call returning a plain object, roughly h('h1', { className: 'big' }, 'Hi')",
+        `An HTML string, '<h1 class="big">Hi</h1>', that React writes into the page with innerHTML`,
+        "A live DOM node, created right away with document.createElement('h1')",
         'Nothing — browsers execute JSX natively',
       ],
       answer: 0,
@@ -60,21 +60,21 @@ JSX rules worth knowing before you ever install React: an expression must return
       prompt:
         'Why can\'t a component return `<h1>Title</h1><p>Body</p>` (two top-level elements)?',
       options: [
-        'Because JSX compiles to a function call returning ONE value — two roots would be two expressions. You need one parent (or a fragment) wrapping both',
+        'A component returns one value; wrap both in one parent or a fragment',
         'Because browsers only allow one h1 per page',
-        'Because p tags cannot follow h1 tags',
+        'HTML forbids a p element directly after an h1, and React enforces HTML nesting rules',
         'You can — JSX merges them automatically',
       ],
       answer: 0,
       explanation:
-        'A function returns one value; `return x y` is not JavaScript. Wrapping in a parent — `<div>…</div>` or the empty fragment `<>…</>` — makes it a single tree with two children, which is one value again.',
+        'JSX compiles to a function call, and a function returns one value; two roots would be two expressions, and `return x y` is not JavaScript. Wrapping in a parent — `<div>…</div>` or the empty fragment `<>…</>` — makes it a single tree with two children, which is one value again.',
     }),
     quiz({
       slug: 'quiz-classname',
       prompt: 'In JSX you write `className="card"` instead of `class="card"`. Why?',
       options: [
-        'JSX attributes are JavaScript object keys, and `class` is a reserved JavaScript keyword — so the DOM property name className is used',
-        'React renames it to avoid CSS conflicts',
+        '`class` is a reserved JavaScript keyword, so JSX uses the DOM property name className',
+        'React renames class to className so its styles do not collide with global CSS class rules',
         'class only works on divs',
         'It is purely stylistic; both work identically',
       ],
@@ -86,10 +86,10 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-curly-braces',
       prompt: 'In JSX, what is the difference between `<p>count</p>` and `<p>{count}</p>`?',
       options: [
-        "The first renders the literal text 'count'; the braces in the second embed the JavaScript variable's value as the child",
+        "The first shows the text 'count'; the second shows the value of the variable count",
         'No difference — JSX resolves names automatically',
         'The second is invalid syntax',
-        'The first is faster but otherwise identical',
+        'The first reads a prop named count; the braces in the second read a local variable instead',
       ],
       answer: 0,
       explanation:
@@ -99,10 +99,10 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-self-closing',
       prompt: 'JSX requires `<img src={url} />` — with the slash. Why does plain HTML\'s `<img src="...">` not parse in JSX?',
       options: [
-        'JSX is stricter than HTML: every element must be explicitly closed, because unclosed tags would make the compiled function-call nesting ambiguous',
+        'JSX is stricter than HTML: every element must be explicitly closed',
         'Images are special-cased for performance',
         'The slash tells React to cache the image',
-        'It does parse — the slash is optional in JSX too',
+        'It does parse: the slash is optional in JSX, and Babel adds it for void elements like img',
       ],
       answer: 0,
       explanation:

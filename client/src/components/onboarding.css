@@ -1,0 +1,30 @@
+/* Profile questions (first-run card on Today, and Settings). Scoped under the component roots. */
+.onboarding.surface-card { margin: 0 0 20px; border-color: var(--accent); }
+.onboarding > h2 { margin: 0 0 4px; }
+.onboarding > p { margin: 0 0 14px; }
+
+.profile-form { display: flex; flex-direction: column; gap: 14px; }
+.profile-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.profile-form legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.profile-form .profile-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.profile-form .profile-options.is-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.profile-form .profile-option {
+  display: flex; align-items: flex-start; gap: 10px; min-width: 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg); cursor: pointer; line-height: 1.35;
+}
+@media (hover: hover) { .profile-form .profile-option:hover { border-color: var(--accent); } }
+.profile-form .profile-option.picked { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.profile-form .profile-option:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.profile-form .profile-option input { margin: 2px 0 0; flex-shrink: 0; }
+.profile-form .profile-option > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.profile-form .error:focus { outline: none; }
+.profile-form .profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.profile-form .btn[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
+.profile-form .onboarding-skip { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 700px) {
+  .profile-form .profile-options, .profile-form .profile-options.is-row { grid-template-columns: 1fr; }
+  .profile-form .profile-option { min-height: 44px; }
+  .profile-form .profile-actions .btn.primary { flex: 1 1 100%; min-height: 44px; }
+}

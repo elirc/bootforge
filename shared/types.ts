@@ -2,8 +2,12 @@
 
 export type InteractiveType = 'parsons' | 'fill' | 'spot' | 'match' | 'flashcard' | 'steps';
 export type ExerciseType = 'code' | 'quiz' | 'output' | 'written' | InteractiveType;
-export type ExerciseFormat = 'debugging' | 'test-writing' | 'pr-review' | 'schema-migration' | 'incident' | 'project';
+export type ExerciseFormat = 'debugging' | 'test-writing' | 'pr-review' | 'schema-migration' | 'incident' | 'project' | 'ticket';
 export type Mastery = 'assisted' | 'independent' | 'legacy' | null;
+/** core = defines "lesson done"; challenge = optional difficulty-3 work; extra = optional practice and the review pool. */
+export type Tier = 'core' | 'extra' | 'challenge';
+/** drill = optional practice lab; enrichment = optional "going further"; warmup = prerequisite check. */
+export type LessonKind = 'lesson' | 'warmup' | 'enrichment' | 'drill';
 
 export interface ExerciseBase {
   /** Full id: "<courseId>/<moduleId>/<lessonId>/<slug>" */
@@ -21,6 +25,10 @@ export interface ExerciseBase {
   format?: ExerciseFormat;
   skills?: string[];
   reviewOf?: string;
+  /** Set in the spec, or derived at load time by server/tiers-core.mjs. */
+  tier?: Tier;
+  /** The title was derived from the slug at load time and may hint at the answer: show it only once solved. */
+  titleDerived?: boolean;
 }
 
 export interface CodeTest {
@@ -32,7 +40,13 @@ export interface CodeTest {
 
 export interface CodeExercise extends ExerciseBase {
   type: 'code';
-  language: 'js' | 'ts';
+  language: 'js' | 'ts' | 'jsx' | 'tsx';
+  /** TypeScript answers are type-checked unless this is false. */
+  typecheck?: boolean;
+  /** Compiler-graded assertions appended in a separate file; never sent to the client. */
+  typeTests?: string;
+  /** Snippet that mounts the component in the live preview. */
+  previewEntry?: string;
   starter: string;
   solution: string;
   tests: CodeTest[];
@@ -114,6 +128,8 @@ export type InteractiveAnswer = string[] | number[] | (number | null)[] | string
 export interface Lesson {
   id: string;
   title: string;
+  /** One line: what the learner can do after this lesson. */
+  goal?: string;
   /** Markdown: concept explanation with worked examples */
   explanation: string;
   exercises: Exercise[];
@@ -132,13 +148,19 @@ export interface Course {
   track?: string;
   title: string;
   description: string;
+  /** Card text, at most about 20 words. Falls back to the first sentence of the description. */
+  summary?: string;
+  /** 3-5 "you will be able to" lines. */
+  outcomes?: string[];
+  /** Course ids worth finishing first. */
+  prerequisites?: string[];
   modules: Module[];
 }
 
 // ---- Client-facing (answers stripped) ----
 
 export type PublicExercise =
-  | (Omit<CodeExercise, 'solution' | 'tests' | 'explanation'> & { testNames: string[] })
+  | (Omit<CodeExercise, 'solution' | 'tests' | 'explanation' | 'typeTests'> & { testNames: string[] })
   | Omit<QuizExercise, 'answerIndex' | 'explanation'>
   | Omit<OutputExercise, 'expected' | 'explanation'>
   | Omit<WrittenExercise, 'solution' | 'explanation'>
@@ -174,6 +196,12 @@ export interface GradeResult {
   reviewCleared?: boolean;
   /** Bonus XP (included in xpAwarded) for clearing a review that was due. */
   reviewXp?: number;
+  /** Moments worth celebrating that this submission caused. */
+  leveledUp?: number;
+  goalReached?: boolean;
+  streakExtended?: number;
+  newAchievements?: { id: string; title: string; icon: string }[];
+  lessonCompleted?: boolean;
 }
 
 export type MissReason = 'concept' | 'misread' | 'syntax' | 'careless';
@@ -276,6 +304,8 @@ export interface CourseProgress {
   title: string;
   total: number;
   solved: number;
+  coreTotal: number;
+  coreSolved: number;
   independent: number;
   xp: number;
 }
@@ -306,6 +336,27 @@ export interface Achievement {
   independentOnly?: boolean;
 }
 
+/** One request for the Today page. */
+export interface Today {
+  streak: number; bestStreak: number; todayXp: number; dailyGoal: number; level: number; totalXp: number; nextLevelXp: number;
+  /** The lesson to continue; null when every core lesson is finished. */
+  next: (LessonLocation & { coreLeft: number; coreTotal: number; minutes: number; started: boolean }) | null;
+  isNewLearner: boolean;
+  needsProfile: boolean;
+  reviewsDue: number;
+  /** One optional challenge from a lesson whose core is done. */
+  stretch: { title: string; url: string; lessonTitle: string } | null;
+  /** The last 7 local days, oldest first. */
+  week: { date: string; xp: number; active: boolean }[];
+  weakest: { id: string; title: string } | null;
+  /** Courses the learner could test out of before starting (experienced profiles only). */
+  testOut: { courseId: string; title: string } | null;
+  /** What has been done today, for the plan checklist. */
+  done: { reviews: number; lessons: number; challenges: number; lessonTitles: string[] };
+}
+
+export interface ProfileInput { goal: 'ship' | 'interview' | 'read' | 'ground-up'; level: 'new' | 'working' | 'senior'; minutes: 10 | 20 | 40 }
+
 export type PracticeMode = 'daily' | 'unsolved' | 'due' | 'solved' | 'any' | 'check';
 
 export interface PracticeItem {
@@ -313,6 +364,9 @@ export interface PracticeItem {
   url: string;
   courseTitle: string;
   lessonTitle: string;
+  courseId: string;
+  moduleId: string;
+  lessonId: string;
   /** Daily review / skill check: why this item is in the set. */
   reason?: 'review' | 'refresh' | 'check';
   reviewReason?: string;

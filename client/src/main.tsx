@@ -1,13 +1,12 @@
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
-import { createBrowserRouter, RouterProvider, Link, isRouteErrorResponse, useRouteError } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Link, Navigate, isRouteErrorResponse, useLocation, useRouteError } from 'react-router-dom';
 import { Layout } from './App';
-import { Dashboard } from './pages/Dashboard';
+import { TodayPage } from './pages/TodayPage';
+import { CoursesPage } from './pages/CoursesPage';
+import { ProgressPage } from './pages/ProgressPage';
+import { ProjectsPage, ProjectPage } from './pages/ProjectsPage';
 import { CoursePage } from './pages/CoursePage';
-import { LearningPage } from './pages/LearningPage';
-import { StatsPage } from './pages/StatsPage';
-import { StudyPage } from './pages/StudyPage';
-import { NotesPage } from './pages/NotesPage';
 import { ThemeProvider } from './theme';
 import { useTitle } from './title';
 import './styles.css';
@@ -38,8 +37,15 @@ function RouteError() {
     <h1>{notFound ? 'Page not found' : 'Something went wrong'}</h1>
     <p className="muted">{notFound ? 'This page does not exist. It may have moved after a content update.' : 'This page hit an unexpected error. Your submitted work is saved on the server.'}</p>
     {!notFound && <p className="muted small">{message}</p>}
-    <p><Link className="btn primary inline-button" to="/">Browse courses</Link></p>
+    <p><Link className="btn primary inline-button" to="/courses">Browse the path</Link></p>
   </div>;
+}
+
+/** /learning#bookmarks style links keep their hash; the hash decides the Progress tab. */
+function LearningRedirect() {
+  const { hash } = useLocation();
+  const tab = hash === '#bookmarks' || hash === '#project-evidence' ? 'library' : 'skills';
+  return <Navigate to={{ pathname: '/progress', search: '?tab=' + tab, hash }} replace />;
 }
 
 function NotFound() {
@@ -47,7 +53,7 @@ function NotFound() {
   return <div className="route-error">
     <h1>Page not found</h1>
     <p className="muted">Check the address, or head back to the course list.</p>
-    <p><Link className="btn primary inline-button" to="/">Browse courses</Link></p>
+    <p><Link className="btn primary inline-button" to="/courses">Browse the path</Link></p>
   </div>;
 }
 
@@ -62,15 +68,20 @@ const router = createBrowserRouter([
         // Pathless wrapper: a page error (or a failed lazy chunk) renders inside the shell, so the header and nav survive.
         errorElement: <RouteError />,
         children: [
-          { index: true, element: <Dashboard /> },
+          { index: true, element: <TodayPage /> },
+          { path: 'courses', element: <CoursesPage /> },
+          { path: 'progress', element: <ProgressPage /> },
+          { path: 'projects', element: <ProjectsPage /> },
+          { path: 'projects/:projectId', element: <ProjectPage /> },
           { path: 'course/:courseId', element: <CoursePage /> },
           { path: 'lesson/:courseId/:moduleId/:lessonId', element: <Suspense fallback={loading}><LessonPage /></Suspense> },
           { path: 'playground', element: <Suspense fallback={loading}><Playground /></Suspense> },
-          { path: 'learning', element: <LearningPage /> },
+          // Old addresses keep working: each lands on the matching Progress tab.
+          { path: 'learning', element: <LearningRedirect /> },
           { path: 'practice', element: <Suspense fallback={loading}><PracticePage /></Suspense> },
-          { path: 'stats', element: <StatsPage /> },
-          { path: 'study', element: <StudyPage /> },
-          { path: 'notes', element: <NotesPage /> },
+          { path: 'stats', element: <Navigate to="/progress" replace /> },
+          { path: 'study', element: <Navigate to="/practice" replace /> },
+          { path: 'notes', element: <Navigate to="/progress?tab=library" replace /> },
           { path: '*', element: <NotFound /> },
         ],
       },

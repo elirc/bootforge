@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { ticketResolveComments, ticketCascadeOrphans } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
 const M = 'parent-child';
@@ -45,9 +46,9 @@ Line by line: the JOIN brings in the parent so its \`org_id\` can be checked. \`
     prompt: 'Task 102 exists in project 2. Both projects belong to your organisation. You request `GET /projects/1/tasks/102`. What should the API answer?',
     options: [
       '404, because task 102 is not a task of project 1',
-      '200 with task 102, because you are allowed to see it anyway',
+      '200 with task 102, because you may see it',
       '301 redirect to `/projects/2/tasks/102`, the task\'s canonical location',
-      '403, because the task belongs to a different project than the URL says',
+      '403, because the task is in a different project',
     ],
     answer: 0,
     hints: ['The URL names a specific parent.'],
@@ -56,6 +57,7 @@ Line by line: the JOIN brings in the parent so its \`org_id\` can be checked. \`
   }),
   codeEx({
     slug: 'get-scoped-task',
+    tier: 'core',
     title: 'Load a child through its parent (real SQLite)',
     prompt: 'Export `getTask(db, orgId, projectId, taskId)` for `projects(id, org_id, name, archived)` and `tasks(id, project_id, title, position)`. Return `{ id, title, projectId }` for the task only when it belongs to `projectId` AND that project belongs to `orgId`; otherwise `null`. Use ONE query with placeholders.',
     starter: S('getTask(db, orgId, projectId, taskId)'),
@@ -156,6 +158,7 @@ Roll back on any error path or exception and leave the connection usable. Use pl
     explanation: 'Each parent a request names or touches is part of its authorization. Creating under a parent and moving between parents are the cases most often missed.',
     skills: ['authorization'],
   }),
+  ticketResolveComments,
 ]);
 
 // ---------- Lesson 2: delete policies ----------
@@ -216,7 +219,7 @@ A cascade can remove much more than one row. Before a destructive delete, show a
       'RESTRICT: refuse the delete while invoices reference the customer',
       'CASCADE: delete the invoices too, so that nothing is left referencing a missing customer',
       'SET NULL: keep the invoices but clear their customer_id so they no longer point anywhere',
-      'Nothing at all: the application code is responsible for cleaning up the invoices later',
+      'Nothing: application code cleans up the invoices later',
     ],
     answer: 0,
     hints: ['Invoices have legal and financial meaning.'],
@@ -225,6 +228,7 @@ A cascade can remove much more than one row. Before a destructive delete, show a
   }),
   codeEx({
     slug: 'delete-rules-ddl',
+    tier: 'core',
     title: 'Write the delete rules (real SQLite)',
     prompt: `Export \`createSchema(db)\` that creates these tables with foreign keys and the right \`ON DELETE\` rules (the test turns \`PRAGMA foreign_keys = ON\` on first):
 
@@ -313,7 +317,7 @@ List \`restrictedBy\` and \`nulls\` in the order the edges appear in \`relations
         t('counts in SQL, not in JS', `${has('deletePreview')} ${DB} ${S2} const orig = db.prepare.bind(db); const sqls = []; db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.deletePreview(db, 7); assert.ok(sqls.length <= 2 && sqls.every((s) => /COUNT\\(/i.test(s)), 'use COUNT(*) queries');`),
       ];
     })(),
-    hints: ['Comments are reached through tasks: JOIN them.'],
+    hints: ['Comments are reached through tasks: JOIN them.', 'Run two prepared statements and read `.n` from each row. The task count filters on `project_id`; the comment count joins `comments` to `tasks` and filters on the task\'s `project_id`.', 'Shape of the second query: `SELECT COUNT(*) AS n FROM comments c JOIN tasks t ON t.id = c.task_id WHERE t.project_id = ?`.'],
     explanation: 'Counting in SQL keeps the preview fast even for projects with thousands of rows. The JOIN follows the same cascade path the delete itself will take.',
     skills: ['sql-aggregation', 'sql-joins'],
     reviewOf: ref(M, 'delete-policies', 'plan-delete'),
@@ -366,6 +370,7 @@ User delete preview: "Deactivating Ana will unassign 14 open tickets (they retur
     explanation: 'The preview informs, the schema enforces, and the 409 handles the race between the two.',
     skills: ['schema-design'],
   }),
+  ticketCascadeOrphans,
 ]);
 
 export default module_(M, 'Parents, Children & Deletes', [scoped, deletePolicies]);

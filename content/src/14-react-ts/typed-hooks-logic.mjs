@@ -54,22 +54,22 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       slug: 'quiz-why-extract',
       prompt: 'Why extract `makeCounterLogic` out of `useCounter` instead of writing the logic inline in the hook?',
       options: [
-        'Hooks cannot contain arithmetic',
-        'The pure function is testable with plain asserts and reusable outside React; the hook shrinks to state wiring',
+        'React forbids plain helper functions inside a hook body, so logic must live outside',
+        'The logic becomes a pure function you can test with plain asserts',
         'It avoids re-renders',
-        'TypeScript requires separate files for logic',
+        'Hooks re-run their whole body each render, so inline logic would reset the count',
       ],
       answer: 1,
       explanation:
-        'Everything interesting (transitions, clamps, invariants) lives in a function you can call a hundred times in a unit test with zero rendering. The hook that remains is trivial glue: hold the logic object in state, replace it on each action. This is also exactly how reducer-based hooks are structured.',
+        'The pure function is also reusable outside React. Everything interesting (transitions, clamps, invariants) lives in a function you can call a hundred times in a unit test with zero rendering. The hook that remains is trivial glue: hold the logic object in state, replace it on each action. This is also exactly how reducer-based hooks are structured.',
     }),
     quiz({
       slug: 'quiz-tuple-return',
       prompt: 'useState returns `[number, (n: number) => void]` — a TUPLE type. What does the tuple type give you over `Array<number | Function>`?',
       options: [
         'Nothing, they are identical',
-        'Position-specific types: index 0 IS the value, index 1 IS the setter — destructuring gets precise types for each',
-        'Tuples are mutable, arrays are not',
+        'Each position has its own type: a number, then a setter',
+        'A tuple is frozen at runtime, so the setter cannot be reassigned',
         'Tuples allocate less memory',
       ],
       answer: 1,
@@ -433,13 +433,13 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       prompt: 'A hook stores a logic object: `const [counter, setCounter] = useState(() => makeCounterLogic(0))`. How does an action run?',
       options: [
         '`counter.increment()` — the object updates itself',
-        '`setCounter(counter.increment())` — the transition returns the NEXT object, which replaces the state',
+        '`setCounter(counter.increment())`',
         '`setCounter(counter)` after calling increment',
         'Logic objects cannot live in state',
       ],
       answer: 1,
       explanation:
-        'Calling `counter.increment()` alone computes a new object and throws it away — nothing re-renders. The transition’s RETURN VALUE must go through the setter. (And the functional form `setCounter(c => c.increment())` is the batch-safe version — the same rules as any state.)',
+        'Calling `counter.increment()` alone computes a new object and throws it away — nothing re-renders. The transition returns the NEXT object, and that RETURN VALUE must go through the setter to replace the state. (And the functional form `setCounter(c => c.increment())` is the batch-safe version — the same rules as any state.)',
     }),
     ...variants(
       [
@@ -600,7 +600,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               if (index < 0 || index >= items.length) return self;
               return makeListLogic(items.filter((_, i) => i !== index));
             },
-            clear: () => makeListLogic([]),
+            clear: () => makeListLogic<T>([]),
           };
           return self;
         }
@@ -645,9 +645,10 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       hints: [
         'Build the object into a `self` constant so removeAt can return it for the no-op case.',
         'filter by index removes one position immutably.',
+        'In `clear`, write `makeListLogic<T>([])`: from a bare `[]` the compiler infers `T = never`, and a `ListLogic<never>` is not a `ListLogic<T>`.',
       ],
       explanation:
-        'The `self` constant enables the bail-out convention inside a factory: invalid transitions return the same object so a `setLogic` with it changes nothing and React skips the render. `count` and `isEmpty` baked in at construction are derivations priced at zero.',
+        'The `self` constant enables the bail-out convention inside a factory: invalid transitions return the same object so a `setLogic` with it changes nothing and React skips the render. `count` and `isEmpty` baked in at construction are derivations priced at zero. `clear` passes the type argument explicitly (`makeListLogic<T>([])`): an empty array literal gives the compiler nothing to infer from, so it would pick `never`, and `add: (item: never) => ...` does not fit the declared `add: (item: T) => ...`.',
     }),
     ...variants(
       [
@@ -743,8 +744,8 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       prompt: 'Logic objects (methods returning next objects) vs reducers (one function + actions) — when does the reducer style win?',
       options: [
         'Reducers are always better',
-        'When you need an action LOG: serializable actions enable replay, devtools, undo wrappers, and testing transitions as data',
-        'When the state is a single number',
+        'When you need actions as data, for logging, replay, undo, or devtools',
+        'When transitions are async, since a reducer case can await and a method cannot',
         'Logic objects cannot be immutable',
       ],
       answer: 1,

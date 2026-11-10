@@ -44,7 +44,7 @@ Dependency injection is the theme of this whole module: state a function needs (
       slug: 'quiz-why-inject',
       prompt: 'Why accept the cache Map as a PARAMETER instead of creating it inside the memoize wrapper?',
       options: [
-        'The caller can then inspect, pre-seed, clear, share, or size-limit the cache — none of which a hidden internal Map allows',
+        'The caller can then inspect, pre-seed, clear, share or size-limit the cache',
         'Maps created inside functions are slower',
         'It is required for the closure to work',
         'It prevents the cache from ever growing',
@@ -58,9 +58,9 @@ Dependency injection is the theme of this whole module: state a function needs (
       slug: 'quiz-has-not-get',
       prompt: 'A memoize wrapper checks `if (cache.get(key) !== undefined) return cache.get(key);`. When does this go wrong?',
       options: [
-        'Whenever a legitimately cached result IS undefined — it recomputes on every call instead of hitting the cache',
-        'It never goes wrong; get and has are interchangeable',
-        'Only when the key is a number',
+        'When a cached result is itself `undefined`: it is recomputed on every call',
+        'It never goes wrong: `get` and `has` are interchangeable for every key and every stored value',
+        'When the key is a number, because `get` converts keys to strings and `has` does not',
         'When the cache is empty',
       ],
       answer: 0,
@@ -271,7 +271,7 @@ This state-machine shape — \`(state, input) → next state\` — is the same o
       slug: 'quiz-debounce-vs-throttle',
       prompt: 'A search box fires a request as the user types. What is the difference between debouncing and throttling those keystrokes?',
       options: [
-        'Debounce waits for a quiet gap after the LAST event; throttle runs at most once per interval while events keep coming',
+        'Debounce waits for a quiet gap after the last event; throttle runs at most once per interval',
         'They are the same technique with different names',
         'Throttle delays every event; debounce drops every event',
         'Debounce is for clicks, throttle is for keyboards',
@@ -285,9 +285,9 @@ This state-machine shape — \`(state, input) → next state\` — is the same o
       slug: 'quiz-inject-now',
       prompt: 'Why does `throttleStep(state, now, interval)` take `now` as a parameter instead of calling `Date.now()` inside?',
       options: [
-        'With time as an explicit input the function is pure — tests can replay any timeline instantly and get identical results every run',
-        'Date.now() is too slow to call in a loop',
-        'Parameters are hoisted, so it runs faster',
+        'With time as an input the function is pure, so tests can replay any timeline',
+        '`Date.now()` is too slow to call in a loop, and a throttle step runs once for every event',
+        'Parameters are read from the stack, which is faster than a `Date.now()` call inside a hot loop',
         'Date.now() only works in browsers',
       ],
       answer: 0,
@@ -555,8 +555,8 @@ These utilities compose: \`mapValues\` from the composition module over a \`grou
       slug: 'quiz-groupby-shape',
       prompt: "What does `groupBy(users, (u) => u.role)` return for `users = [{ name: 'a', role: 'admin' }, { name: 'b', role: 'user' }, { name: 'c', role: 'admin' }]`?",
       options: [
-        "`{ admin: [a-record, c-record], user: [b-record] }` — each key maps to the ARRAY of matching items",
-        'An array of [role, user] pairs',
+        "`{ admin: [a-record, c-record], user: [b-record] }`",
+        'An array of `[role, user]` pairs, one pair per user, in input order',
         '`{ admin: 2, user: 1 }`',
         'A Map with role keys',
       ],
@@ -569,8 +569,8 @@ These utilities compose: \`mapValues\` from the composition module over a \`grou
       slug: 'quiz-string-keys',
       prompt: 'After `const groups = groupBy(words, (w) => w.length)`, what is `typeof Object.keys(groups)[0]`?',
       options: [
-        "`'string'` — object keys are always strings, even when the key function returned a number",
-        "`'number'`, because the key function returned numbers",
+        "`'string'`",
+        "`'number'`",
         "`'undefined'`",
         'It depends on the word lengths',
       ],
@@ -835,8 +835,8 @@ Why bother? Reference equality becomes a truthful change signal (React re-render
         What is \`a.address.city\` now?
       `,
       options: [
-        "`'Paris'` — the spread copied only the top level, so a and b share the SAME address object",
-        "`'London'` — b is a full copy",
+        "`'Paris'`",
+        "`'London'`",
         '`undefined`',
         'It throws, because address is frozen',
       ],

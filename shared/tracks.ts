@@ -38,3 +38,25 @@ export const METHODS: { type: string; label: string; icon: string; method: strin
   { type: 'written', label: 'Written reviews', icon: '📝', method: 'Self-explanation', blurb: 'Explain your reasoning, then assess it against a rubric.' },
 ];
 export const methodFor = (type: string) => METHODS.find((m) => m.type === type);
+
+/** The core path as phases; a phase with two lanes can be taken in either order or interleaved. */
+export const CORE_PHASES: { title: string; help: string; lanes: { title?: string; courses: string[] }[] }[] = [
+  { title: 'JavaScript core', help: 'Strict order. Everything later leans on these.', lanes: [{ courses: ['js-fundamentals', 'arrays-objects', 'functions-deep', 'async-js', 'errors-modules'] }] },
+  { title: 'TypeScript', help: 'Take it while the JavaScript is fresh.', lanes: [{ courses: ['ts-basics', 'ts-apps'] }] },
+  { title: 'Backend and frontend', help: 'Two independent branches: do one first, or alternate.', lanes: [
+    { title: 'Backend', courses: ['node-core', 'http-rest', 'express-api', 'sql-data'] },
+    { title: 'Frontend', courses: ['react-fundamentals', 'react-state', 'react-ts'] },
+  ] },
+  { title: 'Full stack', help: 'Both branches meet here.', lanes: [{ courses: ['fullstack-crud', 'engineering-practice'] }] },
+];
+
+/** Learning goals. Each puts a set of courses first; the rest of the curriculum follows in order. */
+export const PATHS: { id: 'ground-up' | 'ship' | 'interview' | 'read'; title: string; help: string; courses: string[] }[] = [
+  { id: 'ground-up', title: 'Learn from the ground up', help: 'The core path in order, JavaScript to full-stack CRUD.', courses: [] },
+  { id: 'ship', title: 'Ship CRUD features better', help: 'Everyday feature work: edits, list screens, relationships, forms, data access, tests.',
+    courses: ['crud-updates', 'crud-lists', 'crud-relations', 'forms-ux', 'data-access', 'testing-quality', 'read-js', 'read-react', 'read-node'] },
+  { id: 'read', title: 'Read and debug code faster', help: 'Traces, bug hunts and debugging technique in JS, TS, React and Node.',
+    courses: ['read-js', 'read-ts', 'read-react', 'read-node', 'debugging-craft', 'code-reading'] },
+  { id: 'interview', title: 'Prepare for interviews', help: 'Coding patterns, concept recall, and system design loops for CRUD web roles.',
+    courses: ['interview-coding', 'interview-concepts', 'system-design-crud', 'system-design-interview', 'design-leveling', 'architecture-decisions', 'design-follow-ups', 'design-mock-loops'] },
+];

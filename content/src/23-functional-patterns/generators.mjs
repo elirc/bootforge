@@ -50,7 +50,7 @@ One more tool: \`yield* other\` delegates to another iterable, yielding each of 
         What has been logged so far?
       `,
       options: [
-        "Nothing — the body does not run until the first next() call",
+        "Nothing yet",
         "'running'",
         "'running' followed by 1",
         'It throws: generator functions cannot be called directly',
@@ -331,7 +331,7 @@ This consumer-side bounding is the deal with infinite sequences: the producer pr
       slug: 'quiz-infinite-spread',
       prompt: 'With `function* naturals() { let n = 1; while (true) yield n++; }` — what does `[...naturals()]` do?',
       options: [
-        'It never terminates — spread keeps pulling until done, and done never comes',
+        'It never terminates',
         'It returns the first 1000 numbers',
         'It throws a RangeError immediately',
         'It returns an empty array because the generator is lazy',

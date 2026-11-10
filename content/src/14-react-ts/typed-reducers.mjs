@@ -54,8 +54,8 @@ default: {
       slug: 'quiz-narrowing',
       prompt: "Inside `case 'add':` of a reducer over the union above, what is the type of `action`?",
       options: [
-        'The full TodoAction union',
-        "Exactly `{ type: 'add'; text: string }` — the switch narrowed it by the discriminant",
+        'The full TodoAction union, until `action.text` is checked',
+        "`{ type: 'add'; text: string }`",
         '`{ type: string }`',
         '`any` — switch disables checking',
       ],
@@ -67,10 +67,10 @@ default: {
       slug: 'quiz-never-trick',
       prompt: 'What does `const _x: never = action;` in the default arm of a reducer switch accomplish?',
       options: [
-        'It throws on unknown actions at runtime',
-        'Compile-time exhaustiveness: adding a new action member without a case makes this assignment a type error',
+        'It throws a TypeError at runtime when an unknown action reaches the default arm',
+        'A compile error when a new action member has no case',
         'It removes the need for a return',
-        'It improves switch performance',
+        'It lets the compiler turn the switch into a lookup table with no default arm',
       ],
       answer: 1,
       explanation:
@@ -522,8 +522,8 @@ default: {
       prompt: 'withHistory is typed `<S, A extends { type: string }>`. What does the constraint on A buy?',
       options: [
         'It makes actions serializable',
-        'The wrapper can safely read `action.type` to detect undo/redo, while A keeps each reducer’s full action union',
-        'It forbids extra fields on actions',
+        'The wrapper can read `action.type`, while A keeps the full action union',
+        'It widens A to `{ type: string }`, so inner reducers lose their payload types',
         'It is required for switch statements',
       ],
       answer: 1,
@@ -535,7 +535,7 @@ default: {
       prompt: 'Which payload for a "rename todo" action is best typed?',
       options: [
         "`{ type: 'rename'; todo: Todo }` — the whole updated todo",
-        "`{ type: 'rename'; id: number; text: string }` — identity plus the new fact",
+        "`{ type: 'rename'; id: number; text: string }`",
         "`{ type: 'rename'; nextState: Todo[] }`",
         "`{ type: 'rename'; payload: any }`",
       ],
@@ -675,8 +675,8 @@ default: {
       prompt: "For action types, why do TS codebases prefer string-literal unions ('add' | 'remove') over `enum ActionType { Add, Remove }`?",
       options: [
         'Enums are deprecated',
-        'Literal unions are erased to plain strings — zero runtime artifact, structurally match plain `{ type: "add" }` objects from logs/tests/JS, and narrow in switches just as well',
-        'Enums cannot be used in switch statements',
+        'Literal unions leave no runtime object and match plain `{ type: "add" }` data',
+        'Enum members do not narrow in a `switch`, so exhaustiveness checks fail',
         'Unions are faster at runtime',
       ],
       answer: 1,

@@ -11,8 +11,26 @@ import fetchLifecycle from './13-react-state/fetch-lifecycle.mjs';
 import liftingState from './13-react-state/lifting-state.mjs';
 import systemsView from './13-react-state/systems-view.mjs';
 import practiceLab from './13-react-state/practice-lab.mjs';
+import components from './13-react-state/components.mjs';
 
-const course = {
+/** Appends each lesson's real-component exercises (components.mjs) after its existing ones. */
+function withComponents(spec) {
+  const used = new Set();
+  const modules = spec.modules.map((m) => ({
+    ...m,
+    lessons: m.lessons.map((l) => {
+      const extra = components[l.id];
+      if (!extra) return l;
+      used.add(l.id);
+      for (const ex of extra) if (l.exercises.some((e) => e.id === ex.id)) throw new Error(`components.mjs: duplicate slug ${l.id}/${ex.id}`);
+      return { ...l, exercises: [...l.exercises, ...extra] };
+    }),
+  }));
+  for (const id of Object.keys(components)) if (!used.has(id)) throw new Error(`components.mjs: unknown lesson ${id}`);
+  return { ...spec, modules };
+}
+
+const course = withComponents({
   id: 'react-state',
   order: 13,
   title: 'React State & Effects',
@@ -35,7 +53,7 @@ const course = {
     ]),
     practiceLab,
   ],
-};
+});
 
 // Concept-skill tags (cross-course review threads) and designated review alternates.
 // Every difficulty-3 challenge has exactly one alternate in its own lesson.

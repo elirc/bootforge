@@ -43,6 +43,49 @@
 
 /* Skill check summary */
 .practice-session .check-result { margin: 12px 0; }
-.practice-session .check-lessons { margin: 8px 0 0; padding-left: 1.4em; display: grid; gap: 4px; }
-.practice-session .check-lessons li.known > span:first-child { color: var(--green); }
-.practice-session .check-lessons li.gap > span:first-child { color: var(--red, #cf222e); }
+.practice-session .check-lessons { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.practice-session .check-lessons li { display: flex; gap: 8px; align-items: flex-start; }
+.practice-session .check-lessons .check-mark { display: inline-flex; padding-top: 3px; }
+.practice-session .check-lessons .check-lesson-text { min-width: 0; overflow-wrap: anywhere; }
+.practice-session .check-lessons li.known .check-mark { color: var(--green); }
+.practice-session .check-lessons li.gap .check-mark { color: var(--gold); }
+.practice-session .check-lessons li.skipped .check-mark { color: var(--muted); width: 16px; justify-content: center; padding-top: 0; }
+.practice-session .check-mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 16px 0 4px; }
+.practice-session .check-mark-row .btn { display: inline-flex; align-items: center; gap: 6px; }
+.practice-session .practice-summary-earned { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.practice-session .practice-summary-earned .icon { color: var(--muted); }
+.practice-session .summary-list h2 { font-size: 1rem; margin: 18px 0 6px; }
+.practice-session .summary-list ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.practice-session .summary-list li { display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+.practice-session .summary-list li > .icon { margin-top: 3px; color: var(--muted); }
+.practice-session .btn[aria-disabled='true'], .practice-page .btn[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
+.practice-session .ex-tab .icon { vertical-align: -3px; }
+
+/* Timed mode countdown */
+.practice-session .practice-context .practice-timer { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: var(--muted); margin-left: auto; }
+.practice-session .practice-timer.low { color: var(--gold); }
+.practice-session .practice-timer.up { color: var(--red); }
+.practice-session .visually-hidden, .practice-page .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Builder: method chips (replace the old Type select and the Study modes page) */
+.practice-page .practice-filters { grid-template-columns: 2fr 1fr 1fr; }
+.practice-page .method-chips { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.practice-page .method-chips legend { width: 100%; padding: 0; }
+.practice-page .method-chips[disabled] { opacity: 0.55; }
+.practice-page .method-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; padding: 5px 12px; cursor: pointer; }
+.practice-page .method-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.practice-page .method-chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.practice-page .method-chip .icon { color: var(--muted); }
+.practice-page .method-chip.picked .icon { color: var(--accent); }
+.practice-page .method-chip .method-count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.78rem; }
+.practice-page .method-chips[disabled] .method-chip { cursor: default; }
+.practice-page .method-help { margin: -8px 0 0; }
+.practice-page .practice-timed { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.practice-page .practice-timed input { margin-top: 5px; flex-shrink: 0; }
+.practice-page .practice-timed .small { display: block; }
+@media (max-width: 700px) {
+  .practice-page .practice-filters { grid-template-columns: 1fr; }
+  .practice-page .method-chip { min-height: 40px; }
+  .practice-session .practice-context .practice-timer { margin-left: 0; }
+  .practice-session .check-mark-row .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+}

@@ -65,10 +65,10 @@ The ordering is a contract: absence is checked first (an absent optional field s
       slug: 'quiz-absence',
       prompt: 'Why must "field is absent" be tested with `value === undefined` rather than `!value`?',
       options: [
-        '`!value` is also true for 0, empty string, false, and null — all legitimate submitted values that would be wrongly treated as missing',
+        '`!value` is also true for 0, `""`, false, and null',
         '`undefined` is faster to compare',
         '`!value` throws on undefined',
-        'There is no difference for JSON bodies',
+        'JSON bodies never contain falsy values, so both checks behave the same',
       ],
       answer: 0,
       explanation:
@@ -78,8 +78,8 @@ The ordering is a contract: absence is checked first (an absent optional field s
       slug: 'quiz-field-keyed',
       prompt: 'Why return errors keyed by field (`{ title: ["required"], priority: ["must be <= 5"] }`) instead of a flat list of strings?',
       options: [
-        'The client can render each message next to the input it belongs to — and submitting a fixed form re-validates everything in one round trip',
-        'Objects are smaller than arrays over the network',
+        'The client can show each message next to its input',
+        'Objects compress better than arrays, so the error response is smaller',
         'HTTP requires error objects to be keyed',
         'Flat lists cannot hold more than one error',
       ],
@@ -410,9 +410,9 @@ The ordering is a contract: absence is checked first (an absent optional field s
       slug: 'quiz-sanitize-first',
       prompt: "The pipeline is sanitize → validate, in that order. What breaks if you validate first?",
       options: [
-        "Honest input gets rejected: '  3 ' fails a number check that its sanitized self (3) would pass, and ' alice ' fails patterns its trimmed self satisfies",
+        "Honest input like '  3 ' fails a check its trimmed value would pass",
         'Nothing — the two steps are independent',
-        'Validation becomes slower',
+        'Validation runs twice per field, so every error message appears in duplicate',
         'Sanitize would throw on invalid input',
       ],
       answer: 0,
@@ -678,7 +678,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       slug: 'quiz-result-vs-throw',
       prompt: 'Why do services in this course return `{ ok: false, error }` for "todo not found" instead of throwing an exception?',
       options: [
-        'Not-found is an expected, routine outcome; as a return value it must be handled (or visibly ignored) at the call site, and the type of the function tells the whole story',
+        'Not-found is an expected outcome the call site must handle',
         'Exceptions are not allowed in Node services',
         'Throwing is slower, and performance dominates the design',
         'Results and exceptions are interchangeable; this is pure style',
@@ -691,7 +691,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       slug: 'quiz-di-idgen',
       prompt: 'The service takes `idGen` and `now` as factory parameters. What does this buy the test suite?',
       options: [
-        'Total determinism: tests pass a counter and a frozen clock, so created objects can be asserted with deepStrictEqual — exact ids, exact timestamps',
+        'Determinism: tests can assert exact ids and timestamps',
         'Faster execution, since Date.now() is slow',
         'Nothing — tests could monkey-patch the globals instead, which is equivalent and equally safe',
         'It lets the service create ids without a database',
@@ -1124,10 +1124,10 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       slug: 'quiz-thin-handlers',
       prompt: 'After this refactor the HTTP handler is ~3 lines: parse input, call the service, send the Result. What is the architectural payoff?',
       options: [
-        'The business rules become transport-independent — the same service runs under HTTP today, a CLI or queue worker tomorrow, and unit tests forever, none of which fake req/res',
+        'The business rules become transport-independent',
         'Shorter files parse faster in Node',
         'It removes the need for validation',
-        'Handlers can now be written in any language',
+        'Express can now cache each handler\'s response without extra code',
       ],
       answer: 0,
       explanation:
@@ -1268,8 +1268,8 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
       slug: 'quiz-derive-not-store',
       prompt: 'Why is the visible list computed as `project(serverItems, pending)` on every render instead of stored and edited in place?',
       options: [
-        'Rollback becomes trivial — dropping a failed op from `pending` automatically removes its effect from the next projection; no inverse operations needed',
-        'Projection is faster than reading a stored array',
+        'Rollback is dropping the failed op from `pending`',
+        'Projection is faster, since reading a stored array copies it on every render',
         'Stored arrays cannot be rendered by UI frameworks',
         'It avoids keeping serverItems in memory',
       ],
@@ -1281,10 +1281,10 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
       slug: 'quiz-reconcile-truth',
       prompt: 'When the server responds to a confirmed add with its canonical state, who wins — the optimistic item (temp id) or the server row (real id)?',
       options: [
-        'The server, always: serverItems is replaced wholesale with the server state and the confirmed op is dropped from pending',
+        'The server: replace serverItems and drop the confirmed op',
         'The optimistic item — the user saw it first',
         'They are merged field by field, client fields winning',
-        'Whichever has the newer timestamp',
+        'Whichever copy has the newer `updatedAt` timestamp wins the merge',
       ],
       answer: 0,
       explanation:
@@ -1780,8 +1780,8 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       slug: 'quiz-middleware-order',
       prompt: 'In the stack auth → validation → service, why does auth run first?',
       options: [
-        'Unauthenticated requests should spend zero further work and learn nothing — not even whether their body was valid or the resource exists',
-        'Validation is slower than auth',
+        'So unauthenticated callers cost no further work and learn nothing',
+        'Auth sets the session cookie, which the body parser needs to read the body',
         'The order never matters as long as all three run',
         'Because 401 is numerically greater than 400',
       ],
@@ -1970,7 +1970,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       slug: 'quiz-single-response',
       prompt: 'A handler calls `res.status(404).json({...})` for a missing row but forgets to `return`, so execution continues into the 200 path. In our fake-res model, what does the test observe?',
       options: [
-        'statusCode 200 and the success body — the second status/json calls overwrite the first, masking the 404 entirely',
+        'statusCode 200 and the success body',
         'The fake res throws on the second json call',
         'Both responses are recorded as an array',
         'statusCode 404 is kept because the first write wins',

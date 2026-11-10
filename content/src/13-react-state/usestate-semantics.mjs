@@ -304,8 +304,8 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
         'What is the difference between `useState(buildBigList())` and `useState(() => buildBigList())`?',
       options: [
         'None — they are equivalent',
-        'The first runs `buildBigList` on EVERY render; the second only on the first render',
-        'The second stores a function in state instead of a list',
+        'The first runs `buildBigList` on EVERY render, the second only once',
+        'The second stores the function itself in state, so you must call it to read the list',
         'The first is a syntax error',
       ],
       answer: 1,

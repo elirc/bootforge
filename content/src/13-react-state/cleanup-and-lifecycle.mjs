@@ -43,7 +43,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       options: [
         'Only when the component unmounts',
         'Before every re-run of that effect AND at unmount',
-        'After every render',
+        'After every render, whether or not the effect’s deps changed',
         'Only in StrictMode',
       ],
       answer: 1,
@@ -55,14 +55,14 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       prompt:
         'An effect with `[roomId]` deps runs for room "a", then `roomId` becomes "b". The cleanup that runs before the new setup — which `roomId` does it see?',
       options: [
-        '"b" — cleanup always sees current props',
-        '"a" — the cleanup was created by the previous setup and closed over the old value',
+        '"b": cleanup runs after the new render, so it reads the current props',
+        '"a", the value in the previous setup’s closure',
         'undefined — cleanup has no access to deps',
         'Both, as arguments',
       ],
       answer: 1,
       explanation:
-        'The cleanup function is the return value of the PREVIOUS setup call, so its closure holds the previous render’s values. That is exactly what you want: it must unsubscribe the OLD room. This pairing — each setup owns its matching teardown — is why closures, not lifecycle methods, are the right tool.',
+        'The cleanup function is the return value of the PREVIOUS setup call, so its closure holds the previous render’s values, even though it runs after the new render. That is exactly what you want: it must unsubscribe the OLD room. This pairing — each setup owns its matching teardown — is why closures, not lifecycle methods, are the right tool.',
     }),
     quiz({
       slug: 'quiz-return-call-bug',
@@ -70,13 +70,13 @@ We simulate all of this with a **fake event bus** that records calls, and with p
         'Spot the bug:\n```js\nuseEffect(() => {\n  const unsub = bus.subscribe(room, cb);\n  return unsub();\n}, [room]);\n```',
       options: [
         'Nothing — this is correct',
-        '`unsub()` is CALLED immediately: the subscription dies instantly and the cleanup slot gets `undefined`',
+        '`unsub()` is CALLED immediately: the subscription ends and no cleanup is returned',
         '`subscribe` cannot be called inside useEffect',
-        'The deps array should be empty',
+        'The deps array should be empty, since a subscription must be created only once per mount',
       ],
       answer: 1,
       explanation:
-        '`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the "cleanup". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it.',
+        '`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the "cleanup". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it. `[room]` is the right deps array: a new room needs a new subscription.',
     }),
     outputEx({
       slug: 'output-lifecycle-trace',
@@ -498,8 +498,8 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       prompt: 'Which of these does a fetch-in-effect cleanup typically do?',
       options: [
         'Retry the request with backoff',
-        'Flip an `ignore` flag (and/or call `controller.abort()`) so a late response cannot write state',
-        'Clear the component’s state back to idle',
+        'Flip an `ignore` flag or call `controller.abort()` so a late response cannot write state',
+        'Reset the component’s state to idle so the next render starts the request over from scratch',
         'Nothing — fetches clean up themselves',
       ],
       answer: 1,
@@ -543,13 +543,13 @@ We simulate all of this with a **fake event bus** that records calls, and with p
         'Why is `useEffect(async () => { const d = await load(); setData(d); }, [])` wrong?',
       options: [
         'Effects cannot contain await at all',
-        'An async function returns a Promise — React treats the return value as the cleanup, and a Promise is not a cleanup function',
-        'It runs before render instead of after',
+        'An async function returns a Promise, but React expects the return value to be a cleanup function',
+        'The await pauses rendering until load() resolves, so the whole component blocks while data loads',
         'setData cannot be called asynchronously',
       ],
       answer: 1,
       explanation:
-        'The effect’s return value is reserved for the cleanup. An async function ALWAYS returns a Promise, so React gets a Promise where it expects a function (or undefined) — the cleanup is silently lost and React warns. Correct form: declare an inner async function (or .then chain) and call it; return a real cleanup.',
+        'The effect’s return value is reserved for the cleanup. An async function ALWAYS returns a Promise, so React gets a Promise where it expects a function (or undefined) — the cleanup is silently lost and React warns. Correct form: declare an inner async function (or .then chain) and call it; return a real cleanup. Effects run after render, so the await never blocks rendering.',
     }),
     codeEx({
       slug: 'effect-manager-challenge',

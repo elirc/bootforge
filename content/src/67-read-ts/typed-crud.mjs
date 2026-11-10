@@ -398,7 +398,7 @@ const validators = lesson('validators', 'Reading a Validation Library', validato
     slug: 'quiz-optional-null', title: 'optional() and null', difficulty: 2, skills: ['code-reading', 'crud-validation'],
     reviewOf: ref('validators', 'fix-array-validator'),
     prompt: 'A client sends `{ "title": "x", "priority": null }` to the lesson\'s `createTask` schema. What is the result?',
-    options: ['An error: `priority` "must be an integer"', '`ok`, with no `priority` key', '`ok`, with `priority: null`', 'An error: unknown field `priority`'],
+    options: ['An error: `priority` "must be an integer"', '`ok`, with no `priority` key, since `optional` treats `null` as absent', '`ok`, with `priority: null`', 'An error: unknown field `priority`'],
     answer: 0,
     hints: ['Which values does `optional` treat as absent?'],
     explanation: '`optional` short-circuits only on `undefined`, so `null` is passed to `int()`, which rejects it. Whether `null` should mean "absent", "clear" or "invalid" is an API design decision. The code tells you which one this API made.',

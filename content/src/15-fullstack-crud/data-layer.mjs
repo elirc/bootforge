@@ -50,7 +50,7 @@ Hand a caller a direct reference into your store and every function in the codeb
       prompt:
         'A repository `findById` returns the stored object itself (not a copy). A handler then does `row.title = ""` for display purposes. What happens?',
       options: [
-        'The stored row is silently corrupted — every future reader sees the blanked title, with no insert/update call in sight',
+        'The stored row itself now has an empty title for every reader',
         'Nothing — objects returned from functions are frozen',
         'An error, because repositories lock their rows',
         'Only that handler sees the change; objects are copied on assignment',
@@ -63,9 +63,9 @@ Hand a caller a direct reference into your store and every function in the codeb
       slug: 'quiz-soft-delete',
       prompt: 'Why do many production systems *soft-delete* (set a `deletedAt` timestamp) instead of actually removing rows?',
       options: [
-        'Recovery, audit trails, and referential integrity: the row still exists for undo, history, and anything that points at it — it is just filtered out of normal reads',
+        'It keeps the row for undo, history, and foreign keys',
         'DELETE statements are slower than UPDATE statements',
-        'Databases cannot actually remove rows',
+        'A DELETE cannot be undone even inside an open transaction',
         'Soft-deleted rows use less disk space',
       ],
       answer: 0,
@@ -76,9 +76,9 @@ Hand a caller a direct reference into your store and every function in the codeb
       slug: 'quiz-null-vs-throw',
       prompt: 'Why does `findById` return `null` for a missing row instead of throwing?',
       options: [
-        '"Not there" is an expected outcome every caller must consider — a null return forces the check at the call site, and the 404 branch is ordinary control flow, not exception handling',
+        'A missing row is an expected outcome, not an exceptional one',
         'Throwing is forbidden inside factory functions',
-        'null is faster to create than an Error object',
+        'Creating an Error captures a stack trace, which is too slow for every lookup',
         'So that findById can be used in template literals',
       ],
       answer: 0,
@@ -702,7 +702,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       slug: 'quiz-params-not-concat',
       prompt: 'Why `WHERE title LIKE \'%\' || ? || \'%\'` with a bound parameter, instead of building `\'%\' + search + \'%\'` into the SQL string in JavaScript?',
       options: [
-        "A bound parameter is data, never SQL — a search term like `'; DROP TABLE todos;--` cannot change the statement's meaning",
+        'A bound value stays data and can never change the SQL statement',
         'String concatenation in JavaScript is slower than SQL concatenation',
         'SQLite does not allow % characters in SQL text',
         'Both are equally safe; it is a style preference',
@@ -1003,7 +1003,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       slug: 'quiz-rollback',
       prompt: 'Inside a transaction you ran one UPDATE, then discovered the business rule fails. What does `ROLLBACK` do?',
       options: [
-        'Undoes every change made since BEGIN, as if the transaction never happened, and ends it',
+        'Undoes every change made since BEGIN and ends the transaction',
         'Undoes only the most recent statement',
         'Marks the transaction failed but keeps the changes for inspection',
         'Retries the transaction from the top',
@@ -1017,7 +1017,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       prompt:
         'An optimistic-concurrency UPDATE (`... WHERE id = ? AND version = ?`) reports `changes: 0` while the row definitely exists. What happened, and what should the API return?',
       options: [
-        'Another writer bumped the version since this client read the row — return 409 Conflict so the client can re-fetch and re-apply',
+        'Another writer bumped the version; return 409 Conflict',
         'The database is busy — return 503 and retry automatically',
         'Nothing changed because the new values equal the old ones — return 200',
         'The row is locked — wait and run the UPDATE again unchanged',
@@ -1381,7 +1381,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       slug: 'quiz-nested-begin',
       prompt: "A request handler starts failing with `cannot start a transaction within a transaction` on every call. What is the most likely bug?",
       options: [
-        'An earlier code path returned (or threw) without COMMIT or ROLLBACK, leaving a transaction dangling open on the connection',
+        'A previous request left its transaction open without COMMIT or ROLLBACK',
         'The database file is corrupted',
         'Two different tables were written in one transaction, which is not allowed',
         'BEGIN was spelled in uppercase',
@@ -1634,9 +1634,9 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
       slug: 'quiz-why-ordered',
       prompt: 'Why must migrations run in a fixed order, with the applied ones recorded?',
       options: [
-        'Later migrations build on earlier ones (0002 alters the table 0001 created) — and recording is what makes re-running the runner a safe no-op',
+        'Later migrations build on earlier ones; the record makes re-runs a no-op',
         'Databases require alphabetical DDL',
-        'Order only matters for performance',
+        'Order lets migrations run in parallel; the record is a log of who ran them',
         'Recording is just for debugging; the runner would work without it',
       ],
       answer: 0,
@@ -1648,7 +1648,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
       prompt:
         'You need to rename the `title` column to `name` on a live system with old app servers still running. What is the safe sequence?',
       options: [
-        'Expand-migrate-contract: add `name`, copy the data, deploy code that writes/reads `name`, and only then drop `title` in a later migration',
+        'Add `name`, copy data, switch code to `name`, then drop `title` later',
         'One RENAME COLUMN migration — databases handle live renames transparently',
         'Drop `title` first so nothing writes to it, then add `name`',
         'Renames are impossible on live systems',
@@ -1661,7 +1661,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
       slug: 'quiz-edit-applied',
       prompt: 'A reviewer asks you to change a column type in migration 0002 — which already ran in production. What do you do?',
       options: [
-        'Write a NEW migration 0005 that alters the type; never edit an applied migration',
+        'Write a NEW migration 0005 that alters the type',
         'Edit 0002 — the runner will notice the change and re-run it',
         'Edit 0002 and delete its row from _migrations in production',
         'Edit 0002 but keep the same id so the history stays clean',

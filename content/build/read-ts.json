@@ -402,6 +402,308 @@
        ]
       }
      ]
+    },
+    {
+     "id": "compiler-errors",
+     "title": "Fix the Type Error: Reading Compiler Messages",
+     "explanation": "\n## Reading a compiler error\n\nEvery error from `tsc` has the same parts: **where** (line:column), a **code** (`TS2339`), a first line\nthat states the problem, and indented lines that explain *why*, from the outside in. Reading all of it\nusually tells you the fix; the first line alone often does not.\n\n### Worked example\n\n```ts\ntype Reply = { status: 'sent'; messageId: string } | { status: 'bounced'; reason: string };\n\nfunction summary(r: Reply): string {\n  if (r.reason) return 'bounced: ' + r.reason;   // line 4\n  return 'sent as ' + r.messageId;\n}\n```\n\n```text\n4:9 TS2339 Property 'reason' does not exist on type 'Reply'.\n  Property 'reason' does not exist on type '{ status: \"sent\"; messageId: string; }'.\n```\n\nWalk it:\n\n1. **4:9** points at `r.reason` in the `if`.\n2. **TS2339** is \"property does not exist\". On a union, a property is readable only if *every* member has it.\n3. The indented line names the member that lacks it: the sent shape. So the compiler is not saying the\n   field is wrong, it is saying you have not yet proved which member you hold.\n4. The fix is a check the compiler understands: `if (r.status === 'bounced') return 'bounced: ' + r.reason;`.\n   Inside the `if`, `r` is narrowed to the bounced member, and below it to the sent member, so\n   `r.messageId` compiles too.\n\n### Codes you will meet most\n\n- **TS2322 / TS2345**: a value is not assignable to the target type (an assignment or an argument). Read\n  the indented lines down to the property that differs.\n- **TS18048 / TS2532**: a value may be `undefined`. Handle the missing case; do not silence it with `!`.\n- **TS2339**: the property is not on the type (or not on every member of a union). Narrow first.\n- **TS7006 / TS7053**: something is implicitly `any` (an untyped parameter, an index into `{}`). Give it a type.\n- **TS1064**: an `async` function declared with a non-`Promise` return type.\n\n### Common mistakes\n\n- Reaching for `as`, `!` or `any`. Each makes the error go away and keeps the bug: the compiler was\n  describing a real case (a missing product, a failed result) that the code does not handle.\n- Fixing the line the error points at when the cause is elsewhere. A widened `status: string` is reported\n  where the object is used, but the cause is where it was declared.\n- Changing the shared type to fit the broken code (adding `error?: string` to the success shape) instead of\n  fixing the code to fit the type.\n\nIn the exercises below, the starter is the code that fails and the prompt shows the compiler's output.\nThey are graded by the compiler and by run-time tests.\n",
+     "exercises": [
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/quiz-union-property-error",
+       "type": "quiz",
+       "title": "What is TS2339 telling you?",
+       "prompt": "```ts\ntype Shape = { kind: 'circle'; radius: number } | { kind: 'square'; side: number };\n\nexport function area(s: Shape): number {\n  return s.side * s.side;\n}\n```\n\nThe compiler reports (twice, once per `s.side`):\n\n```text\n4:12 TS2339 Property 'side' does not exist on type 'Shape'.\n  Property 'side' does not exist on type '{ kind: \"circle\"; radius: number; }'.\n```\n\nWhat does it mean?",
+       "difficulty": 2,
+       "xp": 15,
+       "options": [
+        "The union needs a `side?: number` field added to its circle member",
+        "The code has not proved which member `s` is, and circles have no `side`",
+        "The property is misspelled, and the square member names this field differently",
+        "TypeScript cannot read fields of a union until it is cast to one member"
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "On a union you may read a property only when every member has it. The indented line names the member that lacks `side`, so the fix is to narrow first (`switch (s.kind)` with a case per shape), not to change the type or cast. Adding an optional `side` to the circle would compile, but it would allow a circle with a side and still compute the wrong area for circles.",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "type-narrowing"
+       ]
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/match-error-codes",
+       "title": "Error code to fix",
+       "prompt": "Match each compiler error to the fix that addresses its cause.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Read the type named at the end of each message: it tells you what the compiler had to work with."
+       ],
+       "explanation": "Each code names a different gap. \"Possibly undefined\" is a missing branch. \"Not assignable to Status\" usually comes from a literal widened to `string` where it was declared. An index into `{}` means the empty object was never given a type. A property missing on `T` means the generic promised nothing about `T`. An `async` function always returns a Promise, so its declared type must be one.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "`TS18048 'product' is possibly 'undefined'.`",
+         "right": "Handle the not-found case before using it"
+        },
+        {
+         "left": "`TS2322 Type 'string' is not assignable to type 'Status'.`",
+         "right": "Keep the literal type where the value is declared"
+        },
+        {
+         "left": "`TS7053 Element implicitly has an 'any' type ... type '{}'.`",
+         "right": "Give the accumulator a Record type"
+        },
+        {
+         "left": "`TS2339 Property 'id' does not exist on type 'T'.`",
+         "right": "Constrain the type parameter"
+        },
+        {
+         "left": "`TS1064 The return type of an async function ... must be ... Promise<T>`",
+         "right": "Declare the result as a Promise"
+        }
+       ],
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "type-narrowing"
+       ]
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-possibly-undefined",
+       "type": "code",
+       "title": "Fix: 'product' is possibly 'undefined'",
+       "prompt": "`priceOf` does not compile:\n\n```text\n5:10 TS18048 'product' is possibly 'undefined'.\n```\n\n`find` returns `undefined` when nothing matches, and the code does not handle that. Make an unknown\nsku throw `Error('unknown sku: ' + sku)`; a known sku returns its price.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type Product = { sku: string; name: string; price: number };\n\nexport function priceOf(products: Product[], sku: string): number {\n  const product = products.find((p) => p.sku === sku);\n  return product.price;\n}",
+       "solution": "export type Product = { sku: string; name: string; price: number };\n\nexport function priceOf(products: Product[], sku: string): number {\n  const product = products.find((p) => p.sku === sku);\n  if (product === undefined) throw new Error('unknown sku: ' + sku);\n  return product.price;\n}",
+       "tests": [
+        {
+         "name": "a known sku returns its price",
+         "code": "\n          assert.equal(typeof mod.priceOf, 'function', 'export priceOf');\n          const products = [{ sku: 'A1', name: 'Mug', price: 900 }, { sku: 'B2', name: 'Pen', price: 150 }];\n          assert.equal(mod.priceOf(products, 'B2'), 150);\n        "
+        },
+        {
+         "name": "an unknown sku throws a clear error",
+         "code": "\n          assert.throws(() => mod.priceOf([{ sku: 'A1', name: 'Mug', price: 900 }], 'Z9'), /unknown sku: Z9/);\n        "
+        }
+       ],
+       "hints": [
+        "Add a check between the `find` and the `return`.",
+        "After `if (product === undefined) throw ...`, the compiler narrows `product` to `Product`."
+       ],
+       "explanation": "TS18048 is the compiler pointing at a real run-time case: a discontinued product makes `find` return `undefined`, and `product.price` would throw a `TypeError` far from the cause. A check that throws a named error handles the case and narrows `product` for the next line. Writing `product!.price` would compile and keep the crash.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging",
+        "error-handling"
+       ],
+       "tier": "core",
+       "typeTests": "// test: priceOf still takes products and a sku and returns a number\nconst r: Expect<Equal<ReturnType<typeof mod.priceOf>, number>> = true;\nconst p: Expect<Equal<Parameters<typeof mod.priceOf>[0], mod.Product[]>> = true;\n\n// test: Product is unchanged\nconst t: Expect<Equal<mod.Product, { sku: string; name: string; price: number }>> = true;"
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-widened-literal",
+       "type": "code",
+       "title": "Fix: Type 'string' is not assignable to type 'Status'",
+       "prompt": "`newTicket` does not compile:\n\n```text\n7:3 TS2322 Type '{ title: string; id: number; status: string; }' is not assignable to type 'Ticket'.\n  Types of property 'status' are incompatible.\n    Type 'string' is not assignable to type 'Status'.\n```\n\nThe error is reported on line 7, but the cause is on line 4. Fix the declaration so `status` keeps the\ntype `Status`. Behaviour stays the same: defaults are `title: 'Untitled'`, `status: 'open'`, and a\nnon-empty `title` argument replaces the default title.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts (`as const` and `satisfies` are fine), `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type Status = 'open' | 'closed';\nexport type Ticket = { id: number; title: string; status: Status };\n\nconst defaults = { title: 'Untitled', status: 'open' };\n\nexport function newTicket(id: number, title?: string): Ticket {\n  return { ...defaults, id, ...(title ? { title } : {}) };\n}",
+       "solution": "export type Status = 'open' | 'closed';\nexport type Ticket = { id: number; title: string; status: Status };\n\nconst defaults: Omit<Ticket, 'id'> = { title: 'Untitled', status: 'open' };\n\nexport function newTicket(id: number, title?: string): Ticket {\n  return { ...defaults, id, ...(title ? { title } : {}) };\n}",
+       "tests": [
+        {
+         "name": "defaults apply",
+         "code": "\n          assert.equal(typeof mod.newTicket, 'function', 'export newTicket');\n          assert.deepStrictEqual(mod.newTicket(1), { title: 'Untitled', status: 'open', id: 1 });\n        "
+        },
+        {
+         "name": "a title replaces the default",
+         "code": "\n          assert.deepStrictEqual(mod.newTicket(2, 'Login fails'), { title: 'Login fails', status: 'open', id: 2 });\n          assert.equal(mod.newTicket(3, '').title, 'Untitled');\n        "
+        }
+       ],
+       "hints": [
+        "Hover `defaults` in your head: without an annotation, `{ status: 'open' }` is inferred as `{ status: string }`.",
+        "Annotate `defaults` (`Omit<Ticket, 'id'>` or `{ title: string; status: Status }`), or keep the literal with `satisfies`/`as const`."
+       ],
+       "explanation": "A `const` object's properties are mutable, so TypeScript widens `'open'` to `string` when it infers the object's type. The mismatch only surfaces when the object meets `Ticket` on line 7, three lines from the cause. Annotating the declaration (or using `satisfies`) keeps `status` as `Status` from the start, and the error disappears where it was reported.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging"
+       ],
+       "typeTests": "// test: newTicket returns a Ticket whose status is Status\nconst r: Expect<Equal<ReturnType<typeof mod.newTicket>, mod.Ticket>> = true;\nconst t = mod.newTicket(1);\nconst s: Expect<Equal<typeof t.status, mod.Status>> = true;\n\n// test: the exported types are unchanged\nconst st: Expect<Equal<mod.Status, 'open' | 'closed'>> = true;\nconst tk: Expect<Equal<mod.Ticket, { id: number; title: string; status: mod.Status }>> = true;"
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-untyped-accumulator",
+       "type": "code",
+       "title": "Fix: implicit any when indexing {}",
+       "prompt": "`countBy` does not compile:\n\n```text\n3:5 TS7053 Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{}'.\n  No index signature with a parameter of type 'string' was found on type '{}'.\n3:21 TS7053 Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{}'.\n  No index signature with a parameter of type 'string' was found on type '{}'.\n```\n\n`reduce` takes its accumulator type from the initial value, and `{}` has no keys. Give the accumulator\nthe type `Record<string, number>` so `countBy(['a', 'b', 'a'])` returns `{ a: 2, b: 1 }` and its\nreturn type is `Record<string, number>`.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export function countBy(items: string[]) {\n  return items.reduce((counts, item) => {\n    counts[item] = (counts[item] ?? 0) + 1;\n    return counts;\n  }, {});\n}",
+       "solution": "export function countBy(items: string[]) {\n  return items.reduce<Record<string, number>>((counts, item) => {\n    counts[item] = (counts[item] ?? 0) + 1;\n    return counts;\n  }, {});\n}",
+       "tests": [
+        {
+         "name": "counts each item",
+         "code": "\n          assert.equal(typeof mod.countBy, 'function', 'export countBy');\n          assert.deepStrictEqual(mod.countBy(['a', 'b', 'a']), { a: 2, b: 1 });\n          assert.deepStrictEqual(mod.countBy([]), {});\n        "
+        }
+       ],
+       "hints": [
+        "`reduce` has a type parameter for the accumulator: `items.reduce<T>(fn, initial)`.",
+        "Either `items.reduce<Record<string, number>>(...)` or a typed variable `const start: Record<string, number> = {}` passed as the initial value."
+       ],
+       "explanation": "Without a type argument, `reduce` infers the accumulator from its second argument, and the type of `{}` is an object with no known keys, so indexing it with a string is implicitly `any`. Passing the type argument tells `reduce` what the accumulator is from the start, which types both the callback and the return value. `{} as Record<string, number>` also compiles, but it is a cast where a type argument says the same thing without overriding the checker.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging",
+        "data-transformation"
+       ],
+       "typeTests": "// test: countBy returns Record<string, number>\nconst r: Expect<Equal<ReturnType<typeof mod.countBy>, Record<string, number>>> = true;\n\n// test: countBy takes an array of strings\nconst p: Expect<Equal<Parameters<typeof mod.countBy>[0], string[]>> = true;"
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-narrow-result",
+       "type": "code",
+       "title": "Fix: Property 'error' does not exist on type 'Result'",
+       "prompt": "`describe` does not compile:\n\n```text\n4:9 TS2339 Property 'error' does not exist on type 'Result'.\n  Property 'error' does not exist on type '{ ok: true; value: number; }'.\n4:38 TS2339 Property 'error' does not exist on type 'Result'.\n  Property 'error' does not exist on type '{ ok: true; value: number; }'.\n5:21 TS2339 Property 'value' does not exist on type 'Result'.\n  Property 'value' does not exist on type '{ ok: false; error: string; }'.\n```\n\nNarrow on the discriminant so both branches compile: a failure returns `'failed: ' + error`, a success\nreturns `'got ' + value`. Do not change `Result`.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type Result = { ok: true; value: number } | { ok: false; error: string };\n\nexport function describe(r: Result): string {\n  if (r.error) return 'failed: ' + r.error;\n  return 'got ' + r.value;\n}",
+       "solution": "export type Result = { ok: true; value: number } | { ok: false; error: string };\n\nexport function describe(r: Result): string {\n  if (!r.ok) return 'failed: ' + r.error;\n  return 'got ' + r.value;\n}",
+       "tests": [
+        {
+         "name": "describes a failure",
+         "code": "\n          assert.equal(typeof mod.describe, 'function', 'export describe');\n          assert.equal(mod.describe({ ok: false, error: 'timeout' }), 'failed: timeout');\n        "
+        },
+        {
+         "name": "describes a success, including zero",
+         "code": "\n          assert.equal(mod.describe({ ok: true, value: 42 }), 'got 42');\n          assert.equal(mod.describe({ ok: true, value: 0 }), 'got 0');\n        "
+        },
+        {
+         "name": "a failure with an empty message is still a failure",
+         "code": "\n          assert.equal(mod.describe({ ok: false, error: '' }), 'failed: ');\n        "
+        }
+       ],
+       "hints": [
+        "Which field do both members have? That is the one you can test first.",
+        "`if (!r.ok)` narrows `r` to the failure member inside the `if` and to the success member after it."
+       ],
+       "explanation": "A property is readable on a union only if every member has it; `ok` is the one shared field, and its literal types `true`/`false` let the compiler pick the member. Testing `r.error` was also a run-time bug: a failure with an empty message is falsy and would have been reported as `got undefined`. `'error' in r` would narrow too, but the discriminant states the intent and survives a later member that also has an `error` field.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging",
+        "discriminated-unions"
+       ],
+       "tier": "core",
+       "typeTests": "// test: Result is unchanged\nconst t: Expect<Equal<mod.Result, { ok: true; value: number } | { ok: false; error: string }>> = true;\n\n// test: describe takes a Result and returns a string\nconst p: Expect<Equal<Parameters<typeof mod.describe>[0], mod.Result>> = true;\nconst r: Expect<Equal<ReturnType<typeof mod.describe>, string>> = true;"
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-optional-options",
+       "type": "code",
+       "title": "Fix: 'opts.retries' is possibly 'undefined'",
+       "prompt": "`backoffDelays` does not compile:\n\n```text\n5:23 TS18048 'opts.retries' is possibly 'undefined'.\n5:54 TS18048 'opts.baseMs' is possibly 'undefined'.\n```\n\nBoth options are optional, and the code never says what happens when they are left out. Default\n`retries` to 3 and `baseMs` to 100 (an explicit `0` is a real value and must be kept). The result is\n`baseMs * 2 ** i` for each retry `i`.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export type RetryOptions = { label: string; retries?: number; baseMs?: number };\n\nexport function backoffDelays(opts: RetryOptions): number[] {\n  const delays: number[] = [];\n  for (let i = 0; i < opts.retries; i++) delays.push(opts.baseMs * 2 ** i);\n  return delays;\n}",
+       "solution": "export type RetryOptions = { label: string; retries?: number; baseMs?: number };\n\nexport function backoffDelays(opts: RetryOptions): number[] {\n  const retries = opts.retries ?? 3;\n  const baseMs = opts.baseMs ?? 100;\n  const delays: number[] = [];\n  for (let i = 0; i < retries; i++) delays.push(baseMs * 2 ** i);\n  return delays;\n}",
+       "tests": [
+        {
+         "name": "defaults are 3 retries from 100 ms",
+         "code": "\n          assert.equal(typeof mod.backoffDelays, 'function', 'export backoffDelays');\n          assert.deepStrictEqual(mod.backoffDelays({ label: 'sync' }), [100, 200, 400]);\n        "
+        },
+        {
+         "name": "given options are used",
+         "code": "\n          assert.deepStrictEqual(mod.backoffDelays({ label: 'sync', retries: 2, baseMs: 50 }), [50, 100]);\n        "
+        },
+        {
+         "name": "zero is a value, not a missing option",
+         "code": "\n          assert.deepStrictEqual(mod.backoffDelays({ label: 'sync', retries: 0 }), []);\n          assert.deepStrictEqual(mod.backoffDelays({ label: 'sync', retries: 2, baseMs: 0 }), [0, 0]);\n        "
+        }
+       ],
+       "hints": [
+        "Resolve each option into a local `number` before the loop.",
+        "Use `??`, not `||`: `opts.retries || 3` turns an explicit 0 into 3."
+       ],
+       "explanation": "At run time `i < undefined` is false and `undefined * 2` is `NaN`, so the starter would return no delays when `retries` is missing and `[NaN, ...]` when only `baseMs` is. The compiler error is that bug found early. Reading each option once with `??` gives a `number`, keeps a deliberate 0, and puts the defaults in one visible place.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging",
+        "reliability"
+       ],
+       "typeTests": "// test: RetryOptions is unchanged\nconst t: Expect<Equal<mod.RetryOptions, { label: string; retries?: number; baseMs?: number }>> = true;\n\n// test: backoffDelays returns number[]\nconst r: Expect<Equal<ReturnType<typeof mod.backoffDelays>, number[]>> = true;"
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-unconstrained-generic",
+       "type": "code",
+       "title": "Fix: Property 'id' does not exist on type 'T'",
+       "prompt": "`indexById` does not compile:\n\n```text\n3:44 TS2339 Property 'id' does not exist on type 'T'.\n```\n\nInside a generic function, `T` could be anything, so the compiler allows only what every type has.\nFix the signature so it accepts any items that have a string `id`, still returns\n`Map<string, T>` with the caller's full item type, and rejects items without an `id`.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "ts",
+       "starter": "export function indexById<T>(items: readonly T[]): Map<string, T> {\n  const index = new Map<string, T>();\n  for (const item of items) index.set(item.id, item);\n  return index;\n}",
+       "solution": "export function indexById<T extends { id: string }>(items: readonly T[]): Map<string, T> {\n  const index = new Map<string, T>();\n  for (const item of items) index.set(item.id, item);\n  return index;\n}",
+       "tests": [
+        {
+         "name": "indexes items by id",
+         "code": "\n          assert.equal(typeof mod.indexById, 'function', 'export indexById');\n          const a = { id: 'a', n: 1 };\n          const b = { id: 'b', n: 2 };\n          const m = mod.indexById([a, b]);\n          assert.equal(m.size, 2);\n          assert.strictEqual(m.get('b'), b);\n        "
+        }
+       ],
+       "hints": [
+        "A constraint goes on the type parameter: `<T extends ...>`.",
+        "`<T extends { id: string }>` lets the body read `item.id` and still returns the caller's own `T`."
+       ],
+       "explanation": "An unconstrained `T` promises nothing, so `item.id` is not allowed. `T extends { id: string }` states the one thing the function needs, and the caller keeps their full type: the map holds `{ id, title, done }`, not just `{ id }`. Replacing `T` with `{ id: string }` would also compile, but every caller would get back a map of bare `{ id }` objects and lose their fields.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging",
+        "generics"
+       ],
+       "typeTests": "// test: the result keeps the caller's item type\nconst m = mod.indexById([{ id: 'a', title: 'Write docs', done: false }]);\nconst keep: Expect<Equal<typeof m, Map<string, { id: string; title: string; done: boolean }>>> = true;\n\n// test: items without a string id do not compile\n// @ts-expect-error\nmod.indexById([{ name: 'x' }]);\n// @ts-expect-error\nmod.indexById([{ id: 7 }]);"
+      },
+      {
+       "id": "read-ts/types-as-docs/compiler-errors/fix-async-return-type",
+       "type": "code",
+       "title": "Fix: async function with a non-Promise return type",
+       "prompt": "`loadName` does not compile:\n\n```text\n3:87 TS1064 The return type of an async function or method must be the global Promise<T> type. Did you mean to write 'Promise<string>'?\n```\n\nFix the declared return type. Callers must get a `Promise` that resolves to the user's name.\n\nChange the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "ts",
+       "starter": "export type User = { id: number; name: string };\n\nexport async function loadName(fetchUser: (id: number) => Promise<User>, id: number): string {\n  const user = await fetchUser(id);\n  return user.name;\n}",
+       "solution": "export type User = { id: number; name: string };\n\nexport async function loadName(fetchUser: (id: number) => Promise<User>, id: number): Promise<string> {\n  const user = await fetchUser(id);\n  return user.name;\n}",
+       "tests": [
+        {
+         "name": "resolves to the name",
+         "code": "\n          assert.equal(typeof mod.loadName, 'function', 'export loadName');\n          const name = await mod.loadName(async (id) => ({ id, name: 'Ada' }), 1);\n          assert.equal(name, 'Ada');\n        "
+        }
+       ],
+       "hints": [
+        "The message suggests the fix: what does an `async` function always return?"
+       ],
+       "explanation": "An `async` function always returns a Promise, whatever its body returns, so its declared type must be `Promise<...>`. The type test shows why that matters to callers: with the right type, using the result as a string without `await` is a compile error instead of a `[object Promise]` on screen.",
+       "format": "debugging",
+       "skills": [
+        "read-ts/types-as-docs",
+        "code-reading",
+        "debugging",
+        "async-control-flow"
+       ],
+       "typeTests": "// test: loadName returns Promise<string>\nconst r: Expect<Equal<ReturnType<typeof mod.loadName>, Promise<string>>> = true;\n\n// test: the result must be awaited before use as a string\ndeclare const fetchUser: (id: number) => Promise<mod.User>;\n// @ts-expect-error\nconst upper: string = mod.loadName(fetchUser, 1).toUpperCase();"
+      }
+     ]
     }
    ]
   },
@@ -801,7 +1103,7 @@
        "xp": 15,
        "options": [
         "An error: `priority` \"must be an integer\"",
-        "`ok`, with no `priority` key",
+        "`ok`, with no `priority` key, since `optional` treats `null` as absent",
         "`ok`, with `priority: null`",
         "An error: unknown field `priority`"
        ],
@@ -1123,7 +1425,7 @@
        "xp": 15,
        "options": [
         "Twice: the entry is stored only after the first load finishes",
-        "Once: the second call waits for the first",
+        "Once: the second call finds the first call’s pending promise in the Map",
         "Once: Map lookups are atomic",
         "Never: the second call gets undefined"
        ],
@@ -1490,7 +1792,7 @@
        "difficulty": 2,
        "xp": 15,
        "options": [
-        "Check `r.ok` for HTTP failures, but also catch, because a rejected transport still escapes",
+        "Check `r.ok` for HTTP failures and also catch a rejected transport",
         "Only check `r.ok`, since the Result type means the client never throws",
         "Only wrap it in try/catch: failures are always thrown",
         "Neither: the client retries until it succeeds"

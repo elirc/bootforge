@@ -3,8 +3,21 @@ import path from 'node:path';
 import type { Course, Exercise, Lesson, LessonLocation, PublicExercise, SearchResult } from '../shared/types.ts';
 // @ts-ignore - plain JS module shared with tooling
 import { checkpointKey, optionOrder, publicPieces, publicRight } from './interactive-core.mjs';
+// @ts-ignore - plain JS module shared with tooling
+import { TYPECHECK_RESULT, typeTestLabels } from './grade-core.mjs';
+// @ts-ignore - plain JS module shared with tooling
+import { assignTiers } from './tiers-core.mjs';
+// @ts-ignore - plain JS module shared with tooling
+import { deriveTitles } from './titles-core.mjs';
 
 const BUILD_DIR = path.resolve(process.env.BOOTFORGE_CONTENT ?? 'content/build');
+
+const META_FILE = path.resolve(process.env.BOOTFORGE_META ?? 'content/course-meta.json');
+interface CourseMeta {
+  courses?: Record<string, { summary?: string; outcomes?: string[]; prerequisites?: string[] }>;
+  /** Lesson goals keyed by `course/module/lesson`. */
+  lessons?: Record<string, string>;
+}
 
 let courses: Course[] = [];
 const exerciseIndex = new Map<string, Exercise>();
@@ -16,9 +29,26 @@ export function loadContent(): void {
     console.warn(`[content] build dir missing: ${BUILD_DIR} — run "npm run build:content"`);
     return;
   }
+  // Card summaries, outcomes, prerequisites and lesson goals live beside the builds, so adding them needs no regeneration.
+  let meta: CourseMeta = {};
+  try { if (fs.existsSync(META_FILE)) meta = JSON.parse(fs.readFileSync(META_FILE, 'utf8')) as CourseMeta; }
+  catch (error) { console.warn(`[content] could not read ${META_FILE}:`, error); }
   const files = fs.readdirSync(BUILD_DIR).filter((f) => f.endsWith('.json')).sort();
   for (const f of files) {
     const course = JSON.parse(fs.readFileSync(path.join(BUILD_DIR, f), 'utf8')) as Course;
+    // Tiers and readable titles are derived here, so older build JSON needs no regeneration.
+    assignTiers(course);
+    deriveTitles(course);
+    const extra = meta.courses?.[course.id];
+    if (extra) {
+      if (typeof extra.summary === 'string') course.summary = extra.summary;
+      if (Array.isArray(extra.outcomes)) course.outcomes = extra.outcomes.filter((line) => typeof line === 'string');
+      if (Array.isArray(extra.prerequisites)) course.prerequisites = extra.prerequisites.filter((id) => typeof id === 'string');
+    }
+    for (const m of course.modules) for (const l of m.lessons) {
+      const goal = meta.lessons?.[`${course.id}/${m.id}/${l.id}`];
+      if (typeof goal === 'string') l.goal = goal;
+    }
     courses.push(course);
     for (const m of course.modules)
       for (const l of m.lessons)
@@ -48,6 +78,18 @@ export function getLesson(
   return { lesson, courseTitle: course.title, moduleTitle: mod.title };
 }
 
+const KIND_LABEL: Record<string, string> = { code: 'Code exercise', quiz: 'Quiz', output: 'Predict the output', written: 'Written review', flashcard: 'Flashcard', parsons: 'Parsons problem', fill: 'Fill in the blanks', spot: 'Spot the bug', match: 'Matching', steps: 'Worked example' };
+
+/** A label that gives nothing away, for lists that may show an exercise before it is solved. */
+export function neutralTitle(ex: Exercise, lessonTitle: string): string {
+  return `${KIND_LABEL[ex.type] ?? 'Exercise'}: ${lessonTitle}`;
+}
+
+/** The exercise title, or a neutral label when the title was derived and the exercise is not solved yet. */
+export function listTitle(ex: Exercise, lessonTitle: string, solved: boolean): string {
+  return ex.titleDerived && !solved ? neutralTitle(ex, lessonTitle) : ex.title;
+}
+
 export function getExercise(id: string): Exercise | undefined {
   return exerciseIndex.get(id);
 }
@@ -59,8 +101,10 @@ export function exerciseCount(): number {
 /** Strip answers for the client. */
 export function toPublic(ex: Exercise): PublicExercise {
   if (ex.type === 'code') {
-    const { solution: _s, explanation: _e, tests, ...rest } = ex;
-    return { ...rest, testNames: tests.map((t) => t.name) };
+    const { solution: _s, explanation: _e, tests, typeTests, ...rest } = ex;
+    // Type tests are an answer key: the client only sees their labels.
+    const typeNames = typeTests ? [TYPECHECK_RESULT as string, ...(typeTestLabels(typeTests) as { label: string }[]).map((l) => l.label)] : [];
+    return { ...rest, testNames: [...typeNames, ...tests.map((t) => t.name)] };
   }
   if (ex.type === 'quiz') {
     const { answerIndex: _a, explanation: _e, options, ...rest } = ex;
@@ -145,9 +189,11 @@ export function searchContent(query: string): SearchResult[] {
       url: lessonLocation(course.id, mod.id, lesson.id)!.url, kind: 'lesson', score: matches(lesson.title) ? 3 : 1,
     });
     for (const ex of lesson.exercises) {
-      if (matches(`${context} ${lesson.title} ${ex.title} ${plain(ex.prompt)}${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
-        title: ex.title, excerpt: excerpt(ex.prompt), courseTitle: course.title,
-        url: lessonLocation(course.id, mod.id, lesson.id, ex.id)!.url, kind: 'exercise', score: matches(ex.title) ? 4 : 0,
+      // Derived titles can hint at answers, so search neither matches on them nor shows them.
+      const title = ex.titleDerived ? neutralTitle(ex, lesson.title) : ex.title;
+      if (matches(`${context} ${lesson.title} ${ex.titleDerived ? '' : ex.title} ${plain(ex.prompt)}${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
+        title, excerpt: excerpt(ex.prompt), courseTitle: course.title,
+        url: lessonLocation(course.id, mod.id, lesson.id, ex.id)!.url, kind: 'exercise', score: !ex.titleDerived && matches(ex.title) ? 4 : 0,
       });
     }
   }

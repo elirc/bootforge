@@ -128,10 +128,10 @@ Step 1 rejects anything that is not exactly three segments. Step 2 looks up the 
       prompt:
         'The gateway verifies tokens and adds `x-user-id` for internal services, which trust that header. What must the gateway also do for this to be safe?',
       options: [
-        'Delete any identity headers (such as x-user-id) that arrived from the client before adding its own',
-        'Nothing; internal services are on a private network',
+        'Delete any `x-user-id` header that arrived from the client before adding its own',
+        'Nothing: internal services sit on a private network, so only the gateway can reach them with that header',
         'Lowercase all headers',
-        'Base64-encode the x-user-id value',
+        'Base64-encode the `x-user-id` value, so that a client cannot guess what a valid header looks like',
       ],
       answer: 0,
       skills: ['system-design', 'authorization'],
@@ -144,9 +144,9 @@ Step 1 rejects anything that is not exactly three segments. Step 2 looks up the 
       prompt:
         'Tokens live for 1 hour. You rotate the signing key from k2 to k3 at 12:00. What should happen to k2?',
       options: [
-        'Keep k2 verify-only until at least 13:00 (when the last k2 tokens expire), then revoke it',
+        'Keep k2 for verification only until at least 13:00, then revoke it',
         'Delete k2 at 12:00',
-        'Keep k2 as a primary key forever',
+        'Keep k2 as a second primary key forever, so that no token ever fails to verify',
         'Re-sign all existing tokens with k3',
       ],
       answer: 0,
@@ -160,8 +160,8 @@ Step 1 rejects anything that is not exactly three segments. Step 2 looks up the 
       prompt:
         'In a multi-tenant API, `GET /notes/42` must return the note only if it belongs to the caller\'s organization. Where should the tenant id in the query come from?',
       options: [
-        'The verified token (or the gateway header derived from it), added to every query as `AND tenant_id = ?`',
-        'A `tenantId` query parameter the client sends',
+        'The verified token (or the gateway header derived from it), in every query',
+        'A `tenantId` query parameter that the client sends and the handler validates as a known tenant',
         'The note itself: load it, then return it',
         'The client\'s IP address',
       ],
@@ -176,10 +176,10 @@ Step 1 rejects anything that is not exactly three segments. Step 2 looks up the 
       prompt:
         'Stateless signed tokens are verified by 50 services without a database lookup. A user\'s laptop is stolen. What is a common way to cut off their token quickly?',
       options: [
-        'Short token lifetimes plus a small denylist of revoked token ids (jti) that every verifier checks until those tokens expire',
-        'Change the user\'s password; old tokens stop working automatically',
-        'Nothing can be done until the token expires',
-        'Delete the user from the database',
+        'Short token lifetimes plus a small denylist of revoked token ids (`jti`)',
+        'Change the user\'s password: every service re-checks the password hash when it verifies a token',
+        'Nothing can be done until the token expires, which is the price of verifying without a lookup',
+        'Delete the user from the database, so that every service fails to load the account',
       ],
       answer: 0,
       skills: ['system-design', 'tokens'],

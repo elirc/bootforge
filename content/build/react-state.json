@@ -11,7 +11,7 @@
     {
      "id": "warmup-bridge",
      "title": "Warmup: what this course builds on",
-     "explanation": "\nThis course is about how React **state** changes over time: updaters, reducers, derived data, effects and fetch lifecycles. Every one of those topics leans on three skills you practiced earlier. This warmup re-tests them quickly so the rest of the course can focus on new ideas.\n\n1. **Data shaping** (Arrays & Objects): `map`, `filter` and `reduce` to turn a list of records into counts, totals, or a filtered view. Selectors and derived state later in this course are exactly this.\n2. **Immutable updates** (Arrays & Objects, React Fundamentals): returning a *new* array or object instead of mutating the old one. React decides whether anything changed by comparing references, so a mutated array looks \"unchanged\" and the screen never updates.\n3. **Rendering element trees** (React Fundamentals): a component is a pure function from props to an element tree, and list items carry a stable `key`.\n\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => element` and an element is a plain object\n> `{ type: string, props: object, children: array }` — children holds strings or more elements.\n> Hooks are modeled as **pure state-transition logic**: plain functions over plain data.\n\n\n### Worked example\n\n```js\nconst todos = [{ id: 1, done: false }, { id: 2, done: true }];\nconst next = todos.map((t) => (t.id === 1 ? { ...t, done: true } : t));\nconsole.log(next === todos, next[0] === todos[0], next[1] === todos[1]);\n// false false true\n```\n\nLine by line: `map` always builds a **new array**, so `next !== todos`. The callback returns a **new object** for the item it changes (`{ ...t, done: true }`), so `next[0]` is fresh. Untouched items are returned as-is, so `next[1]` is the *same reference* as before. That is the target shape of every update in this course: fresh along the changed path, shared everywhere else.\n\n### Common mistakes\n\n- Calling `push`, `splice`, `sort` or assigning `item.done = true` on state: these mutate in place and React cannot see the change.\n- Using the array index as a list `key` when items can be reordered or removed.\n- Storing a value you could compute (a count, a filtered list) instead of deriving it from the data you already have.\n",
+     "explanation": "\nThis course is about how React **state** changes over time: updaters, reducers, derived data, effects and fetch lifecycles. Every one of those topics leans on three skills you practiced earlier. This warmup re-tests them quickly so the rest of the course can focus on new ideas.\n\n1. **Data shaping** (Arrays & Objects): `map`, `filter` and `reduce` to turn a list of records into counts, totals, or a filtered view. Selectors and derived state later in this course are exactly this.\n2. **Immutable updates** (Arrays & Objects, React Fundamentals): returning a *new* array or object instead of mutating the old one. React decides whether anything changed by comparing references, so a mutated array looks \"unchanged\" and the screen never updates.\n3. **Rendering element trees** (React Fundamentals): a component is a pure function from props to an element tree, and list items carry a stable `key`.\n\n\n> **Two kinds of practice.** The core exercises marked with JSX use real React: your component is rendered\n> and tested by clicking and typing. The extra drills use a simulation with no React or DOM, where\n> a \"component\" is a **pure function** `(props) => element` and an element is a plain object\n> `{ type: string, props: object, children: array }` — children holds strings or more elements.\n> Hooks are modeled as **pure state-transition logic**: plain functions over plain data.\n\n\n### Worked example\n\n```js\nconst todos = [{ id: 1, done: false }, { id: 2, done: true }];\nconst next = todos.map((t) => (t.id === 1 ? { ...t, done: true } : t));\nconsole.log(next === todos, next[0] === todos[0], next[1] === todos[1]);\n// false false true\n```\n\nLine by line: `map` always builds a **new array**, so `next !== todos`. The callback returns a **new object** for the item it changes (`{ ...t, done: true }`), so `next[0]` is fresh. Untouched items are returned as-is, so `next[1]` is the *same reference* as before. That is the target shape of every update in this course: fresh along the changed path, shared everywhere else.\n\n### Common mistakes\n\n- Calling `push`, `splice`, `sort` or assigning `item.done = true` on state: these mutate in place and React cannot see the change.\n- Using the array index as a list `key` when items can be reordered or removed.\n- Storing a value you could compute (a count, a filtered list) instead of deriving it from the data you already have.\n",
      "exercises": [
       {
        "id": "react-state/state-mechanics/warmup-bridge/quiz-which-is-new",
@@ -157,8 +157,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing; index keys are always fine",
-        "Every remaining row now has a different key than before, so React matches rows to the wrong items and per-row state (like an open editor) shifts to the wrong todo",
+        "Nothing: React notices the shift, re-keys the remaining rows, and moves each row's state with its todo",
+        "React matches rows to the wrong items, so per-row state (like an open editor) shifts to the wrong todo",
         "React throws a duplicate-key error",
         "The deleted row stays on screen"
        ],
@@ -166,7 +166,7 @@
        "hints": [
         "After the delete, which todo has key 0?"
        ],
-       "explanation": "Keys tell React which element is which between renders. With index keys, the todo that used to be key 1 becomes key 0, so React reuses the old first row (and its state) for a different item. A stable id like `key={t.id}` keeps each row attached to its own todo.",
+       "explanation": "Keys tell React which element is which between renders. With index keys, every remaining row gets a different key than before: the todo that used to be key 1 becomes key 0, so React reuses the old first row (and its state) for a different item. A stable id like `key={t.id}` keeps each row attached to its own todo.",
        "skills": [
         "react-state/state-mechanics",
         "react-rendering"
@@ -229,7 +229,7 @@
     {
      "id": "usestate-semantics",
      "title": "useState Semantics: Replace, Batch, Function",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => element` and an element is a plain object\n> `{ type: string, props: object, children: array }` — children holds strings or more elements.\n> Hooks are modeled as **pure state-transition logic**: plain functions over plain data.\n\n\n## What `setState` actually does\n\nThree rules explain 90% of useState bugs:\n\n1. **Replace, not merge.** `setUser({ name: 'Ada' })` makes the state exactly `{ name: 'Ada' }`. Unlike class-component `this.setState`, nothing is merged — any field you leave out is gone.\n2. **Updates are scheduled, then batched.** Calling `setCount(count + 1)` twice in one handler reads the *same* stale `count` both times — you get +1, not +2. React re-renders once, after the handler.\n3. **Functional updates see the latest value.** `setCount(prev => prev + 1)` receives whatever the pending state is, so two of them really do add 2.\n\n### Worked example\n\n```js\n// count is 0 when the handler fires\nfunction handleClick() {\n  setCount(count + 1);          // schedules \"set to 0 + 1\"\n  setCount(count + 1);          // schedules \"set to 0 + 1\" again — still reads 0!\n  setCount(prev => prev + 1);   // schedules \"whatever is pending (1) + 1\"\n}\n// after the batch: count === 2\n```\n\nLine by line: the first two calls close over the render-time value `count = 0`, so both schedule \"become 1\". The third is a **function**, so React calls it with the pending value `1` and it returns `2`. One re-render happens at the end with `count === 2`.\n\nWe model this as pure logic: an **updater** is a function `prev => next`. You will write updaters and a tiny scheduler that applies a queue of updates the way React does.\n\n### Common mistakes\n\n- Writing `setCount(count + 1)` inside intervals/timeouts and wondering why it only moves once (stale closure).\n- Spreading nothing: `setUser({ age: 31 })` silently deletes `name` — replace, not merge.\n- Expecting state to change immediately after calling the setter; the new value arrives on the next render.\n",
+     "explanation": "\n\n> **Two kinds of practice.** The core exercises marked with JSX use real React: your component is rendered\n> and tested by clicking and typing. The extra drills use a simulation with no React or DOM, where\n> a \"component\" is a **pure function** `(props) => element` and an element is a plain object\n> `{ type: string, props: object, children: array }` — children holds strings or more elements.\n> Hooks are modeled as **pure state-transition logic**: plain functions over plain data.\n\n\n## What `setState` actually does\n\nThree rules explain 90% of useState bugs:\n\n1. **Replace, not merge.** `setUser({ name: 'Ada' })` makes the state exactly `{ name: 'Ada' }`. Unlike class-component `this.setState`, nothing is merged — any field you leave out is gone.\n2. **Updates are scheduled, then batched.** Calling `setCount(count + 1)` twice in one handler reads the *same* stale `count` both times — you get +1, not +2. React re-renders once, after the handler.\n3. **Functional updates see the latest value.** `setCount(prev => prev + 1)` receives whatever the pending state is, so two of them really do add 2.\n\n### Worked example\n\n```js\n// count is 0 when the handler fires\nfunction handleClick() {\n  setCount(count + 1);          // schedules \"set to 0 + 1\"\n  setCount(count + 1);          // schedules \"set to 0 + 1\" again — still reads 0!\n  setCount(prev => prev + 1);   // schedules \"whatever is pending (1) + 1\"\n}\n// after the batch: count === 2\n```\n\nLine by line: the first two calls close over the render-time value `count = 0`, so both schedule \"become 1\". The third is a **function**, so React calls it with the pending value `1` and it returns `2`. One re-render happens at the end with `count === 2`.\n\nWe model this as pure logic: an **updater** is a function `prev => next`. You will write updaters and a tiny scheduler that applies a queue of updates the way React does.\n\n### Common mistakes\n\n- Writing `setCount(count + 1)` inside intervals/timeouts and wondering why it only moves once (stale closure).\n- Spreading nothing: `setUser({ age: 31 })` silently deletes `name` — replace, not merge.\n- Expecting state to change immediately after calling the setter; the new value arrives on the next render.\n",
      "exercises": [
       {
        "id": "react-state/state-mechanics/usestate-semantics/quiz-replace-not-merge",
@@ -765,8 +765,8 @@
        "xp": 5,
        "options": [
         "None — they are equivalent",
-        "The first runs `buildBigList` on EVERY render; the second only on the first render",
-        "The second stores a function in state instead of a list",
+        "The first runs `buildBigList` on EVERY render, the second only once",
+        "The second stores the function itself in state, so you must call it to read the list",
         "The first is a syntax error"
        ],
        "answerIndex": 1,
@@ -1143,6 +1143,83 @@
         "react-state/state-mechanics",
         "reducers"
        ]
+      },
+      {
+       "id": "react-state/state-mechanics/usestate-semantics/score-two-updates",
+       "type": "code",
+       "title": "Two updates in one handler",
+       "prompt": "The starter's **Add 2** button calls `addOne()` twice, but the score only goes up by one. Fix\n`Score` so that:\n\n- **Add 1** adds one,\n- **Add 2** adds two, and it still does so by calling `addOne()` twice (keep that structure: in real\n  code the two calls often come from two different helpers).\n\nThe score is shown as **Score: N**. The tests click with `userEvent` and read `getByText('Score: 2')`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function Score() {\n  const [score, setScore] = useState(0);\n  function addOne() {\n    setScore(score + 1);\n  }\n  function addTwo() {\n    addOne();\n    addOne();\n  }\n  return (\n    <div>\n      <p>Score: {score}</p>\n      <button onClick={addOne}>Add 1</button>\n      <button onClick={addTwo}>Add 2</button>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function Score() {\n  const [score, setScore] = useState(0);\n  function addOne() {\n    setScore((s) => s + 1);\n  }\n  function addTwo() {\n    addOne();\n    addOne();\n  }\n  return (\n    <div>\n      <p>Score: {score}</p>\n      <button onClick={addOne}>Add 1</button>\n      <button onClick={addTwo}>Add 2</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "starts at 0 and Add 1 adds one",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nassert.ok(rtl.screen.getByText('Score: 0'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add 1' }));\nassert.ok(rtl.screen.getByText('Score: 1'));"
+        },
+        {
+         "name": "Add 2 adds two",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add 2' }));\nassert.ok(rtl.screen.getByText('Score: 2'));"
+        },
+        {
+         "name": "clicks accumulate: Add 2, Add 2, Add 1 gives 5",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nconst two = rtl.screen.getByRole('button', { hidden: true, name: 'Add 2' });\nawait user.click(two);\nawait user.click(two);\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add 1' }));\nassert.ok(rtl.screen.getByText('Score: 5'));"
+        }
+       ],
+       "hints": [
+        "During one click, `score` is a constant: both calls read the value from the render that created the handler.",
+        "Pass the setter a function instead of a value. React queues it and calls it with the latest pending state.",
+        "The shape is `setScore((s) => s + 1)`."
+       ],
+       "explanation": "`score` inside a handler is the value from the render that created it, so `setScore(score + 1)`\ntwice queues \"set to 1\" twice. A functional update, `setScore((s) => s + 1)`, queues a step instead\nof a value; React applies the queued steps in order, each one to the result of the previous, so two\ncalls add two. The most common wrong approach is reading `score` again after the first call and\nexpecting it to have changed: state updates are applied on the next render, not in the middle of the\nhandler.",
+       "skills": [
+        "react-state/state-mechanics",
+        "state-management",
+        "closures"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "react-state/state-mechanics/usestate-semantics/score-clicks-and-double",
+       "type": "code",
+       "title": "Ordered updates across two state values",
+       "prompt": "Extend `Score` with a click counter and a **Double +1** button:\n\n- the paragraph now reads **Score: S after C clicks**, where C counts clicks on any button,\n- **Add 1** and **Add 2** work as before (Add 2 still calls `addOne()` twice, and counts as one click),\n- **Double +1** doubles the score and then adds one, as two separate queued updates in that order\n  (from 2 it gives 5, from 0 it gives 1).\n\nThe tests read `getByText('Score: 5 after 2 clicks')`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function Score() {\n  const [score, setScore] = useState(0);\n  function addOne() {\n    setScore((s) => s + 1);\n  }\n  function addTwo() {\n    addOne();\n    addOne();\n  }\n  return (\n    <div>\n      <p>Score: {score}</p>\n      <button onClick={addOne}>Add 1</button>\n      <button onClick={addTwo}>Add 2</button>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function Score() {\n  const [score, setScore] = useState(0);\n  const [clicks, setClicks] = useState(0);\n  const click = () => setClicks((c) => c + 1);\n  function addOne() {\n    setScore((s) => s + 1);\n  }\n  function addTwo() {\n    addOne();\n    addOne();\n    click();\n  }\n  function doublePlusOne() {\n    setScore((s) => s * 2);\n    setScore((s) => s + 1);\n    click();\n  }\n  return (\n    <div>\n      <p>Score: {score} after {clicks} clicks</p>\n      <button onClick={() => { addOne(); click(); }}>Add 1</button>\n      <button onClick={addTwo}>Add 2</button>\n      <button onClick={doublePlusOne}>Double +1</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "starts at Score: 0 after 0 clicks",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nassert.ok(rtl.screen.getByText('Score: 0 after 0 clicks'));"
+        },
+        {
+         "name": "Add 2 adds two and counts one click",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add 2' }));\nassert.ok(rtl.screen.getByText('Score: 2 after 1 clicks'));"
+        },
+        {
+         "name": "Double +1 applies both updates in order",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add 2' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Double +1' }));\nassert.ok(rtl.screen.getByText('Score: 5 after 2 clicks'));"
+        },
+        {
+         "name": "Double +1 from zero gives 1, then Add 1 gives 2",
+         "code": "assert.equal(typeof mod.Score, 'function', 'export a component named Score');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Score));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Double +1' }));\nassert.ok(rtl.screen.getByText('Score: 1 after 1 clicks'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add 1' }));\nassert.ok(rtl.screen.getByText('Score: 2 after 2 clicks'));"
+        }
+       ],
+       "hints": [
+        "The click count is a second `useState`. Count once per button press, not once per `addOne` call.",
+        "Each queued updater receives the result of the one before it, so order matters: double first, then add one.",
+        "`setScore((s) => s * 2); setScore((s) => s + 1);` inside one handler gives `2 * s + 1`."
+       ],
+       "explanation": "React batches every update made during one event and then renders once. Updaters for the same state run\nin the order they were queued, each on the previous result, so doubling then adding one turns 2 into 5.\nThe click counter is separate state updated once per handler. The most common wrong approach is\n`setScore(score * 2); setScore(score + 1);`: both read the same render's `score`, the second\nreplaces the first, and from 2 you get 3. Counting clicks inside `addOne` is the other slip: Add 2 then\ncounts two clicks.",
+       "skills": [
+        "react-state/state-mechanics",
+        "state-management"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -1159,14 +1236,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`push` is asynchronous",
+        "`push` is asynchronous, so `setTodos` runs before the new todo is in the array",
         "The array reference is unchanged, so React bails out of the re-render",
         "`setTodos` only accepts functions",
         "The new todo is missing an `id`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "After `push`, `todos` is the SAME array object React already has in state. `Object.is(old, new)` is true, so React skips the update entirely. `setTodos([...todos, newTodo])` creates a new reference and fixes it.",
+       "explanation": "`push` is synchronous: the todo is in the array immediately. But after `push`, `todos` is the SAME array object React already has in state. `Object.is(old, new)` is true, so React skips the update entirely. `setTodos([...todos, newTodo])` creates a new reference and fixes it.",
        "skills": [
         "react-state/state-mechanics",
         "immutability"
@@ -1928,12 +2005,12 @@
        "options": [
         "It saves memory, which is the main concern",
         "Memoized child components (React.memo) see identical props and skip re-rendering those rows",
-        "React requires at least one unchanged reference per update",
+        "React compares the new array to the old one item by item and needs unchanged references to find the edited todo",
         "It prevents the array from being garbage collected"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be \"safe\" but would destroy that signal and force the whole list to re-render.",
+       "explanation": "Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be \"safe\" but would destroy that signal and force the whole list to re-render. React itself does not diff the array item by item; the payoff is in the memoized children.",
        "skills": [
         "react-state/state-mechanics",
         "immutability"
@@ -1977,6 +2054,88 @@
         "react-state/state-mechanics",
         "immutability"
        ]
+      },
+      {
+       "id": "react-state/state-mechanics/immutable-updates/todo-toggle-component",
+       "type": "code",
+       "title": "Toggle a todo without mutating it",
+       "prompt": "Export `TodoList({ initial })`. It keeps the todos in state (starting from `initial`) and renders:\n\n- `<ul aria-label=\"Todos\">` with one `<li>` per todo, each holding a checkbox labelled with the\n  todo's title (`<label><input type=\"checkbox\" ... /> Milk</label>`), checked when `done`,\n- a paragraph **N left** counting todos that are not done.\n\nClicking a checkbox toggles that todo. The tests pass a **frozen** `initial` array of frozen objects,\nso changing a todo in place throws: build new objects and a new array. They use\n`getByLabelText('Milk')` and `getByText('1 left')`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function TodoList({ initial }) {\n  const [todos, setTodos] = useState(initial);\n  function toggle(id) {\n    const todo = todos.find((t) => t.id === id);\n    todo.done = !todo.done;\n    setTodos(todos);\n  }\n  return (\n    <ul aria-label=\"Todos\">\n      {todos.map((todo) => (\n        <li key={todo.id}>\n          <label>\n            <input type=\"checkbox\" checked={todo.done} onChange={() => toggle(todo.id)} /> {todo.title}\n          </label>\n        </li>\n      ))}\n    </ul>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function TodoList({ initial }) {\n  const [todos, setTodos] = useState(initial);\n  function toggle(id) {\n    setTodos(todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo)));\n  }\n  const left = todos.filter((todo) => !todo.done).length;\n  return (\n    <div>\n      <ul aria-label=\"Todos\">\n        {todos.map((todo) => (\n          <li key={todo.id}>\n            <label>\n              <input type=\"checkbox\" checked={todo.done} onChange={() => toggle(todo.id)} /> {todo.title}\n            </label>\n          </li>\n        ))}\n      </ul>\n      <p>{left} left</p>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "renders a checkbox per todo and the remaining count",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = Object.freeze([{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }].map((t) => Object.freeze(t)));rtl.render(h(mod.TodoList, { initial }));\nassert.equal(rtl.screen.getByLabelText('Milk').checked, false);\nassert.equal(rtl.screen.getByLabelText('Eggs').checked, true);\nassert.ok(rtl.screen.getByText('2 left'));"
+        },
+        {
+         "name": "clicking a checkbox toggles that todo",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = Object.freeze([{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }].map((t) => Object.freeze(t)));rtl.render(h(mod.TodoList, { initial }));\nawait user.click(rtl.screen.getByLabelText('Milk'));\nassert.equal(rtl.screen.getByLabelText('Milk').checked, true);\nassert.equal(rtl.screen.getByLabelText('Bread').checked, false);\nassert.ok(rtl.screen.getByText('1 left'));"
+        },
+        {
+         "name": "toggling twice and toggling a done todo both work",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = Object.freeze([{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }].map((t) => Object.freeze(t)));rtl.render(h(mod.TodoList, { initial }));\nconst milk = () => rtl.screen.getByLabelText('Milk');\nawait user.click(milk());\nawait user.click(milk());\nassert.equal(milk().checked, false);\nawait user.click(rtl.screen.getByLabelText('Eggs'));\nassert.ok(rtl.screen.getByText('3 left'));"
+        },
+        {
+         "name": "the initial prop is left untouched",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = [{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }];\nconst before = JSON.stringify(initial);\nrtl.render(h(mod.TodoList, { initial }));\nawait user.click(rtl.screen.getByLabelText('Bread'));\nassert.equal(JSON.stringify(initial), before, 'do not change the objects in initial');"
+        }
+       ],
+       "hints": [
+        "React compares the new state with the old by reference. Setting the same array, even after changing what is inside it, looks like \"no change\".",
+        "Build a new array with `map`, and a new object for the one todo that changes.",
+        "`todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))`."
+       ],
+       "explanation": "`map` returns a new array, and the spread makes a new object for the toggled todo while the others are\nreused as they are. React sees a new state reference, renders, and the checkbox follows `done`. The\nstarter shows the most common wrong approach: it flips `todo.done` in place and calls\n`setTodos(todos)` with the same array. React compares with `Object.is`, sees no change and skips the\nrender (and with frozen data the assignment throws). It also changes the parent's `initial` objects,\nwhich the parent never agreed to.",
+       "skills": [
+        "react-state/state-mechanics",
+        "immutability"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.TodoList initial={[{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }]} />"
+      },
+      {
+       "id": "react-state/state-mechanics/immutable-updates/todo-remove-and-clear",
+       "type": "code",
+       "title": "Remove items and clear completed",
+       "prompt": "Extend `TodoList`:\n\n- each `<li>` gets a button with the accessible name `'Remove ' + title` (for example\n  `<button aria-label=\"Remove Milk\">x</button>`) that removes that todo,\n- after the list, a **Clear completed** button removes every done todo,\n- toggling keeps working after removals (toggle by `id`, not by position),\n- **N left** still counts the todos that are not done.\n\n`initial` is still frozen. The tests use `getByRole('button', { name: 'Remove Milk' })`,\n`getByRole('button', { name: 'Clear completed' })` and the checkboxes.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function TodoList({ initial }) {\n  const [todos, setTodos] = useState(initial);\n  function toggle(id) {\n    setTodos(todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo)));\n  }\n  const left = todos.filter((todo) => !todo.done).length;\n  return (\n    <div>\n      <ul aria-label=\"Todos\">\n        {todos.map((todo) => (\n          <li key={todo.id}>\n            <label>\n              <input type=\"checkbox\" checked={todo.done} onChange={() => toggle(todo.id)} /> {todo.title}\n            </label>\n          </li>\n        ))}\n      </ul>\n      <p>{left} left</p>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function TodoList({ initial }) {\n  const [todos, setTodos] = useState(initial);\n  function toggle(id) {\n    setTodos(todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo)));\n  }\n  function remove(id) {\n    setTodos(todos.filter((todo) => todo.id !== id));\n  }\n  function clearCompleted() {\n    setTodos(todos.filter((todo) => !todo.done));\n  }\n  const left = todos.filter((todo) => !todo.done).length;\n  return (\n    <div>\n      <ul aria-label=\"Todos\">\n        {todos.map((todo) => (\n          <li key={todo.id}>\n            <label>\n              <input type=\"checkbox\" checked={todo.done} onChange={() => toggle(todo.id)} /> {todo.title}\n            </label>\n            <button aria-label={'Remove ' + todo.title} onClick={() => remove(todo.id)}>x</button>\n          </li>\n        ))}\n      </ul>\n      <p>{left} left</p>\n      <button onClick={clearCompleted}>Clear completed</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "Remove deletes only that todo",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = Object.freeze([{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }].map((t) => Object.freeze(t)));rtl.render(h(mod.TodoList, { initial }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Remove Bread' }));\nconst names = rtl.screen.getAllByRole('checkbox', { hidden: true }).map((box) => box.parentElement.textContent.trim());\nassert.deepStrictEqual(names, ['Milk', 'Eggs']);"
+        },
+        {
+         "name": "toggle still targets the right todo after a removal",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = Object.freeze([{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }].map((t) => Object.freeze(t)));rtl.render(h(mod.TodoList, { initial }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Remove Milk' }));\nawait user.click(rtl.screen.getByLabelText('Bread'));\nassert.equal(rtl.screen.getByLabelText('Bread').checked, true);\nassert.equal(rtl.screen.getByLabelText('Eggs').checked, true);\nassert.ok(rtl.screen.getByText('0 left'));"
+        },
+        {
+         "name": "Clear completed removes every done todo",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = Object.freeze([{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }].map((t) => Object.freeze(t)));rtl.render(h(mod.TodoList, { initial }));\nawait user.click(rtl.screen.getByLabelText('Milk'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Clear completed' }));\nconst names = rtl.screen.getAllByRole('checkbox', { hidden: true }).map((box) => box.parentElement.textContent.trim());\nassert.deepStrictEqual(names, ['Bread']);\nassert.ok(rtl.screen.getByText('1 left'));"
+        },
+        {
+         "name": "removing works with frozen data and leaves initial alone",
+         "code": "assert.equal(typeof mod.TodoList, 'function', 'export a component named TodoList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst initial = [{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }];\nconst before = JSON.stringify(initial);\nrtl.render(h(mod.TodoList, { initial }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Remove Eggs' }));\nabsent(rtl.screen.queryByLabelText('Eggs'));\nassert.equal(JSON.stringify(initial), before);"
+        }
+       ],
+       "hints": [
+        "Removing is filtering: keep every todo whose id is not the one clicked.",
+        "Clear completed is the same `filter` with a different condition.",
+        "`setTodos(todos.filter((t) => t.id !== id))`; give the button `aria-label={'Remove ' + todo.title}`."
+       ],
+       "explanation": "`filter` returns a new array without the removed items and never touches the old one, so it is the\nimmutable counterpart of `splice`. Every handler works by `id`, so removing Milk does not change\nwhich todo \"Bread\" refers to. The most common wrong approach is `todos.splice(index, 1)` followed by\n`setTodos(todos)`: it mutates the array in place (throwing on frozen data), and React bails out on the\nunchanged reference. Removing by index captured at render time is the other trap once items move.",
+       "skills": [
+        "react-state/state-mechanics",
+        "immutability"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.TodoList initial={[{ id: 1, title: 'Milk', done: false }, { id: 2, title: 'Bread', done: false }, { id: 3, title: 'Eggs', done: true }]} />"
       }
      ]
     },
@@ -1994,7 +2153,7 @@
        "xp": 5,
        "options": [
         "`(action, state) => void` — it applies the action by mutating state",
-        "`(state, action) => nextState` — pure, no mutation, returns the next state",
+        "`(state, action) => nextState`, pure and with no mutation",
         "`(state) => action` — it derives actions from state",
         "`(dispatch, state) => nextState` — it calls dispatch recursively"
        ],
@@ -2336,12 +2495,12 @@
        "options": [
         "The UI updates normally",
         "The UI does not update — React sees the same reference and bails out",
-        "React throws \"mutation detected\"",
+        "React throws \"mutation detected\", because it freezes reducer state in development",
         "The UI updates but one render late"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the \"UI is one step behind\" bug. (Option 4 describes a symptom you may see later, but the direct answer is: no update happens.)",
+       "explanation": "React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the \"UI is one step behind\" bug. (So \"one render late\" is a symptom you may see later, but the direct answer is: no update happens. React does not freeze state or detect the mutation.)",
        "skills": [
         "react-state/state-mechanics",
         "reducers",
@@ -2745,7 +2904,7 @@
         "The state is a boolean toggled in one place",
         "Several handlers apply different, related transformations to the same object/array state",
         "The state is expensive to compute initially",
-        "The component has more than one useState call"
+        "The component has more than one useState call, so those separate values should merge into one reducer"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2798,6 +2957,90 @@
         "reducers",
         "immutability"
        ]
+      },
+      {
+       "id": "react-state/state-mechanics/reducers/cart-usereducer-add",
+       "type": "code",
+       "title": "A useReducer cart",
+       "prompt": "Export two things:\n\n1. `cartReducer(state, action)`, a pure reducer over `{ lines: [{ id, name, price, qty }] }`. The\n   action `{ type: 'add', product }` adds a line with `qty: 1`, or adds one to the `qty` of an\n   existing line with the same `id`. Any other action returns the same `state` object.\n2. `Cart({ products })`, which uses `useReducer(cartReducer, { lines: [] })` and renders one button\n   per product named **Add Apple** (`'Add ' + name`), a `<ul aria-label=\"Cart\">` with one item per\n   line reading **Apple x 2**, and **Total: $4.90** (prices are integer cents; format with\n   `(cents / 100).toFixed(2)`).\n\nThe tests call the reducer with frozen state and click the buttons.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useReducer } from 'react';\n\nexport function cartReducer(state, action) {\n  // your code here\n  return state;\n}\n\nexport function Cart({ products }) {\n  const [state, dispatch] = useReducer(cartReducer, { lines: [] });\n  return (\n    <div>\n      {products.map((p) => (\n        <button key={p.id}>Add {p.name}</button>\n      ))}\n      <ul aria-label=\"Cart\" />\n      <p>Total: $0.00</p>\n    </div>\n  );\n}",
+       "solution": "import { useReducer } from 'react';\n\nexport function cartReducer(state, action) {\n  switch (action.type) {\n    case 'add': {\n      const line = state.lines.find((l) => l.id === action.product.id);\n      if (line) {\n        return { lines: state.lines.map((l) => (l.id === line.id ? { ...l, qty: l.qty + 1 } : l)) };\n      }\n      return { lines: [...state.lines, { id: action.product.id, name: action.product.name, price: action.product.price, qty: 1 }] };\n    }\n    default:\n      return state;\n  }\n}\n\nconst money = (cents) => '$' + (cents / 100).toFixed(2);\n\nexport function Cart({ products }) {\n  const [state, dispatch] = useReducer(cartReducer, { lines: [] });\n  const total = state.lines.reduce((sum, l) => sum + l.price * l.qty, 0);\n  return (\n    <div>\n      {products.map((p) => (\n        <button key={p.id} onClick={() => dispatch({ type: 'add', product: p })}>Add {p.name}</button>\n      ))}\n      <ul aria-label=\"Cart\">\n        {state.lines.map((l) => (\n          <li key={l.id}>{l.name} x {l.qty}</li>\n        ))}\n      </ul>\n      <p>Total: {money(total)}</p>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "the reducer adds a line and then increments it, without mutating",
+         "code": "assert.equal(typeof mod.cartReducer, 'function', 'export cartReducer');\nconst deepFreeze = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };\nconst apple = { id: 'apple', name: 'Apple', price: 120 };\nconst s0 = deepFreeze({ lines: [] });\nconst s1 = deepFreeze(mod.cartReducer(s0, { type: 'add', product: apple }));\nassert.deepStrictEqual(s1, { lines: [{ id: 'apple', name: 'Apple', price: 120, qty: 1 }] });\nconst s2 = mod.cartReducer(s1, { type: 'add', product: apple });\nassert.deepStrictEqual(s2, { lines: [{ id: 'apple', name: 'Apple', price: 120, qty: 2 }] });\nassert.notStrictEqual(s2, s1);"
+        },
+        {
+         "name": "an unknown action returns the same state object",
+         "code": "assert.equal(typeof mod.cartReducer, 'function', 'export cartReducer');\nconst state = { lines: [] };\nassert.strictEqual(mod.cartReducer(state, { type: 'nope' }), state);"
+        },
+        {
+         "name": "clicking Add buttons fills the cart",
+         "code": "assert.equal(typeof mod.Cart, 'function', 'export a component named Cart');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Cart, { products: [{ id: 'apple', name: 'Apple', price: 120 }, { id: 'pear', name: 'Pear', price: 250 }] }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Pear' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nconst cart = rtl.screen.getByRole('list', { hidden: true, name: 'Cart' });\nassert.deepStrictEqual(rtl.within(cart).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent), ['Apple x 2', 'Pear x 1']);"
+        },
+        {
+         "name": "the total is computed from the lines",
+         "code": "assert.equal(typeof mod.Cart, 'function', 'export a component named Cart');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Cart, { products: [{ id: 'apple', name: 'Apple', price: 120 }, { id: 'pear', name: 'Pear', price: 250 }] }));\nassert.ok(rtl.screen.getByText('Total: $0.00'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Pear' }));\nassert.ok(rtl.screen.getByText('Total: $4.90'));"
+        }
+       ],
+       "hints": [
+        "The reducer describes how one action turns the old state into a new one; the component only dispatches.",
+        "For `add`, look for an existing line by id: `map` it to a copy with `qty + 1`, or append a new line with `[...state.lines, line]`.",
+        "In the component, `onClick={() => dispatch({ type: 'add', product: p })}`; derive the total with `reduce` during render."
+       ],
+       "explanation": "`useReducer` moves every state change into one pure function: given the same state and action it\nreturns the same result and touches nothing else, which is why it can be tested on its own with frozen\ninput. React calls it with the current state on each dispatch and re-renders when the returned\nreference changes; returning `state` for an unknown action means \"no change\". The total is derived,\nnot stored. The most common wrong approach is `line.qty++` or `state.lines.push(...)` followed by\n`return state`: the state is mutated, the reference is the same, and React skips the render.",
+       "skills": [
+        "react-state/state-mechanics",
+        "reducers",
+        "immutability"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.Cart products={[{ id: 'apple', name: 'Apple', price: 120 }, { id: 'pear', name: 'Pear', price: 250 }]} />"
+      },
+      {
+       "id": "react-state/state-mechanics/reducers/cart-usereducer-remove",
+       "type": "code",
+       "title": "Cart: remove one and clear",
+       "prompt": "Extend your cart with two more actions:\n\n- `{ type: 'remove', id }`: subtract one from that line's `qty`; at zero the line disappears,\n- `{ type: 'clear' }`: empty the cart.\n\nIn `Cart`, each line gets a button named `'Remove one ' + name` (**Remove one Apple**), and there is a\n**Clear cart** button. When the cart has no lines, render `<p>Your cart is empty</p>` instead of the\nlist. The total still shows (**Total: $0.00** when empty). The tests check the reducer with frozen\nstate and click through the component.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useReducer } from 'react';\n\nexport function cartReducer(state, action) {\n  switch (action.type) {\n    case 'add': {\n      const line = state.lines.find((l) => l.id === action.product.id);\n      if (line) {\n        return { lines: state.lines.map((l) => (l.id === line.id ? { ...l, qty: l.qty + 1 } : l)) };\n      }\n      return { lines: [...state.lines, { id: action.product.id, name: action.product.name, price: action.product.price, qty: 1 }] };\n    }\n    default:\n      return state;\n  }\n}\n\nconst money = (cents) => '$' + (cents / 100).toFixed(2);\n\nexport function Cart({ products }) {\n  const [state, dispatch] = useReducer(cartReducer, { lines: [] });\n  const total = state.lines.reduce((sum, l) => sum + l.price * l.qty, 0);\n  return (\n    <div>\n      {products.map((p) => (\n        <button key={p.id} onClick={() => dispatch({ type: 'add', product: p })}>Add {p.name}</button>\n      ))}\n      <ul aria-label=\"Cart\">\n        {state.lines.map((l) => (\n          <li key={l.id}>{l.name} x {l.qty}</li>\n        ))}\n      </ul>\n      <p>Total: {money(total)}</p>\n    </div>\n  );\n}",
+       "solution": "import { useReducer } from 'react';\n\nexport function cartReducer(state, action) {\n  switch (action.type) {\n    case 'add': {\n      const line = state.lines.find((l) => l.id === action.product.id);\n      if (line) {\n        return { lines: state.lines.map((l) => (l.id === line.id ? { ...l, qty: l.qty + 1 } : l)) };\n      }\n      return { lines: [...state.lines, { id: action.product.id, name: action.product.name, price: action.product.price, qty: 1 }] };\n    }\n    case 'remove':\n      return {\n        lines: state.lines\n          .map((l) => (l.id === action.id ? { ...l, qty: l.qty - 1 } : l))\n          .filter((l) => l.qty > 0),\n      };\n    case 'clear':\n      return { lines: [] };\n    default:\n      return state;\n  }\n}\n\nconst money = (cents) => '$' + (cents / 100).toFixed(2);\n\nexport function Cart({ products }) {\n  const [state, dispatch] = useReducer(cartReducer, { lines: [] });\n  const total = state.lines.reduce((sum, l) => sum + l.price * l.qty, 0);\n  return (\n    <div>\n      {products.map((p) => (\n        <button key={p.id} onClick={() => dispatch({ type: 'add', product: p })}>Add {p.name}</button>\n      ))}\n      {state.lines.length === 0 ? (\n        <p>Your cart is empty</p>\n      ) : (\n        <ul aria-label=\"Cart\">\n          {state.lines.map((l) => (\n            <li key={l.id}>\n              {l.name} x {l.qty}{' '}\n              <button onClick={() => dispatch({ type: 'remove', id: l.id })}>Remove one {l.name}</button>\n            </li>\n          ))}\n        </ul>\n      )}\n      <p>Total: {money(total)}</p>\n      <button onClick={() => dispatch({ type: 'clear' })}>Clear cart</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "remove decrements and drops a line at zero, without mutating",
+         "code": "assert.equal(typeof mod.cartReducer, 'function', 'export cartReducer');\nconst deepFreeze = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };\nconst s = deepFreeze({ lines: [{ id: 'apple', name: 'Apple', price: 120, qty: 2 }, { id: 'pear', name: 'Pear', price: 250, qty: 1 }] });\nconst a = mod.cartReducer(s, { type: 'remove', id: 'apple' });\nassert.deepStrictEqual(a.lines.map((l) => [l.id, l.qty]), [['apple', 1], ['pear', 1]]);\nconst b = mod.cartReducer(s, { type: 'remove', id: 'pear' });\nassert.deepStrictEqual(b.lines.map((l) => l.id), ['apple']);"
+        },
+        {
+         "name": "clear empties the cart; add still works",
+         "code": "assert.equal(typeof mod.cartReducer, 'function', 'export cartReducer');\nconst deepFreeze = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };\nconst s = deepFreeze({ lines: [{ id: 'apple', name: 'Apple', price: 120, qty: 2 }] });\nassert.deepStrictEqual(mod.cartReducer(s, { type: 'clear' }), { lines: [] });\nassert.equal(mod.cartReducer(s, { type: 'add', product: { id: 'apple', name: 'Apple', price: 120 } }).lines[0].qty, 3);"
+        },
+        {
+         "name": "Remove one updates the list, the total and the empty state",
+         "code": "assert.equal(typeof mod.Cart, 'function', 'export a component named Cart');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Cart, { products: [{ id: 'apple', name: 'Apple', price: 120 }, { id: 'pear', name: 'Pear', price: 250 }] }));\nassert.ok(rtl.screen.getByText('Your cart is empty'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Remove one Apple' }));\nassert.ok(rtl.screen.getByText('Total: $1.20'));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Remove one Apple' }));\nabsent(rtl.screen.queryByRole('list', { hidden: true, name: 'Cart' }));\nassert.ok(rtl.screen.getByText('Your cart is empty'));"
+        },
+        {
+         "name": "Clear cart empties everything",
+         "code": "assert.equal(typeof mod.Cart, 'function', 'export a component named Cart');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.Cart, { products: [{ id: 'apple', name: 'Apple', price: 120 }, { id: 'pear', name: 'Pear', price: 250 }] }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Pear' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add Apple' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Clear cart' }));\nassert.ok(rtl.screen.getByText('Your cart is empty'));\nassert.ok(rtl.screen.getByText('Total: $0.00'));"
+        }
+       ],
+       "hints": [
+        "Add a `case` per new action type to the switch; the component only gains dispatch calls.",
+        "For `remove`, map the matching line to `qty - 1`, then `filter` out lines whose qty reached 0.",
+        "Clear returns a fresh `{ lines: [] }`. In the JSX, choose between the empty message and the list with a ternary on `state.lines.length`."
+       ],
+       "explanation": "Each action is one case in the reducer, so the rules for the cart live in one place and the component\nstays a thin layer of `dispatch` calls. `map` then `filter` expresses \"decrement, and drop it at\nzero\" without mutating anything. The most common wrong approach is to decrement and forget the\n`filter`, leaving an **Apple x 0** line; the other is to handle removal with `setState` logic in the\ncomponent next to the reducer, so the cart's rules end up split across two places.",
+       "skills": [
+        "react-state/state-mechanics",
+        "reducers",
+        "immutability"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.Cart products={[{ id: 'apple', name: 'Apple', price: 120 }, { id: 'pear', name: 'Pear', price: 250 }]} />"
       }
      ]
     },
@@ -2815,7 +3058,7 @@
        "xp": 5,
        "options": [
         "Move `itemCount` into a useEffect that calls `setItemCount(items.length)`",
-        "Delete the `itemCount` state and compute `const itemCount = items.length` during render",
+        "Delete the `itemCount` state; compute `items.length` during render",
         "Combine both into one useReducer",
         "Memoize `itemCount` with useMemo"
        ],
@@ -2834,8 +3077,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The new user — state follows props",
-        "The OLD user — the initializer only ran on the first render",
+        "The new user: state initialized from a prop follows that prop",
+        "The OLD user from the first render",
         "Nothing — it crashes",
         "The new user, but one render late"
        ],
@@ -3772,7 +4015,7 @@
        "xp": 5,
        "options": [
         "Runs heavyCalc in a background thread",
-        "Caches the result and recomputes only when `data` changes between renders",
+        "Caches the result and recomputes only when `data` changes",
         "Prevents the component from re-rendering when `data` changes",
         "Runs heavyCalc after the render is committed"
        ],
@@ -3832,7 +4075,7 @@
        "xp": 5,
        "options": [
         "Only when items change",
-        "Every render — the fresh `opts` object breaks the dependency comparison",
+        "On every render",
         "Once, on mount",
         "Never — useMemo is lazy"
        ],
@@ -3887,6 +4130,94 @@
         "data-transformation",
         "pagination"
        ]
+      },
+      {
+       "id": "react-state/state-mechanics/derived-state/product-list-derived",
+       "type": "code",
+       "title": "Filtered, sorted list without copied state",
+       "prompt": "Export `ProductList({ products })` with two pieces of state, the search text and the sort key, and\neverything else derived during render:\n\n- a text input labelled **Search** (case-insensitive substring match on `name`),\n- a `<select>` labelled **Sort by** with options **Name** (`value=\"name\"`, A to Z, the default) and\n  **Price** (`value=\"price\"`, lowest first),\n- `<ul aria-label=\"Products\">` with one `<li>` per visible product showing its name.\n\nDo not copy `products` into state: when the parent passes a new `products` array, the list must\nshow it. The tests type into `getByLabelText('Search')`, use\n`userEvent.selectOptions` on `getByRole('combobox', { name: 'Sort by' })`, and re-render with new\nproducts.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function ProductList({ products }) {\n  const [items] = useState(products);\n  return (\n    <div>\n      <label>\n        Search <input />\n      </label>\n      <ul aria-label=\"Products\">\n        {items.map((p) => (\n          <li key={p.id}>{p.name}</li>\n        ))}\n      </ul>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function ProductList({ products }) {\n  const [query, setQuery] = useState('');\n  const [sort, setSort] = useState('name');\n  const needle = query.toLowerCase();\n  const visible = products\n    .filter((p) => p.name.toLowerCase().includes(needle))\n    .sort((a, b) => (sort === 'price' ? a.price - b.price : a.name.localeCompare(b.name)));\n  return (\n    <div>\n      <label>\n        Search <input value={query} onChange={(e) => setQuery(e.target.value)} />\n      </label>\n      <label>\n        Sort by{' '}\n        <select value={sort} onChange={(e) => setSort(e.target.value)}>\n          <option value=\"name\">Name</option>\n          <option value=\"price\">Price</option>\n        </select>\n      </label>\n      <ul aria-label=\"Products\">\n        {visible.map((p) => (\n          <li key={p.id}>{p.name}</li>\n        ))}\n      </ul>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "sorts by name by default",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nrtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nassert.deepStrictEqual(names(), ['Chair', 'Desk', 'Desk mat', 'Lamp']);"
+        },
+        {
+         "name": "search filters, ignoring case",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nrtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nawait user.type(rtl.screen.getByLabelText('Search'), 'DESK');\nassert.deepStrictEqual(names(), ['Desk', 'Desk mat']);"
+        },
+        {
+         "name": "sorting by price orders lowest first and keeps the filter",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nrtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nawait user.selectOptions(rtl.screen.getByRole('combobox', { hidden: true, name: 'Sort by' }), 'price');\nassert.deepStrictEqual(names(), ['Desk mat', 'Lamp', 'Chair', 'Desk']);\nawait user.type(rtl.screen.getByLabelText('Search'), 'desk');\nassert.deepStrictEqual(names(), ['Desk mat', 'Desk']);"
+        },
+        {
+         "name": "new products from the parent show up (no copied state)",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nconst view = rtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nview.rerender(h(mod.ProductList, { products: [{ id: 9, name: 'Bookcase', price: 90, inStock: true }] }));\nassert.deepStrictEqual(names(), ['Bookcase']);"
+        },
+        {
+         "name": "the products prop is not reordered",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst products = [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }];\nrtl.render(h(mod.ProductList, { products }));\nawait user.selectOptions(rtl.screen.getByRole('combobox', { hidden: true, name: 'Sort by' }), 'price');\nassert.deepStrictEqual(products.map((p) => p.id), [1, 2, 3, 4], 'sort a copy: filter() first, or [...products]');"
+        }
+       ],
+       "hints": [
+        "Only what the user changes is state here: the search text and the sort key. The visible list follows from them and the prop.",
+        "Compute `visible` in the component body with `filter` and then `sort`, on every render.",
+        "`sort` reorders in place, so sort the array `filter` returned (a copy), never `products` itself. Compare names with `localeCompare`."
+       ],
+       "explanation": "The visible list is a pure function of `products`, `query` and `sort`, so computing it during render\nmeans it can never be out of date. `filter` returns a new array, which makes the following in-place\n`sort` safe for the prop. The most common wrong approach is `useState(products)` (or a filtered copy\nin state kept up to date with an effect): the initial value is read once, so a new `products` prop is\nignored, and an effect that syncs it renders a stale list first and doubles the renders.",
+       "skills": [
+        "react-state/state-mechanics",
+        "data-transformation",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.ProductList products={[{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }]} />"
+      },
+      {
+       "id": "react-state/state-mechanics/derived-state/product-list-stock-count",
+       "type": "code",
+       "title": "Add a stock filter and a count",
+       "prompt": "Extend `ProductList`:\n\n- a checkbox labelled **In stock only** that hides products with `inStock: false`,\n- after the list, a paragraph **Showing N of M** (N visible, M in the prop),\n- when nothing is visible, `<p>No products match</p>` instead of the list.\n\nKeep the same rule: only user choices are state. A new `products` prop must update both the list\nand the count. The tests use `getByLabelText('In stock only')` and the texts above.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function ProductList({ products }) {\n  const [query, setQuery] = useState('');\n  const [sort, setSort] = useState('name');\n  const needle = query.toLowerCase();\n  const visible = products\n    .filter((p) => p.name.toLowerCase().includes(needle))\n    .sort((a, b) => (sort === 'price' ? a.price - b.price : a.name.localeCompare(b.name)));\n  return (\n    <div>\n      <label>\n        Search <input value={query} onChange={(e) => setQuery(e.target.value)} />\n      </label>\n      <label>\n        Sort by{' '}\n        <select value={sort} onChange={(e) => setSort(e.target.value)}>\n          <option value=\"name\">Name</option>\n          <option value=\"price\">Price</option>\n        </select>\n      </label>\n      <ul aria-label=\"Products\">\n        {visible.map((p) => (\n          <li key={p.id}>{p.name}</li>\n        ))}\n      </ul>\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nexport function ProductList({ products }) {\n  const [query, setQuery] = useState('');\n  const [sort, setSort] = useState('name');\n  const [inStockOnly, setInStockOnly] = useState(false);\n  const needle = query.toLowerCase();\n  const visible = products\n    .filter((p) => p.name.toLowerCase().includes(needle))\n    .filter((p) => !inStockOnly || p.inStock)\n    .sort((a, b) => (sort === 'price' ? a.price - b.price : a.name.localeCompare(b.name)));\n  return (\n    <div>\n      <label>\n        Search <input value={query} onChange={(e) => setQuery(e.target.value)} />\n      </label>\n      <label>\n        Sort by{' '}\n        <select value={sort} onChange={(e) => setSort(e.target.value)}>\n          <option value=\"name\">Name</option>\n          <option value=\"price\">Price</option>\n        </select>\n      </label>\n      <label>\n        <input type=\"checkbox\" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} /> In stock only\n      </label>\n      {visible.length === 0 ? (\n        <p>No products match</p>\n      ) : (\n        <ul aria-label=\"Products\">\n          {visible.map((p) => (\n            <li key={p.id}>{p.name}</li>\n          ))}\n        </ul>\n      )}\n      <p>Showing {visible.length} of {products.length}</p>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "In stock only hides unavailable products",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nrtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nassert.ok(rtl.screen.getByText('Showing 4 of 4'));\nawait user.click(rtl.screen.getByLabelText('In stock only'));\nassert.deepStrictEqual(names(), ['Desk', 'Desk mat', 'Lamp']);\nassert.ok(rtl.screen.getByText('Showing 3 of 4'));"
+        },
+        {
+         "name": "all three controls combine",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nrtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nawait user.click(rtl.screen.getByLabelText('In stock only'));\nawait user.selectOptions(rtl.screen.getByRole('combobox', { hidden: true, name: 'Sort by' }), 'price');\nawait user.type(rtl.screen.getByLabelText('Search'), 'a');\nassert.deepStrictEqual(names(), ['Desk mat', 'Lamp']);\nassert.ok(rtl.screen.getByText('Showing 2 of 4'));"
+        },
+        {
+         "name": "nothing visible shows the empty message",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nawait user.type(rtl.screen.getByLabelText('Search'), 'sofa');\nabsent(rtl.screen.queryByRole('list', { hidden: true, name: 'Products' }));\nassert.ok(rtl.screen.getByText('No products match'));\nassert.ok(rtl.screen.getByText('Showing 0 of 4'));"
+        },
+        {
+         "name": "a new products prop updates the list and the count, keeping the filters",
+         "code": "assert.equal(typeof mod.ProductList, 'function', 'export a component named ProductList');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst names = () => rtl.within(rtl.screen.getByRole('list', { hidden: true, name: 'Products' })).queryAllByRole('listitem', { hidden: true }).map((li) => li.textContent);\nconst view = rtl.render(h(mod.ProductList, { products: [{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }] }));\nawait user.click(rtl.screen.getByLabelText('In stock only'));\nview.rerender(h(mod.ProductList, { products: [{ id: 7, name: 'Shelf', price: 60, inStock: false }, { id: 8, name: 'Rug', price: 80, inStock: true }] }));\nassert.deepStrictEqual(names(), ['Rug']);\nassert.ok(rtl.screen.getByText('Showing 1 of 2'));"
+        }
+       ],
+       "hints": [
+        "The checkbox is one more boolean of state; the count is not state at all.",
+        "Add a second `filter` step: `.filter((p) => !inStockOnly || p.inStock)`.",
+        "Read `visible.length` and `products.length` straight into the paragraph; pick between the list and the empty message with a ternary."
+       ],
+       "explanation": "Three user choices are state; the visible list, the count and the empty state are all derived from those\nchoices and the prop in one pass, so they always agree. A checkbox reports its value in\n`event.target.checked`, not `value`. The most common wrong approach is a `count` state updated in each\nhandler (or in an effect after `visible` changes): it is easy to miss a path, such as a new\n`products` prop, and the count then disagrees with the list.",
+       "skills": [
+        "react-state/state-mechanics",
+        "data-transformation",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.ProductList products={[{ id: 1, name: 'Desk', price: 300, inStock: true }, { id: 2, name: 'Chair', price: 120, inStock: false }, { id: 3, name: 'Lamp', price: 40, inStock: true }, { id: 4, name: 'Desk mat', price: 25, inStock: true }]} />"
       }
      ]
     }
@@ -3949,7 +4280,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The room-select dropdown’s onChange handler",
+        "The dropdown’s onChange handler, which unsubscribes the old room and subscribes the new one",
         "The render body",
         "A useEffect with `[roomId]` deps (returning an unsubscribe cleanup)",
         "A useMemo keyed on roomId"
@@ -3989,7 +4320,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Runs once after mount",
+        "Runs once after mount, like an empty dependency array",
         "Runs after every render of the component",
         "Never runs — the deps are missing",
         "Throws a lint error at runtime"
@@ -4010,13 +4341,13 @@
        "xp": 5,
        "options": [
         "The profile re-fetches for the new user",
-        "Nothing — the effect never re-runs, so the component shows the OLD user’s profile",
-        "React warns at runtime and re-runs it",
+        "The effect never re-runs, so the component shows the OLD user’s profile",
+        "React sees that the effect read a changed prop, warns in the console, and re-runs it",
         "The component unmounts"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "`[]` promises React \"I depend on nothing\" — so the effect runs once, closing over the first `userId` forever. When the prop changes, nothing re-fires: stale data bug. The honest deps are `[userId]`; the lint rule (`exhaustive-deps`) exists precisely to catch this lie.",
+       "explanation": "`[]` promises React \"I depend on nothing\" — so the effect runs once, closing over the first `userId` forever. When the prop changes, nothing re-fires: stale data bug. The honest deps are `[userId]`; the lint rule (`exhaustive-deps`) exists precisely to catch this lie, because React itself does not track what the effect reads.",
        "skills": [
         "react-state/effects-and-data"
        ]
@@ -4029,8 +4360,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Once, since the contents never change",
-        "After every render — each render’s `options` is a new reference and Object.is fails",
+        "Once: React compares the dependency object by its contents, and `{ retries: 3 }` never changes",
+        "After every render, because each render’s `options` is a new reference",
         "Only when `retries` changes",
         "Never — objects are not allowed in deps"
        ],
@@ -4357,7 +4688,7 @@
        "options": [
         "useEffect with `[]` deps calling `track(\"page_view\")`",
         "Call `track(\"page_view\")` in the render body",
-        "useEffect with no dependency array",
+        "useEffect with no dependency array, which runs only on the first render",
         "In the first button handler the user clicks"
        ],
        "answerIndex": 0,
@@ -4376,13 +4707,13 @@
        "xp": 5,
        "options": [
         "Read `window.innerWidth` directly in render — no state needed, it re-reads each render",
-        "An effect with `[]` that adds a resize listener calling `setWidth`, returning a cleanup that removes it",
-        "An effect with `[width]` that re-reads the width whenever width changes",
+        "An effect with `[]` that adds a resize listener calling `setWidth`, with a cleanup that removes it",
+        "An effect with `[width]` that re-reads `window.innerWidth` and calls `setWidth` whenever width changes",
         "A setInterval polling the width every 100ms"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Render reads of `window.innerWidth` miss resizes (nothing triggers a re-render), and option 3 is circular. The listener-in-effect is the pattern: subscribe once on mount, push changes into state, unsubscribe on unmount. (Polling works but burns CPU for worse latency.)",
+       "explanation": "Render reads of `window.innerWidth` miss resizes (nothing triggers a re-render), and the `[width]` effect is circular: it only runs after width changes, and nothing changes width. The listener-in-effect is the pattern: subscribe once on mount, push changes into state, unsubscribe on unmount. (Polling works but burns CPU for worse latency.)",
        "skills": [
         "react-state/effects-and-data"
        ]
@@ -4395,14 +4726,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Merge deps into `[roomId, theme]` — it is already correct",
+        "Keep one effect with `[roomId, theme]` deps; that is already correct for both concerns",
         "Split into two effects: one with `[roomId]`, one with `[theme]`",
         "Remove `theme` from the deps array and keep one effect",
         "Move both into the render body"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Effects are grouped by SYNCHRONIZATION CONCERN, not by lifecycle moment. Two unrelated systems → two effects, each with its own minimal deps; now a theme change no longer tears down a chat connection. Omitting the dep (option 3) makes the analytics read a stale theme.",
+       "explanation": "Effects are grouped by SYNCHRONIZATION CONCERN, not by lifecycle moment. Two unrelated systems → two effects, each with its own minimal deps; now a theme change no longer tears down a chat connection. Removing `theme` from the deps makes the analytics read a stale theme.",
        "skills": [
         "react-state/effects-and-data"
        ]
@@ -4546,13 +4877,13 @@
        "xp": 5,
        "options": [
         "Slow effects that should be memoized",
-        "Effects without a cleanup — if setup runs twice without teardown, you get doubled subscriptions/timers",
+        "Effects without a cleanup, which double their subscriptions or timers when setup runs twice",
         "Effects that use async functions",
-        "Missing dependency arrays"
+        "Effects that are missing a dependency array, which StrictMode flags by running them a second time"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "The remount simulates \"this component can be set up and torn down at any time\". Code that survives it — because every setup has a matching cleanup — is correct; code that double-subscribes reveals a real production bug (the same thing happens on fast route toggles). Fix the cleanup, never suppress the double-run.",
+       "explanation": "The remount simulates \"this component can be set up and torn down at any time\". Code that survives it — because every setup has a matching cleanup — is correct; code that double-subscribes reveals a real production bug (the same thing happens on fast route toggles). Fix the cleanup, never suppress the double-run. The remount happens to every effect, with or without a dependency array; it says nothing about which deps you listed.",
        "skills": [
         "react-state/effects-and-data"
        ]
@@ -4594,6 +4925,83 @@
        "skills": [
         "react-state/effects-and-data"
        ]
+      },
+      {
+       "id": "react-state/effects-and-data/effects-thinking/document-title-effect",
+       "type": "code",
+       "title": "Sync document.title with an effect",
+       "prompt": "Export `ClickTitle()`: a button **Add click** that counts clicks in state, and an effect that keeps\n`document.title` equal to **Clicks: N**.\n\n`document.title` lives outside React, so it is updated from `useEffect`, after the render, with the\ncount in the dependency list. The tests read `document.title` after mounting and after clicks.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function ClickTitle() {\n  const [clicks, setClicks] = useState(0);\n  return <button onClick={() => setClicks(clicks + 1)}>Add click</button>;\n}",
+       "solution": "import { useEffect, useState } from 'react';\n\nexport function ClickTitle() {\n  const [clicks, setClicks] = useState(0);\n  useEffect(() => {\n    document.title = 'Clicks: ' + clicks;\n  }, [clicks]);\n  return <button onClick={() => setClicks(clicks + 1)}>Add click</button>;\n}",
+       "tests": [
+        {
+         "name": "sets the title on mount",
+         "code": "assert.equal(typeof mod.ClickTitle, 'function', 'export a component named ClickTitle');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\ndocument.title = 'Before';\nrtl.render(h(mod.ClickTitle));\nassert.equal(document.title, 'Clicks: 0');"
+        },
+        {
+         "name": "updates the title after each click",
+         "code": "assert.equal(typeof mod.ClickTitle, 'function', 'export a component named ClickTitle');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.ClickTitle));\nconst button = rtl.screen.getByRole('button', { hidden: true, name: 'Add click' });\nawait user.click(button);\nassert.equal(document.title, 'Clicks: 1');\nawait user.click(button);\nawait user.click(button);\nassert.equal(document.title, 'Clicks: 3');"
+        },
+        {
+         "name": "does not rewrite the title when an unrelated parent re-render happens",
+         "code": "assert.equal(typeof mod.ClickTitle, 'function', 'export a component named ClickTitle');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst view = rtl.render(h(mod.ClickTitle));\ndocument.title = 'Changed elsewhere';\nview.rerender(h(mod.ClickTitle));\nassert.equal(document.title, 'Changed elsewhere', 'list clicks as the effect dependency so it runs only when the count changes');"
+        }
+       ],
+       "hints": [
+        "Changing `document.title` is a side effect: it belongs in `useEffect`, not in the render body.",
+        "The effect reads `clicks`, so `clicks` goes in the dependency array.",
+        "`useEffect(() => { document.title = 'Clicks: ' + clicks; }, [clicks]);`"
+       ],
+       "explanation": "An effect runs after React has committed the render, which is the right time to push state out to\nsomething React does not own, like the document title. The dependency array `[clicks]` makes it run\non mount and whenever the count changes, and skip renders where the count is the same. The most common\nwrong approach is leaving the dependency array out: the effect then runs after every render, so any\nre-render from a parent overwrites the title even when nothing changed. Writing `document.title`\nstraight in the render body has the same problem and also runs during renders React throws away.",
+       "skills": [
+        "react-state/effects-and-data",
+        "state-management"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "react-state/effects-and-data/effects-thinking/document-title-hook-restore",
+       "type": "code",
+       "title": "A title hook that restores on unmount",
+       "prompt": "Move the effect into a custom hook and use it from a second component:\n\n- export `useDocumentTitle(title)`: sets `document.title` to `title` whenever it changes, and when\n  the component unmounts, restores the title that was there **before the component mounted**,\n- export `Inbox({ unread })`: renders `<h1>Inbox</h1>` and uses the hook with **(3) Inbox** when\n  `unread` is 3, or **Inbox** when it is 0,\n- keep `ClickTitle`, now written with the hook.\n\nThe tests set `document.title = 'App'`, render, re-render with new props, and unmount.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useEffect, useState } from 'react';\n\nexport function ClickTitle() {\n  const [clicks, setClicks] = useState(0);\n  useEffect(() => {\n    document.title = 'Clicks: ' + clicks;\n  }, [clicks]);\n  return <button onClick={() => setClicks(clicks + 1)}>Add click</button>;\n}",
+       "solution": "import { useEffect, useRef, useState } from 'react';\n\nexport function useDocumentTitle(title) {\n  const previous = useRef(null);\n  useEffect(() => {\n    previous.current = document.title;\n    return () => {\n      document.title = previous.current;\n    };\n  }, []);\n  useEffect(() => {\n    document.title = title;\n  }, [title]);\n}\n\nexport function Inbox({ unread }) {\n  useDocumentTitle(unread > 0 ? '(' + unread + ') Inbox' : 'Inbox');\n  return <h1>Inbox</h1>;\n}\n\nexport function ClickTitle() {\n  const [clicks, setClicks] = useState(0);\n  useDocumentTitle('Clicks: ' + clicks);\n  return <button onClick={() => setClicks(clicks + 1)}>Add click</button>;\n}",
+       "tests": [
+        {
+         "name": "Inbox shows the unread count in the title",
+         "code": "assert.equal(typeof mod.Inbox, 'function', 'export a component named Inbox');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\ndocument.title = 'App';\nrtl.render(h(mod.Inbox, { unread: 3 }));\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, name: 'Inbox' }));\nassert.equal(document.title, '(3) Inbox');"
+        },
+        {
+         "name": "the title follows prop changes",
+         "code": "assert.equal(typeof mod.Inbox, 'function', 'export a component named Inbox');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\ndocument.title = 'App';\nconst view = rtl.render(h(mod.Inbox, { unread: 3 }));\nview.rerender(h(mod.Inbox, { unread: 0 }));\nassert.equal(document.title, 'Inbox');\nview.rerender(h(mod.Inbox, { unread: 12 }));\nassert.equal(document.title, '(12) Inbox');"
+        },
+        {
+         "name": "unmounting restores the title from before mount, even after updates",
+         "code": "assert.equal(typeof mod.Inbox, 'function', 'export a component named Inbox');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\ndocument.title = 'App';\nconst view = rtl.render(h(mod.Inbox, { unread: 3 }));\nview.rerender(h(mod.Inbox, { unread: 5 }));\nview.unmount();\nassert.equal(document.title, 'App');"
+        },
+        {
+         "name": "ClickTitle still works through the hook",
+         "code": "assert.equal(typeof mod.ClickTitle, 'function', 'export a component named ClickTitle');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nassert.equal(typeof mod.useDocumentTitle, 'function', 'export useDocumentTitle');\ndocument.title = 'App';\nconst view = rtl.render(h(mod.ClickTitle));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Add click' }));\nassert.equal(document.title, 'Clicks: 1');\nview.unmount();\nassert.equal(document.title, 'App');"
+        }
+       ],
+       "hints": [
+        "A custom hook is a function whose name starts with `use` and that calls other hooks. Move the effect into it.",
+        "Remembering the old title is a mount/unmount concern: an effect with `[]` that saves it and returns a cleanup that puts it back.",
+        "Keep the \"set the title\" effect separate, with `[title]`. If you restore in that effect's cleanup instead, each update restores the previous value, not the original one."
+       ],
+       "explanation": "Two effects with two jobs: one, with `[]`, runs once on mount to save the old title and its cleanup\nruns once on unmount to restore it; the other, with `[title]`, applies each new title. Effects run in\nthe order they are declared, so the save happens before the first set. The most common wrong approach is\none effect that saves and restores around every change: its cleanup runs before each re-run too, so on\nunmount it restores the previous Inbox title instead of `App`.",
+       "skills": [
+        "react-state/effects-and-data",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.Inbox unread={3} />"
       }
      ]
     },
@@ -4612,7 +5020,7 @@
        "options": [
         "Only when the component unmounts",
         "Before every re-run of that effect AND at unmount",
-        "After every render",
+        "After every render, whether or not the effect’s deps changed",
         "Only in StrictMode"
        ],
        "answerIndex": 1,
@@ -4630,14 +5038,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "\"b\" — cleanup always sees current props",
-        "\"a\" — the cleanup was created by the previous setup and closed over the old value",
+        "\"b\": cleanup runs after the new render, so it reads the current props",
+        "\"a\", the value in the previous setup’s closure",
         "undefined — cleanup has no access to deps",
         "Both, as arguments"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "The cleanup function is the return value of the PREVIOUS setup call, so its closure holds the previous render’s values. That is exactly what you want: it must unsubscribe the OLD room. This pairing — each setup owns its matching teardown — is why closures, not lifecycle methods, are the right tool.",
+       "explanation": "The cleanup function is the return value of the PREVIOUS setup call, so its closure holds the previous render’s values, even though it runs after the new render. That is exactly what you want: it must unsubscribe the OLD room. This pairing — each setup owns its matching teardown — is why closures, not lifecycle methods, are the right tool.",
        "skills": [
         "react-state/effects-and-data",
         "closures"
@@ -4652,13 +5060,13 @@
        "xp": 5,
        "options": [
         "Nothing — this is correct",
-        "`unsub()` is CALLED immediately: the subscription dies instantly and the cleanup slot gets `undefined`",
+        "`unsub()` is CALLED immediately: the subscription ends and no cleanup is returned",
         "`subscribe` cannot be called inside useEffect",
-        "The deps array should be empty"
+        "The deps array should be empty, since a subscription must be created only once per mount"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the \"cleanup\". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it.",
+       "explanation": "`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the \"cleanup\". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it. `[room]` is the right deps array: a new room needs a new subscription.",
        "skills": [
         "react-state/effects-and-data"
        ]
@@ -4908,8 +5316,8 @@
        "xp": 5,
        "options": [
         "Retry the request with backoff",
-        "Flip an `ignore` flag (and/or call `controller.abort()`) so a late response cannot write state",
-        "Clear the component’s state back to idle",
+        "Flip an `ignore` flag or call `controller.abort()` so a late response cannot write state",
+        "Reset the component’s state to idle so the next render starts the request over from scratch",
         "Nothing — fetches clean up themselves"
        ],
        "answerIndex": 1,
@@ -4978,13 +5386,13 @@
        "xp": 5,
        "options": [
         "Effects cannot contain await at all",
-        "An async function returns a Promise — React treats the return value as the cleanup, and a Promise is not a cleanup function",
-        "It runs before render instead of after",
+        "An async function returns a Promise, but React expects the return value to be a cleanup function",
+        "The await pauses rendering until load() resolves, so the whole component blocks while data loads",
         "setData cannot be called asynchronously"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "The effect’s return value is reserved for the cleanup. An async function ALWAYS returns a Promise, so React gets a Promise where it expects a function (or undefined) — the cleanup is silently lost and React warns. Correct form: declare an inner async function (or .then chain) and call it; return a real cleanup.",
+       "explanation": "The effect’s return value is reserved for the cleanup. An async function ALWAYS returns a Promise, so React gets a Promise where it expects a function (or undefined) — the cleanup is silently lost and React warns. Correct form: declare an inner async function (or .then chain) and call it; return a real cleanup. Effects run after render, so the await never blocks rendering.",
        "skills": [
         "react-state/effects-and-data",
         "async-control-flow"
@@ -5033,6 +5441,86 @@
         "event-driven",
         "closures"
        ]
+      },
+      {
+       "id": "react-state/effects-and-data/cleanup-and-lifecycle/stopwatch-interval-cleanup",
+       "type": "code",
+       "title": "An interval cleared on unmount",
+       "prompt": "Export `Stopwatch({ timer })`. `timer` has the same shape as the browser functions:\n`timer.setInterval(fn, ms)` returns an id and `timer.clearInterval(id)` stops it. (It is injected so\nthe tests can tick time by hand.)\n\n- On mount, start **one** interval of 1000 ms that adds one second.\n- Render `<p>Elapsed: N s</p>`.\n- On unmount, clear that interval with its id.\n\nThe tests tick the fake timer several times inside `act`, read `getByText('Elapsed: 3 s')`, unmount,\nand check the timer's log (`set 1000`, then `clear 1`).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useEffect, useState } from 'react';\n\nexport function Stopwatch({ timer }) {\n  const [seconds, setSeconds] = useState(0);\n  useEffect(() => {\n    timer.setInterval(() => setSeconds(seconds + 1), 1000);\n  }, []);\n  return <p>Elapsed: {seconds} s</p>;\n}",
+       "solution": "import { useEffect, useState } from 'react';\n\nexport function Stopwatch({ timer }) {\n  const [seconds, setSeconds] = useState(0);\n  useEffect(() => {\n    const id = timer.setInterval(() => setSeconds((s) => s + 1), 1000);\n    return () => timer.clearInterval(id);\n  }, [timer]);\n  return <p>Elapsed: {seconds} s</p>;\n}",
+       "tests": [
+        {
+         "name": "starts one 1000 ms interval on mount",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nrtl.render(h(mod.Stopwatch, { timer }));\nassert.ok(rtl.screen.getByText('Elapsed: 0 s'));\nassert.deepStrictEqual(timer.log, ['set 1000']);"
+        },
+        {
+         "name": "each tick adds a second (no stale closure)",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nrtl.render(h(mod.Stopwatch, { timer }));\nawait tick();\nassert.ok(rtl.screen.getByText('Elapsed: 1 s'));\nawait tick(2);\nassert.ok(rtl.screen.getByText('Elapsed: 3 s'));"
+        },
+        {
+         "name": "unmount clears the interval it started",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nconst view = rtl.render(h(mod.Stopwatch, { timer }));\nawait tick();\nview.unmount();\nassert.deepStrictEqual(timer.log, ['set 1000', 'clear 1']);\nassert.equal(timer.active.size, 0, 'no interval may keep running after unmount');"
+        }
+       ],
+       "hints": [
+        "The effect starts something that keeps running, so it needs to return a function that stops it.",
+        "Keep the id from `timer.setInterval(...)` and return `() => timer.clearInterval(id)` from the effect.",
+        "The interval callback was created once, so it sees the first render's `seconds` forever. Use the functional form: `setSeconds((s) => s + 1)`."
+       ],
+       "explanation": "The effect runs once after mount and returns a cleanup that React calls on unmount, so the interval's\nlifetime matches the component's. Because the callback is created once, it must not read `seconds`\nfrom its closure; `setSeconds((s) => s + 1)` asks React for the current value instead. The starter shows\nboth common wrong approaches: no cleanup (the interval keeps firing and calling `setSeconds` on an\nunmounted component, a leak), and `setSeconds(seconds + 1)` with `[]` deps, which sticks at 1 because\nevery tick computes `0 + 1`.",
+       "skills": [
+        "react-state/effects-and-data",
+        "closures",
+        "event-driven"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.Stopwatch timer={{ setInterval: (fn, ms) => window.setInterval(fn, ms), clearInterval: (id) => window.clearInterval(id) }} />"
+      },
+      {
+       "id": "react-state/effects-and-data/cleanup-and-lifecycle/stopwatch-pause-resume",
+       "type": "code",
+       "title": "Pause and resume the interval",
+       "prompt": "Extend `Stopwatch({ timer })` with a **Pause** / **Resume** button:\n\n- while running the button reads **Pause**; clicking it clears the interval and the count stops,\n- while paused it reads **Resume**; clicking it starts a new interval and the count continues from\n  where it stopped,\n- unmounting clears the interval if one is running, and calls nothing extra if paused.\n\nHold the running flag in state and let the effect depend on it. The tests check the fake timer's log,\nfor example `['set 1000', 'clear 1', 'set 1000']` after a pause and a resume.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useEffect, useState } from 'react';\n\nexport function Stopwatch({ timer }) {\n  const [seconds, setSeconds] = useState(0);\n  useEffect(() => {\n    const id = timer.setInterval(() => setSeconds((s) => s + 1), 1000);\n    return () => timer.clearInterval(id);\n  }, [timer]);\n  return <p>Elapsed: {seconds} s</p>;\n}",
+       "solution": "import { useEffect, useState } from 'react';\n\nexport function Stopwatch({ timer }) {\n  const [seconds, setSeconds] = useState(0);\n  const [running, setRunning] = useState(true);\n  useEffect(() => {\n    if (!running) return undefined;\n    const id = timer.setInterval(() => setSeconds((s) => s + 1), 1000);\n    return () => timer.clearInterval(id);\n  }, [timer, running]);\n  return (\n    <div>\n      <p>Elapsed: {seconds} s</p>\n      <button onClick={() => setRunning(!running)}>{running ? 'Pause' : 'Resume'}</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "Pause clears the interval and stops the count",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nrtl.render(h(mod.Stopwatch, { timer }));\nawait tick(2);\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Pause' }));\nassert.deepStrictEqual(timer.log, ['set 1000', 'clear 1']);\nawait tick(3);\nassert.ok(rtl.screen.getByText('Elapsed: 2 s'));"
+        },
+        {
+         "name": "Resume starts a new interval and the count continues",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nrtl.render(h(mod.Stopwatch, { timer }));\nawait tick();\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Pause' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Resume' }));\nassert.deepStrictEqual(timer.log, ['set 1000', 'clear 1', 'set 1000']);\nawait tick(2);\nassert.ok(rtl.screen.getByText('Elapsed: 3 s'));\nassert.ok(rtl.screen.getByRole('button', { hidden: true, name: 'Pause' }));"
+        },
+        {
+         "name": "unmount while running clears the current interval",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nconst view = rtl.render(h(mod.Stopwatch, { timer }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Pause' }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Resume' }));\nview.unmount();\nassert.deepStrictEqual(timer.log, ['set 1000', 'clear 1', 'set 1000', 'clear 2']);\nassert.equal(timer.active.size, 0);"
+        },
+        {
+         "name": "unmount while paused clears nothing more",
+         "code": "assert.equal(typeof mod.Stopwatch, 'function', 'export a component named Stopwatch');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction fakeTimer() {\n  let next = 1;\n  const active = new Map();\n  const log = [];\n  return {\n    active, log,\n    setInterval(fn, ms) { const id = next++; active.set(id, { fn, ms }); log.push('set ' + ms); return id; },\n    clearInterval(id) { log.push('clear ' + id); active.delete(id); },\n    tick() { for (const { fn } of [...active.values()]) fn(); },\n  };\n}\nconst timer = fakeTimer();\nconst tick = (n = 1) => rtl.act(() => { for (let i = 0; i < n; i++) timer.tick(); });\nconst view = rtl.render(h(mod.Stopwatch, { timer }));\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Pause' }));\nview.unmount();\nassert.deepStrictEqual(timer.log, ['set 1000', 'clear 1']);"
+        }
+       ],
+       "hints": [
+        "Make \"running\" state, and let the same effect start or skip the interval based on it.",
+        "Add `running` to the dependency array. When it changes, React runs the old cleanup (clearing the interval) before the new effect.",
+        "Inside the effect: `if (!running) return;` before starting the interval, so a paused stopwatch has nothing to clean up."
+       ],
+       "explanation": "With `running` in the dependencies, toggling it makes React run the previous effect's cleanup (clear the\nold interval) and then the effect again (start a new one, or do nothing when paused). Start and stop\nstay paired in one place, so no path can leak an interval. The most common wrong approach is calling\n`timer.clearInterval` from the Pause handler with an id kept in a variable or ref, next to an effect\nthat also starts intervals: it is easy to clear the wrong id or start a second interval on Resume, and\nthe count then runs at double speed.",
+       "skills": [
+        "react-state/effects-and-data",
+        "closures",
+        "event-driven"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.Stopwatch timer={{ setInterval: (fn, ms) => window.setInterval(fn, ms), clearInterval: (id) => window.clearInterval(id) }} />"
       }
      ]
     },
@@ -5050,13 +5538,13 @@
        "xp": 5,
        "options": [
         "It uses less memory",
-        "Impossible combinations (loading AND error, data AND error) cannot even be expressed",
-        "It avoids re-renders",
+        "Impossible combinations, like loading AND error, cannot be expressed",
+        "It avoids re-renders, since React compares one status string instead of three separate fields",
         "Booleans are slower to compare"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states, so every consumer is a total switch over `status`.",
+       "explanation": "With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states (no loading AND error, no data AND error), so every consumer is a total switch over `status`. The shape does not change how often React re-renders.",
        "skills": [
         "react-state/effects-and-data",
         "discriminated-unions"
@@ -5070,14 +5558,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Debounce the input so requests never overlap",
+        "Debounce the input by 300ms so a new request never starts before the previous response returns",
         "Tag each request with an increasing id and ignore any response whose id is not the latest",
         "Disable the input while a request is in flight",
         "Sort the responses by timestamp before rendering"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup \"ignore\" flag) does precisely. Debouncing reduces overlap but cannot eliminate it; disabling the input trades correctness for terrible UX.",
+       "explanation": "Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup \"ignore\" flag) does precisely. Debouncing reduces overlap but cannot eliminate it, because a response can take longer than any debounce delay; disabling the input trades correctness for terrible UX.",
        "skills": [
         "react-state/effects-and-data",
         "async-control-flow"
@@ -5752,13 +6240,13 @@
        "xp": 5,
        "options": [
         "Dispatch success twice",
-        "Let the loading state carry the previous data, and render it dimmed while the request runs",
-        "Block typing while loading",
+        "Let the loading state carry the previous data and show it dimmed during the request",
+        "Block typing while loading, so the input cannot change while a request is still in flight",
         "Cache responses in localStorage"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards.",
+       "explanation": "The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards. Blocking typing does not change the state model; it only makes the search box unusable while a request runs.",
        "skills": [
         "react-state/effects-and-data"
        ]
@@ -5856,7 +6344,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It cancels the network request",
+        "It cancels the old id’s network request when the cleanup runs, the way `controller.abort()` does",
         "It prevents a response from an OUTDATED id (or an unmounted component) from writing state",
         "It debounces rapid id changes",
         "It retries failed requests"
@@ -5868,13 +6356,97 @@
         "react-state/effects-and-data",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "react-state/effects-and-data/fetch-lifecycle/user-profile-fetch",
+       "type": "code",
+       "title": "Load data from an injected fetcher",
+       "prompt": "Export `UserProfile({ userId, fetcher })`. `fetcher(userId)` returns a promise of a user like\n`{ id: 1, name: 'Ada' }` (it is injected; in the app it would wrap `fetch`). Render:\n\n- `<p role=\"status\">Loading...</p>` until the promise settles,\n- `<h2>` with the user's name when it resolves,\n- `<p role=\"alert\">Could not load user</p>` when it rejects.\n\nLoad in an effect that depends on `userId` and `fetcher`, so a new `userId` loads again (and shows\nLoading... meanwhile). The tests hand you a fetcher whose promises they resolve or reject by hand.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function UserProfile({ userId, fetcher }) {\n  const [user, setUser] = useState(null);\n  if (!user) return <p role=\"status\">Loading...</p>;\n  return <h2>{user.name}</h2>;\n}",
+       "solution": "import { useEffect, useState } from 'react';\n\nexport function UserProfile({ userId, fetcher }) {\n  const [state, setState] = useState({ status: 'loading' });\n  useEffect(() => {\n    setState({ status: 'loading' });\n    fetcher(userId).then(\n      (user) => setState({ status: 'done', user }),\n      () => setState({ status: 'error' }),\n    );\n  }, [userId, fetcher]);\n  if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n  if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n  return <h2>{state.user.name}</h2>;\n}",
+       "tests": [
+        {
+         "name": "shows Loading... and calls the fetcher with the id",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nrtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Loading...');\nassert.deepStrictEqual(calls.map((c) => c.id), [1]);"
+        },
+        {
+         "name": "shows the name when the request resolves",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nrtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nawait settle(() => calls[0].resolve({ id: 1, name: 'Ada' }));\nassert.ok(await rtl.screen.findByRole('heading', { hidden: true, level: 2, name: 'Ada' }));\nabsent(rtl.screen.queryByRole('status', { hidden: true }));"
+        },
+        {
+         "name": "shows the error when the request rejects",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nrtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nawait settle(() => calls[0].reject(new Error('500')));\nassert.equal((await rtl.screen.findByRole('alert', { hidden: true })).textContent, 'Could not load user');"
+        },
+        {
+         "name": "a new userId loads again and shows Loading... meanwhile",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nconst view = rtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nawait settle(() => calls[0].resolve({ id: 1, name: 'Ada' }));\nawait rtl.screen.findByRole('heading', { hidden: true, name: 'Ada' });\nview.rerender(h(mod.UserProfile, { userId: 2, fetcher }));\nassert.deepStrictEqual(calls.map((c) => c.id), [1, 2]);\nassert.ok(rtl.screen.getByRole('status', { hidden: true }));\nawait settle(() => calls[1].resolve({ id: 2, name: 'Grace' }));\nassert.ok(await rtl.screen.findByRole('heading', { hidden: true, name: 'Grace' }));"
+        }
+       ],
+       "hints": [
+        "Fetching is a side effect: start it in `useEffect`, with `[userId, fetcher]` as dependencies.",
+        "Keep one state value with a status (`loading`, `done`, `error`) so the three screens cannot mix.",
+        "In the effect: set loading, then `fetcher(userId).then((user) => setState({ status: 'done', user }), () => setState({ status: 'error' }))`."
+       ],
+       "explanation": "The effect runs after the first render and again whenever `userId` changes, so the component always\nshows data for the id it was given. One status value makes loading, success and error mutually\nexclusive, and setting `loading` at the start of each run hides the previous user while the next one\nloads. The most common wrong approach is calling `fetcher` in the render body: every render starts\nanother request, and each response's `setState` causes another render, a loop. Handling only the\nsuccess path is the other: a rejected promise leaves the spinner up forever.",
+       "skills": [
+        "react-state/effects-and-data",
+        "async-control-flow",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.UserProfile userId={1} fetcher={(id) => new Promise((ok) => setTimeout(() => ok({ id, name: 'Ada' }), 600))} />"
+      },
+      {
+       "id": "react-state/effects-and-data/fetch-lifecycle/user-profile-stale-response",
+       "type": "code",
+       "title": "Ignore a stale response",
+       "prompt": "Responses can arrive out of order. If the user switches from id 1 to id 2 and the request for 1\nanswers **last**, the starter shows user 1 under id 2. Change `UserProfile` so that a response (or\nerror) for an id that is no longer current is ignored, and nothing is set after unmount.\n\nUse the effect's cleanup: each run gets its own `ignore` flag, and the cleanup sets it. Everything\nelse stays as in the previous exercise (Loading..., the `<h2>` name, the alert).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useEffect, useState } from 'react';\n\nexport function UserProfile({ userId, fetcher }) {\n  const [state, setState] = useState({ status: 'loading' });\n  useEffect(() => {\n    setState({ status: 'loading' });\n    fetcher(userId).then(\n      (user) => setState({ status: 'done', user }),\n      () => setState({ status: 'error' }),\n    );\n  }, [userId, fetcher]);\n  if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n  if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n  return <h2>{state.user.name}</h2>;\n}",
+       "solution": "import { useEffect, useState } from 'react';\n\nexport function UserProfile({ userId, fetcher }) {\n  const [state, setState] = useState({ status: 'loading' });\n  useEffect(() => {\n    let ignore = false;\n    setState({ status: 'loading' });\n    fetcher(userId).then(\n      (user) => { if (!ignore) setState({ status: 'done', user }); },\n      () => { if (!ignore) setState({ status: 'error' }); },\n    );\n    return () => { ignore = true; };\n  }, [userId, fetcher]);\n  if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n  if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n  return <h2>{state.user.name}</h2>;\n}",
+       "tests": [
+        {
+         "name": "a late response for the old id is ignored",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nconst view = rtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nview.rerender(h(mod.UserProfile, { userId: 2, fetcher }));\nawait settle(() => calls[1].resolve({ id: 2, name: 'Grace' }));\nawait rtl.screen.findByRole('heading', { hidden: true, name: 'Grace' });\nawait settle(() => calls[0].resolve({ id: 1, name: 'Ada' }));\nabsent(rtl.screen.queryByRole('heading', { hidden: true, name: 'Ada' }), 'the response for id 1 arrived late and must be ignored');\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, name: 'Grace' }));"
+        },
+        {
+         "name": "a late error for the old id is ignored",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nconst view = rtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nview.rerender(h(mod.UserProfile, { userId: 2, fetcher }));\nawait settle(() => calls[1].resolve({ id: 2, name: 'Grace' }));\nawait settle(() => calls[0].reject(new Error('timeout')));\nabsent(rtl.screen.queryByRole('alert', { hidden: true }));\nassert.ok(rtl.screen.getByRole('heading', { hidden: true, name: 'Grace' }));"
+        },
+        {
+         "name": "while the new id loads, an old response does not flash",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nconst view = rtl.render(h(mod.UserProfile, { userId: 1, fetcher }));\nview.rerender(h(mod.UserProfile, { userId: 2, fetcher }));\nawait settle(() => calls[0].resolve({ id: 1, name: 'Ada' }));\nassert.ok(rtl.screen.getByRole('status', { hidden: true }), 'still loading id 2');\nabsent(rtl.screen.queryByRole('heading', { hidden: true }));"
+        },
+        {
+         "name": "the normal path still works",
+         "code": "assert.equal(typeof mod.UserProfile, 'function', 'export a component named UserProfile');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nfunction deferredFetcher() {\n  const calls = [];\n  const fetcher = (id) => new Promise((resolve, reject) => { calls.push({ id, resolve, reject }); });\n  return { fetcher, calls };\n}\nconst { fetcher, calls } = deferredFetcher();\nconst settle = (fn) => rtl.act(async () => { fn(); await Promise.resolve(); });\nrtl.render(h(mod.UserProfile, { userId: 7, fetcher }));\nassert.ok(rtl.screen.getByRole('status', { hidden: true }));\nawait settle(() => calls[0].resolve({ id: 7, name: 'Linus' }));\nassert.ok(await rtl.screen.findByRole('heading', { hidden: true, level: 2, name: 'Linus' }));"
+        }
+       ],
+       "hints": [
+        "Every run of the effect is a separate request. When `userId` changes, React runs the old run's cleanup first.",
+        "Declare `let ignore = false` inside the effect, and return `() => { ignore = true; }`.",
+        "Guard both callbacks: `if (!ignore) setState(...)`. Each closure sees its own run's flag."
+       ],
+       "explanation": "Each effect run creates its own `ignore` variable, and its callbacks close over that variable. When\n`userId` changes (or the component unmounts), React calls the cleanup of the old run, which flips only\nthe old run's flag. A late response for id 1 then finds `ignore === true` and is dropped, while the\nrun for id 2 still has `false`. The most common wrong approach is one shared flag or a ref such as\n`latestId` that is compared in some callbacks but not the error path, or a check like\n`user.id === userId` that reads the stale `userId` from the old closure and always matches.",
+       "skills": [
+        "react-state/effects-and-data",
+        "async-control-flow",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.UserProfile userId={1} fetcher={(id) => new Promise((ok) => setTimeout(() => ok({ id, name: 'Ada' }), 600))} />"
       }
      ]
     },
     {
      "id": "lifting-state",
      "title": "Lifting State Up & Data Flow",
-     "explanation": "\n\n> **Simulation convention (no real React here):** the grader has no React or DOM.\n> A \"component\" is a **pure function** `(props) => element` and an element is a plain object\n> `{ type: string, props: object, children: array }` — children holds strings or more elements.\n> Hooks are modeled as **pure state-transition logic**: plain functions over plain data.\n\n\n## One owner, many readers\n\nWhen two components need the same changing data, the state moves UP to their closest common parent. The parent owns the state; children receive:\n\n- the **value** as a prop (data flows down), and\n- a **callback** prop to request changes (events flow up).\n\n```js\nfunction SearchBox({ value, onChange }) {\n  return {\n    type: 'input',\n    props: { value, onInput: (text) => onChange(text) },\n    children: [],\n  };\n}\n\nfunction Page(state, setQuery) {\n  return {\n    type: 'div',\n    props: {},\n    children: [\n      SearchBox({ value: state.query, onChange: setQuery }),\n      ResultList({ items: visible(state) }),\n    ],\n  };\n}\n```\n\nWalk it: `Page` owns `query`. `SearchBox` never stores the text — it displays `value` and calls `onChange` when the user types (a **controlled** component). `ResultList` receives an already-derived list. Neither child knows the other exists; they stay in sync because both read the SAME parent state.\n\nTesting this without a DOM is easy: call the component function, inspect the returned tree, then **call the handler functions stored in props** to simulate the user.\n\n### Common mistakes\n\n- Child keeping its own copy of the prop in state — now there are two truths.\n- Passing the setter five levels deep when only the leaf needs it (fine at first; extract a reducer/context when it hurts).\n- Child mutating a prop object to \"save a render\" — props are read-only.\n",
+     "explanation": "\n\n> **Two kinds of practice.** The core exercises marked with JSX use real React: your component is rendered\n> and tested by clicking and typing. The extra drills use a simulation with no React or DOM, where\n> a \"component\" is a **pure function** `(props) => element` and an element is a plain object\n> `{ type: string, props: object, children: array }` — children holds strings or more elements.\n> Hooks are modeled as **pure state-transition logic**: plain functions over plain data.\n\n\n## One owner, many readers\n\nWhen two components need the same changing data, the state moves UP to their closest common parent. The parent owns the state; children receive:\n\n- the **value** as a prop (data flows down), and\n- a **callback** prop to request changes (events flow up).\n\n```js\nfunction SearchBox({ value, onChange }) {\n  return {\n    type: 'input',\n    props: { value, onInput: (text) => onChange(text) },\n    children: [],\n  };\n}\n\nfunction Page(state, setQuery) {\n  return {\n    type: 'div',\n    props: {},\n    children: [\n      SearchBox({ value: state.query, onChange: setQuery }),\n      ResultList({ items: visible(state) }),\n    ],\n  };\n}\n```\n\nWalk it: `Page` owns `query`. `SearchBox` never stores the text — it displays `value` and calls `onChange` when the user types (a **controlled** component). `ResultList` receives an already-derived list. Neither child knows the other exists; they stay in sync because both read the SAME parent state.\n\nTesting this without a DOM is easy: call the component function, inspect the returned tree, then **call the handler functions stored in props** to simulate the user.\n\n### Common mistakes\n\n- Child keeping its own copy of the prop in state — now there are two truths.\n- Passing the setter five levels deep when only the leaf needs it (fine at first; extract a reducer/context when it hurts).\n- Child mutating a prop object to \"save a render\" — props are read-only.\n",
      "exercises": [
       {
        "id": "react-state/effects-and-data/lifting-state/quiz-where-state-lives",
@@ -6550,6 +7122,88 @@
         "immutability",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "react-state/effects-and-data/lifting-state/temperature-lifted-state",
+       "type": "code",
+       "title": "Two inputs sharing state through a parent",
+       "prompt": "Export two components:\n\n- `TemperatureInput({ label, value, onChange })`: a **controlled** input with no state of its own:\n  `<label>{label} <input value={value} ... /></label>`, calling `onChange(newText)` with the typed text.\n- `TemperatureConverter()`: renders two of them, labelled **Celsius** and **Fahrenheit**, and owns the\n  state. Typing in one updates the other: F = C × 9 / 5 + 32 and C = (F − 32) × 5 / 9, rounded to one\n  decimal place (`String(Math.round(n * 10) / 10)`, so 100 gives `212` and 100 °F gives `37.8`).\n  An empty or non-numeric entry leaves the other field empty.\n\nStore only what the user typed and which scale it was in; compute the other field during render.\nThe tests use `getByLabelText('Celsius')` and `getByLabelText('Fahrenheit')`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nexport function TemperatureInput({ label }) {\n  const [value, setValue] = useState('');\n  return (\n    <label>\n      {label} <input value={value} onChange={(e) => setValue(e.target.value)} />\n    </label>\n  );\n}\n\nexport function TemperatureConverter() {\n  return (\n    <div>\n      <TemperatureInput label=\"Celsius\" />\n      <TemperatureInput label=\"Fahrenheit\" />\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nconst round = (n) => String(Math.round(n * 10) / 10);\nconst toF = (c) => round((c * 9) / 5 + 32);\nconst toC = (f) => round(((f - 32) * 5) / 9);\nconst convert = (value, fn) => (value.trim() === '' || Number.isNaN(Number(value)) ? '' : fn(Number(value)));\nexport function TemperatureInput({ label, value, onChange }) {\n  return (\n    <label>\n      {label} <input value={value} onChange={(e) => onChange(e.target.value)} />\n    </label>\n  );\n}\n\nexport function TemperatureConverter() {\n  const [temp, setTemp] = useState({ scale: 'c', value: '' });\n  const celsius = temp.scale === 'c' ? temp.value : convert(temp.value, toC);\n  const fahrenheit = temp.scale === 'f' ? temp.value : convert(temp.value, toF);\n  return (\n    <div>\n      <TemperatureInput label=\"Celsius\" value={celsius} onChange={(value) => setTemp({ scale: 'c', value })} />\n      <TemperatureInput label=\"Fahrenheit\" value={fahrenheit} onChange={(value) => setTemp({ scale: 'f', value })} />\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "typing Celsius fills Fahrenheit",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nawait user.type(rtl.screen.getByLabelText('Celsius'), '100');\nassert.equal(rtl.screen.getByLabelText('Fahrenheit').value, '212');"
+        },
+        {
+         "name": "typing Fahrenheit fills Celsius, rounded to one decimal",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nawait user.type(rtl.screen.getByLabelText('Fahrenheit'), '100');\nassert.equal(rtl.screen.getByLabelText('Celsius').value, '37.8');\nassert.equal(rtl.screen.getByLabelText('Fahrenheit').value, '100');"
+        },
+        {
+         "name": "switching fields and clearing work",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nawait user.type(rtl.screen.getByLabelText('Celsius'), '0');\nassert.equal(rtl.screen.getByLabelText('Fahrenheit').value, '32');\nawait user.clear(rtl.screen.getByLabelText('Fahrenheit'));\nawait user.type(rtl.screen.getByLabelText('Fahrenheit'), '50');\nassert.equal(rtl.screen.getByLabelText('Celsius').value, '10');\nawait user.clear(rtl.screen.getByLabelText('Fahrenheit'));\nassert.equal(rtl.screen.getByLabelText('Celsius').value, '');"
+        },
+        {
+         "name": "TemperatureInput is controlled by its props",
+         "code": "assert.equal(typeof mod.TemperatureInput, 'function', 'export a component named TemperatureInput');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nconst seen = [];\nrtl.render(h(mod.TemperatureInput, { label: 'Kelvin', value: '273', onChange: (v) => seen.push(v) }));\nconst input = rtl.screen.getByLabelText('Kelvin');\nassert.equal(input.value, '273');\nawait user.type(input, '4');\nassert.deepStrictEqual(seen, ['2734']);\nassert.equal(input.value, '273', 'the value comes from the parent, so it does not change until the parent re-renders');"
+        }
+       ],
+       "hints": [
+        "Two inputs that must agree cannot each own their value. Move the state up to the closest common parent.",
+        "The parent stores `{ scale, value }` for the field the user typed in, and passes each child a `value` and an `onChange`.",
+        "Compute the other field during render: `const fahrenheit = temp.scale === 'f' ? temp.value : convert(temp.value, toF);`"
+       ],
+       "explanation": "Lifting state means the parent owns the single source of truth and the children are controlled: they\ndisplay `value` and report changes through `onChange`. Storing only the typed text and its scale keeps\nthe user's exact input (`37.8` does not overwrite what they typed in the other box) and makes the\nother field a derived value. The most common wrong approach is keeping state in each\n`TemperatureInput` and trying to sync them with effects or by storing both numbers: the two copies drift\nand rounding feeds back into the field the user is typing in.",
+       "skills": [
+        "react-state/effects-and-data",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.TemperatureConverter />"
+      },
+      {
+       "id": "react-state/effects-and-data/lifting-state/temperature-verdict-reset",
+       "type": "code",
+       "title": "More consumers of the lifted state",
+       "prompt": "Extend `TemperatureConverter` (keep `TemperatureInput` as it is). The lifted state now feeds two more\nthings in the parent:\n\n- a `<p role=\"status\">` verdict: **Water boils** when the Celsius value is at least 100, **Water\n  freezes** when it is at most 0, **Water is liquid** otherwise, and empty text when there is no valid\n  number,\n- a **Reset** button that clears both fields (and so the verdict).\n\nTyping 212 in Fahrenheit must give **Water boils**, the same as 100 in Celsius. The tests read\n`getByRole('status')` and click `getByRole('button', { name: 'Reset' })`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "jsx",
+       "starter": "import { useState } from 'react';\n\nconst round = (n) => String(Math.round(n * 10) / 10);\nconst toF = (c) => round((c * 9) / 5 + 32);\nconst toC = (f) => round(((f - 32) * 5) / 9);\nconst convert = (value, fn) => (value.trim() === '' || Number.isNaN(Number(value)) ? '' : fn(Number(value)));\nexport function TemperatureInput({ label, value, onChange }) {\n  return (\n    <label>\n      {label} <input value={value} onChange={(e) => onChange(e.target.value)} />\n    </label>\n  );\n}\n\nexport function TemperatureConverter() {\n  const [temp, setTemp] = useState({ scale: 'c', value: '' });\n  const celsius = temp.scale === 'c' ? temp.value : convert(temp.value, toC);\n  const fahrenheit = temp.scale === 'f' ? temp.value : convert(temp.value, toF);\n  return (\n    <div>\n      <TemperatureInput label=\"Celsius\" value={celsius} onChange={(value) => setTemp({ scale: 'c', value })} />\n      <TemperatureInput label=\"Fahrenheit\" value={fahrenheit} onChange={(value) => setTemp({ scale: 'f', value })} />\n    </div>\n  );\n}",
+       "solution": "import { useState } from 'react';\n\nconst round = (n) => String(Math.round(n * 10) / 10);\nconst toF = (c) => round((c * 9) / 5 + 32);\nconst toC = (f) => round(((f - 32) * 5) / 9);\nconst convert = (value, fn) => (value.trim() === '' || Number.isNaN(Number(value)) ? '' : fn(Number(value)));\nexport function TemperatureInput({ label, value, onChange }) {\n  return (\n    <label>\n      {label} <input value={value} onChange={(e) => onChange(e.target.value)} />\n    </label>\n  );\n}\n\nfunction verdict(celsius) {\n  if (celsius === '') return '';\n  const c = Number(celsius);\n  if (c >= 100) return 'Water boils';\n  if (c <= 0) return 'Water freezes';\n  return 'Water is liquid';\n}\n\nexport function TemperatureConverter() {\n  const [temp, setTemp] = useState({ scale: 'c', value: '' });\n  const celsius = temp.scale === 'c' ? convert(temp.value, Number) : convert(temp.value, toC);\n  const shownC = temp.scale === 'c' ? temp.value : celsius;\n  const fahrenheit = temp.scale === 'f' ? temp.value : convert(temp.value, toF);\n  return (\n    <div>\n      <TemperatureInput label=\"Celsius\" value={shownC} onChange={(value) => setTemp({ scale: 'c', value })} />\n      <TemperatureInput label=\"Fahrenheit\" value={fahrenheit} onChange={(value) => setTemp({ scale: 'f', value })} />\n      <p role=\"status\">{verdict(celsius)}</p>\n      <button onClick={() => setTemp({ scale: 'c', value: '' })}>Reset</button>\n    </div>\n  );\n}",
+       "tests": [
+        {
+         "name": "the verdict follows the Celsius field",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, '');\nawait user.type(rtl.screen.getByLabelText('Celsius'), '100');\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water boils');\nawait user.clear(rtl.screen.getByLabelText('Celsius'));\nawait user.type(rtl.screen.getByLabelText('Celsius'), '20');\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water is liquid');"
+        },
+        {
+         "name": "the verdict works from Fahrenheit too",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nawait user.type(rtl.screen.getByLabelText('Fahrenheit'), '212');\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water boils');\nawait user.clear(rtl.screen.getByLabelText('Fahrenheit'));\nawait user.type(rtl.screen.getByLabelText('Fahrenheit'), '14');\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water freezes');"
+        },
+        {
+         "name": "Reset clears both fields and the verdict",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nawait user.type(rtl.screen.getByLabelText('Fahrenheit'), '50');\nawait user.click(rtl.screen.getByRole('button', { hidden: true, name: 'Reset' }));\nassert.equal(rtl.screen.getByLabelText('Celsius').value, '');\nassert.equal(rtl.screen.getByLabelText('Fahrenheit').value, '');\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, '');"
+        },
+        {
+         "name": "conversion still works in both directions",
+         "code": "assert.equal(typeof mod.TemperatureConverter, 'function', 'export a component named TemperatureConverter');\nconst h = React.createElement;\nconst absent = (el, msg) => assert.ok(el === null, msg || 'expected no matching element');\n// Fast settings: no delay between keystrokes, no pointer-events CSS walk; role queries skip the\n// visibility check (nothing in these components is hidden).\nconst user = rtl.userEvent.setup({ delay: null, pointerEventsCheck: 0 });\nrtl.render(h(mod.TemperatureConverter));\nawait user.type(rtl.screen.getByLabelText('Celsius'), '37');\nassert.equal(rtl.screen.getByLabelText('Fahrenheit').value, '98.6');\nawait user.clear(rtl.screen.getByLabelText('Fahrenheit'));\nawait user.type(rtl.screen.getByLabelText('Fahrenheit'), 'abc');\nassert.equal(rtl.screen.getByLabelText('Celsius').value, '');\nassert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, '');"
+        }
+       ],
+       "hints": [
+        "Because the state already lives in the parent, the verdict and the Reset button can sit right next to it.",
+        "Derive the Celsius number from the state whichever field was typed in, and compute the verdict from it during render.",
+        "Reset is one state update: `setTemp({ scale: 'c', value: '' })`. Both inputs follow because they are controlled."
+       ],
+       "explanation": "Once state is lifted, any number of components can read it: the two inputs, the verdict and the Reset\nbutton all work from the same `{ scale, value }`. The verdict is derived during render, so it agrees with\nboth fields by construction, and Reset needs one update because the inputs have no state of their own.\nThe most common wrong approach is computing the verdict from `temp.value` directly, which treats\n212 typed in Fahrenheit as 212 °C; convert to one scale first, then decide.",
+       "skills": [
+        "react-state/effects-and-data",
+        "state-management"
+       ],
+       "tier": "core",
+       "previewEntry": "<mod.TemperatureConverter />"
       }
      ]
     },

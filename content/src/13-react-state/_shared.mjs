@@ -25,8 +25,9 @@ export function pureFnEx({ slug, title, prompt, fn, cases, difficulty = 2, start
 
 /** The element-tree convention blurb, restated in lessons that build trees. */
 export const ELEMENT_CONVENTION = `
-> **Simulation convention (no real React here):** the grader has no React or DOM.
-> A "component" is a **pure function** \`(props) => element\` and an element is a plain object
+> **Two kinds of practice.** The core exercises marked with JSX use real React: your component is rendered
+> and tested by clicking and typing. The extra drills use a simulation with no React or DOM, where
+> a "component" is a **pure function** \`(props) => element\` and an element is a plain object
 > \`{ type: string, props: object, children: array }\` — children holds strings or more elements.
 > Hooks are modeled as **pure state-transition logic**: plain functions over plain data.
 `;

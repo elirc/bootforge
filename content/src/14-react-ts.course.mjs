@@ -1,4 +1,4 @@
-import { module_ } from './_lib.mjs';
+import { module_, lesson } from './_lib.mjs';
 import { applyMeta } from './14-react-ts/_meta.mjs';
 import warmupBridge from './14-react-ts/warmup-bridge.mjs';
 import typingProps from './14-react-ts/typing-props.mjs';
@@ -11,6 +11,10 @@ import apiDataTypes from './14-react-ts/api-data-types.mjs';
 import formsTyped from './14-react-ts/forms-typed.mjs';
 import systemsView from './14-react-ts/systems-view.mjs';
 import practiceLab from './14-react-ts/practice-lab.mjs';
+import { checked } from './14-react-ts/checked.mjs';
+
+// Appends the compiler-graded exercises (checked.mjs) to the end of each lesson; lesson() rechecks slugs.
+const withChecked = (l) => (checked[l.id] ? lesson(l.id, l.title, l.explanation, [...l.exercises, ...checked[l.id]]) : l);
 
 const course = {
   id: 'react-ts',
@@ -20,22 +24,25 @@ const course = {
     'Typed components, hooks, and API data: prop interfaces and unions, generic components, discriminated-union reducers, DTO mappers, and fully typed forms.',
   modules: [
     module_('typed-components', 'Typed Components', [
-      warmupBridge,
-      typingProps,
-      childrenComposition,
-      eventsHandlers,
-      genericComponents,
+      withChecked(warmupBridge),
+      withChecked(typingProps),
+      withChecked(childrenComposition),
+      withChecked(eventsHandlers),
+      withChecked(genericComponents),
     ]),
     module_('typed-logic', 'Typed Logic', [
-      typedHooksLogic,
-      typedReducers,
-      apiDataTypes,
-      formsTyped,
-      systemsView,
+      withChecked(typedHooksLogic),
+      withChecked(typedReducers),
+      withChecked(apiDataTypes),
+      withChecked(formsTyped),
+      withChecked(systemsView),
     ]),
     practiceLab,
   ],
 };
+
+for (const id of Object.keys(checked))
+  if (!course.modules.some((m) => m.lessons.some((l) => l.id === id))) throw new Error(`checked.mjs: unknown lesson ${id}`);
 
 // Concept-skill tags (cross-course review threads) and designated review alternates.
 // Every difficulty-3 challenge has exactly one alternate in its own lesson.

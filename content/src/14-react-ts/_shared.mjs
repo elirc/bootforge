@@ -1,5 +1,5 @@
-// Shared helpers for the react-ts course specs. All code exercises run as TypeScript
-// (transpiled by the grader, not type-checked) — tests verify runtime behavior.
+// Shared helpers for the react-ts course specs. Code exercises are TypeScript: the grader
+// type-checks them under strict, and the tests verify runtime behavior.
 import { codeEx, fnEx } from '../_lib.mjs';
 
 /** fnEx preset to TypeScript. */
@@ -34,10 +34,14 @@ export function tsPureFnEx({ slug, title, prompt, fn, cases, difficulty = 2, sta
 
 /** The element-tree + TS conventions blurb, restated in lessons. */
 export const TS_CONVENTION = `
-> **Simulation convention (no real React here):** the grader has no React or DOM.
-> A "component" is a **pure function** \`(props) => Element\` where an element is the plain object
-> \`{ type: string, props: object, children: array }\` (children: strings or nested elements).
-> Exercises are **TypeScript**: your code is transpiled (types are erased, not checked) and the tests
-> verify runtime behavior — but the starters give you the real type signatures, and writing the types
-> is the point: they make the correct implementation the natural one.
+> **Two kinds of exercises in this course.**
+> Most drills use a **simulation**: a "component" is a **pure function** \`(props) => Element\` where an
+> element is the plain object \`{ type: string, props: object, children: array }\` (children: strings or
+> nested elements), and the tests check run-time behaviour.
+> The exercises titled **"Real React: ..."** are real components in TSX, rendered in a DOM and tested
+> with Testing Library by role and label.
+> Every TypeScript answer is **type-checked** under \`strict\`: an answer that runs but does not compile
+> fails. The type-level exercises are graded by the compiler: their type tests are lines that must
+> compile, lines marked \`// @ts-expect-error\` that must NOT compile, and \`Expect<Equal<A, B>>\` checks
+> that pin a type exactly, so an \`any\` does not pass.
 `;

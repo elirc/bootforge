@@ -58,9 +58,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'Why type a reusable input’s prop `onChange: (value: string) => void` rather than `(e: ChangeEvent) => void`?',
       options: [
         'Events cannot cross component boundaries',
-        'Parents receive exactly the data they need; only the leaf knows how to unwrap events — swapping input for textarea later breaks nothing upstream',
+        'Parents get plain data, and only the leaf deals with the event object',
         'It avoids a memory leak',
-        'TypeScript cannot type event objects',
+        'A ChangeEvent prop forces every parent to attach its own DOM listener',
       ],
       answer: 1,
       explanation:
@@ -71,9 +71,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'Spot the bug: `{ type: "button", props: { onClick: save() }, children: ["Save"] }`',
       options: [
         'Nothing wrong',
-        '`save()` is CALLED while building the element — the save runs at render time and onClick becomes its return value (likely undefined)',
-        'onClick must be named onPress',
-        'Buttons cannot have onClick in our convention',
+        '`save()` runs during render, and onClick gets its return value',
+        'onClick must be a string of code, as with the HTML `onclick` attribute',
+        '`save` is called on click with no event argument, so it cannot see the button',
       ],
       answer: 1,
       explanation:
@@ -439,9 +439,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'For a controlled text input, why does React-style code listen to the continuous input/change-per-keystroke event rather than the browser’s blur-time change event?',
       options: [
         'The blur-time event does not exist on inputs',
-        'Controlled inputs must re-render with the new value on EVERY keystroke — waiting until blur would freeze the input (state never updates, the input snaps back)',
+        'A controlled input shows `value`, so state must update on every keystroke',
         'Keystroke events are faster to dispatch',
-        'blur events cannot carry a value',
+        'The blur-time event fires before the text is committed, so it reads the old value',
       ],
       answer: 1,
       explanation:
@@ -452,9 +452,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'A props type declares `onSubmit: (data: { email: string }) => Promise<void>`. What does this tell the component author?',
       options: [
         'Nothing enforceable',
-        'The parent’s handler is async: the component may `await onSubmit(...)` — e.g. to show a spinner until it settles',
-        'onSubmit must be called exactly once',
-        'The component must validate email format',
+        'The handler is async, so the component may `await` it',
+        'The component must wrap each call in try/catch, or `onSubmit(...)` fails to compile',
+        'The component must validate `email` first, since the type only accepts valid addresses',
       ],
       answer: 1,
       explanation:
@@ -641,14 +641,14 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       slug: 'quiz-prevent-default',
       prompt: 'A form’s submit handler starts with `e.preventDefault()`. What is it preventing, and where does that call belong?',
       options: [
-        'It stops React re-rendering; it belongs in the reducer',
-        'It stops the browser’s native form submission (full page navigation); it belongs in the event handler, as early as possible',
+        'It stops the event bubbling up to parent elements; it belongs in the submit handler',
+        'It stops the browser’s native form submission; it belongs at the top of the handler',
         'It cancels the fetch; it belongs in cleanup',
         'It blocks other handlers; it belongs in useEffect',
       ],
       answer: 1,
       explanation:
-        'Native form submit navigates the page — the SPA killer. preventDefault is an imperative instruction to the event object, so it can only live where the event exists: the handler. Calling it first means even an early-return validation path cannot accidentally let the navigation through.',
+        'Native form submit navigates the page — the SPA killer. preventDefault is an imperative instruction to the event object, so it can only live where the event exists: the handler. Calling it first means even an early-return validation path cannot accidentally let the navigation through. Stopping the event from bubbling is a different call, `stopPropagation`.',
     }),
     tsCodeEx({
       slug: 'once-handler',
@@ -763,8 +763,8 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'Why might `onClick: composeHandlers(props.onClick, track)` built INSIDE the component body interact badly with `React.memo` children?',
       options: [
         'composeHandlers is slow',
-        'Each render creates a NEW composed function; children comparing props by reference see a change every time and re-render',
-        'memo ignores function props',
+        'Each render makes a new function, so memo’s reference check always fails',
+        'memo skips function props, so handler changes are never seen',
         'It breaks the event system',
       ],
       answer: 1,

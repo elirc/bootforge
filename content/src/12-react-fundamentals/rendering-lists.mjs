@@ -39,36 +39,36 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
       prompt:
         'A todo list uses `key={index}`. The user types into an input inside todo #0, then a new todo is prepended. What happens?',
       options: [
-        "The typed text appears in the NEW first todo — indexes shifted, so React matched old key 0 to the new row and kept that row's state",
-        'Nothing unusual — indexes are fine as keys',
+        'The typed text shows up in the NEW first todo',
+        'The typed text stays with the original todo, which is now in second place',
         'React throws a duplicate-key error',
         'The list refuses to re-render',
       ],
       answer: 0,
       explanation:
-        'Keys are identity. With index keys, "the element with key 0" is whatever is first *now*, so React believes the old first row and the new first row are the same element and preserves its DOM state (the input text) in the wrong place. Stable ids make matching follow the data.',
+        'Keys are identity. Prepending shifts every index, so React matches old key 0 to the new row. With index keys, "the element with key 0" is whatever is first *now*, so React believes the old first row and the new first row are the same element and preserves its DOM state (the input text) in the wrong place. Stable ids make matching follow the data.',
     }),
     quiz({
       slug: 'quiz-key-rules',
       prompt: 'What must be true of keys?',
       options: [
-        'Unique among siblings and stable across renders — a database id qualifies; Math.random() and array index generally do not',
-        'Globally unique across the whole application',
+        'Unique among siblings and stable across renders',
+        'Globally unique across the whole application, so no two lists reuse a key',
         'Sequential integers starting at 0',
         'Strings only — numbers are invalid',
       ],
       answer: 0,
       explanation:
-        'Uniqueness is only required within one children array, and stability is what makes matching meaningful — Math.random() changes every render (everything remounts), indexes change on insert/reorder (state misattaches). Numbers are fine; ids are ideal.',
+        'Uniqueness is only required within one children array, and stability is what makes matching meaningful — Math.random() changes every render (everything remounts), indexes change on insert/reorder (state misattaches). Numbers are fine; a database id is ideal.',
     }),
     quiz({
       slug: 'quiz-map-array-child',
       prompt: 'What does `{users.map((u) => <li key={u.id}>{u.name}</li>)}` put inside the `<ul>`?',
       options: [
-        'An array of li elements, which is flattened into the ul\'s children',
+        'An array of li elements, flattened into the ul\'s children',
         'A comma-separated string of names',
         'One li containing all the names',
-        'Nothing until you convert it with .join()',
+        "Nothing, until you join the array into one string with .join('')",
       ],
       answer: 0,
       explanation:
@@ -79,7 +79,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
       prompt: 'To show the 5 cheapest in-stock products, the idiomatic pipeline is:',
       options: [
         'filter(inStock) → copy-and-sort by price → slice(0, 5) → map to elements',
-        'map to elements first, then filter and sort the elements',
+        'map to elements first, then filter and sort those elements by their price props',
         'sort, then map, then filter, then slice',
         'Use a for loop — map cannot be combined with filter',
       ],

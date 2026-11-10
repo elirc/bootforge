@@ -35,7 +35,7 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       prompt:
         'An `orders` table stores `customer_email` on every order. The customer changes their email. What is the normalization problem called, and what is the fix?',
       options: [
-        "An update anomaly — the same fact lives in many rows and they can diverge; store the email once in `customers` and reference it by key",
+        "An update anomaly; store the email once in `customers` and reference it by key",
         'A deadlock — two rows cannot be updated at once',
         'There is no problem; duplicating data is always faster',
         'A race condition — fixed by retrying the UPDATE',
@@ -49,7 +49,7 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       slug: 'quiz-junction-table',
       prompt: 'Students take many courses; courses have many students. How is a many-to-many relationship modeled in SQL?',
       options: [
-        'A junction table — (student_id, course_id) rows, each foreign-keyed to its side, with the pair made unique',
+        'A junction table of (student_id, course_id) rows',
         'A `course_ids` TEXT column on students holding a comma-separated list',
         'Repeating columns: course1, course2, course3 on the students table',
         'Two LEFT JOINs with no extra table',
@@ -57,15 +57,15 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       answer: 0,
       skills: ['schema-design'],
       explanation:
-        'SQL has no array-valued relationship — the junction table *is* the many-to-many, one row per edge. The comma-list and repeated-column designs both break querying ("who takes SQL?") and integrity (no FK can point inside a string). Joins then reassemble either direction of the relationship on demand.',
+        'SQL has no array-valued relationship — the junction table *is* the many-to-many, one row per edge. The comma-list and repeated-column designs both break querying ("who takes SQL?") and integrity (no FK can point inside a string). Joins then reassemble either direction of the relationship on demand. Each of the two columns is a foreign key to its side, and the pair is made unique so the same enrolment cannot be stored twice.',
     }),
     quiz({
       slug: 'quiz-db-vs-app-validation',
       prompt: 'Your Express handler already validates `price > 0`. Why still declare `CHECK (price_cents > 0)` in the schema?',
       options: [
-        'The handler is one door among many — other services, migrations, admin consoles, and bugs write to the same table; the constraint guards the data itself, unconditionally',
+        'Other services, migrations and admin consoles write to the same table; the constraint guards every path',
         'CHECK makes SELECTs faster',
-        'Because JavaScript cannot compare numbers reliably',
+        'JavaScript compares numbers as floating point, so the handler\'s `price > 0` check can pass for a negative price',
         'No reason — it is pure duplication',
       ],
       answer: 0,
@@ -78,7 +78,7 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       prompt:
         'For `comments.post_id REFERENCES posts(id)` and `tasks.assignee_id REFERENCES users(id)`, which ON DELETE choices usually fit?',
       options: [
-        'Comments: CASCADE (a comment is meaningless without its post); assignee: SET NULL (the task outlives the departed user, now unassigned)',
+        'Comments: CASCADE; assignee: SET NULL',
         'Both CASCADE — children should always die with parents',
         'Both SET NULL — deleting data is always wrong',
         'Both the default RESTRICT — never allow deleting referenced rows',

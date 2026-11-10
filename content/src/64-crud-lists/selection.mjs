@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB } from '../_crud.mjs';
+import { ticketRangeSelect } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'selection';
@@ -69,6 +70,7 @@ Shift-click selects by **position in the current display order**, not by id orde
   }),
   pureFnEx({
     slug: 'header-state',
+    tier: 'core',
     title: 'Header checkbox state',
     prompt: 'Export `headerState(visibleIds, selectedIds)` returning `"none"`, `"some"` or `"all"` as in the worked example. Selected ids that are not visible do not count.',
     fn: 'headerState',
@@ -114,7 +116,7 @@ Shift-click selects by **position in the current display order**, not by id orde
       { args: [[], [9]], expect: [9] },
       { args: [[3, 1], []], expect: [3, 1] },
     ],
-    hints: ['Decide "all selected?" first, then either remove or append.'],
+    hints: ['Decide "all selected?" first, then either remove or append.', 'Put the selection in a `Set` for the checks. "All selected" is `visibleIds.length > 0 && visibleIds.every(...)`. To remove, `filter` the selection; to add, spread the selection and append the visible ids that are missing.', 'Shape of the add branch: `return [...selectedIds, ...visibleIds.filter((id) => !selected.has(id))];`. The remove branch filters `selectedIds` against a `Set` of the visible ids.'],
     explanation: 'Acting on visible rows only means the header never silently discards work done on other pages. Appending in display order keeps the selection deterministic.',
     skills: ['immutability'],
   }),
@@ -160,7 +162,7 @@ Shift-click selects by **position in the current display order**, not by id orde
       { args: [[1, 2], [1, 2, 3]], expect: '2 selected' },
       { args: [[1, 9, 8], [1, 2, 3]], expect: '3 selected (2 not shown)' },
     ],
-    hints: ['Count the selected ids that are not in the visible set.'],
+    hints: ['Count the selected ids that are not in the visible set.', 'Return `\'\'` early for an empty selection. Build a `Set` from `visibleIds` and `filter` the selected ids that are not in it.', 'Shape: `selectedIds.length + \' selected\' + (hidden ? \' (\' + hidden + \' not shown)\' : \'\')`.'],
     explanation: 'Telling users that part of their selection is off-screen prevents the classic surprise of a bulk action hitting rows they forgot about.',
     skills: ['state-management'],
   }),
@@ -258,6 +260,7 @@ Shift-click selects by **position in the current display order**, not by id orde
     back: 'Set `checkbox.indeterminate = true` from script (there is no HTML attribute for it), and set `aria-checked="mixed"` on custom checkboxes.',
     explanation: 'Native checkboxes expose indeterminate only as a DOM property; assistive tech reads it as "mixed".',
   }),
+  ticketRangeSelect,
 ]);
 
 // ---------- Lesson 4: select all matching ----------
@@ -305,9 +308,9 @@ The server rebuilds the set with the same filters (**always** scoped to what the
     prompt: 'The user chose "Select all 2,431 matching" and clicked Archive. What should the request contain?',
     options: [
       'The filters plus the excluded ids, resolved by the server',
-      'All 2,431 ids, which the client first fetches page by page so the list is complete',
+      'All 2,431 ids, fetched page by page by the client',
       'Only the 25 ids on the current page, since those are the rows the user can actually see',
-      'Nothing: the server simply archives everything the signed-in user is allowed to see',
+      'Nothing: the server archives everything the user can see',
     ],
     answer: 0,
     hints: ['The client never had all 2,431 ids.'],
@@ -330,7 +333,7 @@ The server rebuilds the set with the same filters (**always** scoped to what the
       { args: [{ mode: 'all', excluded: [7, 9, 7] }, 2431], expect: 2429 },
       { args: [{ mode: 'all', excluded: [1, 2] }, 1], expect: 0 },
     ],
-    hints: ['Count distinct exclusions with a Set.'],
+    hints: ['Count distinct exclusions with a Set.', 'Branch on `sel.mode`. In `all` mode the same id may be excluded twice, so count `new Set(sel.excluded).size`.', 'Shape of the `all` branch: `Math.max(0, total - <distinct exclusions>)`.'],
     explanation: 'In `all` mode the count is derived from the server\'s total, so the client never needs every id. De-duplicating and clamping keeps the count honest even if the exclusion list gets messy.',
     skills: ['state-management'],
   }),
@@ -352,7 +355,7 @@ The server rebuilds the set with the same filters (**always** scoped to what the
       { args: [{ mode: 'all', excluded: [] }, 9], expect: { mode: 'all', excluded: [9] } },
       { args: [{ mode: 'all', excluded: [9, 3] }, 9], expect: { mode: 'all', excluded: [3] } },
     ],
-    hints: ['Pick which array to edit based on the mode, then toggle membership.'],
+    hints: ['Pick which array to edit based on the mode, then toggle membership.', 'Compute the key first: `\'ids\'` or `\'excluded\'`. Build the next list with `filter` (remove) or a spread (append), never with `push` or `splice`.', 'Shape: `return { ...sel, [key]: next };` where `next` is `list.includes(id) ? list.filter(...) : [...list, id]`.'],
     explanation: 'One function, two meanings: in `ids` mode the list holds chosen rows; in `all` mode it holds rejected ones. Keeping that in one place stops UI code from guessing which list to edit.',
     skills: ['immutability'],
   }),
@@ -371,7 +374,7 @@ The server rebuilds the set with the same filters (**always** scoped to what the
       { args: [{ mode: 'all', excluded: [3] }, 2], expect: true },
       { args: [{ mode: 'all', excluded: [3] }, 3], expect: false },
     ],
-    hints: ['The `all` mode is "everything except".'],
+    hints: ['The `all` mode is "everything except".', 'One conditional expression on `sel.mode` with `includes` in both branches.', 'Shape: `sel.mode === \'ids\' ? sel.ids.includes(id) : !<the id is excluded>`.'],
     explanation: 'Row checkboxes render from this one predicate, so both modes look identical to the user.',
     skills: ['state-management'],
   }),
@@ -391,7 +394,7 @@ The server rebuilds the set with the same filters (**always** scoped to what the
       { args: [{ mode: 'all', excluded: [10, 7, 10] }, { status: 'open' }, 1000], expect: { filter: { status: 'open' }, excludeIds: [7, 10], selectedAt: 1000 } },
       { args: [{ mode: 'all', excluded: [] }, {}, 5], expect: { filter: {}, excludeIds: [], selectedAt: 5 } },
     ],
-    hints: ['Sort numerically: `(a, b) => a - b`.'],
+    hints: ['Sort numerically: `(a, b) => a - b`.', 'Write one helper that de-duplicates with a `Set` and sorts a copy, and use it for `ids` and for `excluded`.', 'Shape of the helper: `(list) => [...new Set(list)].sort((a, b) => a - b)`. The `all` branch returns three keys: `filter`, `excludeIds` and `selectedAt`.'],
     explanation: 'A canonical body (sorted, de-duplicated) makes retries and logs comparable. Sending `selectedAt` lets the server exclude rows created after the user confirmed the selection.',
       }),
   codeEx({
@@ -455,7 +458,7 @@ Use placeholders for every value, including the ids in an \`IN (...)\` list. Ign
       t('owner scope and no filter', `${has('confirmCount')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.confirmCount(db, {}, [], 2, 1), { ok: true, count: 1 });`),
       t('exclusions are bound, never concatenated', `${has('confirmCount')} ${DB} ${TASKS_SQL} const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; assert.deepStrictEqual(mod.confirmCount(db, { status: 'open' }, ['0) OR (1=1'], 1, 4), { ok: true, count: 4 }); mod.confirmCount(db, {}, [77], 1, 0); assert.ok(sqls.every((s) => !/77|OR \\(1=1/.test(s)), 'bind every value as a parameter');`),
     ],
-    hints: ['Same WHERE-building approach as the challenge, with COUNT(*).'],
+    hints: ['Same WHERE-building approach as the challenge, with COUNT(*).', 'Collect conditions in a `where` array and values in a `params` array, starting with the owner. Add the status condition only when `filter` has that key, and the `NOT IN` list only when there are exclusions.', 'Shape: `\'id NOT IN (\' + excludeIds.map(() => \'?\').join(\', \') + \')\'` with `params.push(...excludeIds)`, then `db.prepare(\'SELECT COUNT(*) AS n FROM tasks WHERE \' + where.join(\' AND \')).get(...params)`.'],
     explanation: 'Re-counting at action time catches the case where the set changed a lot between "Select all matching" and "Archive". Showing the new count before acting is cheap insurance against surprising bulk changes.',
     skills: ['injection-defense', 'sql-aggregation'],
     reviewOf: ref(M, 'all-matching', 'resolve-selection'),

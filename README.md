@@ -12,11 +12,49 @@ npm run dev             # server :8020 + client :5192
 
 Open http://localhost:5192.
 
+## The guided path (start here)
+
+- **Today** (`/`) has one Continue button: the next lesson on your path, with how many exercises are left and
+  roughly how long they take. Under it: lessons finished today, reviews due (at most 10), and one optional
+  stretch challenge. First run asks three setup questions (goal, experience, time per day); skip them or
+  change them later in Progress → Settings.
+- **Core sets.** Every lesson has 3–5 **core** exercises that define "lesson done" (a quiz, a
+  predict-or-spot item, then code that builds to the lesson's main skill). Everything else is **extra
+  practice** or a **challenge**: optional, still worth XP, and the pool that reviews and drills draw from.
+  Course and track progress count core only (about 3,500 core exercises of 15,000, roughly 240 hours). The
+  Practice Lab of each course and the "Systems view" lessons are optional. The rule lives in
+  `server/tiers-core.mjs`; a spec can override it with `tier: 'core'`.
+- **Path** (`/courses`) shows the 16 core courses as a roadmap and the other tracks as shelves, ordered by
+  your goal.
+- **Test out.** The skill check on a course asks two questions per lesson (a quick one and the lesson's last
+  core code exercise), 12 lessons per run. Lessons where you pass both can be marked known: the path skips
+  them and shows "Tested out". They earn no XP and do not count toward badges.
+- **Lesson workspace.** An exercise rail grouped into Core, Challenge and Extra practice; for code, a results
+  dock under the editor (Tests, Console, and Preview for React components); compact failing-test rows; a
+  lesson-complete card. Keys: Ctrl+Enter submit, Ctrl+Shift+Enter run, Alt+←/→ previous/next step, F focus
+  mode, ? shortcuts. A wrong predict-the-output guess no longer shows the answer; Reveal does, and costs the XP.
+- **Real code, really checked.** TypeScript answers are type-checked under `strict` (and some exercises are
+  graded by the compiler alone). React exercises render real components in jsdom and are tested with Testing
+  Library, with a live preview. Express exercises answer real HTTP requests on loopback.
+- **Projects** (`/projects`). Build a task-tracker REST API in your own editor, ten steps, checked by a CLI:
+
+  ```powershell
+  npm run bf -- init task-api      # copies the starter to workspace/task-api
+  npm run bf -- check              # runs the current step's checks and reports to the app
+  npm run bf -- next               # prints the next step
+  ```
+
+- **Progress** (`/progress`) merges stats, skills, reviews, achievements, bookmarks, notes and settings.
+  Settings has backup (also automatic, daily, into `data/backups/`), export and import.
+- **Search** is Ctrl+K (or `/`) from anywhere.
+- **Network.** The server runs learner code, so keep it off untrusted networks: `HOST=127.0.0.1 npm run dev`
+  binds it to this machine only. Unset, it listens on all interfaces (needed for phone access over Wi-Fi).
+
 ## How it works
 
 - **Client**: Vite + React + TS, CodeMirror editor (lazy-loaded), dark/light theme toggle (saved in the browser).
 - **Server**: Express + `node:sqlite` (no native builds). Progress/XP/streaks in `data/progress.db`.
-- **Grader**: your code runs in a separate `node` process with an 8s timeout; TS is transpiled with esbuild. Tests use `node:assert/strict`.
+- **Grader**: your code runs in a separate `node` process with an 8s timeout (20s for React components). TypeScript is type-checked by the compiler in a worker thread, then transpiled with esbuild. Tests use `node:assert/strict`, Testing Library for components, and real loopback HTTP for Express apps.
 - **Content**: courses are authored as parameterized specs in `content/src/*.course.mjs` and compiled to JSON. Ten exercise types, so each skill can be practiced several ways:
   - `code`: write or fix code, graded by tests against your module's exports
   - `quiz`: multiple choice (options are shown in a shuffled order)
@@ -153,6 +191,8 @@ Database upgrades are additive and run on startup. Back up the `data` directory 
 | `npm test` | unit tests (grader, lib, API) |
 | `npm run smoke` | boots real server, walks the API end to end |
 | `npm run typecheck` | server + client `tsc` |
+| `npm run bf -- <cmd>` | project CLI: `list`, `init <id>`, `check`, `next`, `status` |
+| `node tools/validate-project.mjs --project <id>` | proves a project's steps work in order |
 | `npm run build` | production client bundle (served by the server from `client/dist`) |
 
 ## Authoring content

@@ -106,7 +106,7 @@ export function LessonNotes({ courseId, moduleId, lessonId }: { courseId: string
       onChange={(e) => onChange(e.target.value)} onBlur={() => { if (pending.current !== null) void save(); }}
       aria-describedby={`notes-status-${lessonId}`} aria-invalid={over || undefined} />
     <p id={`notes-status-${lessonId}`} className="muted small lesson-notes-status">
-      {label}{' · '}<Link to="/notes">All notes</Link>
+      {label}{' · '}<Link to="/progress?tab=library">All notes</Link>
       {over && <span className="error"> · {body.length.toLocaleString()} / {NOTE_MAX_CHARS.toLocaleString()} characters: shorten it to save.</span>}
     </p>
     {status === 'load-failed' && <p className="error small" role="alert">Could not load your note: {error} <button type="button" className="btn secondary" onClick={() => setReload((n) => n + 1)}>Retry</button></p>}

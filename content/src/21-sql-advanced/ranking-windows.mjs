@@ -34,7 +34,7 @@ Window functions are computed **after** WHERE/GROUP BY/HAVING, so you cannot fil
       slug: 'quiz-window-vs-groupby',
       prompt: 'What is the fundamental difference between a window function and GROUP BY aggregation?',
       options: [
-        'GROUP BY collapses each group to one output row; a window function computes over related rows but every input row stays in the output, carrying the result alongside its own columns',
+        'GROUP BY collapses each group to one row; a window function keeps every input row',
         'Window functions are faster versions of GROUP BY',
         'GROUP BY works on numbers, window functions on any type',
         'There is none — OVER () is syntactic sugar for GROUP BY',
@@ -48,7 +48,7 @@ Window functions are computed **after** WHERE/GROUP BY/HAVING, so you cannot fil
       slug: 'quiz-rank-vs-dense',
       prompt: 'Salaries in one window: 9500, 7600, 7600, 6400. What do RANK and DENSE_RANK assign (ordering by salary DESC)?',
       options: [
-        'RANK: 1, 2, 2, 4 — the position after a tie skips; DENSE_RANK: 1, 2, 2, 3 — no gaps',
+        'RANK: 1, 2, 2, 4; DENSE_RANK: 1, 2, 2, 3',
         'Both: 1, 2, 2, 3',
         'Both: 1, 2, 3, 4',
         'RANK: 1, 2, 2, 3; DENSE_RANK: 1, 2, 2, 4',
@@ -62,10 +62,10 @@ Window functions are computed **after** WHERE/GROUP BY/HAVING, so you cannot fil
       slug: 'quiz-window-in-where',
       prompt: 'Why does `SELECT ..., ROW_NUMBER() OVER (...) AS rn FROM t WHERE rn = 1` fail?',
       options: [
-        'WHERE runs before window functions are computed, so rn does not exist yet — wrap the query in a subquery or CTE and filter outside',
+        'WHERE runs before window functions are computed, so `rn` does not exist yet',
         'rn is a reserved word',
-        'ROW_NUMBER can only appear in ORDER BY',
-        'It works in SQLite; only other databases reject it',
+        'ROW_NUMBER may appear only in ORDER BY, so it cannot be given an alias in the SELECT list',
+        'It works in SQLite; only stricter databases such as PostgreSQL reject the alias',
       ],
       answer: 0,
       skills: ['sql-window'],

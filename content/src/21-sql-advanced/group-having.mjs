@@ -35,8 +35,8 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
       slug: 'quiz-where-vs-having',
       prompt: 'What is the actual difference between WHERE and HAVING?',
       options: [
-        'WHERE filters individual rows before grouping; HAVING filters whole groups after aggregation — so only HAVING may test aggregate values',
-        'They are interchangeable; HAVING is just older syntax',
+        'WHERE filters rows before grouping; HAVING filters groups after aggregation',
+        'They are interchangeable; HAVING is the older syntax',
         'HAVING is faster because it runs first',
         'WHERE works on numbers, HAVING on text',
       ],
@@ -50,10 +50,10 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
       prompt:
         "`SELECT customer, region, SUM(total_cents) FROM orders GROUP BY customer` — `region` is neither grouped nor aggregated. What happens in SQLite?",
       options: [
-        "It runs, silently returning region from an arbitrary row of each group — a latent bug if a customer ever spans regions",
-        'It throws an error, like PostgreSQL would',
+        "It runs and returns region from an arbitrary row of each group",
+        'It throws an error, as PostgreSQL would, because region is not in the GROUP BY',
         'It returns NULL for region',
-        'It groups by region as well, automatically',
+        'It runs and adds region to the grouping automatically, giving one row per customer and region',
       ],
       answer: 0,
       skills: ['sql-aggregation'],

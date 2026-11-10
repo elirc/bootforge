@@ -34,7 +34,7 @@ That fan-out is the thing to respect. After joining through a one-to-many relati
       prompt:
         'An order has 3 rows in `order_items`. After `orders o JOIN order_items oi ON oi.order_id = o.id`, how many result rows does that order occupy?',
       options: [
-        '3 — one per matching item; the one-to-many join fans the order out',
+        '3 — one per matching item',
         '1 — joins never change row counts',
         '4 — the order row plus its three items',
         '0 — orders without a WHERE clause are dropped',
@@ -49,7 +49,7 @@ That fan-out is the thing to respect. After joining through a one-to-many relati
       prompt:
         'You join `orders` to `order_items` and run `COUNT(*)`. You wanted the number of orders, but you get a bigger number. What is the correct fix?',
       options: [
-        'COUNT(DISTINCT o.id) — count distinct parent keys, since the join multiplied each order by its items',
+        'COUNT(DISTINCT o.id), to count each order once',
         'Switch to a LEFT JOIN, which never changes counts',
         'Move the join condition into WHERE',
         'Use SUM(1) instead of COUNT(*)',

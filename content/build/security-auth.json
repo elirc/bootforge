@@ -21,10 +21,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Allowlists are faster to execute",
-        "A blocklist must enumerate every attack variant ever invented; an allowlist only has to describe the one legal shape, so anything unforeseen fails closed",
-        "Blocklists cannot be written with regular expressions",
-        "Allowlists work on numbers while blocklists only work on strings"
+        "Allowlists are faster to execute, because the first matching rule ends the check for most inputs",
+        "An allowlist describes the one legal shape, so input nobody anticipated is rejected",
+        "Blocklists cannot be written as regular expressions, so they miss anything that needs pattern matching",
+        "A blocklist can only inspect strings, while an allowlist can also validate numbers and dates"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -43,9 +43,9 @@
        "xp": 5,
        "options": [
         "Only the request body",
-        "Only the query string and body",
-        "The body, query string, URL path, headers, and cookies — every byte of the request",
-        "Nothing, if the frontend has client-side validation"
+        "Only the query string and the body; the URL path is fixed by the page the user is on",
+        "The body, query string, URL path, headers and cookies",
+        "The body and query string, but not headers or cookies"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -612,10 +612,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Because & is the most dangerous character",
-        "Because the entities produced by the other replacements (&lt;, &quot;, …) themselves contain & — escaping & afterwards would corrupt them into &amp;lt;",
+        "Because `&` is the most dangerous character: left unescaped, it lets an attacker open a script tag on its own",
+        "The other replacements produce entities that contain `&`, and a later pass would escape those again",
         "The order makes no difference",
-        "Because browsers parse attributes before text"
+        "Browsers decode `&` entities before they parse tags and attributes, so the escaper has to work in the same order"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -634,7 +634,7 @@
        "xp": 5,
        "options": [
         "Escape before saving to the database, so the database is always safe",
-        "Escape at render time, in the template that puts the text into HTML; store the raw text",
+        "Escape at render time, in the template; store the raw text",
         "Escape in the browser with client-side JavaScript before submitting",
         "Both before saving and at render time, for defense in depth"
        ],
@@ -1119,10 +1119,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Hashes are encrypted, so attackers cannot read them",
-        "Hashing is deterministic and collision-resistant: the same bytes always reproduce the digest, and no feasible different artifact produces it — so a matching digest means the bytes are unchanged",
+        "Hashes are encrypted with the pipeline's key, so an attacker who swaps the artifact cannot read or replace the digest",
+        "Hashing is deterministic and collision-resistant, so a matching digest means the bytes are unchanged",
         "Hashes are random, so attackers cannot guess them",
-        "The digest contains a compressed copy of the artifact that can be restored and compared"
+        "The digest contains a compressed copy of the artifact, which the pipeline restores and compares byte by byte"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1142,9 +1142,9 @@
        "xp": 5,
        "options": [
         "Nothing — hashes decrypt with the right key",
-        "Hashing has no key and is one-way by design: the original input is not recoverable from the digest. Password recovery therefore works by RESETTING, never by reading back",
-        "It would work but is too slow to be practical",
-        "Hashes can only be decrypted by the user who created them"
+        "Hashing has no key and is one-way: the password cannot be recovered from the digest",
+        "It would work, but decrypting SHA-256 takes too long per password to be practical for a support team",
+        "Hashes can be decrypted only with the private key of the user who created them, which the server never has"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1596,8 +1596,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "SHA-256 is too weak; switching to SHA-512 fixes it",
-        "Anyone can compute a plain hash, so the attacker just sends a new body with its new hash. An HMAC with a shared secret key fixes it: without the key, no valid tag can be produced",
+        "SHA-256 is too weak; a longer digest such as SHA-512 fixes it",
+        "Anyone can compute a plain hash of a new body; an HMAC with a shared secret key fixes it",
         "The hash should be sent in base64url instead of hex",
         "Hashing the body twice would prevent forgery"
        ],
@@ -1619,8 +1619,8 @@
        "xp": 5,
        "options": [
         "Nothing — hashes are one-way, so the dump is useless",
-        "Identical hashes reveal the users share a password, and each hash can be looked up in precomputed tables of common passwords. A unique per-user salt makes every hash distinct and forces each one to be attacked individually",
-        "The salt encrypts the hash so the dump cannot be read",
+        "Identical hashes reveal shared passwords and can be looked up in precomputed tables; a per-user salt makes each hash distinct",
+        "Nothing useful: SHA-256 cannot be reversed; a salt would encrypt each stored hash",
         "Salting makes the hash shorter and faster to verify"
        ],
        "answerIndex": 1,
@@ -1640,9 +1640,9 @@
        "xp": 5,
        "options": [
         "Fast hashes produce shorter digests",
-        "A GPU computes billions of SHA-256 hashes per second, so each individual salted hash can be brute-forced through common-password lists quickly. Password storage uses deliberately slow, tunable functions — bcrypt, scrypt, argon2 — to make each guess expensive",
-        "Fast hashes cannot use salts correctly",
-        "SHA-256 is reversible when the input is short"
+        "A GPU tries billions of SHA-256 guesses per second, so one salted hash falls to a password list quickly",
+        "Fast hashes cannot use salts correctly, because the salt has to be mixed in over many rounds to take effect",
+        "SHA-256 can be reversed when the input is shorter than one 64-byte block, and almost every password is that short"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2006,10 +2006,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Only the server that holds the signing key",
-        "Only the user the token was issued to",
-        "Anyone holding the token — base64url is an encoding, not encryption. The signature prevents MODIFICATION, not reading",
-        "Nobody; the payload is hashed"
+        "Only servers that hold the signing key, because the key is needed to decode the payload",
+        "Only the user the token was issued to, because their password unlocks the payload",
+        "Anyone holding the token: base64url is an encoding, not encryption",
+        "Nobody: the payload is hashed, and the hash can only be compared, never read"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -2029,7 +2029,7 @@
        "options": [
         "The payload has not been modified since signing",
         "The token was produced by a holder of the signing key",
-        "The token is still within its validity window and has not been revoked — the signature says nothing about time or logout",
+        "The token has not expired and has not been revoked",
         "The payload parses as the JSON that was originally signed"
        ],
        "answerIndex": 2,
@@ -2533,10 +2533,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Signed tokens — re-signing the secret key logs out one user",
-        "Server-side sessions — delete the session record and the very next request from the stolen device fails its lookup. A signed token stays valid until its exp, unless you add server-side state anyway",
+        "Signed tokens: re-signing that user's token with a fresh secret invalidates the stolen copy at once",
+        "Server-side sessions: deleting the session record makes the next request fail its lookup",
         "Both behave identically on revocation",
-        "Neither; stolen devices keep access until the password changes"
+        "Neither: a stolen device keeps its access until the user changes the password on another device"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2555,10 +2555,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Replacing the id makes the cookie smaller",
-        "If the pre-login id survives login, the attacker who planted it now holds a logged-in session id. Rotating to a fresh id at privilege change cuts the attacker's copy dead — this is the session fixation defense",
-        "Old ids expire faster than new ones",
-        "Rotation is only needed when the password was weak"
+        "Replacing the id clears the old cookie, which is the only place the attacker's script could be stored",
+        "If the pre-login id survives, the attacker who planted it holds a logged-in session",
+        "Old ids expire faster than new ones, so the planted id would die before the attacker could use it",
+        "Upgrading in place is safe unless the password was weak; rotation only protects guessable credentials"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2577,8 +2577,8 @@
        "xp": 5,
        "options": [
         "The cookie is encrypted on disk",
-        "The cookie is only sent over HTTPS",
-        "JavaScript on the page cannot read the cookie via document.cookie — so an XSS payload cannot simply exfiltrate the session id",
+        "The cookie is only ever sent over HTTPS, never over a plain HTTP connection",
+        "JavaScript on the page cannot read the cookie through `document.cookie`",
         "The cookie is refused on cross-site requests"
        ],
        "answerIndex": 2,
@@ -3140,8 +3140,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Authentication — the session should have been rejected",
-        "Authorization — the server verified WHO was asking but never checked whether u7 MAY delete that post",
+        "Authentication: a session for u7 should have been rejected for this URL",
+        "Authorization: nothing checked whether u7 may delete that post",
         "Encryption — the request should have been HTTPS",
         "Validation — the post id should have been an integer"
        ],
@@ -3163,7 +3163,7 @@
        "options": [
         "Grant everything — \"superuser\" sounds powerful",
         "Throw an exception that bubbles up as a 500 for every request this user makes",
-        "Treat the unknown role as granting NO permissions: the request proceeds with whatever the user's other roles allow, possibly nothing — deny by default",
+        "Treat the unknown role as granting no permissions (deny by default)",
         "Automatically add the role to the table with default permissions"
        ],
        "answerIndex": 2,
@@ -3971,8 +3971,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Session hijacking; fix by rotating session ids",
-        "IDOR — the handler fetched by id without checking the owner. Fix: every query for a private resource is scoped by the AUTHENTICATED user's id (in the lookup itself), not just by knowing the resource id",
+        "Session hijacking: A's session was accepted for B's invoice; rotate session ids",
+        "IDOR: the handler fetched by id without checking the owner; scope every lookup by the authenticated user's id",
         "SQL injection; fix with parameterized queries",
         "Nothing — knowing the id implies the right to read it"
        ],
@@ -3992,10 +3992,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "req.body.ownerId — the client knows who they are",
+        "`req.body.ownerId`, because the client knows who they are and sends it with every request",
         "req.query.user — visible and easy to debug",
-        "req.userId as set by the auth middleware from the verified session/token — the one value the client cannot choose",
-        "A hidden form field rendered into the page"
+        "`req.userId`, set by the auth middleware from the verified session or token",
+        "A hidden form field that the server rendered into the page, since the user never sees or edits it"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -4013,10 +4013,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It is a typo that became convention",
-        "404 is cheaper to compute than 403",
-        "A 403 confirms that n42 EXISTS — an attacker sweeping ids learns which are real. Answering exactly as if the note did not exist (404) leaks nothing; \"not found\" and \"not yours\" become indistinguishable",
-        "403 would log the user out"
+        "It began as a typo in an early framework and became the convention that every client now expects",
+        "A 404 skips the ownership query, so it is cheaper to compute and cannot be used to slow the API down",
+        "A 403 confirms that n42 exists, so an attacker sweeping ids learns which are real",
+        "A 403 would make the browser drop the session cookie and log the user out of every tab"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -4437,9 +4437,9 @@
        "xp": 5,
        "options": [
         "The database lacks a password",
-        "String concatenation erases the boundary between query STRUCTURE and user DATA — the attacker's quote closes the literal, promoting the rest of their input into executable SQL",
-        "SQLite is less secure than other databases",
-        "The attacker guessed a valid username"
+        "String concatenation lets the attacker's quote end the literal, so the rest of the input runs as SQL",
+        "SQLite checks string literals less strictly than other databases do, which is why the stray quote was accepted",
+        "The attacker guessed a username that exists, and the query returns the row for any name it is able to match"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4458,8 +4458,8 @@
        "xp": 5,
        "options": [
         "Escaping is slower than parameterizing",
-        "Hand-escaping is a blocklist bet: it must anticipate every quoting form, encoding, and numeric context across the database's full grammar, and one miss is a breach. Parameters are structural — the value is bound into compiled SQL and can NEVER be executed, no anticipation required",
-        "Escaped quotes corrupt the stored data",
+        "Escaping must anticipate every quoting form and encoding; a bound parameter can never be executed as SQL",
+        "Doubling quotes corrupts the stored data, because the database keeps both quote characters in the saved value",
         "Escaping only works for SELECT statements"
        ],
        "answerIndex": 1,
@@ -4691,14 +4691,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "evil.example stole the session cookie with JavaScript",
-        "The browser attaches bank.example's cookies to ANY request going to bank.example, regardless of which site initiated it — so the forged request arrives genuinely authenticated. (Same-origin policy stops evil.example from READING the response, but the state change already happened)",
+        "A script on evil.example read the bank's session cookie and sent it with the form",
+        "The browser attaches bank.example's cookies to any request sent to bank.example, whichever site started it",
         "The bank used HTTP instead of HTTPS",
         "The user clicked \"remember me\""
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "No theft occurs — that is what makes CSRF slippery. The cookie never leaves the browser; the attacker merely causes the browser to USE it. The defense therefore cannot be 'protect the cookie': the server must demand proof that the request originated from its own pages — a CSRF token the foreign page cannot read — and mark cookies SameSite so browsers stop volunteering them cross-site.",
+       "explanation": "No theft occurs, and that is what makes CSRF slippery. The cookie never leaves the browser; the attacker only causes the browser to USE it, so the forged request arrives authenticated. The same-origin policy stops evil.example from reading the response, but the transfer has already happened. The defense therefore cannot be 'protect the cookie': the server must demand proof that the request originated from its own pages (a CSRF token the foreign page cannot read) and mark cookies SameSite so browsers stop volunteering them cross-site.",
        "skills": [
         "security-auth/classic-vulns",
         "tokens",
@@ -4715,8 +4715,8 @@
        "options": [
         "Reading the cookie from JavaScript",
         "Sending the cookie over plain HTTP",
-        "Having the cookie attached to cross-site POSTs (like evil.example's auto-submitted form) — the browser withholds it, so the forged request arrives unauthenticated. Top-level link navigations still carry it, so normal cross-site links keep working",
-        "Guessing the session id by brute force"
+        "Having the cookie attached to cross-site form POSTs, such as evil.example's auto-submitted form",
+        "Guessing the session id by brute force, because the browser limits how often a Lax cookie can be sent"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -4734,10 +4734,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "SQL injection through the username field",
-        "Credential attacks at scale: brute-forcing one account's password, or \"credential stuffing\" — replaying millions of leaked email/password pairs until some log in. Counting and limiting attempts is the defense that makes guessing uneconomical",
+        "SQL injection through the username field, because unlimited attempts let an attacker try every payload",
+        "Password guessing at scale: brute force on one account, or replaying leaked email and password pairs",
         "Cross-site scripting in the login form",
-        "Session fixation on the login cookie"
+        "Session fixation: without a limit, an attacker can plant the same login cookie in many browsers at once"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5198,10 +5198,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Delete any identity headers (such as x-user-id) that arrived from the client before adding its own",
-        "Nothing; internal services are on a private network",
+        "Delete any `x-user-id` header that arrived from the client before adding its own",
+        "Nothing: internal services sit on a private network, so only the gateway can reach them with that header",
         "Lowercase all headers",
-        "Base64-encode the x-user-id value"
+        "Base64-encode the `x-user-id` value, so that a client cannot guess what a valid header looks like"
        ],
        "answerIndex": 0,
        "hints": [
@@ -5222,9 +5222,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Keep k2 verify-only until at least 13:00 (when the last k2 tokens expire), then revoke it",
+        "Keep k2 for verification only until at least 13:00, then revoke it",
         "Delete k2 at 12:00",
-        "Keep k2 as a primary key forever",
+        "Keep k2 as a second primary key forever, so that no token ever fails to verify",
         "Re-sign all existing tokens with k3"
        ],
        "answerIndex": 0,
@@ -5246,8 +5246,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The verified token (or the gateway header derived from it), added to every query as `AND tenant_id = ?`",
-        "A `tenantId` query parameter the client sends",
+        "The verified token (or the gateway header derived from it), in every query",
+        "A `tenantId` query parameter that the client sends and the handler validates as a known tenant",
         "The note itself: load it, then return it",
         "The client's IP address"
        ],
@@ -5270,10 +5270,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Short token lifetimes plus a small denylist of revoked token ids (jti) that every verifier checks until those tokens expire",
-        "Change the user's password; old tokens stop working automatically",
-        "Nothing can be done until the token expires",
-        "Delete the user from the database"
+        "Short token lifetimes plus a small denylist of revoked token ids (`jti`)",
+        "Change the user's password: every service re-checks the password hash when it verifies a token",
+        "Nothing can be done until the token expires, which is the price of verifying without a lookup",
+        "Delete the user from the database, so that every service fails to load the account"
        ],
        "answerIndex": 0,
        "hints": [

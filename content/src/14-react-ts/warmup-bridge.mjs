@@ -44,10 +44,10 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
       prompt:
         "Given `type Result = { ok: true; value: number } | { ok: false; error: string }` and `r: Result`, where can you read `r.error` without a compile error?",
       options: [
-        'Anywhere: both members are objects',
-        'Only inside a branch where `r.ok === false` (or after `if (r.ok) return ...`)',
+        'Anywhere: TypeScript merges the fields of all union members',
+        'Only where a check on `r.ok` has narrowed `r` to the `false` member',
         'Only after casting with `r as any`',
-        'Nowhere: unions cannot have different fields',
+        'Nowhere: a field on only one union member can never be read',
       ],
       answer: 1,
       skills: ['discriminated-unions'],
@@ -234,9 +234,9 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
         'A `List` component takes `items` and `renderItem(item)`. Why type it as `List<T>` with `items: T[]` and `renderItem: (item: T) => Element`, instead of `items: any[]`?',
       options: [
         'Generics make the component render faster',
-        'TypeScript requires every component to be generic',
-        'The type parameter ties the two props together, so `renderItem` is checked against the actual item type at each call site',
-        'Generics stop the list from being mutated',
+        'TypeScript checks `T` at runtime and throws on a wrong item type',
+        'The type parameter ties `renderItem`’s argument to the item type at each call site',
+        'Generics make `items` readonly, so List cannot mutate the array it receives',
       ],
       answer: 2,
       skills: ['generics'],

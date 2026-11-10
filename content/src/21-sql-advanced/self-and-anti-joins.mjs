@@ -39,7 +39,7 @@ For each product the subquery asks "does any order item reference me?" and the r
       prompt:
         'Why does a self-join require table aliases (`FROM employees e JOIN employees m ON ...`)?',
       options: [
-        'Both sides are the same table, so without two distinct names there is no way to say which copy a column reference means',
+        'Both sides are the same table, so each copy needs its own name',
         'Aliases make the query faster by caching the table',
         'SQLite forbids using a table name twice under any circumstances',
         'Aliases are purely cosmetic; `employees.id = employees.manager_id` would work the same',
@@ -54,9 +54,9 @@ For each product the subquery asks "does any order item reference me?" and the r
       prompt:
         '`SELECT name FROM products WHERE id NOT IN (SELECT product_id FROM order_items)` — `order_items.product_id` contains one NULL. What does the query return?',
       options: [
-        'No rows at all — `id NOT IN (..., NULL)` is never true, because the comparison with NULL is unknown',
-        'Products that were never ordered, as intended',
-        'Every product, because NULL matches nothing',
+        'No rows at all: `id NOT IN (..., NULL)` is never true',
+        'Products that were never ordered, as intended; the NULL row is skipped',
+        'Every product, because NULL matches nothing and so excludes nothing',
         'A syntax error',
       ],
       answer: 0,
@@ -70,7 +70,7 @@ For each product the subquery asks "does any order item reference me?" and the r
       options: [
         '`LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL` and `WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)`',
         '`JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL` and `WHERE o.id = NULL`',
-        '`LEFT JOIN orders o ON o.customer_id = c.id` with no WHERE, and `WHERE EXISTS (...)`',
+        '`LEFT JOIN orders o ON o.customer_id = c.id` with no WHERE clause at all, and `WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)`',
         'Only `NOT IN` can express this',
       ],
       answer: 0,

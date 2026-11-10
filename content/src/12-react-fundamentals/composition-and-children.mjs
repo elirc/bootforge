@@ -42,10 +42,10 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-children-prop',
       prompt: 'What does `<Wrapper><p>Hi</p><p>Yo</p></Wrapper>` pass to Wrapper?',
       options: [
-        'Props containing the two already-built p elements as children: `Wrapper({ children: [pHi, pYo] })`',
+        'Props holding the two built p elements as children: `Wrapper({ children: [pHi, pYo] })`',
         'The raw JSX text "<p>Hi</p><p>Yo</p>" for Wrapper to parse',
         'Nothing — nested tags render automatically after Wrapper',
-        'Two separate Wrapper calls, one per child',
+        'Two separate calls, `Wrapper({ children: pHi })` and `Wrapper({ children: pYo })`, one per child',
       ],
       answer: 0,
       explanation:
@@ -55,20 +55,20 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-slots',
       prompt: 'Besides children, can an element be passed in a regular prop, like `<Panel header={<h1>Hi</h1>} />`?',
       options: [
-        'Yes — elements are plain values, so any prop can carry one; this is how multi-slot layouts (header/footer/sidebar) are built',
-        'No — elements may only travel via children',
+        'Yes, elements are plain values, so any prop can carry one',
+        'No: only the children prop may hold elements; other props must carry data',
         'Only if the prop is named with a capital letter',
         'Only strings can be props',
       ],
       answer: 0,
       explanation:
-        'An element is just an object, so `header={<h1>Hi</h1>}` puts a tree in props.header exactly like a number or string would travel. children is merely the prop with syntactic sugar. Multiple named element props = multiple slots.',
+        'An element is just an object, so `header={<h1>Hi</h1>}` puts a tree in props.header exactly like a number or string would travel. children is merely the prop with syntactic sugar. Multiple named element props = multiple slots, which is how header/footer/sidebar layouts are built.',
     }),
     quiz({
       slug: 'quiz-composition-why',
       prompt: 'Your Card needs a different footer on 2 of 14 screens. The composition-minded fix?',
       options: [
-        'Give Card a footer slot prop and let each screen pass what it wants — Card stays ignorant of the variants',
+        'Give Card a footer slot prop; each screen passes its own footer',
         'Add showFooterVariantB and showFooterVariantC boolean props to Card',
         'Copy Card into CardB and CardC',
         'Read the current URL inside Card to pick a footer',
@@ -81,9 +81,9 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-children-placement',
       prompt: 'Inside Card, what does `<div className="card-body">{children}</div>` do with the children array?',
       options: [
-        "Makes the caller's elements the contents of the card-body div — they render inside it, in order",
+        "Renders the caller's elements inside the card-body div, in order",
         'Converts the children to a string of HTML',
-        'Renders the children before the div, as siblings',
+        'Renders the children right after the card-body div, as its siblings in the parent',
         'Throws — arrays cannot be element children',
       ],
       answer: 0,

@@ -58,9 +58,9 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       prompt: 'Why map DTOs to view models at the fetch boundary instead of using API objects directly in components?',
       options: [
         'JSON objects are read-only',
-        'Null-resolution and renaming happen ONCE; components get guaranteed-complete, UI-shaped data; API changes touch one mapper, not every component',
+        'Null handling and renaming happen once, and components get UI-shaped data',
         'DTOs are slower to render',
-        'React cannot render snake_case fields',
+        'TypeScript cannot type snake_case keys, so raw DTO fields reach components as `any`',
       ],
       answer: 1,
       explanation:
@@ -77,7 +77,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       ],
       answer: 1,
       explanation:
-        '`?.` short-circuits to undefined when company is null; `??` then supplies the fallback. Option 1 crashes on null; option 3 evaluates to null (not a string) with no fallback; option 4 (`!`) ASSERTS non-null — lying to the compiler and keeping the runtime crash.',
+        '`?.` short-circuits to undefined when company is null; `??` then supplies the fallback. `dto.company.name || "—"` crashes on null; `dto.company && dto.company.name` evaluates to null (not a string) with no fallback; `dto.company!.name` ASSERTS non-null — lying to the compiler and keeping the runtime crash.',
     }),
     outputEx({
       slug: 'output-mapper-boundary',
@@ -642,13 +642,13 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       prompt: 'When does normalizing (byId/allIds) beat keeping a plain array in state?',
       options: [
         'Always — arrays are legacy',
-        'When items are frequently looked up, updated, or cross-referenced by id (the array forces O(n) find for every edit)',
-        'Only for more than 1000 items',
+        'When items are often looked up, updated, or cross-referenced by id',
+        'When the list is long, since React diffs a plain array in O(n²)',
         'When the API returns XML',
       ],
       answer: 1,
       explanation:
-        'A chat with incoming edits-by-id, entities referenced from several lists, or frequent single-item patches: byId turns each `find` into a key lookup and each update into `{ ...byId, [id]: next }`. For a small read-only list, the plain array is simpler and just fine — normalize when access patterns demand it.',
+        'With a plain array, every edit by id starts with an O(n) `find`. A chat with incoming edits-by-id, entities referenced from several lists, or frequent single-item patches: byId turns each `find` into a key lookup and each update into `{ ...byId, [id]: next }`. For a small read-only list, the plain array is simpler and just fine — normalize when access patterns demand it.',
     }),
     tsPureFnEx({
       slug: 'merge-pages',
@@ -729,14 +729,14 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       slug: 'quiz-unknown-boundary',
       prompt: 'Some teams type raw fetch results as `unknown` (not the DTO interface) and validate before mapping. What does `unknown` buy over trusting the DTO type?',
       options: [
-        'Nothing — they are equivalent',
-        'Honesty: the compiler forces a runtime check/parse before any property access, because an interface is a PROMISE the network never signed',
+        'Nothing: both `unknown` and the DTO type allow property access without a check',
+        'The compiler forces a runtime check before any property access',
         'unknown is faster to parse',
-        'It enables optional chaining',
+        '`unknown` makes `res.json()` validate the body against the DTO before returning it',
       ],
       answer: 1,
       explanation:
-        'A DTO interface is a compile-time assumption; the server can still send anything. Typing the response `unknown` makes property access illegal until you narrow (schema validation à la zod, or hand-written guards) — turning "trust" into "verify". For graded exercises we trust the declared DTO; production boundaries increasingly verify.',
+        'A DTO interface is a compile-time assumption, a promise the network never signed; the server can still send anything. Typing the response `unknown` makes property access illegal until you narrow (schema validation à la zod, or hand-written guards) — turning "trust" into "verify". For graded exercises we trust the declared DTO; production boundaries increasingly verify.',
     }),
     tsCodeEx({
       slug: 'api-payload-challenge',
