@@ -1,6 +1,6 @@
 # BootForge — Session Handoff
 
-## STATUS UPDATE 2026-11-09 (wave 14): REVIEW-DRIVEN REBUILD (fable52docs), NOT COMMITTED
+## STATUS UPDATE 2026-11-09 (wave 14): REVIEW-DRIVEN REBUILD (fable52docs), LANDED
 
 - **User request:** "review fable52docs and implement changes, do all improvements. use a few fable and opus
   agents and subagents for council/adversarial review". The review and specs are in `fable52docs/`
@@ -49,7 +49,8 @@
   - React component grading takes several seconds per submit and has a 20 s limit.
   - Backups run only at server start. Export size is unbounded (stdout is stored per submission).
   - The wave-11 WIP is still untouched in the tree (see wave 13 notes). Nothing is committed.
-- **Landing (when the user says "land it"):** stage by path, everything EXCEPT the wave-11 files
+- **Landed 2026-11-09** (user: "land all on its github"): committed as `06f8ec8` on master and pushed to github.com/elirc/bootforge (276 files; wave-11 files excluded, CONTENT_GUIDE.md staged as HEAD plus the new section). A clean worktree of 06f8ec8 passed typecheck and 73 tests (content-schema, path, lib, learning).
+- **How it was staged:** stage by path, everything EXCEPT the wave-11 files
   (`content/src/0[1-8]-*` changes, `content/build/{async-js,js-fundamentals,ts-apps,ts-basics}.json`,
   `elihandoff/w11*`, `elihandoff/wave11-briefs.md`). `content/CONTENT_GUIDE.md` holds both wave-11 edits and
   this wave's appended section: stage HEAD plus the new section only.
