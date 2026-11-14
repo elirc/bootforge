@@ -1,0 +1,602 @@
+{
+  "task-api": {
+    "replaces": "project-task-api (47) practice",
+    "keyIdeas": [],
+    "steps": {
+      "health": {
+        "reinforces": [
+          "ext:express-api/handlers",
+          "ext:testing-quality/testable-design"
+        ]
+      },
+      "schema": {
+        "reinforces": [
+          "project-task-api/persistence/invariants-as-constraints",
+          "data-access/transactions-lifecycle/migrations-append-only"
+        ]
+      },
+      "create-read": {
+        "reinforces": [
+          "data-access/repositories/repository-hides-sql",
+          "project-task-api/persistence/repository-bound-params",
+          "project-task-api/handlers/house-status-codes"
+        ]
+      },
+      "validation": {
+        "reinforces": [
+          "project-task-api/domain-model/validate-once-all-errors",
+          "project-task-api/handlers/one-error-middleware",
+          "auth-flows/untrusted-input/allowlist-at-boundary",
+          "crud-updates/field-control/explicit-field-masks"
+        ]
+      },
+      "update": {
+        "reinforces": [
+          "crud-updates/patch-semantics/absent-null-value",
+          "crud-updates/patch-semantics/validate-the-merged-result",
+          "project-task-api/handlers/version-guarded-update",
+          "project-task-api/domain-model/status-as-state-machine"
+        ]
+      },
+      "delete": {
+        "reinforces": [
+          "data-access/transactions-lifecycle/soft-delete-needs-scopes",
+          "read-node/crud-ops/soft-delete-reads"
+        ]
+      },
+      "list": {
+        "reinforces": [
+          "project-task-api/lists-tests/list-contract",
+          "read-js/crud-logic/filter-then-sort-then-page",
+          "auth-flows/web-attacks/params-for-values-allowlist-identifiers"
+        ]
+      },
+      "auth": {
+        "reinforces": [
+          "auth-flows/password-storage/slow-salted-kdf",
+          "auth-flows/sessions-cookies/rotate-and-hash-session-ids",
+          "auth-flows/authorization/scope-queries-by-owner",
+          "auth-flows/authorization/not-yours-is-404",
+          "project-task-api/auth-ownership/authn-once-in-middleware"
+        ]
+      },
+      "tests": {
+        "reinforces": [
+          "project-task-api/lists-tests/test-over-http-fresh-db",
+          "debugging-craft/debugging-loop/repro-becomes-test",
+          "data-access/repositories/test-against-real-sqlite"
+        ]
+      },
+      "readme": {
+        "reinforces": [
+          "project-task-api/handlers/house-status-codes",
+          "design-leveling/project-deep-dive/architecture-story-shape"
+        ]
+      }
+    }
+  },
+  "task-web": {
+    "replaces": "project-expenses (50)",
+    "keyIdeas": [
+      {
+        "id": "task-web/contract/typed-contract-parsed",
+        "idea": "Define the API contract once as typed DTOs with runtime parsers and one error envelope, used by every call.",
+        "why": "Contract drift between client and server is the commonest full-stack bug.",
+        "lessons": [
+          "project-expenses/contract/dto-types"
+        ],
+        "exercises": [
+          "project-expenses/contract/dto-types/is-category",
+          "project-expenses/contract/dto-types/parse-list-query",
+          "project-expenses/contract/dto-types/quiz-contract-first",
+          "project-expenses/contract/dto-types/spot-null-body",
+          "project-expenses/contract/dto-types/is-iso-date",
+          "project-expenses/contract/dto-types/parse-create-request"
+        ],
+        "laterCourses": [
+          "read-ts/typed-apps",
+          "api-integrations/mapping-environments"
+        ],
+        "retrieved": {
+          "courses": {
+            "read-ts/typed-apps": 2,
+            "api-integrations/mapping-environments": 8
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "task-web/contract/cents-and-intl",
+        "idea": "Money stays integer cents end to end and is formatted with Intl.NumberFormat for the locale and currency only at display time.",
+        "why": "Float money and hand-built formatting cause off-by-a-cent and locale bugs.",
+        "lessons": [
+          "project-expenses/contract/cents-math",
+          "project-expenses/contract/currency-format"
+        ],
+        "exercises": [
+          "project-expenses/contract/cents-math/parse-amount",
+          "project-expenses/contract/cents-math/refund-by-item",
+          "project-expenses/contract/currency-format/format-usd",
+          "project-expenses/contract/currency-format/format-remaining",
+          "project-expenses/contract/cents-math/output-float-drift",
+          "project-expenses/contract/cents-math/spot-tax-fraction"
+        ],
+        "laterCourses": [
+          "read-js/crud-logic",
+          "design-mock-loops/billing"
+        ],
+        "retrieved": {
+          "courses": {
+            "read-js/crud-logic": 6,
+            "design-mock-loops/billing": 3
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "task-web/ui-state/reducer-of-events",
+        "idea": "Drive a screen from a reducer of explicit events, so its transitions can be tested without rendering.",
+        "why": "Testable UI logic; the shape of useReducer and stores.",
+        "lessons": [
+          "project-expenses/ui-state/expense-reducer"
+        ],
+        "exercises": [
+          "project-expenses/ui-state/expense-reducer/normalize",
+          "project-expenses/ui-state/expense-reducer/undo-reducer",
+          "project-expenses/ui-state/expense-reducer/quiz-derived-total",
+          "project-expenses/ui-state/expense-reducer/reducer-add-remove",
+          "project-expenses/ui-state/expense-reducer/reduce-filter",
+          "project-expenses/ui-state/expense-reducer/full-reducer"
+        ],
+        "laterCourses": [
+          "react-patterns/state-kinds"
+        ],
+        "retrieved": {
+          "courses": {
+            "react-patterns/state-kinds": 0
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "task-web/forms/submit-once-retry-safely",
+        "idea": "A submit blocks double submission, maps server field errors back onto fields, and retries with the same idempotency key.",
+        "why": "Double-created records come from retried or double-clicked submits.",
+        "lessons": [
+          "project-expenses/forms/submit-flow",
+          "project-expenses/forms/form-state"
+        ],
+        "exercises": [
+          "project-expenses/forms/submit-flow/submit-reducer",
+          "project-expenses/forms/submit-flow/retry-network",
+          "project-expenses/forms/submit-flow/quiz-retry-key",
+          "project-expenses/forms/submit-flow/spot-new-key-on-retry",
+          "project-expenses/forms/form-state/quiz-amount-string",
+          "project-expenses/forms/submit-flow/map-server-errors"
+        ],
+        "laterCourses": [
+          "read-react/identity",
+          "api-integrations/errors-retries"
+        ],
+        "retrieved": {
+          "courses": {
+            "read-react/identity": 4,
+            "api-integrations/errors-retries": 19
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "task-web/offline-sync/outbox-and-three-way-merge",
+        "idea": "Offline edits queue in a client outbox replayed in order; conflicts are detected by version and resolved by a three-way merge against the common base.",
+        "why": "Offline-capable and multi-tab apps need a conflict story.",
+        "lessons": [
+          "project-expenses/offline-sync/drafts-queue",
+          "project-expenses/offline-sync/conflicts"
+        ],
+        "exercises": [
+          "project-expenses/offline-sync/drafts-queue/load-drafts",
+          "project-expenses/offline-sync/drafts-queue/next-attempt",
+          "project-expenses/offline-sync/conflicts/server-patch",
+          "project-expenses/offline-sync/conflicts/lww-merge",
+          "project-expenses/offline-sync/drafts-queue/quiz-client-ids",
+          "project-expenses/offline-sync/drafts-queue/spot-missing-remap"
+        ],
+        "laterCourses": [
+          "distributed-data/consistency",
+          "crud-updates/patch-semantics"
+        ],
+        "retrieved": {
+          "courses": {
+            "distributed-data/consistency": 4,
+            "crud-updates/patch-semantics": 6
+          },
+          "projects": [],
+          "mocks": []
+        }
+      }
+    ],
+    "steps": {
+      "list": {
+        "reinforces": [
+          "react-patterns/hook-runtime/hook-effects-clean-up",
+          "read-react/render-model/effects-run-after-and-clean-up",
+          "read-ts/typed-apps/client-trusts-response",
+          "api-integrations/client-design/own-client-injectable-transport",
+          "task-web/contract/typed-contract-parsed"
+        ]
+      },
+      "states": {
+        "reinforces": [
+          "crud-lists/list-states/five-list-states",
+          "react-patterns/boundaries-suspense/boundary-catches-render-only"
+        ]
+      },
+      "create": {
+        "reinforces": [
+          "project-task-api/domain-model/validate-once-all-errors",
+          "read-react/identity/form-bug-hunt",
+          "react-patterns/server-state/invalidate-what-you-changed",
+          "task-web/forms/submit-once-retry-safely"
+        ]
+      },
+      "toggle": {
+        "reinforces": [
+          "react-patterns/server-state/optimistic-with-rollback",
+          "read-react/crud-ui/optimistic-list-code"
+        ]
+      },
+      "edit": {
+        "reinforces": [
+          "project-task-api/handlers/version-guarded-update",
+          "crud-updates/patch-semantics/send-minimal-patches",
+          "read-react/crud-ui/draft-from-server-state",
+          "crud-lists/row-edits/per-row-save-queue"
+        ]
+      },
+      "delete": {
+        "reinforces": [
+          "crud-lists/row-edits/undo-over-confirm"
+        ]
+      },
+      "filters": {
+        "reinforces": [
+          "read-react/crud-search/url-is-the-source",
+          "react-patterns/state-kinds/state-placement",
+          "react-patterns/server-state/merge-pages-by-id",
+          "react-patterns/server-state/ignore-superseded-responses",
+          "read-react/crud-ui/fetch-hooks-race"
+        ]
+      },
+      "auth": {
+        "reinforces": [
+          "auth-flows/sessions-cookies/cookie-attributes",
+          "auth-flows/web-attacks/cors-is-not-csrf",
+          "auth-flows/sessions-cookies/logout-kills-server-session"
+        ]
+      },
+      "tests": {
+        "reinforces": [
+          "ext:testing-quality/test-design",
+          "debugging-craft/debugging-loop/repro-becomes-test"
+        ]
+      },
+      "readme": {
+        "reinforces": [
+          "design-leveling/project-deep-dive/architecture-story-shape"
+        ]
+      }
+    }
+  },
+  "inventory-api": {
+    "replaces": "project-inventory (48)",
+    "keyIdeas": [
+      {
+        "id": "inventory-api/ledger/derived-on-hand",
+        "idea": "On-hand stock is derived from an append-only movements ledger, and any cached balance is reconciled against it.",
+        "why": "Ledgers are how money, stock and credits are kept correct and auditable.",
+        "lessons": [
+          "project-inventory/ledger/movements",
+          "project-inventory/ledger/balances"
+        ],
+        "exercises": [
+          "project-inventory/ledger/movements/create-movements-table",
+          "project-inventory/ledger/movements/received-between",
+          "project-inventory/ledger/balances/create-levels-table",
+          "project-inventory/ledger/balances/receive-purchase-order",
+          "project-inventory/ledger/movements/quiz-why-ledger",
+          "project-inventory/ledger/movements/spot-sum-null"
+        ],
+        "laterCourses": [
+          "design-mock-loops/billing",
+          "design-follow-ups/correctness"
+        ],
+        "retrieved": {
+          "courses": {
+            "design-mock-loops/billing": 0,
+            "design-follow-ups/correctness": 3
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "inventory-api/reservations/check-and-write-atomically",
+        "idea": "A check-then-write (\"is there enough stock?\") runs inside one BEGIN IMMEDIATE transaction, or is enforced by a constraint, or two requests oversell.",
+        "why": "The textbook race in every booking and inventory system.",
+        "lessons": [
+          "project-inventory/reservations/reserving"
+        ],
+        "exercises": [
+          "project-inventory/reservations/reserving/can-fulfill",
+          "project-inventory/reservations/reserving/reserve-with-backorder",
+          "project-inventory/reservations/reserving/quiz-atp",
+          "project-inventory/reservations/reserving/spot-expired-holds",
+          "project-inventory/reservations/reserving/reserve",
+          "project-inventory/reservations/reserving/reserve-idempotent"
+        ],
+        "laterCourses": [
+          "distributed-data/isolation-locking",
+          "design-mock-loops/fresh-prompts"
+        ],
+        "retrieved": {
+          "courses": {
+            "distributed-data/isolation-locking": 11,
+            "design-mock-loops/fresh-prompts": 0
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "inventory-api/reservations/expiring-idempotent-holds",
+        "idea": "Holds expire on an injected clock, and retrying a reservation returns the same hold rather than a second one.",
+        "why": "Testable time and retry-safe writes in one feature.",
+        "lessons": [
+          "project-inventory/reservations/fulfillment"
+        ],
+        "exercises": [
+          "project-inventory/reservations/fulfillment/next-reservation-status",
+          "project-inventory/reservations/fulfillment/partial-fulfill",
+          "project-inventory/reservations/fulfillment/quiz-fulfill-effects",
+          "project-inventory/reservations/fulfillment/release",
+          "project-inventory/reservations/fulfillment/fulfill",
+          "project-inventory/reservations/fulfillment/expire-holds"
+        ],
+        "laterCourses": [
+          "background-jobs/scheduling",
+          "read-node/crud-ops"
+        ],
+        "retrieved": {
+          "courses": {
+            "background-jobs/scheduling": 2,
+            "read-node/crud-ops": 1
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "inventory-api/alerts-io/import-per-row-idempotent",
+        "idea": "An import reports errors per row by file line, stores nothing from a rejected file, and replays the stored response for a repeated Idempotency-Key.",
+        "why": "Import is the CRUD feature with the most edge cases.",
+        "lessons": [
+          "project-inventory/alerts-io/csv-io"
+        ],
+        "exercises": [
+          "project-inventory/alerts-io/csv-io/parse-csv",
+          "project-inventory/alerts-io/csv-io/parse-count-sheet",
+          "project-inventory/alerts-io/csv-io/quiz-report-not-throw",
+          "project-inventory/alerts-io/csv-io/spot-line-numbers",
+          "project-inventory/alerts-io/csv-io/map-header",
+          "project-inventory/alerts-io/csv-io/row-to-product-input"
+        ],
+        "laterCourses": [
+          "design-mock-loops/bulk-io",
+          "files-streams/transforms"
+        ],
+        "retrieved": {
+          "courses": {
+            "design-mock-loops/bulk-io": 22,
+            "files-streams/transforms": 20
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "inventory-api/alerts-io/report-reads-an-index",
+        "idea": "A report query is checked with EXPLAIN QUERY PLAN to read through a real index, not a full scan.",
+        "why": "Reports are where full scans hurt first.",
+        "lessons": [
+          "project-inventory/alerts-io/low-stock"
+        ],
+        "exercises": [
+          "project-inventory/alerts-io/low-stock/create-alerts-table",
+          "project-inventory/alerts-io/low-stock/low-stock-report",
+          "project-inventory/alerts-io/low-stock/scan-alerts",
+          "project-inventory/alerts-io/low-stock/worked-one-open-alert",
+          "project-inventory/alerts-io/low-stock/fill-partial-index"
+        ],
+        "laterCourses": [
+          "interview-concepts/databases"
+        ],
+        "retrieved": {
+          "courses": {
+            "interview-concepts/databases": 6
+          },
+          "projects": [],
+          "mocks": []
+        }
+      },
+      {
+        "id": "inventory-api/reports-audit/tamper-evident-audit",
+        "idea": "An audit log is append-only and tamper-evident, written with the change it records.",
+        "why": "Retrieves the audit-platform case at project scale.",
+        "lessons": [
+          "project-inventory/reports-audit/audit-log"
+        ],
+        "exercises": [
+          "project-inventory/reports-audit/audit-log/diff-fields",
+          "project-inventory/reports-audit/audit-log/seal-entries",
+          "project-inventory/reports-audit/audit-log/quiz-audit-same-tx",
+          "project-inventory/reports-audit/audit-log/spot-audit-after-commit",
+          "project-inventory/reports-audit/audit-log/create-audit-table",
+          "project-inventory/reports-audit/audit-log/write-audit"
+        ],
+        "laterCourses": [
+          "design-mock-loops/audit-platform",
+          "crud-updates/change-history"
+        ],
+        "retrieved": {
+          "courses": {
+            "design-mock-loops/audit-platform": 20,
+            "crud-updates/change-history": 7
+          },
+          "projects": [],
+          "mocks": []
+        }
+      }
+    ],
+    "steps": {
+      "schema": {
+        "reinforces": [
+          "project-task-api/persistence/invariants-as-constraints",
+          "data-access/transactions-lifecycle/migrations-append-only"
+        ]
+      },
+      "catalog": {
+        "reinforces": [
+          "project-task-api/handlers/house-status-codes",
+          "project-task-api/domain-model/validate-once-all-errors"
+        ]
+      },
+      "ledger": {
+        "reinforces": [
+          "inventory-api/ledger/derived-on-hand",
+          "design-mock-loops/billing/immutable-invoices",
+          "distributed-data/isolation-locking/anomaly-to-fix"
+        ]
+      },
+      "reservations": {
+        "reinforces": [
+          "inventory-api/reservations/check-and-write-atomically",
+          "inventory-api/reservations/expiring-idempotent-holds",
+          "design-mock-loops/fresh-prompts/contention-hotspot"
+        ]
+      },
+      "transfers": {
+        "reinforces": [
+          "distributed-data/isolation-locking/lock-ordering",
+          "data-access/transactions-lifecycle/use-case-owns-transaction"
+        ]
+      },
+      "csv-import": {
+        "reinforces": [
+          "files-streams/transforms/csv-needs-a-parser",
+          "read-node/crud-ops/idempotency-key-storage",
+          "crud-lists/bulk-actions/honest-partial-failure",
+          "design-mock-loops/bulk-io/upsert-by-natural-key",
+          "inventory-api/alerts-io/import-per-row-idempotent"
+        ]
+      },
+      "low-stock": {
+        "reinforces": [
+          "interview-concepts/databases/index-matches-query",
+          "inventory-api/alerts-io/report-reads-an-index"
+        ]
+      },
+      "pagination": {
+        "reinforces": [
+          "project-task-api/lists-tests/list-contract",
+          "react-patterns/server-state/merge-pages-by-id"
+        ]
+      },
+      "tests": {
+        "reinforces": [
+          "project-task-api/lists-tests/test-over-http-fresh-db"
+        ]
+      },
+      "design-doc": {
+        "reinforces": [
+          "architecture-decisions/adrs/adr-shape",
+          "design-leveling/tradeoffs/tradeoff-sentence",
+          "design-leveling/project-deep-dive/architecture-story-shape"
+        ]
+      }
+    }
+  },
+  "ship-it": {
+    "replaces": "git-workflow (43), node-tooling (44), deployment-ops (45) practice",
+    "keyIdeas": [],
+    "steps": {
+      "commit-hygiene": {
+        "reinforces": [
+          "ship-it-concepts/git-model/focused-commits",
+          "api-integrations/client-design/secrets-only-in-headers"
+        ]
+      },
+      "merge-conflict": {
+        "reinforces": [
+          "ship-it-concepts/git-history/resolve-by-intent"
+        ]
+      },
+      "rebase-fixup": {
+        "reinforces": [
+          "ship-it-concepts/git-history/merge-vs-rebase"
+        ]
+      },
+      "reflog-rescue": {
+        "reinforces": [
+          "ship-it-concepts/git-model/snapshots-and-refs",
+          "ship-it-concepts/git-model/reset-modes-and-reflog"
+        ]
+      },
+      "bisect": {
+        "reinforces": [
+          "ship-it-concepts/git-history/bisect-needs-small-commits",
+          "debugging-craft/logging-bisection/bisect-anything"
+        ]
+      },
+      "package-config": {
+        "reinforces": [
+          "ship-it-concepts/config-scripts/strict-config-fail-fast",
+          "ship-it-concepts/packages-deps/deps-vs-devdeps",
+          "ship-it-concepts/config-scripts/scripts-are-the-interface"
+        ]
+      },
+      "ops-endpoints": {
+        "reinforces": [
+          "ship-it-concepts/deploys-ops/liveness-vs-readiness",
+          "ship-it-concepts/deploys-ops/graceful-shutdown",
+          "ship-it-concepts/deploys-ops/json-logs-with-request-ids",
+          "debugging-craft/logging-bisection/log-decisions-with-context"
+        ]
+      },
+      "dockerfile": {
+        "reinforces": [
+          "ship-it-concepts/containers-ci/layer-order-for-cache",
+          "ship-it-concepts/containers-ci/well-behaved-container",
+          "ship-it-concepts/packages-deps/lockfile-and-npm-ci"
+        ]
+      },
+      "ci-workflow": {
+        "reinforces": [
+          "ship-it-concepts/containers-ci/ci-as-dag",
+          "ship-it-concepts/packages-deps/lockfile-and-npm-ci",
+          "ship-it-concepts/modules-quality/format-and-lint-in-ci"
+        ]
+      },
+      "release": {
+        "reinforces": [
+          "ship-it-concepts/packages-deps/semver-ranges-and-bumps",
+          "ship-it-concepts/config-scripts/build-once-promote"
+        ]
+      }
+    }
+  }
+}

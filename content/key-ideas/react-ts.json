@@ -1,0 +1,239 @@
+{
+  "course": "react-ts",
+  "modules": {
+    "typed-components": [
+      {
+        "id": "react-ts/typed-components/typed-props",
+        "idea": "Type props with an interface; optional props get defaults and union props model variants.",
+        "why": "Typed props are the component contract other developers rely on.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-components/typing-props"
+        ],
+        "exercises": [
+          "react-ts/typed-components/typing-props/button-or-link-props",
+          "react-ts/typed-components/typing-props/button-component",
+          "react-ts/typed-components/typing-props/output-default-vs-or",
+          "react-ts/typed-components/typing-props/badge-optional-tone",
+          "react-ts/typed-components/typing-props/avatar-size-map",
+          "react-ts/typed-components/typing-props/required-vs-optional-fix",
+          "react-ts/typed-components/typing-props/progress-clamped",
+          "react-ts/typed-components/typing-props/icon-button-aria",
+          "react-ts/typed-components/typing-props/explain-literal-union-props",
+          "react-ts/typed-components/typing-props/quiz-literal-union",
+          "react-ts/typed-components/typing-props/badge-tone-record"
+        ],
+        "laterCourses": [
+          "react-patterns/component-apis/controlled-uncontrolled"
+        ],
+        "sig": "interface \\w*Props\\b|type \\w*Props = |typ(e|ing) (the )?props"
+      },
+      {
+        "id": "react-ts/typed-components/children-as-reactnode",
+        "idea": "Type children as ReactNode and render props as functions returning ReactNode.",
+        "why": "Slot and layout components are common in every design system.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "react-ts/typed-components/children-and-composition"
+        ],
+        "exercises": [
+          "react-ts/typed-components/children-and-composition/card-with-children",
+          "react-ts/typed-components/children-and-composition/list-render-prop",
+          "react-ts/typed-components/children-and-composition/typed-children-props",
+          "react-ts/typed-components/children-and-composition/quiz-render-prop-generic",
+          "react-ts/typed-components/children-and-composition/quiz-children-type",
+          "react-ts/typed-components/children-and-composition/panel-slots",
+          "react-ts/typed-components/children-and-composition/explain-reactnode-children"
+        ],
+        "laterCourses": [
+          "react-patterns/component-apis/compound-components"
+        ],
+        "sig": "ReactNode|render prop"
+      },
+      {
+        "id": "react-ts/typed-components/typed-events-handlers",
+        "idea": "Use React's event types (ChangeEvent<HTMLInputElement>) and type handler props by what the parent needs (onSave(item: Item)).",
+        "why": "Wrong event types and handlers that leak DOM events up make components hard to reuse.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-components/events-and-handlers"
+        ],
+        "exercises": [
+          "react-ts/typed-components/events-and-handlers/typed-change-handlers",
+          "react-ts/typed-components/events-and-handlers/tag-input-component",
+          "react-ts/typed-components/events-and-handlers/quiz-value-not-event",
+          "react-ts/typed-components/events-and-handlers/output-handler-adapter",
+          "react-ts/typed-components/events-and-handlers/compose-handlers",
+          "react-ts/typed-components/events-and-handlers/field-handler-factory",
+          "react-ts/typed-components/events-and-handlers/handler-with-payload",
+          "react-ts/typed-components/events-and-handlers/search-box-challenge",
+          "react-ts/typed-components/events-and-handlers/explain-unwrap-at-leaf"
+        ],
+        "laterCourses": [
+          "forms-ux/form-state/state-shape"
+        ],
+        "sig": "ChangeEvent|FormEvent|MouseEvent|KeyboardEvent"
+      },
+      {
+        "id": "react-ts/typed-components/generic-components",
+        "idea": "Generic components (List<T>, Select<T>, Table<T>) keep the item type from data through to render callbacks.",
+        "why": "Typed tables and selects prevent field-name typos across a whole app.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-components/generic-components"
+        ],
+        "exercises": [
+          "react-ts/typed-components/generic-components/generic-list-props",
+          "react-ts/typed-components/generic-components/list-component",
+          "react-ts/typed-components/generic-components/quiz-accessor-why",
+          "react-ts/typed-components/generic-components/output-coldef",
+          "react-ts/typed-components/generic-components/select-generic",
+          "react-ts/typed-components/generic-components/key-by",
+          "react-ts/typed-components/generic-components/partition-generic",
+          "react-ts/typed-components/generic-components/sort-by-accessor",
+          "react-ts/typed-components/generic-components/explain-generic-list"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state/paginated-lists",
+          "crud-lists"
+        ],
+        "sig": "generic component|List<T>|Table<T>|Select<T>"
+      }
+    ],
+    "typed-logic": [
+      {
+        "id": "react-ts/typed-logic/hook-logic-is-pure",
+        "idea": "Extract hook logic into typed pure functions; the hook only wires them to state and effects.",
+        "why": "Pure hook cores are testable without rendering.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-logic/typed-hooks-logic"
+        ],
+        "exercises": [
+          "react-ts/typed-logic/typed-hooks-logic/typed-use-state-init",
+          "react-ts/typed-logic/typed-hooks-logic/quiz-why-extract",
+          "react-ts/typed-logic/typed-hooks-logic/visible-page-numbers",
+          "react-ts/typed-logic/typed-hooks-logic/wizard-progress",
+          "react-ts/typed-logic/typed-hooks-logic/scroll-window",
+          "react-ts/typed-logic/typed-hooks-logic/quiz-tuple-return",
+          "react-ts/typed-logic/typed-hooks-logic/quiz-logic-in-state",
+          "react-ts/typed-logic/typed-hooks-logic/explain-logic-outside-hook",
+          "react-ts/typed-logic/typed-hooks-logic/output-logic-chain"
+        ],
+        "laterCourses": [
+          "react-patterns/hook-runtime/custom-hooks"
+        ],
+        "sig": "custom hook|hook logic"
+      },
+      {
+        "id": "react-ts/typed-logic/exhaustive-action-unions",
+        "idea": "Type reducer actions as a discriminated union and switch exhaustively so an unhandled action is a compile error.",
+        "why": "New actions without handlers become impossible to ship by accident.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-logic/typed-reducers"
+        ],
+        "exercises": [
+          "react-ts/typed-logic/typed-reducers/exhaustive-reducer-never",
+          "react-ts/typed-logic/typed-reducers/todo-reducer-component",
+          "react-ts/typed-logic/typed-reducers/quiz-narrowing",
+          "react-ts/typed-logic/typed-reducers/output-union-trace",
+          "react-ts/typed-logic/typed-reducers/todo-reducer-core",
+          "react-ts/typed-logic/typed-reducers/creator-add",
+          "react-ts/typed-logic/typed-reducers/form-reducer-union",
+          "react-ts/typed-logic/typed-reducers/fetch-reducer-ts",
+          "react-ts/typed-logic/typed-reducers/explain-exhaustive-never",
+          "react-ts/typed-logic/typed-reducers/quiz-never-trick"
+        ],
+        "laterCourses": [
+          "read-ts/typed-apps/typed-state"
+        ],
+        "sig": "exhaustive|assertNever|: never"
+      },
+      {
+        "id": "react-ts/typed-logic/type-api-at-boundary",
+        "idea": "Type API responses once at the boundary (Page<T>, DTOs) and normalize them to byId maps for the UI.",
+        "why": "One typed boundary prevents any from spreading through components.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "react-ts/typed-logic/api-data-types"
+        ],
+        "exercises": [
+          "react-ts/typed-logic/api-data-types/quiz-why-map",
+          "react-ts/typed-logic/api-data-types/output-mapper-boundary",
+          "react-ts/typed-logic/api-data-types/user-dto-mapper",
+          "react-ts/typed-logic/api-data-types/page-helpers",
+          "react-ts/typed-logic/api-data-types/normalize-list",
+          "react-ts/typed-logic/api-data-types/denormalize-list",
+          "react-ts/typed-logic/api-data-types/product-dto-mapper",
+          "react-ts/typed-logic/api-data-types/upsert-entity",
+          "react-ts/typed-logic/api-data-types/explain-map-at-boundary",
+          "react-ts/typed-logic/api-data-types/infer-from-validator"
+        ],
+        "laterCourses": [
+          "read-ts/typed-crud/mappers",
+          "react-patterns/state-kinds/normalized-state"
+        ],
+        "sig": "Page<|normaliz|byId"
+      },
+      {
+        "id": "react-ts/typed-logic/typed-form-state",
+        "idea": "Model forms as FormState<T> with per-field errors and touched flags, and gate submit on validity.",
+        "why": "Typed forms keep field names, errors and submit payloads in step.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-logic/forms-typed"
+        ],
+        "exercises": [
+          "react-ts/typed-logic/forms-typed/signup-form-component",
+          "react-ts/typed-logic/forms-typed/quiz-partial-record",
+          "react-ts/typed-logic/forms-typed/make-form-state",
+          "react-ts/typed-logic/forms-typed/set-field-value",
+          "react-ts/typed-logic/forms-typed/validate-all",
+          "react-ts/typed-logic/forms-typed/visible-errors",
+          "react-ts/typed-logic/forms-typed/mark-all-touched",
+          "react-ts/typed-logic/forms-typed/form-reducer",
+          "react-ts/typed-logic/forms-typed/explain-keyof-errors",
+          "react-ts/typed-logic/forms-typed/patch-dto-types",
+          "react-ts/typed-logic/forms-typed/form-errors-type"
+        ],
+        "laterCourses": [
+          "forms-ux/form-state/form-reducer"
+        ],
+        "sig": "FormState|touched"
+      },
+      {
+        "id": "react-ts/typed-logic/one-contract-checked-at-boundary",
+        "idea": "Share DTO types between server and client with import type, so a contract change fails both builds, and still check each response at the client boundary (res.ok, then a type predicate).",
+        "why": "Copied interfaces drift silently, and res.json() is untyped: without a check, a bad payload flows into the UI as if it were typed.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-ts/typed-logic/typed-api-client"
+        ],
+        "exercises": [
+          "react-ts/typed-logic/typed-api-client/task-api-client",
+          "react-ts/typed-logic/typed-api-client/compile-shared-dto-rename",
+          "react-ts/typed-logic/typed-api-client/quiz-json-is-any",
+          "react-ts/typed-logic/typed-api-client/typed-task-list-hook",
+          "react-ts/typed-logic/typed-api-client/quiz-usequery-data-type",
+          "react-ts/typed-logic/typed-api-client/explain-shared-contract",
+          "react-ts/typed-logic/systems-view/quiz-types-erased"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state/query-cache",
+          "fullstack-crud"
+        ],
+        "sig": "shared (DTO|types?|contract)|import type|typed (api )?client"
+      }
+    ]
+  }
+}

@@ -1,0 +1,412 @@
+{
+  "course": "system-design-crud-cases",
+  "modules": {
+    "ecommerce-orders": [
+      {
+        "id": "system-design-crud-cases/ecommerce-orders/conditional-decrement",
+        "idea": "Prevent overselling with a conditional atomic decrement (UPDATE ... SET stock = stock - ? WHERE id = ? AND stock >= ?).",
+        "why": "Check-then-decrement oversells under load.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations"
+        ],
+        "exercises": [
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/race-outcome",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/quiz-oversell-requirement",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/output-conditional-update",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/inventory-schema",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/take-stock",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/reserve-item",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/release-item",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/reserve-cart"
+        ],
+        "laterCourses": [
+          "project-inventory/reservations/reserving"
+        ],
+        "sig": "stock|oversell|>= \\?"
+      },
+      {
+        "id": "system-design-crud-cases/ecommerce-orders/reservations-expire",
+        "idea": "Reserve stock with an expiry and release it by a job.",
+        "why": "Abandoned carts lock inventory forever otherwise.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle"
+        ],
+        "exercises": [
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/next-status",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/payment-webhook",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/inventory-schema",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/reserve-item",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/release-item",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/merge-cart-lines",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/reserve-cart",
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations/availability-report"
+        ],
+        "laterCourses": [],
+        "sig": "reservation.{0,30}expir|release\\w* (the )?(stock|reservation)"
+      },
+      {
+        "id": "system-design-crud-cases/ecommerce-orders/order-state-machine",
+        "idea": "Orders move through an explicit state machine.",
+        "why": "Retrieve from engineering-practice state machines.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle"
+        ],
+        "exercises": [
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/next-status",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/quiz-illegal-transition",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/replay-order",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/transition-order",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/cancel-order",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/shop-challenge",
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle/review-checkout-pr"
+        ],
+        "laterCourses": [],
+        "retrieves": "engineering-practice/code-design/explicit-state-machines",
+        "sig": "state machine|transition"
+      }
+    ],
+    "booking-reservations": [
+      {
+        "id": "system-design-crud-cases/booking-reservations/overlap-in-sql",
+        "idea": "Check availability with a half-open overlap query plus a constraint or lock so two bookings cannot both pass.",
+        "why": "Double bookings are the canonical race.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/booking-reservations/availability-overlap"
+        ],
+        "exercises": [
+          "system-design-crud-cases/booking-reservations/availability-overlap/double-bookings",
+          "system-design-crud-cases/booking-reservations/availability-overlap/quiz-half-open",
+          "system-design-crud-cases/booking-reservations/availability-overlap/output-overlap-query",
+          "system-design-crud-cases/booking-reservations/availability-overlap/find-conflicts",
+          "system-design-crud-cases/booking-reservations/availability-overlap/free-rooms",
+          "system-design-crud-cases/booking-reservations/availability-overlap/book-room",
+          "system-design-crud-cases/booking-reservations/availability-overlap/free-slots",
+          "system-design-crud-cases/booking-reservations/availability-overlap/occupancy"
+        ],
+        "laterCourses": [],
+        "sig": "overlap"
+      },
+      {
+        "id": "system-design-crud-cases/booking-reservations/holds-with-ttl",
+        "idea": "Temporary holds have a TTL and are confirmed or released.",
+        "why": "Users need time to pay without blocking others forever.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/booking-reservations/holds-and-races"
+        ],
+        "exercises": [
+          "system-design-crud-cases/booking-reservations/holds-and-races/hold-deadline",
+          "system-design-crud-cases/booking-reservations/holds-and-races/reschedule-booking",
+          "system-design-crud-cases/booking-reservations/holds-and-races/quiz-why-holds",
+          "system-design-crud-cases/booking-reservations/holds-and-races/place-hold",
+          "system-design-crud-cases/booking-reservations/holds-and-races/confirm-hold",
+          "system-design-crud-cases/booking-reservations/holds-and-races/expire-holds",
+          "system-design-crud-cases/booking-reservations/holds-and-races/cancel-booking",
+          "system-design-crud-cases/booking-reservations/holds-and-races/booking-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "\\bhold(s)?\\b.{0,30}(expir|TTL)|temporary hold"
+      },
+      {
+        "id": "system-design-crud-cases/booking-reservations/zones-for-bookings",
+        "idea": "Store booking instants in UTC and the venue's IANA zone for display and recurrence.",
+        "why": "Retrieve from dates-formatting.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud-cases/booking-reservations/holds-and-races"
+        ],
+        "exercises": [
+          "system-design-crud-cases/booking-reservations/holds-and-races/hotel-local-time",
+          "system-design-crud-cases/booking-reservations/holds-and-races/review-booking-pr"
+        ],
+        "laterCourses": [],
+        "retrieves": "dates-formatting/timestamps/store-utc-instants",
+        "sig": "IANA|time ?zone"
+      }
+    ],
+    "saas-project-tracker": [
+      {
+        "id": "system-design-crud-cases/saas-project-tracker/workspace-roles",
+        "idea": "Scope every table by workspace and check workspace roles per action.",
+        "why": "Retrieve tenant scoping.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles"
+        ],
+        "exercises": [
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/tracker-schema",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/quiz-composite-fk",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/output-cross-tenant-fk",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/workspace-can",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/can-edit-task",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/authorize-member",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/task-repo",
+          "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/change-role"
+        ],
+        "laterCourses": [],
+        "retrieves": "system-design-crud/multi-tenancy/tenant-scoped-repository",
+        "sig": "workspace"
+      },
+      {
+        "id": "system-design-crud-cases/saas-project-tracker/invite-tokens",
+        "idea": "Invites are single-use, expiring, hashed tokens.",
+        "why": "Reusable invite links leak access.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits"
+        ],
+        "exercises": [
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/update-with-activity",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/quiz-invite-hash",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/create-invite",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/accept-invite",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/tracker-challenge",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/design-tenant-isolation"
+        ],
+        "laterCourses": [
+          "auth-flows/account-tokens/reset-tokens"
+        ],
+        "sig": "invite"
+      },
+      {
+        "id": "system-design-crud-cases/saas-project-tracker/server-side-plan-limits",
+        "idea": "Enforce plan limits on the server in the same transaction as the create.",
+        "why": "Client-side limits are suggestions.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits"
+        ],
+        "exercises": [
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/update-with-activity",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/downgrade-plan",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/output-feed-pages",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/activity-feed",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/create-invite",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/accept-invite",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/check-limit",
+          "system-design-crud-cases/saas-project-tracker/activity-invites-limits/create-project-limited"
+        ],
+        "laterCourses": [],
+        "sig": "plan limit"
+      }
+    ],
+    "admin-reporting": [
+      {
+        "id": "system-design-crud-cases/admin-reporting/summary-tables",
+        "idea": "Maintain incremental summary tables for dashboards instead of re-aggregating raw rows on every view.",
+        "why": "Heavy aggregates on the primary slow the whole app.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-crud-cases/admin-reporting/aggregates-summaries"
+        ],
+        "exercises": [
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/daily-revenue-raw",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/revenue-hybrid",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/record-order-summary",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/refund-order-summary",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/rebuild-summary",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/summary-drift",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/refresh-incremental",
+          "system-design-crud-cases/admin-reporting/aggregates-summaries/quiz-summary-size"
+        ],
+        "laterCourses": [],
+        "sig": "summary table|rollup|incremental(ly)? (updated|maintained)"
+      },
+      {
+        "id": "system-design-crud-cases/admin-reporting/exports-as-jobs",
+        "idea": "Run CSV exports as background jobs that stream to storage and notify when done.",
+        "why": "Synchronous exports time out and hog memory.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/admin-reporting/exports-slow-queries"
+        ],
+        "exercises": [
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/csv-field",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/repair-day",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/quiz-export-job",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/output-csv-fields",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/to-csv",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/export-chunk",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/run-export-job",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/parse-slow-log"
+        ],
+        "laterCourses": [
+          "files-streams/transforms/csv-parsing"
+        ],
+        "sig": "export.{0,30}(job|background)|CSV export"
+      },
+      {
+        "id": "system-design-crud-cases/admin-reporting/find-slow-queries",
+        "idea": "Detect slow queries from logs or pg_stat views and fix with indexes or rewrites.",
+        "why": "Most performance work starts here.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud-cases/admin-reporting/exports-slow-queries"
+        ],
+        "exercises": [
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/slow-query-report",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/query-plan",
+          "system-design-crud-cases/admin-reporting/exports-slow-queries/review-dashboard-pr"
+        ],
+        "laterCourses": [],
+        "sig": "slow quer"
+      }
+    ],
+    "collaborative-editing": [
+      {
+        "id": "system-design-crud-cases/collaborative-editing/version-conflicts",
+        "idea": "Detect conflicting edits with versions and show the user a resolvable conflict.",
+        "why": "Silent last-write-wins loses work.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/collaborative-editing/versions-conflicts"
+        ],
+        "exercises": [
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/record-schema",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/quiz-lost-update",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/output-version-cas",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/save-record",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/conflicting-fields",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/restore-version",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/quiz-optimistic-fit",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts/quiz-lww-fields"
+        ],
+        "laterCourses": [
+          "crud-updates"
+        ],
+        "sig": "conflict.{0,30}version|version.{0,30}conflict"
+      },
+      {
+        "id": "system-design-crud-cases/collaborative-editing/merge-vs-lww",
+        "idea": "Three-way merge per field resolves non-overlapping edits; last-write-wins is acceptable only for low-value fields.",
+        "why": "The trade-off is the interview question.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/collaborative-editing/merge-and-history"
+        ],
+        "exercises": [
+          "system-design-crud-cases/collaborative-editing/merge-and-history/three-way-merge",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/sync-offline",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/quiz-when-lww",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/output-three-way",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/deep-merge",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/merge-tags",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/merge-typed",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/save-with-merge"
+        ],
+        "laterCourses": [],
+        "sig": "three.way merge|last.write.wins|\\bLWW\\b"
+      },
+      {
+        "id": "system-design-crud-cases/collaborative-editing/undo-from-history",
+        "idea": "Undo is replaying the history log backwards.",
+        "why": "Retrieve audit history.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud-cases/collaborative-editing/merge-and-history"
+        ],
+        "exercises": [
+          "system-design-crud-cases/collaborative-editing/merge-and-history/save-with-merge",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/undo-change",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/blame-fields",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/records-challenge",
+          "system-design-crud-cases/collaborative-editing/merge-and-history/design-collab-records"
+        ],
+        "laterCourses": [
+          "crud-updates/change-history/as-of-and-revert"
+        ],
+        "retrieves": "system-design-crud/data-modeling/soft-delete-and-audit",
+        "sig": "\\bundo\\b"
+      }
+    ],
+    "api-platform": [
+      {
+        "id": "system-design-crud-cases/api-platform/hashed-api-keys",
+        "idea": "Store API keys hashed with a visible prefix, and rate-limit per key.",
+        "why": "Plaintext keys in the database are a breach waiting to happen.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/api-platform/api-keys-limits"
+        ],
+        "exercises": [
+          "system-design-crud-cases/api-platform/api-keys-limits/parse-key",
+          "system-design-crud-cases/api-platform/api-keys-limits/usage-report",
+          "system-design-crud-cases/api-platform/api-keys-limits/quiz-hash-keys",
+          "system-design-crud-cases/api-platform/api-keys-limits/create-api-key",
+          "system-design-crud-cases/api-platform/api-keys-limits/authenticate-key",
+          "system-design-crud-cases/api-platform/api-keys-limits/rotate-key",
+          "system-design-crud-cases/api-platform/api-keys-limits/quiz-key-prefix"
+        ],
+        "laterCourses": [],
+        "sig": "API key"
+      },
+      {
+        "id": "system-design-crud-cases/api-platform/webhook-delivery-log",
+        "idea": "Webhook delivery has a log, retries with backoff, a dead-letter state and signatures.",
+        "why": "Customers ask \"did you send it?\" every day.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/api-platform/webhooks-delivery"
+        ],
+        "exercises": [
+          "system-design-crud-cases/api-platform/webhooks-delivery/sign-webhook",
+          "system-design-crud-cases/api-platform/webhooks-delivery/webhook-receiver",
+          "system-design-crud-cases/api-platform/webhooks-delivery/quiz-signature-timestamp",
+          "system-design-crud-cases/api-platform/webhooks-delivery/verify-webhook",
+          "system-design-crud-cases/api-platform/webhooks-delivery/next-attempt",
+          "system-design-crud-cases/api-platform/webhooks-delivery/enqueue-event",
+          "system-design-crud-cases/api-platform/webhooks-delivery/deliver-due",
+          "system-design-crud-cases/api-platform/webhooks-delivery/webhook-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "webhook deliver|delivery log"
+      },
+      {
+        "id": "system-design-crud-cases/api-platform/receivers-idempotent",
+        "idea": "Webhook receivers must be idempotent and verify the signature.",
+        "why": "Retrieve idempotent consumers.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud-cases/api-platform/webhooks-delivery"
+        ],
+        "exercises": [
+          "system-design-crud-cases/api-platform/webhooks-delivery/webhook-receiver",
+          "system-design-crud-cases/api-platform/webhooks-delivery/quiz-signature-timestamp",
+          "system-design-crud-cases/api-platform/webhooks-delivery/verify-webhook",
+          "system-design-crud-cases/api-platform/webhooks-delivery/enqueue-event",
+          "system-design-crud-cases/api-platform/webhooks-delivery/deliver-due",
+          "system-design-crud-cases/api-platform/webhooks-delivery/webhook-challenge",
+          "system-design-crud-cases/api-platform/webhooks-delivery/review-webhook-pr"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks/replay-processing"
+        ],
+        "retrieves": "background-jobs/retries-failures/idempotent-handlers",
+        "sig": "idempoten\\w* (receiver|consumer|handler)|webhook.{0,30}idempot"
+      }
+    ]
+  }
+}

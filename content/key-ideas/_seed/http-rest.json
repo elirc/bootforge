@@ -1,0 +1,210 @@
+{
+  "course": "http-rest",
+  "modules": {
+    "http": [
+      {
+        "id": "http-rest/http/request-response-anatomy",
+        "idea": "A request is a method, URL, headers and an optional body; a response is a status, headers and a body; Content-Type says how to read the body.",
+        "why": "Debugging any API starts by reading these parts in the network tab or logs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "http-rest/http/requests-and-responses",
+          "http-rest/http/headers-and-content"
+        ],
+        "exercises": [
+          "http-rest/http/requests-and-responses/make-request",
+          "http-rest/http/requests-and-responses/parse-header-line",
+          "http-rest/http/requests-and-responses/quiz-request-parts",
+          "http-rest/http/requests-and-responses/output-request-fields",
+          "http-rest/http/headers-and-content/quiz-ct-vs-accept",
+          "http-rest/http/requests-and-responses/build-get",
+          "http-rest/http/requests-and-responses/build-post",
+          "http-rest/http/requests-and-responses/request-summary"
+        ],
+        "laterCourses": [
+          "express-api/handlers/handler-basics",
+          "dom-browser/network-routing/fetch-abort"
+        ],
+        "sig": "Content-Type|request line|status line"
+      },
+      {
+        "id": "http-rest/http/safe-and-idempotent",
+        "idea": "GET and HEAD are safe, PUT and DELETE are idempotent, POST is neither, so retried POSTs need idempotency keys.",
+        "why": "Retries, caches and proxies rely on method semantics; a GET that writes is a bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "http-rest/http/methods-and-semantics"
+        ],
+        "exercises": [
+          "http-rest/http/methods-and-semantics/is-idempotent",
+          "http-rest/http/methods-and-semantics/needs-idempotency-key",
+          "http-rest/http/methods-and-semantics/output-idempotency-table",
+          "http-rest/http/methods-and-semantics/is-safe",
+          "http-rest/http/methods-and-semantics/describe-method",
+          "http-rest/http/methods-and-semantics/request-lint",
+          "http-rest/http/methods-and-semantics/idempotency-key-layer",
+          "http-rest/http/methods-and-semantics/quiz-safe-methods"
+        ],
+        "laterCourses": [
+          "fullstack-crud/api-patterns/caching-idempotency",
+          "api-design/evolution-robustness/idempotency-etags"
+        ],
+        "sig": "idempoten|safe method"
+      },
+      {
+        "id": "http-rest/http/status-by-scenario",
+        "idea": "Pick the status by scenario: 201 with Location for create, 204 with no body, 400 malformed vs 422 invalid, 401 vs 403, 404, 409 conflict, 429 rate limited.",
+        "why": "Clients branch on status codes; wrong ones break retries, caching and error UI.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "http-rest/http/status-codes"
+        ],
+        "exercises": [
+          "http-rest/http/status-codes/status-text",
+          "http-rest/http/status-codes/quiz-401-vs-403",
+          "http-rest/http/status-codes/output-status-families",
+          "http-rest/http/status-codes/pick-status",
+          "http-rest/http/status-codes/should-retry",
+          "http-rest/http/status-codes/pick-created",
+          "http-rest/http/status-codes/pick-no-content",
+          "http-rest/http/status-codes/pick-bad-input"
+        ],
+        "laterCourses": [
+          "express-api/handlers/error-responses",
+          "api-design/error-contracts/choosing-status-codes",
+          "crud-updates"
+        ],
+        "sig": "status code|which status|\\b(201|204|401|403|409|422|429)\\b"
+      },
+      {
+        "id": "http-rest/http/credentials-in-headers",
+        "idea": "Credentials travel in the Authorization header (Bearer) or an HttpOnly cookie, never in the URL.",
+        "why": "Tokens in URLs leak through logs, referrers and history.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "http-rest/http/headers-and-content"
+        ],
+        "exercises": [
+          "http-rest/http/headers-and-content/parse-auth-header",
+          "http-rest/http/headers-and-content/output-split-auth",
+          "http-rest/http/headers-and-content/extract-bearer",
+          "http-rest/http/headers-and-content/build-headers",
+          "http-rest/http/headers-and-content/quiz-bearer-shape",
+          "http-rest/http/headers-and-content/quiz-cache-directives",
+          "http-rest/http/headers-and-content/quiz-response-content-type",
+          "http-rest/http/headers-and-content/quiz-auth-sensitivity"
+        ],
+        "laterCourses": [
+          "express-api/middleware-and-routing/auth-middleware",
+          "auth-flows/sessions-cookies/cookie-headers"
+        ],
+        "sig": "Authorization header|Bearer|cookie"
+      }
+    ],
+    "rest-and-urls": [
+      {
+        "id": "http-rest/rest-and-urls/urlsearchparams",
+        "idea": "Build and parse query strings with URLSearchParams; every value is a string and repeated keys need getAll.",
+        "why": "Hand-built query strings break on encoding and inject parameters.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "http-rest/rest-and-urls/urls-and-query-strings"
+        ],
+        "exercises": [
+          "http-rest/rest-and-urls/urls-and-query-strings/quiz-url-parts",
+          "http-rest/rest-and-urls/urls-and-query-strings/output-searchparams-build",
+          "http-rest/rest-and-urls/urls-and-query-strings/query-string-of",
+          "http-rest/rest-and-urls/urls-and-query-strings/get-all-params",
+          "http-rest/rest-and-urls/urls-and-query-strings/build-query",
+          "http-rest/rest-and-urls/urls-and-query-strings/parse-pagination",
+          "http-rest/rest-and-urls/urls-and-query-strings/build-list-url",
+          "http-rest/rest-and-urls/urls-and-query-strings/quiz-encoding"
+        ],
+        "laterCourses": [
+          "express-api/handlers/route-params-and-query",
+          "api-design/resource-modeling/query-contracts"
+        ],
+        "sig": "URLSearchParams|query string|encodeURIComponent"
+      },
+      {
+        "id": "http-rest/rest-and-urls/resource-urls",
+        "idea": "URLs name resources with plural nouns and ids (/projects/42/tasks); HTTP methods are the verbs.",
+        "why": "Predictable URLs make an API learnable and cacheable.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "http-rest/rest-and-urls/rest-resource-design"
+        ],
+        "exercises": [
+          "http-rest/rest-and-urls/rest-resource-design/pluralize-resource",
+          "http-rest/rest-and-urls/rest-resource-design/action-route",
+          "http-rest/rest-and-urls/rest-resource-design/quiz-plural-nouns",
+          "http-rest/rest-and-urls/rest-resource-design/quiz-no-verbs",
+          "http-rest/rest-and-urls/rest-resource-design/is-conventional-route",
+          "http-rest/rest-and-urls/rest-resource-design/route-for",
+          "http-rest/rest-and-urls/rest-resource-design/nested-route",
+          "http-rest/rest-and-urls/rest-resource-design/parse-route-chain"
+        ],
+        "laterCourses": [
+          "api-design/resource-modeling/resource-paths"
+        ],
+        "sig": "resource (url|path|name)|plural noun|REST(ful)? (url|route|path)"
+      },
+      {
+        "id": "http-rest/rest-and-urls/one-error-envelope",
+        "idea": "Return one JSON error shape for every failure, with a machine-readable code, a message and field details.",
+        "why": "Clients can handle errors generically instead of per endpoint.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "http-rest/rest-and-urls/json-apis"
+        ],
+        "exercises": [
+          "http-rest/rest-and-urls/json-apis/ok-envelope",
+          "http-rest/rest-and-urls/json-apis/quiz-envelope-why",
+          "http-rest/rest-and-urls/json-apis/make-error",
+          "http-rest/rest-and-urls/json-apis/err-not-found",
+          "http-rest/rest-and-urls/json-apis/err-validation",
+          "http-rest/rest-and-urls/json-apis/err-unauthorized",
+          "http-rest/rest-and-urls/json-apis/err-conflict",
+          "http-rest/rest-and-urls/json-apis/is-error-response"
+        ],
+        "laterCourses": [
+          "express-api/handlers/error-responses",
+          "api-design/error-contracts/error-envelopes"
+        ],
+        "sig": "error envelope|error (shape|body)|envelope"
+      },
+      {
+        "id": "http-rest/rest-and-urls/validate-request-bodies",
+        "idea": "Validate request bodies at the edge: required fields, types, ranges and unknown fields, returning every field error at once.",
+        "why": "Unvalidated bodies cause 500s, bad data and mass-assignment holes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "http-rest/rest-and-urls/request-validation"
+        ],
+        "exercises": [
+          "http-rest/rest-and-urls/request-validation/validate-new-todo",
+          "http-rest/rest-and-urls/request-validation/validate-id-param",
+          "http-rest/rest-and-urls/request-validation/validate-enum",
+          "http-rest/rest-and-urls/request-validation/validate-range",
+          "http-rest/rest-and-urls/request-validation/validate-login",
+          "http-rest/rest-and-urls/request-validation/validate-new-user",
+          "http-rest/rest-and-urls/request-validation/validate-body-generic",
+          "http-rest/rest-and-urls/request-validation/process-registration"
+        ],
+        "laterCourses": [
+          "fullstack-crud/integration/validation-pipeline",
+          "forms-ux/async-validation/server-errors"
+        ],
+        "sig": "validat\\w* (the )?(request|body|payload|input)"
+      }
+    ]
+  }
+}

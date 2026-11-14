@@ -1,24 +1,11 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases } from './_mock.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, workTheCase, arrange, clarifySteps, withFrozen } from './_mock.mjs';
 
 const M = 'approvals';
 const H = 3600000;
 
 // ---------- solutions (also build-time references) ----------
-
-const SOL_LOAD = code`
-  export function approvalLoad(requestsPerMonth, monthEndShare, monthEndDays, avgSteps) {
-    const avg = requestsPerMonth / (30 * 1440);
-    const peak = (requestsPerMonth * monthEndShare) / (monthEndDays * 1440);
-    return {
-      avgPerMin: Math.round(avg * 10) / 10,
-      peakPerMin: Math.round(peak * 10) / 10,
-      peakFactor: Math.round((peak / avg) * 10) / 10,
-      decisionsPerMonth: Math.round(requestsPerMonth * avgSteps),
-    };
-  }
-`;
-const loadRef = load(SOL_LOAD, 'approvalLoad');
 
 const ROUTE_FN = code`
   function route(definition, request) {
@@ -213,40 +200,22 @@ const ev = (type, stepId, actor, expectedVersion) => ({ type, stepId, actor, exp
 
 // ---------- Lesson A ----------
 
-const approvalsAnswer = lesson('approvals-answer', 'Approvals engine: the 45-minute answer', `
-## The prompt
+const REVEAL_ANSWER = `
 
-**Interviewer:** "Design the approvals feature for a spend-management product: admins configure rules ('purchases over $5k need manager then finance; over $50k also the CFO'), approvers act from web, email, or Slack, requests escalate if nobody responds in 48 hours, and every decision is auditable."
+**After your attempt: what this answer had to cover**
 
-**What you already know:** course 57 built durable timers and workflow replay (\`createTimerStore\`, \`runWorkflow\`): this case **uses** a durable timer service for reminders and escalations and does not rebuild it. Course 20 covered signed tokens, which become single-use **action tokens** in emails and Slack buttons. Case 5 of this course is where the decisions' audit events go.
-
-### Hidden requirements
+#### Hidden requirements
 
 - Rules change while requests are in flight; **in-flight requests keep the rule version they started with**.
 - Steps can be **all-of** (both finance approvers) or **any-of** (any one manager); delegation when someone is out of office.
 - **Exactly one decision per step** despite duplicate clicks from email and Slack.
 - Escalation timers must survive deploys.
 
-### Numbers
-
-2k tenants, 300k requests a month, spiky at month-end; approvers act within minutes to days. Traffic is tiny; **correctness under concurrency and change** is the whole problem.
-
-### The answer in outline
+#### The answer in outline
 
 \`workflow_definitions\` are versioned and immutable once published. Submitting a request **routes** it against the current version and stores the resulting steps on the request instance (pinning). The instance is a state machine in the database with an **optimistic \`version\` column**: every decision is \`UPDATE ... WHERE id = ? AND version = ?\`. Email and Slack carry single-use signed action tokens. Reminders and escalations are rows in a durable timer table (course 57) that emit events; every transition writes an audit event in the same transaction.
 
-### Worked example: a duplicate click
-
-\`\`\`js
-advance(instance, { type: 'approve', stepId: 'manager', actor: 'mgr', expectedVersion: 3 });
-// -> result 'step-complete', instance.version 4
-advance(instance, { type: 'approve', stepId: 'manager', actor: 'mgr', expectedVersion: 3 });
-// -> result 'stale' (the instance is at version 4 now)
-\`\`\`
-
-The first call (the email click) records the approval, completes the any-of manager step, and bumps the version to 4. The second call (the Slack click, a second later) still carries version 3, the version it saw when the message was rendered, so it is rejected as **stale** without changing anything. The database enforces the same rule with \`WHERE version = 3\`: only one of the two UPDATEs can match.
-
-### Mid vs senior
+#### Mid vs senior
 
 | a mid answer says | a senior answer adds |
 |---|---|
@@ -255,19 +224,56 @@ The first call (the email click) records the approval, completes the any-of mana
 | "set a 48h timer" | durable timer rows that survive deploys, and transitions that ignore stale timers |
 | "log decisions" | an audit event in the same transaction as each transition, including delegation chains |
 
-### Common mistakes
+#### Common mistakes
 
 - Re-evaluating open requests against edited rules, so a request's approvers change under it.
 - \`setTimeout\` or in-memory schedulers for 48-hour escalations.
 - Letting a delegate approve without recording on whose behalf.
 - Allowing the requester to approve their own request because they are also a manager.
+`;
+
+const REVEAL_DEEP = `
+
+**After your attempt: what this answer had to cover**
+
+#### Mid vs senior
+
+| a mid answer says | a senior answer adds |
+|---|---|
+| "cancel the timer when the step completes" | timers carry their step; stale firings are ignored, because cancellation can race |
+| "apply the new rules to open requests" | open requests stay pinned; migration is explicit, previewed and audited |
+| "reassign when someone leaves" | reassign to the manager, but never to the requester; empty steps go to an admin |
+| "approve all" | per-item checks and results, partial success, one audit event per item |
+
+#### Common mistakes
+
+- Sending notifications directly from the reducer instead of emitting effects to an outbox.
+- SLA reports that ignore still-open requests, which are exactly the worst breaches.
+- Reassigning a departed approver's step to their manager when the manager is the requester.
+- "Approve all" implemented as one transaction that fails entirely on one stale item.
+`;
+
+const approvalsAnswer = arrange(lesson('approvals-answer', 'Approvals engine: the 45-minute answer', `
+## The prompt
+
+**Interviewer:** "Design the approvals feature for a spend-management product: admins configure rules ('purchases over $5k need manager then finance; over $50k also the CFO'), approvers act from web, email, or Slack, requests escalate if nobody responds in 48 hours, and every decision is auditable."
+
+**What you already know:** course 57 built durable timers and workflow replay (\`createTimerStore\`, \`runWorkflow\`): this case **uses** a durable timer service for reminders and escalations and does not rebuild it. Case 5 of this course is where the decisions' audit events go.
+
+**Recap.** A lost update is stopped by a version precondition: the write says which version it read, and a stale write is refused ([versions and double submits](/lesson/system-design-crud/concurrency/versions-double-submit)). A link that acts on someone's behalf carries a single-use, expiring, hashed token ([reset tokens](/lesson/auth-flows/account-tokens/reset-tokens)). The first two items retrieve both before the case starts.
+
+### Numbers (the interviewer's answer when you ask about scale)
+
+2k tenants; 300k requests a month, 40% of them in the last 3 days of the month; about 2.2 approval steps per request; approvers act within minutes to days.
+
+${workTheCase('approvals')}
 `, [
   quiz({
     slug: 'quiz-approvals-clarify',
     title: 'The clarifying question that changes the design',
     prompt: 'Interviewer: "Questions?" Which question changes the approvals design the most?',
     options: [
-      'When an admin edits the rules, do requests already in flight follow the old rules or the new ones?',
+      'Do in-flight requests follow old rules or new?',
       'Should the approve button say "Approve" or "Accept"?',
       'Which Slack emoji should mark an approved request?',
       'How many admins does a typical tenant have?',
@@ -285,21 +291,21 @@ The first call (the email click) records the approval, completes the any-of mana
   }),
   stepsEx({
     slug: 'worked-approvals-answer',
-    title: 'A complete approvals answer',
-    prompt: 'Walk through a full 45-minute approvals answer. Predict each move.',
+    title: 'Reveal: the model answer, step by step',
+    prompt: 'After your own mock answer: walk through the model 45-minute approvals answer and compare it with yours. Predict each move.',
     steps: [
       { text: '**Requirements.** Configurable rules by amount (and category), approvals from web, email and Slack, 48-hour escalation, full audit. Hidden: rule changes mid-flight, all-of and any-of steps, delegation, exactly one decision per step, timers that survive deploys.',
         question: 'Given 300k requests a month, what is the hard part?',
-        options: ['Correctness under concurrent clicks and changing rules', 'Raw throughput', 'Storage volume'], answer: 0 },
+        options: ['Correctness under concurrency and change', 'Raw throughput at the month-end peak, in requests per second', 'Storage volume'], answer: 0 },
       { text: '**Numbers.** 300k a month is about 7 per minute on average; if 40% land in the last 3 days, about 28 per minute. Trivial load for one database, so the design optimizes for correctness and auditability, not scale.',
         question: 'What does submitting a request store besides the request itself?',
-        options: ['The routed steps and the definition version they came from', 'Only a pointer to the current rules', 'A copy of every rule in the tenant'], answer: 0 },
+        options: ['The routed steps and their definition version', 'Only a pointer to the current rules, read again at each step', 'A copy of every rule in the tenant'], answer: 0 },
       { text: '**Data.** `workflow_definitions` (tenant, version, steps JSON, published_at), `requests` (amount, category, requester, definition_version, status, current_step, version), `step_decisions` (request, step, approver, acting_user, decision, at; unique per request, step, approver), `action_tokens`, `timers`, `audit_events`.',
         question: 'The approver clicks Approve in an email and in Slack one second apart. What prevents two decisions?',
         options: ['Single-use action tokens and an UPDATE guarded by the version column', 'Hoping the clicks are far enough apart', 'A nightly cleanup job'], answer: 0 },
       { text: '**Decisions.** Each click redeems a signed, single-use token, then runs `UPDATE requests SET ... version = version + 1 WHERE id = ? AND version = ?` in the same transaction as the decision row and the audit event. The second click finds the token used or the version moved and gets "already decided".',
         question: 'Nobody acts for 48 hours. Where does the escalation come from?',
-        options: ['A durable timer row created when the step started, fired by a scheduler', 'A setTimeout in the API process', 'The approver\'s calendar'], answer: 0 },
+        options: ['A durable timer row, fired by a worker', 'A setTimeout in the API process, set when the step starts', 'The approver\'s calendar'], answer: 0 },
       { text: '**Timers.** Entering a step inserts timer rows (remind at 24 h, escalate at 48 h) for that step. A scheduler fires due timers as events; the transition ignores timers for a step the request already left. The timer service itself is course 57\'s mechanism.',
         question: 'The finance approver is on vacation with a delegation to a colleague. Whose name goes in the audit trail?',
         options: ['Both: the delegate who acted, on behalf of the original approver', 'Only the delegate', 'Only the original approver'], answer: 0 },
@@ -309,17 +315,99 @@ The first call (the email click) records the approval, completes the any-of mana
     explanation: 'With low traffic, the answer earns its marks on correctness: pinned versions, optimistic concurrency with single-use tokens, durable timers whose stale firings are harmless, and an audit trail that records who acted on whose behalf.',
     skills: ['system-design', 'durable-workflows'],
   }),
-  fnEx({
-    slug: 'approval-load',
-    title: 'How much load is month-end?',
-    prompt: 'Export `approvalLoad(requestsPerMonth, monthEndShare, monthEndDays, avgSteps)` returning `{ avgPerMin, peakPerMin, peakFactor, decisionsPerMonth }`: the average rate over a 30-day month, the month-end rate (`monthEndShare` of requests in `monthEndDays` days), their ratio, and `Math.round(requestsPerMonth * avgSteps)` decisions. Round the first three to one decimal (compute the ratio from unrounded rates).',
-    fn: 'approvalLoad',
-    cases: cases(loadRef, [[300000, 0.4, 3, 2.2], [300000, 0.6, 2, 1.5], [12000, 0.25, 5, 3]]),
-    starter: S('approvalLoad(requestsPerMonth, monthEndShare, monthEndDays, avgSteps)'),
-    solution: SOL_LOAD,
-    hints: ['A month here is 30 x 1,440 minutes.'],
-    explanation: 'Even a 4x month-end spike is under 30 requests per minute, so one database handles the load easily. Saying so out loud lets you spend the interview on concurrency, versioning and timers, where the real risk is.',
+  stepsEx({
+    slug: 'clarify-approvals',
+    title: 'Clarifying questions',
+    prompt: 'You have five minutes for questions. At each step, pick the question you would ask next; the interviewer\'s answer appears only after you choose.',
+    steps: clarifySteps('**Interviewer:** "Design an approval-workflow engine for our spend-management SaaS: admins define rules (amount, category, department), requests route to approvers by email and Slack, and anything waiting 48 hours escalates. Questions?"', [
+      { options: ['When an admin edits the rules, do in-flight requests follow the old rules or the new ones?', 'Should the button say "Approve" or "Accept"?', 'Which Slack emoji marks an approved request?'], answer: 0,
+        ask: 'When an admin edits the rules, do in-flight requests follow the old rules or the new ones?',
+        reply: 'The rules they started with. Finance was very clear: a request\'s approvers must not change under it because someone edited a rule.' },
+      { options: ['How many admins does a typical tenant have?', 'Does a step always need exactly one approver?', 'Can requesters attach receipts as PDFs and photos, and how large may they be?'], answer: 1,
+        ask: 'Does a step always need exactly one approver?',
+        reply: 'No. Some steps need both finance approvers (all of them), others any one manager. And people go on holiday, so they can delegate to someone else.' },
+      { options: ['Should the approval email be HTML or plain text?', 'Do approvers see the request history on their phones as well as on desktop?', 'What if someone clicks Approve in the email and in Slack at once?'], answer: 2,
+        ask: 'What if someone clicks Approve in the email and in Slack at once?',
+        reply: 'It happens constantly: people click both, or two managers on an any-of step click within a second. There must be exactly one decision per step.' },
+      { options: ['How are 48-hour escalations triggered, and what happens during a deploy?', 'Who picks the colours for the status badges?', 'Do we localise the approval emails for every customer\'s language and region?'], answer: 0,
+        ask: 'How are 48-hour escalations triggered, and what happens during a deploy?',
+        reply: 'There is no system today. We deploy several times a day, so whatever fires escalations must survive restarts and deploys.' },
+    ], '**What you surfaced:** requests are pinned to the rule version they started with, steps are all-of or any-of with delegation, concurrent clicks produce exactly one decision, and timers survive deploys. Each one becomes a version on the request, a step mode, a version-guarded update with single-use tokens, and durable timer rows.'),
+    hints: ['Ask about change, step shape, concurrency and time.'],
+    explanation: 'Rule edits, step modes, double clicks and deploys each change a table or a mechanism; button labels and emoji do not. The timed [mock interview](/mock) scores which hidden requirements you find on your own.',
+    skills: ['system-design', 'requirements'],
+  }),
+  retrieve('system-design-crud/concurrency/version-preconditions', quiz({
+    slug: 'retrieve-approvals-version',
+    title: 'Two clicks, one decision',
+    tier: 'core',
+    prompt: 'Two managers on an any-of step click Approve within the same second, both having loaded version 3 of the request. What makes exactly one of them win?',
+    options: [
+      'Read the request, check it is still pending in code, then write the decision',
+      'UPDATE ... SET version = 4 WHERE id = ? AND version = 3; the loser\'s update matches no row',
+      'Disable the Approve button in the UI as soon as one manager clicks it',
+      'Process decisions in the order the email provider delivered the clicks',
+    ],
+    answer: 1,
+    hints: ['Which option still works when both requests reach the database at the same moment?'],
+    explanation: 'The version precondition turns "check, then write" into one atomic statement: whoever commits first moves the version to 4, and the other UPDATE changes zero rows, so it answers "already decided". A read-then-write check races; UI disabling only covers one channel; delivery order is not commit order.',
+    skills: ['concurrency'],
+  })),
+  retrieve('auth-flows/account-tokens/single-use-hashed-tokens', quiz({
+    slug: 'retrieve-approvals-token',
+    title: 'The Approve link in the email',
+    prompt: 'The approval email contains a one-click "Approve" link that works without logging in. What should the link carry?',
+    options: [
+      'The request id and the approver\'s user id, in the query string',
+      'A random single-use token, stored hashed with its step, action and an expiry',
+      'A long-lived session cookie for the approver, set when the email is opened',
+      'The approver\'s password reset token, reused so we keep one token table',
+    ],
+    answer: 1,
+    hints: ['Emails are forwarded and links leak into logs: what limits the damage?'],
+    explanation: 'A link that acts on someone\'s behalf is a credential: it must be unguessable, bound to one step and one action, expire, and work once, and you store only its hash. Ids in a query string can be forged; a session cookie cannot travel in an email; reusing reset tokens mixes two purposes.',
+    skills: ['auth'],
+  })),
+  estimateEx({
+    slug: 'est-approvals-peak',
+    title: 'Estimate the month-end peak',
+    tier: 'core',
+    prompt: 'From the numbers in the lesson: 300k requests a month, 40% of them in the last 3 days. **Estimate the month-end request rate, in requests per minute.**',
+    unit: 'requests/min',
+    answer: 28,
+    chain: '- 40% of 300,000 = 120,000 requests in 3 days\n- 3 days = 3 × 1,440 = 4,320 minutes\n- 120,000 / 4,320 ≈ 28 requests per minute',
+    decides: 'One database handles this easily, so the interview time goes to concurrency, rule versions and timers, where the real risk is; say that out loud instead of designing for scale.',
     skills: ['capacity-estimation'],
+  }),
+  diagramEx({
+    slug: 'diagram-approvals',
+    title: 'Draw the approvals engine',
+    tier: 'core',
+    prompt: 'Draw the engine with the parts below (not every part belongs). Approvers act from email or Slack links that reach one action endpoint. Every decision is a version-guarded update in the workflow database. Reminders and escalations are timer rows that a worker fires, so they survive deploys. Deciding never waits on email or Slack: notifications leave through a queue.',
+    parts: [['approver', 'client', 'Approver'], ['actions', 'service', 'Action endpoint'], ['engine', 'service', 'Approval engine'], ['wfdb', 'db', 'Requests, steps, versions'],
+      ['timers', 'db', 'Timer rows'], ['sweeper', 'worker', 'Timer worker'], ['events', 'queue', 'Notification events'], ['notify', 'worker', 'Notifier'],
+      ['email', 'third-party', 'Email provider'], ['slack', 'third-party', 'Slack'], ['memtimer', 'service', 'In-process setTimeout scheduler']],
+    constraints: [
+      { rule: 'edge', from: 'approver', to: 'actions', label: 'Clicks from email and Slack reach one action endpoint' },
+      { rule: 'path', from: 'actions', to: 'wfdb', label: 'Every click becomes a write in the workflow database' },
+      { rule: 'edge', from: 'engine', to: 'wfdb', label: 'The engine records decisions with a version guard' },
+      { rule: 'edge', from: 'engine', to: 'timers', label: 'Escalations are timer rows' },
+      { rule: 'edge', from: 'sweeper', to: 'timers', label: 'A worker fires due timers' },
+      { rule: 'absent', node: 'memtimer', label: 'No timer lives only in a process\'s memory' },
+      { rule: 'noPath', from: 'engine', to: 'email', mode: 'sync', label: 'Deciding never waits on email' },
+      { rule: 'noPath', from: 'engine', to: 'slack', mode: 'sync', label: 'Deciding never waits on Slack' },
+      { rule: 'path', from: 'events', to: 'email', label: 'Notifications still reach email' },
+      { rule: 'acyclicSync' },
+    ],
+    reference: { elements: ['approver', 'actions', 'engine', 'wfdb', 'timers', 'sweeper', 'events', 'notify', 'email', 'slack'], flows: [
+      ['approver', 'actions', 'sync', 'click with action token'], ['actions', 'engine', 'sync', 'decide(step, version)'],
+      ['engine', 'wfdb', 'sync', 'UPDATE ... WHERE version = ?'], ['engine', 'timers', 'sync', 'create remind/escalate rows'],
+      ['sweeper', 'timers', 'sync', 'claim due timers'], ['sweeper', 'engine', 'sync', 'fire (checks current state)'],
+      ['engine', 'events', 'async', 'outbox: notify'], ['events', 'notify', 'async', 'consume'],
+      ['notify', 'email', 'sync', 'send'], ['notify', 'slack', 'sync', 'post']] },
+    hints: ['Follow a double click, then a deploy at hour 47 of an escalation.'],
+    explanation: 'Both channels funnel into one endpoint and one version-guarded update, which is what makes a double click produce one decision. Timers are rows a worker claims and fires, and the engine checks the current state when one fires, so a stale or duplicate timer does nothing. Notifications leave through a queue, so an email or Slack outage delays messages but never blocks a decision.',
+    skills: ['system-design', 'concurrency'],
   }),
   fnEx({
     slug: 'route-request',
@@ -333,6 +421,8 @@ The first call (the email click) records the approval, completes the any-of mana
       [DEF_V2, { amount: 900, category: 'software', requester: 'sec' }],
       [DEF_V1, { amount: 4999, category: 'travel', requester: 'ana' }],
       [DEF_V1, { amount: 60000, category: 'hardware', requester: 'cfo' }],
+      [DEF_V1, { amount: 5000, category: 'hardware', requester: 'ana' }],
+      [{ version: 3, steps: [{ id: 'small', when: { maxAmount: 1000 }, approvers: ['lead'], mode: 'any' }, { id: 'big', when: { minAmount: 1000 }, approvers: ['dir'], mode: 'any' }] }, { amount: 1000, category: 'office', requester: 'ana' }],
     ]),
     starter: S('route(definition, request)'),
     solution: SOL_ROUTE,
@@ -340,7 +430,7 @@ The first call (the email click) records the approval, completes the any-of mana
     explanation: 'Routing is a pure function from (definition version, request) to steps, which is what makes pinning possible: compute once at submit time, store the result with the version, and the request\'s path never changes under it. The CFO requesting $60k shows why self-approval must be handled in routing: their own step has nobody left, which must go to an admin, not silently approve.',
     skills: ['data-transformation'],
   }),
-  fnEx({
+  withFrozen(fnEx({
     slug: 'advance-instance',
     title: 'Advance a request on one decision',
     prompt: "Export `advance(instance, event)`. `instance` is `{ id, version, status, current, steps }` with steps `{ id, mode: 'all' | 'any', approvers, approvedBy }`; `event` is `{ type: 'approve' | 'reject', stepId, actor, expectedVersion }`. Check in order and return `{ instance, result }` (the same instance object when nothing changes):\n\n" +
@@ -357,6 +447,8 @@ The first call (the email click) records the approval, completes the any-of mana
       [INST, ev('approve', 'manager', 'intern', 3)],
       [INST, ev('reject', 'manager', 'mgr2', 3)],
       [{ ...INST, status: 'rejected' }, ev('approve', 'manager', 'mgr', 3)],
+      [{ ...INST, status: 'rejected' }, ev('approve', 'manager', 'mgr', 2)],
+      [{ ...INST, steps: [{ ...INST.steps[0], approvedBy: ['ex'] }, INST.steps[1]] }, ev('approve', 'manager', 'ex', 3)],
     ]),
     starter: S('advance(instance, event)'),
     solution: SOL_ADVANCE,
@@ -364,7 +456,12 @@ The first call (the email click) records the approval, completes the any-of mana
     explanation: 'Every way a decision can be wrong (closed, stale, out of turn, unauthorized, repeated) is rejected before anything changes, and every accepted decision bumps the version, which is exactly what makes the duplicate email-plus-Slack click harmless. The all-of finance step shows the difference between recording a decision and completing a step.',
     skills: ['reducers', 'immutability'],
     reviewOf: ref(M, 'approvals-answer', 'run-approvals'),
-  }),
+    tier: 'core',
+  }), 'advance', advanceRef, [
+    [INST, ev('approve', 'manager', 'mgr', 3)],
+    [INST, ev('reject', 'manager', 'mgr2', 3)],
+    [{ ...INST, current: 1, version: 5, steps: [INST.steps[0], { ...INST.steps[1], approvedBy: ['fin'] }] }, ev('approve', 'finance', 'fin-lead', 5)],
+  ]),
   fnEx({
     slug: 'resolve-delegate',
     title: 'Resolve delegation with a cycle guard',
@@ -377,6 +474,7 @@ The first call (the email click) records the approval, completes the any-of mana
       ['a', [{ from: 'a', to: 'b', start: 0, end: 100 }, { from: 'b', to: 'a', start: 0, end: 100 }], 50],
       ['a', [{ from: 'a', to: 'x', start: 0, end: 100 }, { from: 'a', to: 'y', start: 20, end: 100 }, { from: 'a', to: 'b', start: 20, end: 100 }], 50],
       ['solo', [], 5],
+      ['fin', [{ from: 'fin', to: 'fin2', start: 50, end: 100 }], 50],
     ]),
     starter: S('resolveDelegate(user, delegations, now)'),
     solution: SOL_DELEGATE,
@@ -425,7 +523,7 @@ The first call (the email click) records the approval, completes the any-of mana
     difficulty: 2,
     prompt: 'Interviewer: "The approver clicks Approve in the email and in Slack a second apart. How do you guarantee exactly one decision?" Which answer is the senior one?',
     options: [
-      'Single-use action tokens plus UPDATE ... WHERE version = ?; the loser gets "already decided", and both are audited.',
+      'Single-use action tokens plus UPDATE ... WHERE version = ?; the loser sees "already decided".',
       'Disable the Approve button right after the first click in each channel, and dedupe again in the UI if two clicks come through.',
       'Take a distributed lock in a ZooKeeper ensemble around every decision, so only one can run at any time.',
       'Route all email and Slack callbacks through one single worker thread, so decisions can never run in parallel.',
@@ -477,7 +575,7 @@ The first call (the email click) records the approval, completes the any-of mana
       ['senior-edge-routing', 'Senior bar: Handles self-approval and empty steps in routing by sending them to an admin.'],
     ]),
     hints: ['Low traffic: spend the answer on correctness.'],
-    explanation: 'A strong answer acknowledges that load is trivial and invests in the four correctness mechanisms: pinned versions, guarded decisions, durable timers, and transactional audit. Senior answers also close the edge cases (stale timers, self-approval, empty steps) that cause real production incidents in approval systems.' + BAR,
+    explanation: 'A strong answer acknowledges that load is trivial and invests in the four correctness mechanisms: pinned versions, guarded decisions, durable timers, and transactional audit. Senior answers also close the edge cases (stale timers, self-approval, empty steps) that cause real production incidents in approval systems.' + BAR + REVEAL_ANSWER,
     skills: ['system-design', 'durable-workflows'],
   }),
   fnEx({
@@ -516,6 +614,9 @@ The first call (the email click) records the approval, completes the any-of mana
         { type: 'decide', at: 2, requestId: 'R6', actor: 'sec-deputy', decision: 'approve' },
         { type: 'decide', at: 3, requestId: 'R6', actor: 'sec', decision: 'approve' },
       ]],
+      [{ 1: DEF_V1 }, [], [
+        { type: 'submit', at: 1, requestId: 'R7', amount: 5000, category: 'hardware', requester: 'ana', definitionVersion: 1 },
+      ]],
     ]),
     starter: S('runApprovals(definitions, delegations, events)'),
     solution: SOL_RUN,
@@ -523,14 +624,45 @@ The first call (the email click) records the approval, completes the any-of mana
     explanation: 'Replaying a log through the engine is how you answer an auditor ("why was R1 approved?") and how you test the whole design at once. R1 and R2 have the same amount but different pinned versions: v1 needs any finance approver, v2 needs both plus the CFO, so R2 is still waiting for the CFO. The delegate fin2 approves on behalf of fin during the delegation window, and fin\'s later click is a duplicate. The delegation cycle in the last case means sec-deputy cannot act for sec, but sec acting directly still works.',
     skills: ['durable-workflows', 'reducers'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-approvals-pinned',
+    title: 'Explain it back: pinned rule versions',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why does each request store the routed steps and the definition version it started with, instead of reading the current rules at every step?',
+    solution: 'Rules change while requests are in flight, and finance requires that a request\'s approvers never change under it. So routing runs once at submit, and the request keeps its steps and definition version; a later edit applies only to new requests unless an admin runs an explicit, audited migration.',
+    rubric: rubric([
+      ['why', 'Gives the why: rules change while requests are in flight.'],
+      ['pinned', 'Stores the routed steps and definition version on the request at submit.'],
+      ['migration', 'Says edits apply to new requests, with an explicit migration as the only way to move old ones.'],
+    ]),
+    hints: ['What would an approver see if the rules were re-read after an edit?'],
+    explanation: 'Reading current rules at each step means an edit silently re-routes requests that are half approved, which is exactly what finance said must not happen. Pinning plus an explicit migration makes the change visible and reviewable.',
+    skills: ['architecture-decisions'],
+  }),
+]), ['retrieve-approvals-version', 'retrieve-approvals-token', 'clarify-approvals', 'est-approvals-peak', 'diagram-approvals', 'route-request', 'advance-instance', 'resolve-delegate', 'output-duplicate-click', 'quiz-approvals-clarify', 'match-approvals-parts', 'quiz-approvals-senior', 'parsons-action-token', 'written-approvals-mock', 'worked-approvals-answer', 'explain-approvals-pinned', 'card-pinned-version', 'run-approvals']);
 
 // ---------- Lesson B ----------
 
-const approvalsDeepDive = lesson('approvals-deep-dive', 'Approvals engine: deep dive and follow-up gauntlet', `
+const approvalsDeepDive = arrange(lesson('approvals-deep-dive', 'Approvals engine: deep dive and follow-up gauntlet', `
 ## After the 45 minutes
 
+If you have not yet run this case timed, do it first in the [mock interview](/mock): this lesson drills the seams that round probes.
+
 The engine is on the board (Lesson A). The interviewer now digs into lifecycle and timers, SLA reporting, and the gauntlet: rules changed mid-flight, an approver who leaves the company, the month-end spike, and an "approve all" button.
+
+**Recap.** A reliable scheduler stores the next run time and survives restarts; in-memory timers vanish on every deploy ([next-run scheduling](/lesson/background-jobs/scheduling/next-run)). The first item retrieves it before the timer deep dive.
+
+### From the answer, worked: a duplicate click
+
+\`\`\`js
+advance(instance, { type: 'approve', stepId: 'manager', actor: 'mgr', expectedVersion: 3 });
+// -> result 'step-complete', instance.version 4
+advance(instance, { type: 'approve', stepId: 'manager', actor: 'mgr', expectedVersion: 3 });
+// -> result 'stale' (the instance is at version 4 now)
+\`\`\`
+
+The first call (the email click) records the approval, completes the any-of manager step, and bumps the version to 4. The second call (the Slack click, a second later) still carries version 3, the version it saw when the message was rendered, so it is rejected as **stale** without changing anything. The database enforces the same rule with \`WHERE version = 3\`: only one of the two UPDATEs can match.
 
 ### Deep dive 1: a lifecycle reducer that emits effects
 
@@ -550,22 +682,6 @@ approvalReducer(s, { type: 'timer', kind: 'escalate', step: 0, to: 'vp' });
 \`\`\`
 
 The manager approved, so the request moved to step 1 and a new set of timers was started for finance (\`start-timers:1\`). The step-0 escalation timer was cancelled, but timer services are at-least-once and cancellation can race with firing, so it may still arrive. Because the timer carries the step it was created for, the reducer sees \`step: 0\` does not match \`step: 1\` and does nothing: no one escalates a step that is already done.
-
-### Mid vs senior
-
-| a mid answer says | a senior answer adds |
-|---|---|
-| "cancel the timer when the step completes" | timers carry their step; stale firings are ignored, because cancellation can race |
-| "apply the new rules to open requests" | open requests stay pinned; migration is explicit, previewed and audited |
-| "reassign when someone leaves" | reassign to the manager, but never to the requester; empty steps go to an admin |
-| "approve all" | per-item checks and results, partial success, one audit event per item |
-
-### Common mistakes
-
-- Sending notifications directly from the reducer instead of emitting effects to an outbox.
-- SLA reports that ignore still-open requests, which are exactly the worst breaches.
-- Reassigning a departed approver's step to their manager when the manager is the requester.
-- "Approve all" implemented as one transaction that fails entirely on one stale item.
 `, [
   quiz({
     slug: 'quiz-approvals-rules-senior',
@@ -573,7 +689,7 @@ The manager approved, so the request moved to step 1 and a new set of timers was
     difficulty: 2,
     prompt: 'Interviewer: "Finance lowers the CFO threshold from $50k to $25k today. What happens to requests already in flight?" Which answer is the senior one?',
     options: [
-      'Open requests stay on their pinned version; admins may run an explicit, previewed, audited migration if they want.',
+      'Open requests keep their pinned version; admins may run an explicit, previewed, audited migration.',
       'All open requests are re-routed against the new rules immediately, so the stricter policy applies everywhere.',
       'Every definition change is event-sourced into a CQRS workflow platform that replays all open requests live.',
       'Rule edits are queued and blocked until every open request has finished, so no request can ever see two sets of rules.',
@@ -597,13 +713,13 @@ The manager approved, so the request moved to step 1 and a new set of timers was
     steps: [
       { text: 'HR deactivates Dana. Her open work: 90 requests where finance (any-of: Dana, Raj) is the current step, and 50 where finance is a future step. Dana\'s manager is Lee.',
         question: 'What happens to the 90 current-step requests?',
-        options: ['Dana is replaced by Lee in those steps (unless Lee is the requester), and the change is audited', 'They wait until Dana returns', 'They are auto-approved'], answer: 0 },
+        options: ['Lee replaces Dana in them, audited', 'They wait until Dana returns from leave next month', 'They are auto-approved'], answer: 0 },
       { text: 'Replace Dana with Lee in every not-yet-completed step, current and future. Raj stays, so any-of steps still have two approvers. Each change is an audit event: "approver replaced: Dana to Lee (departure)", and Lee gets one digest notification, not 140 emails.',
         question: 'One of the requests was submitted by Lee. What now?',
         options: ['Lee cannot approve his own request, so Dana is just removed and Raj remains', 'Lee approves it anyway', 'The request is rejected'], answer: 0 },
       { text: 'Self-approval is never allowed, so Lee is not added to his own request; Raj alone remains. If a step ends up with **nobody** (Dana was the only approver), the request goes to the tenant admin queue instead of silently stalling.',
         question: 'Dana had also delegated to Kim for her vacation next week. What happens to that delegation?',
-        options: ['It is deactivated with her account, so it never resolves to Kim for Dana\'s steps', 'Kim keeps approving as Dana forever', 'Nothing; delegations are independent'], answer: 0 },
+        options: ['It is deactivated with her account', 'Kim keeps approving as Dana forever, because the delegation never expired', 'Nothing; delegations are independent'], answer: 0 },
       { text: 'Departure ends Dana\'s delegations too; otherwise Kim would keep acting on behalf of someone who is gone. The reassignment is a bulk job over open requests, idempotent (re-running it finds nothing left to change), and it runs on the HR deactivation event.' },
     ],
     hints: ['Current and future steps; never the requester; never an empty step.'],
@@ -632,12 +748,14 @@ The manager approved, so the request moved to step 1 and a new set of timers was
       [{ status: 'draft', step: 0, assignee: null, escalations: 0 }, { type: 'withdraw' }],
       [{ status: 'rejected', step: 0, assignee: null, escalations: 0 }, { type: 'reject' }],
       [{ status: 'pending', step: 0, assignee: 'mgr', escalations: 0 }, { type: 'reject' }],
+      [{ status: 'approved', step: 1, assignee: null, escalations: 0 }, { type: 'step-complete', nextAssignee: null }],
     ]),
     starter: S('approvalReducer(state, event)'),
     solution: SOL_REDUCER,
     hints: ['A `switch` on `event.type` with a guard on `status` at the top of each case.', 'For timers, compare `event.step` with `state.step` before anything else.'],
     explanation: 'Keeping the reducer pure and returning effects separates deciding from doing: the caller writes the new state and the effects to an outbox in one transaction, and a worker sends notifications and schedules timers afterwards. The step check on timer events is the line that makes at-least-once, possibly stale timer delivery harmless; course 57 owns the timer service itself.',
     skills: ['reducers', 'durable-workflows'],
+    tier: 'core',
   }),
   fnEx({
     slug: 'sla-report',
@@ -657,6 +775,7 @@ The manager approved, so the request moved to step 1 and a new set of timers was
         { requestId: 'A', stepId: 'legal', assignedAt: 0, decidedAt: 1 * H },
         { requestId: 'B', stepId: 'legal', assignedAt: 0, decidedAt: 4 * H },
       ], 2, 5 * H],
+      [[{ requestId: 'E', stepId: 'cfo', assignedAt: 0, decidedAt: 48 * H }], 48, 100 * H],
     ]),
     starter: S('slaReport(history, slaHours, now)'),
     solution: SOL_SLA,
@@ -727,16 +846,6 @@ The manager approved, so the request moved to step 1 and a new set of timers was
     explanation: 'The UPDATE on line 4 never checks the version, so both concurrent writers match the row and both "win"; the earlier SELECT cannot help because both read the same pending row. The guard belongs in the write itself: `... WHERE id = ? AND version = ?` with `expectedVersion`, so exactly one UPDATE changes a row.',
     skills: ['debugging', 'sql-transactions'],
   }),
-  fillEx({
-    slug: 'fill-approvals-terms',
-    title: 'Approvals vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with the term.',
-    template: 'Each in-flight request is ___ to the workflow definition version it was routed with. Approve links in emails are single-use, signed action ___. A guard like `WHERE version = ?` is ___ concurrency control.',
-    blanks: [['pinned'], ['tokens'], ['optimistic']],
-    hints: ['Versioning, links, concurrency.'],
-    explanation: 'Pinning keeps rule changes from rewriting history, action tokens make email and Slack approvals safe to click, and optimistic concurrency turns duplicate clicks into one decision.',
-  }),
   matchEx({
     slug: 'match-approvals-gauntlet',
     title: 'Gauntlet: first move',
@@ -767,7 +876,7 @@ The manager approved, so the request moved to step 1 and a new set of timers was
       ['senior-month-end', 'Senior bar: Names other month-end stress (notification fan-out, timer bursts) with a mitigation.'],
     ]),
     hints: ['A bulk action is many normal actions with a shared id.'],
-    explanation: 'The follow-up tests whether a convenience feature can bypass the engine\'s guarantees. The strong answer keeps every guarantee per item and reports partial results honestly; the senior details are about consent (approving what you saw) and the other systems month-end loads.' + BAR,
+    explanation: 'The follow-up tests whether a convenience feature can bypass the engine\'s guarantees. The strong answer keeps every guarantee per item and reports partial results honestly; the senior details are about consent (approving what you saw) and the other systems month-end loads.' + BAR + REVEAL_DEEP,
     skills: ['idempotency', 'authorization'],
     reviewOf: ref(M, 'approvals-deep-dive', 'written-approvals-migration'),
   }),
@@ -794,6 +903,58 @@ The manager approved, so the request moved to step 1 and a new set of timers was
     explanation: 'This follow-up combines the two hardest properties of workflow engines: change over time and explainability. Senior answers make retroactive change an explicit, reviewable operation with clear merge rules, and treat replay of versioned definitions and events as the proof an auditor can check.' + BAR,
     skills: ['senior-signals', 'durable-workflows'],
   }),
-]);
+  retrieve('background-jobs/scheduling/persist-next-run', quiz({
+    slug: 'retrieve-approvals-timers',
+    title: 'Escalations across a deploy',
+    tier: 'core',
+    prompt: 'An escalation is due 48 hours after a step started, and the team deploys several times a day. Which implementation still fires it on time?',
+    options: [
+      'setTimeout(escalate, 48 * 3600 * 1000) in the API process that created the step',
+      'A timer row with its due time, claimed and fired by a worker that polls for due rows',
+      'A cron job that re-reads every open request each night and escalates any that look old',
+      'Ask the approver\'s calendar app to send a reminder 48 hours later',
+    ],
+    answer: 1,
+    hints: ['What survives a restart?'],
+    explanation: 'A setTimeout dies with the process at the next deploy; the nightly cron is up to a day late; a calendar is not yours to control. A durable row with a due time survives anything, and the worker that fires it checks the request\'s current state first, so a stale timer does nothing.',
+    skills: ['durable-workflows'],
+  })),
+  retrieve('design-follow-ups/change/rollout-is-part-of-design', stepsEx({
+    slug: 'followups-approvals',
+    title: 'Three follow-ups: change, failure, scale',
+    prompt: 'Three follow-ups in the course 61 structures. Predict the strong first move for each.',
+    steps: [
+      { text: '**Follow-up 1, change.** "We are replacing the routing rules with a new expression language. How do you roll it out?"',
+        question: 'What is the safe first step?',
+        options: ['Evaluate both engines on new requests and log differences', 'Switch every tenant on the same evening after the regression suite passes', 'Rewrite open requests to the new format first'], answer: 0 },
+      { text: 'Shadow evaluation compares old and new routing on real requests without acting on the new one; once the difference rate is zero for a week, switch new requests per tenant behind a flag, and leave open requests on their pinned version. **Follow-up 2, failure.** "Slack is down for two hours at month-end."',
+        question: 'What happens to approvals?',
+        options: ['Decisions continue by email; Slack messages queue and retry', 'Every pending step is paused until Slack is back, then the escalation timers are reset for all of them', 'Escalations fire because nobody could approve'], answer: 0 },
+      { text: 'Decisions never depended on Slack: the email links still work, and the notifier queues Slack posts and retries with backoff. Escalation timers keep their rules, though you might extend them for steps whose only channel was Slack. **Follow-up 3, scale.** "A customer with 50,000 employees joins."',
+        question: 'What changes first?',
+        options: ['Rule evaluation cost and that tenant\'s share of the workers', 'The database must be sharded right away', 'Nothing, because the load is still tiny'], answer: 0 },
+      { text: 'Traffic stays small, but one tenant\'s rules and requests can dominate: cap its share of the timer and notification workers, index rules by tenant, and watch evaluation time per request. Sharding is not the first move at this scale.' },
+    ],
+    hints: ['Shadow before switching, degrade per channel, and contain the big tenant.'],
+    explanation: 'Change answers include the rollout (shadow, flag, rollback), failure answers say what still works, and scale answers name the real constraint, which here is fairness, not load. The [mock interview](/mock) injects follow-ups like these mid-answer.',
+    skills: ['system-design', 'senior-signals'],
+  })),
+  writtenEx({
+    slug: 'explain-approvals-timers',
+    title: 'Explain it back: durable timers',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why are reminders and escalations durable timer rows instead of in-memory timeouts, and what does the worker check when a timer fires?',
+    solution: 'Timers must survive deploys, and an in-memory timeout dies with the process, so each reminder or escalation is a row with a due time that a worker claims and fires. When it fires, the worker checks the request\'s current state and step first, so a stale or duplicate firing does nothing.',
+    rubric: rubric([
+      ['why', 'Gives the why: timers must survive deploys and restarts.'],
+      ['rows', 'Stores each timer as a row with a due time, claimed and fired by a worker.'],
+      ['stale-check', 'Checks the current state and step when the timer fires, so stale firings are no-ops.'],
+    ]),
+    hints: ['A deploy at hour 47, and a step that was approved at hour 47.5.'],
+    explanation: 'Durable rows make the clock survive; the state check makes the clock harmless when it is late, early or duplicated. Course 57 owns the timer service itself; this case only uses it.',
+    skills: ['durable-workflows'],
+  }),
+]), ['retrieve-approvals-timers', 'quiz-approvals-rules-senior', 'worked-approvals-deep-dive', 'approval-reducer', 'sla-report', 'reassign-on-departure', 'output-stale-timer', 'spot-missing-version-guard', 'match-approvals-gauntlet', 'followups-approvals', 'written-approvals-bulk', 'written-approvals-migration', 'explain-approvals-timers', 'card-durable-timers']);
 
 export default module_(M, 'Case 6: Approval-Workflow Engine', [approvalsAnswer, approvalsDeepDive]);

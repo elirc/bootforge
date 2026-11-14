@@ -111,30 +111,6 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
           hint: "Return an object literal with a fixed type string plus the two payload fields.",
           why: "Action creators centralize the action's shape: every dispatch site calls `dispatch(addItem(id, qty))` and can never misspell `'ADD_ITEM'` or forget a field. They are plain functions returning plain objects — nothing magical.",
         },
-        {
-          slug: 'action-remove-item',
-          fn: 'removeItem',
-          desc: "is an action creator: `removeItem('sku1')` returns `{ type: 'REMOVE_ITEM', id: 'sku1' }`.",
-          cases: [
-            { args: ['sku1'], expect: { type: 'REMOVE_ITEM', id: 'sku1' } },
-            { args: ['x'], expect: { type: 'REMOVE_ITEM', id: 'x' } },
-          ],
-          sol: "export function removeItem(id) {\n  return { type: 'REMOVE_ITEM', id };\n}",
-          hint: 'One fixed type string, one payload field.',
-          why: 'Shorthand property syntax (`{ type: ..., id }`) keeps creators one-liners. When the reducer and the creators agree on shapes, the action vocabulary becomes a typed protocol between UI and state.',
-        },
-        {
-          slug: 'action-set-qty',
-          fn: 'setQty',
-          desc: "is an action creator: `setQty('sku1', 5)` returns `{ type: 'SET_QTY', id: 'sku1', qty: 5 }`.",
-          cases: [
-            { args: ['sku1', 5], expect: { type: 'SET_QTY', id: 'sku1', qty: 5 } },
-            { args: ['a', 0], expect: { type: 'SET_QTY', id: 'a', qty: 0 } },
-          ],
-          sol: "export function setQty(id, qty) {\n  return { type: 'SET_QTY', id, qty };\n}",
-          hint: 'Same pattern: fixed type, two payload fields.',
-          why: 'Note what is NOT in the action: the new cart. Actions carry the minimal facts of the event (which line, what quantity); computing the resulting state is the reducer’s job. Keeping that split is what makes action logs replayable.',
-        },
       ],
       (p) =>
         fnEx({
@@ -233,6 +209,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
           expect: [],
           freshRef: 0,
         },
+        { args: [[{ id: 'a', qty: 4 }], { type: 'SET_QTY', id: 'a', qty: 1 }], expect: [{ id: 'a', qty: 1 }], freshRef: 0 },
         { args: [[{ id: 'a', qty: 1 }], { type: 'CLEAR' }], expect: [], freshRef: 0 },
         { args: [[{ id: 'a', qty: 1 }], { type: 'NONSENSE' }], expect: [{ id: 'a', qty: 1 }] },
       ],
@@ -292,6 +269,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
         { args: [{ step: 0, data: {} }, { type: 'NEXT' }], expect: { step: 1, data: {} }, freshRef: 0 },
         { args: [{ step: 2, data: {} }, { type: 'NEXT' }], expect: { step: 2, data: {} } },
         { args: [{ step: 0, data: {} }, { type: 'BACK' }], expect: { step: 0, data: {} } },
+        { args: [{ step: 2, data: { name: 'Ada' } }, { type: 'BACK' }], expect: { step: 1, data: { name: 'Ada' } }, freshRef: 0 },
         {
           args: [{ step: 1, data: { name: 'Ada' } }, { type: 'SET_FIELD', field: 'email', value: 'a@b.c' }],
           expect: { step: 1, data: { name: 'Ada', email: 'a@b.c' } },
@@ -352,14 +330,14 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       prompt:
         "A reducer case does:\n```js\ncase 'TOGGLE':\n  state.open = !state.open;\n  return state;\n```\nThe state really does change in memory. What does the user see?",
       options: [
-        'The UI updates normally',
+        'The UI updates normally, because every dispatch schedules a re-render',
         'The UI does not update — React sees the same reference and bails out',
         'React throws "mutation detected", because it freezes reducer state in development',
         'The UI updates but one render late',
       ],
       answer: 1,
       explanation:
-        'React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the "UI is one step behind" bug. (So "one render late" is a symptom you may see later, but the direct answer is: no update happens. React does not freeze state or detect the mutation.)',
+        'React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the "UI is one step behind" bug. (So "one render late" is a symptom you may see later, but the direct answer is: no update happens. React does not freeze state or detect the mutation, and a dispatch that returns the same reference is skipped rather than re-rendered.)',
     }),
     codeEx({
       slug: 'fix-broken-reducer',
@@ -402,7 +380,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
         },
         {
           name: 'REMOVE filters by id',
-          code: "assert.deepStrictEqual(mod.todoReducer([{ id: 1 }, { id: 2 }], { type: 'REMOVE', id: 1 }), [{ id: 2 }]);",
+          code: "const s = [{ id: 1 }, { id: 2 }]; assert.deepStrictEqual(mod.todoReducer(s, { type: 'REMOVE', id: 1 }), [{ id: 2 }]); assert.deepStrictEqual(s, [{ id: 1 }, { id: 2 }], 'REMOVE mutated the state');",
         },
         {
           name: 'unknown action returns the SAME state',
@@ -484,92 +462,6 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
           hint: 'State can be a bare number — the reducer pattern does not require objects.',
           why: 'Reducer state does not have to be an object: a number works, and returning a number IS the new state. The floor rule in DECREMENT shows business invariants living in transitions — no caller can produce a negative count.',
         },
-        {
-          slug: 'modal-reducer',
-          fn: 'modalReducer',
-          desc: code`
-            manages which modal is open. State: a string modal name or \`null\`. Actions:
-            \`{type:'OPEN', name}\` → that name; \`{type:'CLOSE'}\` → null;
-            \`{type:'TOGGLE', name}\` → null if that name is already open, else the name; unknown → unchanged.
-          `,
-          cases: [
-            { args: [null, { type: 'OPEN', name: 'settings' }], expect: 'settings' },
-            { args: ['settings', { type: 'CLOSE' }], expect: null },
-            { args: ['settings', { type: 'TOGGLE', name: 'settings' }], expect: null },
-            { args: ['settings', { type: 'TOGGLE', name: 'help' }], expect: 'help' },
-            { args: [null, { type: 'NOPE' }], expect: null },
-          ],
-          sol: code`
-            export function modalReducer(state, action) {
-              switch (action.type) {
-                case 'OPEN': return action.name;
-                case 'CLOSE': return null;
-                case 'TOGGLE': return state === action.name ? null : action.name;
-                default: return state;
-              }
-            }
-          `,
-          hint: 'State is "the open modal’s name or null". TOGGLE compares before deciding.',
-          why: '"Name-or-null" guarantees at most one modal is ever open — a boolean per modal could open three at once. Choosing a state SHAPE that makes bad states impossible does more than any amount of careful handler code.',
-        },
-        {
-          slug: 'tabs-reducer',
-          fn: 'tabsReducer',
-          desc: code`
-            manages editor tabs. State: \`{ open: string[], active: string }\`. Actions:
-            \`{type:'OPEN_TAB', id}\` → append id to \`open\` (unless already there) and make it \`active\`;
-            \`{type:'SELECT_TAB', id}\` → set active ONLY if the id is in \`open\`, else unchanged;
-            \`{type:'CLOSE_TAB', id}\` → remove it from \`open\`; if it was active, the new active is the LAST remaining tab (or \`''\` if none). Unknown → unchanged. No mutation.
-          `,
-          cases: [
-            {
-              args: [{ open: ['a'], active: 'a' }, { type: 'OPEN_TAB', id: 'b' }],
-              expect: { open: ['a', 'b'], active: 'b' },
-            },
-            {
-              args: [{ open: ['a', 'b'], active: 'b' }, { type: 'OPEN_TAB', id: 'a' }],
-              expect: { open: ['a', 'b'], active: 'a' },
-            },
-            {
-              args: [{ open: ['a', 'b'], active: 'a' }, { type: 'SELECT_TAB', id: 'zzz' }],
-              expect: { open: ['a', 'b'], active: 'a' },
-            },
-            {
-              args: [{ open: ['a', 'b'], active: 'b' }, { type: 'CLOSE_TAB', id: 'b' }],
-              expect: { open: ['a'], active: 'a' },
-            },
-            {
-              args: [{ open: ['a'], active: 'a' }, { type: 'CLOSE_TAB', id: 'a' }],
-              expect: { open: [], active: '' },
-            },
-            {
-              args: [{ open: ['a', 'b'], active: 'a' }, { type: 'CLOSE_TAB', id: 'b' }],
-              expect: { open: ['a'], active: 'a' },
-            },
-          ],
-          sol: code`
-            export function tabsReducer(state, action) {
-              switch (action.type) {
-                case 'OPEN_TAB': {
-                  const open = state.open.includes(action.id) ? state.open : [...state.open, action.id];
-                  return { open, active: action.id };
-                }
-                case 'SELECT_TAB':
-                  return state.open.includes(action.id) ? { ...state, active: action.id } : state;
-                case 'CLOSE_TAB': {
-                  const open = state.open.filter((id) => id !== action.id);
-                  const active =
-                    state.active === action.id ? (open.length ? open[open.length - 1] : '') : state.active;
-                  return { open, active };
-                }
-                default:
-                  return state;
-              }
-            }
-          `,
-          hint: 'CLOSE_TAB has two concerns: the list (filter) and possibly the active pointer (last survivor or empty string).',
-          why: 'Tabs show why reducers beat scattered setters: OPEN, SELECT, and CLOSE all maintain the invariant "active is always an open tab (or empty)". With separate setOpen/setActive calls in handlers, one missed branch leaves active pointing at a closed tab — the ghost-tab bug every editor has shipped at least once.',
-        },
       ],
       (p) =>
         fnEx({
@@ -624,9 +516,9 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       slug: 'quiz-when-usereducer',
       prompt: 'Which situation is the STRONGEST signal to move from useState to useReducer?',
       options: [
-        'The state is a boolean toggled in one place',
-        'Several handlers apply different, related transformations to the same object/array state',
-        'The state is expensive to compute initially',
+        'The state is a single boolean that one button flips back and forth in one handler',
+        'Several handlers apply related updates to the same object or array',
+        'The initial state is expensive to compute, so it should only be built once',
         'The component has more than one useState call, so those separate values should merge into one reducer',
       ],
       answer: 1,

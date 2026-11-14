@@ -19,7 +19,7 @@ todos.push({ text, done: false });
 const next = [...todos, { id: nextId, text, done: false }];
 \`\`\`
 
-React detects change by **reference comparison** — cheap and reliable, but only if changed data is *new* data. The update toolkit is small:
+React detects change by **reference comparison** — cheap and reliable, but only if changed data is *new* data. The toolkit is the one from course 2, shown again as a reminder:
 
 \`\`\`js
 [...arr, item]                               // add
@@ -69,9 +69,9 @@ These exercises grade both the result **and** the discipline: tests verify your 
       slug: 'quiz-handler-payload',
       prompt: 'In this course, a handler like `addTodo(todos, text)` models what part of real React?',
       options: [
-        'The state-update logic inside an event handler: current state and payload in, next state out',
+        'The state-update logic: current state and payload in, next state out',
         'The DOM event listener registration that onClick sets up, which calls your code on each click',
-        'The render function',
+        'The render function, which turns the current todos into elements on screen',
         'The browser event loop',
       ],
       answer: 0,
@@ -156,43 +156,6 @@ These exercises grade both the result **and** the discipline: tests verify your 
           why: 'Removal is filtering — no splice, no index hunting. An unknown id harmlessly returns an equal (but new) array; delete-twice bugs simply cannot corrupt anything.',
         },
         {
-          slug: 'rename-todo',
-          fn: 'renameTodo',
-          desc: 'takes `(todos, id, text)` and returns a new array with the matching todo\'s text replaced (other fields intact).',
-          cases: [
-            {
-              args: [[{ id: 1, text: 'old', done: true }, { id: 2, text: 'keep', done: false }], 1, 'new'],
-              expect: [{ id: 1, text: 'new', done: true }, { id: 2, text: 'keep', done: false }],
-            },
-          ],
-          sol: code`
-            export function renameTodo(todos, id, text) {
-              return todos.map((t) => (t.id === id ? { ...t, text } : t));
-            }
-          `,
-          hint: 'Same shape as toggle, different field.',
-          why: 'The map-ternary-spread template parameterizes cleanly: swap which field the spread overrides and you have rename, toggle, assign, star, archive… one pattern, every single-item edit.',
-        },
-        {
-          slug: 'clear-completed',
-          fn: 'clearCompleted',
-          desc: 'takes todos and returns a new array containing only the not-done ones.',
-          cases: [
-            {
-              args: [[{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: false }]],
-              expect: [{ id: 2, text: 'b', done: false }],
-            },
-            { args: [[{ id: 1, text: 'a', done: false }]], expect: [{ id: 1, text: 'a', done: false }] },
-          ],
-          sol: code`
-            export function clearCompleted(todos) {
-              return todos.filter((t) => !t.done);
-            }
-          `,
-          hint: 'One filter.',
-          why: 'Bulk removal is the same filter as single removal with a different predicate. The surviving todos are reused by reference — only the list itself is new.',
-        },
-        {
           slug: 'toggle-all',
           fn: 'toggleAll',
           desc: 'takes todos and returns a new array where ALL todos are marked done — unless every one is already done, in which case all become not-done (the standard toggle-all checkbox behavior).',
@@ -214,54 +177,6 @@ These exercises grade both the result **and** the discipline: tests verify your 
           `,
           hint: 'Derive the target boolean first (every), then map everything to it.',
           why: 'Derive-then-update: the target state is computed ONCE from the whole list, then applied uniformly. Flipping each todo individually would be a different (and wrong) feature — mixed lists would stay mixed.',
-        },
-        {
-          slug: 'increment-counter',
-          fn: 'increment',
-          desc: 'takes a state object `{ count, step }` and returns a NEW state with count increased by step (other fields preserved).',
-          cases: [
-            { args: [{ count: 5, step: 2 }], expect: { count: 7, step: 2 } },
-            { args: [{ count: 0, step: 1 }], expect: { count: 1, step: 1 } },
-          ],
-          sol: code`
-            export function increment(state) {
-              return { ...state, count: state.count + state.step };
-            }
-          `,
-          hint: 'Spread the state, override count.',
-          why: 'Object updates mirror array updates: spread the old, override the changed key. The next value is computed FROM the state argument — the pure-function discipline that makes updates predictable under rapid events.',
-        },
-        {
-          slug: 'update-field',
-          fn: 'setStateField',
-          desc: "a generic field setter: takes `(state, key, value)` and returns a new object with that one key replaced: `setStateField({ a: 1, b: 2 }, 'b', 9)` → `{ a: 1, b: 9 }`. Use a computed property name.",
-          cases: [
-            { args: [{ a: 1, b: 2 }, 'b', 9], expect: { a: 1, b: 9 } },
-            { args: [{ theme: 'light' }, 'theme', 'dark'], expect: { theme: 'dark' } },
-          ],
-          sol: code`
-            export function setStateField(state, key, value) {
-              return { ...state, [key]: value };
-            }
-          `,
-          hint: '{ ...state, [key]: value } — square brackets make the key dynamic.',
-          why: 'The computed-property spread is the engine under every generic form handler and setState wrapper: one function updates any field immutably. You will meet it again in the forms lesson as updateField.',
-        },
-        {
-          slug: 'select-item-state',
-          fn: 'selectItem',
-          desc: 'takes `(state, id)` where state is `{ items, selectedId }` and returns a new state with selectedId set to id — clicking the already-selected item deselects it (selectedId becomes null).',
-          cases: [
-            { args: [{ items: ['a'], selectedId: null }, 2], expect: { items: ['a'], selectedId: 2 } },
-            { args: [{ items: ['a'], selectedId: 2 }, 2], expect: { items: ['a'], selectedId: null } },
-          ],
-          sol: code`
-            export function selectItem(state, id) {
-              return { ...state, selectedId: state.selectedId === id ? null : id };
-            }
-          `,
-          hint: 'A ternary comparing the current selection to the clicked id.',
-          why: 'Toggle-on-reclick in one expression — the next selection derives from the current one. Note what is NOT here: no copying of the items or the selected object; the id is the whole selection state (last lesson\'s design, this lesson\'s update).',
         },
         {
           slug: 'add-to-cart',
@@ -302,6 +217,10 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, name: 'Pen', cents: 100, qty: 2 }, { id: 2, name: 'Pad', cents: 300, qty: 1 }], 1, 0],
               expect: [{ id: 2, name: 'Pad', cents: 300, qty: 1 }],
             },
+            {
+              args: [[{ id: 1, name: 'Pen', cents: 100, qty: 4 }], 1, 1],
+              expect: [{ id: 1, name: 'Pen', cents: 100, qty: 1 }],
+            },
           ],
           sol: code`
             export function changeQty(cart, id, qty) {
@@ -327,6 +246,10 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, name: 'a' }, { id: 2, name: 'b' }], 1],
               expect: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }],
             },
+            {
+              args: [[{ id: 1, name: 'a' }, { id: 2, name: 'b' }, { id: 3, name: 'c' }], 2],
+              expect: [{ id: 2, name: 'b' }, { id: 1, name: 'a' }, { id: 3, name: 'c' }],
+            },
           ],
           sol: code`
             export function moveUp(items, id) {
@@ -340,57 +263,6 @@ These exercises grade both the result **and** the discipline: tests verify your 
           `,
           hint: 'Copy first, then swapping inside YOUR copy is fine.',
           why: 'Immutability is about ownership, not purity theater: once `[...items]` creates an array you own, index assignment inside it is legal — the caller\'s array is untouched. Copy at the boundary, then work freely.',
-        },
-        {
-          slug: 'mark-all-read',
-          fn: 'markAllRead',
-          desc: 'takes messages `{ id, read }` and returns a new array with every message\'s read set to true (each message a new object).',
-          cases: [
-            {
-              args: [[{ id: 1, read: false }, { id: 2, read: true }]],
-              expect: [{ id: 1, read: true }, { id: 2, read: true }],
-            },
-            { args: [[]], expect: [] },
-          ],
-          sol: code`
-            export function markAllRead(messages) {
-              return messages.map((m) => ({ ...m, read: true }));
-            }
-          `,
-          hint: 'map everything through { ...m, read: true }.',
-          why: 'Bulk edits map every element through the spread-override — compare toggleAll. Each message object is rebuilt because each one changed; the unread badge (a derivation!) falls to zero on its own.',
-        },
-        {
-          slug: 'append-capped',
-          fn: 'appendLog',
-          desc: 'takes `(entries, entry, max)` — appends the entry string and keeps only the LAST max entries: `appendLog(["a", "b"], "c", 2)` → `["b", "c"]`.',
-          cases: [
-            { args: [['a', 'b'], 'c', 2], expect: ['b', 'c'] },
-            { args: [['a'], 'b', 5], expect: ['a', 'b'] },
-          ],
-          sol: code`
-            export function appendLog(entries, entry, max) {
-              return [...entries, entry].slice(-max);
-            }
-          `,
-          hint: 'Append, then slice(-max) keeps the tail.',
-          why: 'Append-with-eviction in one chain: the spread builds the new list, the negative slice trims history. Activity feeds, undo stacks and chat windows all cap state growth exactly like this.',
-        },
-        {
-          slug: 'toggle-flag',
-          fn: 'toggleFlag',
-          desc: "takes `(state, key)` and returns a new object with that boolean field flipped: `toggleFlag({ open: false, pinned: true }, 'open')` → `{ open: true, pinned: true }`.",
-          cases: [
-            { args: [{ open: false, pinned: true }, 'open'], expect: { open: true, pinned: true } },
-            { args: [{ open: false, pinned: true }, 'pinned'], expect: { open: false, pinned: false } },
-          ],
-          sol: code`
-            export function toggleFlag(state, key) {
-              return { ...state, [key]: !state[key] };
-            }
-          `,
-          hint: 'Computed property + negation of the current value.',
-          why: 'setStateField\'s sibling for booleans — the next value is read from the CURRENT state and negated, in the same expression that replaces it. Sidebars, modals, mute buttons: one generic flipper.',
         },
         {
           slug: 'merge-settings',
@@ -407,25 +279,6 @@ These exercises grade both the result **and** the discipline: tests verify your 
           `,
           hint: 'Two spreads in order — later keys win.',
           why: 'The double spread is the immutable PATCH: unchanged keys flow from the old object, the patch overrides what it names, and spread order decides the winner. This is also exactly how setState-with-objects merged in classic React.',
-        },
-        {
-          slug: 'dismiss-by-id',
-          fn: 'dismiss',
-          desc: 'takes `(notifications, id)` with items `{ id, text }` and returns a new array without the dismissed one — plus the generic lesson: works for ANY id-keyed list.',
-          cases: [
-            {
-              args: [[{ id: 'a', text: 'Saved' }, { id: 'b', text: 'Error' }], 'a'],
-              expect: [{ id: 'b', text: 'Error' }],
-            },
-            { args: [[{ id: 'a', text: 'Saved' }], 'zzz'], expect: [{ id: 'a', text: 'Saved' }] },
-          ],
-          sol: code`
-            export function dismiss(notifications, id) {
-              return notifications.filter((n) => n.id !== id);
-            }
-          `,
-          hint: 'The removal filter, with string ids this time.',
-          why: 'Identical to removeTodo with string keys — the idioms are type-agnostic. Toast stacks, alert bars, undo chips: one filter. When you find yourself writing it a third time, extract the generic removeById(list, id).',
         },
         {
           slug: 'undoable-set',

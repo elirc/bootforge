@@ -1,5 +1,5 @@
-import { lesson, module_, codeEx, quiz, outputEx, flashcard, spotEx, matchEx, stepsEx, parsonsEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { lesson, module_, codeEx, quiz, outputEx, flashcard, spotEx, matchEx, stepsEx, parsonsEx, writtenEx, reviewEx, retrieve, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, USABLE, HOUSE_LINK } from '../_crud.mjs';
 import { ticketPathHelpers } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
@@ -39,7 +39,15 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
 ### Two traps
 
 - **The trailing slash.** \`LIKE '/1/4%'\` also matches \`/1/40/...\`, so Garden would be dragged along. The paths end with \`/\` precisely so that a prefix match stops at a boundary.
-- **Cycles.** Moving Kitchen *under Knives* (its own descendant) would create a loop. Reject a move when the destination's path starts with the node's path.
+- **Cycles.** Moving Kitchen *under Knives* (its own descendant) would create a loop. Reject a move when the destination's path starts with the node's path; the API answers **409** \`cycle\`, a conflict with the current tree (${HOUSE_LINK}).
+
+### Threaded comments are trees too
+
+A comment thread has the same shape. Each comment stores \`path = parent.path + id + '/'\` (a top-level comment is \`/<id>/\`), so one query loads a whole thread, the indentation depth is the number of segments minus one, and deleting a comment with its replies is a prefix delete. One catch: plain string order is not thread order, because \`'/1/10/'\` sorts before \`'/1/4/'\`. Compare the segments as numbers, or zero-pad ids when you build the path (\`/000001/000004/\`).
+
+### Deleting a node with children
+
+Deleting a category is a delete across a whole subtree, so the delete rules from *Parents, Children & Deletes* apply to every level: products that reference any category in the subtree should block the delete (or be moved first), and the confirmation shows how many subcategories and products are affected.
 
 ### Common mistakes
 
@@ -48,6 +56,21 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
 - Allowing a node to move under itself or a descendant.
 - Using \`LIKE\` with a value that contains \`%\` or \`_\` from user input. Paths here are built from integer ids only.
 `, [
+  retrieve('crud-relations/parent-child/delete-policy-per-relation', quiz({
+    slug: 'retrieve-delete-subtree',
+    title: 'Deleting a category with a subtree',
+    prompt: 'An admin deletes the category *Kitchen*. It has 6 subcategories, and 120 products reference categories in that subtree. What should happen?',
+    options: [
+      'Refuse while products reference the subtree, and show the counts first',
+      'CASCADE through the path: delete the subtree and its 120 products together',
+      'SET NULL on the products and delete only the Kitchen row itself',
+      'Delete the Kitchen row and let a nightly job repair the orphaned children',
+    ],
+    answer: 0,
+    hints: ['Can a product exist without a category, and would anyone miss it?'],
+    explanation: 'Products have business meaning, so the relation is RESTRICT: the delete is blocked (409 `has_dependents`) and the preview says why. Cascading destroys catalogue data with one click, SET NULL leaves 120 uncategorised products, and deleting one node of a path tree leaves descendants whose paths point at nothing.',
+    skills: ['schema-design'],
+  })),
   quiz({
     slug: 'quiz-trailing-slash',
     prompt: 'Paths look like `/1/4/` and `/1/40/`. Why does each path end with a `/`?',
@@ -76,7 +99,6 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
   }),
   pureFnEx({
     slug: 'ancestors-from-path',
-    tier: 'core',
     title: 'Breadcrumbs from a path',
     prompt: 'Export `ancestorIds(path)`. For a path like `"/1/4/9/"` return the ids of the ancestors from the root down, excluding the node itself: `[1, 4]`. The root path `"/1/"` has no ancestors.',
     fn: 'ancestorIds',
@@ -253,6 +275,80 @@ Use placeholders for every value. On any exception, roll back and rethrow.`,
     skills: ['data-transformation'],
   }),
   ticketPathHelpers,
+  pureFnEx({
+    slug: 'thread-view',
+    title: 'Render a comment thread from paths',
+    prompt: `Export \`threadView(comments)\`. Each comment is \`{ id, path, text }\` with a path such as \`'/1/4/'\` (comment 4 replies to comment 1), in any order. Return \`[{ id, depth, text }]\` in **thread order**: every comment directly after its parent's earlier replies, siblings by id. Compare paths segment by segment **as numbers** (\`/1/10/\` comes after \`/1/4/\`); a path that is a prefix of another comes first. \`depth\` is the number of segments minus one. Do not modify the input (the tests freeze it).`,
+    fn: 'threadView',
+    starter: S('threadView(comments)'),
+    solution: `const ids = (path) => path.split('/').filter(Boolean).map(Number);
+
+function compare(a, b) {
+  const x = ids(a.path);
+  const y = ids(b.path);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+}
+
+export function threadView(comments) {
+  return [...comments].sort(compare).map((c) => ({ id: c.id, depth: ids(c.path).length - 1, text: c.text }));
+}`,
+    cases: [
+      { args: [[{ id: 4, path: '/1/4/', text: 'reply' }, { id: 1, path: '/1/', text: 'root' }, { id: 2, path: '/2/', text: 'second' }]],
+        expect: [{ id: 1, depth: 0, text: 'root' }, { id: 4, depth: 1, text: 'reply' }, { id: 2, depth: 0, text: 'second' }] },
+      { args: [[{ id: 10, path: '/1/10/', text: 'later' }, { id: 4, path: '/1/4/', text: 'earlier' }, { id: 1, path: '/1/', text: 'root' }]],
+        expect: [{ id: 1, depth: 0, text: 'root' }, { id: 4, depth: 1, text: 'earlier' }, { id: 10, depth: 1, text: 'later' }] },
+      { args: [[{ id: 7, path: '/1/4/7/', text: 'deep' }, { id: 9, path: '/1/9/', text: 'b' }, { id: 4, path: '/1/4/', text: 'a' }, { id: 1, path: '/1/', text: 'root' }, { id: 12, path: '/12/', text: 'z' }, { id: 3, path: '/3/', text: 'y' }]],
+        expect: [{ id: 1, depth: 0, text: 'root' }, { id: 4, depth: 1, text: 'a' }, { id: 7, depth: 2, text: 'deep' }, { id: 9, depth: 1, text: 'b' }, { id: 3, depth: 0, text: 'y' }, { id: 12, depth: 0, text: 'z' }] },
+      { args: [[]], expect: [] },
+    ],
+    hints: [
+      'Turn each path into an array of numbers once, then compare the arrays element by element.',
+      'Copy before sorting (`[...comments].sort(...)`), because `sort` works in place.',
+      'When one path is a prefix of the other, the shorter one (the parent) comes first: compare the lengths last.',
+    ],
+    explanation: 'Sorting by path segments gives depth-first thread order, which is exactly how threads are read: each comment, then its replies, then the next sibling. Comparing segments as numbers fixes the string-order trap (`/1/10/` before `/1/4/`), and the depth comes for free from the path.',
+    skills: ['data-transformation'],
+  }),
+  reviewEx({
+    slug: 'review-move-category',
+    tier: 'core',
+    title: 'Review: moving a category',
+    prompt: 'This PR adds `PATCH /categories/:id { parentId }` on top of materialized paths (`/1/4/9/`, slash-terminated, `path` UNIQUE). Flag each problem and tag it.',
+    code: code`
+      export function moveCategory(db, id, newParentId) {
+        const node = db.prepare('SELECT path FROM categories WHERE id = ?').get(id);
+        const dest = db.prepare('SELECT path FROM categories WHERE id = ?').get(newParentId);
+        const nextPath = dest.path + id + '/';
+        db.prepare('UPDATE categories SET parent_id = ? WHERE id = ?').run(newParentId, id);
+        db.prepare('UPDATE categories SET path = ? || substr(path, ?) WHERE path LIKE ?')
+          .run(nextPath, node.path.length + 1, node.path.slice(0, -1) + '%');
+        return nextPath;
+      }
+    `,
+    issues: [
+      { match: "const nextPath = dest.path + id + '/';", category: 'bug', note: 'Nothing checks that both categories exist or that the destination is outside the node\'s subtree: moving Kitchen under Knives creates a cycle. Return not_found / cycle (409) before writing.' },
+      { match: "db.prepare('UPDATE categories SET parent_id = ? WHERE id = ?')", category: 'bug', note: '`parent_id` and the paths are written by two statements with no transaction, so a failure (or a reader) in between sees a half-moved tree. Do the reads and both writes inside `BEGIN IMMEDIATE` ... `COMMIT`.' },
+      { match: "node.path.slice(0, -1) + '%'", category: 'bug', note: 'Dropping the trailing slash makes the pattern `/1/4%`, which also matches `/1/40/...`, so Garden is dragged along. Keep the separator: `node.path + \'%\'`.' },
+    ],
+    explanation: 'The fixed version is the challenge `move-category`: read both paths inside the transaction, refuse missing nodes and cycles, then update `parent_id` and every path under the slash-terminated prefix, and commit.',
+    skills: ['data-integrity', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-tree-paths',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: materialized paths',
+    prompt: 'In 2–3 sentences, explain what a materialized path makes cheap, what a move must do, and which move it must refuse.',
+    solution: 'Each node stores its full ancestry as a slash-terminated path, so a subtree is one prefix match and breadcrumbs come straight from the path. A move rewrites the path of the node and every descendant in one transaction, and it is refused when the destination lies inside the node\'s own subtree, because that would create a cycle.',
+    rubric: [
+      { id: 'prefix', label: 'Subtrees by prefix (with the trailing separator) and breadcrumbs from the path.' },
+      { id: 'move-why', label: 'A move rewrites every descendant\'s path in one transaction and refuses a destination inside its own subtree (a cycle).' },
+    ],
+    hints: ['What do reads gain, and what do moves pay?'],
+    explanation: 'Materialized paths trade cheap reads for more work on moves, which fits trees that are read constantly and moved rarely: categories, folders, comment threads.',
+    skills: ['data-integrity'],
+  }),
 ]);
 
 export default module_(M, 'Hierarchies', [treePaths]);

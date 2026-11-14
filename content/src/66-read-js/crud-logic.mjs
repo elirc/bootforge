@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, matchEx, stepsEx, code } from '../_lib.mjs';
 import { hunt, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { finishLesson } from './finish.mjs';
 
 const C = 'read-js';
 const M = 'crud-logic';
@@ -60,6 +61,8 @@ const show = (q) => console.log(JSON.stringify(listTasks(rows, q)));`;
 const listMd = `
 ## Every list screen has the same backend function
 
+> **Recap** from [Filtering & sorting](/lesson/fullstack-crud/api-patterns/filtering-sorting): a list endpoint accepts only allow-listed sort and filter fields and clamps every number from the query. This lesson reads one such endpoint line by line for the boundary bugs.
+
 Almost every CRUD app has an endpoint like \`GET /tasks?status=open&sort=due:desc&page=2\`. Underneath, it is always the same pipeline: **parse the query string → filter → sort → paginate → return items plus totals.** Because query strings are untrusted text, half of the function is defensive parsing. When you read one, check each stage separately:
 
 - **Parse:** every parameter has a default, numbers are parsed and clamped, and sort fields are **whitelisted**. \`parseInt('abc')\` is \`NaN\`, so look for the \`|| default\` after it.
@@ -103,7 +106,16 @@ The second page holds tasks 5 and 2. Notice the subtle consequence of multiplyin
 - No upper bound on \`pageSize\`.
 `;
 
-const listHunts = await hunt(LIST, { prelude: ROWS, skills: ['pagination'] }, [
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const LIST_DECOYS = [
+  { from: "const SORTABLE = ['title', 'due', 'priority'];", to: "const SORTABLE = ['due', 'priority', 'title'];" },
+  { from: '    page,\n    pageSize,', to: '    pageSize,\n    page,' },
+  { from: 'const sorted = [...matching].sort(', to: 'const sorted = matching.slice().sort(' },
+  { rename: ['matching', 'filtered'] },
+  { from: 'return a[field] < b[field] ? -1 : 1;', to: 'return a[field] > b[field] ? 1 : -1;' },
+];
+
+const listHunts = await hunt(LIST, { prelude: ROWS, skills: ['pagination'], decoys: LIST_DECOYS }, [
   { slug: 'spot-page-offset', title: 'Page 1 skips the most urgent tasks',
     from: 'const start = (p.page - 1) * p.pageSize;', to: 'const start = p.page * p.pageSize;',
     prompt: 'With `pageSize=2`, the first page shows tasks **1 and 4**. Tasks 2 and 5 (due first) never appear on any page. Click the line that causes it.',
@@ -175,6 +187,7 @@ const lists = lesson('list-endpoints', 'List Endpoints: Filters, Sorting & Pagin
       t('due asc unchanged', `${ROWS.split('\nconst show')[0]}\nassert.deepStrictEqual(mod.listTasks(rows, { sort: 'due:asc' }).items, [2, 5, 1, 4, 3]);`),
       t('priority desc with ties', `${ROWS.split('\nconst show')[0]}\nassert.deepStrictEqual(mod.listTasks(rows, { sort: 'priority:desc' }).items, [3, 1, 4, 2, 5]);`),
       t('title desc', `${ROWS.split('\nconst show')[0]}\nassert.deepStrictEqual(mod.listTasks(rows, { sort: 'title:desc' }).items, [1, 4, 5, 2, 3]);`),
+      t('two undated tasks stay last, by id, in both directions; filters still apply', `${ROWS.split('\nconst show')[0]}\nconst more = [{ id: 6, title: 'Retro', status: 'open', assignee: 7, due: null, priority: 1 }, ...rows];\nassert.deepStrictEqual(mod.listTasks(more, { sort: 'due:asc' }).items, [2, 5, 1, 4, 3, 6]);\nassert.deepStrictEqual(mod.listTasks(more, { sort: 'due:desc' }).items, [4, 1, 2, 5, 3, 6]);\nassert.deepStrictEqual(mod.listTasks(more, { status: 'done', sort: 'due:desc' }).items, [3]);`),
       t('paging stays stable across directions', `${ROWS.split('\nconst show')[0]}\nconst p1 = mod.listTasks(rows, { sort: 'due:desc', pageSize: '2' }).items; const p2 = mod.listTasks(rows, { sort: 'due:desc', pageSize: '2', page: '2' }).items; const p3 = mod.listTasks(rows, { sort: 'due:desc', pageSize: '2', page: '3' }).items; assert.deepStrictEqual([...p1, ...p2, ...p3], [4, 1, 2, 5, 3]);`),
     ],
     hints: ['Multiplying the whole comparison by the direction also flips the null rule and the tie-break.', 'Apply the direction **only** to the value comparison: pass `dir` into `compare`.'],
@@ -184,7 +197,7 @@ const lists = lesson('list-endpoints', 'List Endpoints: Filters, Sorting & Pagin
     slug: 'quiz-desc-nulls', title: 'Where do the undated tasks go?', difficulty: 2, skills: ['code-reading', 'pagination'],
     reviewOf: ref('list-endpoints', 'fix-nulls-last'),
     prompt: 'In the **original** `listTasks`, the comparator puts `null` after values and is multiplied by `dir`. With `sort=due:desc`, where does task 3 (no due date) appear?',
-    options: ['First: multiplying by −1 also reverses "nulls last"', 'Last, as in ascending order', 'It is filtered out', 'In id order among the others'],
+    options: ['First: the −1 also flips the null rule', 'Last: the null branch does not depend on `dir`', 'It is filtered out, since null fails the comparison', 'Among the others, ordered by its id'],
     answer: 0,
     hints: ['`compare` returns 1 for "a is null". What is `-1 * 1`?'],
     explanation: 'The null branch returns `1` ("a after b"), and the direction turns it into `-1`, so in descending order nulls come **first**. This is exactly what the challenge fixes.',
@@ -204,6 +217,7 @@ const lists = lesson('list-endpoints', 'List Endpoints: Filters, Sorting & Pagin
     explanation: 'A list response that carries `total` and `pages` lets the UI render a pager without guessing. Reading one means checking that each number counts the right thing.',
   }),
 ]);
+await finishLesson(lists, 'crud-logic/list-endpoints', { hunts: listHunts, retrieves: { 'spot-sort-whitelist': 'fullstack-crud/api-patterns/allowlist-sort-filter' } });
 
 // ---------------------------------------------------------------- lesson: validation
 const SIGNUP = code`
@@ -234,6 +248,8 @@ const check = (patch) => console.log(JSON.stringify(validateSignup({ ...GOOD, ..
 
 const validationMd = `
 ## Validation code: normalize, check, then build a clean value
+
+> **Recap** from [The validation pipeline](/lesson/fullstack-crud/integration/validation-pipeline): input is parsed and validated at the edge, and only the normalized value travels further. This lesson reads validation code for the conversions and checks that quietly get it wrong.
 
 Request bodies and form posts are untrusted, and in HTML forms **every value is a string** (or missing). Good validation code has three visible phases, and reading it means checking each one:
 
@@ -270,7 +286,15 @@ ${await traceViz({
 - \`Boolean('false')\` is \`true\`.
 `;
 
-const signupHunts = await hunt(SIGNUP, { prelude: GOOD, skills: ['crud-validation'] }, [
+const SIGNUP_DECOYS = [
+  { from: "const username = String(body.username ?? '').trim().toLowerCase();\n  const email = String(body.email ?? '').trim().toLowerCase();", to: "const email = String(body.email ?? '').trim().toLowerCase();\n  const username = String(body.username ?? '').trim().toLowerCase();" },
+  { from: 'if (Object.keys(errors).length) return', to: 'if (Object.keys(errors).length > 0) return' },
+  { from: 'const USERNAME = /^[a-z0-9_]{3,20}$/;', to: 'const USERNAME = /^[a-z\\d_]{3,20}$/;' },
+  { from: 'age < 13 || age > 120', to: 'age > 120 || age < 13' },
+  { from: 'const seats = Number(body.seats ?? 1);', to: "const seats = Number(body.seats ?? '1');" },
+];
+
+const signupHunts = await hunt(SIGNUP, { prelude: GOOD, skills: ['crud-validation'], decoys: SIGNUP_DECOYS }, [
   { slug: 'spot-unanchored-email', title: 'Junk emails pass validation',
     from: 'const EMAIL = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;', to: 'const EMAIL = /[^\\s@]+@[^\\s@]+\\.[^\\s@]+/;',
     prompt: 'The user table contains emails like `call me: ada@x.io` and `ada@x.io, bob@y.io`. Click the line that lets them through.',
@@ -350,6 +374,7 @@ const validation = lesson('validation', 'Validation & Normalization Code', valid
       t('title is trimmed, blank or null is rejected', `assert.deepStrictEqual(mod.validateTaskPatch({ title: '  Ship it ' }), { ok: true, value: { title: 'Ship it' } }); assert.deepStrictEqual(mod.validateTaskPatch({ title: '   ' }), { ok: false, errors: { title: "title can't be empty" } }); assert.deepStrictEqual(mod.validateTaskPatch({ title: null }), { ok: false, errors: { title: "title can't be empty" } });`),
       t('bad due and priority', `assert.deepStrictEqual(mod.validateTaskPatch({ due: '3/1/2026', priority: 4 }), { ok: false, errors: { due: 'due must be YYYY-MM-DD or null', priority: 'priority must be 1-3' } }); assert.deepStrictEqual(mod.validateTaskPatch({ due: '' }).ok, false); assert.deepStrictEqual(mod.validateTaskPatch({ priority: '2' }).ok, false);`),
       t('unknown fields are rejected', `assert.deepStrictEqual(mod.validateTaskPatch({ title: 'x', ownerId: 9 }), { ok: false, errors: { ownerId: 'unknown field' } });`),
+      t('priority 1 and 3 are the limits; a valid due date is kept', `assert.deepStrictEqual(mod.validateTaskPatch({ priority: 1 }), { ok: true, value: { priority: 1 } }); assert.deepStrictEqual(mod.validateTaskPatch({ priority: 3 }), { ok: true, value: { priority: 3 } }); assert.equal(mod.validateTaskPatch({ priority: 0 }).ok, false); assert.deepStrictEqual(mod.validateTaskPatch({ due: '2026-03-01' }), { ok: true, value: { due: '2026-03-01' } });`),
     ],
     hints: ['Distinguish "absent" (`!("title" in patch)`) from "present but empty/null". The buggy code treats them the same.', 'Only add a key to `value` when it was in the patch.', 'Check the whole set of keys against an allow-list for unknown fields.'],
     explanation: 'PATCH validation is all about **presence**: `"key" in patch` (or `hasOwnProperty`) separates "not sent" from "sent as null/empty", and each has a different meaning. The buggy version used truthiness, so absent titles failed, `null` dates could not be sent, absent priorities became `priority: undefined`, and extra fields were silently ignored instead of rejected.',
@@ -358,7 +383,7 @@ const validation = lesson('validation', 'Validation & Normalization Code', valid
     slug: 'quiz-absent-vs-null', title: 'Absent, null or empty?', difficulty: 2, skills: ['code-reading', 'crud-validation'],
     reviewOf: ref('validation', 'fix-patch-validation'),
     prompt: 'In a JSON PATCH body for a task, what is the conventional meaning of `{ "due": null }` compared with `{}`?',
-    options: ['`null` clears the due date; `{}` leaves it unchanged', 'Both leave it unchanged', 'Both clear it', '`null` is invalid; `{}` clears it'],
+    options: ['`null` clears it; `{}` leaves it unchanged', 'Both leave the due date unchanged', 'Both clear the due date, since neither sends one', '`null` is rejected as invalid; `{}` clears it'],
     answer: 0,
     hints: ['A patch describes changes. Which of the two bodies mentions the field?'],
     explanation: 'In PATCH, a field that is **absent** is not changed, and a field set to **`null`** is explicitly cleared. Code that uses `if (patch.due)` can\'t tell the two apart, which is the bug the challenge fixes.',
@@ -376,6 +401,7 @@ const validation = lesson('validation', 'Validation & Normalization Code', valid
     explanation: 'Each smell is a single line, and each is easy to spot once you know it. That is why reading validation code line by line pays off in review.',
   }),
 ]);
+await finishLesson(validation, 'crud-logic/validation', { hunts: signupHunts, retrieves: { 'spot-unanchored-email': 'fullstack-crud/integration/validate-at-the-edge' } });
 
 // ---------------------------------------------------------------- lesson: money and dates
 const INVOICE = code`
@@ -422,6 +448,8 @@ const invoices = [
 const moneyMd = `
 ## Money and dates: the two kinds of data that look simple
 
+> **Recap** from [Numbers & math](/lesson/js-fundamentals/values/numbers-math) and [Date-only fields](/lesson/dates-formatting/calendar-logic/date-only-fields): money is integer cents, and a calendar date is a \`YYYY-MM-DD\` string, not an instant. This lesson reads invoice code for the rounding, formatting and comparison mistakes around both.
+
 CRUD apps are full of totals and due dates, and both have well-known traps. Reading code that handles them, look for two conventions:
 
 - **Money as integer cents.** \`0.1 + 0.2\` is \`0.30000000000000004\`, so serious code stores and adds **whole cents** and rounds once, at clearly defined points (after a percentage). Then it formats for display at the very end.
@@ -451,7 +479,15 @@ ${await traceViz({
 - \`<\` vs \`<=\` on due dates: is an invoice due *today* overdue?
 `;
 
-const invoiceHunts = await hunt(INVOICE, { prelude: INV_DATA }, [
+const INVOICE_DECOYS = [
+  { from: '(sum, l) => sum + l.unitCents * l.qty', to: '(sum, l) => sum + l.qty * l.unitCents' },
+  { from: 'return { subtotal, discount, tax, total: taxable + tax };', to: 'return { subtotal, discount, tax, total: tax + taxable };' },
+  { rename: ['abs', 'magnitude'] },
+  { from: "const d = new Date(isoDate + 'T00:00:00Z');", to: 'const d = new Date(`${isoDate}T00:00:00Z`);' },
+  { from: "i.status !== 'paid' && i.dueDate >= today && i.dueDate <= limit", to: "i.dueDate >= today && i.dueDate <= limit && i.status !== 'paid'" },
+];
+
+const invoiceHunts = await hunt(INVOICE, { prelude: INV_DATA, decoys: INVOICE_DECOYS }, [
   { slug: 'spot-cents-padding', title: '$3.5 for three dollars five',
     from: "String(abs % 100).padStart(2, '0')", to: 'abs % 100',
     prompt: 'A refund of 305 cents shows as **$3.5** on the receipt, which customers read as three dollars fifty. Click the line that causes it.',
@@ -550,11 +586,12 @@ const money = lesson('money-dates', 'Money, Dates & Totals', moneyMd, [
       { text: 'Line 2 builds midnight **UTC** for the calendar date: the trailing `Z` means UTC, so the server\'s time zone cannot shift the day.',
         question: 'What does `addDays("2026-01-30", 3)` return?', options: ['"2026-02-02"', '"2026-01-33"', '"2026-02-01"', 'It throws'], answer: 0 },
       { text: '`setUTCDate(33)` rolls over into February automatically: 30 Jan + 3 days = 2 Feb. `Date` handles month lengths and leap years.',
-        question: 'Why is `getUTCDate` used instead of `getDate`?', options: ['`getDate` uses the machine\'s local time zone, which can be a different calendar day', 'It is faster', '`getDate` returns the weekday', 'There is no difference'], answer: 0 },
+        question: 'Why is `getUTCDate` used instead of `getDate`?', options: ['`getDate` reads the local time zone, maybe another day', '`getUTCDate` also handles leap years correctly', '`getDate` returns the day of the week, not of the month', 'There is no difference for ISO date strings'], answer: 0 },
       { text: 'Local getters interpret the instant in the server\'s time zone, so midnight UTC is still "yesterday" in New York. Mixing UTC construction with local getters is a classic off-by-one-day bug. Line 4 turns the result back into a padded ISO date string that compares correctly.' },
     ],
     explanation: 'Calendar-date code that stays in UTC from construction to output never depends on where the server runs. When you read date code, check that the construction, the arithmetic and the output all use the same zone.',
   }),
 ]);
+await finishLesson(money, 'crud-logic/money-dates', { hunts: invoiceHunts, retrieves: { 'quiz-float-money': 'js-fundamentals/values/integer-cents', 'spot-unpadded-date': 'dates-formatting/calendar-logic/date-only-fields' } });
 
 export default module_(M, 'Reading CRUD Business Logic', [lists, validation, money]);

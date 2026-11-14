@@ -44,6 +44,8 @@ Every error response uses the same body, so clients write one error handler:
 { error: { code: 'validation_failed', message: 'invalid task', fields: { title: 'title is required' } } }
 \`\`\`
 
+The status follows the house rule from [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions): **400** when the request cannot be read (a malformed id, a query value that does not parse, a body that is not an object), **422** \`validation_failed\` when the body was read and a field breaks a rule.
+
 ### Worked example: GET /tasks/:id
 
 \`\`\`js
@@ -75,12 +77,12 @@ Line by line: path params always arrive as **strings**, so \`parseId\` turns \`"
     slug: 'quiz-create-status',
     prompt: '`POST /tasks` succeeded and created task 12. Which response is most correct?',
     options: [
-      '201 Created, header Location: /tasks/12, body: the new task',
-      '200 OK, body: { success: true }',
-      '204 No Content',
-      '302 Found, redirect to /tasks/12',
+      '200 OK with the body { success: true, id: 12 }',
+      '201 Created, Location: /tasks/12, the task as the body',
+      '204 No Content, since the client already has the data',
+      '302 Found, redirecting the client to /tasks/12',
     ],
-    answer: 0,
+    answer: 1,
     hints: ['A new resource was created, and the client will want to know where it lives.'],
     explanation: '`201` says a resource was created, `Location` says where, and returning the stored task saves the client a follow-up GET (it learns the id, defaults, and timestamps).',
   }),
@@ -97,14 +99,14 @@ Line by line: path params always arrive as **strings**, so \`parseId\` turns \`"
     steps: [
       { text: 'Recap of what exists: `validateNewTask(body)` returns `{ ok, value | errors }` (domain module), and the repository stores tasks. The handler is the glue. Step one: validate.',
         question: 'Validation failed. Which status and code?',
-        options: ['400 with code validation_failed and the field errors', '422 with the raw validator output', '500, because the input broke the server'], answer: 0 },
-      { text: 'A bad body is the client\'s mistake: `400` with `{ error: { code: "validation_failed", message: "invalid task", fields: result.errors } }`. Step two: build the task from `result.value`.',
+        options: ['422 validation_failed with the field errors', '400 with the raw validator output as the body', '500, because the input broke the server'], answer: 0 },
+      { text: 'A body that breaks a field rule is the client\'s mistake: `422` with `{ error: { code: "validation_failed", message: "invalid task", fields: result.errors } }`. Step two: build the task from `result.value`.',
         question: 'Where does `ownerId` come from?',
         options: ['`req.body.ownerId`', '`req.user.id`', 'A query parameter'], answer: 1 },
       { text: 'Identity comes from authentication, never from the body. Build the task with defaults and `clock.now()`, then `const created = repo.create(task)`.',
         question: 'What does the response need besides status 201 and the body?',
-        options: ['A Location header pointing at the new task', 'A Set-Cookie header', 'Nothing else'], answer: 0 },
-      { text: 'Final version:\n\n```js\nfunction makeCreateTask({ repo, clock, validate }) {\n  return (req, res) => {\n    const result = validate(req.body);\n    if (!result.ok) return res.status(400).json({ error: { code: \'validation_failed\', message: \'invalid task\', fields: result.errors } });\n    const now = clock.now();\n    const v = result.value;\n    const created = repo.create({ ownerId: req.user.id, title: v.title, /* defaults... */ createdAt: now, updatedAt: now });\n    res.status(201).set(\'Location\', `/tasks/${created.id}`).json(created);\n  };\n}\n```' },
+        options: ['A Location header for the new task', 'A Set-Cookie header with a fresh session', 'Nothing else: the body is enough for a client'], answer: 0 },
+      { text: 'Final version:\n\n```js\nfunction makeCreateTask({ repo, clock, validate }) {\n  return (req, res) => {\n    const result = validate(req.body);\n    if (!result.ok) return res.status(422).json({ error: { code: \'validation_failed\', message: \'invalid task\', fields: result.errors } });\n    const now = clock.now();\n    const v = result.value;\n    const created = repo.create({ ownerId: req.user.id, title: v.title, /* defaults... */ createdAt: now, updatedAt: now });\n    res.status(201).set(\'Location\', `/tasks/${created.id}`).json(created);\n  };\n}\n```' },
     ],
     hints: ['Validate, build, store, respond.'],
     explanation: 'The handler adds no rules of its own. It validates with the injected validator, takes identity from `req.user`, takes time from the injected clock, and answers `201` with a `Location` header.',
@@ -142,7 +144,7 @@ ${CONVENTION}`,
     solution: 'export function sendError(res, status, code, message, fields) {\n  const error = { code, message };\n  if (fields !== undefined) error.fields = fields;\n  return res.status(status).json({ error });\n}',
     tests: [
       t('basic error', `${has('sendError')} ${RES} const res = mkRes(); const out = mod.sendError(res, 404, 'not_found', 'task not found'); assert.equal(out, res); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'not_found', message: 'task not found' } });`),
-      t('with fields', `${has('sendError')} ${RES} const res = mkRes(); mod.sendError(res, 400, 'validation_failed', 'invalid task', { title: 'title is required' }); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', message: 'invalid task', fields: { title: 'title is required' } } });`),
+      t('with fields', `${has('sendError')} ${RES} const res = mkRes(); mod.sendError(res, 422, 'validation_failed', 'invalid task', { title: 'title is required' }); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', message: 'invalid task', fields: { title: 'title is required' } } });`),
     ],
     hints: ['Build the inner error object, then add `fields` conditionally.'],
     explanation: 'A single helper guarantees the error shape stays identical across every handler. Leaving `fields` out when there is nothing to report keeps bodies minimal.',
@@ -251,7 +253,7 @@ ${REPO_NOTE}`,
     difficulty: 3,
     prompt: `Export \`makeCreateTask({ repo, clock, validate })\` returning a handler for \`POST /tasks\`.
 
-- \`validate(req.body)\` returns \`{ ok: true, value }\` or \`{ ok: false, errors }\`. On failure respond \`400\` with \`{ error: { code: 'validation_failed', message: 'invalid task', fields: errors } }\` and do not touch the repo.
+- \`validate(req.body)\` returns \`{ ok: true, value }\` or \`{ ok: false, errors }\`. On failure respond \`422\` with \`{ error: { code: 'validation_failed', message: 'invalid task', fields: errors } }\` and do not touch the repo.
 - On success build the task: \`ownerId: req.user.id\`, \`title\`, \`description\` (default \`''\`), \`status: 'todo'\`, \`priority\` (default \`'medium'\`), \`dueDate\` (default \`null\`), \`tags\` (default \`[]\`), \`version: 1\`, \`createdAt\` and \`updatedAt\` = \`clock.now()\`, \`completedAt: null\`. Take these only from \`value\`, never \`ownerId\` or \`status\` from the body.
 - \`repo.create(task)\` returns the stored task with its \`id\`. Respond \`201\`, header \`Location: /tasks/<id>\`, body = the stored task.
 
@@ -263,7 +265,7 @@ ${REPO_NOTE}`,
   return (req, res) => {
     const result = validate(req.body);
     if (!result.ok) {
-      return res.status(400).json({ error: { code: 'validation_failed', message: 'invalid task', fields: result.errors } });
+      return res.status(422).json({ error: { code: 'validation_failed', message: 'invalid task', fields: result.errors } });
     }
     const v = result.value;
     const now = clock.now();
@@ -287,7 +289,7 @@ ${REPO_NOTE}`,
       t('201 with Location and defaults', `${has('makeCreateTask')} ${RES} ${REPO} ${CLOCK} ${VALIDATE} const repo = mkRepo([{ id: 4, ownerId: 1 }]); const res = mkRes(); await mod.makeCreateTask({ repo, clock: makeClock(777), validate })({ method: 'POST', user: { id: 2 }, body: { title: ' Plan ' }, headers: {} }, res); assert.equal(res.statusCode, 201); assert.equal(res.headers.location, '/tasks/5'); assert.deepStrictEqual(res.body, { ownerId: 2, title: 'Plan', description: '', status: 'todo', priority: 'medium', dueDate: null, tags: [], version: 1, createdAt: 777, updatedAt: 777, completedAt: null, id: 5 });`),
       t('keeps validated optional fields', `${has('makeCreateTask')} ${RES} ${REPO} ${CLOCK} ${VALIDATE} const repo = mkRepo(); const res = mkRes(); await mod.makeCreateTask({ repo, clock: makeClock(1), validate })({ method: 'POST', user: { id: 1 }, body: { title: 'A', priority: 'high', dueDate: '2026-12-01', tags: ['x'], description: 'd' }, headers: {} }, res); assert.equal(res.body.priority, 'high'); assert.equal(res.body.dueDate, '2026-12-01'); assert.deepStrictEqual(res.body.tags, ['x']); assert.equal(res.body.description, 'd');`),
       t('ignores ownerId and status from the body', `${has('makeCreateTask')} ${RES} ${REPO} ${CLOCK} const validate = (b) => ({ ok: true, value: b }); const repo = mkRepo(); const res = mkRes(); await mod.makeCreateTask({ repo, clock: makeClock(1), validate })({ method: 'POST', user: { id: 1 }, body: { title: 'A', ownerId: 99, status: 'done', version: 9 }, headers: {} }, res); assert.equal(res.body.ownerId, 1); assert.equal(res.body.status, 'todo'); assert.equal(res.body.version, 1);`),
-      t('400 with field errors and no write', `${has('makeCreateTask')} ${RES} ${REPO} ${CLOCK} ${VALIDATE} const repo = mkRepo(); const res = mkRes(); await mod.makeCreateTask({ repo, clock: makeClock(1), validate })({ method: 'POST', user: { id: 1 }, body: { title: '' }, headers: {} }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', message: 'invalid task', fields: { title: 'title is required' } } }); assert.deepStrictEqual(repo.calls, []);`),
+      t('422 with field errors and no write', `${has('makeCreateTask')} ${RES} ${REPO} ${CLOCK} ${VALIDATE} const repo = mkRepo(); const res = mkRes(); await mod.makeCreateTask({ repo, clock: makeClock(1), validate })({ method: 'POST', user: { id: 1 }, body: { title: '' }, headers: {} }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', message: 'invalid task', fields: { title: 'title is required' } } }); assert.deepStrictEqual(repo.calls, []);`),
     ],
     hints: ['Validate first and return on failure.', 'Build the task field by field from `result.value` and `req.user`.', 'Chain `status(201).set("Location", ...).json(created)`.'],
     explanation: 'This handler is the whole create path in miniature: injected validation, identity from authentication, time from the clock, persistence through the repo, and the correct `201` plus `Location`. Building the task field by field is what makes the `ownerId: 99` attack in the tests harmless even with a lax validator.',
@@ -298,7 +300,7 @@ ${REPO_NOTE}`,
     title: 'POST /users',
     prompt: `Export \`makeSignup({ users, validate })\` returning a handler for \`POST /users\`.
 
-- \`validate(req.body)\` → on failure \`400\` \`{ error: { code: 'validation_failed', message: 'invalid user', fields: errors } }\`.
+- \`validate(req.body)\` → on failure \`422\` \`{ error: { code: 'validation_failed', message: 'invalid user', fields: errors } }\`.
 - \`users.create(value)\` returns \`{ ok: true, user }\` or \`{ ok: false, reason: 'email_taken' }\`. For a taken email respond \`409\` \`{ error: { code: 'email_taken', message: 'email already registered' } }\`.
 - Otherwise \`201\`, header \`Location: /users/<id>\`, body = the user.
 
@@ -307,7 +309,7 @@ ${CONVENTION}`,
     solution: `export function makeSignup({ users, validate }) {
   return (req, res) => {
     const result = validate(req.body);
-    if (!result.ok) return res.status(400).json({ error: { code: 'validation_failed', message: 'invalid user', fields: result.errors } });
+    if (!result.ok) return res.status(422).json({ error: { code: 'validation_failed', message: 'invalid user', fields: result.errors } });
     const created = users.create(result.value);
     if (!created.ok) return res.status(409).json({ error: { code: 'email_taken', message: 'email already registered' } });
     res.status(201).set('Location', \`/users/\${created.user.id}\`).json(created.user);
@@ -316,10 +318,10 @@ ${CONVENTION}`,
     tests: [
       t('201 for a new user', `${has('makeSignup')} ${RES} const taken = new Set(['ana@x.com']); const users = { create(v) { if (taken.has(v.email)) return { ok: false, reason: 'email_taken' }; return { ok: true, user: { id: 3, ...v } }; } }; const validate = (b) => b.email ? { ok: true, value: { email: b.email, name: b.name } } : { ok: false, errors: { email: 'email must be a valid address' } }; const res = mkRes(); await mod.makeSignup({ users, validate })({ method: 'POST', body: { email: 'cy@x.com', name: 'Cy' }, headers: {} }, res); assert.equal(res.statusCode, 201); assert.equal(res.headers.location, '/users/3'); assert.deepStrictEqual(res.body, { id: 3, email: 'cy@x.com', name: 'Cy' });`),
       t('409 for a taken email', `${has('makeSignup')} ${RES} const users = { create() { return { ok: false, reason: 'email_taken' }; } }; const validate = (b) => ({ ok: true, value: b }); const res = mkRes(); await mod.makeSignup({ users, validate })({ method: 'POST', body: { email: 'ana@x.com', name: 'A' }, headers: {} }, res); assert.equal(res.statusCode, 409); assert.deepStrictEqual(res.body, { error: { code: 'email_taken', message: 'email already registered' } });`),
-      t('400 without calling create', `${has('makeSignup')} ${RES} let called = false; const users = { create() { called = true; } }; const validate = () => ({ ok: false, errors: { email: 'bad' } }); const res = mkRes(); await mod.makeSignup({ users, validate })({ method: 'POST', body: {}, headers: {} }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body.error.fields, { email: 'bad' }); assert.equal(called, false);`),
+      t('422 without calling create', `${has('makeSignup')} ${RES} let called = false; const users = { create() { called = true; } }; const validate = () => ({ ok: false, errors: { email: 'bad' } }); const res = mkRes(); await mod.makeSignup({ users, validate })({ method: 'POST', body: {}, headers: {} }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body.error.fields, { email: 'bad' }); assert.equal(called, false);`),
     ],
     hints: ['Same skeleton as POST /tasks, plus one more failure branch from the repository result.'],
-    explanation: 'The create pattern transfers to a second resource. The new piece is mapping a repository failure reason to an HTTP status: a uniqueness clash is a `409 Conflict`, not a `400`, because the input was well formed but collides with existing state.',
+    explanation: 'The create pattern transfers to a second resource. The new piece is mapping a repository failure reason to an HTTP status: a uniqueness clash is a `409 Conflict`, not a `422`, because the input was well formed but collides with existing state.',
     skills: ['http-semantics', 'error-contracts'],
     reviewOf: ref(M, 'create-read', 'create-task-handler'),
   }),
@@ -349,7 +351,7 @@ Ana opens task 7 (version 3) on her laptop. Ben opens it on his phone. Both edit
 \`\`\`js
 const id = parseId(req.params.id);                  // 400 if bad
 const expected = parseIfMatch(req.headers['if-match']); // 428 if missing
-const check = validatePatch(req.body);              // 400 if invalid
+const check = validatePatch(req.body);              // 422 if invalid
 const task = repo.get(id);                          // 404 if missing
 if (task.version !== expected) /* 409 version_conflict */;
 const result = applyPatch(task, check.value, clock.now()); // 409 invalid_transition
@@ -374,12 +376,12 @@ Read it top to bottom: each line can end the request with one specific status, a
     slug: 'quiz-patch-vs-put',
     prompt: 'A client wants to change only a task\'s priority. Why does this API use `PATCH` instead of `PUT`?',
     options: [
-      'PATCH sends only the changed fields; PUT replaces the whole resource, so the client would have to resend every field',
-      'PUT is not allowed in REST APIs',
-      'PATCH responses are cached and PUT responses are not',
-      'PATCH is faster because it skips validation',
+      'PUT is not allowed in REST APIs, only POST and PATCH',
+      'PATCH responses are cached by browsers and PUT responses are not',
+      'PATCH sends only the changed fields; PUT replaces the whole task',
+      'PATCH is faster because the server skips validation for it',
     ],
-    answer: 0,
+    answer: 2,
     hints: ['What happens to fields a PUT body leaves out?'],
     explanation: 'With `PUT`, a missing field means "set it to empty/default". `PATCH` changes only what is sent, which is what a "change priority" button needs and is less likely to clobber fields edited elsewhere.',
   }),
@@ -401,12 +403,12 @@ Read it top to bottom: each line can end the request with one specific status, a
     title: 'Ordering the PATCH checks',
     prompt: 'Goal: decide the order of checks in `PATCH /tasks/:id` so each failure gets the right status and nothing is written early.',
     steps: [
-      { text: 'Recap: from the last lesson, `GET /tasks/:id` already does parse id (400) then load (404). PATCH adds three checks: the `If-Match` header (428), the body (400), and the version (409). Start with what needs no database.',
+      { text: 'Recap: from the last lesson, `GET /tasks/:id` already does parse id (400) then load (404). PATCH adds three checks: the `If-Match` header (428), the body (422), and the version (409). Start with what needs no database.',
         question: 'Which check should run first?', options: ['Load the task from the repo', 'Parse the id from the path', 'Compare versions'], answer: 1 },
       { text: 'Parsing the id, reading `If-Match`, and validating the body are all free (no I/O), so they go first, in that order. Only then load the task.',
         question: 'The task exists with version 5, but `If-Match` says `"4"`. Which status?', options: ['400 Bad Request', '409 Conflict', '412 Precondition Failed'], answer: 1 },
       { text: 'This API uses `409` with code `version_conflict` and includes `currentVersion: 5` so the client can reload. (Some APIs use `412`; pick one and document it.) Next, `applyPatch` may reject the status move.',
-        question: 'The patch changes nothing (`{ title: "same" }`). Should the repo be called?', options: ['Yes, always save', 'No, return the current task unchanged'], answer: 1 },
+        question: 'The patch changes nothing (`{ title: "same" }`). Should the repo be called?', options: ['Yes, always save and bump the version', 'No, return the current task unchanged', 'Only if the client sent If-Match'], answer: 1 },
       { text: 'Final order: id → If-Match → body → load → version → applyPatch → write only if changed → `200` with the saved task and an `ETag`. Each step can stop the request with one status, and the write is last.' },
     ],
     hints: ['Cheap checks first; writes last.'],
@@ -541,13 +543,13 @@ ${REPO_NOTE}`,
     pairs: [
       ['Task created', '201'],
       ['Task deleted', '204'],
-      ['Body fails validation', '400'],
+      ['Body fails validation', '422'],
       ['Well-formed id, no such task', '404'],
       ['If-Match version is stale', '409'],
       ['PATCH sent without If-Match', '428'],
     ],
     hints: ['Only one of these is about a missing header.'],
-    explanation: 'Each status tells the client what to do next: 201 and 204 are successes, 400 means fix your input, 404 means it is gone, 409 means reload and retry, and 428 means send `If-Match`.',
+    explanation: 'Each status tells the client what to do next: 201 and 204 are successes, 422 means fix your input, 404 means it is gone, 409 means reload and retry, and 428 means send `If-Match`.',
   }),
   codeEx({
     slug: 'send-repo-result',
@@ -584,7 +586,7 @@ ${CONVENTION}`,
 
 1. bad id → \`400\` \`invalid_id\`
 2. \`If-Match\` header (\`req.headers['if-match']\`, value like \`"3"\`) missing or malformed → \`428\` \`precondition_required\`
-3. \`validatePatch(req.body)\` fails → \`400\` \`validation_failed\` (add \`fields: errors\`)
+3. \`validatePatch(req.body)\` fails → \`422\` \`validation_failed\` (add \`fields: errors\`)
 4. task missing → \`404\` \`not_found\`
 5. \`task.version\` ≠ If-Match version → \`409\` \`version_conflict\`, and also put \`currentVersion: task.version\` inside \`error\`
 6. \`value.status\` present, different, and not an allowed move (\`todo → doing|done\`, \`doing → todo|done\`, \`done → todo\`) → \`409\` \`invalid_transition\`
@@ -607,7 +609,7 @@ export function makePatchTask({ repo, clock, validatePatch }) {
     if (!m) return fail(res, 428, 'precondition_required', 'send If-Match with the task version');
     const expected = Number(m[1]);
     const check = validatePatch(req.body);
-    if (!check.ok) return fail(res, 400, 'validation_failed', 'invalid patch', { fields: check.errors });
+    if (!check.ok) return fail(res, 422, 'validation_failed', 'invalid patch', { fields: check.errors });
     const task = repo.get(id);
     if (!task) return fail(res, 404, 'not_found', 'task not found');
     if (task.version !== expected) return fail(res, 409, 'version_conflict', 'task was changed by someone else', { currentVersion: task.version });
@@ -630,7 +632,7 @@ export function makePatchTask({ repo, clock, validatePatch }) {
       t('applies a patch', `${has('makePatchTask')} ${SEEDED} ${CLOCK} ${VALIDATE_PATCH} const res = mkRes(); await mod.makePatchTask({ repo, clock: makeClock(500), validatePatch })({ method: 'PATCH', params: { id: '1' }, headers: { 'if-match': '"1"' }, body: { title: 'New', priority: 'high' } }, res); assert.equal(res.statusCode, 200); assert.equal(res.headers.etag, '"2"'); assert.equal(res.body.title, 'New'); assert.equal(res.body.priority, 'high'); assert.equal(res.body.version, 2); assert.equal(res.body.updatedAt, 500); assert.deepStrictEqual(repo.calls.at(-1), ['update', 1, { title: 'New', priority: 'high', version: 2, updatedAt: 500 }]);`),
       t('status change sets completedAt', `${has('makePatchTask')} ${SEEDED} ${CLOCK} ${VALIDATE_PATCH} const res = mkRes(); await mod.makePatchTask({ repo, clock: makeClock(600), validatePatch })({ params: { id: '2' }, headers: { 'if-match': '"4"' }, body: { status: 'done' } }, res); assert.equal(res.body.status, 'done'); assert.equal(res.body.completedAt, 600); assert.equal(res.headers.etag, '"5"');`),
       t('no-op patch does not write', `${has('makePatchTask')} ${SEEDED} ${CLOCK} ${VALIDATE_PATCH} const res = mkRes(); await mod.makePatchTask({ repo, clock: makeClock(1), validatePatch })({ params: { id: '1' }, headers: { 'if-match': '"1"' }, body: { title: 'Write report', status: 'todo', tags: [] } }, res); assert.equal(res.statusCode, 200); assert.equal(res.body.version, 1); assert.equal(res.headers.etag, '"1"'); assert.equal(repo.calls.some((c) => c[0] === 'update'), false);`),
-      t('400, 428 and 404', `${has('makePatchTask')} ${SEEDED} ${CLOCK} ${VALIDATE_PATCH} const h = mod.makePatchTask({ repo, clock: makeClock(1), validatePatch }); const a = mkRes(); await h({ params: { id: 'x' }, headers: { 'if-match': '"1"' }, body: { title: 'A' } }, a); assert.equal(a.statusCode, 400); assert.equal(a.body.error.code, 'invalid_id'); const b = mkRes(); await h({ params: { id: '1' }, headers: {}, body: { title: 'A' } }, b); assert.equal(b.statusCode, 428); assert.equal(b.body.error.code, 'precondition_required'); const c = mkRes(); await h({ params: { id: '1' }, headers: { 'if-match': '"1"' }, body: {} }, c); assert.equal(c.statusCode, 400); assert.equal(c.body.error.code, 'validation_failed'); assert.deepStrictEqual(c.body.error.fields, { body: 'nothing to update' }); const d = mkRes(); await h({ params: { id: '50' }, headers: { 'if-match': '"1"' }, body: { title: 'A' } }, d); assert.equal(d.statusCode, 404);`),
+      t('400, 428, 422 and 404', `${has('makePatchTask')} ${SEEDED} ${CLOCK} ${VALIDATE_PATCH} const h = mod.makePatchTask({ repo, clock: makeClock(1), validatePatch }); const a = mkRes(); await h({ params: { id: 'x' }, headers: { 'if-match': '"1"' }, body: { title: 'A' } }, a); assert.equal(a.statusCode, 400); assert.equal(a.body.error.code, 'invalid_id'); const b = mkRes(); await h({ params: { id: '1' }, headers: {}, body: { title: 'A' } }, b); assert.equal(b.statusCode, 428); assert.equal(b.body.error.code, 'precondition_required'); const c = mkRes(); await h({ params: { id: '1' }, headers: { 'if-match': '"1"' }, body: {} }, c); assert.equal(c.statusCode, 422); assert.equal(c.body.error.code, 'validation_failed'); assert.deepStrictEqual(c.body.error.fields, { body: 'nothing to update' }); const d = mkRes(); await h({ params: { id: '50' }, headers: { 'if-match': '"1"' }, body: { title: 'A' } }, d); assert.equal(d.statusCode, 404);`),
       t('409 version_conflict with currentVersion', `${has('makePatchTask')} ${SEEDED} ${CLOCK} ${VALIDATE_PATCH} const res = mkRes(); await mod.makePatchTask({ repo, clock: makeClock(1), validatePatch })({ params: { id: '2' }, headers: { 'if-match': '"3"' }, body: { title: 'Mine' } }, res); assert.equal(res.statusCode, 409); assert.equal(res.body.error.code, 'version_conflict'); assert.equal(res.body.error.currentVersion, 4); assert.equal(repo.get(2).title, 'Second');`),
       t('409 invalid_transition', `${has('makePatchTask')} ${RES} ${REPO} ${TASK} ${CLOCK} ${VALIDATE_PATCH} const repo = mkRepo([task({ id: 1, status: 'done', completedAt: 5 })]); const res = mkRes(); await mod.makePatchTask({ repo, clock: makeClock(1), validatePatch })({ params: { id: '1' }, headers: { 'if-match': '"1"' }, body: { status: 'doing' } }, res); assert.equal(res.statusCode, 409); assert.equal(res.body.error.code, 'invalid_transition'); assert.equal(repo.calls.some((c) => c[0] === 'update'), false);`),
     ],
@@ -643,7 +645,7 @@ export function makePatchTask({ repo, clock, validatePatch }) {
     title: 'POST /tasks/bulk-complete',
     prompt: `Export \`makeBulkComplete({ repo, clock })\` for a "complete these tasks" action. \`req.body\` is \`{ ids: [numbers] }\`.
 
-- If \`ids\` is not a non-empty array of positive integers (at most 50), respond \`400\` \`{ error: { code: 'validation_failed', message: 'ids must be 1-50 positive integers' } }\`.
+- If \`ids\` is not a non-empty array of positive integers (at most 50), respond \`422\` \`{ error: { code: 'validation_failed', message: 'ids must be 1-50 positive integers' } }\`.
 - For each id, in order: missing → add to \`notFound\`; already \`done\` → add to \`skipped\`; otherwise \`repo.update(id, { status: 'done', completedAt: now, updatedAt: now, version: task.version + 1 })\` and add to \`completed\`.
 - Respond \`200\` with \`{ completed, skipped, notFound }\`. Duplicate ids are processed once (the first time).
 
@@ -655,7 +657,7 @@ ${REPO_NOTE}`,
   return (req, res) => {
     const ids = req.body?.ids;
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 || !ids.every((x) => Number.isSafeInteger(x) && x > 0)) {
-      return res.status(400).json({ error: { code: 'validation_failed', message: 'ids must be 1-50 positive integers' } });
+      return res.status(422).json({ error: { code: 'validation_failed', message: 'ids must be 1-50 positive integers' } });
     }
     const out = { completed: [], skipped: [], notFound: [] };
     const now = clock.now();
@@ -673,7 +675,7 @@ ${REPO_NOTE}`,
 }`,
     tests: [
       t('sorts ids into buckets', `${has('makeBulkComplete')} ${RES} ${REPO} ${TASK} ${CLOCK} const repo = mkRepo([task({ id: 1 }), task({ id: 2, status: 'done' }), task({ id: 3, status: 'doing', version: 2 })]); const res = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock(70) })({ method: 'POST', body: { ids: [3, 9, 2, 1, 3] }, headers: {} }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { completed: [3, 1], skipped: [2], notFound: [9] }); assert.equal(repo.get(3).version, 3); assert.equal(repo.get(1).completedAt, 70);`),
-      t('validation', `${has('makeBulkComplete')} ${RES} ${REPO} ${CLOCK} const repo = mkRepo(); for (const body of [{}, { ids: [] }, { ids: ['1'] }, { ids: [0] }, { ids: Array.from({ length: 51 }, (_, i) => i + 1) }]) { const res = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock() })({ body, headers: {} }, res); assert.equal(res.statusCode, 400, JSON.stringify(body)); }`),
+      t('validation', `${has('makeBulkComplete')} ${RES} ${REPO} ${CLOCK} const repo = mkRepo(); for (const body of [{}, { ids: [] }, { ids: ['1'] }, { ids: [0] }, { ids: Array.from({ length: 51 }, (_, i) => i + 1) }]) { const res = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock() })({ body, headers: {} }, res); assert.equal(res.statusCode, 422, JSON.stringify(body)); }`),
     ],
     hints: ['Validate the whole array first.', '`new Set(ids)` keeps first-seen order while dropping repeats.'],
     explanation: 'A bulk action reuses the single-task rules (skip what is already done, bump the version when writing) and reports per-item outcomes instead of failing the whole request. Like the single complete action, repeating the request is harmless: everything lands in `skipped` the second time.',
@@ -725,12 +727,12 @@ Handlers and repositories can throw: a bug, a constraint violation, a lost datab
     slug: 'quiz-404-vs-405',
     prompt: 'The API has `GET`, `PATCH` and `DELETE` for `/tasks/:id`. A client sends `PUT /tasks/7`. What should it get?',
     options: [
-      '405 Method Not Allowed with header Allow: DELETE, GET, PATCH',
-      '404 Not Found',
-      '400 Bad Request',
-      '501 Not Implemented with no headers',
+      '404 Not Found, because no route matches PUT /tasks/7',
+      '405 Method Not Allowed with Allow: DELETE, GET, PATCH',
+      '422 Unprocessable, because the body is not a valid task',
+      '501 Not Implemented with no headers at all',
     ],
-    answer: 0,
+    answer: 1,
     hints: ['The path exists. Only the method is wrong.'],
     explanation: '`405` tells the client the resource exists but this method is not supported, and `Allow` lists what is. A `404` would wrongly suggest the task does not exist.',
   }),
@@ -752,13 +754,13 @@ Handlers and repositories can throw: a bug, a constraint violation, a lost datab
     steps: [
       { text: 'Recap: the handlers from the last two lessons expect `req.params.id`. The router must fill it. Loop over the routes and call `matchPath(route.path, req.path)` for each.',
         question: 'A route\'s path matches but its method differs. Should the loop stop there?',
-        options: ['Yes, answer 405 right away', 'No, keep looking; another route may have the same path with the right method'], answer: 1 },
+        options: ['Yes, answer 405 right away', 'No, keep looking: another route may match the method', 'Yes, but only for PATCH and DELETE requests'], answer: 1 },
       { text: 'Several routes share a path (`GET /tasks/:id`, `PATCH /tasks/:id`...), so keep going. Remember every method whose path matched in a list, `allowed`.',
         question: 'The loop ends with no full match and `allowed = ["GET", "PATCH"]`. What is the response?',
-        options: ['404', '405 with Allow: GET, PATCH'], answer: 1 },
+        options: ['404 Not Found', '405 with Allow: GET, PATCH', '400 with an unknown_route error code'], answer: 1 },
       { text: 'A non-empty `allowed` list means the path exists, so it is a `405` with an `Allow` header. An empty list means no path matched: `404`.',
         question: 'On a full match, what must happen before calling the handler?',
-        options: ['Set `req.params` to the matched params', 'Parse the body as JSON'], answer: 0 },
+        options: ['Set `req.params` to the matched params', 'Parse the request body as JSON first', 'Check the session before matching the path'], answer: 0 },
       { text: 'Final shape:\n\n```js\nconst allowed = [];\nfor (const r of routes) {\n  const params = matchPath(r.path, req.path);\n  if (!params) continue;\n  if (r.method !== req.method) { allowed.push(r.method); continue; }\n  req.params = params;\n  return r.handler(req, res);\n}\nif (allowed.length) return res.status(405).set(\'Allow\', allowed.sort().join(\', \'))...;\nres.status(404)...;\n```' },
     ],
     hints: ['Track which methods matched the path even when the method was wrong.'],
@@ -790,11 +792,11 @@ Handlers and repositories can throw: a bug, a constraint violation, a lost datab
     title: 'Map errors to responses',
     prompt: `Export \`toHttpError(err)\` returning \`{ status, body }\` where \`body\` is \`{ error: { code, message } }\`.
 
-- If \`err\` has a string \`code\` in this table, use its status and keep \`err.code\` and \`err.message\`: \`validation_failed\` 400, \`invalid_id\` 400, \`unauthorized\` 401, \`forbidden\` 403, \`not_found\` 404, \`version_conflict\` 409, \`invalid_transition\` 409.
+- If \`err\` has a string \`code\` in this table, use its status and keep \`err.code\` and \`err.message\`: \`validation_failed\` 422, \`invalid_id\` 400, \`unauthorized\` 401, \`forbidden\` 403, \`not_found\` 404, \`version_conflict\` 409, \`invalid_transition\` 409.
 - Anything else (unknown code, plain \`Error\`, a string...) → status 500 with \`{ error: { code: 'internal', message: 'internal error' } }\`. Never copy the original message.`,
     fn: 'toHttpError',
     starter: S('toHttpError(err)'),
-    solution: "const STATUS = { validation_failed: 400, invalid_id: 400, unauthorized: 401, forbidden: 403, not_found: 404, version_conflict: 409, invalid_transition: 409 };\nexport function toHttpError(err) {\n  const code = err && typeof err === 'object' ? err.code : undefined;\n  if (typeof code === 'string' && Object.hasOwn(STATUS, code)) {\n    return { status: STATUS[code], body: { error: { code, message: err.message } } };\n  }\n  return { status: 500, body: { error: { code: 'internal', message: 'internal error' } } };\n}",
+    solution: "const STATUS = { validation_failed: 422, invalid_id: 400, unauthorized: 401, forbidden: 403, not_found: 404, version_conflict: 409, invalid_transition: 409 };\nexport function toHttpError(err) {\n  const code = err && typeof err === 'object' ? err.code : undefined;\n  if (typeof code === 'string' && Object.hasOwn(STATUS, code)) {\n    return { status: STATUS[code], body: { error: { code, message: err.message } } };\n  }\n  return { status: 500, body: { error: { code: 'internal', message: 'internal error' } } };\n}",
     cases: [
       { args: [{ code: 'not_found', message: 'task not found' }], expect: { status: 404, body: { error: { code: 'not_found', message: 'task not found' } } } },
       { args: [{ code: 'invalid_transition', message: 'cannot move' }], expect: { status: 409, body: { error: { code: 'invalid_transition', message: 'cannot move' } } } },

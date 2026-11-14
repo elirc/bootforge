@@ -1,0 +1,406 @@
+{
+  "course": "system-design-crud",
+  "modules": {
+    "data-modeling": [
+      {
+        "id": "system-design-crud/data-modeling/soft-delete-and-audit",
+        "idea": "Soft delete with deleted_at plus a partial unique index, and keep an append-only audit/history table for who changed what.",
+        "why": "Undo, compliance and support all need history.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/data-modeling/deletes-history"
+        ],
+        "exercises": [
+          "system-design-crud/data-modeling/deletes-history/create-users-schema",
+          "system-design-crud/data-modeling/deletes-history/audited-update",
+          "system-design-crud/data-modeling/deletes-history/quiz-soft-vs-hard",
+          "system-design-crud/data-modeling/deletes-history/output-partial-index",
+          "system-design-crud/data-modeling/deletes-history/soft-delete-restore",
+          "system-design-crud/data-modeling/deletes-history/diff-fields",
+          "system-design-crud/data-modeling/deletes-history/state-at",
+          "system-design-crud/data-modeling/deletes-history/user-repo"
+        ],
+        "laterCourses": [
+          "crud-updates/change-history/field-audit",
+          "data-access/transactions-lifecycle/soft-deletes-scopes"
+        ],
+        "sig": "soft.?delete|deleted_at|audit (log|table|history)"
+      },
+      {
+        "id": "system-design-crud/data-modeling/utc-timestamps",
+        "idea": "Every table has created_at and updated_at in UTC, set by the database or one code path.",
+        "why": "Ordering, sync and audits depend on trustworthy timestamps.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/data-modeling/deletes-history"
+        ],
+        "exercises": [
+          "system-design-crud/data-modeling/deletes-history/create-users-schema",
+          "system-design-crud/data-modeling/deletes-history/audited-update",
+          "system-design-crud/data-modeling/deletes-history/soft-delete-restore",
+          "system-design-crud/data-modeling/deletes-history/user-repo",
+          "system-design-crud/data-modeling/deletes-history/review-delete-pr"
+        ],
+        "laterCourses": [],
+        "sig": "created_at|updated_at"
+      },
+      {
+        "id": "system-design-crud/data-modeling/id-choice",
+        "idea": "Choose ids deliberately: sequential integers are compact but enumerable; UUIDv7 or ULID are sortable and safe to expose.",
+        "why": "Enumerable public ids leak volume and invite scraping.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-crud/data-modeling/ids-json"
+        ],
+        "exercises": [
+          "system-design-crud/data-modeling/ids-json/make-ulid",
+          "system-design-crud/data-modeling/ids-json/quiz-autoinc-leak",
+          "system-design-crud/data-modeling/ids-json/decode-time",
+          "system-design-crud/data-modeling/ids-json/monotonic-ulid",
+          "system-design-crud/data-modeling/ids-json/quiz-uuid-locality",
+          "system-design-crud/data-modeling/ids-json/quiz-ulid-sort",
+          "system-design-crud/data-modeling/ids-json/design-ids-and-json"
+        ],
+        "laterCourses": [
+          "system-design-case-studies/url-shortener/ids-and-estimates"
+        ],
+        "sig": "UUID|ULID|auto.?increment|sequential id"
+      },
+      {
+        "id": "system-design-crud/data-modeling/json-columns-limits",
+        "idea": "Use JSON columns for flexible attributes you rarely filter on; anything you query, join or constrain gets a real column.",
+        "why": "JSON blobs that become query targets are slow and unvalidated.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud/data-modeling/ids-json"
+        ],
+        "exercises": [
+          "system-design-crud/data-modeling/ids-json/json-pref-query",
+          "system-design-crud/data-modeling/ids-json/validate-prefs",
+          "system-design-crud/data-modeling/ids-json/quiz-json-vs-table",
+          "system-design-crud/data-modeling/ids-json/design-ids-and-json"
+        ],
+        "laterCourses": [
+          "sql-advanced"
+        ],
+        "sig": "JSON column|JSONB|json_extract"
+      }
+    ],
+    "multi-tenancy": [
+      {
+        "id": "system-design-crud/multi-tenancy/tenant-scoped-repository",
+        "idea": "Put tenant_id on every row and enforce it in the repository layer (or row-level security), so no query can forget it.",
+        "why": "One missed tenant filter leaks a customer's data to another.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/multi-tenancy/tenant-scoping"
+        ],
+        "exercises": [
+          "system-design-crud/multi-tenancy/tenant-scoping/tenant-context",
+          "system-design-crud/multi-tenancy/tenant-scoping/project-repo",
+          "system-design-crud/multi-tenancy/tenant-scoping/quiz-shared-schema",
+          "system-design-crud/multi-tenancy/tenant-scoping/output-unscoped-leak",
+          "system-design-crud/multi-tenancy/tenant-scoping/find-unscoped",
+          "system-design-crud/multi-tenancy/tenant-scoping/leak-check",
+          "system-design-crud/multi-tenancy/tenant-scoping/tenant-schema",
+          "system-design-crud/multi-tenancy/tenant-scoping/offboard-tenant"
+        ],
+        "laterCourses": [
+          "crud-relations/parent-child/scoped-children",
+          "security-architecture/authorization/authz-placement"
+        ],
+        "sig": "tenant"
+      },
+      {
+        "id": "system-design-crud/multi-tenancy/policy-functions",
+        "idea": "Express authorization as policy functions (can(user, action, resource)) called from one place.",
+        "why": "Scattered role checks drift and leak.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/multi-tenancy/authz-quotas"
+        ],
+        "exercises": [
+          "system-design-crud/multi-tenancy/authz-quotas/can",
+          "system-design-crud/multi-tenancy/authz-quotas/expand-roles",
+          "system-design-crud/multi-tenancy/authz-quotas/output-policy-matrix",
+          "system-design-crud/multi-tenancy/authz-quotas/visible-docs",
+          "system-design-crud/multi-tenancy/authz-quotas/decide",
+          "system-design-crud/multi-tenancy/authz-quotas/quiz-deny-default"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization/roles-permissions"
+        ],
+        "sig": "policy function|can\\(user|authorization policy"
+      },
+      {
+        "id": "system-design-crud/multi-tenancy/noisy-neighbours",
+        "idea": "Enforce per-tenant quotas and limits so one tenant cannot starve the rest.",
+        "why": "Whale tenants are the common multi-tenant incident.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud/multi-tenancy/authz-quotas"
+        ],
+        "exercises": [
+          "system-design-crud/multi-tenancy/authz-quotas/quota-insert",
+          "system-design-crud/multi-tenancy/authz-quotas/usage-meter",
+          "system-design-crud/multi-tenancy/authz-quotas/noisy-tenants",
+          "system-design-crud/multi-tenancy/authz-quotas/decide",
+          "system-design-crud/multi-tenancy/authz-quotas/quiz-noisy-neighbor",
+          "system-design-crud/multi-tenancy/authz-quotas/quiz-quota-race",
+          "system-design-crud/multi-tenancy/authz-quotas/incident-noisy-neighbor"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale/whale-tenant"
+        ],
+        "sig": "noisy neighbo|per.tenant (quota|limit)"
+      }
+    ],
+    "concurrency": [
+      {
+        "id": "system-design-crud/concurrency/atomic-updates-over-read-modify-write",
+        "idea": "Use unique constraints and atomic statements (UPDATE ... SET n = n + 1, conditional UPDATE) instead of read-modify-write in code.",
+        "why": "Read-modify-write loses updates under concurrency.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-crud/concurrency/races-atomic"
+        ],
+        "exercises": [
+          "system-design-crud/concurrency/races-atomic/reserve-seat",
+          "system-design-crud/concurrency/races-atomic/output-lost-update",
+          "system-design-crud/concurrency/races-atomic/quiz-atomic-decrement",
+          "system-design-crud/concurrency/races-atomic/review-likes-pr"
+        ],
+        "laterCourses": [
+          "system-design-crud-cases/ecommerce-orders/inventory-reservations",
+          "read-node/crud-api/transactions"
+        ],
+        "sig": "read.modify.write|atomic (update|increment|decrement)|lost update"
+      },
+      {
+        "id": "system-design-crud/concurrency/version-preconditions",
+        "idea": "Detect lost updates with a version column or If-Match precondition and answer 409 or 412.",
+        "why": "Silent overwrites of another user's edit.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/concurrency/versions-double-submit"
+        ],
+        "exercises": [
+          "system-design-crud/concurrency/versions-double-submit/update-title",
+          "system-design-crud/concurrency/versions-double-submit/parse-if-match",
+          "system-design-crud/concurrency/versions-double-submit/quiz-409-meaning",
+          "system-design-crud/concurrency/versions-double-submit/output-version-race",
+          "system-design-crud/concurrency/versions-double-submit/handle-put",
+          "system-design-crud/concurrency/versions-double-submit/update-with-retry",
+          "system-design-crud/concurrency/versions-double-submit/save-draft",
+          "system-design-crud/concurrency/versions-double-submit/quiz-if-match"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "system-design-crud-cases/collaborative-editing/versions-conflicts"
+        ],
+        "sig": "version column|If-Match|\\b412\\b|lost update"
+      },
+      {
+        "id": "system-design-crud/concurrency/double-submit",
+        "idea": "Protect creates from double submits with an idempotency key stored with the result.",
+        "why": "Double-clicks create duplicate orders.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud/concurrency/versions-double-submit"
+        ],
+        "exercises": [
+          "system-design-crud/concurrency/versions-double-submit/create-once",
+          "system-design-crud/concurrency/versions-double-submit/incident-duplicate-orders"
+        ],
+        "laterCourses": [
+          "forms-ux/submission-wizards/submission-states"
+        ],
+        "sig": "double.?(submit|click)"
+      }
+    ],
+    "schema-evolution": [
+      {
+        "id": "system-design-crud/schema-evolution/expand-contract",
+        "idea": "Change schemas with expand/contract: add, dual-write or backfill, switch reads, enforce, then drop, each step deployable alone.",
+        "why": "Big-bang migrations need downtime and cannot roll back.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/schema-evolution/expand-contract"
+        ],
+        "exercises": [
+          "system-design-crud/schema-evolution/expand-contract/plan-rename",
+          "system-design-crud/schema-evolution/expand-contract/output-compat-table",
+          "system-design-crud/schema-evolution/expand-contract/ensure-column",
+          "system-design-crud/schema-evolution/expand-contract/quiz-expand-order"
+        ],
+        "laterCourses": [
+          "production-architecture/deploy-safety/mixed-versions",
+          "architecture-evolution"
+        ],
+        "sig": "expand.{0,5}contract"
+      },
+      {
+        "id": "system-design-crud/schema-evolution/batched-resumable-backfills",
+        "idea": "Backfill in small, resumable, idempotent batches.",
+        "why": "One giant UPDATE locks tables for minutes.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/schema-evolution/backfills-flags"
+        ],
+        "exercises": [
+          "system-design-crud/schema-evolution/backfills-flags/backfill-batch",
+          "system-design-crud/schema-evolution/backfills-flags/quiz-batch-size",
+          "system-design-crud/schema-evolution/backfills-flags/run-backfill",
+          "system-design-crud/schema-evolution/backfills-flags/migrate-emails",
+          "system-design-crud/schema-evolution/backfills-flags/quiz-cursor-not-offset",
+          "system-design-crud/schema-evolution/backfills-flags/plan-split-name"
+        ],
+        "laterCourses": [],
+        "sig": "backfill"
+      },
+      {
+        "id": "system-design-crud/schema-evolution/flags-decouple-release",
+        "idea": "Feature flags separate deploy from release and give a fast rollback.",
+        "why": "Rollback by redeploy is slow and risky.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/schema-evolution/backfills-flags"
+        ],
+        "exercises": [
+          "system-design-crud/schema-evolution/backfills-flags/bucket",
+          "system-design-crud/schema-evolution/backfills-flags/output-bucket",
+          "system-design-crud/schema-evolution/backfills-flags/is-enabled",
+          "system-design-crud/schema-evolution/backfills-flags/quiz-sticky-bucket",
+          "system-design-crud/schema-evolution/backfills-flags/plan-split-name"
+        ],
+        "laterCourses": [
+          "deployment-ops/flags-ops/feature-flags"
+        ],
+        "sig": "feature flag"
+      }
+    ],
+    "lists-search": [
+      {
+        "id": "system-design-crud/lists-search/keyset-for-lists",
+        "idea": "Retrieve from fullstack-crud: keyset pagination for large lists; here, with the index that makes it fast.",
+        "why": "Same reason; this is the scale view.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/lists-search/keyset-counts"
+        ],
+        "exercises": [
+          "system-design-crud/lists-search/keyset-counts/cursor-codec",
+          "system-design-crud/lists-search/keyset-counts/page-newest",
+          "system-design-crud/lists-search/keyset-counts/list-api",
+          "system-design-crud/lists-search/keyset-counts/quiz-tiebreak",
+          "system-design-crud/lists-search/keyset-counts/quiz-limit-plus-one",
+          "system-design-crud/lists-search/keyset-counts/review-admin-list"
+        ],
+        "laterCourses": [],
+        "retrieves": "fullstack-crud/api-patterns/cursor-over-offset",
+        "sig": "keyset"
+      },
+      {
+        "id": "system-design-crud/lists-search/counts-are-expensive",
+        "idea": "Exact COUNT(*) on big filtered lists is expensive; use estimates, caps (\"1,000+\") or maintained counters.",
+        "why": "The count query is often slower than the page query.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud/lists-search/keyset-counts"
+        ],
+        "exercises": [
+          "system-design-crud/lists-search/keyset-counts/status-counts",
+          "system-design-crud/lists-search/keyset-counts/comment-counter",
+          "system-design-crud/lists-search/keyset-counts/fix-drift",
+          "system-design-crud/lists-search/keyset-counts/quiz-count-slow",
+          "system-design-crud/lists-search/keyset-counts/review-admin-list"
+        ],
+        "laterCourses": [
+          "crud-lists/selection/all-matching"
+        ],
+        "sig": "COUNT\\(\\*\\)|exact count|total count"
+      },
+      {
+        "id": "system-design-crud/lists-search/search-and-reporting-stores",
+        "idea": "Full-text search and heavy reports go to a search index or reporting tables, not the OLTP queries.",
+        "why": "Reports on the primary database slow every user.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-crud/lists-search/search-reporting"
+        ],
+        "exercises": [
+          "system-design-crud/lists-search/search-reporting/inverted-index",
+          "system-design-crud/lists-search/search-reporting/sql-search",
+          "system-design-crud/lists-search/search-reporting/review-reporting-plan"
+        ],
+        "laterCourses": [
+          "system-design-crud-cases/admin-reporting/aggregates-summaries"
+        ],
+        "sig": "search index|full.?text|reporting table"
+      }
+    ],
+    "side-effects": [
+      {
+        "id": "system-design-crud/side-effects/invalidate-on-write",
+        "idea": "Invalidate or update caches in the same code path as the write, and give the writer read-your-writes.",
+        "why": "Stale data after save is the most reported cache bug.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-crud/side-effects/cache-invalidation"
+        ],
+        "exercises": [
+          "system-design-crud/side-effects/cache-invalidation/output-stale-race",
+          "system-design-crud/side-effects/cache-invalidation/list-cache",
+          "system-design-crud/side-effects/cache-invalidation/keys-for-event",
+          "system-design-crud/side-effects/cache-invalidation/choose-read-target",
+          "system-design-crud/side-effects/cache-invalidation/review-stale-bug"
+        ],
+        "laterCourses": [
+          "react-state/app-patterns/server-state-queries"
+        ],
+        "sig": "invalidat|read-your-writes"
+      },
+      {
+        "id": "system-design-crud/side-effects/sign-webhooks",
+        "idea": "Sign outgoing webhooks with an HMAC and a timestamp so receivers can verify and reject replays.",
+        "why": "Unsigned webhooks can be forged.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-crud/side-effects/webhooks-jobs"
+        ],
+        "exercises": [
+          "system-design-crud/side-effects/webhooks-jobs/sign-payload",
+          "system-design-crud/side-effects/webhooks-jobs/quiz-sign-why",
+          "system-design-crud/side-effects/webhooks-jobs/verify-signature",
+          "system-design-crud/side-effects/webhooks-jobs/outbox-create",
+          "system-design-crud/side-effects/webhooks-jobs/jobs-for-event",
+          "system-design-crud/side-effects/webhooks-jobs/dispatch",
+          "system-design-crud/side-effects/webhooks-jobs/quiz-timing-safe",
+          "system-design-crud/side-effects/webhooks-jobs/quiz-receiver-dedupe"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks/signatures"
+        ],
+        "sig": "sign\\w* (the )?webhook|webhook signature|replay"
+      }
+    ]
+  }
+}

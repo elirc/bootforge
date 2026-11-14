@@ -615,29 +615,33 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
         {
           slug: 'safe-redirect',
           fn: 'safeRedirect',
-          desc: "validates a post-login redirect target (the `?next=` parameter): return `target` only when it is a string that starts with a single `/` (so `//evil.example` is out), and contains no backslash. Everything else — absolute URLs, protocol-relative URLs, `javascript:` URIs, non-strings — returns the safe fallback `'/'`",
+          desc: "validates a post-login redirect target (the `?next=` parameter): return `target` only when it is a string that starts with a single `/` (so `//evil.example` is out), and contains no backslash and no control character (codes 0–31 and 127). Browsers silently strip tab and newline from URLs, so `/\\t/evil.example` would become `//evil.example`. Everything else — absolute URLs, protocol-relative URLs, `javascript:` URIs, non-strings — returns the safe fallback `'/'`",
           cases: [
             { args: ['/dashboard'], expect: '/dashboard' },
             { args: ['/account/settings?tab=2'], expect: '/account/settings?tab=2' },
             { args: ['//evil.example/phish'], expect: '/' },
             { args: ['https://evil.example/'], expect: '/' },
             { args: ['/\\evil.example'], expect: '/' },
+            { args: ['/\t/evil.example'], expect: '/' },
+            { args: ['/\n/evil.example'], expect: '/' },
             { args: ['javascript:alert(1)'], expect: '/' },
             { args: [''], expect: '/' },
           ],
-          starter: "export function safeRedirect(target) {\n  // allowlist a shape: one leading slash, no second slash, no backslash\n}\n",
+          starter: "export function safeRedirect(target) {\n  // allowlist a shape: one leading slash, no second slash, no backslash, no control characters\n}\n",
           sol: code`
             export function safeRedirect(target) {
               if (typeof target !== 'string' || !target.startsWith('/')) return '/';
               if (target.startsWith('//') || target.includes('\\\\')) return '/';
+              if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';
               return target;
             }
           `,
           hints: [
             'Requiring a leading "/" already kills absolute and javascript: URLs.',
             'Two more holes to plug: "//host" is protocol-relative (a real URL!), and browsers treat "/\\host" like "//host".',
+            'Browsers delete tab and newline characters from a URL before parsing it. What does "/<tab>/evil.example" become?',
           ],
-          why: 'An open redirect turns YOUR domain into a phishing launcher: the victim checks the link, sees your trusted host, and lands on the attacker\'s clone after "login". The shape allowlist (one leading slash, then anything local) is the whole fix. The backslash rule covers a genuine browser quirk — "/\\evil.example" is normalized like a protocol-relative URL — a reminder that URL parsing has corners, which is why rejecting beats normalizing.',
+          why: 'An open redirect turns YOUR domain into a phishing launcher: the victim checks the link, sees your trusted host, and lands on the attacker\'s clone after "login". The shape allowlist (one leading slash, then anything local) is the whole fix. The backslash and control-character rules cover genuine browser quirks: "/\\evil.example" is normalized like a protocol-relative URL, and tab or newline characters are stripped, so "/\\t/evil.example" (sent as `%09` in `?next=`) also becomes "//evil.example". URL parsing has corners, which is why rejecting beats normalizing.',
         },
         {
           slug: 'fixed-window', reviewOf: 'security-auth/classic-vulns/csrf-redirects-ratelimit/login-lockout',

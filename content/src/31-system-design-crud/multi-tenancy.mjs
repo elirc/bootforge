@@ -32,7 +32,7 @@ const tenantScoping = lesson(
 ## What you already know
 
 - **Full-Stack CRUD Patterns**: a repository function per resource, so routes never write SQL directly.
-- **Web Security & Auth Fundamentals**: IDOR (changing an id in the URL to read someone else's data) and taking identity from the session, never from the request body.
+- **Express APIs** and **Full-Stack CRUD Patterns**: IDOR (changing an id in the URL to read someone else's data) and taking identity from the session, never from the request body.
 - **SQL & Data Modeling**: composite \`UNIQUE\` constraints and foreign keys.
 - **System Design Fundamentals** (partitioning): splitting data by a key. A tenant id is a natural partition key later.
 
@@ -596,9 +596,9 @@ const authzQuotas = lesson(
   `
 ## What you already know
 
-- **Web Security & Auth Fundamentals** and **Express APIs**: authentication middleware, 401 vs 403, and checking ownership before an update.
-- **Design Patterns for Web Apps**: strategy objects and a single place for a rule.
-- **System Design Case Studies** (rate limiter): token buckets per key. Quotas are their slower, business-level cousin.
+- **Express APIs**: authentication middleware, 401 vs 403, and checking ownership before an update.
+- **Engineering Practice** (code design): strategy objects and a single place for a rule.
+- **API Integrations** (rate limits): token buckets per key. Quotas are their slower, business-level cousin.
 - **System Design Fundamentals** (reliability): bulkheads, isolating one workload so it cannot sink the rest.
 
 ## One policy function
@@ -918,7 +918,7 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
       hints: ['Store { day, used } per tenant in a Map.', 'Reset when the stored day differs from today.'],
       skills: ['rate-limiting', 'closures'],
       explanation:
-        'Quotas are business limits measured over long windows (days, months), unlike the per-second rate limiters from System Design Case Studies. Rejecting without counting means a client that retries an oversized request does not burn its remaining budget.',
+        'Quotas are business limits measured over long windows (days, months), unlike per-second rate limiters. Rejecting without counting means a client that retries an oversized request does not burn its remaining budget.',
     }),
     fnEx({
       slug: 'fair-order',

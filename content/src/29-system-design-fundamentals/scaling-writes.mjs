@@ -71,7 +71,7 @@ This is the same grouping move as the lookup tables in Arrays & Objects: \`group
       prompt:
         'An analytics service mostly runs "all events for tenant T between 09:00 and 10:00" queries. Events are written at a steady rate by thousands of tenants. Which partition key is the best fit?',
       options: [
-        'Range-partition on (tenantId, timestamp), so one tenant\'s time range sits on one shard',
+        'Range on (tenantId, timestamp)',
         'Range-partition on timestamp alone',
         'Hash-partition on eventId',
         'Put everything on one shard and add read replicas',
@@ -577,10 +577,10 @@ Both give o1 and o3. The local version touched 2 of 2 shards; with 100 shards it
       prompt:
         'A wallet service moves money between accounts. Each transfer must debit one account and credit another atomically, balances must never go negative, and finance runs ad-hoc reports. Which store fits best?',
       options: [
-        'A relational database with transactions and CHECK constraints',
+        'A relational database with transactions',
         'A key-value store with one key per account',
         'A cache with write-behind',
-        'A message queue',
+        'A message queue that serializes the transfers',
       ],
       answer: 0,
       hints: ['Which requirement involves two keys changing together?'],
@@ -593,7 +593,7 @@ Both give o1 and o3. The local version touched 2 of 2 shards; with 100 shards it
       prompt:
         'Orders are hash-partitioned by orderId across 50 shards, and each shard has a local index on customerId. How many shards does "all orders for customer c7" have to query?',
       options: [
-        'All 50: a local index only covers its own shard, so this is a scatter-gather',
+        'All 50: it is a scatter-gather',
         'Exactly 1: the shard that owns c7',
         'About 25 on average',
         'None: the index answers it without touching shards',

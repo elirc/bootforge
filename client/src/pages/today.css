@@ -64,6 +64,31 @@
 .today-page .week-xp { min-height: 1.2em; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .today-page .today-weakest { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 
+/* Daily session and the closing state */
+.today-page .today-next-alt { margin: 8px 0 0; }
+.today-page .today-more-due { margin: 6px 0 0; }
+.today-page .today-next.is-closing { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.today-page .today-next.is-closing .today-finished { display: flex; align-items: center; gap: 8px; }
+.today-page .today-next.is-closing .today-finished .icon { color: var(--green); }
+.today-page .today-tomorrow { margin: 8px 0 0; }
+
+/* Weekly review offer and panel */
+.today-page .today-weekly { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.today-page .today-weekly p { margin: 0 0 6px; }
+.today-page .today-weekly .btn { margin-top: 6px; }
+.today-page .today-weekly-panel { padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
+.today-page .today-weekly-panel h1 { margin: 0; }
+.today-page .today-weekly-panel h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.today-page .today-weekly-panel .breadcrumb { margin: 0; }
+.today-page .weekly-stats { margin: 0; }
+.today-page .weekly-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.today-page .weekly-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.today-page .weekly-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); min-width: 0; overflow-wrap: anywhere; }
+.today-page .weekly-item-title { font-weight: 600; }
+.today-page .weekly-list .xpbar { width: 100%; margin-top: 4px; }
+.today-page .weekly-explain textarea { width: 100%; margin-top: 6px; resize: vertical; box-sizing: border-box; }
+.today-page .weekly-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
 /* Tablets and phones: one column, plan first, then the week. */
 @media (max-width: 860px) {
   .today-page .today-grid { grid-template-columns: minmax(0, 1fr); }
@@ -76,4 +101,7 @@
   .today-page .today-finished-links .btn { flex: 1 1 0; }
   .today-page .plan-row { min-height: 48px; }
   .today-page .plan-note { margin-left: 32px; text-align: left; }
+  .today-page .today-weekly-panel { padding: 16px; }
+  .today-page .weekly-grid { grid-template-columns: minmax(0, 1fr); }
+  .today-page .weekly-actions .btn { flex: 1 1 0; min-height: 44px; }
 }

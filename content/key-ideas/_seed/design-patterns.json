@@ -1,0 +1,218 @@
+{
+  "course": "design-patterns",
+  "modules": {
+    "creational-wiring": [
+      {
+        "id": "design-patterns/creational-wiring/factory-with-defaults",
+        "idea": "A factory merges caller options over frozen defaults and validates them once.",
+        "why": "Config objects with silent bad values cause late failures.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "design-patterns/creational-wiring/factories"
+        ],
+        "exercises": [
+          "design-patterns/creational-wiring/factories/create-counter",
+          "design-patterns/creational-wiring/factories/formatter-factory",
+          "design-patterns/creational-wiring/factories/quiz-spread-order",
+          "design-patterns/creational-wiring/factories/output-shallow-defaults",
+          "design-patterns/creational-wiring/factories/create-logger",
+          "design-patterns/creational-wiring/factories/with-defaults",
+          "design-patterns/creational-wiring/factories/merge-config",
+          "design-patterns/creational-wiring/factories/create-shape"
+        ],
+        "laterCourses": [],
+        "sig": "factory.{0,30}default"
+      },
+      {
+        "id": "design-patterns/creational-wiring/composition-root",
+        "idea": "Wire dependencies once at the entry point (the composition root), not inside modules.",
+        "why": "Hidden wiring makes it unclear what talks to what.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "design-patterns/creational-wiring/dependency-injection"
+        ],
+        "exercises": [
+          "design-patterns/creational-wiring/dependency-injection/greeting-clock",
+          "design-patterns/creational-wiring/dependency-injection/subscription-renewer",
+          "design-patterns/creational-wiring/dependency-injection/quiz-singleton-tests",
+          "design-patterns/creational-wiring/dependency-injection/output-fake-clock"
+        ],
+        "laterCourses": [],
+        "sig": "wire|composition root|entry point"
+      }
+    ],
+    "structural": [
+      {
+        "id": "design-patterns/structural/decorators-wrap-behaviour",
+        "idea": "A decorator wraps a function to add logging, retry or caching without changing it (withRetry(fn)).",
+        "why": "Cross-cutting concerns stay out of business code.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "design-patterns/structural/decorator-proxy"
+        ],
+        "exercises": [
+          "design-patterns/structural/decorator-proxy/with-logging",
+          "design-patterns/structural/decorator-proxy/rate-limit-decorator",
+          "design-patterns/structural/decorator-proxy/quiz-decorator-interface",
+          "design-patterns/structural/decorator-proxy/with-timing",
+          "design-patterns/structural/decorator-proxy/with-retry",
+          "design-patterns/structural/decorator-proxy/with-validation",
+          "design-patterns/structural/decorator-proxy/access-proxy",
+          "design-patterns/structural/decorator-proxy/with-fallback-ts"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries/timeouts-retries"
+        ],
+        "sig": "decorator|with(Retry|Logging|Cache)\\("
+      },
+      {
+        "id": "design-patterns/structural/proxies-sparingly",
+        "idea": "Proxies intercept property access; use them sparingly because they hide behaviour.",
+        "why": "Magic proxies are hard to debug.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "design-patterns/structural/decorator-proxy"
+        ],
+        "exercises": [
+          "design-patterns/structural/decorator-proxy/output-proxy-default",
+          "design-patterns/structural/decorator-proxy/validating-proxy",
+          "design-patterns/structural/decorator-proxy/access-proxy",
+          "design-patterns/structural/decorator-proxy/quiz-proxy-use"
+        ],
+        "laterCourses": [],
+        "sig": "Proxy"
+      }
+    ],
+    "behavioral": [
+      {
+        "id": "design-patterns/behavioral/commands-as-data",
+        "idea": "Represent actions as data (commands) so they can be queued, logged and undone.",
+        "why": "Undo and job queues are command patterns.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "design-patterns/behavioral/command-chain"
+        ],
+        "exercises": [
+          "design-patterns/behavioral/command-chain/editor-commands",
+          "design-patterns/behavioral/command-chain/drawing-commands",
+          "design-patterns/behavioral/command-chain/quiz-redo-cleared",
+          "design-patterns/behavioral/command-chain/macro-command",
+          "design-patterns/behavioral/command-chain/todo-commands-ts",
+          "design-patterns/behavioral/command-chain/history-challenge",
+          "design-patterns/behavioral/command-chain/output-undo-stack"
+        ],
+        "laterCourses": [
+          "crud-lists/row-edits/undo-delete"
+        ],
+        "sig": "command pattern|\\bundo\\b"
+      },
+      {
+        "id": "design-patterns/behavioral/chain-is-middleware",
+        "idea": "Chain of responsibility is the middleware pattern: each handler acts or passes on.",
+        "why": "Recognizing it explains Express and validation pipelines.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "design-patterns/behavioral/command-chain"
+        ],
+        "exercises": [
+          "design-patterns/behavioral/command-chain/output-chain-order",
+          "design-patterns/behavioral/command-chain/first-handler-chain",
+          "design-patterns/behavioral/command-chain/compose-middleware",
+          "design-patterns/behavioral/command-chain/quiz-chain-stop"
+        ],
+        "laterCourses": [],
+        "sig": "chain of responsibility"
+      }
+    ],
+    "data-access": [
+      {
+        "id": "design-patterns/data-access/specifications",
+        "idea": "Query criteria as composable objects (specifications) keep filtering rules reusable.",
+        "why": "Duplicated where-clauses drift.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "design-patterns/data-access/uow-dto-specs"
+        ],
+        "exercises": [
+          "design-patterns/data-access/uow-dto-specs/spec-objects",
+          "design-patterns/data-access/uow-dto-specs/spec-to-sql"
+        ],
+        "laterCourses": [],
+        "sig": "specification"
+      }
+    ],
+    "refactoring": [
+      {
+        "id": "design-patterns/refactoring/recognize-patterns",
+        "idea": "Recognize patterns already in code (it is a strategy map, it is an adapter) before adding new ones.",
+        "why": "Naming what exists speeds code reading.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "design-patterns/refactoring/identify-patterns"
+        ],
+        "exercises": [
+          "design-patterns/refactoring/identify-patterns/quiz-identify-retry",
+          "design-patterns/refactoring/identify-patterns/quiz-identify-observer",
+          "design-patterns/refactoring/identify-patterns/quiz-identify-snippet"
+        ],
+        "laterCourses": [
+          "code-reading"
+        ],
+        "sig": "which pattern|design pattern"
+      },
+      {
+        "id": "design-patterns/refactoring/refactor-when-branches-grow",
+        "idea": "Replace conditionals with a map or polymorphism only when the branches grow or repeat.",
+        "why": "Premature patterns add indirection without benefit.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "design-patterns/refactoring/refactor-conditionals"
+        ],
+        "exercises": [
+          "design-patterns/refactoring/refactor-conditionals/status-label-table",
+          "design-patterns/refactoring/refactor-conditionals/alert-routing-refactor",
+          "design-patterns/refactoring/refactor-conditionals/quiz-characterization",
+          "design-patterns/refactoring/refactor-conditionals/shipping-strategy-table",
+          "design-patterns/refactoring/refactor-conditionals/plan-table-ts",
+          "design-patterns/refactoring/refactor-conditionals/premium-rules-challenge",
+          "design-patterns/refactoring/refactor-conditionals/quiz-table-default",
+          "design-patterns/refactoring/refactor-conditionals/review-refactor-diff"
+        ],
+        "laterCourses": [],
+        "sig": "conditional|refactor"
+      },
+      {
+        "id": "design-patterns/refactoring/no-speculative-patterns",
+        "idea": "Do not introduce a pattern for a change that has not happened yet.",
+        "why": "Speculative abstraction is the commonest over-engineering comment.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "design-patterns/refactoring/refactor-conditionals",
+          "design-patterns/refactoring/identify-patterns"
+        ],
+        "exercises": [
+          "design-patterns/refactoring/identify-patterns/lazy-proxy",
+          "design-patterns/refactoring/identify-patterns/report-exporter",
+          "design-patterns/refactoring/refactor-conditionals/status-label-table",
+          "design-patterns/refactoring/refactor-conditionals/alert-routing-refactor",
+          "design-patterns/refactoring/identify-patterns/quiz-identify-retry",
+          "design-patterns/refactoring/identify-patterns/output-null-object",
+          "design-patterns/refactoring/refactor-conditionals/quiz-characterization",
+          "design-patterns/refactoring/refactor-conditionals/output-in-operator-trap"
+        ],
+        "laterCourses": [],
+        "sig": "speculat|YAGNI|over-?engineer"
+      }
+    ]
+  }
+}

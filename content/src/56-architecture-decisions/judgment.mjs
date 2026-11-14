@@ -159,8 +159,8 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
 |---|---|
 | "Building is cheaper long term." | The breakeven month with engineer time and on-call included, and the risk in those estimates. |
 | "Vendors lock you in." | The exit cost in dollars and weeks, and the adapter seam that keeps it bounded. |
-| "We can build it; it's not hard." | Whether it is core: what the team will not build while it maintains this. |
-| "Use the new database, it's faster." | The innovation-token cost: on-call knowledge, hiring, failure modes nobody has seen. |
+| "Build it if it is small and close to the product." | Whether it is core: what the team will not build while it maintains this. |
+| "Prefer the database the team already runs." | The innovation-token cost: on-call knowledge, hiring, failure modes nobody has seen. |
 
 ### Common mistakes
 
@@ -195,11 +195,11 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
     prompt: 'Interviewer: "Our search vendor bill went from $8k to $24k a month as usage grew. The team wants to build search in-house. What do you say?"',
     steps: [
       { text: 'Do not answer yet; get the TCO for both sides. In-house means a cluster (about $6k a month), roughly two engineers for three months to build, and a quarter of an engineer to maintain it, plus on-call.',
-        question: 'With engineers at about $15k a month, what is the rough in-house cost in year one?', options: ['About $90k build plus $117k running, so roughly $200k', 'About $72k: just the cluster', 'About $20k'], answer: 0 },
+        question: 'With engineers at about $15k a month, what is the rough in-house cost in year one?', options: ['About $90k build plus $117k running, so roughly $200k', 'About $72k: the cluster and its storage, and nothing else', 'About $20k'], answer: 0 },
       { text: 'Build: 6 engineer-months x $15k = $90k upfront. Running: 12 x ($6k cluster + $3.75k maintenance) is about $117k. Year one is roughly $207k against $288k for the vendor at today\'s usage.',
-        question: 'What should you check before trusting the in-house number?', options: ['Whether the vendor\'s price grows linearly with usage, and what volume discount or plan change is available', 'Which programming language to use', 'Nothing; the numbers are clear'], answer: 0 },
+        question: 'What should you check before trusting the in-house number?', options: ['Whether the price grows linearly with usage, and what discount exists', 'Which programming language and framework the in-house build would use', 'Nothing; the numbers are clear'], answer: 0 },
       { text: 'Vendors often have committed-use tiers. If a 12-month commitment brings the bill to $14k, the vendor costs $168k a year with no build risk. Also count what the two engineers would not build during those three months.',
-        question: 'What makes the recommendation senior rather than just correct?', options: ['A decision with a trigger: negotiate now, and build if usage passes the point where even the committed tier loses', 'Picking the option with the lowest year-one number', 'Recommending a rewrite in a new search engine'], answer: 0 },
+        question: 'What makes the recommendation senior rather than just correct?', options: ['A decision with a trigger: negotiate now, build if usage passes the breakeven', 'Picking the option with the lowest year-one number, since budgets are set yearly', 'Recommending a rewrite in a new search engine'], answer: 0 },
       { text: 'Recommendation: negotiate a committed tier now, put the vendor behind a search interface so switching later is bounded, and revisit when usage reaches the volume where the committed price exceeds in-house TCO. That turns a reaction to one bill into a decision with a trigger.' },
     ],
     hints: ['Fill in both TCO columns before choosing.'],
@@ -237,6 +237,7 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
       [{ upfront: 90000, monthly: 2000 }, { upfront: 0, monthly: 6500 }, 12],
       [{ upfront: 0, monthly: 100 }, { upfront: 500, monthly: 100 }, 6],
       [{ upfront: 1000, monthly: 900 }, { upfront: 0, monthly: 900 }, 24],
+      [{ upfront: 600, monthly: 100 }, { upfront: 0, monthly: 300 }, 3],
     ].map((args) => ({ args, expect: breakevenRef(...args) })),
     starter: S('breakevenMonth(build, buy, months)'),
     solution: code`
@@ -309,7 +310,7 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
     difficulty: 2,
     prompt: 'Interviewer: "Would you build your own feature-flag service or buy one?" Which answer shows senior judgment?',
     options: [
-      'Buy one behind a thin flag interface: it is context for us, three-year TCO favors it once engineer time is counted, and the adapter keeps exit to weeks.',
+      'Buy one behind a thin flag interface: it is context for us, its TCO wins once engineers are counted, and exit stays weeks.',
       'Build a full experimentation platform with a stats engine, a rules DSL, an audit trail and multi-region replication, because flags will become core one day.',
       'Build it, since a flag service is only a key-value lookup and we could have a working version running by the end of the week.',
       'Buy whichever vendor is most popular right now, because established companies all use one and their pricing is usually reasonable.',
@@ -375,6 +376,7 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
       [SEARCH_OPTIONS, { baseUsage: 2000, monthlyGrowth: 0, horizonMonths: 12 }],
       [SEARCH_OPTIONS.slice(1), { baseUsage: 500, monthlyGrowth: 0.1, horizonMonths: 6 }],
       [[SEARCH_OPTIONS[0]], { baseUsage: 100, monthlyGrowth: 0, horizonMonths: 3 }],
+      [[{ name: 'x', upfront: 0, fixedMonthly: 100, perUnit: 0, minMonthly: 0 }, { name: 'y', upfront: 50, fixedMonthly: 50, perUnit: 0, minMonthly: 0 }], { baseUsage: 0, monthlyGrowth: 0, horizonMonths: 3 }],
     ].map((args) => ({ args, expect: buildOrBuyRef(...args) })),
     starter: S('buildOrBuy(options, { baseUsage, monthlyGrowth, horizonMonths })'),
     solution: code`
@@ -445,7 +447,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
 | "Use reserved instances to save money." | How many: the count that minimizes cost against the actual hourly load curve. |
 | "Put a CDN in front." | The egress saved in dollars, from the cacheable share of traffic. |
 | "The database is expensive." | The cost per tenant, and which tenants are unprofitable. |
-| "We can optimize later." | A cost budget per feature and a monthly review that ranks savings by size. |
+| "Review the bill each quarter and cut the biggest line." | A cost budget per feature and a monthly review that ranks savings by size. |
 
 ### Common mistakes
 
@@ -458,10 +460,10 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
     slug: 'quiz-egress',
     prompt: 'A file-sharing feature serves 400 TB a month of downloads straight from object storage, and the cloud bill jumps. Which line item most likely grew, and what is the usual fix?',
     options: [
-      'Egress: put a CDN in front so cacheable downloads are served from the edge at a lower rate',
+      'Egress: serve cacheable downloads from a CDN at a lower rate',
       'Compute: add more application servers',
       'Storage: move files older than 90 days to a cold archive tier and delete abandoned uploads',
-      'Database IOPS: add read replicas',
+      'Database IOPS: add read replicas and move reporting queries onto them',
     ],
     answer: 0,
     hints: ['Which cost scales with bytes leaving the cloud?'],
@@ -484,7 +486,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
       { text: '$2,200 / 400 tenants = **$5.50 per tenant** on average, well under $29. But averages hide skew.',
         question: 'What does the biggest tenant cost if cost follows requests?', options: ['About $264 a month', 'About $5.50 a month', 'About $29 a month'], answer: 0 },
       { text: '12% of $2,200 is about **$264** a month. If that tenant is on the starter plan, it loses money at nine times its price.',
-        question: 'What should the answer recommend?', options: ['Allocate cost by usage per tenant and align plan limits or pricing tiers with it', 'Raise every plan price', 'Ignore it, since the average is profitable'], answer: 0 },
+        question: 'What should the answer recommend?', options: ['Allocate cost by tenant usage and align plan limits or tiers with it', 'Raise every plan price', 'Ignore it, since the average tenant is still profitable across all plans'], answer: 0 },
       { text: 'Allocate shared cost by usage (largest remainder, so it sums to the bill), flag tenants whose cost exceeds a share of their revenue, and set usage limits per plan. Senior close: "cost per tenant is a metric on our dashboard, so pricing decisions use it."' },
     ],
     hints: ['Average first, then skew.'],
@@ -566,6 +568,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
       [[2, 2, 2, 2], 10, 6],
       [[1, 0, 0, 0, 0, 0, 0, 8], 10, 6],
       [[0, 0], 10, 6],
+      [[1, 0], 10, 5],
     ].map((args) => ({ args, expect: reservedRef(...args) })),
     starter: S('reservedCount(hourlyLoad, onDemandCents, reservedHourlyCents)'),
     solution: code`
@@ -655,7 +658,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
     difficulty: 2,
     prompt: 'Interviewer: "Finance says our cloud bill grew 60% while revenue grew 20%. What would you do first?" Which answer shows senior judgment?',
     options: [
-      'Break the bill into compute, storage and egress per service and per tenant, rank fixes by savings, and add cost per tenant to the dashboard.',
+      'Split the bill into compute, storage and egress per service and tenant, rank fixes by savings, and chart cost per tenant.',
       'Start a multi-cloud migration so we can move workloads to whichever provider is cheapest each month and never overpay for capacity.',
       'Buy three-year reservations for everything we run today, including peak capacity, since reserved instances are always cheaper than paying on demand.',
       'Ask each team to cut its spend by 20% this quarter and leave it to them to decide how, since they know their own services best.',

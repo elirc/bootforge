@@ -1,5 +1,6 @@
 import { lesson, quiz, fnEx, codeEx, writtenEx, variants, code } from '../_lib.mjs';
 import { TASKS_SEED, TASKS_MD } from './_sql.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 export default lesson(
   'query-building-js',
@@ -43,10 +44,10 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         "Why is `\"SELECT * FROM users WHERE name = '\" + input + \"'\"` dangerous, while `'SELECT * FROM users WHERE name = ?'` with `[input]` is safe?",
       options: [
-        'Interpolation lets input rewrite the SQL itself (quotes end the string, then anything goes); a bound parameter is handed to the engine as pure data that can never be parsed as SQL',
-        'Interpolation is only dangerous for numbers; strings are fine',
-        'Both are equally safe if you remember to trim the input',
-        'The ? version is merely faster; security is identical',
+        'Input can end the quote and rewrite the SQL; a bound value stays data',
+        'Concatenation is only dangerous for numbers; quoted strings are safe',
+        'Both are equally safe as long as the input is trimmed first',
+        'The ? version is only faster; the security of both is identical',
       ],
       answer: 0,
       explanation:
@@ -57,10 +58,10 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         'A user can pick the sort column from a dropdown. Why can\'t you write `ORDER BY ?` and pass the column name as a parameter?',
       options: [
-        "Parameters can only stand for *values* — the query's structure, including which columns it touches, must be fixed at prepare time. Dynamic identifiers need a whitelist check instead",
-        'You can — ORDER BY ? works fine in every database',
-        'Because column names contain letters, and parameters only accept numbers',
-        'Because ORDER BY runs before WHERE',
+        "Placeholders stand for values only; a column name is query structure",
+        'You can: ORDER BY ? sorts by whichever column name you pass in',
+        'Because column names contain letters and parameters accept only numbers',
+        'Because ORDER BY runs before WHERE, before parameters are bound',
       ],
       answer: 0,
       explanation:
@@ -71,10 +72,10 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         "Your search uses `LIKE '%' || ? || '%'`. A user searches for `100%`. What goes wrong, and is it injection?",
       options: [
-        'The % in their input acts as a wildcard, so the search matches far too much — a correctness bug, but not injection: the input is still only data',
-        'It is full SQL injection — % can execute statements',
-        'Nothing — parameters neutralize wildcards automatically',
-        'The query throws a syntax error',
+        'The % acts as a wildcard and matches too much: a bug, not injection',
+        'It is full SQL injection: the % lets the input run statements',
+        'Nothing: bound parameters neutralize LIKE wildcards for you automatically',
+        'The query throws a syntax error on the unescaped % sign',
       ],
       answer: 0,
       explanation:
@@ -85,9 +86,9 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         'Your built query has 3 `?` placeholders but the params array has 2 values. What happens when you run it?',
       options: [
-        'The driver throws immediately — placeholder count and bound values must match',
-        'The last placeholder silently becomes NULL',
-        'The query runs using the first value twice',
+        'The driver throws: placeholders and values must match',
+        'The last placeholder is silently bound to NULL',
+        'The query runs and reuses the first value',
         'SQLite fills it with the empty string',
       ],
       answer: 0,
@@ -99,10 +100,10 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         'Beyond safety, what is the main engineering reason to centralize SQL assembly in small builder functions (buildWhere, buildLimitOffset, …)?',
       options: [
-        'Every dynamic query in the app flows through a handful of audited, tested chokepoints instead of ad-hoc string concatenation scattered across handlers',
-        'Builders make queries run faster than hand-written SQL',
-        'It lets you avoid learning SQL',
-        'Databases require queries to be built by functions',
+        'Every dynamic query goes through a few tested chokepoints',
+        'Builder functions make queries run faster than hand-written SQL',
+        'It lets the team avoid learning SQL in the first place',
+        'Databases require queries to be assembled by functions',
       ],
       answer: 0,
       explanation:
@@ -550,8 +551,9 @@ Column and table names **cannot** be parameters (the database must know the quer
           why: 'Query-string parsing produces objects full of undefineds for absent filters; feeding those to buildWhere would generate `priority = ?` bound to NULL, which matches nothing (remember: NULL needs IS NULL). Stripping only null/undefined — not all falsy values — keeps priority=0 a real, working filter.',
         },
       ],
+      // pureFnEx freezes every argument, so the helpers that promise a new object cannot mutate their input.
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}`,

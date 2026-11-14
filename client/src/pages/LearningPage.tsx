@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { api, errMsg, type LearningOverview } from '../api';
+import { api, errMsg, ideasApi, type KeySkillsView, type LearningOverview } from '../api';
 import { NotesSection } from './NotesPage';
+
+// k3: the key skills list (same chunk as /skills); the Progress Skills tab shows it in place of the module cards.
+const KeySkillsBody = lazy(() => import('./KeySkillsPage').then((m) => ({ default: m.KeySkillsBody })));
 
 /* Sections of the Progress page built on /api/learning: Skills, Reviews, and Library (bookmarks, notes, evidence). */
 
@@ -19,6 +22,27 @@ function displayDate(value: string) {
 const SKILL_CARD_CAP = 24;
 /** Due reviews listed before "Show all". */
 const REVIEW_CAP = 10;
+const MODE_LABELS: Record<string, string> = { recode: 'Re-code', alternate: 'Re-code (twin)', card: 'Card', check: 'Check' };
+
+/** Reviews and cards falling due on each of the next 14 days (today includes everything overdue). */
+function Forecast({ days }: { days: { date: string; reviews: number; cards: number }[] }) {
+  const max = Math.max(1, ...days.map((day) => day.reviews + day.cards));
+  const label = (date: string, i: number) => i === 0 ? 'Today' : new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+  const totalAhead = days.slice(1).reduce((sum, day) => sum + day.reviews + day.cards, 0);
+  return <div className="surface-card forecast">
+    <h3 className="forecast-title">Next 14 days <span className="muted small">{totalAhead} more coming</span></h3>
+    <ol className="forecast-list">
+      {days.map((day, i) => <li key={day.date} className="forecast-day">
+        <span className="forecast-label small">{label(day.date, i)}</span>
+        <span className="forecast-bar" aria-hidden="true">
+          <span className="forecast-reviews" style={{ width: `${day.reviews / max * 100}%` }} />
+          <span className="forecast-cards" style={{ width: `${day.cards / max * 100}%` }} />
+        </span>
+        <span className="forecast-count small">{day.reviews}{day.cards ? <span className="muted"> + {day.cards} {day.cards === 1 ? 'card' : 'cards'}</span> : null}</span>
+      </li>)}
+    </ol>
+  </div>;
+}
 
 function useLearning() {
   const [data, setData] = useState<LearningOverview | null>(null);
@@ -41,77 +65,116 @@ export function SkillsSection() {
   // null = not chosen yet: defaults to "Skills with activity" once there is any activity.
   const [skillFilter, setSkillFilter] = useState<string | null>(null);
   const [showAllSkills, setShowAllSkills] = useState(false);
+  // k3: key skills, when the server has any (null: no feature or no ideas file; the page then stays as it was).
+  const [keySkills, setKeySkills] = useState<KeySkillsView | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    ideasApi.skills().then((value) => { if (!cancelled) setKeySkills(value && value.tracks.length ? value : null); }, () => { /* Optional. */ });
+    return () => { cancelled = true; };
+  }, []);
+  const ideaById = new Map((keySkills?.tracks ?? []).flatMap((t) => t.courses.flatMap((c) => c.modules.flatMap((m) => m.ideas))).map((i) => [i.id, i]));
 
   if (!data && error) return <p className="error" role="alert">Unable to load your skills: {error} <button className="btn secondary" onClick={reload}>Try again</button></p>;
   if (!data) return <p className="muted" role="status">Loading your skill progress…</p>;
 
-  const independent = data.skills.filter((skill) => skill.independent > 0).length;
-  const assisted = data.skills.filter((skill) => skill.assisted > 0).length;
-  const hasLegacy = data.skills.some((skill) => skill.legacy > 0);
+  // Module skills only: cross-course concept cards ("42/872") gave no sense of growth (E-15).
+  const modules = data.skills.filter((skill) => skill.kind !== 'concept');
+  const independent = modules.filter((skill) => skill.independent > 0).length;
+  const mastered = modules.filter((skill) => (skill.lessons ?? 0) > 0 && skill.lessonsMastered === skill.lessons).length;
+  const hasLegacy = modules.some((skill) => skill.legacy > 0);
   const demonstrated = data.skills.filter((skill) => skill.projectEvidence.length > 0).length;
   const hasActivity = (skill: LearningOverview['skills'][number]) => skill.independent + skill.assisted + skill.legacy > 0 || skill.projectEvidence.length > 0;
-  const anyActivity = data.skills.some(hasActivity);
+  const anyActivity = modules.some(hasActivity);
   const filter = skillFilter ?? (anyActivity ? 'activity' : 'all');
-  const visibleSkills = data.skills.filter((skill) => {
+  const visibleSkills = modules.filter((skill) => {
     const matchesTitle = skill.title.toLowerCase().includes(skillQuery.trim().toLowerCase());
-    const matchesFilter = filter === 'all' || (filter === 'activity' && hasActivity(skill)) || (filter === 'evidence' && skill.projectEvidence.length > 0) || (filter === 'concept' && skill.kind === 'concept') || (filter === 'module' && skill.kind === 'module');
+    const matchesFilter = filter === 'all' || (filter === 'activity' && hasActivity(skill)) || (filter === 'evidence' && skill.projectEvidence.length > 0) ||
+      (filter === 'mastered' && (skill.lessons ?? 0) > 0 && skill.lessonsMastered === skill.lessons);
     return matchesTitle && matchesFilter;
   });
   const shownSkills = showAllSkills ? visibleSkills : visibleSkills.slice(0, SKILL_CARD_CAP);
 
   return <div className="learning-sections">
     {anyActivity && <div className="learning-metrics skills-metrics">
-      <div className="surface-card"><strong>{independent}</strong><span>Skills practiced on your own</span></div>
-      <div className="surface-card"><strong>{assisted}</strong><span>Skills practiced with help</span></div>
-      <div className="surface-card"><strong>{demonstrated}</strong><span>Skills shown in a project</span><span className="muted small">Self-reported</span></div>
+      <div className="surface-card"><strong>{mastered}</strong><span>Modules mastered</span><span className="muted small">Every core lesson passed without help</span></div>
+      <div className="surface-card"><strong>{independent}</strong><span>Modules practiced on your own</span></div>
+      <div className="surface-card"><strong>{demonstrated}</strong><span>Skills shown in a project</span><span className="muted small">From passed project steps</span></div>
     </div>}
     {hasLegacy && <p className="muted small">Earlier completions are kept separately because help was not tracked when you completed them.</p>}
 
     {Boolean(data.weakSkills?.length) && <section className="learning-section" aria-labelledby="weak-title">
-      <h2 id="weak-title">Your shakiest skills</h2>
+      <h2 id="weak-title">{data.weakSkills!.every((s) => s.ideaId) ? 'Weakest key ideas' : data.weakSkills!.some((s) => s.ideaId) ? 'Weakest key ideas and skills' : 'Your shakiest skills'}</h2>
       <p className="muted">Ranked by failed attempts, assisted passes, and misses you tagged as concept gaps. Practice one with a fresh set of exercises.</p>
       <ul className="review-grid">
-        {data.weakSkills!.map((skill) => <li key={skill.id} className="surface-card review-card">
-          <span className="eyebrow">{skill.kind === 'concept' ? 'Cross-course concept' : 'Module'}</span>
-          <h3>{skill.title}</h3>
-          <p className="muted small">{skill.failed} failed · {skill.assisted} assisted{skill.conceptGaps ? ` · ${skill.conceptGaps} tagged concept gap${skill.conceptGaps === 1 ? '' : 's'}` : ''} · {skill.attempts} attempts</p>
-          <div className="review-actions"><Link className="btn secondary inline-button" to={`/practice?mode=any&skill=${encodeURIComponent(skill.id)}&start=1`}>Practice this skill</Link></div>
-        </li>)}
+        {data.weakSkills!.map((skill) => {
+          // k3: a weak key idea links to its owner lesson and drills the idea itself.
+          const idea = skill.ideaId ? ideaById.get(skill.ideaId) : undefined;
+          return <li key={skill.ideaId ?? skill.id} className="surface-card review-card">
+            <span className="eyebrow">{skill.ideaId ? 'Key idea' : skill.kind === 'concept' ? 'Cross-course concept' : 'Module'}</span>
+            <h3>{skill.title}</h3>
+            <p className="muted small">{skill.failed} failed · {skill.assisted} assisted{skill.conceptGaps ? ` · ${skill.conceptGaps} tagged concept gap${skill.conceptGaps === 1 ? '' : 's'}` : ''} · {skill.attempts} attempts</p>
+            <div className="review-actions">{skill.ideaId
+              ? <>{idea && <Link className="btn secondary inline-button" to={idea.ownerUrl}>Revisit the lesson</Link>}
+                <Link className="btn ghost inline-button" to={`/practice?mode=drill&ideas=${encodeURIComponent(skill.ideaId)}&start=1`}>Drill this idea</Link></>
+              : <Link className="btn secondary inline-button" to={`/practice?mode=any&skill=${encodeURIComponent(skill.id)}&start=1`}>Practice this skill</Link>}</div>
+          </li>;
+        })}
       </ul>
     </section>}
 
+    {keySkills && <section className="learning-section" aria-labelledby="key-skills-title">
+      <h2 id="key-skills-title">Key skills</h2>
+      <p className="muted skills-progress-link">The ideas each course wants you to keep. <Link to="/skills">Open the key skills page</Link>. Module cards are below, under "Module progress".</p>
+      <Suspense fallback={<p className="muted" role="status">Loading your key skills…</p>}><KeySkillsBody data={keySkills} headingLevel={3} /></Suspense>
+    </section>}
+
+    <ModuleCards keyed={!!keySkills}>
     <section className="learning-section" aria-labelledby="skills-title">
-      <h2 id="skills-title">Skill progress</h2>
-      <p className="muted">Independent and assisted completions describe exercise work. Project evidence records where you used a skill outside the exercises.</p>
+      <h2 id="skills-title">{keySkills ? 'Module progress' : 'Skill progress'}</h2>
+      <p className="muted">One card per course module. A lesson is mastered once every core exercise in it has a pass without hints or a revealed answer. Project evidence comes from passed project steps.</p>
       <div className="skill-filters">
-        <div><label className="field-label" htmlFor="skill-search">Find a skill</label><input className="text-input" id="skill-search" type="search" value={skillQuery} onChange={(e) => { setSkillQuery(e.target.value); setShowAllSkills(false); }} placeholder="Filter by skill name" /></div>
-        <div><label className="field-label" htmlFor="skill-filter">Show</label><select id="skill-filter" value={filter} onChange={(e) => { setSkillFilter(e.target.value); setShowAllSkills(false); }}><option value="all">All skills</option><option value="activity">Skills with activity</option><option value="concept">Cross-course concepts</option><option value="module">Course modules</option><option value="evidence">Skills with project evidence</option></select></div>
+        <div><label className="field-label" htmlFor="skill-search">Find a module</label><input className="text-input" id="skill-search" type="search" value={skillQuery} onChange={(e) => { setSkillQuery(e.target.value); setShowAllSkills(false); }} placeholder="Filter by name" /></div>
+        <div><label className="field-label" htmlFor="skill-filter">Show</label><select id="skill-filter" value={filter} onChange={(e) => { setSkillFilter(e.target.value); setShowAllSkills(false); }}><option value="all">All modules</option><option value="activity">Modules with activity</option><option value="mastered">Mastered modules</option><option value="evidence">Modules with project evidence</option></select></div>
       </div>
-      <p className="muted small" role="status">{visibleSkills.length === data.skills.length
-        ? `Showing ${shownSkills.length.toLocaleString()} of ${data.skills.length.toLocaleString()} skills`
-        : `${visibleSkills.length.toLocaleString()} of ${data.skills.length.toLocaleString()} skills match${shownSkills.length < visibleSkills.length ? ` · showing the first ${shownSkills.length}` : ''}`}</p>
+      <p className="muted small" role="status">{visibleSkills.length === modules.length
+        ? `Showing ${shownSkills.length.toLocaleString()} of ${modules.length.toLocaleString()} modules`
+        : `${visibleSkills.length.toLocaleString()} of ${modules.length.toLocaleString()} modules match${shownSkills.length < visibleSkills.length ? ` · showing the first ${shownSkills.length}` : ''}`}</p>
       {visibleSkills.length ? <><div className="skill-grid">
         {shownSkills.map((skill) => {
-          const completed = skill.independent + skill.assisted + skill.legacy;
+          const lessons = skill.lessons ?? 0;
+          const masteredLessons = skill.lessonsMastered ?? 0;
+          const complete = skill.lessonsComplete ?? 0;
           return <article key={skill.id} className="surface-card skill-card">
-            <div className="skill-heading"><h3>{skill.title}{skill.kind === 'concept' && <> <span className="concept-tag small">concept</span></>}</h3><span className="muted small">{completed}/{skill.total} completed</span></div>
-            <div className="skill-progress" role="img" aria-label={`${skill.independent} independent, ${skill.assisted} assisted, ${skill.legacy} earlier completions out of ${skill.total} exercises`}>
-              <span className="independent" style={{ width: `${skill.total ? skill.independent / skill.total * 100 : 0}%` }} />
-              <span className="assisted" style={{ width: `${skill.total ? skill.assisted / skill.total * 100 : 0}%` }} />
-              <span className="legacy" style={{ width: `${skill.total ? skill.legacy / skill.total * 100 : 0}%` }} />
+            <div className="skill-heading"><h3>{skill.title}</h3><span className="muted small">{lessons ? `${masteredLessons}/${lessons} lessons mastered` : 'Optional practice'}</span></div>
+            {lessons > 0 && <div className="skill-progress" role="img" aria-label={`${masteredLessons} mastered and ${Math.max(0, complete - masteredLessons)} complete with items to redo, of ${lessons} lessons`}>
+              <span className="independent" style={{ width: `${masteredLessons / lessons * 100}%` }} />
+              <span className="assisted" style={{ width: `${Math.max(0, complete - masteredLessons) / lessons * 100}%` }} />
+            </div>}
+            <div className="skill-counts">
+              {lessons > 0 && <span className="independent-text">{masteredLessons} mastered</span>}
+              {complete > masteredLessons && <span className="assisted-text">{complete - masteredLessons} complete, items to redo</span>}
+              {skill.independent > 0 && <span className="muted">{skill.independent} exercises on your own</span>}
+              {skill.legacy > 0 && <span className="muted">{skill.legacy} earlier</span>}
             </div>
-            <div className="skill-counts"><span className="independent-text">{skill.independent} independent</span><span className="assisted-text">{skill.assisted} assisted</span>{skill.legacy > 0 && <span className="muted">{skill.legacy} earlier</span>}</div>
-            <p className="skill-footer small">
-              <span className="muted">{skill.projectEvidence.length ? `${skill.projectEvidence.length} project ${skill.projectEvidence.length === 1 ? 'demonstration' : 'demonstrations'}` : 'No project evidence yet.'}</span>
-              <Link to={evidenceLink(skill.id)} aria-label={`Add project evidence for ${skill.title}`}>Add project evidence</Link>
-            </p>
+            {skill.projectEvidence.length > 0 && <p className="skill-footer small"><span className="muted">{skill.projectEvidence.length} project {skill.projectEvidence.length === 1 ? 'step' : 'steps'}</span>
+              <Link to={evidenceLink(skill.id)}>See evidence</Link></p>}
           </article>;
         })}
       </div>
-      {visibleSkills.length > SKILL_CARD_CAP && <p className="skill-more"><button type="button" className="btn secondary" aria-expanded={showAllSkills} onClick={() => setShowAllSkills((value) => !value)}>{showAllSkills ? 'Show fewer skills' : `Show all ${visibleSkills.length.toLocaleString()} skills`}</button></p>}
-      </> : <p className="muted">{!data.skills.length ? 'No skills are available yet.' : filter === 'activity' && !anyActivity && !skillQuery.trim() ? 'No activity yet. Solve an exercise to see skills here.' : 'No skills match these filters. Try another name or show all skills.'}</p>}
+      {visibleSkills.length > SKILL_CARD_CAP && <p className="skill-more"><button type="button" className="btn secondary" aria-expanded={showAllSkills} onClick={() => setShowAllSkills((value) => !value)}>{showAllSkills ? 'Show fewer modules' : `Show all ${visibleSkills.length.toLocaleString()} modules`}</button></p>}
+      </> : <p className="muted">{!modules.length ? 'No skills are available yet.' : filter === 'activity' && !anyActivity && !skillQuery.trim() ? 'No activity yet. Solve an exercise to see modules here.' : 'No modules match these filters. Try another name or show all modules.'}</p>}
     </section>
+    </ModuleCards>
   </div>;
+}
+
+/** k3: with key skills on the tab, the module cards fold away behind one toggle (they stay for courses without ideas). */
+function ModuleCards({ keyed, children }: { keyed: boolean; children: ReactNode }) {
+  if (!keyed) return <>{children}</>;
+  return <details className="module-cards-fold">
+    <summary className="btn secondary">Module progress cards (every module)</summary>
+    {children}
+  </details>;
 }
 
 export function ReviewsSection() {
@@ -138,28 +201,44 @@ export function ReviewsSection() {
 
   const reviews = data.reviews;
   const upcoming = data.upcomingReviews ?? [];
+  const redo = data.redo ?? [];
   const shown = showAll ? reviews : reviews.slice(0, REVIEW_CAP);
   const skillIds = [...new Set(reviews.map((r) => r.skillId))];
+  const cards = reviews.filter((r) => r.mode === 'card').length;
+  const recodes = reviews.filter((r) => r.mode === 'recode' || r.mode === 'alternate').length;
+  const total = reviews.length + redo.length;
 
   return <div className="learning-sections">
     <section aria-labelledby="reviews-title">
       <div className="page-heading reviews-heading">
-        <h2 id="reviews-title">Due now <span className="muted small">{reviews.length}</span></h2>
-        {reviews.length > 0 && <div className="review-actions">
-          <Link className="btn primary inline-button" to="/practice?mode=daily&start=1">Start daily review ({Math.min(reviews.length, 10)})</Link>
-          <button type="button" className="btn ghost" aria-disabled={Boolean(busy) || undefined} onClick={() => void defer(skillIds, '*')}>{busy === '*' ? 'Snoozing…' : 'Snooze all until tomorrow'}</button>
+        <h2 id="reviews-title">Due now <span className="muted small">{total}</span></h2>
+        {total > 0 && <div className="review-actions">
+          <Link className="btn primary inline-button" to="/practice?mode=daily&start=1">Start today's reviews</Link>
+          {reviews.length > 0 && <button type="button" className="btn ghost" aria-disabled={Boolean(busy) || undefined} onClick={() => void defer(skillIds, '*')}>{busy === '*' ? 'Snoozing…' : 'Snooze all until tomorrow'}</button>}
         </div>}
       </div>
-      <p className="muted">Each review revisits a skill with a different exercise. Concept reviews may come from an earlier course that practices the same idea. Clearing a due review without hints earns bonus XP.</p>
+      <p className="muted">{total > 0 ? <>The whole queue: {reviews.length - cards} {reviews.length - cards === 1 ? 'review' : 'reviews'} ({recodes} re-coded from memory), {cards} {cards === 1 ? 'card' : 'cards'}{data.newCards ? ` plus ${data.newCards} new` : ''}, and {redo.length} {redo.length === 1 ? 'redo' : 'redos'}. A daily session takes a few at a time. </> : null}
+        Code you learned comes back on day 1, 7 and 30 to re-write from a blank editor, then at growing intervals with no cap; an item retires after two passes at long intervals. Quick formats get one next-day check.</p>
+      {data.forecast && data.forecast.length > 0 && <Forecast days={data.forecast} />}
+      {redo.length > 0 && <section className="learning-section" aria-labelledby="redo-title">
+        <h3 id="redo-title">To redo <span className="muted small">{redo.length}</span></h3>
+        <p className="muted small">Core exercises you passed with help (a hint, the solution, a copied answer), and extra practice your miss tags asked for. Redo them from a blank editor to master their lessons. The path does not wait for them.</p>
+        <ul className="compact-list surface-card upcoming-list">{redo.map((item) => <li key={item.exerciseId} className="upcoming-review-row">
+          <div><strong>{item.lessonTitle}</strong><span className="muted small">{item.title}</span><span className="muted small">{item.reason}</span></div>
+          <div><span className="muted small">{item.kind === 'redo' ? 'Redo' : 'Extra practice'}</span></div>
+        </li>)}</ul>
+      </section>}
       {actionError && <p className="error" role="alert">Could not update the review schedule: {actionError}</p>}
       {note && <p className="success-text" role="status">{note}</p>}
       {reviews.length ? <>
         <ul className="review-grid" id="review-list">
           {shown.map((review) => <li className="surface-card review-card" key={`${review.skillId}-${review.sourceExerciseId}-${review.exerciseId}`}>
             <span className="eyebrow">{review.skillTitle}</span><h3>{review.title}</h3>
-            <p className="muted small">{review.reason}</p>
+            <p className="muted small"><span className="review-mode-tag">{MODE_LABELS[review.mode] ?? 'Review'}</span> {review.reason}</p>
             <p className="muted small">Due {displayDate(review.dueAt)}</p>
-            <div className="review-actions"><Link className="btn secondary inline-button" to={review.url}>Practice</Link>
+            {/* Every due item is answered in the daily review, which presents it the way it counts (blank editor for
+                re-codes, from memory for checks); the lesson page shows your old answer. */}
+            <div className="review-actions"><Link className="btn secondary inline-button" to="/practice?mode=daily&start=1">{review.mode === 'recode' || review.mode === 'alternate' ? 'Re-code in a session' : 'Review in a session'}</Link>
               <button className="btn ghost" aria-disabled={Boolean(busy) || undefined} onClick={() => void defer([review.skillId], review.skillId)} aria-label={`Review ${review.skillTitle} tomorrow`}>{busy === review.skillId ? 'Saving…' : 'Tomorrow'}</button></div>
           </li>)}
         </ul>
@@ -183,47 +262,16 @@ export function LibrarySection() {
   const { data, setData, error, reload } = useLearning();
   const { hash } = useLocation();
   const [params] = useSearchParams();
+  // A module card's "See evidence" link names a skill; its rows are listed first.
   const requestedSkill = params.get('evidence') ?? '';
-  const [skillId, setSkillId] = useState(requestedSkill);
-  const [formOpen, setFormOpen] = useState(Boolean(requestedSkill));
-  const [title, setTitle] = useState('');
-  const [artifact, setArtifact] = useState('');
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [evidenceError, setEvidenceError] = useState('');
-  const [saved, setSaved] = useState('');
   const [bookmarkBusy, setBookmarkBusy] = useState('');
   const [bookmarkError, setBookmarkError] = useState('');
-  const evidenceSkillSelect = useRef<HTMLSelectElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
-
-  // A skill card's "Add project evidence" link opens the form with that skill picked.
-  useEffect(() => { if (requestedSkill) { setSkillId(requestedSkill); setFormOpen(true); setSaved(''); } }, [requestedSkill]);
-  useEffect(() => { if (data && !skillId) setSkillId(data.skills[0]?.id ?? ''); }, [data, skillId]);
 
   useEffect(() => {
     if (!data || !['#bookmarks', '#project-evidence'].includes(hash)) return;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(hash.slice(1))?.scrollIntoView();
-      if (hash === '#project-evidence' && requestedSkill) evidenceSkillSelect.current?.focus({ preventScroll: true });
-    });
+    const frame = window.requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView());
     return () => window.cancelAnimationFrame(frame);
-  }, [Boolean(data), hash, requestedSkill]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const addEvidence = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (saving) return;
-    setSaving(true); setEvidenceError(''); setSaved('');
-    try {
-      await api.projectEvidence({ skillId, title: title.trim(), artifact: artifact.trim(), note: note.trim() });
-      setSaved('Project evidence saved.');
-      setTitle(''); setArtifact(''); setNote('');
-      setFormOpen(false);
-      window.requestAnimationFrame(() => addButton.current?.focus());
-      reload();
-    } catch (e) { setEvidenceError(errMsg(e)); }
-    finally { setSaving(false); }
-  };
+  }, [Boolean(data), hash]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeBookmark = async (bookmark: LearningOverview['bookmarks'][number]) => {
     if (bookmarkBusy) return;
@@ -235,8 +283,19 @@ export function LibrarySection() {
     finally { setBookmarkBusy(''); }
   };
 
+  // Evidence is recorded automatically when a project step passes its checks (artifact "project:<id>/<step>");
+  // entries from the old manual form are kept and marked as self-reported.
   const evidence = (data?.skills ?? []).flatMap((skill) => skill.projectEvidence.map((item) => ({ ...item, skillTitle: skill.title })))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => Number(b.skillId === requestedSkill) - Number(a.skillId === requestedSkill) || b.createdAt.localeCompare(a.createdAt));
+  // One project step records a row per skill: show the step once, with its skills.
+  const steps = new Map<string, { title: string; note: string; artifact: string; createdAt: string; automatic: boolean; skills: string[] }>();
+  for (const item of evidence) {
+    const automatic = item.artifact.startsWith('project:');
+    const key = automatic ? item.artifact : `manual:${item.id}`;
+    const entry = steps.get(key) ?? { title: item.title, note: item.note, artifact: item.artifact, createdAt: item.createdAt, automatic, skills: [] };
+    if (!entry.skills.includes(item.skillTitle)) entry.skills.push(item.skillTitle);
+    steps.set(key, entry);
+  }
 
   return <div className="learning-sections">
     {error && <p className="error" role="alert">Unable to load your library: {error} <button className="btn secondary" onClick={reload}>Try again</button></p>}
@@ -250,39 +309,15 @@ export function LibrarySection() {
         </ul> : <p className="muted">No bookmarks yet. Bookmark a lesson to come back to it quickly.</p>}
       </section>
       <section id="project-evidence" className="surface-card" aria-labelledby="evidence-title">
-        <div className="evidence-heading">
-          <h2 id="evidence-title">Project evidence</h2>
-          {!formOpen && <button ref={addButton} type="button" className="btn secondary" aria-expanded={false} aria-controls="evidence-form" onClick={() => { setFormOpen(true); setSaved(''); window.requestAnimationFrame(() => evidenceSkillSelect.current?.focus()); }}>Add evidence</button>}
-        </div>
-        <p className="muted small">Where you used a skill outside the exercises: a repository, PR, deployed feature, or local project. It does not change completion or award XP.</p>
-        {saved && <p className="success-text" role="status">{saved}</p>}
-        {formOpen && <form id="evidence-form" onSubmit={addEvidence} className="evidence-form">
-          <label className="field-label" htmlFor="evidence-skill">Skill</label>
-          <select id="evidence-skill" ref={evidenceSkillSelect} value={skillId} onChange={(e) => setSkillId(e.target.value)} required disabled={!data.skills.length}>
-            {([['concept', 'Cross-course concepts'], ['module', 'Course modules']] as const).map(([kind, label]) => <optgroup key={kind} label={label}>
-              {data.skills.filter((skill) => skill.kind === kind).sort((a, b) => a.title.localeCompare(b.title))
-                .map((skill) => <option key={skill.id} value={skill.id}>{skill.title}</option>)}
-            </optgroup>)}
-          </select>
-          <label className="field-label" htmlFor="evidence-project">Project or feature</label>
-          <input className="text-input" id="evidence-project" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={160} placeholder="Inventory app: prevent overselling" readOnly={saving} />
-          <label className="field-label" htmlFor="evidence-artifact">Artifact URL or project path</label>
-          <input className="text-input" id="evidence-artifact" value={artifact} onChange={(e) => setArtifact(e.target.value)} required maxLength={1000} placeholder="https://github.com/you/project/pull/42" readOnly={saving} />
-          <label className="field-label" htmlFor="evidence-note">What did you demonstrate and verify?</label>
-          <textarea className="text-input" id="evidence-note" value={note} onChange={(e) => setNote(e.target.value)} required maxLength={4000} rows={4} placeholder="Describe your contribution, tradeoffs, and tests or outcomes." readOnly={saving} />
-          {evidenceError && <p className="error" role="alert">Evidence could not be saved: {evidenceError}</p>}
-          <div className="review-actions">
-            <button className="btn primary" type="submit" aria-disabled={saving || !data.skills.length || undefined}>{saving ? 'Saving…' : 'Save evidence'}</button>
-            <button className="btn ghost" type="button" onClick={() => { setFormOpen(false); window.requestAnimationFrame(() => addButton.current?.focus()); }}>Cancel</button>
-          </div>
-        </form>}
-        {evidence.length > 0 && <ul className="evidence-list">{evidence.map((item) => {
+        <div className="evidence-heading"><h2 id="evidence-title">Project evidence</h2></div>
+        <p className="muted small">Recorded for you when a project step passes its checks (<code>bf check</code>), against the skills that step uses. It does not change lesson completion.</p>
+        {steps.size > 0 ? <ul className="evidence-list">{[...steps.entries()].map(([key, item]) => {
           const href = safeArtifactLink(item.artifact);
-          return <li key={item.id}><span className="eyebrow">{item.skillTitle}</span><strong>{item.title}</strong>
-            <p className="artifact-reference">{href ? <a href={href} target="_blank" rel="noopener noreferrer">{item.artifact}</a> : item.artifact}</p>
-            <p className="evidence-note">{item.note}</p><span className="muted small">Added {displayDate(item.createdAt)}</span></li>;
-        })}</ul>}
-        {!evidence.length && !formOpen && <p className="muted">Nothing recorded yet.</p>}
+          return <li key={key}><span className="eyebrow">{item.skills.join(' · ')}</span><strong>{item.title}</strong>
+            {!item.automatic && <p className="artifact-reference">{href ? <a href={href} target="_blank" rel="noopener noreferrer">{item.artifact}</a> : item.artifact}</p>}
+            <p className="evidence-note">{item.note}</p>
+            <span className="muted small">{item.automatic ? 'Passed' : 'Added (self-reported)'} {displayDate(item.createdAt)}</span></li>;
+        })}</ul> : <p className="muted">Nothing yet. Pass a step of a <Link to="/projects">project</Link> and it shows up here.</p>}
       </section>
     </div>}
     <NotesSection />

@@ -1,0 +1,308 @@
+{
+  "course": "testing-quality",
+  "modules": {
+    "assertions": [
+      {
+        "id": "testing-quality/assertions/identity-vs-structure",
+        "idea": "strictEqual compares primitives and references; deepStrictEqual compares structure. Pick the one that states the requirement.",
+        "why": "Wrong equality makes tests pass on broken copies or fail on correct ones.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/assertions/strict-equality"
+        ],
+        "exercises": [
+          "testing-quality/assertions/strict-equality/output-failure-fields",
+          "testing-quality/assertions/strict-equality/deep-equal",
+          "testing-quality/assertions/strict-equality/quiz-deep-strict",
+          "testing-quality/assertions/strict-equality/quiz-strict-types",
+          "testing-quality/assertions/strict-equality/output-identity"
+        ],
+        "laterCourses": [
+          "read-js/trace-state/references"
+        ],
+        "sig": "deepStrictEqual|strictEqual|deepEqual|toEqual"
+      },
+      {
+        "id": "testing-quality/assertions/assert-the-error",
+        "idea": "Assert failures with assert.throws or await assert.rejects and check the error type or code, not just that something threw.",
+        "why": "Tests that accept any error pass when the code crashes for the wrong reason.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/assertions/errors-and-helpers"
+        ],
+        "exercises": [
+          "testing-quality/assertions/errors-and-helpers/throws-any",
+          "testing-quality/assertions/errors-and-helpers/assert-throws-message",
+          "testing-quality/assertions/errors-and-helpers/quiz-pass-function",
+          "testing-quality/assertions/errors-and-helpers/output-throws",
+          "testing-quality/assertions/errors-and-helpers/capture-error",
+          "testing-quality/assertions/errors-and-helpers/quiz-rejects"
+        ],
+        "laterCourses": [
+          "async-js/patterns/error-handling-async"
+        ],
+        "sig": "assert\\.throws|assert\\.rejects|rejects\\.toThrow|expect.{0,20}reject"
+      },
+      {
+        "id": "testing-quality/assertions/builders-not-branches",
+        "idea": "Remove repeated setup with small builders (makeUser({ overrides })), never with conditionals inside tests.",
+        "why": "Logic in tests is untested code.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "testing-quality/assertions/errors-and-helpers"
+        ],
+        "exercises": [
+          "testing-quality/assertions/errors-and-helpers/output-helper"
+        ],
+        "laterCourses": [
+          "project-task-api/lists-tests/api-tests"
+        ],
+        "sig": "builder|test (data )?factory|overrides"
+      }
+    ],
+    "test-design": [
+      {
+        "id": "testing-quality/test-design/test-boundaries",
+        "idea": "Test at and around every boundary: empty, one, max, max + 1, and off-by-one positions.",
+        "why": "Most bugs live at boundaries; pagination and limits are full of them.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "testing-quality/test-design/boundaries"
+        ],
+        "exercises": [
+          "testing-quality/test-design/boundaries/boundary-probes",
+          "testing-quality/test-design/boundaries/output-boundary-bug",
+          "testing-quality/test-design/boundaries/pages-needed",
+          "testing-quality/test-design/boundaries/grade-band",
+          "testing-quality/test-design/boundaries/plan-boundary-tests"
+        ],
+        "laterCourses": [
+          "fullstack-crud/api-patterns/pagination"
+        ],
+        "sig": "boundar|off-by-one|edge case"
+      },
+      {
+        "id": "testing-quality/test-design/equivalence-classes",
+        "idea": "Partition inputs into equivalence classes and test one representative of each, including the invalid classes.",
+        "why": "Gives coverage of behaviour with few tests.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "testing-quality/test-design/equivalence"
+        ],
+        "exercises": [
+          "testing-quality/test-design/equivalence/classify-number",
+          "testing-quality/test-design/equivalence/tw-shipping-cost",
+          "testing-quality/test-design/equivalence/quiz-same-class",
+          "testing-quality/test-design/equivalence/quiz-new-class"
+        ],
+        "laterCourses": [],
+        "sig": "equivalence (class|partition)"
+      },
+      {
+        "id": "testing-quality/test-design/arrange-act-assert",
+        "idea": "Structure each test as arrange, act, assert, with one act and a name that states the behaviour.",
+        "why": "Readable tests are maintained; unreadable ones are deleted.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "testing-quality/test-design/arrange-act-assert"
+        ],
+        "exercises": [
+          "testing-quality/test-design/arrange-act-assert/run-case",
+          "testing-quality/test-design/arrange-act-assert/quiz-find-act",
+          "testing-quality/test-design/arrange-act-assert/is-well-ordered"
+        ],
+        "laterCourses": [
+          "engineering-practice/practice/testing"
+        ],
+        "sig": "arrange.{0,10}act|AAA\\b"
+      }
+    ],
+    "test-writing": [
+      {
+        "id": "testing-quality/test-writing/suites-judged-by-bugs-caught",
+        "idea": "A suite is judged by which plausible bugs it catches (mutants), not by how many lines it runs.",
+        "why": "This is how BootForge grades your tests, and how real reviewers judge them.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/test-writing/string-suites",
+          "testing-quality/test-writing/array-suites",
+          "testing-quality/test-writing/validator-suites",
+          "testing-quality/test-writing/cart-suites"
+        ],
+        "exercises": [
+          "testing-quality/test-writing/array-suites/quiz-detect-mutation"
+        ],
+        "laterCourses": [
+          "project-task-api",
+          "read-js",
+          "engineering-practice/practice/testing"
+        ],
+        "sig": "mutant|write (a |the )?test|failing test"
+      },
+      {
+        "id": "testing-quality/test-writing/table-driven-cases",
+        "idea": "Use table-driven tests for many input and output pairs, with each case named.",
+        "why": "Validators and calculators have many cases; tables keep them reviewable.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "testing-quality/test-writing/validator-suites",
+          "testing-quality/test-writing/cart-suites"
+        ],
+        "exercises": [
+          "testing-quality/test-writing/validator-suites/tw-username",
+          "testing-quality/test-writing/validator-suites/tw-password-policy",
+          "testing-quality/test-writing/cart-suites/tw-cart-total",
+          "testing-quality/test-writing/cart-suites/tw-apply-discount",
+          "testing-quality/test-writing/validator-suites/quiz-both-verdicts",
+          "testing-quality/test-writing/cart-suites/quiz-integer-cents"
+        ],
+        "laterCourses": [],
+        "sig": "table.driven|test\\.each|for each case"
+      },
+      {
+        "id": "testing-quality/test-writing/cover-error-paths",
+        "idea": "Cover invalid input and error branches, not just the happy path.",
+        "why": "Error paths are where production incidents start.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/test-writing/validator-suites"
+        ],
+        "exercises": [
+          "testing-quality/test-writing/validator-suites/tw-username",
+          "testing-quality/test-writing/validator-suites/tw-password-policy",
+          "testing-quality/test-writing/validator-suites/tw-validate-age"
+        ],
+        "laterCourses": [
+          "express-api/middleware-and-routing/rest-integration"
+        ],
+        "sig": "error path|unhappy path|invalid input test"
+      }
+    ],
+    "testable-design": [
+      {
+        "id": "testing-quality/testable-design/pure-core-thin-shell",
+        "idea": "Move logic into pure functions and keep the I/O shell thin, so most tests need no mocks.",
+        "why": "Fast, deterministic tests come from design, not from mocking tools.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "testing-quality/testable-design/pure-functions"
+        ],
+        "exercises": [
+          "testing-quality/testable-design/pure-functions/validate-order-core",
+          "testing-quality/testable-design/pure-functions/quiz-pure-pick",
+          "testing-quality/testable-design/pure-functions/simulate-bank"
+        ],
+        "laterCourses": [
+          "functions-deep/applied-patterns/pure-functions"
+        ],
+        "sig": "pure core|thin shell|functional core"
+      },
+      {
+        "id": "testing-quality/testable-design/inject-time-and-randomness",
+        "idea": "Inject clocks, random sources and loggers (or use mock.timers) so tests are deterministic.",
+        "why": "Date.now() and Math.random() inside logic make tests flaky.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "testing-quality/testable-design/injected-dependencies"
+        ],
+        "exercises": [
+          "testing-quality/testable-design/injected-dependencies/process-order",
+          "testing-quality/testable-design/injected-dependencies/quiz-why-inject",
+          "testing-quality/testable-design/injected-dependencies/retry-delays",
+          "testing-quality/testable-design/injected-dependencies/stamp-record",
+          "testing-quality/testable-design/injected-dependencies/create-stopwatch"
+        ],
+        "laterCourses": [
+          "engineering-practice/code-design/dependency-injection",
+          "dates-formatting"
+        ],
+        "sig": "inject(ed)? (a |the )?clock|fake clock|mock\\.timers|Date\\.now|Math\\.random"
+      },
+      {
+        "id": "testing-quality/testable-design/fakes-over-mocks",
+        "idea": "Prefer a simple fake (an in-memory repository) to mocking every call and asserting call order.",
+        "why": "Mock-heavy tests break on refactors and miss real bugs.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/testable-design/injected-dependencies"
+        ],
+        "exercises": [
+          "testing-quality/testable-design/injected-dependencies/quiz-fake-logger",
+          "testing-quality/testable-design/injected-dependencies/create-stopwatch"
+        ],
+        "laterCourses": [
+          "data-access/repositories/repository-basics"
+        ],
+        "sig": "\\bfake\\b|\\bmock(s|ed)?\\b|\\bstub"
+      }
+    ],
+    "quality-judgment": [
+      {
+        "id": "testing-quality/quality-judgment/coverage-is-not-testing",
+        "idea": "Coverage shows which lines ran, not which behaviours were checked; assertions do the testing.",
+        "why": "Teams chase 100% coverage and still ship bugs.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/quality-judgment/smells-and-myths"
+        ],
+        "exercises": [
+          "testing-quality/quality-judgment/smells-and-myths/quiz-coverage-myth"
+        ],
+        "laterCourses": [],
+        "sig": "coverage"
+      },
+      {
+        "id": "testing-quality/quality-judgment/fix-flaky-causes",
+        "idea": "Flaky tests come from time, order, shared state and the network; fix the cause rather than adding retries.",
+        "why": "Retried flaky tests hide real races.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "testing-quality/quality-judgment/smells-and-myths"
+        ],
+        "exercises": [
+          "testing-quality/quality-judgment/smells-and-myths/quiz-flaky-cause",
+          "testing-quality/quality-judgment/smells-and-myths/quiz-sleep-smell",
+          "testing-quality/quality-judgment/smells-and-myths/quiz-order-dependence"
+        ],
+        "laterCourses": [
+          "debugging-craft/async-bugs/races-ordering"
+        ],
+        "sig": "flaky|flak(e|iness)|test order"
+      },
+      {
+        "id": "testing-quality/quality-judgment/review-suite-by-missing-bug",
+        "idea": "Review a test suite by asking which plausible bug would slip through it.",
+        "why": "It is the fastest way to find the missing test in a PR.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "testing-quality/quality-judgment/reviewing-suites"
+        ],
+        "exercises": [
+          "testing-quality/quality-judgment/reviewing-suites/quiz-review-first-question",
+          "testing-quality/quality-judgment/reviewing-suites/review-random-suite",
+          "testing-quality/quality-judgment/reviewing-suites/review-discount-suite",
+          "testing-quality/quality-judgment/reviewing-suites/review-time-suite"
+        ],
+        "laterCourses": [
+          "engineering-practice/practice/reviews"
+        ],
+        "sig": "which bug.{0,40}(slip|miss|pass)|test (suite )?review|missing test"
+      }
+    ]
+  }
+}

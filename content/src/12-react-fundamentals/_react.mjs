@@ -18,7 +18,8 @@ is an array whose items are elements or strings (use \`[]\` when empty).
 
 /**
  * Immutable-update exercise: like fnEx, but every case also asserts the inputs
- * were not mutated and (unless sameRef) that a NEW object/array was returned.
+ * were not mutated and that a NEW object/array was returned (with `sameRef: true`, that the SAME input
+ * object came back, for "return state unchanged" cases).
  */
 export function immutEx({
   slug,
@@ -43,7 +44,7 @@ const snapshot = JSON.parse(JSON.stringify(args));
 const got = mod.${fn}(...args);
 assert.deepStrictEqual(got, ${JSON.stringify(c.expect)});
 assert.deepStrictEqual(args, snapshot, 'inputs must not be mutated — build NEW objects/arrays instead');
-${c.sameRef ? '' : `assert.notStrictEqual(got, args[0], 'return a NEW object/array, not the (mutated or unmutated) input');`}
+${c.sameRef ? `assert.strictEqual(got, args[0], 'nothing changed, so return the same object (React then skips the re-render)');` : `assert.notStrictEqual(got, args[0], 'return a NEW object/array, not the (mutated or unmutated) input');`}
 `,
   }));
   return codeEx({

@@ -1,0 +1,409 @@
+{
+ "course": "git-workflow",
+ "generatedAt": "2026-11-13T02:13:23.527Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 187,
+ "mutable": 75,
+ "mutants": 357,
+ "killed": 318,
+ "survived": 39,
+ "exercisesWithSurvivors": 23,
+ "byClass": {
+  "constant-return": {
+   "generated": 63,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 74,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 36,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 99,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 9,
+   "survived": 7
+  },
+  "guard-order": {
+   "generated": 29,
+   "survived": 22
+  },
+  "off-by-one": {
+   "generated": 24,
+   "survived": 3
+  },
+  "compare-flip": {
+   "generated": 23,
+   "survived": 7
+  }
+ },
+ "survivors": {
+  "git-workflow/branches-refs/refs-head/branches-containing": [
+   {
+    "class": "guard-order",
+    "description": "guard `c === target` and guard `seen.has(c)` swapped",
+    "line": 6,
+    "diff": "      const c = stack.pop();\n-     if (c === target) return true;\n-     if (seen.has(c)) continue;\n+     if (seen.has(c)) continue;\n+     if (c === target) return true;\n      seen.add(c);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/branches-refs/refs-head/delete-check": [
+   {
+    "class": "guard-order",
+    "description": "guard `c === target` and guard `seen.has(c)` swapped",
+    "line": 6,
+    "diff": "      const c = stack.pop();\n-     if (c === target) return true;\n-     if (seen.has(c)) continue;\n+     if (seen.has(c)) continue;\n+     if (c === target) return true;\n      seen.add(c);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!(ref in repo.refs)` and guard `repo.HEAD === 'ref: ' + ref` swapped",
+    "line": 15,
+    "diff": "    const ref = 'refs/heads/' + name;\n-   if (!(ref in repo.refs)) return 'missing';\n-   if (repo.HEAD === 'ref: ' + ref) return 'current';\n+   if (repo.HEAD === 'ref: ' + ref) return 'current';\n+   if (!(ref in repo.refs)) return 'missing';\n    const head = repo.HEAD.startsWith('ref: ') ? repo.refs[repo.HEAD.slice(5)] : repo.HEAD;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/branches-refs/refs-head/run-session": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...r.refs, … }` → `Object.assign(r.refs, …)` (writes into the input)",
+    "line": 25,
+    "diff": "        if (ref in r.refs) throw new Error('branch exists: ' + o.name);\n-       return { ...r, refs: { ...r.refs, [ref]: head } };\n+       return { ...r, refs: Object.assign(r.refs, { [ref]: head }) };\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `c === target` and guard `seen.has(c)` swapped",
+    "line": 7,
+    "diff": "      const c = stack.pop();\n-     if (c === target) return true;\n-     if (seen.has(c)) continue;\n+     if (seen.has(c)) continue;\n+     if (c === target) return true;\n      seen.add(c);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `'refs/heads/' + o.target in r.refs` and guard `o.target in r.commits` swapped",
+    "line": 30,
+    "diff": "      case 'switch':\n-       if ('refs/heads/' + o.target in r.refs) return { ...r, HEAD: 'ref: refs/heads/' + o.target };\n-       if (o.target in r.commits) return { ...r, HEAD: o.target };\n+       if (o.target in r.commits) return { ...r, HEAD: o.target };\n+       if ('refs/heads/' + o.target in r.refs) return { ...r, HEAD: 'ref: refs/heads/' + o.target };\n        throw new Error('invalid reference: ' + o.target);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...r.commits, … }` → `Object.assign(r.commits, …)` (writes into the input)",
+    "line": 18,
+    "diff": "      case 'commit': {\n-       const commits = { ...r.commits, [o.id]: { parents: head ? [head] : [], message: o.message } };\n+       const commits = Object.assign(r.commits, { [o.id]: { parents: head ? [head] : [], message: o.message } });\n        if (r.HEAD.startsWith('ref: ')) return { ...r, commits, refs: { ...r.refs, [r.HEAD.slice(5)]: o.id } };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "git-workflow/branches-refs/refs-head/switch-to": [
+   {
+    "class": "guard-order",
+    "description": "guard `'refs/heads/' + target in repo.refs` and guard `'refs/tags/' + target in repo.refs` swapped",
+    "line": 2,
+    "diff": "  export function switchTo(repo, target) {\n-   if ('refs/heads/' + target in repo.refs) return { ...repo, HEAD: 'ref: refs/heads/' + target };\n-   if ('refs/tags/' + target in repo.refs) return { ...repo, HEAD: repo.refs['refs/tags/' + target] };\n+   if ('refs/tags/' + target in repo.refs) return { ...repo, HEAD: repo.refs['refs/tags/' + target] };\n+   if ('refs/heads/' + target in repo.refs) return { ...repo, HEAD: 'ref: refs/heads/' + target };\n    if (target in repo.commits) return { ...repo, HEAD: target };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `'refs/tags/' + target in repo.refs` and guard `target in repo.commits` swapped",
+    "line": 3,
+    "diff": "    if ('refs/heads/' + target in repo.refs) return { ...repo, HEAD: 'ref: refs/heads/' + target };\n-   if ('refs/tags/' + target in repo.refs) return { ...repo, HEAD: repo.refs['refs/tags/' + target] };\n-   if (target in repo.commits) return { ...repo, HEAD: target };\n+   if (target in repo.commits) return { ...repo, HEAD: target };\n+   if ('refs/tags/' + target in repo.refs) return { ...repo, HEAD: repo.refs['refs/tags/' + target] };\n    throw new Error('invalid reference: ' + target);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/branches-refs/revisions-reset/rev-list": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `n > 0`",
+    "line": 13,
+    "diff": "      if (op === '~') for (let i = 0; i < n && id; i++) id = repo.commits[id].parents[0] ?? null;\n-     else if (n > 0) id = repo.commits[id].parents[n - 1] ?? null;\n+     else if (n >= 0) id = repo.commits[id].parents[n - 1] ?? null;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "git-workflow/collaboration/bisect/bisect-next": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `d < hi - lo`",
+    "line": 7,
+    "diff": "    const mid = Math.floor((lo + hi) / 2);\n-   for (let d = 0; d < hi - lo; d++) {\n+   for (let d = 0; d <= hi - lo; d++) {\n      for (const i of d === 0 ? [mid] : [mid + d, mid - d]) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "git-workflow/collaboration/bisect/classify-exit": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `code >= 1`",
+    "line": 4,
+    "diff": "    if (code === 125) return 'skip';\n-   if (code >= 1 && code <= 127) return 'bad';\n+   if (code >= 0 && code <= 127) return 'bad';\n    return 'abort';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `code === 0` and guard `code === 125` swapped",
+    "line": 2,
+    "diff": "  export function classifyExit(code) {\n-   if (code === 0) return 'good';\n-   if (code === 125) return 'skip';\n+   if (code === 125) return 'skip';\n+   if (code === 0) return 'good';\n    if (code >= 1 && code <= 127) return 'bad';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/collaboration/commit-messages/lint-message": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `l.length > 72`",
+    "line": 9,
+    "diff": "    if (lines.length > 1 && lines[1] !== '') out.push('no-blank-line');\n-   if (lines.slice(1).some((l) => l.length > 72)) out.push('body-line-too-long');\n+   if (lines.slice(1).some((l) => l.length >= 72)) out.push('body-line-too-long');\n    return out;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `subject.length > 72`",
+    "line": 6,
+    "diff": "    if (subject.trim() === '') out.push('empty-subject');\n-   if (subject.length > 72) out.push('subject-too-long');\n+   if (subject.length >= 72) out.push('subject-too-long');\n    if (subject.endsWith('.')) out.push('subject-period');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "git-workflow/collaboration/commit-messages/next-version": [
+   {
+    "class": "guard-order",
+    "description": "guard `level === 3` and guard `level === 2` swapped",
+    "line": 12,
+    "diff": "    const [maj, min, pat] = version.split('.').map(Number);\n-   if (level === 3) return maj + 1 + '.0.0';\n-   if (level === 2) return maj + '.' + (min + 1) + '.0';\n+   if (level === 2) return maj + '.' + (min + 1) + '.0';\n+   if (level === 3) return maj + 1 + '.0.0';\n    if (level === 1) return maj + '.' + min + '.' + (pat + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `level === 2` and guard `level === 1` swapped",
+    "line": 13,
+    "diff": "    if (level === 3) return maj + 1 + '.0.0';\n-   if (level === 2) return maj + '.' + (min + 1) + '.0';\n-   if (level === 1) return maj + '.' + min + '.' + (pat + 1);\n+   if (level === 1) return maj + '.' + min + '.' + (pat + 1);\n+   if (level === 2) return maj + '.' + (min + 1) + '.0';\n    return version;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/collaboration/remotes-prs/can-merge": [
+   {
+    "class": "guard-order",
+    "description": "guard `pattern === '*'` and guard `pattern.startsWith('*.')` swapped",
+    "line": 2,
+    "diff": "  function matches(pattern, path) {\n-   if (pattern === '*') return true;\n-   if (pattern.startsWith('*.')) return path.endsWith(pattern.slice(1));\n+   if (pattern.startsWith('*.')) return path.endsWith(pattern.slice(1));\n+   if (pattern === '*') return true;\n    if (pattern.endsWith('/')) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `r.at >= pr.lastPushAt`",
+    "line": 22,
+    "diff": "    const reviews = Object.values(latest);\n-   const fresh = new Set(reviews.filter((r) => r.state === 'approved' && r.at >= pr.lastPushAt).map((r) => r.user));\n+   const fresh = new Set(reviews.filter((r) => r.state === 'approved' && r.at > pr.lastPushAt).map((r) => r.user));\n    const reasons = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "git-workflow/collaboration/remotes-prs/code-owners": [
+   {
+    "class": "guard-order",
+    "description": "guard `pattern === '*'` and guard `pattern.startsWith('*.')` swapped",
+    "line": 2,
+    "diff": "  function matches(pattern, path) {\n-   if (pattern === '*') return true;\n-   if (pattern.startsWith('*.')) return path.endsWith(pattern.slice(1));\n+   if (pattern.startsWith('*.')) return path.endsWith(pattern.slice(1));\n+   if (pattern === '*') return true;\n    if (pattern.endsWith('/')) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/collaboration/remotes-prs/force-with-lease": [
+   {
+    "class": "guard-order",
+    "description": "guard `id === target` and guard `seen.has(id)` swapped",
+    "line": 6,
+    "diff": "      const id = stack.pop();\n-     if (id === target) return true;\n-     if (seen.has(id)) continue;\n+     if (seen.has(id)) continue;\n+     if (id === target) return true;\n      seen.add(id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/collaboration/remotes-prs/push-result": [
+   {
+    "class": "guard-order",
+    "description": "guard `id === target` and guard `seen.has(id)` swapped",
+    "line": 6,
+    "diff": "      const id = stack.pop();\n-     if (id === target) return true;\n-     if (seen.has(id)) continue;\n+     if (seen.has(id)) continue;\n+     if (id === target) return true;\n      seen.add(id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `remoteTip === null` and guard `localTip === remoteTip` swapped",
+    "line": 14,
+    "diff": "  export function pushResult(commits, remoteTip, localTip, force) {\n-   if (remoteTip === null) return 'new-branch';\n-   if (localTip === remoteTip) return 'up-to-date';\n+   if (localTip === remoteTip) return 'up-to-date';\n+   if (remoteTip === null) return 'new-branch';\n    if (reaches(commits, localTip, remoteTip)) return 'fast-forward';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/collaboration/remotes-prs/tracking-status": [
+   {
+    "class": "guard-order",
+    "description": "guard `ahead` and guard `behind` swapped",
+    "line": 5,
+    "diff": "    if (ahead && behind) return 'Your branch and ' + u + ' have diverged,\\nand have ' + ahead + ' and ' + behind + ' different commits each, respectively.';\n-   if (ahead) return 'Your branch is ahead of ' + u + ' by ' + plural(ahead) + '.';\n-   if (behind) return 'Your branch is behind ' + u + ' by ' + plural(behind) + ', and can be fast-forwarded.';\n+   if (behind) return 'Your branch is behind ' + u + ' by ' + plural(behind) + ', and can be fast-forwarded.';\n+   if (ahead) return 'Your branch is ahead of ' + u + ' by ' + plural(ahead) + '.';\n    return 'Your branch is up to date with ' + u + '.';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/commits-snapshots/history-dag/is-ancestor": [
+   {
+    "class": "guard-order",
+    "description": "guard `id === a` and guard `seen.has(id)` swapped",
+    "line": 6,
+    "diff": "      const id = stack.pop();\n-     if (id === a) return true;\n-     if (seen.has(id)) continue;\n+     if (seen.has(id)) continue;\n+     if (id === a) return true;\n      seen.add(id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/commits-snapshots/snapshots-index/apply-command": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...state, … }` → `Object.assign(state, …)` (writes into the input)",
+    "line": 27,
+    "diff": "        if (same(head, index)) throw new Error('nothing to commit');\n-       return { ...state, head: { ...index } };\n+       return Object.assign(state, { head: { ...index } });\n      default:",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...state, … }` → `Object.assign(state, …)` (writes into the input)",
+    "line": 20,
+    "diff": "        if (!(p in index)) throw new Error('not in index: ' + p);\n-       return { ...state, working: { ...working, [p]: index[p] } };\n+       return Object.assign(state, { working: { ...working, [p]: index[p] } });\n      case 'restore-staged':",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "git-workflow/commits-snapshots/snapshots-index/stage-file": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...index, … }` → `Object.assign(index, …)` (writes into the input)",
+    "line": 2,
+    "diff": "  export function stageFile(index, working, path) {\n-   if (path in working) return { ...index, [path]: working[path] };\n+   if (path in working) return Object.assign(index, { [path]: working[path] });\n    if (!(path in index)) return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...index, … }` → `Object.assign(index, …)` (writes into the input)",
+    "line": 4,
+    "diff": "    if (!(path in index)) return null;\n-   const next = { ...index };\n+   const next = Object.assign(index, {  });\n    delete next[path];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "git-workflow/merging/line-merges/merge-aligned": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < base.length`",
+    "line": 14,
+    "diff": "      const ts = [];\n-     while (i < base.length && ours[i] !== theirs[i] && ours[i] !== base[i] && theirs[i] !== base[i]) {\n+     while (i <= base.length && ours[i] !== theirs[i] && ours[i] !== base[i] && theirs[i] !== base[i]) {\n        os.push(ours[i]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "git-workflow/merging/line-merges/merge-line": [
+   {
+    "class": "guard-order",
+    "description": "guard `ours === base` and guard `theirs === base` swapped",
+    "line": 3,
+    "diff": "    if (ours === theirs) return ours;\n-   if (ours === base) return theirs;\n-   if (theirs === base) return ours;\n+   if (theirs === base) return ours;\n+   if (ours === base) return theirs;\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `ours === theirs` and guard `ours === base` swapped",
+    "line": 2,
+    "diff": "  export function mergeLine(base, ours, theirs) {\n-   if (ours === theirs) return ours;\n-   if (ours === base) return theirs;\n+   if (ours === base) return theirs;\n+   if (ours === theirs) return ours;\n    if (theirs === base) return ours;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/merging/line-merges/merge-lines": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < b.length`",
+    "line": 8,
+    "diff": "    let i = 0, j = 0;\n-   while (i < a.length && j < b.length) {\n+   while (i < a.length && j <= b.length) {\n      if (a[i] === b[j]) { pairs.set(i, j); i++; j++; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `dp[i + 1][j + 1]`",
+    "line": 5,
+    "diff": "      for (let j = b.length - 1; j >= 0; j--)\n-       dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);\n+       dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 0] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);\n    const pairs = new Map();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `dp[i + 1]`",
+    "line": 5,
+    "diff": "      for (let j = b.length - 1; j >= 0; j--)\n-       dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);\n+       dp[i][j] = a[i] === b[j] ? dp[i + 0][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);\n    const pairs = new Map();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "git-workflow/merging/merge-base-ff/merge-kind": [
+   {
+    "class": "guard-order",
+    "description": "guard `id === target` and guard `seen.has(id)` swapped",
+    "line": 6,
+    "diff": "      const id = stack.pop();\n-     if (id === target) return true;\n-     if (seen.has(id)) continue;\n+     if (seen.has(id)) continue;\n+     if (id === target) return true;\n      seen.add(id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/merging/merge-base-ff/perform-merge": [
+   {
+    "class": "guard-order",
+    "description": "guard `reaches(repo.commits, ours, theirs)` and guard `!noFf && reaches(repo.commits, theirs, o` swapped",
+    "line": 17,
+    "diff": "    const theirs = repo.refs['refs/heads/' + branch];\n-   if (reaches(repo.commits, ours, theirs)) return { result: 'up-to-date', repo };\n-   if (!noFf && reaches(repo.commits, theirs, ours)) {\n-     return { result: 'fast-forward', repo: { ...repo, refs: { ...repo.refs, [ref]: theirs } } };\n-   }\n+   if (!noFf && reaches(repo.commits, theirs, ours)) {\n+     return { result: 'fast-forward', repo: { ...repo, refs: { ...repo.refs, [ref]: theirs } } };\n+   }\n+   if (reaches(repo.commits, ours, theirs)) return { result: 'up-to-date', repo };\n    const commits = { ...repo.commits, [mergeId]: { parents: [ours, theirs], message: \"Merge branch '\" + branch + \"'\" } };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `id === target` and guard `seen.has(id)` swapped",
+    "line": 6,
+    "diff": "      const id = stack.pop();\n-     if (id === target) return true;\n-     if (seen.has(id)) continue;\n+     if (seen.has(id)) continue;\n+     if (id === target) return true;\n      seen.add(id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "git-workflow/rewriting-history/rebase-replay/apply-patch": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...tree, … }` → `Object.assign(tree, …)` (writes into the input)",
+    "line": 2,
+    "diff": "  export function applyPatch(tree, patch) {\n-   const out = { ...tree };\n+   const out = Object.assign(tree, {  });\n    const conflicts = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 270
+}

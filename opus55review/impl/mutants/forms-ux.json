@@ -1,0 +1,203 @@
+{
+ "course": "forms-ux",
+ "generatedAt": "2026-11-14T14:04:40.531Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 220,
+ "mutable": 96,
+ "mutants": 479,
+ "killed": 463,
+ "survived": 16,
+ "exercisesWithSurvivors": 10,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 95,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 164,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 64,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 35,
+   "survived": 16
+  },
+  "off-by-one": {
+   "generated": 42,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 10,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 26,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 33,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 10,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "forms-ux/async-validation/async-checks/async-field": [
+   {
+    "class": "guard-order",
+    "description": "guard `err` and guard `cache.has(value)` swapped",
+    "line": 16,
+    "diff": "        const err = syncRule(value);\n-       if (err) return set({ status: 'invalid', message: err });\n-       if (cache.has(value)) return show(cache.get(value));\n+       if (cache.has(value)) return show(cache.get(value));\n+       if (err) return set({ status: 'invalid', message: err });\n        set({ status: 'pending', message: null });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/async-validation/server-errors/response-outcome": [
+   {
+    "class": "guard-order",
+    "description": "guard `status === 401` and guard `status === 409` swapped",
+    "line": 4,
+    "diff": "    if (status === 400 || status === 422) return { kind: 'invalid', errors: body.errors ?? [] };\n-   if (status === 401) return { kind: 'auth', message: 'Your session has ended. Sign in again; your answers are kept.' };\n-   if (status === 409) return { kind: 'conflict', message: 'Someone else changed this. Review their changes before saving.' };\n+   if (status === 409) return { kind: 'conflict', message: 'Someone else changed this. Review their changes before saving.' };\n+   if (status === 401) return { kind: 'auth', message: 'Your session has ended. Sign in again; your answers are kept.' };\n    if (status === 429) return { kind: 'rate-limited', retryAfter: Number(headers['retry-after'] ?? 60) };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `status === 429` and guard `status >= 500` swapped",
+    "line": 6,
+    "diff": "    if (status === 409) return { kind: 'conflict', message: 'Someone else changed this. Review their changes before saving.' };\n-   if (status === 429) return { kind: 'rate-limited', retryAfter: Number(headers['retry-after'] ?? 60) };\n-   if (status >= 500) return { kind: 'server', message: 'Something went wrong on our side. Your answers are kept; please try again.' };\n+   if (status >= 500) return { kind: 'server', message: 'Something went wrong on our side. Your answers are kept; please try again.' };\n+   if (status === 429) return { kind: 'rate-limited', retryAfter: Number(headers['retry-after'] ?? 60) };\n    return { kind: 'unexpected', status };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `status === 400 || status === 422` and guard `status === 401` swapped",
+    "line": 3,
+    "diff": "    if (status === 200 || status === 201) return { kind: 'success', data: body };\n-   if (status === 400 || status === 422) return { kind: 'invalid', errors: body.errors ?? [] };\n-   if (status === 401) return { kind: 'auth', message: 'Your session has ended. Sign in again; your answers are kept.' };\n+   if (status === 401) return { kind: 'auth', message: 'Your session has ended. Sign in again; your answers are kept.' };\n+   if (status === 400 || status === 422) return { kind: 'invalid', errors: body.errors ?? [] };\n    if (status === 409) return { kind: 'conflict', message: 'Someone else changed this. Review their changes before saving.' };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/error-ux/message-design/length-feedback": [
+   {
+    "class": "guard-order",
+    "description": "guard `len < min` and guard `len > max` swapped",
+    "line": 4,
+    "diff": "    const len = (value ?? '').length;\n-   if (len < min) return chars(min - len).replace(' character', ' more character') + ' needed';\n-   if (len > max) return chars(len - max) + ' too many';\n+   if (len > max) return chars(len - max) + ' too many';\n+   if (len < min) return chars(min - len).replace(' character', ' more character') + ' needed';\n    return chars(max - len) + ' left';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/form-state/state-shape/handle-input": [
+   {
+    "class": "guard-order",
+    "description": "guard `type === 'checkbox'` and guard `type === 'number'` swapped",
+    "line": 18,
+    "diff": "    }\n-   if (type === 'checkbox') return setIn(values, name, checked);\n-   if (type === 'number') return setIn(values, name, value === '' ? null : Number(value));\n+   if (type === 'number') return setIn(values, name, value === '' ? null : Number(value));\n+   if (type === 'checkbox') return setIn(values, name, checked);\n    if (type === 'select-multiple') return setIn(values, name, [...value]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `type === 'number'` and guard `type === 'select-multiple'` swapped",
+    "line": 19,
+    "diff": "    if (type === 'checkbox') return setIn(values, name, checked);\n-   if (type === 'number') return setIn(values, name, value === '' ? null : Number(value));\n-   if (type === 'select-multiple') return setIn(values, name, [...value]);\n+   if (type === 'select-multiple') return setIn(values, name, [...value]);\n+   if (type === 'number') return setIn(values, name, value === '' ? null : Number(value));\n    return setIn(values, name, value);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/form-state/state-shape/is-dirty": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof a !== 'object' || typeof b !== 'o` and guard `Array.isArray(a) !== Array.isArray(b)` swapped",
+    "line": 3,
+    "diff": "    if (a === b) return true;\n-   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;\n-   if (Array.isArray(a) !== Array.isArray(b)) return false;\n+   if (Array.isArray(a) !== Array.isArray(b)) return false;\n+   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;\n    const ka = Object.keys(a);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/submission-wizards/unsaved-changes/autosave-controller": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'conflict' || state.sta` and guard `same(values, saved)` swapped",
+    "line": 32,
+    "diff": "        set({ values });\n-       if (state.status === 'conflict' || state.status === 'saving') return;\n-       if (same(values, saved)) return set({ status: 'saved' });\n+       if (same(values, saved)) return set({ status: 'saved' });\n+       if (state.status === 'conflict' || state.status === 'saving') return;\n        set({ status: 'dirty' });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/validation/native-validation/dom-validity-messages": [
+   {
+    "class": "guard-order",
+    "description": "guard `v.valueMissing` and guard `v.typeMismatch` swapped",
+    "line": 3,
+    "diff": "    const v = input.validity;\n-   if (v.valueMissing) return 'Fill in this field';\n-   if (v.typeMismatch) return 'Enter an email address like name@example.com';\n+   if (v.typeMismatch) return 'Enter an email address like name@example.com';\n+   if (v.valueMissing) return 'Fill in this field';\n    if (v.rangeUnderflow) return 'Use at least ' + input.min;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v.typeMismatch` and guard `v.rangeUnderflow` swapped",
+    "line": 4,
+    "diff": "    if (v.valueMissing) return 'Fill in this field';\n-   if (v.typeMismatch) return 'Enter an email address like name@example.com';\n-   if (v.rangeUnderflow) return 'Use at least ' + input.min;\n+   if (v.rangeUnderflow) return 'Use at least ' + input.min;\n+   if (v.typeMismatch) return 'Enter an email address like name@example.com';\n    if (v.rangeOverflow) return 'Use at most ' + input.max;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v.rangeUnderflow` and guard `v.rangeOverflow` swapped",
+    "line": 5,
+    "diff": "    if (v.typeMismatch) return 'Enter an email address like name@example.com';\n-   if (v.rangeUnderflow) return 'Use at least ' + input.min;\n-   if (v.rangeOverflow) return 'Use at most ' + input.max;\n+   if (v.rangeOverflow) return 'Use at most ' + input.max;\n+   if (v.rangeUnderflow) return 'Use at least ' + input.min;\n    if (v.patternMismatch) return input.title;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v.rangeOverflow` and guard `v.patternMismatch` swapped",
+    "line": 6,
+    "diff": "    if (v.rangeUnderflow) return 'Use at least ' + input.min;\n-   if (v.rangeOverflow) return 'Use at most ' + input.max;\n-   if (v.patternMismatch) return input.title;\n+   if (v.patternMismatch) return input.title;\n+   if (v.rangeOverflow) return 'Use at most ' + input.max;\n    if (v.customError) return input.validationMessage;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/validation/schemas/check-primitive": [
+   {
+    "class": "guard-order",
+    "description": "guard `s.min !== undefined && v.length < s.min` and guard `s.max !== undefined && v.length > s.max` swapped",
+    "line": 4,
+    "diff": "      if (typeof v !== 'string') return 'Expected a string';\n-     if (s.min !== undefined && v.length < s.min) return 'Must be at least ' + s.min + ' characters';\n-     if (s.max !== undefined && v.length > s.max) return 'Must be at most ' + s.max + ' characters';\n+     if (s.max !== undefined && v.length > s.max) return 'Must be at most ' + s.max + ' characters';\n+     if (s.min !== undefined && v.length < s.min) return 'Must be at least ' + s.min + ' characters';\n    } else if (s.type === 'number') {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/validation/schemas/mini-schema": [
+   {
+    "class": "guard-order",
+    "description": "guard `s.min !== undefined && v < s.min` and guard `s.max !== undefined && v > s.max` swapped",
+    "line": 30,
+    "diff": "        if (typeof v !== 'number' || !Number.isFinite(v)) return fail('Expected a number');\n-       if (s.min !== undefined && v < s.min) return fail('Must be at least ' + s.min);\n-       if (s.max !== undefined && v > s.max) return fail('Must be at most ' + s.max);\n+       if (s.max !== undefined && v > s.max) return fail('Must be at most ' + s.max);\n+       if (s.min !== undefined && v < s.min) return fail('Must be at least ' + s.min);\n        return v;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "forms-ux/validation/schemas/string-builder": [
+   {
+    "class": "guard-order",
+    "description": "guard `opts.min !== undefined && v.length < opt` and guard `opts.max !== undefined && v.length > opt` swapped",
+    "line": 9,
+    "diff": "        const v = opts.trim ? value.trim() : value;\n-       if (opts.min !== undefined && v.length < opts.min) return { ok: false, error: 'Must be at least ' + opts.min + ' characters' };\n-       if (opts.max !== undefined && v.length > opts.max) return { ok: false, error: 'Must be at most ' + opts.max + ' characters' };\n+       if (opts.max !== undefined && v.length > opts.max) return { ok: false, error: 'Must be at most ' + opts.max + ' characters' };\n+       if (opts.min !== undefined && v.length < opts.min) return { ok: false, error: 'Must be at least ' + opts.min + ' characters' };\n        return { ok: true, value: v };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 249
+}

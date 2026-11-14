@@ -1,0 +1,61 @@
+{
+ "course": "dates-formatting",
+ "generatedAt": "2026-11-14T15:05:49.014Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 163,
+ "mutable": 42,
+ "mutants": 159,
+ "killed": 158,
+ "survived": 1,
+ "exercisesWithSurvivors": 1,
+ "byClass": {
+  "constant-return": {
+   "generated": 41,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 42,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 3,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 6,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 35,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 14,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 17,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "dates-formatting/calendar-logic/date-only-fields/due-ends-at": [
+   {
+    "class": "equality-flip",
+    "description": "`!==` → `===` in `second !== first`",
+    "line": 13,
+    "diff": "    const second = offsetMinutes(start, timeZone);\n-   if (second !== first) start = wall - second * 60000;\n+   if (second === first) start = wall - second * 60000;\n    return new Date(start).toISOString();",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 40
+}

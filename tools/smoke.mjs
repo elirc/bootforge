@@ -1,6 +1,7 @@
 // End-to-end smoke test: boots the real server on a scratch port with a scratch DB,
 // walks the API, grades a right and a wrong submission, checks XP.
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -131,8 +132,24 @@ try {
     const updatedLesson = await (await fetch(`${BASE}/api/lessons/${course.id}/${m.id}/${l.id}`)).json();
     check('assisted completion persists in lesson navigation', updatedLesson.lesson.exercises.find((e) => e.id === pub.id)?.status === 'solved');
     const learning = await (await fetch(`${BASE}/api/learning`)).json();
-    check('alternate review is scheduled with a different exercise',
-      [...learning.reviews, ...(learning.upcomingReviews ?? [])].some((review) => review.sourceExerciseId === pub.id && review.exerciseId !== pub.id));
+    // The studied item is scheduled. After a revealed (assisted) pass, an item with a `reviewOf` twin is served by
+    // the twin; without one it is a re-code of the same exercise from a blank editor.
+    const item = [...learning.reviews, ...(learning.upcomingReviews ?? [])].find((review) => review.sourceExerciseId === pub.id);
+    const hasTwin = updatedLesson.lesson.exercises.some((e) => e.reviewOf === pub.id && e.type === pub.type);
+    check('a review item is scheduled for the solved exercise', Boolean(item), JSON.stringify(learning.upcomingReviews?.slice(0, 2)));
+    check(hasTwin ? 'the assisted item is served by its review twin' : 'the item without a twin is a re-code of itself',
+      Boolean(item) && (hasTwin ? item.exerciseId !== pub.id : item.mode === 'recode' && item.exerciseId === pub.id), JSON.stringify(item));
+    if (pub.tier === 'core') {
+      // The pass was assisted (reveal), so it waits in the redo queue from the next local day. Move this scratch
+      // database's submissions of it back one day instead of waiting.
+      const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+      const scratchDb = new DatabaseSync(path.join(dataDir, 'progress.db'));
+      try {
+        scratchDb.prepare('UPDATE submissions SET submitted_at = ? WHERE exercise_id = ?').run(new Date(Date.now() - 86400000).toISOString(), pub.id);
+      } finally { scratchDb.close(); }
+      const nextDay = await (await fetch(`${BASE}/api/learning`)).json();
+      check('the revealed core exercise is in the redo queue the next day', (nextDay.redo ?? []).some((entry) => entry.exerciseId === pub.id), JSON.stringify(nextDay.redo));
+    }
   }
 
   // Walk EVERY course: detail + first lesson of every module loads
@@ -292,14 +309,65 @@ try {
   check('stats endpoint works', typeof stats.totalXp === 'number' && typeof stats.bestStreak === 'number');
 
   const activity = await (await fetch(`${BASE}/api/activity`)).json();
-  check('activity covers every course', activity.courses?.length === courses.length && activity.totals.solved >= 1, JSON.stringify(activity.totals));
+  // Archived courses appear in activity only once the learner has worked in them.
+  const onPath = courses.filter((c) => !c.archived).length;
+  check('activity covers every course on the path', activity.courses?.length >= onPath && activity.courses.length <= courses.length && activity.totals.solved >= 1, JSON.stringify(activity.totals));
   const badges = await (await fetch(`${BASE}/api/achievements`)).json();
   check('achievements derived from progress', badges.find((b) => b.id === 'first-solve')?.earned === true);
   const daily = await (await fetch(`${BASE}/api/practice?mode=daily&count=10`)).json();
-  check('daily review returns tagged items', Array.isArray(daily.items) && daily.items.every((i) => i.reason === 'review' || i.reason === 'refresh'));
+  // Daily review: due reviews, cards and redo items (the revealed exercise above is a redo by now), then refreshes.
+  check('daily review returns tagged items', Array.isArray(daily.items) && daily.items.every((i) => ['review', 'card', 'redo', 'refresh'].includes(i.reason)), JSON.stringify(daily.items?.map((i) => i.reason)));
   const practice = await (await fetch(`${BASE}/api/practice?mode=unsolved&count=5`)).json();
   check('practice set returns stripped exercises', practice.items.length === 5 &&
     practice.items.every((i) => !('solution' in i.exercise) && !('answerIndex' in i.exercise) && !('expected' in i.exercise) && !('tests' in i.exercise)));
+
+  // k4: the module checkpoint of the first module (with key ideas) of the first course that has an ideas file. Its
+  // lessons are marked solved in this scratch database, then the route must serve the set (5 items; 6 when the module
+  // has 5 or more priority-1 ideas) and a run must start, take a graded answer with its origin and finish.
+  let ideaView = null;
+  for (const c of courses.filter((x) => !x.archived)) {
+    const view = await (await fetch(`${BASE}/api/key-ideas/${c.id}`)).json();
+    if (view.modules?.length) { ideaView = view; break; }
+  }
+  check('a course with a key-ideas file exists', Boolean(ideaView));
+  if (ideaView) {
+    const mod = ideaView.modules[0];
+    const locked = await (await fetch(`${BASE}/api/checkpoint/${ideaView.courseId}/${mod.id}`)).json();
+    const detail = await (await fetch(`${BASE}/api/courses/${ideaView.courseId}`)).json();
+    const lessons = detail.modules.find((x) => x.id === mod.id).lessons;
+    const ids = [];
+    for (const lesson of lessons) {
+      const les = await (await fetch(`${BASE}/api/lessons/${ideaView.courseId}/${mod.id}/${lesson.id}`)).json();
+      ids.push(...les.lesson.exercises.map((e) => e.id));
+    }
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+    const scratchDb = new DatabaseSync(path.join(dataDir, 'progress.db'));
+    try {
+      const at = new Date(Date.now() - 2 * 86400000).toISOString();
+      const put = scratchDb.prepare("INSERT INTO progress (exercise_id, status, attempts, solved_at, mastery, first_try) VALUES (?, 'solved', 1, ?, 'independent', 1) ON CONFLICT(exercise_id) DO UPDATE SET status = 'solved', solved_at = excluded.solved_at");
+      for (const id of ids) put.run(id, at);
+    } finally { scratchDb.close(); }
+    const res = await fetch(`${BASE}/api/checkpoint/${ideaView.courseId}/${mod.id}`);
+    const set = await res.json();
+    const expected = mod.ideas.filter((i) => i.priority === 1).length >= 5 ? 6 : 5;
+    check(`checkpoint ${ideaView.courseId}/${mod.id}: locked before, ${expected} items after its lessons are solved`,
+      locked.available === false && res.status === 200 && set.available === true && set.items?.length === expected, JSON.stringify({ locked: locked.reason, status: res.status, available: set.available, reason: set.reason, n: set.items?.length }));
+    const started = await fetch(`${BASE}/api/generated-runs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'checkpoint', courseId: ideaView.courseId, moduleId: mod.id }) });
+    const run = await started.json();
+    const quizItem = run.set?.items?.find((item) => item.mode === 'check');
+    let graded = true;
+    if (quizItem) {
+      const g = await fetch(`${BASE}/api/grade-quiz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ exerciseId: quizItem.exerciseId, answerIndex: 0, context: 'review', origin: `run:${run.runId}` }) });
+      graded = g.status === 200 || g.status === 400; // a non-quiz check type answers 400 here; the run still finishes
+    }
+    const finished = await fetch(`${BASE}/api/generated-runs/${run.runId}/finish`, { method: 'POST' });
+    const result = await finished.json();
+    check('a checkpoint run starts, takes a graded answer and finishes with a server score',
+      started.status === 200 && Number.isInteger(run.runId) && graded && finished.status === 200 && result.total === expected && typeof result.passed === 'boolean' && Array.isArray(result.revisit),
+      JSON.stringify({ start: started.status, finish: finished.status, result }));
+    const session = await (await fetch(`${BASE}/api/session`)).json();
+    check('the daily session answers with at most one generated set', session && (session.generated === undefined || typeof session.generated.url === 'string'), JSON.stringify(session.generated));
+  }
 
   console.log(failures === 0 ? '\nSMOKE PASS' : `\nSMOKE FAIL (${failures})`);
 } catch (err) {

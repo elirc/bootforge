@@ -1,0 +1,277 @@
+{
+ "course": "auth-flows",
+ "generatedAt": "2026-11-14T13:30:23.311Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 324,
+ "mutable": 123,
+ "mutants": 578,
+ "killed": 555,
+ "survived": 23,
+ "exercisesWithSurvivors": 17,
+ "byClass": {
+  "constant-return": {
+   "generated": 82,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 129,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 136,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 86,
+   "survived": 2
+  },
+  "off-by-one": {
+   "generated": 51,
+   "survived": 3
+  },
+  "early-return-first": {
+   "generated": 25,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 54,
+   "survived": 18
+  },
+  "mutate-input": {
+   "generated": 10,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 3,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 2,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "auth-flows/authorization/roles-permissions/satisfies-requirement": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof requirement.role === 'string'` and guard `Array.isArray(requirement.anyRole)` swapped",
+    "line": 4,
+    "diff": "    if (!requirement || typeof requirement !== 'object') return false;\n-   if (typeof requirement.role === 'string') {\n-     return roles.includes(requirement.role);\n+   if (Array.isArray(requirement.anyRole)) {\n+     return requirement.anyRole.some((r) => roles.includes(r));\n    }\n  …\n    }\n-   if (Array.isArray(requirement.anyRole)) {\n-     return requirement.anyRole.some((r) => roles.includes(r));\n+   if (typeof requirement.role === 'string') {\n+     return roles.includes(requirement.role);\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `Array.isArray(requirement.allRoles)` and guard `typeof requirement.permission === 'strin` swapped",
+    "line": 10,
+    "diff": "    }\n-   if (Array.isArray(requirement.allRoles)) {\n-     return requirement.allRoles.every((r) => roles.includes(r));\n+   if (typeof requirement.permission === 'string') {\n+     return roles.some((r) => (rolePerms[r] ?? []).includes(requirement.permission));\n    }\n  …\n    }\n-   if (typeof requirement.permission === 'string') {\n-     return roles.some((r) => (rolePerms[r] ?? []).includes(requirement.permission));\n+   if (Array.isArray(requirement.allRoles)) {\n+     return requirement.allRoles.every((r) => roles.includes(r));\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/mfa-totp/mfa-flows/format-recovery-codes": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `bits >= 5`",
+    "line": 8,
+    "diff": "      bits += 8;\n-     while (bits >= 5) { out += ALPHABET[(value >>> (bits - 5)) & 31]; bits -= 5; }\n+     while (bits > 5) { out += ALPHABET[(value >>> (bits - 5)) & 31]; bits -= 5; }\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `bits > 0`",
+    "line": 10,
+    "diff": "    }\n-   if (bits > 0) out += ALPHABET[(value << (5 - bits)) & 31];\n+   if (bits > 1) out += ALPHABET[(value << (5 - bits)) & 31];\n    return out;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "auth-flows/mfa-totp/mfa-flows/login-reducer": [
+   {
+    "class": "guard-order",
+    "description": "guard `event.type === 'logout'` and guard `state.stage === 'anonymous' && event.typ` swapped",
+    "line": 2,
+    "diff": "  export function loginReducer(state, event) {\n-   if (event.type === 'logout') return { stage: 'anonymous' };\n+   if (state.stage === 'anonymous' && event.type === 'password-ok') {\n+     return event.mfaEnabled\n+       ? { stage: 'mfa-pending', userId: event.userId, attempts: 0 }\n+       : { stage: 'authenticated', userId: event.userId };\n+   }\n    if (state.stage === 'anonymous' && event.type === 'password-ok') {\n  …\n    if (event.type === 'logout') return { stage: 'anonymous' };\n-   if (state.stage === 'anonymous' && event.type === 'password-ok') {\n-     return event.mfaEnabled\n-       ? { stage: 'mfa-pending', userId: event.userId, attempts: 0 }\n-       : { stage: 'authenticated', userId: event.userId };\n-   }\n+   if (event.type === 'logout') return { stage: 'anonymous' };\n    if (state.stage === 'mfa-pending') {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/mfa-totp/mfa-flows/trusted-device": [
+   {
+    "class": "guard-order",
+    "description": "guard `u !== userId` and guard `!(nowSec < Number(e))` swapped",
+    "line": 16,
+    "diff": "    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return false;\n-   if (u !== userId) return false;\n-   if (!(nowSec < Number(e))) return false;\n+   if (!(nowSec < Number(e))) return false;\n+   if (u !== userId) return false;\n    return !revoked.includes(d);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `given.length !== expected.length || !tim` and guard `u !== userId` swapped",
+    "line": 15,
+    "diff": "    const given = Buffer.from(sig);\n-   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return false;\n-   if (u !== userId) return false;\n+   if (u !== userId) return false;\n+   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return false;\n    if (!(nowSec < Number(e))) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/oauth-oidc/authorization-code/parse-token-response": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof json.access_token !== 'string' ||` and guard `String(json.token_type).toLowerCase() !=` swapped",
+    "line": 3,
+    "diff": "    if (json.error) return { error: json.error };\n-   if (typeof json.access_token !== 'string' || !json.access_token) return { error: 'invalid-response' };\n-   if (String(json.token_type).toLowerCase() !== 'bearer') return { error: 'invalid-response' };\n+   if (String(json.token_type).toLowerCase() !== 'bearer') return { error: 'invalid-response' };\n+   if (typeof json.access_token !== 'string' || !json.access_token) return { error: 'invalid-response' };\n    return {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/password-storage/scrypt-basics/parse-record": [
+   {
+    "class": "guard-order",
+    "description": "guard `N < 2 || (N & (N - 1)) !== 0` and guard `!HEX.test(salt) || !HEX.test(hash)` swapped",
+    "line": 10,
+    "diff": "    const N = Number(n);\n-   if (N < 2 || (N & (N - 1)) !== 0) return null;\n-   if (!HEX.test(salt) || !HEX.test(hash)) return null;\n+   if (!HEX.test(salt) || !HEX.test(hash)) return null;\n+   if (N < 2 || (N & (N - 1)) !== 0) return null;\n    return { N, r: Number(r), p: Number(p), salt, hash };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/password-storage/scrypt-basics/password-hasher": [
+   {
+    "class": "guard-order",
+    "description": "guard `n < 2 || (n & (n - 1)) !== 0` and guard `!HEX.test(parts[4]) || !HEX.test(parts[5` swapped",
+    "line": 10,
+    "diff": "    if (![n, r, p].every((x) => Number.isInteger(x) && x > 0)) return null;\n-   if (n < 2 || (n & (n - 1)) !== 0) return null;\n-   if (!HEX.test(parts[4]) || !HEX.test(parts[5])) return null;\n+   if (!HEX.test(parts[4]) || !HEX.test(parts[5])) return null;\n+   if (n < 2 || (n & (n - 1)) !== 0) return null;\n    return { N: n, r, p, salt: Buffer.from(parts[4], 'hex'), hash: Buffer.from(parts[5], 'hex') };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `![n, r, p].every((x) => Number.isInteger` and guard `n < 2 || (n & (n - 1)) !== 0` swapped",
+    "line": 9,
+    "diff": "    const [n, r, p] = parts.slice(1, 4).map(Number);\n-   if (![n, r, p].every((x) => Number.isInteger(x) && x > 0)) return null;\n-   if (n < 2 || (n & (n - 1)) !== 0) return null;\n+   if (n < 2 || (n & (n - 1)) !== 0) return null;\n+   if (![n, r, p].every((x) => Number.isInteger(x) && x > 0)) return null;\n    if (!HEX.test(parts[4]) || !HEX.test(parts[5])) return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/password-storage/scrypt-basics/verify-phc": [
+   {
+    "class": "guard-order",
+    "description": "guard `![ln, r, p].every((x) => Number.isIntege` and guard `!parts[3] || !parts[4]` swapped",
+    "line": 8,
+    "diff": "    const ln = Number(params.ln), r = Number(params.r), p = Number(params.p);\n-   if (![ln, r, p].every((x) => Number.isInteger(x) && x > 0)) return false;\n-   if (!parts[3] || !parts[4]) return false;\n+   if (!parts[3] || !parts[4]) return false;\n+   if (![ln, r, p].every((x) => Number.isInteger(x) && x > 0)) return false;\n    const salt = Buffer.from(parts[3], 'base64');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/cookie-jar": [
+   {
+    "class": "guard-order",
+    "description": "guard `cookiePath === requestPath` and guard `!requestPath.startsWith(cookiePath)` swapped",
+    "line": 2,
+    "diff": "  function pathMatches(cookiePath, requestPath) {\n-   if (cookiePath === requestPath) return true;\n-   if (!requestPath.startsWith(cookiePath)) return false;\n+   if (!requestPath.startsWith(cookiePath)) return false;\n+   if (cookiePath === requestPath) return true;\n    return cookiePath.endsWith('/') || requestPath[cookiePath.length] === '/';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/path-matches": [
+   {
+    "class": "guard-order",
+    "description": "guard `cookiePath === requestPath` and guard `!requestPath.startsWith(cookiePath)` swapped",
+    "line": 2,
+    "diff": "  export function pathMatches(cookiePath, requestPath) {\n-   if (cookiePath === requestPath) return true;\n-   if (!requestPath.startsWith(cookiePath)) return false;\n+   if (!requestPath.startsWith(cookiePath)) return false;\n+   if (cookiePath === requestPath) return true;\n    return cookiePath.endsWith('/') || requestPath[cookiePath.length] === '/';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/sessions-cookies/login-logout/logout-handler": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `i > 0`",
+    "line": 7,
+    "diff": "      const i = p.indexOf('=');\n-     if (i > 0 && p.slice(0, i) === '__Host-sid') { sid = p.slice(i + 1); break; }\n+     if (i >= 0 && p.slice(0, i) === '__Host-sid') { sid = p.slice(i + 1); break; }\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `i > 0`",
+    "line": 7,
+    "diff": "      const i = p.indexOf('=');\n-     if (i > 0 && p.slice(0, i) === '__Host-sid') { sid = p.slice(i + 1); break; }\n+     if (i > 1 && p.slice(0, i) === '__Host-sid') { sid = p.slice(i + 1); break; }\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "auth-flows/sessions-cookies/session-store/resolve-session": [
+   {
+    "class": "guard-order",
+    "description": "guard `!rec.replacedBy` and guard `now >= rec.graceUntil` swapped",
+    "line": 5,
+    "diff": "    const rec = records[key];\n-   if (!rec.replacedBy) return key;\n-   if (now >= rec.graceUntil) return null;\n+   if (now >= rec.graceUntil) return null;\n+   if (!rec.replacedBy) return key;\n    return live(rec.replacedBy) ? rec.replacedBy : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/sessions-cookies/session-store/rotate-with-grace": [
+   {
+    "class": "guard-order",
+    "description": "guard `!rec.replacedBy` and guard `now < rec.graceUntil` swapped",
+    "line": 20,
+    "diff": "    if (!rec) return null;\n-   if (!rec.replacedBy) return rec;\n-   if (now < rec.graceUntil) return sessions.get(rec.replacedBy) ?? null;\n+   if (now < rec.graceUntil) return sessions.get(rec.replacedBy) ?? null;\n+   if (!rec.replacedBy) return rec;\n    sessions.delete(key);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/untrusted-input/escape-csp/render-link": [
+   {
+    "class": "guard-order",
+    "description": "guard `lower.startsWith('https://') || lower.st` and guard `url.startsWith('/') && !url.startsWith('` swapped",
+    "line": 13,
+    "diff": "    const lower = url.toLowerCase();\n-   if (lower.startsWith('https://') || lower.startsWith('http://')) return url;\n-   if (url.startsWith('/') && !url.startsWith('//')) return url;\n+   if (url.startsWith('/') && !url.startsWith('//')) return url;\n+   if (lower.startsWith('https://') || lower.startsWith('http://')) return url;\n    return '#';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/untrusted-input/escape-csp/safe-filename": [
+   {
+    "class": "guard-order",
+    "description": "guard `!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.tes` and guard `name.includes('..')` swapped",
+    "line": 3,
+    "diff": "    if (typeof name !== 'string') return null;\n-   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n-   if (name.includes('..')) return null;\n+   if (name.includes('..')) return null;\n+   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n    return name;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof name !== 'string'` and guard `!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.tes` swapped",
+    "line": 2,
+    "diff": "  export function safeFilename(name) {\n-   if (typeof name !== 'string') return null;\n-   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n+   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n+   if (typeof name !== 'string') return null;\n    if (name.includes('..')) return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "auth-flows/web-attacks/csrf-cors/verify-csrf": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `submitted.length === 0`",
+    "line": 4,
+    "diff": "  export function verifyCsrf(sessionId, key, submitted) {\n-   if (typeof submitted !== 'string' || submitted.length === 0) return false;\n+   if (typeof submitted !== 'string' || submitted.length === 1) return false;\n    const expected = Buffer.from(createHmac('sha256', key).update('csrf:' + sessionId).digest('hex'));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "auth-flows/web-attacks/redirects-rate-limits/safe-redirect": [
+   {
+    "class": "guard-order",
+    "description": "guard `target.startsWith('//') || target.includ` and guard `/[\\x00-\\x1f\\x7f]/.test(target)` swapped",
+    "line": 3,
+    "diff": "    if (typeof target !== 'string' || !target.startsWith('/')) return '/';\n-   if (target.startsWith('//') || target.includes('\\\\')) return '/';\n-   if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';\n+   if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';\n+   if (target.startsWith('//') || target.includes('\\\\')) return '/';\n    return target;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 141
+}

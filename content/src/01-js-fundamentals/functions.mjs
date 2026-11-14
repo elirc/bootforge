@@ -1,5 +1,6 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code, reviewEx } from '../_lib.mjs';
 import systemsViewLesson from './systems-view.mjs';
+import { explainBack } from './_explain.mjs';
 
 // ---------- Lesson: declaring functions ----------
 
@@ -45,7 +46,7 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
       slug: 'quiz-hoisting',
       prompt:
         'Which snippet throws?\n```js\n// A\nconsole.log(a(2));\nfunction a(n) { return n; }\n\n// B\nconsole.log(b(2));\nconst b = function (n) { return n; };\n```',
-      options: ['A only', 'B only', 'Both', 'Neither'],
+      options: ['Snippet A only', 'B only', 'Both snippets', 'Neither snippet'],
       answer: 1,
       explanation:
         'Function declarations are hoisted — the whole function exists before execution starts, so A works. A function expression is a `const` assignment; accessing `b` before that line is a ReferenceError (temporal dead zone).',
@@ -109,9 +110,9 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
     ),
     codeEx({
       slug: 'fix-return-bug',
-      title: 'Fix the missing return',
+      title: 'Retrieve from lesson 0: the missing return',
       prompt:
-        'This function logs the answer instead of returning it, so callers always get `undefined`. Fix it so the computed value is RETURNED (remove the console.log).',
+        'Retrieval practice from "How exercises work". This function logs the answer instead of returning it, so callers always get `undefined`. Fix it so the computed value is RETURNED (remove the console.log).',
       difficulty: 2,
       starter: code`
         export function priceWithTax(price, rate) {
@@ -139,6 +140,7 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
     }),
     codeEx({
       slug: 'pass-function-as-value',
+      tier: 'core',
       skills: ['higher-order-functions'],
       reviewOf: 'js-fundamentals/functions/declaring-functions/ops-table-challenge',
       title: 'Functions as values',
@@ -159,6 +161,31 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
       ],
       explanation:
         'The parameter `fn` holds a function value, so `fn(x)` calls it; nesting `fn(fn(x))` feeds the first result into the second call. Taking functions as arguments is the foundation under map, filter, and every event handler you will ever register.',
+    }),
+    reviewEx({
+      slug: 'review-pass-dont-call',
+      tier: 'core',
+      title: 'Review: wiring the cart page',
+      skills: ['higher-order-functions'],
+      prompt: 'A teammate wired up the cart page: save on submit, re-render on refresh, autosave every 30 seconds, and a label for each item. Review it as you would a pull request. Flag each line with a problem and tag it; leave the correct lines alone.',
+      code: code`
+        import { saveDraft, loadItems, renderList, formatTotal } from './cart.js';
+
+        export function wireCartPage(page, items) {
+          page.onSubmit(saveDraft());
+          page.onRefresh(() => renderList(loadItems()));
+          setInterval(saveDraft, 30000);
+          const labels = items.map(formatTotal());
+          return labels;
+        }
+      `,
+      issues: [
+        { match: 'page.onSubmit(saveDraft());', category: 'bug', note: '`saveDraft()` runs once, while the page is being wired, and `onSubmit` receives its return value (`undefined`). Submitting then saves nothing. Pass the function: `page.onSubmit(saveDraft)`.' },
+        { match: 'items.map(formatTotal());', category: 'bug', note: '`formatTotal()` is called with no argument, and `map` receives its result instead of a function, so it throws a TypeError. Pass `formatTotal` (or `(item) => formatTotal(item)`).' },
+      ],
+      hints: ['For each argument, ask: is this a function to call later, or the result of calling one now?'],
+      explanation:
+        'The refresh line is correct: the arrow function is the value being passed, and `renderList(loadItems())` runs only when the arrow is called. `setInterval(saveDraft, 30000)` is correct too, because it passes the function itself. The two bugs are the same mistake: parentheses turned "here is the function" into "here is what it returned".',
     }),
     codeEx({
       slug: 'ops-table-challenge',
@@ -210,6 +237,19 @@ Line by line: \`double\` is a declaration; the array stores **the functions them
       ],
       explanation:
         'An object whose values are functions is a dispatch table — the data-driven alternative to a switch. `ops[name]` retrieves the function value; the typeof guard turns a bad name into a clean `null` instead of a "fn is not a function" crash. This pattern powers routers, command handlers and reducers.',
+    }),
+    explainBack({
+      slug: 'explain-fn-vs-call',
+      title: 'Explain it back: fn versus fn()',
+      prompt: 'Explain the difference between writing `double` and `double()`, and why one of them can be called before its line while `const half = function () {...}` cannot.',
+      rubric: [
+        ['value-vs-call', 'Says `double` is the function value itself (to store or pass), and `double()` calls it and gives its return value.'],
+        ['hoisting', 'Says declarations are hoisted (usable before their line) while a function expression in a `const` is not usable until that line runs.'],
+      ],
+      model:
+        'double without parentheses is the function itself, a value I can store in an array or pass to another function; double() runs it and gives back its return value. A function declaration is hoisted, so it exists before its line runs, while a function expression is a const assignment that is only ready after that line.',
+      explanation:
+        'Value versus call is the idea behind every callback: you hand over `fn`, and the receiver decides when to call it. Passing `fn()` by mistake hands over its result instead.',
     }),
   ]
 );
@@ -426,6 +466,19 @@ A function may have many \`return\` statements; the first one reached wins. Retu
       explanation:
         'All three parameter tools in one signature: a required base, a defaulted path (so `buildUrl(base)` works without undefined leaking into the string), and a rest parameter for open-ended segments. Normalizing the trailing slash FIRST means every append can safely add its own `/` — fixing the joint once instead of special-casing every append.',
     }),
+    explainBack({
+      slug: 'explain-defaults-rest',
+      title: 'Explain it back: defaults and rest',
+      prompt: 'Explain when a default parameter is used (what about `null`?), and what a rest parameter such as `...nums` gives you inside the function.',
+      rubric: [
+        ['undefined-only', 'Says a default applies only when the argument is missing or `undefined`; `null` is passed through.'],
+        ['rest-array', 'Says the rest parameter collects the remaining arguments into a real array (empty when there are none) and must come last.'],
+      ],
+      model:
+        'A default kicks in only when the argument is undefined, either because it was not passed or because undefined was passed explicitly; null counts as a real value and passes through. A rest parameter like ...nums gathers all remaining arguments into a real array, empty if there are none, and must be the last parameter.',
+      explanation:
+        'Defaults follow the same rule as `??` minus `null`: only `undefined` is "missing". Rest parameters turn "any number of arguments" into an ordinary array problem.',
+    }),
   ]
 );
 
@@ -470,7 +523,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
       slug: 'quiz-arrow-implicit',
       prompt:
         'What does `f(3)` return?\n```js\nconst f = (n) => { n + 1 };\n```',
-      options: ['`4`', '`undefined`', '`3`', 'SyntaxError'],
+      options: ['`4`', '`undefined`', '`3`', '`NaN`'],
       answer: 1,
       explanation:
         'Braces make a statement body, and this body never says `return` — so the expression `n + 1` is computed and discarded, and the call returns `undefined`. Either drop the braces (`(n) => n + 1`) or add the return.',
@@ -482,7 +535,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
         '`() => { id: 7 }`',
         '`() => ({ id: 7 })`',
         '`() => return { id: 7 }`',
-        '`() => (( id: 7 ))`',
+        '`() => { { id: 7 } }`',
       ],
       answer: 1,
       explanation:
@@ -507,7 +560,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
     ...variants(
       [
         { slug: 'arrow-triple', fn: 'triple', desc: 'triples a number — as a one-line arrow with implicit return (`export const triple = ...`)', cases: [{ args: [3], expect: 9 }, { args: [0], expect: 0 }, { args: [-2], expect: -6 }], sol: 'export const triple = (n) => n * 3;', hint: 'No braces, no return keyword — the expression IS the result.', why: 'With no braces, the expression after the arrow is implicitly returned. This is the tersest function form JavaScript has, ideal for one-expression transforms.' },
-        { slug: 'arrow-is-positive', fn: 'isPositive', desc: 'returns `true` when n > 0 — as an arrow with implicit return', cases: [{ args: [5], expect: true }, { args: [-1], expect: false }, { args: [0], expect: false }], sol: 'export const isPositive = (n) => n > 0;', hint: 'The comparison is the whole body.', why: 'Predicate arrows like this are the natural partners of filter/some/every — short enough to write inline, but exporting a named one makes it reusable and testable.' },
+        { slug: 'arrow-is-positive', fn: 'isPositive', desc: 'returns `true` when n > 0 — as an arrow with implicit return', cases: [{ args: [5], expect: true }, { args: [1], expect: true }, { args: [0.5], expect: true }, { args: [-1], expect: false }, { args: [0], expect: false }], sol: 'export const isPositive = (n) => n > 0;', hint: 'The comparison is the whole body.', why: 'Predicate arrows like this are the natural partners of filter/some/every — short enough to write inline, but exporting a named one makes it reusable and testable.' },
         { slug: 'arrow-full-greeting', fn: 'shoutGreeting', desc: "returns `'HELLO, NAME!'` (upper-cased name) — arrow with implicit return and a template literal", cases: [{ args: ['ada'], expect: 'HELLO, ADA!' }, { args: ['Bob'], expect: 'HELLO, BOB!' }], sol: 'export const shoutGreeting = (name) => `HELLO, ${name.toUpperCase()}!`;', hint: 'Template literals are expressions, so they can be implicit-returned.', why: 'A template literal is a single expression no matter how much it interpolates, so it fits the implicit-return form. Method calls inside the interpolation are fine.' },
         { slug: 'arrow-make-user', fn: 'makeUser', desc: 'takes `(name, age)` and returns the object `{ name, age, active: true }` — as an arrow with implicit return (remember the parentheses trick)', cases: [{ args: ['Ada', 36], expect: { name: 'Ada', age: 36, active: true } }, { args: ['Bo', 1], expect: { name: 'Bo', age: 1, active: true } }], sol: 'export const makeUser = (name, age) => ({ name, age, active: true });', hint: 'Wrap the object literal in ( ) or it parses as a block.', why: 'The parentheses force `{...}` to be read as an object expression rather than a function body. Inside it, `{ name, age }` is property shorthand — the variable name doubles as the key.' },
         { slug: 'arrow-two-arg', fn: 'rectPerimeter', desc: 'returns the perimeter of a rectangle, 2 × (w + h) — as a two-parameter arrow', cases: [{ args: [3, 4], expect: 14 }, { args: [5, 5], expect: 20 }], sol: 'export const rectPerimeter = (w, h) => 2 * (w + h);', hint: 'Two parameters always need the surrounding parens: (w, h) =>.', why: 'Only a single parameter may drop its parentheses; two or more (and zero) require them. The body stays an implicit-return expression regardless of parameter count.' },
@@ -564,6 +617,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
         { name: 'clamp low', code: 'assert.equal(mod.clampPercent(-5), 0);' },
         { name: 'clamp high', code: 'assert.equal(mod.clampPercent(250), 100);' },
         { name: 'clamp passthrough', code: 'assert.equal(mod.clampPercent(42), 42);' },
+        { name: 'fractions just above 0 pass through', code: 'assert.equal(mod.clampPercent(0.5), 0.5);' },
       ],
       hints: [
         'half is a single expression — drop braces and return.',
@@ -603,7 +657,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
       tests: [
         { name: 'labelNumbers maps to #N', code: "assert.equal(typeof mod.labelNumbers, 'function', 'export labelNumbers'); assert.deepStrictEqual(mod.labelNumbers([1, 2, 3]), ['#1', '#2', '#3']);" },
         { name: 'labelNumbers empty', code: 'assert.deepStrictEqual(mod.labelNumbers([]), []);' },
-        { name: 'positives filters', code: "assert.equal(typeof mod.positives, 'function', 'export positives'); assert.deepStrictEqual(mod.positives([-2, 0, 3, 5]), [3, 5]);" },
+        { name: 'positives filters', code: "assert.equal(typeof mod.positives, 'function', 'export positives'); assert.deepStrictEqual(mod.positives([-2, 0, 1, 3, 5]), [1, 3, 5]);" },
       ],
       hints: [
         'map wants a transform arrow: (n) => new value.',
@@ -623,7 +677,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
         const f = pipeline((n) => n + 1, (n) => n * 2);
         f(3)  // (3 + 1) * 2 = 8
         \`\`\`
-        With no functions, the returned function returns its input unchanged.
+        With no functions, the returned function returns the value it was given, as is.
       `,
       difficulty: 3,
       starter: 'export function pipeline(...fns) {\n  // return a function\n}\n',
@@ -652,6 +706,19 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
       explanation:
         'A function that builds and returns another function: the rest parameter captures the steps, and the returned arrow closes over `fns`, re-running them for every input. The accumulation loop threads `result` through each step, so order matters (the tests prove `+1 then ×2` differs from `×2 then +1`). This is function composition — the idea under middleware chains and data pipelines.',
     }),
+    explainBack({
+      slug: 'explain-arrow-bodies',
+      title: 'Explain it back: arrow bodies',
+      prompt: 'Explain why `(n) => { n * 2 }` returns `undefined` while `(n) => n * 2` returns the doubled number, and how to return an object literal from an arrow.',
+      rubric: [
+        ['braces-need-return', 'Says braces make a statement body that needs an explicit `return`; without braces the expression is returned.'],
+        ['object-parens', 'Says an object literal must be wrapped in parentheses, `() => ({ id: 7 })`, or the braces are read as a block.'],
+      ],
+      model:
+        'Without braces, an arrow returns its single expression automatically. With braces it has a normal statement body, and nothing is returned unless I write return, so { n * 2 } computes and discards the value. For an object literal I wrap it in parentheses, () => ({ id: 7 }), so the braces are not read as a block.',
+      explanation:
+        'Both bugs fail silently: the function runs and returns `undefined`. When an arrow callback "does nothing", check its braces first.',
+    }),
   ]
 );
 
@@ -659,7 +726,7 @@ Inline, single-purpose, no name needed — exactly what array methods want. (Arr
 
 const scopeLesson = lesson(
   'scope-basics',
-  'Block Scope, Shadowing, Closures',
+  'Block Scope and Shadowing',
   `
 ## Where a variable lives
 
@@ -678,9 +745,9 @@ function demo() {
 
 Line by line: the inner \`const x\` **shadows** the outer one — inside the if-block, the name \`x\` refers to the inner binding; the outer survives unchanged and reappears after the block closes. Shadowing is legal but a common source of confusion: you think you updated a variable, but you actually created a new one.
 
-### Closures: functions remember their birthplace
+### A preview: functions remember their birthplace
 
-An inner function keeps access to its outer function's variables — even after the outer function has returned:
+Scope has one more consequence that gets its own lessons in **Functions Deep Dive** (course 3): an inner function keeps access to its outer function's variables, even after the outer function has returned. That is called a **closure**. You only need to recognise it here:
 
 \`\`\`js
 function makeCounter() {
@@ -695,12 +762,12 @@ next(); // 1
 next(); // 2 — count persisted between calls!
 \`\`\`
 
-\`count\` is invisible from outside — no code can reset it except the returned function. Each call to \`makeCounter()\` creates a **fresh, independent** count. This is JavaScript's original private state mechanism, and it is how event handlers, debouncers and React hooks remember things.
+\`count\` lives in the scope of one \`makeCounter()\` call, and the returned function can still see it. Course 3 builds factories, \`once\` and memoize on this idea; for now, notice that it is the same scope rule as the rest of this lesson: a name is visible inside the block that declares it, including blocks nested in it.
 
 ### Common mistakes
 
 - Reassigning when you meant to declare (or vice versa) — shadowing bugs.
-- Expecting two counters from the same \`makeCounter()\` call to be independent — independence comes from separate CALLS.
+- A stray \`let\` inside an \`if\` or loop body, which declares a new variable instead of updating the outer one.
 - Declaring loop accumulators inside the loop block, resetting them every pass.
 `,
   [
@@ -720,6 +787,7 @@ next(); // 2 — count persisted between calls!
     }),
     outputEx({
       slug: 'output-shadowing',
+      tier: 'core',
       code: code`
         const label = 'outer';
         function show() {
@@ -754,31 +822,9 @@ next(); // 2 — count persisted between calls!
       explanation:
         'a and b are closures over two separate `count` variables, created by two separate makeCounter() calls. a() increments its own count twice (1, 2); b() starts fresh at 1. Closure state belongs to the call that created it.',
     }),
-    ...variants(
-      [
-        { slug: 'make-adder', skills: ['closures'], fn: 'makeAdder', desc: 'returns a function: `makeAdder(5)` gives a function that adds 5 to its argument', tests: [{ name: 'adds the captured amount', code: "assert.equal(typeof mod.makeAdder, 'function', 'export makeAdder'); const add5 = mod.makeAdder(5); assert.equal(typeof add5, 'function', 'makeAdder must return a function'); assert.equal(add5(10), 15);" }, { name: 'independent adders', code: 'const add2 = mod.makeAdder(2); const add10 = mod.makeAdder(10); assert.equal(add2(1), 3); assert.equal(add10(1), 11);' }, { name: 'negative amounts', code: 'assert.equal(mod.makeAdder(-3)(10), 7);' }], sol: 'export function makeAdder(amount) {\n  return (n) => n + amount;\n}', starter: 'export function makeAdder(amount) {\n  // return a function that uses amount\n}\n', hints: ['Return an arrow that references the parameter `amount`.', 'The returned arrow closes over amount — it remembers it forever.'], why: 'The returned arrow closes over `amount`: the parameter outlives the call because the inner function still references it. Every makeAdder call captures its own amount, which is why add2 and add10 do not interfere.' },
-        { slug: 'make-greeter', skills: ['closures'], fn: 'makeGreeter', desc: "returns a function: `makeGreeter('Hi')` gives a function so that calling it with `'Ada'` returns `'Hi, Ada!'`", tests: [{ name: 'uses the captured greeting', code: "assert.equal(typeof mod.makeGreeter, 'function', 'export makeGreeter'); const hi = mod.makeGreeter('Hi'); assert.equal(hi('Ada'), 'Hi, Ada!');" }, { name: 'different greeting captured', code: "const yo = mod.makeGreeter('Yo'); assert.equal(yo('Bob'), 'Yo, Bob!');" }], sol: 'export function makeGreeter(greeting) {\n  return (name) => `${greeting}, ${name}!`;\n}', starter: 'export function makeGreeter(greeting) {\n  // return a function taking a name\n}\n', hints: ['The outer function captures the greeting; the inner one supplies the name.'], why: 'A two-stage function: configuration (the greeting) is captured first, data (the name) arrives later. This configure-now-use-later split is the practical face of closures — loggers with prefixes, formatters with locales, handlers with ids.' },
-        { slug: 'make-toggle', skills: ['closures'], fn: 'makeToggle', desc: 'returns a function that alternates between `true` and `false`, starting with `true` on the first call', tests: [{ name: 'alternates true/false', code: "assert.equal(typeof mod.makeToggle, 'function', 'export makeToggle'); const t = mod.makeToggle(); assert.strictEqual(t(), true); assert.strictEqual(t(), false); assert.strictEqual(t(), true);" }, { name: 'independent toggles', code: 'const a = mod.makeToggle(); const b = mod.makeToggle(); a(); assert.strictEqual(b(), true);' }], sol: 'export function makeToggle() {\n  let on = false;\n  return () => {\n    on = !on;\n    return on;\n  };\n}', starter: 'export function makeToggle() {\n  // your code here\n}\n', hints: ['Keep a boolean in the closure; flip it with ! on every call.', 'Start it at false so the first flip returns true.'], why: 'The closure variable `on` persists between calls, and `on = !on` flips it each time. Starting at `false` makes the first call flip to `true` — initializing closure state to "one step before the first desired output" is a recurring trick.' },
-        { slug: 'make-multiplier', skills: ['closures'], fn: 'makeMultiplier', desc: 'returns a function: `makeMultiplier(3)` gives a function that multiplies its argument by 3', tests: [{ name: 'multiplies by the captured factor', code: "assert.equal(typeof mod.makeMultiplier, 'function', 'export makeMultiplier'); const by3 = mod.makeMultiplier(3); assert.equal(by3(4), 12);" }, { name: 'independent multipliers', code: 'const by2 = mod.makeMultiplier(2); const by10 = mod.makeMultiplier(10); assert.equal(by2(5), 10); assert.equal(by10(5), 50);' }], sol: 'export function makeMultiplier(factor) {\n  return (n) => n * factor;\n}', starter: 'export function makeMultiplier(factor) {\n  // return a function\n}\n', hints: ['Same shape as makeAdder with × instead of +.'], why: 'Structurally identical to makeAdder — the factory pattern is operation-agnostic. Seeing the same closure shape twice with different operations is how the pattern becomes recognizable on sight.' },
-        { slug: 'make-id-gen', skills: ['closures'], reviewOf: 'js-fundamentals/functions/scope-basics/bank-account-challenge', fn: 'makeIdGenerator', desc: 'returns a function producing sequential ids: first call → 1, then 2, 3, …', tests: [{ name: 'sequential ids', code: "assert.equal(typeof mod.makeIdGenerator, 'function', 'export makeIdGenerator'); const next = mod.makeIdGenerator(); assert.equal(next(), 1); assert.equal(next(), 2); assert.equal(next(), 3);" }, { name: 'generators do not share state', code: 'const a = mod.makeIdGenerator(); const b = mod.makeIdGenerator(); a(); a(); assert.equal(b(), 1);' }], sol: 'export function makeIdGenerator() {\n  let id = 0;\n  return () => {\n    id++;\n    return id;\n  };\n}', starter: 'export function makeIdGenerator() {\n  // your code here\n}\n', hints: ['A counter closure that returns the incremented value.', 'Increment BEFORE returning so the first call yields 1.'], why: 'Identical machinery to makeCounter, applied to the single most common real need for it: unique sequential ids for list keys, DOM elements and optimistic records. Increment-then-return makes the sequence start at 1.' },
-      ],
-      (p) =>
-        codeEx({
-          slug: p.slug,
-          skills: p.skills,
-          reviewOf: p.reviewOf,
-          title: p.fn,
-          prompt: `Export \`${p.fn}\` that ${p.desc}. The returned function must keep its state/configuration in a closure.`,
-          difficulty: 2,
-          starter: p.starter,
-          solution: p.sol,
-          tests: p.tests,
-          hints: p.hints,
-          explanation: p.why,
-        })
-    ),
     fnEx({
       slug: 'no-shadow-sum',
+      tier: 'core',
       skills: ['data-transformation'],
       title: 'Spot the shadowing',
       prompt: code`
@@ -803,10 +849,11 @@ next(); // 2 — count persisted between calls!
       `,
       hints: ['The accumulator belongs in the function scope; the loop variable in the loop scope.'],
       explanation:
-        'Scope placement is the whole exercise: `total` must live in the function body (surviving all iterations) while `n` is fresh per iteration. Putting `let total = 0` inside the loop body is the classic scope bug — every pass would shadow… actually re-create it, and the function would return just the last positive number checked, or 0.',
+        'Scope placement is the whole exercise: `total` must live in the function body (surviving all iterations) while `n` is fresh per iteration. Putting `let total = 0` inside the loop body is the classic scope bug: every pass creates a fresh `total` that dies at the end of that pass, so the sum is lost (and the `total` returned after the loop would not even be in scope).',
     }),
     codeEx({
       slug: 'fix-shadow-bug',
+      tier: 'core',
       skills: ['data-transformation'],
       title: 'Fix the shadowing bug',
       prompt:
@@ -846,53 +893,18 @@ next(); // 2 — count persisted between calls!
       explanation:
         'The stray `let` turned an assignment into a declaration, creating a block-local `found` that vanished at the closing brace while the outer array stayed empty. Deleting `let` makes the line reach the outer binding. When a variable mysteriously "never updates", look for an accidental redeclaration shadowing it.',
     }),
-    codeEx({
-      slug: 'bank-account-challenge',
-      skills: ['closures'],
-      title: 'Challenge: closure bank account',
-      prompt: code`
-        Export \`makeAccount(initial)\` returning an object with three function properties sharing ONE private balance:
-        - \`deposit(amount)\` — adds amount (ignore amounts <= 0), returns the new balance
-        - \`withdraw(amount)\` — subtracts amount and returns the new balance, but returns \`null\` (balance unchanged) if amount <= 0 or exceeds the balance
-        - \`getBalance()\` — returns the current balance
-        The balance must NOT be a property on the returned object — it lives only in the closure.
-      `,
-      difficulty: 3,
-      starter: 'export function makeAccount(initial) {\n  // your code here\n}\n',
-      solution: code`
-        export function makeAccount(initial) {
-          let balance = initial;
-          return {
-            deposit(amount) {
-              if (amount > 0) balance += amount;
-              return balance;
-            },
-            withdraw(amount) {
-              if (amount <= 0 || amount > balance) return null;
-              balance -= amount;
-              return balance;
-            },
-            getBalance() {
-              return balance;
-            },
-          };
-        }
-      `,
-      tests: [
-        { name: 'deposit and read', code: "assert.equal(typeof mod.makeAccount, 'function', 'export makeAccount'); const acc = mod.makeAccount(100); assert.equal(acc.deposit(50), 150); assert.equal(acc.getBalance(), 150);" },
-        { name: 'withdraw within balance', code: 'const acc = mod.makeAccount(100); assert.equal(acc.withdraw(30), 70);' },
-        { name: 'overdraw → null, unchanged', code: 'const acc = mod.makeAccount(10); assert.strictEqual(acc.withdraw(50), null); assert.equal(acc.getBalance(), 10);' },
-        { name: 'invalid deposit ignored', code: 'const acc = mod.makeAccount(10); assert.equal(acc.deposit(-5), 10);' },
-        { name: 'balance is private', code: 'const acc = mod.makeAccount(10); assert.strictEqual(acc.balance, undefined);' },
-        { name: 'accounts are independent', code: 'const a = mod.makeAccount(5); const b = mod.makeAccount(5); a.deposit(10); assert.equal(b.getBalance(), 5);' },
+    explainBack({
+      slug: 'explain-shadowing',
+      title: 'Explain it back: block scope and shadowing',
+      prompt: 'Explain what `let found = [...found, name]` inside an `if` block does to an outer `found`, and how you would fix it.',
+      rubric: [
+        ['new-binding', 'Says the inner `let` declares a new variable that shadows the outer one and disappears at the end of the block.'],
+        ['outer-unchanged', 'Says the outer `found` is never updated, and the fix is to assign without `let`.'],
       ],
-      hints: [
-        'Declare `let balance = initial` then return an object of functions.',
-        'All three functions close over the SAME balance variable.',
-        'withdraw validates before mutating — return null without touching balance.',
-      ],
+      model:
+        'The let inside the if block declares a brand-new found that shadows the outer one. It exists only until the closing brace, so the outer found never changes and the function returns the empty array. Removing let turns the line into an assignment to the outer variable, which fixes it.',
       explanation:
-        'Three functions returned in one object all close over the same `balance`, so they share state while the outside world cannot touch it — the privacy test (`acc.balance` is undefined) proves the data lives in the closure, not on the object. The validate-before-mutate rule in withdraw keeps the account consistent even on rejected operations. This is the module/encapsulation pattern closures were made for.',
+        'When a variable "never updates", look for a second declaration of the same name in an inner block. Linters flag this as no-shadow for exactly this reason.',
     }),
   ]
 );

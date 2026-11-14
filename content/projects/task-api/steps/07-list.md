@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. List endpoints validate filter and sort against allowlists, cap the limit, and page with an opaque cursor that includes a tie-breaker. [Filtering, Sorting & Pagination](/lesson/project-task-api/lists-tests/list-queries)
+2. List logic filters, then sorts with a unique tie-breaker, then paginates; any other order or a missing tie-breaker gives wrong or unstable pages. [List Endpoints: Filters, Sorting & Pagination](/lesson/read-js/crud-logic/list-endpoints)
+3. Values go in bound parameters; identifiers that cannot be parameters (sort column, direction) come from an allowlist. [SQL Injection and Parameterized Queries](/lesson/auth-flows/web-attacks/sql-injection)
+
 ## Goal
 
 Build the endpoint every client calls most: the list. It filters, it sorts, and it hands out results
@@ -26,7 +34,7 @@ the last page. Deleted tasks are never listed.
 | `limit` | a whole number from 1 to 100 | 20 |
 | `cursor` | the `nextCursor` of the previous page | first page |
 
-Filters combine with AND. Any other value is a 400 `validation_failed` whose `details` name the
+Filters combine with AND. Any other value is a 400 `validation_failed` (a query value that does not parse is a 400; 422 is for the fields of a body) whose `details` name the
 parameter (`limit=0`, `limit=ten`, `sort=dueDate`, a cursor you did not issue, ...).
 
 ### Sorting needs a tie-breaker

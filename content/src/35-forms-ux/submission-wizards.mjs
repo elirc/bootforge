@@ -1,5 +1,7 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested, ASYNC_KIT } from './_kit.mjs';
+import { drill, tested, ASYNC_KIT, withItems } from './_kit.mjs';
+import { SUBMISSION, WIZARDS } from './_real.mjs';
+import { autosaveLesson } from './autosave.mjs';
 
 const C = 'forms-ux/submission-wizards';
 
@@ -54,10 +56,10 @@ async function onSubmit(values) {
     slug: 'quiz-disabled-not-enough',
     prompt: 'The Pay button gets `disabled` while the payment request is pending. Why can a customer still be charged twice?',
     options: [
-      'Two clicks can land before the re-render, Enter can submit the form, and a retried request can arrive twice',
-      'Disabled buttons still fire click events in every browser',
-      'Because `disabled` only works on links',
-      'It cannot happen once the button is disabled',
+      'Enter still submits, and a retried request can arrive twice',
+      'Disabled buttons still fire click events in every major browser',
+      '`disabled` only works on links and inputs, not on buttons',
+      'It cannot happen: a disabled button blocks every path to submit',
     ],
     answer: 0,
     hints: ['Think about timing and about other ways to submit.'],
@@ -72,16 +74,16 @@ async function onSubmit(values) {
     skills: ['idempotency'],
   }),
   stepsEx({
-    slug: 'worked-double-click',
+    slug: 'worked-double-click', tier: 'core',
     title: 'A double-click, millisecond by millisecond',
     prompt: 'A "Place order" handler has no guard. The user double-clicks: click A at 0 ms, click B at 80 ms. The request takes 600 ms and the button only re-renders as disabled at 120 ms.',
     steps: [
       { text: 'At 0 ms, click A calls `send(order)`. The status becomes `"submitting"`, but React (or any renderer) has not repainted yet.',
         question: 'At 80 ms, click B arrives. What happens?', options: ['A second `send(order)` runs', 'The browser ignores it because the status changed', 'It waits for A to finish'], answer: 0 },
       { text: 'The button is still enabled on screen at 80 ms, so click B sends a second order. The server creates two orders.',
-        question: 'Which change stops click B from calling `send` at all?', options: ['A synchronous in-flight flag checked at the top of the handler', 'A CSS `pointer-events: none` added after the response', 'A longer request timeout'], answer: 0 },
+        question: 'Which change stops click B from calling `send` at all?', options: ['A synchronous in-flight flag in the handler', 'A CSS `pointer-events: none` added after the response', 'A longer request timeout on the fetch call'], answer: 0 },
       { text: 'With `if (inFlight) return; inFlight = true;` at the top, click B returns immediately: the flag was set synchronously during click A.',
-        question: 'Click A\'s request times out and the app retries automatically. How does the server avoid a duplicate if the first request actually succeeded?', options: ['The retry carries the same idempotency key, so the server replays the stored response', 'The server checks the order total', 'It cannot be avoided'], answer: 0 },
+        question: 'Click A\'s request times out and the app retries automatically. How does the server avoid a duplicate if the first request actually succeeded?', options: ['Both carry one idempotency key; the server replays the first reply', 'The server compares the order total and the time with the last order', 'It cannot be avoided'], answer: 0 },
       { text: 'The idempotency key covers the case the client cannot see: a request that succeeded on the server but whose response was lost. Guard on the client, deduplicate on the server.' },
     ],
     hints: ['Renders are not instant; handlers are.'],
@@ -232,6 +234,7 @@ await assert.rejects(s.submit({ total: 10 })); await s.submit({ total: 12 }); as
       [[{ dirty: true, status: 'success' }], { block: false, message: null }],
       [[{ dirty: false, status: 'error' }], { block: false, message: null }],
       [[{ dirty: true, status: 'error' }], { block: true, message: 'You have unsaved changes. Leave anyway?' }],
+      [[{ dirty: true, status: 'submitting' }], { block: true, message: 'Your changes are still being saved. Leave anyway?' }],
     ],
     hints: ['Check the submitting case first.'],
     why: 'A browser `beforeunload` handler or a router guard uses exactly this decision. Leaving mid-save is risky even when nothing is dirty, and a failed save means the edits are still unsaved, so the guard must stay on after an error.',
@@ -293,7 +296,7 @@ await assert.rejects(s.submit({ total: 10 })); await s.submit({ total: 12 }); as
   }),
   spotEx({
     slug: 'spot-guard-never-released', title: 'Submit stops working after one failure',
-    prompt: 'After a single network error, clicking Submit does nothing at all, even when the network is back. Click the buggy line.',
+    prompt: 'After a single network error, clicking Submit does nothing at all, even when the network is back. Select every line that has to change to fix it.',
     code: code`
       let inFlight = false;
       async function onSubmit(values, send, show) {
@@ -303,9 +306,9 @@ await assert.rejects(s.submit({ total: 10 })); await s.submit({ total: 12 }); as
         inFlight = false;
         show(res);
       }`,
-    bugLines: [5],
-    hints: ['What happens to the rest of the function when `send` rejects?'],
-    explanation: 'When `send` rejects, line 5 throws and line 6 never runs, so `inFlight` stays `true` forever. Wrap the call in `try { ... } finally { inFlight = false; }` so the guard is released on every path.',
+    bugLines: [5, 6],
+    hints: ['What happens to the rest of the function when `send` rejects?', 'The fix wraps one line in `try` and moves another into `finally`.'],
+    explanation: 'When `send` rejects, line 5 throws and line 6 never runs, so `inFlight` stays `true` forever. The fix touches both lines: line 5 goes inside `try { ... }` and line 6 moves into `finally { inFlight = false; }`, so the guard is released on every path.',
     skills: ['debugging', 'error-handling'],
   }),
   matchEx({
@@ -493,9 +496,9 @@ const label = \`Step \${ids.indexOf('billing') + 1} of \${ids.length}\`; // 'Ste
     prompt: 'A user is on step 3 of a wizard with an invalid phone number and wants to go back to step 2 to check something. What should happen?',
     options: [
       'Go back without validating, keeping the phone value as typed',
-      'Block until the phone number is valid',
-      'Go back and clear the phone number',
-      'Show an alert and stay on step 3',
+      'Block Back until the phone number is valid',
+      'Go back and clear the invalid phone number',
+      'Show an alert and stay on step 3 instead',
     ],
     answer: 0,
     hints: ['Does going back risk any bad data being saved?'],
@@ -521,7 +524,7 @@ const label = \`Step \${ids.indexOf('billing') + 1} of \${ids.length}\`; // 'Ste
     explanation: 'For a personal account, three steps are visible and billing is the second (67%). For a business account, the company step is inserted, so billing becomes step 3 of 4 (75%). Progress must be recomputed whenever an answer changes the visible steps.',
   }),
   stepsEx({
-    slug: 'worked-conditional-step',
+    slug: 'worked-conditional-step', tier: 'core',
     title: 'Switching account type mid-wizard',
     prompt: 'Steps: `account`, `company` (only when `type` is `"business"`), `billing`, `review`. The user chose business, filled in the company step (`companyName: "Acme"`), and is now on billing.',
     steps: [
@@ -530,7 +533,7 @@ const label = \`Step \${ids.indexOf('billing') + 1} of \${ids.length}\`; // 'Ste
       { text: 'The company step disappears from navigation and progress. The user presses Next on account.',
         question: 'Where does Next take them?', options: ['billing, because company is hidden', 'company, because it was visited', 'review'], answer: 0 },
       { text: 'Next moves to the next **visible** step, billing. The user reaches review and submits.',
-        question: 'Should `companyName: "Acme"` be sent?', options: ['No; fields of hidden steps are pruned from the payload', 'Yes; it was typed by the user', 'Only if it passed validation'], answer: 0 },
+        question: 'Should `companyName: "Acme"` be sent?', options: ['No; hidden steps\' fields are pruned', 'Yes; it was typed by the user, so keep it', 'Only if it passed validation earlier'], answer: 0 },
       { text: 'Hidden steps do not submit, so `companyName` is pruned. Keeping it in the in-memory values is fine (switching back to business restores it), but the payload must only contain what the user can see and confirm on the review step.' },
     ],
     hints: ['Visibility is recomputed from the current values every time.'],
@@ -581,7 +584,7 @@ const label = \`Step \${ids.indexOf('billing') + 1} of \${ids.length}\`; // 'Ste
     why: 'Counting only visible steps keeps the label and the bar truthful. Returning `null` for a hidden current step flags a state the wizard must fix, for example by moving the user to the nearest visible step.',
   }),
   drill({
-    slug: 'go-next', title: 'Next: validate this step, then move',
+    slug: 'go-next', title: 'Next: validate this step, then move', frozen: true,
     prompt: [
       'Export `goNext(state, stepIds, stepErrors)`. `state` is `{ current, visited }`; `stepIds` are the visible step ids; `stepErrors[id]` is an errors object for that step. Always return `{ current, visited, blocked, done }`:',
       '- if the current step has any errors: stay, `blocked: true`, `done: false`.',
@@ -624,6 +627,8 @@ const label = \`Step \${ids.indexOf('billing') + 1} of \${ids.length}\`; // 'Ste
       [['c', ['a', 'b', 'c'], ['a', 'b'], { b: { x: 'bad' } }], false],
       [['c', ['a', 'b', 'c'], ['a'], {}], false],
       [['z', ['a', 'b'], ['a', 'b'], {}], false],
+      [['z', ['a', 'b'], ['a', 'z'], {}], false],
+      [['c', ['a', 'b', 'c'], ['b'], {}], false],
     ],
     hints: ['`every` over the steps before the target.'],
     why: 'Going back is always safe, so visited steps are always reachable. Jumping forward must not skip a step the user never saw or one that still has errors, otherwise the review step would show unvalidated data.',
@@ -826,6 +831,7 @@ assert.equal(w.goTo('company'), true); assert.equal(w.getState().current, 'compa
 assert.deepStrictEqual(w.submit(), { ok: false, step: 'billing' }); assert.equal(w.getState().current, 'billing'); assert.deepStrictEqual(w.getState().errors, { card: 'Required' });
 w.change('card', '4242'); w.change('type', 'personal');
 assert.deepStrictEqual(w.submit(), { ok: true, data: { type: 'personal', email: 'a@x.io', card: '4242' } });`],
+      ['back on the first step stays put', `const w = make({ email: 'a@x.io' }); w.back(); assert.equal(w.getState().current, 'account');`],
       ['the last step stays put', `const w = make({ email: 'a@x.io', type: 'personal', card: '1' }); w.next(); assert.equal(w.getState().current, 'billing'); assert.equal(w.next(), true); assert.equal(w.getState().current, 'billing');`],
     ],
     hints: ['Write `visibleIds(values)` once and call it in every method.', 'Keep all values in one object; steps only decide which fields to validate and submit.', 'In `submit`, validate the visible steps in order and stop at the first failure.'],
@@ -857,4 +863,4 @@ assert.deepStrictEqual(w.submit(), { ok: true, data: { type: 'personal', email: 
   }),
 ]);
 
-export default module_('submission-wizards', 'Submission & Multi-step Flows', [submission, wizards]);
+export default module_('submission-wizards', 'Submission & Multi-step Flows', [withItems(submission, SUBMISSION), autosaveLesson, withItems(wizards, WIZARDS)]);

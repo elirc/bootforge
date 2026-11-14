@@ -1,6 +1,7 @@
-import { lesson, module_, codeEx, fnEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx } from '../_crud.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, reviewEx, retrieve, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, HOUSE_LINK } from '../_crud.mjs';
 import { ticketAssigneeFilter } from './_tickets.mjs';
+import dateFilters from './date-filters.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'list-states';
@@ -8,6 +9,10 @@ const M = 'list-states';
 // ---------- Lesson 1: view states ----------
 
 const viewStates = lesson('view-states', 'Loading, Empty, and Error States', `
+## Retrieve first: requests finish out of order
+
+*React State Management* modelled a fetch as a status union and dropped responses that arrive for a request that is no longer current ([Fetch Lifecycle](/lesson/react-state/effects-and-data/fetch-lifecycle)). A list screen fetches on every filter, sort and page change, so it needs that rule all the time.
+
 ## A list screen has more than two states
 
 "Show a spinner, then show the rows" covers the happy path once. A real list screen spends a lot of its life somewhere else:
@@ -43,6 +48,10 @@ Line by line: \`items\` is \`null\` until the first successful load, and it **ke
 
 When a filter changes, the result set changes, so **page** goes back to 1 (page 7 of the old results may not exist) and the **selection** is cleared (selected rows may no longer be visible, and a bulk action must never hit rows the user cannot see). A sort change keeps the same rows, so selection can stay, but the page still resets.
 
+### Infinite scroll with a cursor
+
+Cursor-paged lists answer with the house shape \`{ items, nextCursor }\` (${HOUSE_LINK}). The screen appends each page to the rows it has, stops asking when \`nextCursor\` is \`null\`, and drops a page that answers an older query: after a filter change, the next page of the *old* filter must never be appended. A query change starts again from the first page with no cursor. If the server answers 400 for the cursor (it expired, or was made for another sort), the client also restarts from the first page, deliberately and visibly, because the server never restarts silently.
+
 ### Common mistakes
 
 - Setting \`items = null\` when a refetch starts.
@@ -50,6 +59,21 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
 - Keeping the page number after a filter change, which lands the user on an empty page 7.
 - Keeping a selection of rows that no longer match the query.
 `, [
+  retrieve('react-state/effects-and-data/fetch-status-and-races', quiz({
+    slug: 'retrieve-stale-list-response',
+    title: 'The slow response for the old filter',
+    prompt: 'The user filters by `open`, then quickly by `done`. The `open` response is slow and arrives **after** the `done` response. What should the list show?',
+    options: [
+      'The `done` rows, and the late `open` response is dropped',
+      'The `open` rows, because that response arrived last',
+      'Both sets merged, de-duplicated by id',
+      'An error, because two responses arrived for one list',
+    ],
+    answer: 0,
+    hints: ['Which request matches what the filter bar says now?'],
+    explanation: 'Only the response for the current query may update the screen. Tag each request with its query (or a request id) and ignore responses for anything older, otherwise the screen shows `open` rows under a `done` filter.',
+    skills: ['state-management', 'async-control-flow'],
+  })),
   quiz({
     slug: 'quiz-no-matches',
     prompt: 'A user with 300 projects filters by `status = archived` and gets zero rows. What should the screen say?',
@@ -216,6 +240,49 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
     skills: ['state-management'],
   }),
   ticketAssigneeFilter,
+  retrieve('fullstack-crud/api-patterns/cursor-over-offset', pureFnEx({
+    slug: 'append-page',
+    title: 'Append a cursor page to the list',
+    prompt: `Export \`appendPage(state, response)\` for an infinite-scroll list. \`state\` is \`{ query, items, nextCursor }\` (\`items\` is \`null\` before the first page); \`response\` is \`{ query, items, nextCursor }\` from the house list shape plus the query it answered. Return a NEW state:
+
+- a response whose \`query\` differs from \`state.query\` is stale: return \`state\` itself, unchanged;
+- otherwise append \`response.items\` to the current items (an empty list when \`null\`), skipping any id that is already on screen, and take the response's \`nextCursor\`.
+
+Do not modify the inputs (the tests freeze them).`,
+    fn: 'appendPage',
+    starter: S('appendPage(state, response)'),
+    solution: `export function appendPage(state, response) {
+  if (response.query !== state.query) return state;
+  const current = state.items ?? [];
+  const seen = new Set(current.map((item) => item.id));
+  const fresh = response.items.filter((item) => !seen.has(item.id));
+  return { ...state, items: [...current, ...fresh], nextCursor: response.nextCursor };
+}`,
+    cases: [
+      { args: [{ query: 'status=open', items: null, nextCursor: null }, { query: 'status=open', items: [{ id: 9 }, { id: 7 }], nextCursor: 'c1' }], expect: { query: 'status=open', items: [{ id: 9 }, { id: 7 }], nextCursor: 'c1' } },
+      { args: [{ query: 'status=open', items: [{ id: 9 }, { id: 7 }], nextCursor: 'c1' }, { query: 'status=open', items: [{ id: 7 }, { id: 4 }], nextCursor: null }], expect: { query: 'status=open', items: [{ id: 9 }, { id: 7 }, { id: 4 }], nextCursor: null } },
+      { args: [{ query: 'status=done', items: null, nextCursor: null }, { query: 'status=open', items: [{ id: 9 }], nextCursor: 'c1' }], expect: { query: 'status=done', items: null, nextCursor: null } },
+      { args: [{ query: 'q=ship', items: [], nextCursor: 'c2' }, { query: 'q=ship', items: [], nextCursor: null }], expect: { query: 'q=ship', items: [], nextCursor: null } },
+    ],
+    hints: ['Check the query first; a stale page changes nothing.', 'Put the ids already on screen in a `Set`, `filter` the new page against it, and spread both lists into a new array.'],
+    explanation: '*Full-Stack CRUD* built the keyset query behind `nextCursor`; this is the client half. Comparing the response\'s query with the current one is the race rule from React State applied to pages, and skipping ids already shown keeps a row from appearing twice when data shifts between requests. `nextCursor: null` is how the screen knows to stop asking.',
+    skills: ['pagination', 'state-management'],
+  })),
+  writtenEx({
+    slug: 'explain-list-states',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: the states of a list screen',
+    prompt: 'In 2–3 sentences, explain how a list screen tells loading from refreshing and empty from no-matches, and what a filter change must reset.',
+    solution: 'Items stay null until the first load and keep their old value during a refetch or after a failed one, which separates loading from refreshing and error from a stale-error banner. Zero rows with filters active is no-matches, without filters it is empty. A filter change resets the page to 1 and clears the selection, because the old rows may be gone.',
+    rubric: [
+      { id: 'facts', label: 'Status, whether a previous result exists, and whether filters are active decide the state.' },
+      { id: 'reset-why', label: 'A filter change resets the page and the selection, because the old page and the selected rows may no longer exist in the result.' },
+    ],
+    hints: ['Which three facts decide the state?'],
+    explanation: 'Seven states from three facts: that is what lets the screen keep its rows on refresh and say the right thing when nothing shows.',
+    skills: ['state-management'],
+  }),
 ]);
 
 // ---------- Lesson 2: saved views ----------
@@ -252,7 +319,56 @@ Compare a **canonical** form: filter keys in sorted order, filter arrays sorted 
 - Resetting a user's whole layout whenever the column set changes.
 - Comparing filter objects with \`JSON.stringify\` directly, so key order makes an unchanged view look "modified".
 - Sharing a view by encoding its full state in a URL that breaks when columns are renamed. Share the view id instead.
+
+### One default per owner, enforced by the schema
+
+"At most one default view per user" is a rule the database can keep for you, the way *SQL & Data Modeling* used UNIQUE constraints ([Constraints and Integrity](/lesson/sql-data/mutations-and-modeling/constraints-and-integrity)): a **partial** unique index, \`CREATE UNIQUE INDEX one_default ON views(scope, owner_id) WHERE is_default = 1\`. Making a view the default then clears the old default and sets the new one in one transaction.
 `, [
+  retrieve('sql-data/mutations-and-modeling/constraints-guard-integrity', codeEx({
+    slug: 'one-default-view',
+    title: 'One default view per owner (real SQLite)',
+    prompt: `Export \`createViewsSchema(db)\` that creates \`views(id INTEGER PRIMARY KEY, scope TEXT NOT NULL, owner_id INTEGER NOT NULL, name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0)\` and lets the **database** enforce two rules:
+
+- names are unique per \`(scope, owner_id)\`;
+- each \`(scope, owner_id)\` has at most one view with \`is_default = 1\` (any number of non-default views is fine).
+
+Also export \`makeDefault(db, scope, ownerId, viewId)\`: in one transaction, clear the owner's current default and set \`viewId\` as the default; return \`false\` (changing nothing) when \`viewId\` is not one of that owner's views in that scope, otherwise \`true\`.`,
+    starter: S('createViewsSchema(db)') + '\n' + S('makeDefault(db, scope, ownerId, viewId)'),
+    solution: `export function createViewsSchema(db) {
+  db.exec(\`
+    CREATE TABLE views(id INTEGER PRIMARY KEY, scope TEXT NOT NULL, owner_id INTEGER NOT NULL, name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(scope, owner_id, name));
+    CREATE UNIQUE INDEX one_default_view ON views(scope, owner_id) WHERE is_default = 1;
+  \`);
+}
+
+export function makeDefault(db, scope, ownerId, viewId) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const view = db.prepare('SELECT id FROM views WHERE id = ? AND scope = ? AND owner_id = ?').get(viewId, scope, ownerId);
+    if (!view) { db.exec('ROLLBACK'); return false; }
+    db.prepare('UPDATE views SET is_default = 0 WHERE scope = ? AND owner_id = ? AND is_default = 1').run(scope, ownerId);
+    db.prepare('UPDATE views SET is_default = 1 WHERE id = ?').run(viewId);
+    db.exec('COMMIT');
+    return true;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}`,
+    tests: (() => {
+      const SEED = `${DB} mod.createViewsSchema(db); const add = (id, scope, owner, name, def) => db.prepare('INSERT INTO views VALUES (?, ?, ?, ?, ?)').run(id, scope, owner, name, def); const defaults = (scope, owner) => db.prepare('SELECT id FROM views WHERE scope = ? AND owner_id = ? AND is_default = 1 ORDER BY id').all(scope, owner).map((r) => r.id);`;
+      return [
+        t('a second default for the same owner is refused by the database', `${has('createViewsSchema')} ${SEED} add(1, 'user', 7, 'Mine', 1); add(2, 'user', 7, 'Open', 0); add(3, 'user', 7, 'Done', 0); assert.throws(() => add(4, 'user', 7, 'Late', 1), /UNIQUE/i); add(5, 'user', 8, 'Theirs', 1); add(6, 'team', 7, 'Team', 1); assert.deepStrictEqual(defaults('user', 7), [1]);`),
+        t('names are unique per owner and scope', `${has('createViewsSchema')} ${SEED} add(1, 'user', 7, 'Mine', 0); assert.throws(() => add(2, 'user', 7, 'Mine', 0), /UNIQUE/i); add(3, 'user', 8, 'Mine', 0); add(4, 'team', 7, 'Mine', 0);`),
+        t('makeDefault moves the default in one step', `${has('makeDefault')} ${SEED} add(1, 'user', 7, 'Mine', 1); add(2, 'user', 7, 'Open', 0); add(5, 'user', 8, 'Theirs', 1); assert.equal(mod.makeDefault(db, 'user', 7, 2), true); assert.deepStrictEqual(defaults('user', 7), [2]); assert.deepStrictEqual(defaults('user', 8), [5]); assert.equal(mod.makeDefault(db, 'user', 7, 2), true); assert.deepStrictEqual(defaults('user', 7), [2]);`),
+        t('a failed switch keeps the old default', `${has('makeDefault')} ${SEED} add(1, 'user', 7, 'Mine', 1); add(2, 'user', 7, 'Open', 0); db.exec("CREATE TRIGGER boom BEFORE UPDATE OF is_default ON views WHEN NEW.id = 2 AND NEW.is_default = 1 BEGIN SELECT RAISE(ABORT, 'disk'); END;"); assert.throws(() => mod.makeDefault(db, 'user', 7, 2)); assert.deepStrictEqual(defaults('user', 7), [1], 'clearing the old default must roll back with the failed write'); db.exec('BEGIN'); db.exec('ROLLBACK');`),
+        t("another owner's view cannot become your default",`${has('makeDefault')} ${SEED} add(1, 'user', 7, 'Mine', 1); add(5, 'user', 8, 'Theirs', 0); assert.equal(mod.makeDefault(db, 'user', 7, 5), false); assert.equal(mod.makeDefault(db, 'team', 7, 1), false); assert.deepStrictEqual(defaults('user', 7), [1]); assert.deepStrictEqual(defaults('user', 8), []); db.exec('BEGIN'); db.exec('ROLLBACK');`),
+      ];
+    })(),
+    hints: ['A table-level `UNIQUE(scope, owner_id, name)` covers the names; a partial index `... WHERE is_default = 1` covers the defaults.', 'In `makeDefault`, check the view belongs to the owner first, then clear the old default before setting the new one, all inside one transaction.'],
+    explanation: 'A partial unique index constrains only the rows that match its `WHERE`, which is exactly "at most one default": non-default views are unconstrained. Clearing before setting keeps the index satisfied at every statement, and the ownership check stops a user from adopting someone else\'s view by id.',
+    skills: ['schema-design', 'sql-transactions'],
+  })),
   quiz({
     slug: 'quiz-new-column',
     prompt: 'A user saved a column layout last year. Since then the team added a `priority` column that is visible by default. What should the user see?',
@@ -311,6 +427,7 @@ Return \`[{ id, visible }]\`: first the saved columns in saved order, with renam
   }),
   fnEx({
     slug: 'visible-columns',
+    tier: 'core',
     title: 'Columns to render',
     prompt: 'Export `visibleColumns(saved, defs)`. With no renames, apply the same reconcile rules as the challenge (saved order first, unknown ids dropped, missing defs appended with their default), then return only the ids that are visible.',
     fn: 'visibleColumns',
@@ -459,6 +576,48 @@ Permissions: personal views visible/editable by the owner only; team views visib
     explanation: 'Reconciliation keeps every decision the user made and fills in defaults only for columns they have never seen.',
     skills: ['state-management'],
   }),
+  reviewEx({
+    slug: 'review-saved-views',
+    tier: 'core',
+    title: 'Review: the saved views service',
+    prompt: 'This PR adds saved views to the ticket list. Views have `{ id, scope, ownerId, filters, columns, isDefault }`; the lesson\'s rules apply. Flag each problem and tag it.',
+    code: code`
+      export function openView(views, user) {
+        return views.find((v) => v.isDefault) ?? views.find((v) => v.scope === 'system') ?? null;
+      }
+
+      export function columnsFor(view, defs) {
+        const known = new Set(defs.map((d) => d.id));
+        return view.columns.filter((c) => known.has(c.id) && c.visible).map((c) => c.id);
+      }
+
+      export function isModified(view, current) {
+        return JSON.stringify(view.filters) !== JSON.stringify(current.filters) || view.sort !== current.sort;
+      }
+    `,
+    issues: [
+      { match: 'views.find((v) => v.isDefault)', category: 'security', note: 'The first default of **anyone** wins: another user\'s or another team\'s default opens on this user\'s screen. Match `ownerId` (user, then the user\'s team, then system) as in `resolveView`.' },
+      { match: 'return view.columns.filter(', category: 'bug', note: 'Only saved columns are considered, so a column added after the view was saved never appears. Append the defs that are not in the saved layout, with their default visibility.' },
+      { match: 'JSON.stringify(view.filters) !== JSON.stringify(current.filters)', category: 'bug', note: 'Comparing raw JSON makes key order and the order of values inside a filter count as changes, so an unchanged view shows "modified". Compare a canonical form (sorted keys, sorted de-duplicated values, empties dropped).' },
+    ],
+    explanation: 'Each of the three functions breaks one of the lesson\'s rules: resolve the default by owner, reconcile columns with the current defs, and compare views canonically.',
+    skills: ['code-reading', 'state-management'],
+  }),
+  writtenEx({
+    slug: 'explain-saved-views',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: saved views that survive change',
+    prompt: 'In 2–3 sentences, explain how a saved column layout should react when the product adds or removes a column, and how the app decides that a view is "modified".',
+    solution: 'The saved layout keeps the user\'s order and choices: removed columns are dropped, renamed ones mapped, and new columns appended with their default visibility, because the user never decided about them. "Modified" compares a canonical form of the filters (sorted keys and values, empties dropped) and the sort and columns exactly.',
+    rubric: [
+      { id: 'reconcile', label: 'Saved order and choices kept; unknown columns dropped, renames mapped, new columns appended with defaults.' },
+      { id: 'canonical-why', label: 'Canonical filter comparison, because key and value order would otherwise mark an unchanged view as modified.' },
+    ],
+    hints: ['What did the user decide, and what did they never see?'],
+    explanation: 'Saved views are data that outlives the product\'s column set; reconciling at read time and comparing canonically keep them trustworthy.',
+    skills: ['state-management'],
+  }),
 ]);
 
-export default module_(M, 'List Screen States', [viewStates, savedViews]);
+export default module_(M, 'List Screen States', [viewStates, savedViews, dateFilters]);

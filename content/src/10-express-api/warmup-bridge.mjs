@@ -1,4 +1,11 @@
-import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { lesson, codeEx, fnEx, quiz, outputEx, code, retrieve } from '../_lib.mjs';
+
+// Every item here retrieves an idea an earlier course owns (the owner rule): closures and factories from
+// Functions Deep Dive, await-inside-try from Async JavaScript, status by scenario from HTTP & REST.
+const CLOSURES = 'functions-deep/higher-order/closure-per-instance-state';
+const FACTORIES = 'functions-deep/higher-order/factories-for-config';
+const AWAIT_TRY = 'async-js/foundations/await-inside-try';
+const STATUS = 'http-rest/http/status-by-scenario';
 
 export default lesson(
   'warmup-bridge',
@@ -35,7 +42,7 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
 - Calling the factory inside the handler on every request, which recreates the "remembered" state each time.
 `,
   [
-    outputEx({
+    retrieve(CLOSURES, outputEx({
       slug: 'output-counter-factory',
       title: 'Two counters, two closures',
       code: code`
@@ -52,8 +59,8 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['Each call to makeCounter creates its own n.', 'a has been called once before the log line.'],
       explanation:
         '`a` and `b` each close over a separate `n`. `a` was bumped to 11 before the log, so the log line calls `a()` → 12, `b()` → 1, and `a()` → 13. Handler factories rely on the same thing: one captured store per factory call.',
-    }),
-    outputEx({
+    })),
+    retrieve(FACTORIES, outputEx({
       slug: 'output-map-factory',
       title: 'Functions returning functions',
       code: code`
@@ -66,9 +73,10 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['makeAdder(10) is itself a function waiting for x.'],
       explanation:
         '`makeAdder(10)` returns `x => x + 10`, which `map` calls once per element: `11,12,13`. `makeAdder(1)` is a function (`typeof` → `function`), and calling it with 1 gives 2. Middleware factories such as `requireRole(\'admin\')` have exactly this two-step shape.',
-    }),
-    codeEx({
+    })),
+    retrieve(CLOSURES, codeEx({
       slug: 'once-wrapper',
+      tier: 'core',
       title: 'once(fn)',
       prompt: code`
         Export \`once(fn)\`, a higher-order function. It returns a wrapper that calls \`fn\` (with the same arguments) the FIRST time it is invoked and returns fn's result. Every later call returns that same first result without calling \`fn\` again.
@@ -108,8 +116,8 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['Keep a `called` flag and a `result` in the closure.', 'Do not test `result` for truthiness. A first result of 0 must stay cached.'],
       explanation:
         'The wrapper closes over two private variables: whether `fn` already ran, and what it returned. A separate boolean (not `if (!result)`) is what makes falsy results like `0` cache correctly. Each `once(...)` call gets fresh state, the same way each middleware factory call does.',
-    }),
-    outputEx({
+    })),
+    retrieve(AWAIT_TRY, outputEx({
       slug: 'output-await-in-try',
       title: 'Which catch fires?',
       difficulty: 2,
@@ -131,8 +139,8 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['`return fail()` hands back the rejected promise without waiting for it inside the try.'],
       explanation:
         'In `noAwait`, `return fail()` passes the rejected promise out of the function, so the rejection settles after the `try` block is gone. The caller sees `A rejected boom`. In `withAwait`, `await` makes the rejection throw *inside* the `try`, so `catch` returns `caught-2`. An async error wrapper for handlers has to `await` the handler for the same reason.',
-    }),
-    codeEx({
+    })),
+    retrieve(AWAIT_TRY, codeEx({
       slug: 'safe-call',
       title: 'Turn rejections into results',
       prompt: code`
@@ -176,9 +184,10 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['Put the call itself inside the try block.', '`await` on a plain value just gives the value back.'],
       explanation:
         'Calling `fn` inside the `try` catches synchronous throws, and `await` converts a rejection into a throw at that same line. One `try/catch` handles both. The error wrapper you build later in this course uses this pattern to turn any failure into a status code and a JSON body.',
-    }),
-    quiz({
+    })),
+    retrieve(STATUS, quiz({
       slug: 'quiz-status-pick',
+      tier: 'core',
       title: 'Pick the status',
       prompt:
         'A logged-in user with role `viewer` sends `DELETE /projects/7`. Project 7 exists, but only admins may delete projects. Which status fits best?',
@@ -188,9 +197,10 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['The server knows exactly who this is.'],
       explanation:
         '401 means "we don\'t know who you are" (missing or invalid credentials). Here identity is established, but the action is not allowed, so the answer is 403. Some APIs deliberately answer 404 to hide that a resource exists. That is a privacy choice and not the literal meaning.',
-    }),
-    fnEx({
+    })),
+    retrieve(STATUS, fnEx({
       slug: 'status-class',
+      tier: 'core',
       title: 'Classify a status code',
       prompt: code`
         Export \`statusClass(code)\` returning \`'success'\` for 200–299, \`'redirect'\` for 300–399, \`'client-error'\` for 400–499, \`'server-error'\` for 500–599, and \`'invalid'\` for anything else (including non-integers).
@@ -206,6 +216,15 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
         { args: [99], expect: 'invalid' },
         { args: [200.5], expect: 'invalid' },
         { args: [600], expect: 'invalid' },
+        { args: [200], expect: 'success' },
+        { args: [299], expect: 'success' },
+        { args: [300], expect: 'redirect' },
+        { args: [399], expect: 'redirect' },
+        { args: [400], expect: 'client-error' },
+        { args: [499], expect: 'client-error' },
+        { args: [500], expect: 'server-error' },
+        { args: [599], expect: 'server-error' },
+        { args: [199], expect: 'invalid' },
       ],
       starter: 'export function statusClass(code) {\n  // your code here\n}\n',
       solution: code`
@@ -222,6 +241,6 @@ Line 2 creates a fresh \`n\` *each time* \`makeCounter\` runs. Line 3 returns an
       hints: ['Check Number.isInteger first, then the ranges.'],
       explanation:
         'The first digit of a status code is its class. 4xx means the client should change the request, and 5xx means the server failed. Monitoring and retry logic usually branch on the class alone, which is why a 500 for a bad request body (or a 400 for a crash) misleads every tool downstream.',
-    }),
+    })),
   ]
 );

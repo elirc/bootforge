@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. Handlers map outcomes to the house conventions: 201 + Location on create, 204 on delete, 404 for missing-or-not-yours, 409 on a stale version, 400 vs 422 as the house page says. [Create & Read Handlers](/lesson/project-task-api/handlers/create-read)
+2. Tell a project story as context, constraints, the decision and its alternatives, your role, the outcome with numbers, and what you would change. [Structuring an architecture story](/lesson/design-leveling/project-deep-dive/project-story)
+3. Query parameters are a public contract: documented names, defaults, maximums (limit <= 100) and rejection of unknown keys. [Query Parameters as Contracts](/lesson/api-design/resource-modeling/query-contracts)
+
 ## Goal
 
 An API that only its author can use is not finished. Write the README that lets someone else (or you,
@@ -57,7 +65,7 @@ A line may end with `\` to continue on the next line; the check joins those line
 - [ ] The error shape is shown, every error code is listed, and the 409 is explained
 - [ ] `package.json` still has the `start` and `test` scripts
 
-When this passes, the project is complete. Make the final commit.
+When this passes, commit: the API is documented. One more step adds projects and a manual task order.
 
 ## If you are stuck
 
@@ -65,4 +73,4 @@ When this passes, the project is complete. Make the final commit.
   `-H "Authorization: Bearer $TOKEN"`.
 - A Markdown table is a quick way to list endpoints and error codes.
 - Lessons: [Choosing status codes](/lesson/api-design/error-contracts/choosing-status-codes),
-  [npm scripts](/lesson/node-tooling/scripts-config/npm-scripts).
+  [npm, package.json and scripts](/lesson/node-core/workbench/npm-and-scripts).

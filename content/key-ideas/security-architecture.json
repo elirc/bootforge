@@ -1,0 +1,421 @@
+{
+  "course": "security-architecture",
+  "modules": {
+    "threat-modeling": [
+      {
+        "id": "security-architecture/threat-modeling/boundaries-on-the-diagram",
+        "idea": "Draw the data flows and mark trust boundaries; every boundary crossing needs authentication, authorization and validation.",
+        "why": "Security follow-ups start from the diagram you drew.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/threat-modeling/trust-boundaries"
+        ],
+        "exercises": [
+          "security-architecture/threat-modeling/trust-boundaries/boundary-crossings",
+          "security-architecture/threat-modeling/trust-boundaries/critique-file-sharing",
+          "security-architecture/threat-modeling/trust-boundaries/quiz-first-move",
+          "security-architecture/threat-modeling/trust-boundaries/unprotected-flows",
+          "security-architecture/threat-modeling/trust-boundaries/where-data-goes",
+          "security-architecture/threat-modeling/trust-boundaries/spot-inbound-reversed",
+          "security-architecture/threat-modeling/trust-boundaries/output-crossings",
+          "security-architecture/threat-modeling/trust-boundaries/attack-surface",
+          "security-architecture/threat-modeling/trust-boundaries/written-secure-this",
+          "security-architecture/threat-modeling/trust-boundaries/explain-trust-boundaries",
+          "security-architecture/threat-modeling/trust-boundaries/upgrade-boundaries"
+        ],
+        "laterCourses": [
+          "critique-design/planted-flaws",
+          "design-follow-ups",
+          "mock:audit-platform",
+          "mock:billing"
+        ],
+        "senior": "Annotates the diagram with the controls at each crossing without being asked."
+      },
+      {
+        "id": "security-architecture/threat-modeling/stride-in-five-minutes",
+        "idea": "Walk STRIDE quickly (spoofing, tampering, repudiation, disclosure, denial of service, elevation) and keep the top two threats for the design.",
+        "why": "A fast, structured threat pass is a senior signal.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/threat-modeling/stride-lite"
+        ],
+        "exercises": [
+          "security-architecture/threat-modeling/stride-lite/prioritize-threats",
+          "security-architecture/threat-modeling/stride-lite/written-top-risks",
+          "security-architecture/threat-modeling/stride-lite/quiz-repudiation",
+          "security-architecture/threat-modeling/stride-lite/stride-for",
+          "security-architecture/threat-modeling/stride-lite/spot-exposure-direction",
+          "security-architecture/threat-modeling/stride-lite/output-stride-per-element",
+          "security-architecture/threat-modeling/stride-lite/threat-model",
+          "security-architecture/threat-modeling/stride-lite/residual-risk",
+          "security-architecture/threat-modeling/stride-lite/explain-stride-lite",
+          "security-architecture/threat-modeling/stride-lite/upgrade-stride"
+        ],
+        "laterCourses": [
+          "mock:audit-platform",
+          "design-follow-ups"
+        ],
+        "senior": "Ranks threats by likelihood and impact and drops the rest explicitly."
+      },
+      {
+        "id": "security-architecture/threat-modeling/abuse-cases",
+        "idea": "Write a few abuse cases (\"as an attacker I...\") next to each feature's user stories.",
+        "why": "Moves security from review time to design time.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "security-architecture/threat-modeling/stride-lite"
+        ],
+        "exercises": [
+          "security-architecture/threat-modeling/stride-lite/worked-five-minute-model",
+          "security-architecture/threat-modeling/stride-lite/match-stride-mitigations",
+          "security-architecture/threat-modeling/stride-lite/parsons-prioritize",
+          "security-architecture/threat-modeling/stride-lite/written-launch-triage",
+          "security-architecture/threat-modeling/stride-lite/upgrade-abuse-cases",
+          "security-architecture/threat-modeling/trust-boundaries/match-dfd-elements"
+        ],
+        "laterCourses": [
+          "crud-lists"
+        ],
+        "senior": "Prioritizes abuse cases by business impact."
+      }
+    ],
+    "authorization": [
+      {
+        "id": "security-architecture/authorization/rbac-abac-rebac",
+        "idea": "RBAC fits fixed roles, ABAC adds attributes such as tenant and state, and relationship-based access fits sharing (\"editor of this doc\").",
+        "why": "Sharing features force this choice.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/authorization/authz-models"
+        ],
+        "exercises": [
+          "security-architecture/authorization/authz-models/expand-userset",
+          "security-architecture/authorization/authz-models/written-shared-docs-permissions",
+          "security-architecture/authorization/authz-models/quiz-role-explosion",
+          "security-architecture/authorization/authz-models/parse-tuple",
+          "security-architecture/authorization/authz-models/abac-check",
+          "security-architecture/authorization/authz-models/spot-expand-cycle",
+          "security-architecture/authorization/authz-models/output-deny-overrides",
+          "security-architecture/authorization/authz-models/rebac-check",
+          "security-architecture/authorization/authz-models/match-models",
+          "security-architecture/authorization/authz-models/explain-authz-models",
+          "security-architecture/authorization/authz-models/upgrade-authz-model"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "design-follow-ups"
+        ],
+        "senior": "Plans how \"list all docs I can see\" stays fast."
+      },
+      {
+        "id": "security-architecture/authorization/enforce-where-data-lives",
+        "idea": "Enforce authorization in the service that owns the data, not only at the gateway; centralize the policy and distribute enforcement.",
+        "why": "Gateway-only checks fail on internal calls.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "security-architecture/authorization/authz-placement"
+        ],
+        "exercises": [
+          "security-architecture/authorization/authz-placement/quiz-gateway-limits",
+          "security-architecture/authorization/authz-placement/decision-cache",
+          "security-architecture/authorization/authz-placement/check-at-version",
+          "security-architecture/authorization/authz-placement/match-placement",
+          "security-architecture/authorization/authz-placement/worked-revocation-latency",
+          "security-architecture/authorization/authz-placement/written-where-enforced",
+          "security-architecture/authorization/authz-placement/written-fired-employee",
+          "security-architecture/authorization/authz-placement/upgrade-enforce-where"
+        ],
+        "laterCourses": [
+          "design-follow-ups"
+        ],
+        "senior": "Covers background jobs and admin tools as callers too."
+      },
+      {
+        "id": "security-architecture/authorization/authorize-lists-and-exports",
+        "idea": "Authorization applies to lists, search and exports too: filter by what the user may see inside the query.",
+        "why": "Search and export leaks are common.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/authorization/authz-placement"
+        ],
+        "exercises": [
+          "security-architecture/authorization/authz-placement/filter-authorized",
+          "security-architecture/authorization/authz-placement/spot-cursor-on-allowed",
+          "security-architecture/authorization/authz-placement/output-ttl-cache",
+          "security-architecture/authorization/authz-placement/revocation-window",
+          "security-architecture/authorization/authz-placement/parsons-cached-check",
+          "security-architecture/authorization/authz-placement/explain-authz-placement",
+          "security-architecture/authorization/authz-placement/upgrade-authorize-lists"
+        ],
+        "laterCourses": [
+          "crud-lists",
+          "read-node"
+        ],
+        "senior": "Keeps \"what can I see\" fast with indexed grants."
+      },
+      {
+        "id": "security-architecture/authorization/tenant-isolation",
+        "idea": "Tenant isolation must hold beyond the scoped repository: tenant-aware unique indexes, caches, search, exports and jobs, with row-level security as a second layer.",
+        "why": "Cross-tenant incidents come from the side paths that bypass the main scoped query.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/authorization/tenant-isolation"
+        ],
+        "exercises": [
+          "security-architecture/authorization/tenant-isolation/tenant-projects",
+          "security-architecture/authorization/tenant-isolation/review-tenant-report",
+          "security-architecture/authorization/tenant-isolation/quiz-unique-per-tenant",
+          "security-architecture/authorization/tenant-isolation/quiz-rls-bypass",
+          "security-architecture/authorization/tenant-isolation/explain-tenant-isolation",
+          "security-architecture/authorization/tenant-isolation/upgrade-tenant-isolation"
+        ],
+        "laterCourses": [
+          "crud-relations",
+          "design-follow-ups",
+          "mock:approvals"
+        ],
+        "senior": "Covers the paths that bypass the repository and adds a second layer (row-level security) with a cross-tenant test.",
+        "sig": "tenant isolation|row-level security"
+      }
+    ],
+    "keys-secrets": [
+      {
+        "id": "security-architecture/keys-secrets/rotate-with-overlap",
+        "idea": "Rotate secrets with overlapping validity (two active keys) so rotation needs no downtime.",
+        "why": "Rotation after a leak must not be an outage.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/keys-secrets/secret-rotation"
+        ],
+        "exercises": [
+          "security-architecture/keys-secrets/secret-rotation/rotation-gaps",
+          "security-architecture/keys-secrets/secret-rotation/written-store-rotate",
+          "security-architecture/keys-secrets/secret-rotation/spot-retire-at-switch",
+          "security-architecture/keys-secrets/secret-rotation/output-early-expiry",
+          "security-architecture/keys-secrets/secret-rotation/plan-rotation",
+          "security-architecture/keys-secrets/secret-rotation/dual-user-rotation",
+          "security-architecture/keys-secrets/secret-rotation/worked-webhook-secret",
+          "security-architecture/keys-secrets/secret-rotation/explain-rotation",
+          "security-architecture/keys-secrets/secret-rotation/upgrade-rotation"
+        ],
+        "laterCourses": [
+          "api-integrations",
+          "design-follow-ups"
+        ],
+        "senior": "Automates rotation and alerts on use of the old key."
+      },
+      {
+        "id": "security-architecture/keys-secrets/envelope-encryption",
+        "idea": "Encrypt data with data keys that are themselves encrypted by a KMS key; blind indexes allow equality search on encrypted fields.",
+        "why": "PII and tenant-key requirements.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/keys-secrets/envelope-encryption"
+        ],
+        "exercises": [
+          "security-architecture/keys-secrets/envelope-encryption/envelope-encrypt",
+          "security-architecture/keys-secrets/envelope-encryption/review-encrypt-pii",
+          "security-architecture/keys-secrets/envelope-encryption/quiz-why-envelope",
+          "security-architecture/keys-secrets/envelope-encryption/blind-index",
+          "security-architecture/keys-secrets/envelope-encryption/spot-blind-index-normalize",
+          "security-architecture/keys-secrets/envelope-encryption/output-gcm-tamper",
+          "security-architecture/keys-secrets/envelope-encryption/token-vault",
+          "security-architecture/keys-secrets/envelope-encryption/rewrap-all",
+          "security-architecture/keys-secrets/envelope-encryption/redact-logs",
+          "security-architecture/keys-secrets/envelope-encryption/explain-envelope",
+          "security-architecture/keys-secrets/envelope-encryption/upgrade-envelope"
+        ],
+        "laterCourses": [
+          "design-follow-ups",
+          "mock:audit-platform"
+        ],
+        "senior": "Links per-tenant keys to crypto-shredding."
+      },
+      {
+        "id": "security-architecture/keys-secrets/secrets-never-in-artifacts",
+        "idea": "Secrets live in a secrets manager or the environment, never in code, images or CI logs.",
+        "why": "Leaked secrets in repos start most breaches.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "security-architecture/keys-secrets/secret-rotation"
+        ],
+        "exercises": [
+          "security-architecture/keys-secrets/secret-rotation/quiz-secret-storage",
+          "security-architecture/keys-secrets/secret-rotation/secret-inventory",
+          "security-architecture/keys-secrets/secret-rotation/match-rotation-approach",
+          "security-architecture/keys-secrets/secret-rotation/parsons-early-expiry",
+          "security-architecture/keys-secrets/secret-rotation/upgrade-secrets-artifacts"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/config-scripts",
+          "project:ship-it/dockerfile"
+        ],
+        "senior": "Adds secret scanning in CI and a rotation runbook."
+      }
+    ],
+    "abuse-edge": [
+      {
+        "id": "security-architecture/abuse-edge/progressive-friction",
+        "idea": "Defend against credential stuffing and scraping with layered, progressive friction (rate limits, risk signals, CAPTCHA, MFA), not one wall.",
+        "why": "Abuse is an always-on cost for any public product.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "security-architecture/abuse-edge/account-abuse"
+        ],
+        "exercises": [
+          "security-architecture/abuse-edge/account-abuse/stuffing-detector",
+          "security-architecture/abuse-edge/account-abuse/debug-stuffing-wave",
+          "security-architecture/abuse-edge/account-abuse/quiz-stuffing-signature",
+          "security-architecture/abuse-edge/account-abuse/risk-score",
+          "security-architecture/abuse-edge/account-abuse/friction-for",
+          "security-architecture/abuse-edge/account-abuse/spot-stuffing-count",
+          "security-architecture/abuse-edge/account-abuse/output-risk-trace",
+          "security-architecture/abuse-edge/account-abuse/evaluate-logins",
+          "security-architecture/abuse-edge/account-abuse/explain-progressive-friction",
+          "security-architecture/abuse-edge/account-abuse/upgrade-friction"
+        ],
+        "laterCourses": [
+          "design-follow-ups"
+        ],
+        "senior": "Measures false positives on real users."
+      },
+      {
+        "id": "security-architecture/abuse-edge/egress-control",
+        "idea": "User-supplied URLs go through an egress proxy with an allowlist and private-range blocks, not just in-code checks.",
+        "why": "SSRF defence in depth.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "security-architecture/abuse-edge/ssrf"
+        ],
+        "exercises": [
+          "security-architecture/abuse-edge/ssrf/allowed-target",
+          "security-architecture/abuse-edge/ssrf/written-import-from-url",
+          "security-architecture/abuse-edge/ssrf/quiz-registration-check",
+          "security-architecture/abuse-edge/ssrf/cidr-contains",
+          "security-architecture/abuse-edge/ssrf/is-private-ip",
+          "security-architecture/abuse-edge/ssrf/spot-every-vs-some",
+          "security-architecture/abuse-edge/ssrf/output-cidr-trace",
+          "security-architecture/abuse-edge/ssrf/follow-redirects",
+          "security-architecture/abuse-edge/ssrf/match-ssrf-controls",
+          "security-architecture/abuse-edge/ssrf/explain-egress-control",
+          "security-architecture/abuse-edge/ssrf/upgrade-egress"
+        ],
+        "laterCourses": [
+          "api-integrations",
+          "design-follow-ups"
+        ],
+        "senior": "Covers DNS rebinding and redirect chains."
+      },
+      {
+        "id": "security-architecture/abuse-edge/cost-abuse-caps",
+        "idea": "Expensive features (exports, AI calls, SMS) need per-account quotas and spend caps, because abuse can be financial.",
+        "why": "Bill shock from abuse is real.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "security-architecture/abuse-edge/account-abuse"
+        ],
+        "exercises": [
+          "security-architecture/abuse-edge/account-abuse/quiz-spend-cap",
+          "security-architecture/abuse-edge/account-abuse/est-sms-pumping",
+          "security-architecture/abuse-edge/account-abuse/match-abuse-signal",
+          "security-architecture/abuse-edge/account-abuse/written-scrapers",
+          "security-architecture/abuse-edge/account-abuse/upgrade-cost-caps"
+        ],
+        "laterCourses": [
+          "mock:metering"
+        ],
+        "senior": "Alerts on per-tenant spend anomalies."
+      }
+    ],
+    "governance": [
+      {
+        "id": "security-architecture/governance/least-privilege-humans",
+        "idea": "Operator access is just-in-time, scoped, audited and customer-visible, with break-glass for emergencies.",
+        "why": "Enterprise customers ask about it in every security review.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "security-architecture/governance/operator-access"
+        ],
+        "exercises": [
+          "security-architecture/governance/operator-access/grant-active",
+          "security-architecture/governance/operator-access/written-3am-access",
+          "security-architecture/governance/operator-access/quiz-jit-access",
+          "security-architecture/governance/operator-access/spot-stale-by-granted",
+          "security-architecture/governance/operator-access/output-grant-timeline",
+          "security-architecture/governance/operator-access/impersonation-allowed",
+          "security-architecture/governance/operator-access/match-operator-controls",
+          "security-architecture/governance/operator-access/explain-operator-access",
+          "security-architecture/governance/operator-access/upgrade-operator-access"
+        ],
+        "laterCourses": [
+          "mock:audit-platform"
+        ],
+        "senior": "Designs the customer-facing access log."
+      },
+      {
+        "id": "security-architecture/governance/shrink-compliance-scope",
+        "idea": "Reduce compliance scope by design (tokenize card data, isolate PII) and produce SOC 2 evidence from systems rather than spreadsheets.",
+        "why": "Scope drives cost and audit pain.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "security-architecture/governance/compliance-scope"
+        ],
+        "exercises": [
+          "security-architecture/governance/compliance-scope/pci-scope",
+          "security-architecture/governance/compliance-scope/diagram-pci-scope",
+          "security-architecture/governance/compliance-scope/quiz-hosted-fields",
+          "security-architecture/governance/compliance-scope/spot-connected-direction",
+          "security-architecture/governance/compliance-scope/output-pci-scope",
+          "security-architecture/governance/compliance-scope/evidence-gaps",
+          "security-architecture/governance/compliance-scope/scope-after-change",
+          "security-architecture/governance/compliance-scope/vendor-findings",
+          "security-architecture/governance/compliance-scope/match-audit-evidence",
+          "security-architecture/governance/compliance-scope/explain-compliance-scope",
+          "security-architecture/governance/compliance-scope/upgrade-compliance-scope"
+        ],
+        "laterCourses": [
+          "mock:billing",
+          "mock:audit-platform"
+        ],
+        "senior": "Names what the auditor will ask for and where it comes from."
+      },
+      {
+        "id": "security-architecture/governance/audit-reads-too",
+        "idea": "Audit reads of sensitive data (support access, exports), not only writes.",
+        "why": "Customers and regulators ask who looked at their data.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "security-architecture/governance/operator-access"
+        ],
+        "exercises": [
+          "security-architecture/governance/operator-access/written-3am-access",
+          "security-architecture/governance/operator-access/break-glass-findings",
+          "security-architecture/governance/operator-access/access-review",
+          "security-architecture/governance/operator-access/parsons-grant-filter",
+          "security-architecture/governance/operator-access/worked-support-access",
+          "security-architecture/governance/operator-access/upgrade-audit-reads"
+        ],
+        "laterCourses": [
+          "mock:audit-platform"
+        ],
+        "senior": "Makes the access log customer-visible."
+      }
+    ]
+  }
+}

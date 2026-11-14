@@ -1,0 +1,235 @@
+{
+  "course": "ts-apps",
+  "modules": {
+    "generics": [
+      {
+        "id": "ts-apps/generics/generics-link-types",
+        "idea": "A type parameter used twice links input and output (firstOrNull<T>(xs: T[]): T | null), so callers keep their specific type instead of any.",
+        "why": "Reusable helpers, repositories and components keep their callers type-safe, while the any version compiles wrong uses that fail at runtime.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/generics/generic-functions"
+        ],
+        "exercises": [
+          "ts-apps/generics/generic-functions/first-or-null",
+          "ts-apps/generics/generic-functions/filter-array",
+          "ts-apps/generics/generic-functions/compile-generic-keeps-type",
+          "ts-apps/generics/generic-functions/output-identity",
+          "ts-apps/generics/generic-functions/explain-type-parameter",
+          "ts-apps/generics/generic-functions/quiz-vs-any",
+          "ts-apps/generics/generic-functions/quiz-type-param",
+          "ts-apps/generics/generic-functions/map-array"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/generic-components",
+          "data-access"
+        ],
+        "sig": "generic"
+      },
+      {
+        "id": "ts-apps/generics/constrain-with-keyof",
+        "idea": "Constrain generics with extends and keyof so getProp(obj, key) and sumBy(items, key) accept only real (or numeric) keys and return the property's type.",
+        "why": "Typed sort keys, column names and field pickers catch typos at compile time instead of returning undefined at runtime.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/generics/generic-constraints"
+        ],
+        "exercises": [
+          "ts-apps/generics/generic-constraints/get-prop",
+          "ts-apps/generics/generic-constraints/sum-by",
+          "ts-apps/generics/generic-constraints/compile-keyof-typo",
+          "ts-apps/generics/generic-constraints/output-getprop",
+          "ts-apps/generics/generic-constraints/explain-keyof-constraint",
+          "ts-apps/generics/generic-constraints/quiz-k-extends-keyof",
+          "ts-apps/generics/generic-constraints/quiz-why-extends",
+          "ts-apps/generics/generic-constraints/min-by"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/generic-components",
+          "api-design/pagination-filtering/sorting-filtering"
+        ],
+        "sig": "keyof|extends keyof"
+      },
+      {
+        "id": "ts-apps/generics/typed-containers",
+        "idea": "Generic containers (Queue<T>, Registry<K, V>) come from a typed factory whose closure holds the state.",
+        "why": "Caches, registries and job queues are shared infrastructure, and a typed, private API keeps every caller honest.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/generics/generic-data-structures"
+        ],
+        "exercises": [
+          "ts-apps/generics/generic-data-structures/create-queue",
+          "ts-apps/generics/generic-data-structures/compile-no-type-argument",
+          "ts-apps/generics/generic-data-structures/output-stack-queue",
+          "ts-apps/generics/generic-data-structures/explain-typed-container",
+          "ts-apps/generics/generic-data-structures/create-stack",
+          "ts-apps/generics/generic-data-structures/quiz-explicit-type-arg",
+          "ts-apps/generics/generic-data-structures/quiz-closure-privacy",
+          "ts-apps/generics/generic-data-structures/create-registry"
+        ],
+        "laterCourses": [
+          "performance-caching/caches/lru-ttl"
+        ],
+        "sig": "Stack<|Queue<|Registry<|typed (stack|queue|registry)"
+      },
+      {
+        "id": "ts-apps/generics/derive-with-utility-types",
+        "idea": "Derive related types from one source with Pick, Omit, Partial and Record (NewTask = Omit<Task, 'id'>) instead of copying shapes by hand.",
+        "why": "Create, update and response DTOs are one entity seen from different sides: derived types change together, while hand-written copies drift.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ts-apps/generics/built-in-utility-types"
+        ],
+        "exercises": [
+          "ts-apps/generics/built-in-utility-types/task-dto-types",
+          "ts-apps/generics/built-in-utility-types/fill-defaults",
+          "ts-apps/generics/built-in-utility-types/compile-omit-id",
+          "ts-apps/generics/built-in-utility-types/output-pick-runtime",
+          "ts-apps/generics/built-in-utility-types/explain-derive-types",
+          "ts-apps/generics/built-in-utility-types/quiz-partial",
+          "ts-apps/generics/built-in-utility-types/quiz-pick-omit",
+          "ts-apps/generics/built-in-utility-types/quiz-shallow"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/forms-typed",
+          "crud-updates/patch-semantics/minimal-patches"
+        ],
+        "sig": "Partial<|Omit<|Pick<|Record<|utility type"
+      }
+    ],
+    "modeling": [
+      {
+        "id": "ts-apps/modeling/discriminated-unions",
+        "idea": "Model variants and results with a discriminant field (kind or status), handle each case, and add an exhaustive never check.",
+        "why": "Loading, error and success states and API results become impossible to mishandle, because the payload is only reachable after the check.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/discriminated-unions"
+        ],
+        "exercises": [
+          "ts-apps/modeling/discriminated-unions/area",
+          "ts-apps/modeling/discriminated-unions/map-result",
+          "ts-apps/modeling/discriminated-unions/compile-missing-case",
+          "ts-apps/modeling/discriminated-unions/output-area-switch",
+          "ts-apps/modeling/discriminated-unions/explain-discriminant",
+          "ts-apps/modeling/discriminated-unions/quiz-exhaustive",
+          "ts-apps/modeling/discriminated-unions/quiz-narrowing",
+          "ts-apps/modeling/discriminated-unions/describe-shape"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/typed-reducers",
+          "react-state/effects-and-data/fetch-lifecycle",
+          "fullstack-crud/integration/service-layer"
+        ],
+        "sig": "discriminat|exhaustive"
+      },
+      {
+        "id": "ts-apps/modeling/legal-transitions-only",
+        "idea": "Encode allowed state transitions in a typed table (Record<Status, readonly Status[]>) or a reducer over state unions, so invalid moves are rejected.",
+        "why": "Order, invoice and approval lifecycles break when any state can jump to any other, and independent booleans allow impossible combinations.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/type-safe-state"
+        ],
+        "exercises": [
+          "ts-apps/modeling/type-safe-state/can-transition",
+          "ts-apps/modeling/type-safe-state/fetch-reducer",
+          "ts-apps/modeling/type-safe-state/compile-record-missing-state",
+          "ts-apps/modeling/type-safe-state/explain-legal-transitions",
+          "ts-apps/modeling/type-safe-state/quiz-invalid-transition",
+          "ts-apps/modeling/type-safe-state/quiz-boolean-soup",
+          "ts-apps/modeling/type-safe-state/run-machine",
+          "ts-apps/modeling/type-safe-state/is-terminal"
+        ],
+        "laterCourses": [
+          "engineering-practice/code-design/state-machines",
+          "react-state/state-mechanics/reducers"
+        ],
+        "sig": "transition|state machine"
+      },
+      {
+        "id": "ts-apps/modeling/parse-untrusted-data",
+        "idea": "Data you did not create is unknown until a type guard (value is User) checks it at runtime; as User checks nothing, because types are erased.",
+        "why": "Types do not exist at runtime, so a cast on parsed JSON is the main way typed apps crash on real input.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/runtime-validation"
+        ],
+        "exercises": [
+          "ts-apps/modeling/runtime-validation/is-user",
+          "ts-apps/modeling/runtime-validation/parse-user",
+          "ts-apps/modeling/runtime-validation/compile-boolean-guard",
+          "ts-apps/modeling/runtime-validation/output-guard-flow",
+          "ts-apps/modeling/runtime-validation/explain-type-guard",
+          "ts-apps/modeling/runtime-validation/quiz-guard-syntax",
+          "ts-apps/modeling/runtime-validation/quiz-why-runtime",
+          "ts-apps/modeling/runtime-validation/is-string-array"
+        ],
+        "laterCourses": [
+          "http-rest/rest-and-urls/request-validation",
+          "forms-ux/validation/schemas",
+          "api-integrations/mapping-environments/dto-mapping"
+        ],
+        "sig": "type guard|untrusted|runtime validation|parse.{0,20}unknown|unknown JSON|validate.{0,30}(payload|body|input)"
+      },
+      {
+        "id": "ts-apps/modeling/schema-first-types",
+        "idea": "Write each runtime schema once and derive its type with Infer<typeof schema>, so the parser and the type cannot drift apart.",
+        "why": "An interface and a separately written guard drift silently and both still compile; with one schema the type is computed from the parser, so nothing needs syncing.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/schema-first-types"
+        ],
+        "exercises": [
+          "ts-apps/modeling/schema-first-types/user-schema",
+          "ts-apps/modeling/schema-first-types/schema-primitives",
+          "ts-apps/modeling/schema-first-types/compile-inferred-user",
+          "ts-apps/modeling/schema-first-types/output-schema-parse",
+          "ts-apps/modeling/schema-first-types/explain-schema-first",
+          "ts-apps/modeling/schema-first-types/quiz-drift",
+          "ts-apps/modeling/schema-first-types/quiz-infer-keyword",
+          "ts-apps/modeling/schema-first-types/object-schema-challenge"
+        ],
+        "laterCourses": [
+          "fullstack-crud",
+          "forms-ux/validation/schemas"
+        ],
+        "sig": "schema-first|Infer<|z\\.infer|runtime schema"
+      },
+      {
+        "id": "ts-apps/modeling/row-domain-dto",
+        "idea": "Give rows and DTOs separate types and map between them field by field; return row compiles (structural typing), so only the mapper keeps password_hash in.",
+        "why": "The compiler checks a DTO is complete, never that secrets are absent, and separate types let the database and the API change independently.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/api-types"
+        ],
+        "exercises": [
+          "ts-apps/modeling/api-types/to-user-dto",
+          "ts-apps/modeling/api-types/compile-dto-leak",
+          "ts-apps/modeling/api-types/output-dto-mapping",
+          "ts-apps/modeling/api-types/explain-row-to-dto",
+          "ts-apps/modeling/api-types/quiz-spread-leak",
+          "ts-apps/modeling/api-types/quiz-dto",
+          "ts-apps/modeling/api-types/to-product-dto",
+          "ts-apps/modeling/api-types/keys-to-camel"
+        ],
+        "laterCourses": [
+          "fullstack-crud/data-layer/sql-crud-integration",
+          "react-ts/typed-logic/api-data-types"
+        ],
+        "sig": "\\bDTO\\b|snake_case|camelCase|row (to|into)"
+      }
+    ]
+  }
+}

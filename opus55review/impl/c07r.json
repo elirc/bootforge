@@ -1,0 +1,89 @@
+{
+  "meta": {
+    "courses": {
+      "fullstack-crud": {
+        "summary": "Pagination, filtering, signed tokens, cookie sessions and scrypt password hashes, ETag preconditions and idempotency keys, repositories, owner-scoped SQL, transactions, migrations, one validation pipeline, services, client and server config, and optimistic UI, each practised here and then built for real in the task-api, task-web and inventory-api projects.",
+        "outcomes": [
+          "Paginate a list endpoint with a stable keyset cursor",
+          "Filter and sort lists through allowlisted parameters mapped to real columns",
+          "Sign and verify tokens with an HMAC, store passwords with scrypt, and run a cookie session from login to logout",
+          "Answer conditional requests with 304 and 412, and replay retried POSTs with idempotency keys",
+          "Write owner-scoped, parameterised SQL and keep multi-step writes consistent with transactions and version checks",
+          "Keep secrets on the server and only public values in the browser bundle",
+          "Assemble auth, validation, services and a SQL repository into one API, say which layer owns a bug, and build it for real in task-api"
+        ],
+        "prerequisites": ["sql-data", "react-state"]
+      },
+      "engineering-practice": {
+        "summary": "Debugging tickets, regression tests, safe migrations, diff reviews, incident replays, splitting tickets into vertical slices and authoring pull requests, code design (injection, adapters, strategies, state machines) and the real bf projects.",
+        "outcomes": [
+          "Fix a reported defect without breaking the existing contract",
+          "Write regression tests, including node:test suites, that catch realistic faulty implementations",
+          "Write migrations that leave the database recoverable after a failure",
+          "Review a diff with evidence and severity, and work an incident from symptom to fix",
+          "Split a ticket into vertical slices and open small, verifiable pull requests for them",
+          "Structure services with dependency injection, adapters, strategies and state machines",
+          "Build a project step by step and prove each step with bf check"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      }
+    },
+    "lessons": {
+      "fullstack-crud/api-patterns/warmup-bridge": "After this lesson you can recall the middleware, parameterised SQL, join and immutable-update rules this course builds on.",
+      "fullstack-crud/api-patterns/pagination": "After this lesson you can paginate a list with offsets or with a keyset cursor, trace the cursor page by page, and say when each fits.",
+      "fullstack-crud/api-patterns/filtering-sorting": "After this lesson you can map filter and sort parameters onto known columns, reject unknown fields with a 400, and apply them to rows without mutating them.",
+      "fullstack-crud/api-patterns/auth-tokens": "After this lesson you can sign and verify expiring tokens with an HMAC and store passwords as scrypt hashes compared with timingSafeEqual.",
+      "fullstack-crud/api-patterns/cookie-sessions": "After this lesson you can sign users in with a server-side session carried in a cookie, protect routes with it, sign the client out once on a 401, and serve app and API from one origin in development.",
+      "fullstack-crud/api-patterns/caching-idempotency": "After this lesson you can answer reads with 304 and refuse stale writes with 412 using ETags, cache with TTLs, and replay retried POSTs with idempotency keys.",
+      "fullstack-crud/data-layer/repositories": "After this lesson you can hide storage behind a repository that copies rows in and out, returns null for a miss and supports soft deletes.",
+      "fullstack-crud/data-layer/sql-crud-integration": "After this lesson you can write the parameterised, owner-scoped and explicitly ordered SQL behind list, search, create, update and delete endpoints, and map its rows to the API shape.",
+      "fullstack-crud/data-layer/transactions-and-consistency": "After this lesson you can wrap multi-step writes in transactions and turn a lost update into a 409 with a version check.",
+      "fullstack-crud/data-layer/migrations-thinking": "After this lesson you can write a migration runner with a ledger and history checks, make seeds safe to run twice, and fix an applied migration with a new one.",
+      "fullstack-crud/integration/validation-pipeline": "After this lesson you can sanitize, coerce and validate a request body against one spec and return every field error in a single 400.",
+      "fullstack-crud/integration/service-layer": "After this lesson you can put business rules in injected services that return domain results, and map them to HTTP statuses in one place.",
+      "fullstack-crud/integration/optimistic-ui-sync": "After this lesson you can show changes before the server confirms them, derive the view from pending operations and roll back cleanly.",
+      "fullstack-crud/integration/env-config": "After this lesson you can decide which settings may ship in the browser bundle as VITE_ variables and keep every secret in the server's environment.",
+      "fullstack-crud/integration/capstone-drills": "After this lesson you can wire auth, validation, a service and a SQL repository into one API, say which layer owns a bug, and test the service at its seam.",
+      "engineering-practice/practice/debugging": "After this lesson you can reproduce a defect from a ticket, explain its cause, and fix it without breaking the contract.",
+      "engineering-practice/practice/testing": "After this lesson you can choose inputs that separate correct code from a plausible bug and write node:test suites that catch it.",
+      "engineering-practice/practice/migrations": "After this lesson you can apply schema changes with their ledger entry atomically, and run large backfills in resumable batches.",
+      "engineering-practice/practice/reviews": "After this lesson you can review a diff line by line, rank findings by severity, and propose a concrete fix and test for each.",
+      "engineering-practice/practice/incidents": "After this lesson you can work an incident from symptom to fix: separate evidence from hypotheses, stop the impact, then fix forward with a test.",
+      "engineering-practice/practice/projects": "After this lesson you can build a real project step by step in your own repository and prove each step with bf check.",
+      "engineering-practice/delivery/vertical-slices": "After this lesson you can split a ticket into vertical slices that each ship on their own, order them by needs and risk, and close each with a test.",
+      "engineering-practice/delivery/authoring-prs": "After this lesson you can open a pull request with one concern, self-review its diff, and write a description with verification steps, risk and rollback.",
+      "engineering-practice/code-design/dependency-injection": "After this lesson you can pass a service its repository, clock and other collaborators, wire the real ones once at start-up, and test it with small fakes.",
+      "engineering-practice/code-design/adapter-facade": "After this lesson you can wrap a third-party API in an adapter at the boundary and hide several subsystems behind one facade.",
+      "engineering-practice/code-design/strategy-observer": "After this lesson you can replace branching with a table of strategies and build an observer whose listeners can unsubscribe safely.",
+      "engineering-practice/code-design/state-machines": "After this lesson you can run a lifecycle through one transition table, reject illegal moves, and replay an event log to rebuild the state."
+    }
+  },
+  "archive": {},
+  "paths": "engineering-practice has a new module `delivery` (Planning & Shipping Changes: lessons vertical-slices, authoring-prs) between `practice` and `code-design`; no change to PATHS or CORE_PHASES is needed (it is part of course 16). fullstack-crud gained two lessons inside existing modules: api-patterns/cookie-sessions (after auth-tokens) and integration/env-config (before capstone-drills).",
+  "ideaRenames": {},
+  "newIdeas": [
+    "fullstack-crud/api-patterns/cookie-session-flow",
+    "fullstack-crud/api-patterns/dev-proxy-vs-cors",
+    "fullstack-crud/integration/vite-env-is-public",
+    "engineering-practice/delivery/vertical-slices",
+    "engineering-practice/delivery/riskiest-slice-first",
+    "engineering-practice/delivery/small-focused-prs",
+    "engineering-practice/delivery/pr-description-evidence",
+    "engineering-practice/code-design/composition-root"
+  ],
+  "projectKeyIdeas": {
+    "_note": "Requests for the project owners (pj1/pj2) or the lead: these fullstack-crud and engineering-practice priority-1 ideas have no later retrieval site yet, and the listed steps exercise them (project.json is not mine to edit).",
+    "task-api/list": ["fullstack-crud/api-patterns/cursor-over-offset", "fullstack-crud/api-patterns/allowlist-sort-filter"],
+    "task-api/create-read": ["fullstack-crud/data-layer/repository-boundary"],
+    "task-api/validation": ["fullstack-crud/integration/validate-at-the-edge", "fullstack-crud/integration/service-layer"],
+    "task-api/update": ["fullstack-crud/data-layer/transactions-and-versions", "fullstack-crud/api-patterns/etags-and-idempotency-keys"],
+    "task-api/auth": ["fullstack-crud/api-patterns/password-and-token-basics", "fullstack-crud/data-layer/owner-scoped-sql"],
+    "task-api/tests": ["engineering-practice/practice/tests-that-catch-defects"],
+    "task-web/auth": ["fullstack-crud/api-patterns/cookie-session-flow"],
+    "inventory-api/csv-import": ["fullstack-crud/api-patterns/etags-and-idempotency-keys"],
+    "inventory-api/transfers": ["fullstack-crud/data-layer/transactions-and-versions"],
+    "ship-it/package-config": ["fullstack-crud/integration/vite-env-is-public"],
+    "ship-it/commit-hygiene": ["engineering-practice/delivery/small-focused-prs"]
+  },
+  "guide": "Key ideas, owner rule in practice (c07r): fullstack-crud and engineering-practice wrap their changes in a per-course `reinforce.mjs` (`withReinforce(module)`, applied after `withCore`). A lesson spec there takes `recap` (a `> **Retrieve from course N.**` paragraph inserted under the first `##` heading), `openers` (retrieve() items placed first), `wrap` (slug → [ideaId, tier] for warm-up items that become retrievals while keeping their core tier), `tiers`, `add` (items inserted before the core explain-back), `section` ({ before: '<heading>', md }) and `project` (markdown appended at the end). Note that `retrieve()` defaults to tier extra, so wrapping a warm-up item that was derived core needs an explicit `tier: 'core'`, or the warm-up loses its core set."
+}

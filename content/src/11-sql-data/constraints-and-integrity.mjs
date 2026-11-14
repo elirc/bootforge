@@ -40,10 +40,10 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       prompt:
         'You declared `REFERENCES users(id)` in SQLite, yet inserts with a bogus user_id succeed. Most likely cause?',
       options: [
-        'The connection never ran `PRAGMA foreign_keys = ON` — SQLite ignores FK constraints by default',
+        'The connection never ran `PRAGMA foreign_keys = ON`',
         'REFERENCES only documents intent; no database enforces it',
-        'Foreign keys only apply to TEXT columns',
-        'The constraint only activates after the table has 100+ rows',
+        'Foreign keys are only checked for TEXT columns',
+        'The constraint only activates once the table has 100+ rows',
       ],
       answer: 0,
       explanation:
@@ -54,10 +54,10 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       prompt:
         'A multi-row `INSERT INTO t VALUES (...), (...), (...)` hits a UNIQUE violation on the second tuple. What is the state afterwards (no explicit transaction)?',
       options: [
-        'The statement throws and none of the three rows are in the table — statements are atomic',
-        'Row one is kept, rows two and three are lost',
+        'It throws, and none of the three rows is stored',
+        'Row one is kept, and rows two and three are lost',
         'Rows one and three are kept, only the duplicate is skipped',
-        'All three rows are inserted but flagged invalid',
+        'All three rows are inserted but flagged as invalid',
       ],
       answer: 0,
       explanation:
@@ -67,10 +67,10 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       slug: 'quiz-unique-vs-pk',
       prompt: 'What distinguishes PRIMARY KEY from a UNIQUE constraint?',
       options: [
-        "The primary key is the table's one official row identity (and rejects NULLs in proper databases); UNIQUE constraints can be numerous and merely forbid duplicates",
-        'Nothing — they are synonyms',
-        'UNIQUE is faster because it skips the index',
-        'PRIMARY KEY allows duplicates as long as the rest of the row differs',
+        "The PK is the single row identity; there can be many UNIQUEs",
+        'Nothing: the two are synonyms in every SQL database',
+        'UNIQUE is faster because it does not need an index',
+        'PRIMARY KEY allows duplicates as long as another column differs',
       ],
       answer: 0,
       explanation:
@@ -81,8 +81,8 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       prompt:
         '`comments.post_id REFERENCES posts(id) ON DELETE CASCADE`. What happens when a post with 12 comments is deleted?',
       options: [
-        'The post and all 12 of its comments are deleted in one atomic operation',
-        'The delete throws because comments still reference the post',
+        'The post and its 12 comments are all deleted',
+        'The delete throws, because comments still reference the post',
         'The comments survive with post_id set to NULL',
         'The comments survive and keep their now-dangling post_id',
       ],

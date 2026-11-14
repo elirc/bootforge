@@ -12,6 +12,8 @@ const sha = (data, enc = 'hex') => createHash('sha256').update(data).digest(enc)
 const hashingStreams = lesson('hashing-streams', 'Hashing While Streaming', `
 ## One pass, constant memory
 
+**Retrieve from course 8:** SHA-256 is for fingerprints, cache keys and integrity checks, never for passwords ([Crypto and ids](/lesson/node-core/node-patterns/crypto-and-ids)). One item checks that; this lesson feeds the hash from a stream.
+
 The Node.js Core course hashed whole strings. Uploads are streams, and you do not want to hold a 4 GB video in memory just to hash it. A hash object from \`node:crypto\` is **incremental**: feed it chunks with \`update()\` as they arrive, and call \`digest()\` once at the end.
 
 \`\`\`js
@@ -54,7 +56,12 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
   quiz({
     slug: 'quiz-incremental',
     prompt: 'A 3-chunk upload is hashed with one `createHash("sha256")` object, calling `update(chunk)` per chunk and `digest()` once. A second server receives the same bytes in 7 chunks. Do the digests match?',
-    options: ['Yes, the digest depends only on the bytes and their order', 'No, the chunk count changes the digest', 'Only if the chunks have equal sizes', 'Only with base64 output'],
+    options: [
+      "Yes, the digest depends only on the bytes and their order",
+      "No, the number of update() calls is mixed into the final digest",
+      "Only if every chunk has the same size, such as 64 KiB blocks",
+      "Only with base64 output",
+    ],
     answer: 0,
     hints: ['`update` appends to the same running computation.'],
     explanation: 'Incremental hashing is defined to equal hashing the concatenated input, so chunk boundaries never matter. Hashing chunks separately and combining the digests is a different, chunking-dependent function.',
@@ -218,11 +225,23 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
     prompt: 'An upload must be stored and its SHA-256 recorded, without reading the data twice.',
     steps: [
       { text: 'The slow way: write the upload to storage, then read it back to hash it. That doubles the I/O for every file.',
-        question: 'Where can the hash be computed instead?', options: ['In a Transform between the upload and the storage writer', 'In the storage writer after `finish`', 'From the Content-Length header'], answer: 0 },
+        question: 'Where can the hash be computed instead?', options: [
+          "In a Transform between the upload and the storage writer",
+          "In the storage writer, after its `finish` event has fired",
+          "From the Content-Length header",
+        ], answer: 0 },
       { text: 'Build `pipeline(upload, hasher, storageWriter)`. The hasher calls `update` on every chunk it passes through.',
-        question: 'When is the digest available?', options: ['After the pipeline resolves, because flush has run', 'After the first chunk', 'Before the upload starts'], answer: 0 },
+        question: 'When is the digest available?', options: [
+          "After the pipeline resolves, because flush has run",
+          "As soon as the first chunk has been hashed by update()",
+          "Before the upload starts",
+        ], answer: 0 },
       { text: 'The hasher finalizes in `flush`, which runs after the last chunk. Once `await pipeline(...)` resolves, `hasher.digest` holds the hex digest.',
-        question: 'The client sent a header `X-Checksum-SHA256`. What do you do with it?', options: ['Compare it with the computed digest and reject on mismatch', 'Store it as the digest without checking', 'Ignore it'], answer: 0 },
+        question: 'The client sent a header `X-Checksum-SHA256`. What do you do with it?', options: [
+          "Compare it with the computed digest; reject on mismatch",
+          "Store it as the digest without checking, since the client sent it",
+          "Ignore it",
+        ], answer: 0 },
       { text: 'Compare the client\'s value with the digest you computed. A mismatch means the bytes were damaged or tampered with in transit; delete the stored object and reply with an error. The value you computed is the only one you store.' },
     ],
     hints: ['Hash in the middle of the pipeline.'],
@@ -413,6 +432,8 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 const contentAddressed = lesson('content-addressed', 'Content-Addressed Storage', `
 ## Name the file by what is in it
 
+**Retrieve from course 8:** a file that readers may open while it is being written goes to a temp file in the same folder first and is renamed into place ([Files and JSON](/lesson/node-core/node-patterns/files-and-json)). A blob store does the same, with a second reason: the key is the hash, which is known only after the last byte.
+
 In **content-addressed storage** (CAS), the key of a stored object is the hash of its bytes. Git stores every file this way, and so do many artifact stores, image caches, and backup tools.
 
 \`\`\`text
@@ -461,7 +482,12 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
   quiz({
     slug: 'quiz-dedup',
     prompt: 'Two users upload the same 20 MB video to a content-addressed store. How much blob storage is used?',
-    options: ['20 MB, because both uploads have the same key', '40 MB, one copy per user', '0 MB until someone downloads it', 'It depends on the filenames'],
+    options: [
+      "20 MB: both uploads have the same key",
+      "40 MB: one copy per user, because each user owns a file",
+      "0 MB until someone downloads it and it is materialized",
+      "It depends on the filenames",
+    ],
     answer: 0,
     hints: ['What is the key derived from?'],
     explanation: 'Both uploads hash to the same key, so the second `put` finds the blob already present. Each user gets a metadata record pointing at the single blob.',
@@ -586,11 +612,23 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
     prompt: 'A user uploads `q3.pdf` (3 MB). Follow it into content-addressed storage.',
     steps: [
       { text: 'The upload streams through a size limiter and a hasher. When the pipeline finishes, the digest is `9f86d0...` and the size is 3,145,728 bytes.',
-        question: 'The store already has a blob with key `9f86d0...`. What happens to the uploaded bytes?', options: ['They are discarded; the existing blob is reused', 'They overwrite the existing blob', 'They are stored under a new random key'], answer: 0 },
+        question: 'The store already has a blob with key `9f86d0...`. What happens to the uploaded bytes?', options: [
+          "They are discarded; the existing blob is reused",
+          "They overwrite the existing blob with the new copy",
+          "They are stored under a new random key",
+        ], answer: 0 },
       { text: 'Same key means same bytes, so nothing new is stored. (If the upload went to a temporary location first, that temporary copy is deleted.)',
-        question: 'What record ties the user\'s file name to the blob?', options: ['A metadata row: owner, path q3.pdf, key 9f86d0..., size', 'The blob key itself', 'The shard folder name'], answer: 0 },
+        question: 'What record ties the user\'s file name to the blob?', options: [
+          "A metadata row: owner, path q3.pdf, key, size",
+          "The blob key itself, as the user-visible file name",
+          "The shard folder name",
+        ], answer: 0 },
       { text: 'A metadata row `{ owner: 42, path: "reports/q3.pdf", key: "9f86d0...", size: 3145728 }` is inserted, and the blob\'s reference count goes from 1 to 2.',
-        question: 'The other user deletes their copy. Should the blob be deleted?', options: ['No; the reference count drops to 1, so it is still in use', 'Yes, immediately', 'Only if the paths match'], answer: 0 },
+        question: 'The other user deletes their copy. Should the blob be deleted?', options: [
+          "No; its reference count drops to 1, so it stays",
+          "Yes, immediately, since one of its owners deleted it",
+          "Only if the paths match",
+        ], answer: 0 },
       { text: 'Deleting a path removes the metadata row and decrements the count. Only when the count reaches 0 does garbage collection remove the blob. Access checks use the metadata (who owns which path), never the blob key alone.' },
     ],
     hints: ['Blobs are shared; metadata is per user.'],

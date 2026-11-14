@@ -512,7 +512,7 @@ The prediction step is where you rehearse staying structured when the plan chang
       { text: '4 + 3.5 + 3.5 + 3 + 2 + 4 = 20, over 6 dimensions, is **3.33**, which clears the toy senior mean of 3.25.',
         question: 'Does the round clear the senior bar?', options: ['No: operations at 2 fails the floor of 3', 'Yes: the mean is high enough', 'Yes: four dimensions are strong'], answer: 0 },
       { text: 'The floor fails on operations, so senior is out. Mid needs every score at least 2 and a mean of 2.5: both hold.',
-        question: 'What single change in the round would most likely have moved it?', options: ['Volunteering a specific SLI, alert, and rollout plan', 'More depth on the strongest component', 'A longer requirements phase'], answer: 0 },
+        question: 'What single change in the round would most likely have moved it?', options: ['Volunteering a specific SLI, alert, and rollout plan', 'More depth on the strongest component of the whole design', 'A longer requirements phase'], answer: 0 },
       { text: 'The call is **mid, with operations as the weakest dimension**. The fix is not more depth (already strong) but evidence in the silent box: "the SLI is save success rate; page under 99.5% for 10 minutes; roll out behind a per-tenant flag." Gating is why the weakest box matters more than the strongest.' },
     ],
     hints: ['Check the floor before celebrating the mean.'],
@@ -541,7 +541,7 @@ The prediction step is where you rehearse staying structured when the plan chang
     prompt: 'Your draft story: *Context: our search was slow. Options: Elasticsearch. Decision: Elasticsearch. Outcome: much faster. Retrospective: none.* Check it like `storyCheck` would, then fix it.',
     steps: [
       { text: 'Missing sections: **constraints** and **retrospective**. Options has one entry, so there was no real decision. The outcome has no number.',
-        question: 'Which fix matters most for the "why not X?" probe?', options: ['Adding the options you actually considered and why they lost', 'Adding more adjectives to the outcome', 'Removing the context'], answer: 0 },
+        question: 'Which fix matters most for the "why not X?" probe?', options: ['Adding the options you actually considered and why they lost', 'Adding more adjectives to the outcome, such as dramatic and huge', 'Removing the context'], answer: 0 },
       { text: 'Options become: tune Postgres full-text search, run Elasticsearch, buy a hosted service. Each gets one sentence on why it won or lost.',
         question: 'What should replace "much faster"?', options: ['Before and after numbers at a stated percentile', '"Dramatically faster"', 'The name of the search library'], answer: 0 },
       { text: 'The outcome becomes "p99 from about 4 s to under 0.5 s, measured in our APM." Constraints: "two engineers, one quarter, no schema changes during peak season."',

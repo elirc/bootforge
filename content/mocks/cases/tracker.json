@@ -1,0 +1,380 @@
+{
+  "id": "tracker",
+  "order": 10,
+  "title": "Multi-tenant project tracker",
+  "summary": "A small Jira for teams: workspaces with members and roles, projects and tasks, email invites, an activity feed, and free and pro plan limits.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "platform-cases",
+    "lesson": "tracker",
+    "exercise": "design-mock-loops/platform-cases/tracker/written-tracker-mock"
+  },
+  "prompt": "Design a multi-tenant project tracker, a small Jira for teams: workspaces with members and roles, projects and tasks, invites by email, an activity feed, and free and pro plans with limits.",
+  "hidden": [
+    {
+      "id": "isolation",
+      "text": "No workspace may ever see another workspace's data, through the UI, the API or a search."
+    },
+    {
+      "id": "roles",
+      "text": "Roles are per workspace: the same person can be an owner in one and a viewer in another."
+    },
+    {
+      "id": "limits",
+      "text": "Plan limits (projects, members) cannot be bypassed by two requests at once or by the API."
+    },
+    {
+      "id": "invites",
+      "text": "Invites are single-use and expire, and accepting one twice must not add the member twice."
+    }
+  ],
+  "numbers": "50k workspaces with a median of 8 members (the largest has 5,000); 20M tasks; members perform about 40 actions a day each; reads outnumber writes about 10 to 1.",
+  "clarify": [
+    {
+      "id": "leak",
+      "q": "What happens if a customer ever sees another workspace's tasks?",
+      "a": "That is the incident that ends enterprise deals. Isolation must hold for the UI, the API and search, with no exceptions.",
+      "reveals": [
+        "isolation"
+      ]
+    },
+    {
+      "id": "multi-ws",
+      "q": "Can one person belong to several workspaces with different roles?",
+      "a": "Yes, consultants often own one workspace and are viewers in three others. Roles are per workspace.",
+      "reveals": [
+        "roles"
+      ]
+    },
+    {
+      "id": "parallel",
+      "q": "Free plans allow 2 projects: what if a script creates projects in parallel?",
+      "a": "Someone already did that and got 9 projects on the free plan. Limits must hold under concurrent requests and through the public API.",
+      "reveals": [
+        "limits"
+      ]
+    },
+    {
+      "id": "invite-twice",
+      "q": "What happens if an invite email is clicked twice, or forwarded to someone else?",
+      "a": "People double-click those links all the time. Invites are single-use and expire after 7 days, and accepting one twice must never add the member twice.",
+      "reveals": [
+        "invites"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many workspaces and members are there, and how active are they?",
+      "numbers": true,
+      "a": "50k workspaces with a median of 8 members (the largest has 5,000); 20M tasks; members perform about 40 actions a day each; reads outnumber writes about 10 to 1."
+    },
+    {
+      "id": "downgrade",
+      "q": "What happens when a pro workspace with 6 projects downgrades to free?",
+      "a": "Nothing is deleted. They keep all 6 projects, but they cannot create another until they are under the free limit."
+    },
+    {
+      "id": "search",
+      "q": "Is there search across tasks, and how fresh must it be?",
+      "a": "Full-text search over titles, descriptions and comments. A few seconds of lag after an edit is fine."
+    },
+    {
+      "id": "feed-retention",
+      "q": "How long is activity kept, and who reads it?",
+      "a": "Members scroll the last few weeks. Pro workspaces keep a year of activity, free workspaces 90 days."
+    },
+    {
+      "id": "emoji",
+      "q": "Should tasks support emoji reactions?",
+      "a": "Maybe later. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "editor",
+      "q": "Which rich-text editor do we embed for task descriptions and comments?",
+      "a": "Whichever the frontend team picks. Not a design question.",
+      "noise": true
+    },
+    {
+      "id": "theme",
+      "q": "Do we offer a dark theme?",
+      "a": "Yes, eventually. It does not change the design.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "tracker-whale",
+      "structure": "whale",
+      "idea": "design-follow-ups/scale/whale-tenant",
+      "ask": "Our 5,000-member customer runs reports and CSV exports every Monday at 9am, and every other workspace slows down. What do you do?",
+      "lookFor": [
+        "Detects it per tenant: database time by workspace_id, not totals",
+        "Per-workspace concurrency caps and rate limits on reports and exports today",
+        "Moves heavy reads to a replica or a summary table",
+        "A dedicated database through the repository's routing, sold as an enterprise tier"
+      ],
+      "model": "First I would confirm it per tenant: tag queries and jobs with workspace_id and look at each tenant's share of database time; one workspace taking 40% at 9am is the signal, not total CPU. Containment today: at most 2 concurrent reports and 1 export per workspace, a token bucket on the report endpoints, and exports moved to background jobs on a fair per-tenant queue. Heavy reads go to a replica or a nightly summary table instead of the primary. If it keeps growing, the repository already knows the workspace, so a routing table can place this tenant on its own database; that isolation is a priced enterprise tier, not a favour."
+    },
+    {
+      "id": "tracker-own-db",
+      "structure": "change",
+      "idea": "production-architecture/live-data/backfill-verify-cut-rollback",
+      "ask": "An enterprise customer will sign only if their workspace moves to its own database in the EU. How do you roll that out without downtime for them?",
+      "lookFor": [
+        "A tenant-to-database routing table behind the repository, deployed with everyone still on shared",
+        "Backfill, catch up, verify counts and checksums, then a short write freeze for that workspace only",
+        "Rehearses on an internal workspace first, with abort criteria",
+        "Keeps the old copy as a rollback window; deleting it (and its search and backup copies) is the point of no return"
+      ],
+      "model": "Deploy first, release later: ship a routing table (workspace to database, default shared) behind the repository with every tenant still on shared, and rehearse on an internal workspace. For the customer: backfill their rows by keyset into the EU database, stream later changes, and verify per-table counts and checksums. Then freeze writes for that workspace only, about 30 seconds, apply the tail, flip the routing row and unfreeze. Abort if checksums differ or error rates rise. The old copy stays read-only for 7 days as the rollback path; deleting it, with its search documents and backups, is the point of no return."
+    },
+    {
+      "id": "tracker-leak-signal",
+      "structure": "operability",
+      "idea": "design-follow-ups/operability/alert-on-absence",
+      "ask": "How would you notice a cross-tenant leak before a customer does?",
+      "lookFor": [
+        "A canary workspace with unique marker records that must never appear elsewhere",
+        "A synthetic probe that lists, searches and exports from another workspace every few minutes",
+        "Pages on any marker hit, and also when the probe stops reporting",
+        "A lint or test that fails any query that bypasses the tenant filter"
+      ],
+      "model": "Leaks raise no errors, so I need a positive signal. Seed a canary workspace with marker strings (\"CANARY-7f3a\") in task titles, comments and attachments. A synthetic probe signed in to a second canary workspace calls list, search and export every 5 minutes; any marker in its results pages someone at once. The probe also reports success on every run, and an alert fires if nothing arrives for 15 minutes, because a dead probe looks exactly like no leaks. Before code ships, a lint fails any query on a tenant table that bypasses the scoped repository."
+    },
+    {
+      "id": "tracker-exports",
+      "structure": "correctness",
+      "idea": "security-architecture/authorization/authorize-lists-and-exports",
+      "ask": "Search, the nightly CSV export and the support admin tool all read tasks outside a normal request. How do you prove none of them returns another workspace's rows?",
+      "lookFor": [
+        "States the invariants: a child row has its parent's workspace_id, and every read names one workspace",
+        "Composite foreign keys and row-level security enforce what the database can",
+        "Search documents carry workspace_id and the search client adds the filter",
+        "Jobs and the admin tool are scoped and audited; a nightly check counts mismatches"
+      ],
+      "model": "Two invariants: a task's workspace_id always equals its project's, and every read names one workspace. A composite foreign key (workspace_id, project_id) to projects(workspace_id, id) enforces the first. For callers outside a request, row-level security on workspace_id is a second net. Search documents carry workspace_id and the search client adds the filter, so no caller can omit it. Export jobs carry the workspace id and use the same repository; the support tool grants just-in-time access to one workspace and logs every read. A nightly job counts rows whose workspace differs from their parent's; above zero pages."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "tracker-limit-race",
+      "say": "Skip the activity feed. Go deeper on the plan limit: two API calls create the third project on a free workspace in the same millisecond. Walk me through it.",
+      "lookFor": [
+        "Locks the workspace row (SELECT ... FOR UPDATE) or uses a conditional counter update",
+        "Count and insert in one transaction, so the second request counts 2 and is refused",
+        "The UI and the public API call the same service method",
+        "A clear plan_limit error; a downgrade blocks only new creates"
+      ],
+      "model": "Both requests run the same service method. It opens a transaction, locks the workspace row with SELECT plan FROM workspaces WHERE id = ? FOR UPDATE, counts the projects, and inserts only if the count is under the limit. The second request waits on the lock, then counts 2 and gets a 403 with code plan_limit and an upgrade link. A counter column updated with UPDATE workspaces SET projects = projects + 1 WHERE id = ? AND projects < 2 is the lock-free alternative. Because the public API and the UI share this method, a script has no back door. A downgraded workspace keeps its 6 projects; only the next create is refused."
+    },
+    {
+      "id": "tracker-invites",
+      "say": "Let us skip ahead. Go deeper on invites: the email link is clicked twice, and the email is forwarded to someone else.",
+      "lookFor": [
+        "Stores only a hash of a random token, with expires_at and accepted_at",
+        "Accepts with UPDATE ... WHERE accepted_at IS NULL AND expires_at > now()",
+        "Membership is UNIQUE (workspace_id, user_id), inserted in the same transaction",
+        "Requires the signed-in, verified email to match the invite"
+      ],
+      "model": "An invite row holds the workspace, the email, the role, a SHA-256 hash of a 32-byte random token, expires_at seven days out, and accepted_at. Accepting runs one transaction: UPDATE invites SET accepted_at = now() WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > now() RETURNING, then insert the membership under a UNIQUE (workspace_id, user_id) key together with the member-limit check. The second click finds no row and simply lands the user in the workspace if they are already a member. A forwarded link fails unless the signed-in, verified email matches the invite."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Workspaces, members with roles, projects, tasks, invites, an activity feed and plan limits, plus the unstated rules: absolute isolation between workspaces, roles per workspace, limits that hold under concurrency and through the API, and single-use expiring invites."
+    },
+    {
+      "title": "Numbers",
+      "text": "50k workspaces with a median of 8 members gives about 16M activity events a day, roughly 185 writes a second, which one database handles; the 5,000-member workspace is the outlier to design around."
+    },
+    {
+      "title": "Data model",
+      "text": "Workspaces with a plan; users; memberships (workspace, user, role) as the only place roles live; projects keyed by (workspace_id, id); tasks with workspace_id and a composite foreign key to their project; activity rows; invites with a hashed token and an expiry."
+    },
+    {
+      "title": "Isolation",
+      "text": "Every handler gets a repository bound to the session's workspace that adds the filter to every query, and another tenant's id answers 404, not 403."
+    },
+    {
+      "title": "Authorization",
+      "text": "One policy function can(member, action, resource) reads the role from this workspace's membership row."
+    },
+    {
+      "title": "Plan limits",
+      "text": "The count and the insert run in one transaction, so two concurrent creates cannot both pass."
+    },
+    {
+      "title": "Activity feed",
+      "text": "Written in the same transaction as the change and paged by keyset on (workspace_id, created_at, id)."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "Containing the largest workspace with per-tenant limits, and routing enterprise tenants to their own database behind the same repository."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden-requirements",
+      "level": "mid",
+      "label": "Surfaces the unstated rules: absolute isolation, roles per workspace, limits under concurrency, single-use invites."
+    },
+    {
+      "id": "mid-scoped-repository",
+      "level": "mid",
+      "label": "Puts workspace_id on every row and enforces the filter in one repository (or row-level security).",
+      "idea": "system-design-crud/multi-tenancy/tenant-scoped-repository"
+    },
+    {
+      "id": "mid-memberships",
+      "level": "mid",
+      "label": "Stores roles on the membership row and checks them through one policy function.",
+      "idea": "system-design-crud/multi-tenancy/policy-functions"
+    },
+    {
+      "id": "mid-limit-tx",
+      "level": "mid",
+      "label": "Checks the plan limit in the same transaction as the create.",
+      "idea": "design-mock-loops/platform-cases/limits-in-the-create-transaction"
+    },
+    {
+      "id": "senior-not-found",
+      "level": "senior",
+      "label": "Answers 404 for another tenant's ids and explains why not 403."
+    },
+    {
+      "id": "senior-whale",
+      "level": "senior",
+      "label": "Names the largest workspace as the scaling risk, with per-tenant limits and a dedicated-database path.",
+      "idea": "design-follow-ups/scale/whale-tenant"
+    },
+    {
+      "id": "senior-leak-signal",
+      "level": "senior",
+      "label": "Adds a way to detect a cross-tenant leak (a canary tenant or a lint on unscoped queries).",
+      "idea": "design-follow-ups/operability/alert-on-absence"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "add workspace_id to the tables",
+      "senior": "workspace_id on every row, composite foreign keys, and one repository that adds the filter"
+    },
+    {
+      "mid": "check the user's role",
+      "senior": "roles from the membership row of *this* workspace, through one policy function"
+    },
+    {
+      "mid": "check the plan limit before creating",
+      "senior": "the count and the insert in one transaction, so concurrent creates cannot both pass"
+    },
+    {
+      "mid": "the big customer is fine",
+      "senior": "per-tenant limits and a path to a dedicated database for the largest workspaces"
+    }
+  ],
+  "mistakes": [
+    "A handler that forgets `WHERE workspace_id = ?` once, leaking another tenant's tasks.",
+    "A global role on the user instead of a role per membership.",
+    "Answering 403 for another tenant's task id, which confirms that it exists.",
+    "Counting projects in one request and inserting in another, so two creates exceed the limit."
+  ],
+  "contrast": {
+    "mid": "Requirements: workspaces, members with roles, projects, tasks, email invites, an activity feed, and free and pro limits. Workspaces must never see each other's data, roles are per workspace, limits must hold under concurrent requests and through the API, and invites are single-use and expire.\n\nData model: workspaces with a plan, users, memberships (workspace, user, role), projects and tasks with a workspace_id, activity rows, and invites with a hashed token and an expiry.\n\nIsolation: a repository bound to the session's workspace adds WHERE workspace_id = ? to every query, so no handler can forget it.\n\nAuthorization: one can(member, action, resource) function reads the role from the membership row.\n\nLimits: creating a project counts the workspace's projects and inserts in one transaction.\n\nInvites: accepting marks the invite used and adds the membership; a second accept is rejected. Activity: each change writes an activity row, shown newest first.",
+    "deltas": [
+      {
+        "id": "numbers",
+        "senior": true,
+        "idea": "system-design-fundamentals/requirements-estimation/estimate-to-decide",
+        "text": "Turns members and actions into about 16M events a day (roughly 185 writes a second) and concludes one database is enough.",
+        "why": "The mid answer never sizes the system, so it cannot say whether one database holds or where the real risk is."
+      },
+      {
+        "id": "not-found",
+        "senior": true,
+        "idea": "security-architecture/authorization/enforce-where-data-lives",
+        "text": "Answers 404 for another workspace's ids and backs the filter with composite foreign keys to the project.",
+        "why": "A 403 confirms that the id exists, and composite keys make a cross-tenant reference impossible in the database itself. The mid answer has only the repository filter."
+      },
+      {
+        "id": "whale",
+        "senior": true,
+        "idea": "design-mock-loops/platform-cases/limits-in-the-create-transaction",
+        "text": "Names the 5,000-member workspace as the risk and plans per-tenant limits and a dedicated-database route behind the repository.",
+        "why": "The mid answer treats every workspace as the same size."
+      },
+      {
+        "id": "keyset-feed",
+        "senior": true,
+        "idea": "system-design-crud/lists-search/keyset-for-lists",
+        "text": "Writes activity in the same transaction as the change and pages it by keyset on (workspace_id, created_at, id).",
+        "why": "The mid answer writes activity rows but not atomically, and \"newest first\" with OFFSET slows down as the feed grows."
+      },
+      {
+        "id": "scoped-repo",
+        "senior": false,
+        "idea": "system-design-crud/multi-tenancy/tenant-scoped-repository",
+        "text": "Puts workspace_id on every tenant row and adds the filter in one scoped repository.",
+        "why": "Both answers make isolation structural instead of trusting each handler."
+      },
+      {
+        "id": "roles",
+        "senior": false,
+        "idea": "system-design-crud/multi-tenancy/policy-functions",
+        "text": "Keeps roles on the membership row and checks them through one policy function.",
+        "why": "Both answers store the role per workspace, not on the user."
+      },
+      {
+        "id": "limit-tx",
+        "senior": false,
+        "idea": "design-mock-loops/platform-cases/limits-in-the-create-transaction",
+        "text": "Counts and inserts in one transaction so concurrent creates cannot exceed the plan limit.",
+        "why": "Both answers put the limit check in the create transaction."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "db"
+      },
+      "label": "A relational database holds workspaces, memberships, projects and tasks"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "third-party"
+      },
+      "label": "An email provider sends invites"
+    },
+    {
+      "rule": "noEdge",
+      "from": {
+        "kind": "client"
+      },
+      "to": {
+        "kind": "db"
+      },
+      "label": "Clients never reach the database directly"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "design-mock-loops/platform-cases/limits-in-the-create-transaction",
+    "system-design-crud/multi-tenancy/tenant-scoped-repository",
+    "system-design-crud/multi-tenancy/policy-functions",
+    "design-follow-ups/scale/whale-tenant",
+    "production-architecture/live-data/backfill-verify-cut-rollback",
+    "security-architecture/authorization/authorize-lists-and-exports",
+    "security-architecture/authorization/enforce-where-data-lives",
+    "security-architecture/authorization/tenant-isolation",
+    "design-follow-ups/operability/alert-on-absence",
+    "system-design-crud/lists-search/keyset-for-lists",
+    "system-design-fundamentals/requirements-estimation/estimate-to-decide"
+  ]
+}

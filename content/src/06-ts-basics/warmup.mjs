@@ -1,10 +1,24 @@
-import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { lesson, codeEx, fnEx, quiz, outputEx, code, retrieve } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // ---------- Lesson: warmup-bridge ----------
 // Plain-JavaScript warmup (language: 'js'): TypeScript adds labels to values,
 // objects, and functions you already know, so this re-tests exactly those.
 
-export default lesson(
+// Every item retrieves a key idea from an earlier course (the owner rule); the three marked core keep the warm-up's
+// short core set.
+const RETRIEVES = {
+  'quiz-typeof-null': ['js-fundamentals/values/null-undefined-typeof', 'core'],
+  'output-typeof-tour': ['js-fundamentals/values/null-undefined-typeof'],
+  'output-copy-vs-reference': ['arrays-objects/objects/shallow-copy-trap'],
+  'describe-value': ['js-fundamentals/values/null-undefined-typeof', 'core'],
+  'to-number-or-null': ['js-fundamentals/control-flow/guard-clauses'],
+  'pick-fields': ['arrays-objects/objects/missing-vs-undefined'],
+  'apply-n-times': ['functions-deep/higher-order/callback-contract', 'core'],
+  'quiz-no-return-value': ['js-fundamentals/values/return-not-print'],
+};
+
+const warmup = lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -140,7 +154,7 @@ Line 1 handles JavaScript's oldest quirk: \`typeof null\` is \`'object'\`. Line 
       explanation:
         "Each `typeof` branch handles one kind of input, and the final `return null` covers whatever is left. The empty-string check matters because `Number('')` and `Number('   ')` are `0`, not NaN. In TypeScript this function's parameter would be `unknown`, and these same checks are what let the compiler accept the `.trim()` call.",
     }),
-    fnEx({
+    pureFnEx({
       slug: 'pick-fields',
       title: 'Pick object fields',
       difficulty: 2,
@@ -204,3 +218,12 @@ Line 1 handles JavaScript's oldest quirk: \`typeof null\` is \`'object'\`. Line 
     }),
   ]
 );
+
+export default {
+  ...warmup,
+  exercises: warmup.exercises.map((ex) => {
+    const [idea, tier] = RETRIEVES[ex.id] ?? [];
+    if (!idea) throw new Error(`ts-basics warmup: no retrieval idea for ${ex.id}`);
+    return retrieve(idea, tier ? { ...ex, tier } : ex);
+  }),
+};

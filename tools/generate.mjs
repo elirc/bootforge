@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { AUTO, EXERCISE_FORMATS } from '../content/src/_lib.mjs';
+import { AUTO, EXERCISE_FORMATS, IDEA_ID } from '../content/src/_lib.mjs';
 import { runSnippet, normalizeOutput } from '../server/grade-core.mjs';
 import { INTERACTIVE_TYPES } from '../server/interactive-core.mjs';
 
@@ -63,6 +63,9 @@ for (const f of files) {
           failures.push(`unknown exercise type ${ex.type}: ${ex.id}`);
         if (ex.format !== undefined && !EXERCISE_FORMATS.includes(ex.format))
           failures.push(`unknown exercise format ${ex.format}: ${ex.id}`);
+        // `retrieves` (retrieve() in _lib.mjs) names a key idea; tools/validate.mjs checks that it exists and is earlier.
+        if (ex.retrieves !== undefined && (typeof ex.retrieves !== 'string' || !IDEA_ID.test(ex.retrieves)))
+          failures.push(`retrieves must be a key idea id (course/module/slug): ${ex.id}`);
         if (ex.type === 'written' && (!ex.solution || !ex.rubric?.length))
           failures.push(`written exercise needs a model answer and rubric: ${ex.id}`);
         // Keep rubric, format, skills, reviewOf, and test input metadata in JSON.

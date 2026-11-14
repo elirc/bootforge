@@ -1,10 +1,20 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { createHash } from 'node:crypto';
+import { pureFnEx } from '../_crud.mjs';
+import { createHash, scryptSync } from 'node:crypto';
 
 // Build-time helpers so expected values in fnEx cases are never hand-computed.
 const b64url = (s) => Buffer.from(s).toString('base64url');
 const tokenOf = (payload) => b64url(JSON.stringify(payload));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+// Password hashing uses scrypt with a low cost (N = 1024) so tests stay fast; production keeps the default or higher.
+const scryptHex = (password, salt) => scryptSync(password, salt, 32, { N: 1024 }).toString('hex');
+
+/** Extra tests for a fnEx whose prompt asks for a second export. */
+const plusTests = (ex, more) => ({ ...ex, tests: [...ex.tests, ...more] });
+const DECODE_TESTS = [
+  { name: 'decodePayload reverses encodePayload', code: `assert.equal(typeof mod.decodePayload, 'function', 'export decodePayload');\nassert.deepStrictEqual(mod.decodePayload(${JSON.stringify(tokenOf({ sub: 'u1', exp: 1000 }))}), { sub: 'u1', exp: 1000 });\nassert.deepStrictEqual(mod.decodePayload(${JSON.stringify(tokenOf([1, 2]))}), [1, 2]);` },
+  { name: 'decodePayload returns null for text that is not base64url JSON', code: `assert.equal(mod.decodePayload('!!!'), null);\nassert.equal(mod.decodePayload(${JSON.stringify(b64url('{"a":'))}), null);` },
+];
 
 // ---------- Lesson: pagination ----------
 
@@ -46,13 +56,14 @@ function parsePagination(query) {
 
 Line by line: \`parseInt\` with an explicit radix turns \`'3'\` into 3 and \`'abc'\` (or \`undefined\`) into \`NaN\`; the NaN check applies the default; and the clamp caps \`limit\` so \`?limit=100000\` can never make your server serialize a hundred thousand rows. The clamp is a **server-side defense** — the client is untrusted input.
 
-An opaque cursor is just the id, encoded so clients treat it as a black box: \`Buffer.from('id:42').toString('base64url')\`.
+An opaque cursor is just the id, encoded so clients treat it as a black box: \`Buffer.from('id:42').toString('base64url')\`. A cursor page answers \`{ items, nextCursor }\`, with \`nextCursor: null\` on the last page. A cursor that does not decode is client input gone wrong: answer **400** naming \`cursor\`, and never quietly restart from the first page, because an infinite-scroll client would then loop over the same rows forever.
 
 ### Common mistakes
 
 - Trusting \`query.limit\` without clamping — one request can take the server down.
 - Computing \`totalPages\` as \`total / limit\` without \`Math.ceil\` — 21 rows at limit 10 is **3** pages, not 2.1.
 - Building cursors from page numbers; a cursor must identify a *row*, not a position.
+- Treating a garbage cursor as "no cursor". The client gets page one again and cannot tell that its token was rejected.
 `,
   [
     quiz({
@@ -62,7 +73,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       options: [
         'One huge request would fetch and serialize an enormous result set',
         'HTTP caps query parameter values at 1000',
-        'Databases reject LIMIT values above 500',
+        'Databases reject LIMIT values above 500, so the query would fail outright',
         'An unclamped limit lets the client read rows that belong to other users',
       ],
       answer: 0,
@@ -122,6 +133,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
             { args: ['abc', 1], expect: 1 },
             { args: ['0', 5], expect: 5 },
             { args: ['-2', 7], expect: 7 },
+            { args: ['1', 9], expect: 1 },
           ],
           sol: code`
             export function toPositiveInt(raw, fallback) {
@@ -302,6 +314,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
         { args: [b64url('user:9')], expect: null },
         { args: [b64url('id:abc')], expect: null },
         { args: [b64url('id:0')], expect: null },
+        { args: [b64url('id:1')], expect: 1 },
       ],
       difficulty: 2,
       starter: 'export function decodeCursor(cursor) {\n  // your code here\n}\n',
@@ -319,66 +332,87 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
         "slice(3) drops 'id:'; parse what remains and reject NaN and ids below 1.",
       ],
       explanation:
-        'Cursors come from the client, which means they come from anyone. Decoding must assume hostility: wrong prefix, garbage after it, zero or negative ids — all collapse to `null`, which the endpoint treats as "start from the beginning" or a 400. Validate-after-decode is the mirror image of encode and twice the code, as defensive paths usually are.',
+        'Cursors come from the client, which means they come from anyone. Decoding must assume hostility: wrong prefix, garbage after it, zero or negative ids — all collapse to `null`, which the endpoint answers with a 400 naming `cursor` (never a silent restart from page one). Validate-after-decode is the mirror image of encode and twice the code, as defensive paths usually are.',
     }),
     fnEx({
       slug: 'cursor-page',
       title: 'Keyset page',
       prompt: code`
         Export \`cursorPage(rows, cursor, limit)\` for rows sorted ascending by \`id\`:
-        - Decode the cursor like \`decodeCursor\` (base64url of \`'id:' + id\`); a \`null\` cursor (or an invalid one) means "start from the beginning".
-        - \`data\` = the first \`limit\` rows whose \`id\` is **greater than** the cursor id.
-        - \`nextCursor\` = \`encodeCursor(lastRowInData.id)\` if more matching rows remain after this page, else \`null\`.
-        Return \`{ data, nextCursor }\`.
+        - A \`null\` cursor means "start from the beginning".
+        - Otherwise decode it like \`decodeCursor\` (base64url of \`'id:' + id\`). A cursor that does not decode (wrong prefix, non-numeric or non-positive id) returns \`{ error: 'invalid_cursor' }\`, which the handler answers with a 400. Never treat it as no cursor.
+        - \`items\` = the first \`limit\` rows whose \`id\` is **greater than** the cursor id.
+        - \`nextCursor\` = \`encodeCursor(lastItem.id)\` if more matching rows remain after this page, else \`null\`.
+        Return \`{ items, nextCursor }\`.
       `,
       fn: 'cursorPage',
       cases: [
         {
           args: [SAMPLE_ROWS, null, 3],
-          expect: { data: SAMPLE_ROWS.slice(0, 3), nextCursor: b64url('id:3') },
+          expect: { items: SAMPLE_ROWS.slice(0, 3), nextCursor: b64url('id:3') },
         },
         {
           args: [SAMPLE_ROWS, b64url('id:3'), 3],
-          expect: { data: SAMPLE_ROWS.slice(3, 6), nextCursor: b64url('id:6') },
+          expect: { items: SAMPLE_ROWS.slice(3, 6), nextCursor: b64url('id:6') },
         },
         {
           args: [SAMPLE_ROWS, b64url('id:6'), 3],
-          expect: { data: SAMPLE_ROWS.slice(6), nextCursor: null },
+          expect: { items: SAMPLE_ROWS.slice(6), nextCursor: null },
         },
         {
           args: [SAMPLE_ROWS, b64url('id:7'), 3],
-          expect: { data: [], nextCursor: null },
+          expect: { items: [], nextCursor: null },
+        },
+        {
+          args: [SAMPLE_ROWS, b64url('id:1'), 2],
+          expect: { items: SAMPLE_ROWS.slice(1, 3), nextCursor: b64url('id:3') },
+        },
+        {
+          args: [SAMPLE_ROWS, b64url('user:3'), 3],
+          expect: { error: 'invalid_cursor' },
+        },
+        {
+          args: [SAMPLE_ROWS, b64url('id:abc'), 3],
+          expect: { error: 'invalid_cursor' },
+        },
+        {
+          args: [SAMPLE_ROWS, b64url('id:0'), 3],
+          expect: { error: 'invalid_cursor' },
+        },
+        {
+          args: [SAMPLE_ROWS, 'not a cursor!', 3],
+          expect: { error: 'invalid_cursor' },
         },
       ],
       difficulty: 3,
       starter: 'export function cursorPage(rows, cursor, limit) {\n  // your code here\n}\n',
       solution: code`
         function decode(cursor) {
-          if (cursor === null) return 0;
           const text = Buffer.from(cursor, 'base64url').toString();
-          if (!text.startsWith('id:')) return 0;
+          if (!text.startsWith('id:')) return null;
           const id = Number.parseInt(text.slice(3), 10);
-          return Number.isNaN(id) || id < 1 ? 0 : id;
+          return Number.isNaN(id) || id < 1 ? null : id;
         }
 
         export function cursorPage(rows, cursor, limit) {
-          const after = decode(cursor);
+          const after = cursor === null ? 0 : decode(cursor);
+          if (after === null) return { error: 'invalid_cursor' };
           const matching = rows.filter((r) => r.id > after);
-          const data = matching.slice(0, limit);
+          const items = matching.slice(0, limit);
           const nextCursor =
             matching.length > limit
-              ? Buffer.from('id:' + data[data.length - 1].id).toString('base64url')
+              ? Buffer.from('id:' + items[items.length - 1].id).toString('base64url')
               : null;
-          return { data, nextCursor };
+          return { items, nextCursor };
         }
       `,
       hints: [
         'Filter rows with id > the decoded cursor id first, then slice off the page.',
         'There is a next page exactly when the filtered rows outnumber the slice you took.',
-        'An invalid cursor should behave like no cursor: decode to 0 so every id qualifies.',
+        'Only `null` means "start from the beginning". A cursor that was sent but does not decode is an error result, so the client learns its token was rejected.',
       ],
       explanation:
-        'Keyset pagination in one function: "rows after id N, take limit". The `matching.length > limit` check is the clean way to decide whether a next page exists — you already have the filtered set, so comparing lengths costs nothing. The SQL twin of this function is `WHERE id > ? ORDER BY id LIMIT ?`, which you will write in the data-layer module.',
+        'Keyset pagination in one function: "rows after id N, take limit". A cursor the server did not issue is refused instead of silently restarting at page one, which would make an infinite-scroll client loop over the same rows. The `matching.length > limit` check is the clean way to decide whether a next page exists — you already have the filtered set, so comparing lengths costs nothing. The SQL twin of this function is `WHERE id > ? ORDER BY id LIMIT ?`, which you will write in the data-layer module.',
     }),
     fnEx({
       slug: 'build-page-links',
@@ -550,6 +584,14 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
             links: { self: '/items?page=1', prev: null, next: '/items?page=2' },
           },
         },
+        {
+          args: [SAMPLE_ROWS, { page: '0', limit: '3' }, '/todos'],
+          expect: {
+            data: SAMPLE_ROWS.slice(0, 3),
+            meta: { page: 1, totalPages: 3, total: 7 },
+            links: { self: '/todos?page=1', prev: null, next: '/todos?page=2' },
+          },
+        },
       ],
       difficulty: 3,
       starter: 'export function listResponse(rows, query, basePath) {\n  // your code here\n}\n',
@@ -638,7 +680,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       options: [
         'It allows SQL injection, and sorting by private columns leaks their values',
         'Sorting is slow without an index, so the endpoint might take 50ms longer',
-        'None — ORDER BY cannot change data',
+        'None: ORDER BY only reorders the rows, so it can never read or change data',
         'An unknown column makes the database throw a syntax error, which fails safely',
       ],
       answer: 0,
@@ -652,7 +694,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
         '`sort` reorders the shared cached array in place for every reader',
         'Nothing: `sort` returns a sorted copy and leaves the original array untouched',
         '`sort` only works on arrays of strings',
-        'It throws because cached arrays are frozen',
+        'It throws a TypeError, because every array returned by a cache is frozen',
       ],
       answer: 0,
       explanation:
@@ -895,7 +937,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
         },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           title: p.title,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}. Return a new array; do not mutate.`,
@@ -908,7 +950,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'apply-filters',
       title: 'applyFilters',
       prompt: code`
@@ -917,7 +959,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
         - \`'contains'\` — case-insensitive substring match on the string field
         - \`'gte'\` — \`row[field] >= value\`
         - \`'lte'\` — \`row[field] <= value\`
-        All filters must match (AND). Return a new array.
+        All filters must match (AND). Return a new array; do not mutate the input.
       `,
       fn: 'applyFilters',
       cases: [
@@ -940,6 +982,10 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           expect: TASK_ROWS.filter((r) => r.title.toLowerCase().includes('write')),
         },
         { args: [TASK_ROWS, []], expect: TASK_ROWS },
+        {
+          args: [TASK_ROWS, [{ field: 'priority', op: 'lte', value: 1 }]],
+          expect: TASK_ROWS.filter((r) => r.priority <= 1),
+        },
       ],
       difficulty: 2,
       starter: 'export function applyFilters(rows, filters) {\n  // your code here\n}\n',
@@ -1134,6 +1180,14 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           expect: { ok: false, errors: ['unknown field: secret', 'unknown field: nope'] },
         },
         {
+          args: [TASK_ROWS, { filters: [{ field: 'secret', op: 'eq', value: 1 }], sort: [], page: 1, limit: 10 }, ['status']],
+          expect: { ok: false, errors: ['unknown field: secret'] },
+        },
+        {
+          args: [TASK_ROWS, { filters: [{ field: 'priority', op: 'gte', value: 2 }], sort: [{ field: 'id', dir: 'asc' }], page: 1, limit: 10 }, ['priority', 'id']],
+          expect: { ok: true, data: TASK_ROWS.filter((r) => r.priority >= 2), meta: { page: 1, totalPages: 1, total: 3 } },
+        },
+        {
           args: [
             TASK_ROWS,
             { filters: [], sort: [{ field: 'title', dir: 'asc' }], page: 2, limit: 3 },
@@ -1206,7 +1260,7 @@ const authLesson = lesson(
   `
 ## Who is asking?
 
-Authenticated APIs read identity from the \`Authorization\` header: \`Authorization: Bearer <token>\`. In this lesson you hand-roll the moving parts — header parsing, a JWT-*shaped* (but unsigned!) token, expiry checks, and salted password hashes — so that nothing a library does later is magic.
+Authenticated APIs read identity from the \`Authorization\` header: \`Authorization: Bearer <token>\`. In this lesson you hand-roll the moving parts: header parsing, a JWT-*shaped* token (first unsigned, then signed with an HMAC), expiry checks, and slow salted password hashes. Nothing a library does later will be magic.
 
 ### Worked example: an unsigned token
 
@@ -1227,10 +1281,21 @@ function readToken(token) {
 
 \`sub\` (subject) is who the token identifies; \`exp\` is when it stops being valid, as a millisecond timestamp. Encoding is JSON → base64url. Decoding wraps *everything* in try/catch: invalid base64, invalid JSON, wrong shape — any of them means \`null\`, never a crash. **This token is readable and forgeable by anyone** — real JWTs append a cryptographic signature; the parsing and expiry logic, however, is identical.
 
+### Signing it: an HMAC over the body
+
+\`\`\`js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+const mac = (body, secret) => createHmac('sha256', secret).update(body).digest('base64url');
+const token = body + '.' + mac(body, secret);          // body = base64url(JSON payload)
+// verify: split on '.', recompute mac(body, secret), compare with timingSafeEqual, THEN parse the body
+\`\`\`
+
+The HMAC is a fingerprint only the holder of \`secret\` can compute, so a client that edits \`sub\` cannot produce a matching signature. Check the signature **before** you trust anything in the payload, and compare with \`timingSafeEqual\` (equal lengths first) so the response time does not reveal how many characters matched. This is what a JWT with HS256 does; in production you use a maintained library, but you now know what it checks.
+
 ### Two rules you keep forever
 
 1. **Inject the clock.** \`isExpired(token, nowMs)\` takes \`now\` as an argument. Code that calls \`Date.now()\` internally cannot be tested without time travel.
-2. **Never store passwords; store salted hashes.** \`sha256(salt + ':' + password)\` — the salt makes identical passwords hash differently, killing rainbow tables.
+2. **Never store passwords; store slow, salted hashes.** \`scryptSync(password, salt, 32)\` with a random per-user salt, compared with \`timingSafeEqual\`. The salt makes identical passwords hash differently, which kills precomputed tables; the deliberate slowness makes every guess expensive. A fast hash such as \`sha256(salt + password)\` is the classic mistake: a GPU tries billions of those per second.
 
 ### Common mistakes
 
@@ -1257,7 +1322,7 @@ function readToken(token) {
       prompt: 'Why does `isExpired(token, nowMs)` take the current time as an argument instead of calling `Date.now()` inside?',
       options: [
         'So tests can pin the time and check both sides of expiry',
-        'Date.now() is too slow to call in a hot path',
+        'Date.now() makes a system call that is too slow to run in a hot path',
         'Date.now() is not available inside modules',
         'Because tokens store seconds and Date.now returns milliseconds',
       ],
@@ -1276,7 +1341,7 @@ function readToken(token) {
       ],
       answer: 0,
       explanation:
-        'Unsalted, identical passwords hash identically — one lookup table cracks every user at once. A per-user salt makes every hash unique, so each must be attacked individually and precomputed tables are useless. (Production systems go further: bcrypt/scrypt/argon2 add deliberate slowness. The salt principle is the same.)',
+        'Unsalted, identical passwords hash identically — one lookup table cracks every user at once. A per-user salt makes every hash unique, so each must be attacked individually and precomputed tables are useless. Salting does not slow anything down; that is the job of a deliberately slow hash (scrypt, bcrypt, argon2), which is why this course hashes passwords with scrypt.',
     }),
     fnEx({
       slug: 'parse-bearer',
@@ -1290,6 +1355,8 @@ function readToken(token) {
         { args: ['bearer abc123'], expect: null },
         { args: ['Basic abc123'], expect: null },
         { args: ['Bearer'], expect: null },
+        { args: ['Bearer '], expect: null },
+        { args: ['Bearer x'], expect: 'x' },
         { args: [null], expect: null },
       ],
       difficulty: 2,
@@ -1308,7 +1375,7 @@ function readToken(token) {
       explanation:
         "The naive `header.split(' ')[1]` happily returns a token from `'Basic xyz'` — a scheme confusion bug. Checking the literal prefix `'Bearer '` pins the scheme, the space count, and the casing in one test, and the final length check rejects the degenerate `'Bearer '` with nothing after it.",
     }),
-    fnEx({
+    plusTests(fnEx({
       slug: 'b64url-roundtrip',
       title: 'Payload encoding',
       prompt:
@@ -1339,7 +1406,7 @@ function readToken(token) {
       ],
       explanation:
         'JSON → bytes → base64url is the exact body-encoding a JWT uses for its payload segment. The decode direction earns its try/catch: malformed base64 or truncated JSON must come back as a clean `null`, because this function sits directly on attacker-controlled input.',
-    }),
+    }), DECODE_TESTS),
     fnEx({
       slug: 'read-token',
       title: 'readToken with shape check',
@@ -1409,54 +1476,56 @@ function readToken(token) {
     }),
     fnEx({
       slug: 'hash-password',
-      title: 'Salted hash',
+      title: 'Salted, slow password hash',
       prompt:
-        "Export `hashPassword(password, salt)` returning the sha256 hex digest of the string `salt + ':' + password`. Use `createHash` from `node:crypto`.",
+        "Export `hashPassword(password, salt)` returning a 32-byte scrypt hash as hex: `scryptSync(password, salt, 32, { N: 1024 })` from `node:crypto`, then `.toString('hex')`. (N is the cost factor. The exercise keeps it low so the tests run fast; production uses the default 16384 or more.)",
       fn: 'hashPassword',
       cases: [
-        { args: ['hunter2', 's1'], expect: sha256('s1:hunter2') },
-        { args: ['hunter2', 's2'], expect: sha256('s2:hunter2') },
-        { args: ['', 'x'], expect: sha256('x:') },
+        { args: ['hunter2', 's1'], expect: scryptHex('hunter2', 's1') },
+        { args: ['hunter2', 's2'], expect: scryptHex('hunter2', 's2') },
+        { args: ['', 'x'], expect: scryptHex('', 'x') },
       ],
       difficulty: 2,
       starter:
-        "import { createHash } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // your code here\n}\n",
+        "import { scryptSync } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // your code here\n}\n",
       solution: code`
-        import { createHash } from 'node:crypto';
+        import { scryptSync } from 'node:crypto';
 
         export function hashPassword(password, salt) {
-          return createHash('sha256').update(salt + ':' + password).digest('hex');
+          return scryptSync(password, salt, 32, { N: 1024 }).toString('hex');
         }
       `,
-      hints: ["createHash('sha256').update(...).digest('hex') — build the salted string first."],
+      hints: ['scryptSync returns a Buffer of the requested length; convert it with toString.'],
       explanation:
-        "The first two cases are the lesson: the same password with different salts produces completely unrelated digests, which is exactly the property that defeats precomputed tables. The `salt + ':' + password` layout with a separator avoids ambiguity (salt 'ab' + password 'c' vs salt 'a' + password 'bc').",
+        "The first two cases are the lesson: the same password with different salts produces unrelated hashes, which defeats precomputed tables. scrypt is also deliberately slow and memory-hungry, so each guess costs an attacker real time. A fast hash such as sha256 (even salted) is the wrong tool: it is built to be fast, and fast is exactly what a password cracker wants.",
     }),
     fnEx({
       slug: 'verify-password',
       title: 'Verify against the stored hash',
       prompt:
-        'Export `verifyPassword(password, salt, expectedHash)` that returns `true` exactly when `hashPassword(password, salt)` (sha256 hex of `salt + \':\' + password`) equals `expectedHash`.',
+        'Export `verifyPassword(password, salt, expectedHex)` that returns `true` exactly when the scrypt hash of the attempt (`scryptSync(password, salt, 32, { N: 1024 })`) equals the stored hex hash. Compare with `timingSafeEqual` from `node:crypto`, not `===`. A malformed stored hash (wrong length) must return `false`, not throw.',
       fn: 'verifyPassword',
       cases: [
-        { args: ['hunter2', 's1', sha256('s1:hunter2')], expect: true },
-        { args: ['hunter3', 's1', sha256('s1:hunter2')], expect: false },
-        { args: ['hunter2', 's2', sha256('s1:hunter2')], expect: false },
+        { args: ['hunter2', 's1', scryptHex('hunter2', 's1')], expect: true },
+        { args: ['hunter3', 's1', scryptHex('hunter2', 's1')], expect: false },
+        { args: ['hunter2', 's2', scryptHex('hunter2', 's1')], expect: false },
+        { args: ['hunter2', 's1', 'abcd'], expect: false },
       ],
       difficulty: 2,
       starter:
-        "import { createHash } from 'node:crypto';\n\nexport function verifyPassword(password, salt, expectedHash) {\n  // your code here\n}\n",
+        "import { scryptSync, timingSafeEqual } from 'node:crypto';\n\nexport function verifyPassword(password, salt, expectedHex) {\n  // your code here\n}\n",
       solution: code`
-        import { createHash } from 'node:crypto';
+        import { scryptSync, timingSafeEqual } from 'node:crypto';
 
-        export function verifyPassword(password, salt, expectedHash) {
-          const hash = createHash('sha256').update(salt + ':' + password).digest('hex');
-          return hash === expectedHash;
+        export function verifyPassword(password, salt, expectedHex) {
+          const expected = Buffer.from(expectedHex, 'hex');
+          const actual = scryptSync(password, salt, 32, { N: 1024 });
+          return expected.length === actual.length && timingSafeEqual(actual, expected);
         }
       `,
-      hints: ['Recompute the hash from the candidate password and compare strings.'],
+      hints: ['Recompute the hash from the attempt with the stored salt, as a Buffer.', 'timingSafeEqual throws when the two Buffers differ in length, so check the length first.'],
       explanation:
-        'Verification never decrypts anything — hashes are one-way. You re-run the same salted hash on the login attempt and compare. The third case shows why the salt must be stored alongside the hash: without the original salt, even the correct password cannot be verified.',
+        'Verification never decrypts anything: hashes are one-way. You re-run the same salted hash on the login attempt and compare. The third case shows why the salt is stored alongside the hash. `timingSafeEqual` takes the same time however many leading bytes match, so response timing leaks nothing about the stored hash; `===` stops at the first difference. It throws on a length mismatch, which is why the length is checked first.',
     }),
     ...variants(
       [
@@ -1518,6 +1587,9 @@ function readToken(token) {
             { args: [tokenOf({ sub: 'u', exp: 5000 }), 1000, 1000], expect: false },
             { args: [tokenOf({ sub: 'u', exp: 5000 }), 6000, 1000], expect: false },
             { args: ['bad', 0, 1000], expect: false },
+            { args: [tokenOf({ sub: 'u', exp: 5000 }), 4000, 1000], expect: true },
+            { args: [tokenOf({ sub: 'u', exp: 5000 }), 4999, 1000], expect: true },
+            { args: [tokenOf({ sub: 'u', exp: 5000 }), 5000, 1000], expect: false },
           ],
           sol: code`
             export function shouldRefresh(token, nowMs, windowMs) {
@@ -1678,6 +1750,11 @@ function readToken(token) {
           args: [{ headers: { authorization: 'Bearer ' + tokenOf({ sub: 'u7', exp: 500 }) } }, 1000],
           expect: { ok: false, status: 401, error: 'token expired' },
         },
+        {
+          args: [{ headers: { authorization: 'Bearer ' + tokenOf({ sub: 'u7', exp: 1000 }) } }, 1000],
+          expect: { ok: false, status: 401, error: 'token expired' },
+        },
+        { args: [{ headers: { authorization: 'Bearer ' } }, 1000], expect: { ok: false, status: 401, error: 'missing token' } },
       ],
       difficulty: 3,
       starter: 'export function requireAuth(req, nowMs) {\n  // your code here\n}\n',
@@ -1817,6 +1894,21 @@ function readToken(token) {
             "wrapped({ headers: { authorization: 'Bearer ???' } }, res);\n" +
             'assert.equal(res.statusCode, 401);\n' +
             "assert.deepStrictEqual(res.body, { error: 'invalid token' });",
+        },
+        {
+          name: 'boundaries: a bare "Bearer " is a missing token, and exp equal to now is expired',
+          code:
+            'let called = false;\n' +
+            'const wrapped = mod.withAuth(() => { called = true; }, 1000);\n' +
+            "const mk = () => ({ statusCode: 200, body: undefined, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; } });\n" +
+            "let res = mk();\n" +
+            "wrapped({ headers: { authorization: 'Bearer ' } }, res);\n" +
+            "assert.deepStrictEqual([res.statusCode, res.body], [401, { error: 'missing token' }]);\n" +
+            "const atNow = Buffer.from(JSON.stringify({ sub: 'u9', exp: 1000 })).toString('base64url');\n" +
+            "res = mk();\n" +
+            "wrapped({ headers: { authorization: 'Bearer ' + atNow } }, res);\n" +
+            "assert.deepStrictEqual([res.statusCode, res.body], [401, { error: 'token expired' }]);\n" +
+            'assert.equal(called, false);',
         },
       ],
       hints: [

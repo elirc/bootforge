@@ -73,7 +73,7 @@ function rollbackRef(applied, changes, target) {
 const mixedVersions = lesson('mixed-versions', 'Mixed-version fleets and compatibility windows', `
 ## Two versions are always running
 
-A rolling deploy replaces instances a few at a time, so for minutes (or hours, with a slow canary) **version N and version N+1 serve traffic together**. They read and write the same database rows, queue messages and cache entries. A rollback reverses the direction. And a mobile app installed months ago is a version that never leaves. Course 45 (Deployment & Operations) taught the rollout mechanics: surge, canaries, blue-green. This lesson is about the architecture that makes those mechanics safe.
+A rolling deploy replaces instances a few at a time, so for minutes (or hours, with a slow canary) **version N and version N+1 serve traffic together**. They read and write the same database rows, queue messages and cache entries. A rollback reverses the direction. And a mobile app installed months ago is a version that never leaves. The rollout mechanics themselves (surge, canaries, blue-green) are covered in Ship It: concepts (course 70). This lesson is about the architecture that makes those mechanics safe.
 
 Two directions matter:
 
@@ -120,7 +120,7 @@ Stored data stretches the window. A queue that retains messages for 7 days, a ca
     prompt: 'An orders service is rolling from v4 to v5 behind a load balancer. Both versions read and write the same tables and queue. Which compatibility does the change need?',
     options: [
       'Both: v5 must read what v4 wrote, and v4 must read what v5 writes',
-      'Only backward: v5 must read what v4 wrote',
+      'Only backward: v5 must read what v4 wrote, because old code is gone after the rollout',
       'Only forward: v4 must read what v5 writes',
       'Neither: sticky sessions on the load balancer keep each user on one version',
     ],
@@ -143,9 +143,9 @@ Stored data stretches the window. A queue that retains messages for 7 days, a ca
       { text: 'The naive plan: in one release, producers start sending `currency` and consumers reject events without it.',
         question: 'During the rollout, which pair breaks first?', options: ['A new consumer reading an event from an old producer', 'An old consumer reading an event from a new producer', 'Nothing, if the rollout takes under ten minutes'], answer: 0 },
       { text: 'Old producers keep emitting events without `currency` until their instances are replaced, and the queue still holds 3 days of old events. New consumers reject all of them.',
-        question: 'What should the first release contain?', options: ['Consumers that accept a missing currency and default it from the account', 'Producers that stop sending the total', 'A schema registry in front of the queue'], answer: 0 },
+        question: 'What should the first release contain?', options: ['Consumers that accept a missing currency and default it from the account', 'Producers that stop sending the total', 'A schema registry in front of the queue that rejects events without a currency'], answer: 0 },
       { text: 'Release 1: tolerant consumers (missing currency means "use the account currency"). Release 2: producers write `currency`. Both releases are safe in either direction.',
-        question: 'When can consumers start requiring the field?', options: ['After every producer writes it and the last old event has aged out of the 3-day retention', 'As soon as release 2 finishes deploying', 'Never; required fields cannot be added'], answer: 0 },
+        question: 'When can consumers start requiring the field?', options: ['After every producer writes it and the 3-day retention has passed', 'As soon as release 2 finishes deploying to every producer instance', 'Never; required fields cannot be added'], answer: 0 },
       { text: 'Release 3, at least 3 days after release 2 is complete: consumers require `currency`. Rolling back release 3 is safe; rolling back release 2 is safe because consumers still tolerate the old shape. Say the retention number out loud: it sets the minimum wait.' },
     ],
     hints: ['Readers that tolerate both shapes come first.'],
@@ -491,8 +491,8 @@ Release order is a graph problem: "the API writes after the DB expands" is an ed
     prompt: 'A new `currency` column is written by the API and displayed by the web app. Which release order is safe with rolling deploys?',
     options: [
       'DB migration, then API, then web app',
-      'Web app, then API, then DB migration',
-      'All three in one coordinated deploy',
+      'Web app first, then the API, then the DB migration last',
+      'All three in one coordinated deploy at the same minute',
       'API, then DB migration, then web app',
     ],
     answer: 0,
@@ -512,11 +512,11 @@ Release order is a graph problem: "the API writes after the DB expands" is an ed
     prompt: 'Interviewer: "We\'re adding multi-currency prices. Postgres, the pricing service, checkout, the web app and an iOS app all change. Walk me through the rollout order." Predict each step.',
     steps: [
       { text: 'List the capabilities: `db.price_currency` (column, nullable), `pricing.writes` (pricing fills it), `checkout.reads` (checkout charges in it), `web.shows`, `ios.shows`. Dependencies: pricing writes need the column; checkout and both clients need pricing to write it.',
-        question: 'What ships first?', options: ['The nullable column, with no code using it yet', 'The iOS app, because app review is slow', 'Checkout, because it handles money'], answer: 0 },
+        question: 'What ships first?', options: ['The nullable column, with no code using it yet', 'The iOS app, because app review is slow and it must be ready first', 'Checkout, because it handles money'], answer: 0 },
       { text: 'Release 1: add the nullable column (expand). Nothing reads it, so it is safe even if it rolls back. Release 2: pricing writes currency for new prices, and a backfill fills old rows with the account currency.',
-        question: 'Checkout must start using the currency. What must its reader do during the backfill?', options: ['Treat a missing currency as the account default', 'Reject prices without a currency', 'Wait for the iOS app'], answer: 0 },
+        question: 'Checkout must start using the currency. What must its reader do during the backfill?', options: ['Treat a missing currency as the account default', 'Reject prices without a currency, so bad rows surface early', 'Wait for the iOS app'], answer: 0 },
       { text: 'Release 3: checkout reads currency, defaulting missing values. Releases 4 and 5: web and iOS display it. iOS goes behind a server-side flag so the display can be turned off without an app release.',
-        question: 'Checkout release 3 has a bug. What can you roll back?', options: ['Checkout alone; the column and the pricing writes stay', 'Everything back to release 1', 'Nothing; database changes are permanent'], answer: 0 },
+        question: 'Checkout release 3 has a bug. What can you roll back?', options: ['Checkout alone; the column and the pricing writes stay', 'Everything back to release 1', 'Nothing; once the column exists the database cannot go back'], answer: 0 },
       { text: 'Checkout alone, because nothing later depends on it except the clients, which still treat currency as optional. **Contract** happens much later: only once the column is NOT NULL-safe and no old iOS version above the support floor reads the old price field. Say which steps are reversible and which are not.' },
     ],
     hints: ['Order by data dependency, not by team.'],
@@ -757,16 +757,6 @@ Release order is a graph problem: "the API writes after the DB expands" is an ed
     hints: ['In what order does `ready` list the ids?'],
     explanation: 'Line 5 keeps the ready ids in input order, so the plan depends on how the list was typed. Adding `.sort()` makes the tie-break alphabetical and the plan reproducible, which matters when the plan is reviewed and re-generated.',
     skills: ['debugging', 'deployment'],
-  }),
-  fillEx({
-    slug: 'fill-expand-contract-order',
-    title: 'Expansion forward, contraction backward',
-    mode: 'text',
-    prompt: 'Fill in the missing words.',
-    template: 'Deploy the storage ___ before any code that writes the new field. Readers stop reading a field before writers stop ___ it. Storage drops the field in the ___ step, last.',
-    blanks: [['expand', 'expansion'], ['writing'], ['contract', 'contraction']],
-    hints: ['Add in the order data flows; remove in the reverse order.'],
-    explanation: 'Adding goes storage, writers, readers. Removing goes readers, writers, storage. Each direction changes the side that would break first.',
   }),
   codeEx({
     slug: 'intermediate-states-valid',

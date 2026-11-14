@@ -8,6 +8,6 @@ export default {
   order: 5,
   title: 'Errors, Modules & Defensive Code',
   description:
-    'Make failure a feature: throw loudly, early, and recoverably — then organize code into modules, closures, dates, and regex you can trust.',
+    'Make failure a feature: throw loudly and early, wrap errors with causes, validate at the boundary, and organize code into ES modules with a small public API.',
   modules: [errors, { ...modulesAndData, lessons: [...modulesAndData.lessons, systemsView] }, practiceLab],
 };

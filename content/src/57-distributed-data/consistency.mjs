@@ -245,11 +245,11 @@ The replicas and LSNs here are a **simulation**; in Postgres the same idea uses 
     prompt: 'A user saves their bio. The write commits on the primary at LSN 120. Replica A has applied LSN 118 (2 ms away); replica B has applied 125 (9 ms away).',
     steps: [
       { text: 'The API returns the commit LSN with the response, and the client (or a session cookie) stores `minLsn = 120`.',
-        question: 'Which source should serve the next profile read?', options: ['Replica B: it has applied 125 >= 120', 'Replica A: it is fastest', 'Always the primary'], answer: 0 },
+        question: 'Which source should serve the next profile read?', options: ['Replica B: it has applied 125 >= 120', 'Replica A: it is the fastest and close to current', 'Always the primary'], answer: 0 },
       { text: 'Replica A is faster but behind (118 < 120), so it would show the old bio. Replica B qualifies. The read returns data as of LSN 125, so the session raises its read LSN to 125.',
-        question: 'A minute later, replica A has applied 123 and B is under maintenance. Where does the next read go?', options: ['The primary: no replica has applied 125', 'Replica A: it has the bio write (120)', 'Replica A: 123 is close enough'], answer: 0 },
+        question: 'A minute later, replica A has applied 123 and B is under maintenance. Where does the next read go?', options: ['The primary: no replica has applied 125', 'Replica A: it already has the bio write (LSN 120)', 'Replica A: 123 is close enough'], answer: 0 },
       { text: 'The session already saw data as of 125. Replica A at 123 has the bio, but reading from it could move *other* data backwards (a comment seen at 124 would vanish): a monotonic-reads violation. So the read goes to the primary.',
-        question: 'What is the cost of this design?', options: ['Some reads fall back to the primary while replicas lag', 'Every read always hits the primary', 'Writes become slower'], answer: 0 },
+        question: 'What is the cost of this design?', options: ['Some reads fall back to the primary while replicas lag', 'Every read of the session now hits the primary, lagging or not', 'Writes become slower'], answer: 0 },
       { text: 'The cost is a fraction of reads landing on the primary during lag spikes; monitor that ratio. Saying "LSN token in the session, fall back to the primary, alert on fallback rate" is a complete answer to "how do you handle replica lag?"' },
     ],
     hints: ['Compare each replica\'s applied LSN to the session\'s minimum.'],
@@ -266,6 +266,7 @@ The replicas and LSNs here are a **simulation**; in Postgres the same idea uses 
       [[{ id: 'a', appliedLsn: 118, latencyMs: 2 }, { id: 'b', appliedLsn: 119, latencyMs: 9 }], { minLsn: 120 }],
       [[{ id: 'z', appliedLsn: 50, latencyMs: 4 }, { id: 'y', appliedLsn: 60, latencyMs: 4 }, { id: 'x', appliedLsn: 10, latencyMs: 1 }], { minLsn: 40 }],
       [[], { minLsn: 0 }],
+      [[{ id: 'a', appliedLsn: 120, latencyMs: 3 }, { id: 'b', appliedLsn: 130, latencyMs: 8 }], { minLsn: 120 }],
     ].map((args) => ({ args, expect: pickReplica(...args) })),
     starter: S('pickReplica(replicas, session)'),
     solution: sol(pickReplica),
@@ -299,6 +300,7 @@ The replicas and LSNs here are a **simulation**; in Postgres the same idea uses 
     cases: [
       [[{ session: 's1', key: 'post', version: 3 }, { session: 's1', key: 'post', version: 2 }, { session: 's2', key: 'post', version: 1 }, { session: 's1', key: 'post', version: 4 }, { session: 's1', key: 'post', version: 3 }]],
       [[{ session: 'a', key: 'x', version: 1 }, { session: 'a', key: 'y', version: 0 }, { session: 'b', key: 'x', version: 0 }]],
+      [[{ session: 's', key: 'k', version: 2 }, { session: 's', key: 'k', version: 2 }, { session: 's', key: 'k', version: 1 }]],
     ].map((args) => ({ args, expect: monotonicReadViolations(...args) })),
     starter: S('monotonicReadViolations(history)'),
     solution: sol(monotonicReadViolations),
@@ -415,8 +417,10 @@ The replicas and LSNs here are a **simulation**; in Postgres the same idea uses 
       t('reads your writes and never goes backwards', has('routeSession') + `
         const replicas = ${JSON.stringify(REPLICAS)};
         const ops = ${JSON.stringify(ROUTE_OPS)};
-        const r = mod.routeSession(replicas, { writeLsn: 0, readLsn: 0, minLsn: 0 }, ops);
+        const session = { writeLsn: 0, readLsn: 0, minLsn: 0 };
+        const r = mod.routeSession(replicas, session, ops);
         assert.deepStrictEqual(r, ${JSON.stringify(routeSession(REPLICAS, SESSION0, ROUTE_OPS))});
+        assert.deepStrictEqual(session, { writeLsn: 0, readLsn: 0, minLsn: 0 }, 'the session passed in is unchanged');
         for (let i = 1; i < r.reads.length; i++) assert.ok(r.reads[i].lsn >= r.reads[i - 1].lsn, 'read ' + i + ' went backwards');
         assert.deepStrictEqual(replicas, ${JSON.stringify(REPLICAS)}, 'inputs not mutated');`),
       t('falls back to the primary while replicas lag', has('routeSession') + `
@@ -518,11 +522,11 @@ A vector clock counts, per node, how many events of that node a version has seen
     prompt: 'A shop runs 5 nodes split across two data centers: east has 3, west has 2. The link between them drops. Decide what each side does.',
     steps: [
       { text: 'East has 3 of 5 nodes, a strict majority. West has 2 and cannot tell whether east is alive and accepting writes.',
-        question: 'A customer on the west side tries to check out (decrement stock, charge a card). What should happen?', options: ['Refuse or queue it: west cannot safely decide', 'Accept it and reconcile stock later', 'Accept it only if the cart is small'], answer: 0 },
+        question: 'A customer on the west side tries to check out (decrement stock, charge a card). What should happen?', options: ['Refuse or queue it: west cannot safely decide', 'Accept it and reconcile the stock count once the link heals', 'Accept it only if the cart is small'], answer: 0 },
       { text: 'Checkout carries an invariant (do not sell stock you do not have, do not double-charge), so it is CP: the minority side refuses with a clear error or queues the order for later confirmation.',
-        question: 'A west-side user likes a post. What should happen?', options: ['Accept it; counts merge when the link heals', 'Refuse it to stay consistent', 'Send it to east synchronously'], answer: 0 },
+        question: 'A west-side user likes a post. What should happen?', options: ['Accept it; counts merge when the link heals', 'Refuse it to stay consistent', 'Send it to east synchronously and fail if east is unreachable'], answer: 0 },
       { text: 'Likes merge trivially (sum per-side increments), so they are AP: accept on both sides and reconcile. A like count that is briefly off by a few hurts nobody.',
-        question: 'And browsing the catalog on the west side?', options: ['Serve possibly-stale catalog data', 'Return an error page', 'Wait for the partition to heal'], answer: 0 },
+        question: 'And browsing the catalog on the west side?', options: ['Serve possibly-stale catalog data', 'Return an error page', 'Wait for the partition to heal before answering'], answer: 0 },
       { text: 'Catalog reads are AP and possibly stale: prices rarely change mid-outage, and you can re-validate price at checkout (which is CP). Summary: "CP where an invariant lives, AP where data merges or staleness is harmless, and the majority side keeps doing CP work."' },
     ],
     hints: ['Ask what breaks if each side acts alone.'],
@@ -573,7 +577,7 @@ A vector clock counts, per node, how many events of that node a version has seen
   fnEx({
     slug: 'strong-read-latency',
     title: 'The price of a strong read',
-    prompt: 'Export `strongReadLatency(rttsMs)`. `rttsMs` holds the round-trip time from a client to each replica (the local one may be 0). A strong (quorum) read must hear from a strict majority, so it costs the majority-th smallest RTT; an eventual read costs the smallest. Return `{ majority, strongMs, eventualMs }`.',
+    prompt: 'Export `strongReadLatency(rttsMs)`. `rttsMs` holds the round-trip time from a client to each replica (the local one may be 0). A majority-quorum read (the "strong" read here; on its own a quorum read is not linearizable) must hear from a strict majority, so it costs the majority-th smallest RTT; an eventual read costs the smallest. Return `{ majority, strongMs, eventualMs }`.',
     fn: 'strongReadLatency',
     cases: [[[0, 70, 140]], [[2, 1, 80, 75, 150]], [[5, 5, 90, 95]]].map((args) => ({ args, expect: strongReadLatency(...args) })),
     starter: S('strongReadLatency(rttsMs)'),
@@ -640,10 +644,10 @@ A vector clock counts, per node, how many events of that node a version has seen
     slug: 'quiz-crdt-counter',
     prompt: 'A "likes" counter is replicated in three regions and must keep accepting increments during partitions, then converge with no lost likes. Which design does that without coordination?',
     options: [
-      'A grow-only counter: each region bumps its own slot; merge takes each slot\'s maximum',
+      'A grow-only counter: one slot per region, merged by maximum',
       'Last-writer-wins on one integer, using each region\'s wall clock to pick the newest value on merge',
       'A distributed lock taken around every increment',
-      'Two-phase commit across all three regions for each like',
+      'Two-phase commit across all three regions for each like that is added',
     ],
     answer: 0,
     hints: ['Which merge never loses an increment, no matter the order?'],

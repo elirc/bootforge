@@ -1,5 +1,5 @@
-import { lesson, module_, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { ref, S, sol, rubric } from './_fu.mjs';
+import { lesson, module_, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { ref, S, sol, rubric, withFrozen } from './_fu.mjs';
 
 const M = 'change';
 
@@ -164,6 +164,8 @@ A design that cannot be shipped safely is not finished. The answer structure:
 
 **What you already know.** Course 45 owns the mechanics of canaries (\`canary-verdict\`, \`next-canary-weight\`), rolling and blue-green deploys, and sticky flag bucketing (\`rollout-bucket\`). Course 31 owns expand/contract migrations. This lesson is about the **plan** you present: ordering, exposure accounting and where the point of no return sits.
 
+**Recap.** During a deploy old and new code run together, so a schema change ships as expand, migrate, contract across separate deploys ([cross-component deploys](/lesson/production-architecture/deploy-safety/cross-component)). A history requirement rarely justifies event sourcing: an append-only history table written with each change gives the audit trail at a fraction of the cost ([event sourcing and CQRS](/lesson/distributed-data/event-sourcing-workflows/event-sourcing-cqrs)). The first items retrieve both.
+
 ### Worked example: where can you still roll back?
 
 \`\`\`js
@@ -194,12 +196,43 @@ Line 1 takes every step that has started, including the failed one, which may be
 - Running the destructive migration step in the same deploy as the new code.
 - Forgetting that some steps (emails, payments, deletes) cannot be undone at all.
 `, [
+  retrieve('production-architecture/deploy-safety/expand-migrate-contract', quiz({
+    slug: 'retrieve-expand-contract',
+    title: 'Retrieve: a rename during a staged rollout',
+    tier: 'core',
+    prompt: 'The new pricing feature renames `plans.price` to `plans.list_price_cents`. Old and new app versions run side by side for the whole staged rollout, and any stage may be rolled back. How do you ship the schema change?',
+    options: [
+      'Rename the column in the same deploy as the code change, so the old and new names never exist at the same time',
+      'Add the new column, write both and backfill, switch reads, and drop the old one only after the rollout is final',
+      'Rename the column first in a short maintenance window, then deploy the code that reads the new name right after',
+      'Keep the old name forever and map it to the new one in the ORM, so the database schema never has to change',
+    ],
+    answer: 1,
+    hints: ['Which code reads the column while the rollout is at 25%?'],
+    explanation: 'Expand, migrate, contract: the new column exists alongside the old one while both code versions run, and the contract step (dropping `price`) is the irreversible one, so it goes after the rollout is final. A rename in either order breaks whichever version is still running, and an ORM alias leaves the confusing name in the schema for good.',
+    skills: ['deployment', 'migrations'],
+  })),
+  retrieve('distributed-data/event-sourcing-workflows/event-sourcing-rarely', quiz({
+    slug: 'retrieve-history-without-es',
+    title: 'Retrieve: history without event sourcing',
+    prompt: 'Finance wants the pricing rollout to keep a full history of every plan price change, and someone proposes rebuilding billing on event sourcing first. What do you answer?',
+    options: [
+      'Agree: only an event-sourced billing system can keep a complete and trustworthy history of every price change',
+      'Keep plans as rows and add an append-only price-history table written in the same transaction as each change',
+      'Rely on the application logs, which already record every request that changes a price, with who made it',
+      'Snapshot the whole plans table to object storage every night, so any earlier price can be looked up later',
+    ],
+    answer: 1,
+    hints: ['What does finance actually need to read later?'],
+    explanation: 'An append-only history table, written atomically with each change, answers "what was the price on the 3rd and who changed it" without the schema-evolution and replay costs of event sourcing, which a rollout should not be blocked on. Logs are not a system of record, and nightly snapshots miss every change made between them.',
+    skills: ['data-modeling'],
+  })),
   quiz({
     slug: 'quiz-deploy-vs-release',
     prompt: 'Why do rollout plans separate deploying code from releasing a feature?',
     options: [
       'Code can ship dark behind a flag, so exposure is controlled and reversible without another deploy',
-      'Deploys are only allowed on weekends',
+      'Deploys can then only go out on weekends, when traffic is low and a bad release reaches fewer users',
       'Releasing requires its own database migration every time, so it has to run in a separate maintenance window',
       'It makes the build faster',
     ],
@@ -223,14 +256,14 @@ Line 1 takes every step that has started, including the failed one, which may be
       { text: 'Cohorts by risk: staff accounts, opt-in beta, the free tier, standard paid plans, enterprise, then regulated customers with advance notice.',
         question: 'Stages at 1%, 5%, 25%, 100% of 120,000 accounts. Which step exposes the most new accounts?', options: ['25% to 100%: 90,000 new accounts', '1% to 5%: 4,800 new accounts', '5% to 25%: 24,000 new accounts'], answer: 0 },
       { text: 'The last jump adds 90,000 accounts at once, so add a 50% stage and hold each stage long enough to see a billing cycle\'s worth of quotes.',
-        question: 'What should be decided before the first stage starts?', options: ['Abort criteria, such as quote-difference rate above 0.1% or errors above 0.5% for 15 minutes', 'Which engineer gets credit for the launch', 'The new pricing page design'], answer: 0 },
+        question: 'What should be decided before the first stage starts?', options: ['Abort criteria, such as quote-difference rate above 0.1% or errors above 0.5% for 15 minutes', 'Which engineer owns the launch, and who has to sign off on each stage of the rollout before it starts', 'The new pricing page design'], answer: 0 },
       { text: 'Abort criteria are written down, so a rollback is a decision already made. The old engine stays deployable until all stages pass; deleting it is the last, irreversible step. Senior extension: "Invoices already sent with new prices cannot be unsent, so the shadow week must prove parity before any invoice uses the new engine."' },
     ],
     hints: ['Shadow, cohorts, exposure, abort criteria, irreversible last.'],
     explanation: 'The plan exposes risk gradually, finds and fixes the largest jump, writes abort criteria in advance, and identifies the truly irreversible effect (sent invoices), which shapes the whole sequence.',
     skills: ['deployment'],
   }),
-  fnEx({
+  withFrozen(fnEx({
     slug: 'order-cohorts',
     title: 'Order rollout cohorts by risk',
     prompt:
@@ -242,7 +275,7 @@ Line 1 takes every step that has started, including the failed one, which may be
     hints: ['Map each cohort to a group number and compare that first.'],
     explanation: 'Staff go first because they forgive bugs and report them; small, low-risk opt-in groups next; the huge free tier only after that, though it is low risk, because of its size; enterprise and regulated customers last. Ordering by risk and then size gives early evidence for the least cost.',
     skills: ['deployment'],
-  }),
+  }), 'orderCohorts', orderCohorts, [[COHORTS]]),
   fnEx({
     slug: 'max-exposure',
     title: 'Exposure per rollout stage',
@@ -258,6 +291,7 @@ Line 1 takes every step that has started, including the failed one, which may be
   }),
   fnEx({
     slug: 'recovery-path',
+    tier: 'core',
     title: 'Roll back or roll forward?',
     prompt:
       'Export `recoveryPath(steps, failedIndex)`. `steps` is `[{ name, reversible }]`; steps before `failedIndex` completed and the step at `failedIndex` failed (it may be partly applied). If any of those touched steps is irreversible, return `{ action: \'roll-forward\', undo: [], blockedBy }` with the irreversible names in plan order. Otherwise return `{ action: \'roll-back\', undo, blockedBy: [] }` where `undo` lists the touched steps from the failed one back to the first.',
@@ -350,7 +384,7 @@ Line 1 takes every step that has started, including the failed one, which may be
       'Run it in shadow for a week to compare results, then staff, opt-in, 5%, 25%, 50%, all, with click-through and zero-result rate as written abort criteria. The old ranking stays deployable until the last stage passes.',
       'Build a dedicated experimentation platform with multi-armed bandits, per-user model training and a new event pipeline, so every future ranking change can be rolled out automatically without anyone watching.',
       'Deploy it to a canary server first and check the logs for errors and slow queries. If there are no errors after a full hour, roll it out to all the servers and keep an eye on the error dashboards during the next day.',
-      'Release it to everyone on a Monday morning, when the whole team is in the office and can respond quickly, and roll back the deploy if customers start complaining about the search results to support.',
+      'Release it to everyone on a Monday morning, when the whole team is in the office and can respond quickly, and roll back the deploy if customers start complaining about the search results to support or the click-through rate drops.',
     ],
     answer: 0,
     hints: ['Look for evidence before exposure, staged cohorts and pre-written criteria.'],
@@ -360,6 +394,7 @@ Line 1 takes every step that has started, including the failed one, which may be
     slug: 'written-rollout-plan',
     title: 'Mock answer: the rollout plan',
     difficulty: 2,
+    tier: 'core',
     prompt:
       '**Interviewer:** "You redesigned how notifications are batched: instead of one email per event, users get a digest. 2 million users, some on enterprise contracts that specify notification behavior. How do you roll it out?"\n\n' +
       'Write your plan (8-12 sentences) with cohorts, stages with numbers, abort criteria, and what cannot be undone.',
@@ -399,6 +434,22 @@ Line 1 takes every step that has started, including the failed one, which may be
     hints: ['What is irreversible besides the schema change?'],
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. Senior answers locate the real point of no return, which is often a customer-visible effect rather than a database change, and plan the roll-forward in advance.',
     skills: ['senior-signals', 'deployment'],
+  }),
+  writtenEx({
+    slug: 'explain-point-of-no-return',
+    title: 'Explain it back: the rollout is part of the design',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why is a rollout plan part of the design, and where do the irreversible steps go in it?',
+    solution: 'A design that cannot ship safely is unfinished: the plan decides who sees the change first, how much exposure each stage adds and which written metric aborts it. Irreversible steps, such as dropping the old column, go last, after the evidence they depend on, so rollback stays possible for as long as it can.',
+    rubric: rubric([
+      ['why', 'Gives the why: an unshippable design is unfinished; the plan controls exposure and risk.'],
+      ['abort', 'Orders cohorts by risk with written abort criteria per stage.'],
+      ['last', 'Puts irreversible steps last, after the verification they depend on.'],
+    ]),
+    hints: ['Deploy versus release, exposure, point of no return.'],
+    explanation: 'Interviewers ask "how would you roll it out?" to see whether you plan for being wrong. Abort criteria and a late point of no return are that plan.',
+    skills: ['deployment'],
   }),
   fnEx({
     slug: 'irreversible-last',
@@ -450,6 +501,8 @@ A chaos experiment is a scientific test: state a **steady-state hypothesis** ("c
 
 **What you already know.** Course 19 built consumer-driven contract checks (\`check-contract\`); course 42 covers sandbox and contract tests against providers; course 31 covered shadow comparison for schema changes; course 45 covers canaries. This lesson is about choosing and combining those test shapes for a design.
 
+**Recap.** RPO bounds data loss and RTO bounds downtime, and a backup that was never restored proves neither ([RPO and RTO](/lesson/production-architecture/backups-dr/rpo-rto)). Every trust-boundary crossing on the diagram needs authentication, authorization and validation, so that is where abuse tests go ([trust boundaries](/lesson/security-architecture/threat-modeling/trust-boundaries)). The first items retrieve both.
+
 ### Worked example: a chaos verdict
 
 \`\`\`js
@@ -487,10 +540,41 @@ Line 1: if the system was not healthy before the fault, the experiment proves no
 
 The load profiles and experiment observations below are toy data; no real load is generated.
 `, [
+  retrieve('production-architecture/backups-dr/rpo-rto-and-restore-tests', quiz({
+    slug: 'retrieve-restore-test',
+    title: 'Retrieve: proving the recovery targets',
+    tier: 'core',
+    prompt: 'The design claims an RPO of 15 minutes and an RTO of 1 hour for the orders database. Backups run every 15 minutes and have never been restored. Which test turns the claim into evidence?',
+    options: [
+      'A soak test of the backup job: run it every 15 minutes for a week and confirm that none of the runs fails',
+      'A scheduled restore drill into a fresh instance: time it and check the age of the newest restored row',
+      'A chaos experiment that kills one app server at peak traffic and checks that checkout stays above 99%',
+      'A contract test between the backup tool and the storage bucket, pinning the API shape both sides use',
+    ],
+    answer: 1,
+    hints: ['Which number does each target bound?'],
+    explanation: 'The drill measures both targets: its duration is the real RTO and the newest restored row is the real RPO. A backup job that never fails can still produce backups that do not restore, and the chaos and contract tests answer different risks.',
+    skills: ['reliability', 'testing'],
+  })),
+  retrieve('security-architecture/threat-modeling/boundaries-on-the-diagram', quiz({
+    slug: 'retrieve-boundary-tests',
+    title: 'Retrieve: where abuse tests go',
+    prompt: 'The design has a public API, a partner webhook endpoint and an internal admin service. Where do abuse tests (forged tokens, another tenant\'s ids, oversized bodies) belong in the test plan?',
+    options: [
+      'Only at the public API, because calls between our own services and from contracted partners are already trusted',
+      'At every trust-boundary crossing on the diagram, each tested for authentication, authorization and validation',
+      'In the load test, because abuse is just more traffic and the rate limiter will absorb it there along with the rest',
+      'Nowhere in the design tests, because a yearly external penetration test covers security for the whole system',
+    ],
+    answer: 1,
+    hints: ['Where does data cross from less trusted to more trusted?'],
+    explanation: 'Each crossing (public API, partner webhook, admin access) is where a forged or foreign request enters, so each gets its own authentication, authorization and validation tests. Partner and internal traffic are exactly where "already trusted" assumptions fail.',
+    skills: ['security', 'testing'],
+  })),
   quiz({
     slug: 'quiz-soak',
     prompt: 'Which test is most likely to find a slow memory leak in a new service?',
-    options: ['A soak test: hours at normal load', 'A spike test to 10x for one minute', 'A contract test', 'A unit test of the parser'],
+    options: ['A soak test: hours at normal load', 'A spike test to 10x for one minute', 'A contract test', 'A unit test of the memory allocator'],
     answer: 0,
     hints: ['Leaks need time, not load.'],
     explanation: 'A leak shows up as memory or latency drifting upward over hours. A short spike ends before the leak matters; a contract test checks shapes, not resource use.',
@@ -507,9 +591,9 @@ The load profiles and experiment observations below are toy data; no real load i
     prompt: 'Interviewer: "You designed seat booking for concerts: an API, Postgres with row locks, Redis for holds, and a payment provider. How would you test this design before a big on-sale?"',
     steps: [
       { text: 'List the risks first: sustained booking throughput, the on-sale burst, the payment provider failing, holds leaking (seats stuck), and double-selling.',
-        question: 'Which test shape fits the on-sale burst?', options: ['A spike test from normal to 10x in seconds', 'A soak test overnight', 'A contract test'], answer: 0 },
+        question: 'Which test shape fits the on-sale burst?', options: ['A spike test from normal to 10x in seconds', 'A soak test overnight at the normal daily load', 'A contract test'], answer: 0 },
       { text: 'A spike test from 200 to 5,000 bookings/s checks the waiting room and lock contention. A ramp to 1.5x the target finds the sustained ceiling, and a soak test checks that expired holds are actually released over hours.',
-        question: 'How do you test the payment provider failing?', options: ['A chaos experiment: inject provider timeouts for 5% of calls with a hypothesis and abort threshold', 'Ask the provider to have an outage', 'Skip it; providers do not fail'], answer: 0 },
+        question: 'How do you test the payment provider failing?', options: ['A chaos experiment: inject provider timeouts for 5% of calls with a hypothesis and abort threshold', 'Ask the provider to schedule a real outage of their sandbox one afternoon so we can watch what happens', 'Skip it; providers do not fail'], answer: 0 },
       { text: 'Hypothesis: "booking success stays above 98% and no seat is sold twice while 5% of provider calls time out." Abort if success drops below 90%.',
         question: 'How do you check "never double-sell" under load?', options: ['After each load test, run an invariant query: no seat has two confirmed bookings', 'Look at the error logs', 'Trust the row locks'], answer: 0 },
       { text: 'Every load and chaos run ends with the invariant query from the correctness lesson. Senior extension: "Before the real on-sale, replay last year\'s on-sale traffic shape against a production-sized copy, because the hot-seat pattern matters more than the average rate."' },
@@ -543,6 +627,7 @@ The load profiles and experiment observations below are toy data; no real load i
   fnEx({
     slug: 'chaos-result',
     title: 'Judge a chaos experiment',
+    tier: 'core',
     prompt:
       'Export `chaosResult(h, observations)`. `h` is `{ metric, atLeast, abortBelow }`; observations are `[{ minute, phase, value }]` with `phase` `\'baseline\'`, `\'fault\'` or `\'recovery\'`.\n\n' +
       '- If there are no baseline observations, or any baseline value is below `atLeast`: `{ verdict: \'inconclusive\', breaches: [], abortedAt: null }`.\n' +
@@ -554,6 +639,7 @@ The load profiles and experiment observations below are toy data; no real load i
       [{ metric: 'checkout-success', atLeast: 99, abortBelow: 95 }, [{ minute: 0, phase: 'baseline', value: 99.6 }, { minute: 1, phase: 'fault', value: 98.1 }, { minute: 2, phase: 'fault', value: 97.5 }, { minute: 3, phase: 'recovery', value: 99.3 }]],
       [{ metric: 'checkout-success', atLeast: 99, abortBelow: 95 }, [{ minute: 0, phase: 'baseline', value: 99.6 }, { minute: 1, phase: 'fault', value: 98 }, { minute: 2, phase: 'fault', value: 91 }, { minute: 3, phase: 'fault', value: 80 }]],
       [{ metric: 'checkout-success', atLeast: 99, abortBelow: 95 }, [{ minute: 0, phase: 'baseline', value: 98.2 }, { minute: 1, phase: 'fault', value: 99.9 }]],
+      [{ metric: 'checkout-success', atLeast: 99, abortBelow: 95 }, [{ minute: 0, phase: 'baseline', value: 99 }, { minute: 1, phase: 'fault', value: 99 }, { minute: 2, phase: 'fault', value: 95 }, { minute: 3, phase: 'recovery', value: 99.5 }]],
     ].map((args) => ({ args, expect: chaosResult(...args) })),
     starter: S('chaosResult(h, observations)'),
     solution: sol([chaosResult]),
@@ -649,11 +735,39 @@ The load profiles and experiment observations below are toy data; no real load i
       'Replay a day of recorded orders in shadow and diff routing decisions with the old system, ramp to 2x peak and spike to 5x, soak for 8 hours, and kill a dependency with a written hypothesis and abort threshold.',
       'Build a full copy of production in a second cloud account, with a custom traffic generator, a digital twin of every downstream partner and an ML model that predicts failures before we run any real test.',
       'Write unit tests for the routing rules with good coverage, add integration tests in staging against the real database, and run a load test at our normal peak traffic level to check that the p99 latency stays fine.',
-      'Deploy it to production behind a load balancer weight of 1% and watch the error rate; if errors stay low for a day, we increase the weight step by step until it handles all of the order traffic.',
+      'Deploy it to production behind a load balancer weight of 1% and watch the error rate; if errors stay low for a day, we increase the weight step by step until it handles all of the order traffic in every region.',
     ],
     answer: 0,
     hints: ['Look for realistic traffic, several load shapes, and a hypothesis-driven failure test.'],
     explanation: 'The first answer tests correctness with real recorded traffic, uses load shapes matched to risks, and runs a controlled chaos test. The unit-plus-staging answer is a reasonable mid answer but misses bursts, leaks and real data. The canary answer is a rollout, not a test. The digital-twin platform is over-engineered.',
+  }),
+  estimateEx({
+    slug: 'est-load-target',
+    title: 'Estimate the load-test target',
+    tier: 'core',
+    prompt: 'Normal peak is 1,500 requests per second. Marketing expects Black Friday at 8 times normal peak, and you test to 1.5 times the expected peak for headroom. **Estimate the ramp test\'s target in requests per second.**',
+    unit: 'requests/s',
+    answer: 18000,
+    tolerance: { abs: 2000 },
+    chain: '- Expected peak: 1,500 x 8 = 12,000 rps\n- With 1.5x headroom: 12,000 x 1.5 = 18,000 rps',
+    decides: 'The ramp must reach about 18,000 rps (and a spike test well past it), which needs several load generators and a production-sized environment: a script on a laptop cannot find this wall.',
+    skills: ['testing', 'capacity-estimation'],
+  }),
+  writtenEx({
+    slug: 'explain-risk-to-test',
+    title: 'Explain it back: a test per risk',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: how do you answer "how would you test this design?" beyond unit tests?',
+    solution: 'Unit tests cannot show that a design survives load or a failing dependency, so I map each risk to the test that exposes it: ramp and spike for throughput and bursts, soak for leaks, chaos with a written hypothesis and abort threshold, contract tests between services, and shadow traffic for wrong results.',
+    rubric: rubric([
+      ['why', 'Gives the why: unit tests cannot expose load, failure or integration risks.'],
+      ['map', 'Maps each risk to a test shape (ramp, spike, soak, chaos, contract, shadow).'],
+      ['hypothesis', 'Gives chaos a hypothesis and an abort threshold.'],
+    ]),
+    hints: ['Risk first, then the shape of the test.'],
+    explanation: 'Naming the risk before the test is what makes a test plan an argument rather than a list.',
+    skills: ['testing'],
   }),
   writtenEx({
     slug: 'written-test-plan',

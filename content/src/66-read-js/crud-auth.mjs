@@ -1,5 +1,6 @@
 import { lesson, module_, matchEx, code } from '../_lib.mjs';
 import { hunt, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { finishLesson } from './finish.mjs';
 
 const AUTH = code`
   // auth.js: sessions, roles and permissions for a project tracker
@@ -50,6 +51,8 @@ const tokens = () => new Map([['reset-1', { userId: 1, expiresAt: 15 * MIN, used
 const authMd = `
 ## Auth code: read it like an attacker
 
+> **Recap** from [Auth middleware](/lesson/express-api/middleware-and-routing/auth-middleware): authentication answers who the user is, and authorization then checks what this user may do to this resource. This lesson reads the second half, where one operator can open the door.
+
 Session checks, permission functions and reset tokens are short, and each line is a security decision. Reading them, ask for **every** branch: *who could reach this with the wrong identity, the wrong role, the wrong project, or at the wrong time?*
 
 - **Units:** TTLs in milliseconds vs seconds vs minutes. \`30 * 60\` is 30 minutes only if the clock is in seconds.
@@ -91,7 +94,15 @@ ${await traceViz({
 - \`ROLE_PERMS[user.role].includes(...)\` crashing on an unknown role, or worse, defaulting to admin.
 `;
 
-const authHunts = await hunt(AUTH, { prelude: PEOPLE, skills: ['authorization'] }, [
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const AUTH_DECOYS = [
+  { from: "  viewer: ['task:read'],\n  member: ['task:read', 'task:create', 'task:update:own'],", to: "  member: ['task:read', 'task:create', 'task:update:own'],\n  viewer: ['task:read']," },
+  { from: 'if (!s) return null;', to: 'if (s === undefined) return null;' },
+  { rename: ['t', 'record'] },
+  { from: 'return perms.includes(action) && (resource === null || resource.projectId === user.projectId);', to: 'return (resource === null || resource.projectId === user.projectId) && perms.includes(action);' },
+];
+
+const authHunts = await hunt(AUTH, { prelude: PEOPLE, skills: ['authorization'], decoys: AUTH_DECOYS }, [
   { slug: 'spot-ttl-units', title: 'Logged out after two seconds', skills: ['authentication'],
     from: 'const SESSION_TTL_MS = 30 * 60 * 1000;', to: 'const SESSION_TTL_MS = 30 * 60;',
     prompt: 'After a deploy, users are logged out almost immediately: a request 5 minutes after the last one finds the session expired, although sessions should last 30 minutes. Click the line that causes it.',
@@ -140,7 +151,7 @@ const authLesson = lesson('sessions-permissions', 'Sessions, Roles & Permission 
       ].join(' '));
     `),
     run: { title: 'six checks', code: AUTH + '\n\n' + PEOPLE + "\nconst other = { id: 11, ownerId: 2, projectId: 'p1' };\nconsole.log([can(ana, 'task:create'), can(vic, 'task:create'), can(ana, 'task:update', other), can(bob, 'task:delete', other), can(eve, 'task:delete', other), can(null, 'task:read')].join(' '));", probes: { 23: ['user.id', 'action'] } },
-    options: ['true false false true false false', 'true false true true true false', 'true true false true false false', 'true false false true true false'],
+    options: ['true false false true false false', 'true false true true true false', 'false false false true false false', 'true false false false false false'],
     answer: 'true false false true false false',
     hints: ['Without a resource, only the permission list matters.', 'Eve has `task:delete`, but the general rule also checks the project.'],
     explanation: 'Members may create, viewers may not. Ana doesn\'t own task 11, so she can\'t update it. Bob (admin of p1) may delete it, while Eve (admin of p2) may not, because the general rule scopes by project. A missing user is always denied.',
@@ -158,5 +169,6 @@ const authLesson = lesson('sessions-permissions', 'Sessions, Roles & Permission 
     explanation: 'Each smell is a single line, and each is a real incident category. Reading auth code slowly, one branch at a time, is cheaper than the incident.',
   }),
 ]);
+await finishLesson(authLesson, 'crud-auth/sessions-permissions', { hunts: authHunts, retrieves: { 'spot-admin-unscoped': 'express-api/middleware-and-routing/authn-then-authz' } });
 
 export default module_('crud-auth', 'Auth & Permission Logic', [authLesson]);

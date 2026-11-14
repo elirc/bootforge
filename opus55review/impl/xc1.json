@@ -1,0 +1,15 @@
+{
+  "agent": "xc1",
+  "meta": {},
+  "archive": {},
+  "paths": "",
+  "crossCourseDone": [
+    "express-api: field errors are 422 VALIDATION everywhere (handlers, error tables, real-HTTP labs, practice lab, production, systems view, wave15); 400 BAD_REQUEST stays for ids, query values, headers, a body that is not an object and malformed JSON (BAD_JSON). Query errors in the rest-integration labs moved from 400 VALIDATION to 400 BAD_REQUEST so VALIDATION always means 422.",
+    "fullstack-crud: cursor-page answers { error: 'invalid_cursor' } for a cursor that does not decode (handler: 400), never a silent restart; the cursor page is { items, nextCursor }. Field errors are 422 too (validation pipeline, service code maps, capstone drills, tickets, practice lab, reinforce, warmup).",
+    "task-api project: body field errors are 422 validation_failed (validationFailed); a body that is not an object and a query value that does not parse are 400 validation_failed (new badRequest helper); invalid_json stays 400. Checks, solutions, step docs and READMEs updated."
+  ],
+  "followUps": [
+    "47-project-task-api (Task API: lesson pack) still answers 400 validation_failed for field errors in its drills (handlers.mjs ~100-320, auth-ownership.mjs ~583-605), and content/key-ideas/project-task-api.json line ~29 says 'one 400 response'. The task-api project now checks 422. Owner of course 47 should switch to 422, then delete the 'Task API: lesson pack' row from the deviation table in content/src/63-crud-updates/conventions.mjs.",
+    "task-web project: checks/_fake-api.mjs, solutions/09-tests/test/fake-api.mjs, checks/03-create.test.mjs (~54-56) and steps/03-create.md (~5, 35, 51) and 05-edit.md (~33) use 400 validation_failed for body field errors; the real task-api now answers 422 (query errors stay 400). The client code branches on error.code, so it keeps working. Owner of task-web should move body field errors to 422, then delete the same table row."
+  ]
+}

@@ -112,6 +112,16 @@ export const sqlTodoRepo = codeEx({
         'assert.equal(row.title, evil);\n' +
         "assert.equal(db.prepare('SELECT COUNT(*) AS n FROM todos').get().n, 1, 'the table must still exist with one row');",
     },
+    {
+      name: 'list keeps id order even when SQLite scans backwards',
+      code:
+        MK_DB +
+        'const repo = mod.makeTodoRepo(db);\n' +
+        "repo.create('a'); repo.create('b'); repo.create('c');\n" +
+        "db.exec('PRAGMA reverse_unordered_selects = ON;');\n" +
+        'assert.deepStrictEqual(repo.list().map((t) => t.id), [1, 2, 3]);\n' +
+        'assert.deepStrictEqual(repo.list({ done: 0 }).map((t) => t.id), [1, 2, 3]);',
+    },
   ],
   hints: [
     'One prepared statement per operation, each with `?` placeholders.',
@@ -214,6 +224,9 @@ export const listMineHandler = codeEx({
         "handle({ method: 'GET', path: '/todos/mine', headers: { authorization: 'Bearer ' + token }, query: { limit: '4', after: '5' } }, res);\n" +
         'assert.deepStrictEqual(res.body.data.map((t) => t.id), [7, 8]);\n' +
         "assert.equal(res.body.nextAfter, null, 'no more pages');\n" +
+        'const exact = mkRes();\n' +
+        "handle({ method: 'GET', path: '/todos/mine', headers: { authorization: 'Bearer ' + token }, query: { limit: '2', after: '5' } }, exact);\n" +
+        "assert.deepStrictEqual([exact.body.data.map((t) => t.id), exact.body.nextAfter], [[7, 8], null], 'exactly limit rows left: no next page');\n" +
         "res.body.data[0].title = 'changed';\n" +
         "assert.equal(todos[6].title, 't7', 'return copies, not the stored objects');",
     },

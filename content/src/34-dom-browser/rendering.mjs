@@ -1,5 +1,7 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { el, drill, tested } from './_kit.mjs';
+import { el, drill, tested, withItems } from './_kit.mjs';
+import { BUILDING, KEYED } from './_real.mjs';
+import { escapingContexts } from './new-lessons.mjs';
 
 const C = 'dom-browser/rendering';
 
@@ -59,7 +61,7 @@ Every attribute value is a string. \`setAttribute('data-id', 7)\` stores \`"7"\`
   quiz({
     slug: 'quiz-textcontent-safe',
     prompt: 'A user sets their display name to `<img src=x onerror=alert(1)>`. What happens with `nameEl.textContent = user.name`?',
-    options: ['The literal characters appear on the page and nothing runs', 'An image element is created and the alert runs', 'The browser throws because of the angle brackets', 'The name is silently removed'],
+    options: ['The characters show as text; nothing runs', 'An image element is created and the alert runs', 'The browser throws an error because of the angle brackets', 'The tags are stripped and only the plain text is shown'],
     answer: 0,
     hints: ['Does setting `textContent` invoke the HTML parser?'],
     explanation: '`textContent` replaces the children with one text node holding the exact string. Text nodes are never parsed as HTML, so no element and no handler are created. Assigning the same string to `innerHTML` would create the image and run the handler.',
@@ -84,12 +86,12 @@ Every attribute value is a string. \`setAttribute('data-id', 7)\` stores \`"7"\`
     explanation: '`urgent && h(...)` evaluates to `false`, which is skipped. The array `["milk", null]` is flattened and its `null` skipped. Two text nodes remain: "Buy " and "milk".',
   }),
   stepsEx({
-    slug: 'worked-strings-to-nodes',
+    slug: 'worked-strings-to-nodes', tier: 'core',
     title: 'Refactoring innerHTML to node building',
     prompt: 'Start: `list.innerHTML = todos.map(t => \'<li class="\' + (t.done ? \'done\' : \'\') + \'">\' + t.title + \'</li>\').join(\'\')`. Make it safe and clearer.',
     steps: [
       { text: 'Find every place user data enters the HTML string. `t.title` is concatenated straight into markup.',
-        question: 'What does a title of `</li><script>…</script>` do in the original code?', options: ['It shows as text', 'It closes the li and injects new elements', 'It is ignored'], answer: 1 },
+        question: 'What does a title of `</li><script>…</script>` do in the original code?', options: ['It shows up as literal text in the row', 'It closes the li and injects elements', 'The browser drops it as an invalid title'], answer: 1 },
       { text: 'Anything in the string is parsed, so the title can close tags and add elements. The fix is not to parse user data at all: create each `<li>` with `createElement` and set `textContent`.',
         question: 'How should the `done` class be applied in the node version?', options: ['`li.className += t.done ? "done" : ""`', '`li.classList.toggle("done", t.done)`', '`li.innerHTML = "<span class=done>"`'], answer: 1 },
       { text: '`classList.toggle(name, force)` adds the class when `force` is true and removes it when false, without string juggling.',
@@ -316,7 +318,7 @@ Every attribute value is a string. \`setAttribute('data-id', 7)\` stores \`"7"\`
     skills: ['injection-defense', 'recursion'],
   }),
   drill({
-    slug: 'safe-attrs', title: 'Guard attributes before setting them',
+    slug: 'safe-attrs', title: 'Guard attributes before setting them', frozen: true,
     prompt: [
       'Export `safeAttrs(attrs)`, which prepares data-driven attributes for `setAttribute`. Return a new object that:',
       '- drops any name starting with `on` (any case);',
@@ -391,7 +393,7 @@ Every surviving node (\`a\`, \`c\`) is reused, so its state survives. Production
   quiz({
     slug: 'quiz-index-keys',
     prompt: 'A list keyed by array index shows three rows with checkboxes; the first is checked. You delete the first row. What does the user most likely see?',
-    options: ['The new first row (formerly second) appears checked', 'Both remaining rows are unchecked, as expected', 'All rows become checked', 'An error about duplicate keys'],
+    options: ['The new first row (formerly the second) now appears checked', 'Both remaining rows are unchecked, exactly as expected', 'Every remaining row becomes checked after the update', 'The update stops with an error about duplicate keys'],
     answer: 0,
     hints: ['After deletion, which key does the formerly second row get?'],
     explanation: 'Index keys follow positions, not items. Key 0 still exists after the delete, so its DOM node, including the checked box, is reused for the item that moved into position 0. Stable ids as keys keep state with the right item.',
@@ -405,7 +407,7 @@ Every surviving node (\`a\`, \`c\`) is reused, so its state survives. Production
     skills: ['react-rendering'],
   }),
   stepsEx({
-    slug: 'worked-virtual-window',
+    slug: 'worked-virtual-window', tier: 'core',
     title: 'Which rows are visible?',
     prompt: 'A list has 10,000 rows of 20px each in a 100px-tall scroll box. The user has scrolled to `scrollTop = 250`. Render only what is needed.',
     steps: [
@@ -442,7 +444,7 @@ Every surviving node (\`a\`, \`c\`) is reused, so its state survives. Production
     skills: ['data-transformation'],
   }),
   drill({
-    slug: 'keyed-diff', title: 'Removed, added, kept',
+    slug: 'keyed-diff', title: 'Removed, added, kept', frozen: true,
     prompt: 'Export `keyedDiff(oldKeys, newKeys)` returning `{ removed, added, kept }`: keys only in the old list (old order), keys only in the new list (new order), and keys in both (new order).',
     fn: 'keyedDiff', params: 'oldKeys, newKeys',
     sol: code`
@@ -585,7 +587,7 @@ Every surviving node (\`a\`, \`c\`) is reused, so its state survives. Production
     skills: ['react-rendering'],
   }),
   drill({
-    slug: 'keyed-patch', title: 'Challenge: plan a keyed patch', difficulty: 3,
+    slug: 'keyed-patch', title: 'Challenge: plan a keyed patch', difficulty: 3, frozen: true,
     prompt: [
       'Export `keyedPatch(oldKeys, newKeys)` returning a list of operations that turns the old order into the new one while reusing kept nodes:',
       '1. First, for each old key missing from the new list (old order): `{ op: "remove", key }`. Work on a copy `dom` of the old keys without the removed ones.',
@@ -620,6 +622,7 @@ Every surviving node (\`a\`, \`c\`) is reused, so its state survives. Production
       [[['x', 'y'], []], [{ op: 'remove', key: 'x' }, { op: 'remove', key: 'y' }]],
       [[['a', 'b'], ['a', 'b']], []],
       [[['a', 'b', 'c'], ['a', 'x', 'c']], [{ op: 'remove', key: 'b' }, { op: 'insert', key: 'x', index: 1 }]],
+      [[['a', 'b', 'c'], ['b', 'a', 'c']], [{ op: 'move', key: 'b', index: 0 }]],
     ],
     hints: ['Emit all removes first, then walk the new keys with a mutable copy of the surviving old order.', 'A move is "take it out of its current spot, splice it in at i".', 'Inserting shifts later items right, which the next comparisons must see.'],
     why: 'This is the insertBefore walk that simple virtual-DOM libraries use. Every surviving key keeps its node, so state survives, and the plan is applied left to right so each position is final once visited. Rotating the first item to the end costs three moves here; libraries that compute a longest increasing subsequence would move only `a`, which is the optimization they add on top.',
@@ -652,6 +655,9 @@ assert.equal(out[0], rb); assert.equal(out[1], ra); assert.equal(out[1].checked,
       ['new keys create rows, removed keys vanish', `const out = mod.reconcile([ra, rb], [{ id: 'c', title: 'C' }, { id: 'a', title: 'A' }], createRow);
 assert.equal(out.length, 2); assert.equal(made.length, 1); assert.equal(out[0], made[0]); assert.equal(out[1], ra);`],
       ['empty new list', `assert.deepStrictEqual(mod.reconcile([ra, rb], [], createRow), []);`],
+      ['the rows and items arrays are not modified', `const rows = Object.freeze([ra, rb]); const items = Object.freeze([{ id: 'b', title: 'B' }, { id: 'c', title: 'C' }]);
+const out = mod.reconcile(rows, items, createRow);
+assert.equal(out.length, 2); assert.equal(out[0], rb); assert.equal(rows[0], ra); assert.equal(items[1].id, 'c');`],
     ],
     hints: ['Index the old rows in a `Map` by key.'],
     why: 'Reusing the same object for the same key is what keeps per-row state (checked boxes, focus, typed text) attached to the right item. The `Map` lookup makes the match independent of position, which is exactly what index keys fail to do.',
@@ -660,4 +666,4 @@ assert.equal(out.length, 2); assert.equal(made.length, 1); assert.equal(out[0], 
   }),
 ]);
 
-export default module_('rendering', 'Rendering Lists Safely', [building, keyed]);
+export default module_('rendering', 'Rendering Safely', [withItems(building, BUILDING), withItems(keyed, KEYED), escapingContexts]);

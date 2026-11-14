@@ -1,23 +1,12 @@
 import { createHash } from 'node:crypto';
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases, DB, PLAIN } from './_mock.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, workTheCase, arrange, clarifySteps, withFrozen, DB, PLAIN } from './_mock.mjs';
 
 const M = 'audit-platform';
 const MONTH = (y, m) => Date.UTC(y, m - 1, 1);
 
 // ---------- solutions (also build-time references) ----------
-
-const SOL_LOAD = code`
-  export function auditLoad(peakPerSec, avgShare, bytesPerEvent, hotDays, retentionDays) {
-    const gbPerDay = Math.round(((peakPerSec * avgShare * 86400 * bytesPerEvent) / 1e9) * 10) / 10;
-    return {
-      gbPerDay,
-      hotTb: Math.round(((gbPerDay * hotDays) / 1000) * 10) / 10,
-      retainedTb: Math.round(((gbPerDay * retentionDays) / 1000) * 10) / 10,
-    };
-  }
-`;
-const loadRef = load(SOL_LOAD, 'auditLoad');
 
 const SOL_GAPS = code`
   export function completenessGaps(mutations, auditEvents) {
@@ -154,41 +143,22 @@ const ev = (id, tenant, actor, action, at) => `{ id: '${id}', tenant: '${tenant}
 
 // ---------- Lesson A ----------
 
-const auditAnswer = lesson('audit-answer', 'Audit platform: the 45-minute answer', `
-## The prompt
+const REVEAL_ANSWER = `
 
-**Interviewer:** "Enterprise customers need a complete audit log of every action in their workspace: who did what, when, from where, searchable in-app for a year, exportable to their SIEM, and provably complete."
+**After your attempt: what this answer had to cover**
 
-**What you already know:** courses 48 and 20 built hash-chained audit logs (\`verify-chain\`, \`hash-chain\`); this case **does not re-drill hash chains**: at 30k events per second one global chain is a serial bottleneck, so the tamper-evidence mechanism here is **Merkle batch digests** (Lesson B). Course 57 owns change data capture, course 58 owns hold-aware retention and erasure, and course 59 owns who may access customer data. This case assembles them into one product.
-
-### Hidden requirements
+#### Hidden requirements
 
 - **Completeness:** no mutation without an audit event, including background jobs and admin tools.
 - Append-only and tamper-evident.
 - Tenant-scoped search by actor, resource and time, fast for the last 90 days.
 - Retention per plan (plus legal hold, course 58); streaming export to customer SIEMs.
 
-### Numbers
-
-30k events per second at peak; about 1 KB each, so up to **2.6 TB a day** if peak were sustained; 90-day queries under 2 s.
-
-### The answer in outline
+#### The answer in outline
 
 Each service writes its audit event **in the same database transaction as the mutation** (an outbox row), so a mutation and its audit event commit or vanish together. A relay ships outbox rows to a stream; consumers write to an append-only store **partitioned by month** (with an index on tenant and time) and feed per-tenant SIEM exports. A reconciliation job compares the database change stream against the audit stream and alerts on gaps. Every partition-hour gets a **Merkle root** that is published (and can be given to customers), making tampering evident.
 
-### Worked example: proving completeness
-
-\`\`\`js
-completenessGaps(
-  [{ txId: 'tx1' }, { txId: 'tx2' }, { txId: 'tx2' }, { txId: 'tx3' }],   // from CDC
-  [{ txId: 'tx1', kind: 'write' }, { txId: 'tx3', kind: 'write' }, { txId: 'tx9', kind: 'write' }, { txId: 'tx5', kind: 'read' }],
-);
-// -> { missing: ['tx2'], orphans: ['tx9'], completePct: 66 }
-\`\`\`
-
-The mutations come from the database's own change stream, so they cannot be forgotten by application code. \`tx2\` changed two rows but produced no audit event: a code path that skipped the outbox, and the job pages someone. \`tx9\` is the opposite: an audit event for a transaction that never committed, which means some service writes audit events *outside* its transaction. The read event \`tx5\` (someone viewed an export) has no mutation by design, so only write events are compared.
-
-### Mid vs senior
+#### Mid vs senior
 
 | a mid answer says | a senior answer adds |
 |---|---|
@@ -197,19 +167,56 @@ The mutations come from the database's own change stream, so they cannot be forg
 | "make it tamper-proof" | tamper-*evident* via published Merkle roots per partition-hour |
 | "keep a year of logs" | retention by dropping whole partitions; holds and erasure per course 58 |
 
-### Common mistakes
+#### Common mistakes
 
 - Auditing at the HTTP gateway only, which misses background jobs, migrations and admin scripts.
 - Writing the audit event after commit, so crashes lose events and rollbacks leave false ones.
 - One global hash chain at 30k events per second.
 - Deleting old events row by row instead of dropping partitions.
+`;
+
+const REVEAL_DEEP = `
+
+**After your attempt: what this answer had to cover**
+
+#### Mid vs senior
+
+| a mid answer says | a senior answer adds |
+|---|---|
+| "hash-chain the events" | Merkle roots per batch: parallel at 30k/s, proofs of about 20 hashes |
+| "retry SIEM webhooks" | a per-tenant cursor, at-least-once with ids, and a backlog bounded by stream retention |
+| "delete the user's events for GDPR" | pseudonymous actor ids, so erasing the mapping leaves roots valid (course 58 for shredding) |
+| "support access is restricted" | support access is itself audited, and visible to the customer |
+
+#### Common mistakes
+
+- Combining sibling hashes in a fixed order and ignoring which side the sibling is on.
+- Publishing roots only inside the system being protected: an insider can rewrite both.
+- Retrying a down SIEM a few times and then dropping events.
+- Treating GDPR erasure as "delete rows", which breaks every digest that covered them.
+`;
+
+const auditAnswer = arrange(lesson('audit-answer', 'Audit platform: the 45-minute answer', `
+## The prompt
+
+**Interviewer:** "Enterprise customers need a complete audit log of every action in their workspace: who did what, when, from where, searchable in-app for a year, exportable to their SIEM, and provably complete."
+
+**What you already know:** a hash-chained log (each event carries the hash of the one before) is the textbook answer, and this case **does not re-drill it**: at 30k events per second one global chain is a serial bottleneck, so the tamper-evidence mechanism here is **Merkle batch digests** (Lesson B). Course 57 owns change data capture, course 58 owns hold-aware retention and erasure, and course 59 owns who may access customer data. This case assembles them into one product.
+
+### Numbers (the interviewer's answer when you ask about scale)
+
+30k events per second at peak, with a daily average of about 40% of peak; about 1 KB per event; a year kept in-app by default; queries over the last 90 days answer in under 2 s.
+
+**Recap.** A change and its event are written in one transaction (the outbox row), and a relay publishes afterwards, so no event is lost or invented ([transactional outbox](/lesson/background-jobs/outbox-observability/transactional-outbox)). History you must keep is an append-only table, never an edited row ([deletes and history](/lesson/system-design-crud/data-modeling/deletes-history)). The first two items retrieve both before the case starts.
+
+${workTheCase('audit-platform')}
 `, [
   quiz({
     slug: 'quiz-audit-clarify',
     title: 'The clarifying question that changes the design',
     prompt: 'Interviewer: "Questions?" Which question changes the audit design the most?',
     options: [
-      'Does "provably complete" mean every mutation, including jobs and admin scripts, must have an event?',
+      'Must jobs and admin scripts also produce events?',
       'Should the audit page use a table or a timeline layout?',
       'Which date format do customers prefer in the UI?',
       'How many engineers will be on call for the audit service, and which time zones should the rotation cover?',
@@ -227,21 +234,21 @@ The mutations come from the database's own change stream, so they cannot be forg
   }),
   stepsEx({
     slug: 'worked-audit-answer',
-    title: 'A complete audit-platform answer',
-    prompt: 'Walk through a full 45-minute audit-platform answer. Predict each move.',
+    title: 'Reveal: the model answer, step by step',
+    prompt: 'After your own mock answer: walk through the model 45-minute audit-platform answer and compare it with yours. Predict each move.',
     steps: [
       { text: '**Requirements.** Who did what, when, from where; searchable for a year; SIEM export; provably complete. Hidden: completeness across all write paths, append-only and tamper-evident, tenant-scoped search, plan-based retention with legal holds.',
         question: 'Where is the audit event written?',
-        options: ['In the same transaction as the mutation, as an outbox row', 'By the API gateway after the response', 'By a nightly job that diffs tables'], answer: 0 },
+        options: ['In the mutation\'s transaction, as an outbox row', 'By the API gateway after the response has been sent', 'By a nightly job that diffs tables'], answer: 0 },
       { text: '**Numbers.** 30k events per second at 1 KB is up to 2.6 TB a day; at a 40% average about 1 TB a day, so roughly 90 TB for 90 hot days and 380 TB for a year. That is far beyond the primary database.',
         question: 'How should the audit store be partitioned for "tenant X, last 30 days, by actor"?',
-        options: ['By time (month or day), with a (tenant, time) index inside each partition', 'By actor name', 'One partition per event type'], answer: 0 },
+        options: ['By time, with a (tenant, time) index inside', 'By actor name, so each person\'s history sits together', 'One partition per event type'], answer: 0 },
       { text: '**Store.** An append-only store partitioned by month, indexed on (tenant, at) and (tenant, actor, at). A query names a tenant and a time range, so it touches one or two partitions; older months move to cheaper storage and are searched asynchronously.',
         question: 'How does a customer know nobody edited last month\'s events?',
         options: ['A Merkle root per partition-hour is published, and any edit changes it', 'They trust the access controls', 'A single hash chain over every event ever written'], answer: 0 },
       { text: '**Tamper evidence.** Each partition-hour\'s events are hashed into a Merkle tree; the root goes into a digest table, an external anchor, and optionally the customer\'s SIEM. Proving one event takes about 20 hashes (log2 of a million).',
         question: 'A customer\'s SIEM endpoint is down for three days. What happens to their export?',
-        options: ['Their cursor stops advancing; events wait in the stream and resume from the cursor', 'Events are dropped after a few retries', 'The whole export pipeline pauses for everyone'], answer: 0 },
+        options: ['Their cursor stops; events wait in the stream', 'Events are dropped after a few retries with backoff', 'The whole export pipeline pauses for every customer at once'], answer: 0 },
       { text: '**Export.** Each tenant has an export cursor (position in its stream). Delivery is at-least-once with event ids so the SIEM can dedupe; one tenant\'s backlog never blocks another. Completeness: a reconciliation job compares CDC (course 57) with the audit stream per hour.',
         question: 'How is a year of retention enforced cheaply?',
         options: ['Drop whole expired partitions, honoring legal holds', 'DELETE rows older than a year every night', 'Never delete anything'], answer: 0 },
@@ -251,19 +258,99 @@ The mutations come from the database's own change stream, so they cannot be forg
     explanation: 'The answer is organized around the three hard words in the prompt: complete (transactional outbox plus reconciliation), searchable (time partitions and tenant indexes), and provable (Merkle digests). Export and retention fall out of the stream and the partitions.',
     skills: ['system-design', 'partitioning'],
   }),
-  fnEx({
-    slug: 'audit-load',
-    title: 'Size the audit store',
-    prompt: 'Export `auditLoad(peakPerSec, avgShare, bytesPerEvent, hotDays, retentionDays)` returning `{ gbPerDay, hotTb, retainedTb }`: `gbPerDay` is `peakPerSec * avgShare * 86400 * bytesPerEvent` in GB (1e9); `hotTb` is `gbPerDay * hotDays / 1000`; `retainedTb` is `gbPerDay * retentionDays / 1000`. Round each to one decimal (compute the TB values from the rounded `gbPerDay`).',
-    fn: 'auditLoad',
-    cases: cases(loadRef, [[30000, 1, 1000, 90, 365], [30000, 0.4, 1000, 90, 365], [2000, 0.5, 600, 30, 730]]),
-    starter: S('auditLoad(peakPerSec, avgShare, bytesPerEvent, hotDays, retentionDays)'),
-    solution: SOL_LOAD,
-    hints: ['Round `gbPerDay` first, then derive the TB figures from it.'],
-    explanation: 'Even at a 40% average, a year is hundreds of terabytes, so the audit store is its own system with cheap, partitioned storage, never a table in the product database. The 90-day hot window is the part that must answer in under 2 s.',
+  stepsEx({
+    slug: 'clarify-audit',
+    title: 'Clarifying questions',
+    prompt: 'You have five minutes for questions. At each step, pick the question you would ask next; the interviewer\'s answer appears only after you choose.',
+    steps: clarifySteps('**Interviewer:** "Enterprise customers want an audit log of everything that happens in their workspace: searchable in the app, exportable to their SIEM, and provably complete. Design it. Questions?"', [
+      { options: ['Should the audit page use a table or a timeline layout?', 'Does "provably complete" include background jobs and admin scripts?', 'Which date format do customers prefer in the audit UI?'], answer: 1,
+        ask: 'Does "provably complete" include background jobs and admin scripts?',
+        reply: 'Yes. Auditors ask about the job that bulk-edited records at 2am and the support script someone ran. If anything can change data without an event, the log is not complete.' },
+      { options: ['Who must not be able to change the log?', 'How many engineers will be on call for the audit service, and in which time zones?', 'Should events carry an emoji per action type?'], answer: 0,
+        ask: 'Who must not be able to change the log?',
+        reply: 'Nobody edits or deletes events, including our own engineers. Customers want to show their auditors that the log was not altered after the fact.' },
+      { options: ['Is the audit page part of the admin area or a separate app with its own login?', 'Should exports include our logo?', 'What will customers search for in the app, and how fast must it be?'], answer: 2,
+        ask: 'What will customers search for in the app, and how fast must it be?',
+        reply: 'By actor, resource and time range, always inside their own workspace. Queries over the last 90 days must come back in under 2 seconds.' },
+      { options: ['How long are events kept, and can that differ per customer?', 'Do we need a print stylesheet for audit reports?', 'Which SIEM vendors do our customers use most often, and do they all accept JSON?'], answer: 0,
+        ask: 'How long are events kept, and can that differ per customer?',
+        reply: 'A year in-app by default; it depends on the plan, and some customers put legal holds on their data, so nothing may be deleted until the hold is lifted.' },
+    ], '**What you surfaced:** completeness across every write path, an append-only tamper-evident store, tenant-scoped search over 90 days in under 2 s, and per-plan retention with legal holds. Each one becomes an outbox in the mutation transaction, digests published outside your control, time partitions with a tenant index, and partition drops that respect holds.'),
+    hints: ['Ask what "complete" covers, who may change the log, how it is searched and how long it lives.'],
+    explanation: 'These questions decide the write path, the integrity mechanism, the storage layout and retention; UI questions decide none of them. The timed [mock interview](/mock) scores which hidden requirements you find on your own.',
+    skills: ['system-design', 'requirements'],
+  }),
+  retrieve('background-jobs/outbox-observability/outbox-same-transaction', quiz({
+    slug: 'retrieve-audit-outbox',
+    title: 'Where is the audit event written?',
+    tier: 'core',
+    prompt: 'An invoice is updated. Where must its audit event be written so that no committed change can ever be missing from the log?',
+    options: [
+      'Into an outbox row in the same transaction as the update; a relay publishes it afterwards',
+      'Straight to the audit service with an HTTP call right after the transaction commits, retried on failure',
+      'Into the application log file, which a log shipper forwards to the audit store',
+      'By a nightly job that diffs the invoices table against yesterday\'s snapshot',
+    ],
+    answer: 0,
+    hints: ['What happens if the process dies between the commit and the next line?'],
+    explanation: 'Only the same transaction makes the change and its event commit or fail together. A call after commit loses the event when the process dies in between; a log shipper drops lines on rotation; a nightly diff sees the result, not who did it or why. The relay may publish twice, so the audit store dedupes by event id.',
+    skills: ['audit-trail'],
+  })),
+  retrieve('system-design-crud/data-modeling/soft-delete-and-audit', quiz({
+    slug: 'retrieve-audit-history',
+    title: 'Edit the record, keep the history',
+    prompt: 'Support must answer "who changed this contact\'s email last Tuesday, and from what?". Which data model answers it?',
+    options: [
+      'An updated_by column on the contacts row, overwritten on each change',
+      'An append-only history table: one row per change with who, when, old and new values',
+      'Soft-delete the old row and insert a new one, keeping both in the same table forever',
+      'The database\'s write-ahead log, read back when someone asks',
+    ],
+    answer: 1,
+    hints: ['Which option still knows about the change before the last one?'],
+    explanation: 'Only an append-only history keeps every change with its actor and values. An updated_by column forgets all but the last change; copying rows into the same table mixes history with live data; the WAL is recycled within hours and is not a query interface.',
+    skills: ['audit-trail'],
+  })),
+  estimateEx({
+    slug: 'est-audit-year',
+    title: 'Estimate a year of audit data',
+    tier: 'core',
+    prompt: 'From the numbers in the lesson: 30k events per second at peak, a daily average of 40% of peak, about 1 KB per event, kept a year. **Estimate the storage for one year, in TB.**',
+    unit: 'TB',
+    answer: 380,
+    chain: '- Average rate: 30,000 × 0.4 = 12,000 events/s\n- Per day: 12,000 × 86,400 ≈ 1 billion events ≈ 1 TB\n- × 365 days ≈ 380 TB',
+    decides: 'The audit store is its own system with cheap, time-partitioned storage, never a table in the product database; only the last 90 days (about 95 TB) must answer in under 2 s.',
     skills: ['capacity-estimation'],
   }),
-  fnEx({
+  diagramEx({
+    slug: 'diagram-audit',
+    title: 'Draw the audit platform',
+    tier: 'core',
+    prompt: 'Draw the audit platform with the parts below (not every part belongs). Every write path, the API and background jobs alike, saves the event in its own database transaction before anything is published. Events flow to a time-partitioned audit store that customers search, and to an exporter that delivers to customer SIEMs. A digest job publishes batch roots outside your control.',
+    parts: [['api', 'service', 'Product API'], ['jobs', 'worker', 'Background jobs'], ['appdb', 'db', 'Product DB + outbox'], ['relay', 'worker', 'Outbox relay'],
+      ['stream', 'queue', 'Audit stream'], ['store', 'db', 'Audit store (time partitions)'], ['search', 'service', 'Audit search API'], ['exporter', 'worker', 'SIEM exporter'],
+      ['siem', 'third-party', 'Customer SIEM'], ['digest', 'worker', 'Digest job'], ['gateway', 'service', 'Gateway request logger']],
+    constraints: [
+      { rule: 'before', from: 'api', first: 'appdb', then: 'stream', label: 'API changes are saved with their outbox row before anything is published' },
+      { rule: 'before', from: 'jobs', first: 'appdb', then: 'stream', label: 'Background jobs go through the same outbox' },
+      { rule: 'path', from: 'stream', to: 'store', label: 'Events reach the audit store' },
+      { rule: 'edge', from: 'search', to: 'store', label: 'Customers search the audit store, not the product database' },
+      { rule: 'path', from: 'stream', to: 'siem', label: 'Events are exported to customer SIEMs' },
+      { rule: 'noPath', from: 'api', to: 'siem', mode: 'sync', label: 'No product request waits on a customer SIEM' },
+      { rule: 'edge', from: 'digest', to: 'store', label: 'A digest job reads batches from the audit store' },
+      { rule: 'absent', node: 'gateway', label: 'Completeness does not rely on logging requests at the gateway' },
+      { rule: 'acyclicSync' },
+    ],
+    reference: { elements: ['api', 'jobs', 'appdb', 'relay', 'stream', 'store', 'search', 'exporter', 'siem', 'digest'], flows: [
+      ['api', 'appdb', 'sync', 'change + outbox row in one tx'], ['jobs', 'appdb', 'sync', 'change + outbox row in one tx'],
+      ['appdb', 'relay', 'async', 'new outbox rows'], ['relay', 'stream', 'async', 'publish'],
+      ['stream', 'store', 'async', 'append, dedupe by id'], ['search', 'store', 'sync', 'tenant + time query'],
+      ['stream', 'exporter', 'async', 'per-customer cursor'], ['exporter', 'siem', 'sync', 'deliver batch'], ['digest', 'store', 'sync', 'hash partition-hour']] },
+    hints: ['Trace one change from the API and one from a job: where must they meet before anything leaves?'],
+    explanation: 'Both write paths share one rule: the event is an outbox row in the mutation\'s transaction, so nothing commits without its event. From the stream, the audit store gives tenant-scoped search over time partitions and the exporter keeps a cursor per customer, so a SIEM outage only stops that customer\'s cursor. The digest job publishes Merkle roots outside your control. A gateway logger sees requests, not jobs or scripts, so it cannot prove completeness.',
+    skills: ['system-design', 'audit-trail'],
+  }),
+  withFrozen(fnEx({
     slug: 'completeness-gaps',
     title: 'Prove completeness',
     prompt: "Export `completenessGaps(mutations, auditEvents)`. `mutations` are `{ txId, table, rowId }` rows from the database change stream (several per transaction). `auditEvents` are `{ txId, kind }` with kind `'write'` or `'read'`. Only write events are compared. Return `{ missing, orphans, completePct }`: `missing` lists mutated transaction ids with no write event, `orphans` lists write-event transaction ids with no mutation (both de-duplicated and sorted), and `completePct = Math.floor(covered * 100 / mutatedTxCount)` (100 when there are no mutations).",
@@ -279,7 +366,7 @@ The mutations come from the database's own change stream, so they cannot be forg
     hints: ['Two Sets of transaction ids; compare them both ways.', 'Filter to write events before building the audited set.'],
     explanation: 'Comparing at the transaction level matches how the outbox works: one audit event per business action, however many rows it touched. Missing ids are code paths that skip the outbox; orphans are audit events written outside the transaction (a rollback still emitted them). Both are bugs, and the percentage is the number you report to the enterprise customer.',
     skills: ['data-transformation'],
-  }),
+  }), 'completenessGaps', gapsRef, [[[{ txId: 'a', table: 't', rowId: 1 }, { txId: 'b', table: 't', rowId: 2 }], [{ txId: 'b', kind: 'write' }, { txId: 'a', kind: 'read' }]]]),
   fnEx({
     slug: 'partitions-for-query',
     title: 'Prune partitions for a query',
@@ -297,6 +384,7 @@ The mutations come from the database's own change stream, so they cannot be forg
     explanation: 'Time-partitioning turns "search a year" into "read one or two months". Out of 15 monthly partitions a 30-day query reads 2 and prunes 13; a query reaching into cold months tells the UI to offer an archive search instead of silently scanning slow storage. The tenant filter then uses the (tenant, at) index inside each partition.',
     skills: ['partitioning'],
     reviewOf: ref(M, 'audit-answer', 'create-audit-store'),
+    tier: 'core',
   }),
   outputEx({
     slug: 'output-completeness',
@@ -337,7 +425,7 @@ The mutations come from the database's own change stream, so they cannot be forg
     difficulty: 2,
     prompt: 'Interviewer: "How do you guarantee every mutation has an audit event?" Which answer is the senior one?',
     options: [
-      'Write the event in the mutation\'s transaction, then reconcile the DB change stream against the audit stream.',
+      'Write the event in the mutation\'s transaction, then reconcile the change stream against the audit stream.',
       'Each service calls the audit API right after it commits its write, retrying a few times on failure.',
       'Run two-phase commit between every service database and the audit store for every single mutation.',
       'Log every request at the API gateway, which sees all external traffic, so no mutation can slip past the audit log.',
@@ -389,7 +477,7 @@ The mutations come from the database's own change stream, so they cannot be forg
       ['senior-tiering', 'Senior bar: Sizes storage and splits hot and cold tiers so the 2 s target covers only the hot window.'],
     ]),
     hints: ['Complete, searchable, provable: give each word a mechanism.'],
-    explanation: 'Strong answers turn each adjective of the prompt into a mechanism and back the storage plan with numbers. The senior items are the ones that make "provably complete" and "tamper-evident" true at 30k events per second rather than merely claimed.' + BAR,
+    explanation: 'Strong answers turn each adjective of the prompt into a mechanism and back the storage plan with numbers. The senior items are the ones that make "provably complete" and "tamper-evident" true at 30k events per second rather than merely claimed.' + BAR + REVEAL_ANSWER,
     skills: ['system-design', 'partitioning'],
   }),
   codeEx({
@@ -431,19 +519,59 @@ The mutations come from the database's own change stream, so they cannot be forg
         assert.deepStrictEqual(store.dropExpired(${Date.UTC(2026, 2, 15)}, 12), ['audit_2024_11', 'audit_2025_02']);
         assert.deepStrictEqual(store.partitions(), ['audit_2025_03', 'audit_2026_03']);
         assert.deepStrictEqual(store.dropExpired(${Date.UTC(2026, 2, 15)}, 12), [], 'nothing left to drop');`),
+      t('only audit tables are partitions; results ascend in time; the end is exclusive', `${STORE_PRE}
+        ${has('createAuditStore')}
+        db.exec('CREATE TABLE users (id TEXT PRIMARY KEY)');
+        const store = mod.createAuditStore(db);
+        for (const e of [${ev('b2', 't1', 'ana', 'x', MONTH(2026, 4) + 300)}, ${ev('b1', 't1', 'ana', 'x', MONTH(2026, 4) + 100)}, ${ev('b3', 't1', 'ana', 'x', MONTH(2026, 4) + 500)}]) store.append(e);
+        assert.deepStrictEqual(store.partitions(), ['audit_2026_04'], 'other tables are not partitions');
+        const r = store.query('t1', { from: ${MONTH(2026, 4)}, to: ${MONTH(2026, 4) + 500} });
+        assert.deepStrictEqual(r.events.map((e) => e.id), ['b1', 'b2'], 'ascending by time, and an event at exactly to is excluded');`),
     ],
     hints: ['Derive the table name with `getUTCFullYear()` and `getUTCMonth() + 1`, zero-padded.', 'List tables from `sqlite_master`; compute each table\'s month range to decide overlap.', 'Spread each row (`{ ...r }`) to turn SQLite\'s null-prototype rows into plain objects.'],
     explanation: 'Per-month tables make the two expensive operations cheap: a 30-day query touches one or two tables, and retention is a `DROP TABLE` instead of deleting billions of rows. Duplicate ids are ignored, so at-least-once delivery from the stream is safe, and the tenant filter is always a bound parameter, which the injection test checks. This drill is the case\'s storage core; tamper evidence over these partitions is the Merkle work in Lesson B.',
     skills: ['partitioning', 'injection-defense'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-audit-complete',
+    title: 'Explain it back: a complete audit log',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why is the audit event written in the same transaction as the change, and how would you show an auditor that the log is complete?',
+    solution: 'Completeness is what auditors test, so the event is an outbox row in the mutation\'s own transaction on every write path, jobs and scripts included: no change can commit without it. To show it, I reconcile the database change stream against the audit stream and alert on any transaction with no event.',
+    rubric: rubric([
+      ['same-tx', 'Writes the event in the mutation\'s transaction (outbox) on every write path.'],
+      ['proof', 'Proves completeness by reconciling the change stream against the audit events.'],
+      ['why', 'Gives the why: completeness is the requirement auditors test.'],
+    ]),
+    hints: ['One rule for writing, one check for proving.'],
+    explanation: 'The outbox closes the gap between commit and event; the reconciliation is the evidence, and it catches the code path someone forgot to route through the outbox.',
+    skills: ['audit-trail'],
+  }),
+]), ['retrieve-audit-outbox', 'retrieve-audit-history', 'clarify-audit', 'est-audit-year', 'diagram-audit', 'completeness-gaps', 'partitions-for-query', 'output-completeness', 'quiz-audit-clarify', 'match-audit-parts', 'quiz-audit-senior', 'spot-partition-overlap', 'written-audit-mock', 'worked-audit-answer', 'explain-audit-complete', 'card-audit-outbox', 'create-audit-store']);
 
 // ---------- Lesson B ----------
 
-const auditDeepDive = lesson('audit-deep-dive', 'Audit platform: deep dive and follow-up gauntlet', `
+const auditDeepDive = arrange(lesson('audit-deep-dive', 'Audit platform: deep dive and follow-up gauntlet', `
 ## After the 45 minutes
 
+If you have not yet run this case timed, do it first in the [mock interview](/mock): this lesson drills the seams that round probes.
+
 The platform is on the board (Lesson A). Now the interviewer asks the question it was built for: *how do you prove nobody tampered with it?*, then runs the gauntlet: a customer SIEM down for three days, GDPR erasure against an immutable log, and auditing your own support staff.
+
+**Recap.** Every tenant-owned row carries its tenant id, and one repository layer adds the filter, so no query can forget it ([tenant scoping](/lesson/system-design-crud/multi-tenancy/tenant-scoping)). The first item retrieves it for audit search before the deep dive.
+
+### From the answer, worked: proving completeness
+
+\`\`\`js
+completenessGaps(
+  [{ txId: 'tx1' }, { txId: 'tx2' }, { txId: 'tx2' }, { txId: 'tx3' }],   // from CDC
+  [{ txId: 'tx1', kind: 'write' }, { txId: 'tx3', kind: 'write' }, { txId: 'tx9', kind: 'write' }, { txId: 'tx5', kind: 'read' }],
+);
+// -> { missing: ['tx2'], orphans: ['tx9'], completePct: 66 }
+\`\`\`
+
+The mutations come from the database's own change stream, so they cannot be forgotten by application code. \`tx2\` changed two rows but produced no audit event: a code path that skipped the outbox, and the job pages someone. \`tx9\` is the opposite: an audit event for a transaction that never committed, which means some service writes audit events *outside* its transaction. The read event \`tx5\` (someone viewed an export) has no mutation by design, so only write events are compared.
 
 ### Deep dive: Merkle batch digests
 
@@ -465,22 +593,6 @@ return h === publishedRoot;                     // 3. compare with the published
 \`\`\`
 
 Line 1 hashes the event the customer is holding. Line 2 combines it with each sibling in the right order: the side matters, because \`sha(a + b)\` is not \`sha(b + a)\`. Line 3 compares the result with the root the customer received earlier. If anyone changed the event, or any sibling, the hashes no longer meet at the root.
-
-### Mid vs senior
-
-| a mid answer says | a senior answer adds |
-|---|---|
-| "hash-chain the events" | Merkle roots per batch: parallel at 30k/s, proofs of about 20 hashes |
-| "retry SIEM webhooks" | a per-tenant cursor, at-least-once with ids, and a backlog bounded by stream retention |
-| "delete the user's events for GDPR" | pseudonymous actor ids, so erasing the mapping leaves roots valid (course 58 for shredding) |
-| "support access is restricted" | support access is itself audited, and visible to the customer |
-
-### Common mistakes
-
-- Combining sibling hashes in a fixed order and ignoring which side the sibling is on.
-- Publishing roots only inside the system being protected: an insider can rewrite both.
-- Retrying a down SIEM a few times and then dropping events.
-- Treating GDPR erasure as "delete rows", which breaks every digest that covered them.
 `, [
   quiz({
     slug: 'quiz-audit-siem-senior',
@@ -488,7 +600,7 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     difficulty: 2,
     prompt: 'Interviewer: "A customer\'s SIEM endpoint is down for three days. What happens to their audit export?" Which answer is the senior one?',
     options: [
-      'Their cursor stops; events wait in the stream (retained longer than 3 days); delivery resumes from the cursor.',
+      'Their cursor stops; events wait in the stream, retained past 3 days; delivery resumes from the cursor.',
       'We retry each webhook five times with backoff and then drop it, logging the failure for the customer to see.',
       'Each customer gets a dedicated broker cluster, so an outage on their side is isolated to their own cluster.',
       'We buffer the undelivered events in the exporter\'s memory and send them all at once when the SIEM is back.',
@@ -511,13 +623,13 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     steps: [
       { text: 'The 14:00-15:00 partition-hour holds 5 events. Leaves are `sha256` of each serialized event: L1..L5. Level 1 pairs (L1,L2) and (L3,L4); L5 has no partner.',
         question: 'What happens to L5 at level 1?',
-        options: ['It is carried up unchanged', 'It is paired with itself', 'It is dropped'], answer: 0 },
+        options: ['It is carried up unchanged', 'It is paired with itself and hashed twice', 'It is dropped'], answer: 0 },
       { text: 'Level 1 is `[H12, H34, L5]`; level 2 is `[H1234, L5]`; the root is `sha(H1234 + L5)`. That root was published at 15:05 to the digest table, an external anchor, and the customer\'s SIEM.',
         question: 'Which sibling hashes prove e3 (leaf L3)?',
         options: ['L4 (right), then H12 (left), then L5 (right)', 'Every leaf hash', 'Only the root'], answer: 0 },
       { text: 'The proof is `[{ L4, right }, { H12, left }, { L5, right }]`: three hashes for five events (about 20 for a million). The customer recomputes `sha(sha(H12 + sha(L3 + L4)) + L5)` and compares with the root they already hold.',
         question: 'An insider edits e3 in the store and recomputes the root in the digest table. Is that detected?',
-        options: ['Yes: the customer\'s copy and the external anchor still hold the old root', 'No: the digest table now matches', 'Only if the insider forgets to update the index'], answer: 0 },
+        options: ['Yes: copies outside your control still hold the old root', 'No: the digest table now matches', 'Only if the insider forgets to update the search index too'], answer: 0 },
       { text: 'Tamper evidence depends on **where roots live**: copies outside the operator\'s control make rewriting history detectable. A production tree also prefixes leaf and node hashes differently (as RFC 6962 does) so a node can never be passed off as a leaf; this course keeps the simpler form.' },
     ],
     hints: ['Siblings, from the leaf upward, with their side.'],
@@ -547,6 +659,7 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     hints: ['Map leaves to hashes first, then loop while the level has more than one node.', 'Step through the level two at a time; `i + 1 < level.length` tells you whether a partner exists.'],
     explanation: 'Each partition-hour produces one 64-character root, no matter how many events it holds, and an edit, deletion or reordering anywhere in the batch changes it. Batches are independent, so hashing parallelizes across partitions, which a single global chain cannot do.',
     skills: ['hashing', 'audit-trail'],
+    tier: 'core',
   }),
   codeEx({
     slug: 'inclusion-proof',
@@ -625,6 +738,7 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
   }),
   parsonsEx({
     slug: 'parsons-merkle-level',
+    groups: [[4, 5]],
     title: 'Build one level of the tree',
     prompt: 'Arrange the lines into `nextLevel(level, sha)`, which pairs adjacent hashes and carries an odd last hash up unchanged.',
     lines: [
@@ -642,16 +756,6 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     hints: ['The loop steps two at a time.'],
     explanation: 'Stepping by two visits each pair once; a missing right partner means the node is carried up. The distractor steps by one, so every hash is paired twice and the level does not shrink by half.',
     skills: ['hashing'],
-  }),
-  fillEx({
-    slug: 'fill-audit-terms',
-    title: 'Audit vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with the term.',
-    template: 'Writing the audit event in the same transaction as the mutation is the transactional ___ pattern. The list of sibling hashes that shows one event belongs to a published root is an ___ proof. Copies of each root held outside our control make tampering ___, not impossible.',
-    blanks: [['outbox'], ['inclusion', 'audit', 'merkle'], ['evident', 'detectable']],
-    hints: ['Write path, proof type, guarantee.'],
-    explanation: 'The outbox gives completeness, inclusion proofs give per-event verification, and the honest guarantee is tamper evidence: we can prove a change happened, not stop a determined insider from attempting one.',
   }),
   matchEx({
     slug: 'match-audit-gauntlet',
@@ -672,7 +776,7 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     title: 'Erasure vs an immutable log',
     prompt: 'A user exercises their right to erasure, but the audit log is append-only and covered by published Merkle roots. What is the usual design?',
     options: [
-      'Events store a pseudonymous actor id; the id-to-person mapping is erased (or its key shredded, course 58)',
+      'Events keep a pseudonymous actor id; the mapping to the person is erased (course 58)',
       'Delete the user\'s events, recompute every affected Merkle root, and republish the new roots with a change notice',
       'Refuse the request because audit logs are exempt from everything',
       'Replace the user\'s name in each event with asterisks',
@@ -697,7 +801,7 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
       ['senior-no-side-door', 'Senior bar: Routes all support access through one access service so completeness is enforceable.'],
     ]),
     hints: ['The customer wants to see it in the same place as their own events.'],
-    explanation: 'This follow-up tests whether the audit platform treats the operator as just another actor. The senior moves make vendor access go through the same trustworthy pipeline and remove the side doors that would make completeness unenforceable.' + BAR,
+    explanation: 'This follow-up tests whether the audit platform treats the operator as just another actor. The senior moves make vendor access go through the same trustworthy pipeline and remove the side doors that would make completeness unenforceable.' + BAR + REVEAL_DEEP,
     skills: ['authorization', 'audit-trail'],
     reviewOf: ref(M, 'audit-deep-dive', 'written-audit-gdpr'),
   }),
@@ -723,6 +827,58 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     explanation: 'This is a senior-loop favorite because two correct requirements collide. The strong answer resolves it structurally (identity separated from events), finds the leak path (free text), and is honest about who makes the legal call and what to do if the design was not ready.' + BAR,
     skills: ['senior-signals', 'privacy-engineering'],
   }),
-]);
+  retrieve('system-design-crud/multi-tenancy/tenant-scoped-repository', quiz({
+    slug: 'retrieve-audit-tenant',
+    title: 'Search inside one workspace',
+    tier: 'core',
+    prompt: 'The audit search API serves 5k tenants from shared partitions. What guarantees a query never returns another tenant\'s events?',
+    options: [
+      'The UI only shows the search box to users who belong to the workspace',
+      'Every event row carries tenant_id, and one repository function adds the tenant filter to every query',
+      'Each handler remembers to add WHERE tenant_id = ? to its query, checked in code review',
+      'Events are encrypted, so another tenant\'s rows would be unreadable anyway',
+    ],
+    answer: 1,
+    hints: ['Which option still holds when a new endpoint is written next month?'],
+    explanation: 'Isolation belongs in one place: the repository (or row-level security) adds the tenant filter, so no handler can forget it, and the (tenant, at) index inside each partition makes that filter fast. Hiding the UI or trusting review leaves the next endpoint exposed; encryption does not stop a query from returning rows.',
+    skills: ['multi-tenancy'],
+  })),
+  retrieve('design-follow-ups/operability/alert-on-absence', stepsEx({
+    slug: 'followups-audit',
+    title: 'Three follow-ups: operability, scale, whale tenant',
+    prompt: 'Three follow-ups in the course 61 structures. Predict the strong first move for each.',
+    steps: [
+      { text: '**Follow-up 1, operability.** "A new service ships and forgets to write audit events. How do you find out before the auditor does?"',
+        question: 'Which signal catches it?',
+        options: ['Transactions with no audit event, from the reconciliation', 'An error-rate alert on the audit stream, which would spike when events go missing', 'A code-review checklist item'], answer: 0 },
+      { text: 'A missing event raises no error anywhere, so alert on absence: the reconciliation job counts committed transactions with no audit event per service and pages on any non-zero count. **Follow-up 2, scale.** "Volume grows tenfold, to 300k events per second at peak."',
+        question: 'What changes first?',
+        options: ['Ingest throughput and the hot tier', 'Switch to one global hash chain so every event is verifiable in order', 'Nothing, because partitions scale forever'], answer: 0 },
+      { text: 'Time partitions and per-batch digests already parallelize; what grows is ingest (more stream partitions, more appenders) and the 90-day hot tier, roughly 950 TB, which pushes older data to a cheaper tier with a slower query SLA stated in the product. **Follow-up 3, whale tenant.** "One customer produces 40% of all events."',
+        question: 'What protects the other tenants?',
+        options: ['Per-tenant ingest quotas and its own stream partitions', 'A bigger shared database server sized for that customer\'s peak and the busiest day of the year', 'Dropping some of that customer\'s events'], answer: 0 },
+      { text: 'Give the whale its own stream partitions and export cursor, cap its share of shared appenders, and offer a dedicated store if it keeps growing; never drop events, because completeness is the product.' },
+    ],
+    hints: ['Silence needs an absence alert, growth hits ingest first, and a whale gets its own lanes.'],
+    explanation: 'Operability means detecting what produces no error, scale means naming the first thing to saturate, and a whale tenant is contained by quotas and partitions. The [mock interview](/mock) injects follow-ups like these mid-answer.',
+    skills: ['system-design', 'senior-signals'],
+  })),
+  writtenEx({
+    slug: 'explain-audit-merkle',
+    title: 'Explain it back: tamper evidence',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: how does the platform let a customer prove the log was not altered, and why batch digests instead of one global hash chain?',
+    solution: 'Integrity claims need cryptographic evidence, so each partition-hour gets a Merkle root published outside our control; an edit anywhere changes the root, and an inclusion proof verifies one event. One global chain would serialize 30k events per second, while independent batches hash in parallel.',
+    rubric: rubric([
+      ['why', 'Gives the why: an integrity claim needs cryptographic evidence, not access controls.'],
+      ['roots', 'Publishes per-batch Merkle roots outside the operator\'s control, with inclusion proofs.'],
+      ['not-chain', 'Explains why not one global chain: it serializes writes at this rate.'],
+    ]),
+    hints: ['What can the customer check without trusting you, and what does a single chain cost?'],
+    explanation: 'The honest guarantee is tamper *evidence*: an insider can still try to change a row, but cannot make the published roots agree. Batching is what keeps that affordable at 30k events per second.',
+    skills: ['hashing', 'audit-trail'],
+  }),
+]), ['retrieve-audit-tenant', 'quiz-audit-siem-senior', 'worked-audit-deep-dive', 'merkle-root', 'inclusion-proof', 'verify-inclusion', 'output-tamper', 'parsons-merkle-level', 'match-audit-gauntlet', 'followups-audit', 'quiz-audit-gdpr', 'written-audit-support', 'written-audit-gdpr', 'explain-audit-merkle', 'card-merkle-vs-chain']);
 
 export default module_(M, 'Case 5: Audit & Compliance Platform', [auditAnswer, auditDeepDive]);

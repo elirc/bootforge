@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
-import { api, errMsg, type GradeResult, type LessonPayload, type LearningOverview, type PublicExercise, type Tier } from '../api';
-import { Markdown } from '../md';
+import { api, dailyApi, errMsg, ideasApi, setGradeContext, type KeyIdeaView, type GradeResult, type LessonMastery, type LessonPayload, type LearningOverview, type PublicExercise, type ReviewMode, type Tier } from '../api';
+import { HuntSpoilers, Markdown, huntLines } from '../md';
 import { ExercisePanel } from '../components/ExercisePanel';
 import { LessonNotes } from '../components/LessonNotes';
 import { prefersReducedMotion } from '../components/Settings';
 import { Icon, MethodIcon } from '../icons';
 import { useTitle } from '../title';
+import { IdeaState } from './KeySkillsPage';
 import './lesson.css';
+import './skills.css';
 
 type LessonView = 'lesson' | 'exercises';
 type Exercise = PublicExercise;
@@ -44,11 +46,35 @@ const STEP: Record<Exercise['type'], { short: string; action: string }> = {
   parsons: { short: 'Ordering', action: 'Arrange the lines' }, fill: { short: 'Fill-in', action: 'Fill in the blanks' },
   spot: { short: 'Bug hunt', action: 'Spot the bug' }, match: { short: 'Matching', action: 'Match them up' },
   steps: { short: 'Walkthrough', action: 'Worked example' }, written: { short: 'Written', action: 'Written review' },
+  trace: { short: 'Trace', action: 'Trace the state' }, estimate: { short: 'Estimate', action: 'Estimate the number' },
+  review: { short: 'Review', action: 'Review the diff' }, branch: { short: 'Debug path', action: 'Debugging session' },
+  diagram: { short: 'Diagram', action: 'Draw the design' },
 };
 const TIER_LABEL: Record<Tier, string> = { core: 'Core', challenge: 'Challenge', extra: 'Extra practice' };
 /** The server always sends a tier; an older payload without one keeps the old "everything counts" behaviour. */
 const tierOf = (exercise: Exercise): Tier => exercise.tier ?? 'core';
 const isOpen = (exercise: Exercise) => exercise.status !== 'solved';
+
+/** "Go deeper": optional in-depth notes under the lesson text, folded until the learner asks for them. */
+function DeepDive({ source, spoilsAttempt = false }: { source: string; spoilsAttempt?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const words = source.split(/\s+/).length;
+  // A case-study deep dive discusses the answer, so it waits for the learner's own attempt (C-05), unless they insist.
+  if (spoilsAttempt && !open) return (
+    <section className="lesson-deep" aria-label="Go deeper">
+      <p className="small muted">The in-depth explanation for this case discusses the answer. It opens after you submit your mock answer below.</p>
+      <button type="button" className="btn secondary lesson-deep-toggle" aria-expanded={false} onClick={() => setOpen(true)}>Open it anyway</button>
+    </section>
+  );
+  return (
+    <section className="lesson-deep" aria-label="Go deeper">
+      <button type="button" className="btn secondary lesson-deep-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide the in-depth explanation' : `Go deeper: how it really works (${Math.max(1, Math.round(words / 200))} min read)`}
+      </button>
+      {open && <Markdown source={source} className="lesson-md lesson-deep-body" />}
+    </section>
+  );
+}
 
 /** Rail order: core steps in lesson order, then challenges, then extra practice. */
 function railOf(list: Exercise[]): Exercise[] {
@@ -59,6 +85,19 @@ function defaultExercise(rail: Exercise[]): Exercise | undefined {
   const core = rail.filter((e) => tierOf(e) === 'core');
   return core.find(isOpen) ?? (core.length ? undefined : rail.find(isOpen)) ?? rail[0];
 }
+
+/** The optional pretest (E-19): one quick extra item asked before the lesson text, on a first visit only. */
+const PRETEST_TYPES = new Set(['quiz', 'output']);
+function pretestOf(value: LessonPayload): Exercise | undefined {
+  const list = value.lesson.exercises;
+  if (!list.some((e) => tierOf(e) === 'core') || list.some((e) => e.status !== 'new')) return undefined;
+  return list.find((e) => tierOf(e) === 'extra' && PRETEST_TYPES.has(e.type) && e.difficulty <= 2);
+}
+const pretestKey = (lessonKey: string) => `bootforge:pretest:${lessonKey}`;
+const pretestSeen = (lessonKey: string) => { try { return sessionStorage.getItem(pretestKey(lessonKey)) === '1'; } catch { return false; } };
+const markPretestSeen = (lessonKey: string) => { try { sessionStorage.setItem(pretestKey(lessonKey), '1'); } catch { /* Shown once per visit anyway. */ } };
+
+type CompletedMoment = { badges: NonNullable<GradeResult['newAchievements']>; leveledUp?: number; goalReached?: boolean; streak?: number; summary?: LessonMastery };
 
 export function LessonPage() {
   const { courseId, moduleId, lessonId } = useParams();
@@ -109,6 +148,11 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
   const [params, setParams] = useSearchParams();
   const requestedExercise = params.get('exercise');
   const exercises = data?.lesson.exercises ?? [];
+  // Lines of the spot-the-bug items still open: a code map of the same file stays folded until they are solved.
+  const huntKey = exercises.filter((e) => e.type === 'spot' && e.status !== 'solved' && e.status !== 'revealed').map((e) => e.id).join('|');
+  const huntSpoilers = useMemo(() => ({
+    unsolvedHuntLines: new Set(exercises.filter((e) => e.type === 'spot' && e.status !== 'solved' && e.status !== 'revealed').flatMap((e) => huntLines(e.code ?? ''))),
+  }), [huntKey, data?.lesson.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const rail = railOf(exercises);
   const core = rail.filter((e) => tierOf(e) === 'core');
   const challenge = rail.filter((e) => tierOf(e) === 'challenge');
@@ -122,7 +166,13 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
   const [focusMode, setFocusMode] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // Set by the submission that finished the core set during this visit; drives the lesson-complete card.
-  const [completedNow, setCompletedNow] = useState<{ badges: NonNullable<GradeResult['newAchievements']> } | null>(null);
+  const [completedNow, setCompletedNow] = useState<CompletedMoment | null>(null);
+  // Pretest: the item asked before the lesson text, and whether it is still waiting for an answer.
+  const [pretest, setPretest] = useState<{ id: string; state: 'pending' | 'answered' } | null>(null);
+  // Closed-book capstone: the learner chose to show the lesson text again for these steps.
+  const [bookShown, setBookShown] = useState<Record<string, true>>({});
+  const [reflection, setReflection] = useState('');
+  const [reflectionState, setReflectionState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   // XP from submissions made during this visit (the lesson payload carries no per-exercise XP history).
   const [visitXp, setVisitXp] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -157,7 +207,11 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
         setData(value);
         const requested = initialExercise.current;
         if (requested && !value.lesson.exercises.some((e) => e.id === requested)) setUnknownExercise(true);
-        setView((previous) => previous ?? (cameBack.current ? readStoredView() : null) ?? initialView(value, requested));
+        // A first visit (nothing attempted, no deep link) may open with the one-question pretest.
+        // (A full page load is also a POP navigation, so "seen" is tracked in sessionStorage rather than by cameBack.)
+        const probe = !requested && !pretestSeen(`${courseId}/${moduleId}/${lessonId}`) ? pretestOf(value) : undefined;
+        if (probe) setPretest((previous) => previous ?? { id: probe.id, state: 'pending' });
+        setView((previous) => previous ?? (cameBack.current ? readStoredView() : null) ?? (probe ? 'exercises' : initialView(value, requested)));
       })
       .catch((e) => {
         if (cancelled) return;
@@ -166,6 +220,23 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
       });
     return () => { cancelled = true; };
   }, [courseId, moduleId, lessonId, retry]);
+
+  const pretestPending = pretest?.state === 'pending';
+  useEffect(() => {
+    if (!pretestPending) return;
+    setGradeContext('check');
+    return () => setGradeContext(undefined);
+  }, [pretestPending]);
+
+  // k3: the module's key ideas (optional: nothing shows without an ideas file or on an older server).
+  const [moduleIdeas, setModuleIdeas] = useState<KeyIdeaView[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    ideasApi.course(courseId).then((view) => {
+      if (!cancelled) setModuleIdeas(view?.modules.find((m) => m.id === moduleId)?.ideas ?? []);
+    }, () => { /* Optional context. */ });
+    return () => { cancelled = true; };
+  }, [courseId, moduleId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -284,13 +355,21 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
   const coreSolved = core.filter((e) => !isOpen(e)).length;
   const complete = !optionalLesson && coreSolved === core.length;
   const solvedAll = exercises.filter((e) => !isOpen(e));
-  const activeReview = active && isOpen(active) ? reviews.find((review) => review.exerciseId === active.id) : undefined;
+  // A review deep link (?review=1, e.g. a self-served check) answers the due item here, solved or not; without it,
+  // only an unsolved due item shows the banner.
+  const reviewLink = params.get('review') === '1';
+  const activeReview = active && (isOpen(active) || reviewLink) ? reviews.find((review) => review.exerciseId === active.id) : undefined;
+  const reviewProps = reviewLink && activeReview ? {
+    reviewMode: (activeReview.mode === 'recode' || activeReview.mode === 'alternate' ? activeReview.mode : 'check') as ReviewMode,
+    ...(activeReview.starter !== undefined ? { recodeStarter: activeReview.starter } : {}),
+  } : {};
   const activeTier = active ? tierOf(active) : 'core';
   const showExtra = extraOpen || optionalLesson || activeTier === 'extra';
   const visibleRail = showExtra ? rail : rail.filter((e) => tierOf(e) !== 'extra');
-  // "Quiz 2": numbered per method in lesson order, so the label never depends on the grouping.
+  // "Code 2": numbered per method within its own rail group (core, challenge, extra), so the core never reads
+  // "Code 1, Code 3, Code 5" when extra items sit between core ones in the lesson.
   const typeNumber = new Map<string, number>();
-  { const seen = new Map<string, number>(); for (const e of exercises) { const n = (seen.get(e.type) ?? 0) + 1; seen.set(e.type, n); typeNumber.set(e.id, n); } }
+  { const seen = new Map<string, number>(); for (const e of rail) { const key = `${tierOf(e)}:${e.type}`; const n = (seen.get(key) ?? 0) + 1; seen.set(key, n); typeNumber.set(e.id, n); } }
   const stepName = (e: Exercise) => (isOpen(e) ? `${STEP[e.type].short} ${typeNumber.get(e.id)}` : e.title);
 
   const selectExercise = (exercise: Exercise | undefined, focusPanel = true) => {
@@ -332,7 +411,10 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     // The server flags the moment only when the solve earned XP; a last core step solved after a reveal
     // still finishes the lesson, so the card also follows the core set itself.
     const finishesCore = !complete && core.length > 0 && core.every((exercise) => exercise.id === id || !isOpen(exercise));
-    if (grade?.lessonCompleted || finishesCore) setCompletedNow({ badges: grade?.newAchievements ?? [] });
+    if (grade?.lessonCompleted || finishesCore) setCompletedNow({
+      badges: grade?.newAchievements ?? [], leveledUp: grade?.leveledUp, goalReached: grade?.goalReached, streak: grade?.streakExtended,
+      summary: (grade as (GradeResult & { lessonSummary?: LessonMastery }) | undefined)?.lessonSummary,
+    });
   };
   const markAttempted = (id: string) => patchExercise(id, (exercise) => (exercise.status === 'new' ? { ...exercise, status: 'attempted' } : exercise));
 
@@ -433,16 +515,61 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
   const nextLessonLink = (className: string) => pathNext
     ? <Link className={className} to={pathNext.url}>Next lesson: {pathNext.title} →</Link>
     : <Link className={className} to="/progress">See your progress →</Link>;
+  const summary = completedNow?.summary;
+  // k3: the lesson's key ideas (owner lesson = this one); the module's first lesson lists the whole module.
+  const lessonUrl = `/lesson/${courseId}/${moduleId}/${lessonId}`;
+  const lessonIdeas = moduleIdeas.filter((i) => i.ownerUrl === lessonUrl || i.ownerUrl === `/lesson/${encodeURIComponent(courseId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(lessonId)}`);
+  const firstOfModule = !data.previousLesson || data.previousLesson.courseId !== courseId || data.previousLesson.moduleId !== moduleId;
+  const cardIdeas = firstOfModule ? moduleIdeas : lessonIdeas.slice(0, 3);
+  const workWhy = lessonIdeas[0]?.why;
+  const ideasCard = cardIdeas.length > 0 && <section className="lesson-ideas" aria-labelledby="lesson-ideas-title">
+    <h2 id="lesson-ideas-title">{firstOfModule && moduleIdeas.length > 0 ? <>In this module you will keep… <span className="muted small">{data.moduleTitle}</span></> : 'Key ideas in this lesson'}</h2>
+    <ul>{cardIdeas.map((idea) => <li key={idea.id} className={`lesson-idea${firstOfModule && !lessonIdeas.includes(idea) ? ' is-other' : ''}`}>
+      <span className="lesson-idea-head"><span className="lesson-idea-text">{idea.idea}</span><IdeaState state={idea.state} /></span>
+      {idea.why && <details className="lesson-idea-why"><summary>Why it matters</summary><p>{idea.why}</p></details>}
+    </li>)}</ul>
+  </section>;
+  const saveReflection = async () => {
+    if (!reflection.trim() || reflectionState === 'saving') return;
+    setReflectionState('saving');
+    try { await dailyApi.reflect({ text: reflection, courseId, moduleId, lessonId }); setReflectionState('saved'); }
+    catch { setReflectionState('error'); }
+  };
   const completeCard = complete && <div ref={completeCardRef} className={`lesson-complete-card${completedNow ? ' fresh' : ''}`} role="status">
-    <h2>Lesson complete</h2>
+    <h2>Lesson complete{summary && summary.toRedo > 0 ? <span className="lesson-complete-redo"> ({summary.toRedo} to redo)</span> : summary?.mastered ? <span className="lesson-complete-redo"> · mastered</span> : null}</h2>
+    {lesson.goal && <p className="lesson-complete-recap"><Icon name="check" size={14} /> {lesson.goal.replace(/^After this lesson you can\s*/i, 'You can now ')}</p>}
+    {workWhy && <p className="lesson-complete-why"><strong>Why this matters at work</strong>{workWhy}</p>}
     <p className="lesson-complete-stats">
       {visitXp > 0 && <span><strong>+{visitXp.toLocaleString()} XP</strong> earned in this lesson this visit</span>}
-      <span><strong>{independent}</strong> of {core.length} core solved independently</span>
-      <span><strong>{coreDone.length - independent}</strong> with assistance</span>
+      {summary ? <>
+        <span><strong>{summary.firstTry}</strong> first try</span>
+        <span><strong>{summary.afterRetries}</strong> after retries</span>
+        <span><strong>{summary.assisted}</strong> assisted</span>
+      </> : <>
+        <span><strong>{independent}</strong> of {core.length} core solved independently</span>
+        <span><strong>{coreDone.length - independent}</strong> with assistance</span>
+      </>}
     </p>
+    {summary && summary.toRedo > 0 && <p className="small muted">The {summary.toRedo === 1 ? 'step you had help with comes' : `${summary.toRedo} steps you had help with come`} back tomorrow as a redo from a blank editor.</p>}
+    {/* The moments the panel would toast (level up, daily goal, streak) are shown here, not swallowed by the card. */}
+    {completedNow && (completedNow.leveledUp || completedNow.goalReached || completedNow.streak) && <ul className="lesson-complete-moments" aria-label="Also reached">
+      {completedNow.leveledUp ? <li><Icon name="up" size={14} /> Level {completedNow.leveledUp} reached</li> : null}
+      {completedNow.goalReached ? <li><Icon name="practice" size={14} /> Daily goal reached</li> : null}
+      {completedNow.streak ? <li><Icon name="flame" size={14} /> {completedNow.streak}-day streak</li> : null}
+    </ul>}
     {!!completedNow?.badges.length && <ul className="lesson-complete-badges" aria-label="Badges earned">
       {completedNow.badges.map((badge) => <li key={badge.id}><span aria-hidden="true">{badge.icon}</span> {badge.title}</li>)}
     </ul>}
+    {completedNow && <form className="lesson-reflection" onSubmit={(e) => { e.preventDefault(); void saveReflection(); }}>
+      <label htmlFor="lesson-reflection-text" className="small">One line: what will you remember from this lesson? <span className="muted">Saved to your notes.</span></label>
+      <span className="lesson-reflection-row">
+        <input id="lesson-reflection-text" className="text-input" maxLength={300} value={reflection} disabled={reflectionState === 'saved'}
+          onChange={(e) => { setReflection(e.target.value); if (reflectionState === 'error') setReflectionState('idle'); }} />
+        <button type="submit" className="btn secondary" aria-disabled={!reflection.trim() || reflectionState === 'saving' || reflectionState === 'saved' || undefined}>
+          {reflectionState === 'saving' ? 'Saving…' : reflectionState === 'saved' ? 'Saved' : 'Save'}</button>
+      </span>
+      {reflectionState === 'error' && <span className="error small" role="alert">Could not save the note. Try again.</span>}
+    </form>}
     {/* Revisiting a finished lesson: the action bar has Next, so the card below the panel is a summary only. */}
     {cardHasActions && <div className="lesson-complete-actions">
       {nextLessonLink('btn primary')}
@@ -450,9 +577,20 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     </div>}
   </div>;
 
+  // Closed book (E-19): the last core step, still open, is tried without the lesson text beside it (desktop); the
+  // pretest likewise comes before reading. The learner can bring the text back.
+  const lastCore = core[core.length - 1];
+  const capstoneClosed = !optionalLesson && core.length >= 3 && !!active && active === lastCore && isOpen(active) && !bookShown[active.id];
+  const closedBook = pretestPending || capstoneClosed;
+  const pretestItem = pretest ? exercises.find((e) => e.id === pretest.id) : undefined;
+  const finishPretest = () => {
+    markPretestSeen(`${courseId}/${moduleId}/${lessonId}`);
+    setPretest((previous) => previous ? { ...previous, state: 'answered' } : previous);
+    switchView('lesson');
+  };
   const pageStyle = { '--lesson-left': `${split}fr`, '--lesson-right': `${100 - split}fr` } as CSSProperties;
   return <div className={`lesson-page${dragging ? ' dragging' : ''}`} ref={pageRef} style={pageStyle}
-    data-view={exercises.length ? shownView : undefined} data-focus={focusOn ? 'on' : undefined}>
+    data-view={exercises.length ? shownView : undefined} data-focus={focusOn ? 'on' : undefined} data-closed={closedBook ? 'on' : undefined}>
     {resumeError && <p className="error" role="alert">Your resume position could not be saved: {resumeError} <button className="btn secondary" onClick={() => setResumeRetry((n) => n + 1)}>Try again</button></p>}
     {exercises.length > 0 && <div className="lesson-view-switch" role="group" aria-label="Lesson view">
       <button type="button" className={`lesson-view-btn${shownView === 'lesson' ? ' active' : ''}`} aria-pressed={shownView === 'lesson'}
@@ -475,7 +613,12 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
           <Link className="small" to="/progress?tab=skills">Skill progress &amp; reviews</Link>
         </div>
         {bookmarkError && <p className="error" role="alert">Bookmark could not be saved: {bookmarkError}. Try the bookmark button again.</p>}
-        <Markdown source={lesson.explanation} className="lesson-md" />
+        {ideasCard}
+        <HuntSpoilers.Provider value={huntSpoilers}>
+          <Markdown source={lesson.explanation} className="lesson-md" />
+          {lesson.deep && <DeepDive key={lesson.id} source={lesson.deep}
+            spoilsAttempt={courseId === 'design-mock-loops' && exercises.some((e) => e.type === 'written' && /mock/.test(e.id) && e.status !== 'solved' && e.status !== 'revealed')} />}
+        </HuntSpoilers.Provider>
         {exercises.length > 0 && (complete ? <>
           {/* Once the core set is done the next step is the next lesson; more practice is secondary. */}
           {nextLessonLink('btn primary lesson-to-exercises')}
@@ -507,7 +650,18 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
             <dl>{SHORTCUTS.map(([keys, what]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{what}</dd></div>)}</dl>
           </div>}
         </div>
-        {exercises.length > 0 && <div className="lesson-rail">
+        {pretestPending && pretestItem && <div className="lesson-pretest surface-card">
+          <p className="lesson-pretest-head"><strong>Before you read: one question</strong> <span className="muted small">Optional. Guess if you need to: a wrong answer here is fine, it shows you what to look for in the lesson.</span></p>
+          <ExercisePanel key={`pretest-${pretestItem.id}`} exercise={pretestItem} allowHelp={false} askConfidence={false}
+            onSolved={(mastery, grade) => markSolved(pretestItem.id, mastery, grade)} onAttempted={() => markAttempted(pretestItem.id)}
+            neutralTitle="Pretest" onNext={finishPretest} nextLabel="Now read the lesson →" />
+          <p className="lesson-pretest-actions"><button type="button" className="btn ghost" onClick={finishPretest}>Go to the lesson →</button></p>
+        </div>}
+        {capstoneClosed && !pretestPending && <p className="lesson-closed-note small" role="note">
+          <strong>Closed book:</strong> try the last core step from memory.{' '}
+          <button type="button" className="link-button" onClick={() => active && setBookShown((shown) => ({ ...shown, [active.id]: true }))}>Show the lesson text</button>
+        </p>}
+        {exercises.length > 0 && !pretestPending && <div className="lesson-rail">
           <div className="exercise-tabs" role="tablist" aria-label="Choose an exercise">
             {group('core', core, 'Core')}
             {group('challenge', challenge, 'Challenge')}
@@ -520,9 +674,9 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
         </div>}
         {unknownExercise && <p className="lesson-notice small" role="status">That exercise link does not match this lesson, so the next open step is shown instead.</p>}
         {completedNow && completeCard}
-        {active && <div ref={panelRef} tabIndex={-1} role="tabpanel" aria-labelledby={`ex-tab-${active.id}`} className="lesson-panel">
-          {activeReview && <div className="review-banner" role="note"><strong>Review: {activeReview.skillTitle}.</strong> Solve this exercise without hints to clear it from your review queue.</div>}
-          <ExercisePanel key={active.id} exercise={active} onSolved={(mastery, grade) => markSolved(active.id, mastery, grade)}
+        {active && !pretestPending && <div ref={panelRef} tabIndex={-1} role="tabpanel" aria-labelledby={`ex-tab-${active.id}`} className="lesson-panel">
+          {activeReview && <div className="review-banner" role="note"><strong>Review: {activeReview.skillTitle}.</strong> {reviewLink ? 'Answer it from memory, without hints, to clear it from your review queue.' : 'Solve this exercise without hints to clear it from your review queue.'}</div>}
+          <ExercisePanel key={reviewLink && activeReview ? `${active.id}#review` : active.id} exercise={active} onSolved={(mastery, grade) => markSolved(active.id, mastery, grade)} {...reviewProps}
             onAttempted={() => markAttempted(active.id)} onNext={barNext?.action} nextLabel={barNext?.label} secondaryNext={barNext ? secondaryNext : undefined}
             neutralTitle={`${STEP[active.type].short} ${typeNumber.get(active.id) ?? ''}`.trim()} lessonMoments />
         </div>}

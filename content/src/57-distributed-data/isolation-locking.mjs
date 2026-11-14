@@ -283,7 +283,7 @@ const ROOMS = [
 const anomalies = lesson('isolation-anomalies', 'Isolation levels and their anomalies', `
 ## What "isolation" actually promises
 
-When two transactions run at the same time, the isolation level decides which interleavings the database lets you see. Senior design answers get probed here because the defaults surprise people: **Postgres defaults to READ COMMITTED**, MySQL InnoDB defaults to REPEATABLE READ, and Postgres's REPEATABLE READ is really **snapshot isolation**. Course 31 (races and atomic updates) and course 32 (booking holds and races) showed app-level fixes; this lesson names the anomalies underneath them.
+When two transactions run at the same time, the isolation level decides which interleavings the database lets you see. Senior design answers get probed here because the defaults surprise people: **Postgres defaults to READ COMMITTED**, MySQL InnoDB defaults to REPEATABLE READ, and Postgres's REPEATABLE READ is really **snapshot isolation**. The same name behaves differently: Postgres aborts a lost-update read-modify-write with a serialization error, while InnoDB's plain reads see the snapshot but its writes act on the latest row, so a lost update still slips through unless you use \`SELECT ... FOR UPDATE\` or an atomic \`UPDATE\`. Course 31 (races and atomic updates) and course 32 (booking holds and races) showed app-level fixes; this lesson names the anomalies underneath them.
 
 | anomaly | what happens |
 |---|---|
@@ -353,7 +353,7 @@ Course 32's double-booking defenses (a primary key per slot, \`BEGIN IMMEDIATE\`
       { text: 'Both count 2, so both decide it is safe to go off call. T1 writes alice = off; T2 writes bob = off. Different rows.',
         question: 'Under first-committer-wins snapshot isolation, what happens at commit?', options: ['Both commit', 'T2 aborts with a write-write conflict', 'T1 aborts'], answer: 0 },
       { text: 'Both commit: no key was written by both. Zero doctors are on call. The invariant lived across two rows, and nothing locked the row each transaction relied on but did not write.',
-        question: 'Which fix makes the second transaction wait or fail?', options: ['SELECT ... FOR UPDATE on all on-call rows before deciding', 'Raising the isolation level to READ COMMITTED', 'Adding an index on on_call'], answer: 0 },
+        question: 'Which fix makes the second transaction wait or fail?', options: ['SELECT ... FOR UPDATE on all on-call rows before deciding', 'Raising the isolation level from snapshot down to READ COMMITTED', 'Adding an index on on_call'], answer: 0 },
       { text: 'Locking the rows the decision read (`FOR UPDATE`) makes T2 block until T1 commits, then re-read and see only 1 on call. SERIALIZABLE with a retry loop also works: one of them aborts with 40001 and the retry sees the new state. Say both, and say the retry loop out loud.' },
     ],
     hints: ['Ask which rows the decision depended on.'],
@@ -371,7 +371,7 @@ Course 32's double-booking defenses (a primary key per slot, \`BEGIN IMMEDIATE\`
       '4. `\'write skew\'`: both commit, their write-key sets are non-empty and disjoint, and each reads some key the other writes before the other ends.\n' +
       '5. Otherwise `\'none\'`.',
     fn: 'classifyAnomaly',
-    cases: [[DOCTORS], [LOST], [NONREPEAT], [DIRTY], [SERIAL], [ROOMS]].map((args) => ({ args, expect: classifyAnomaly(...args) })),
+    cases: [[DOCTORS], [LOST], [NONREPEAT], [DIRTY], [SERIAL], [ROOMS], [[{ tx: 'T1', op: 'w', key: 'x' }, { tx: 'T2', op: 'r', key: 'x' }, { tx: 'T2', op: 'commit' }]]].map((args) => ({ args, expect: classifyAnomaly(...args) })),
     starter: S('classifyAnomaly(history)'),
     solution: sol(classifyAnomaly),
     hints: ['Precompute each transaction\'s end index, read keys and write keys.', 'Check the rules in the given order; a lost-update history also looks a bit like other things.'],
@@ -443,6 +443,11 @@ Course 32's double-booking defenses (a primary key per slot, \`BEGIN IMMEDIATE\`
         assert.equal(calls, 1);
         const ok = await mod.retrySerializable(async () => 7, { maxAttempts: 1, sleep: async () => {} });
         assert.deepStrictEqual(ok, { result: 7, attempts: 1 });`),
+      t('waits for each backoff before the next attempt', has('retrySerializable') + `
+        let slept = 0;
+        const runTx = async (n) => { assert.equal(slept, n - 1, 'attempt ' + n + ' started before the backoff finished'); if (n < 3) { const e = new Error('retry me'); e.code = '40001'; throw e; } return 'ok'; };
+        const sleep = (ms) => new Promise((resolve) => setTimeout(() => { slept++; resolve(); }, 1));
+        assert.deepStrictEqual(await mod.retrySerializable(runTx, { maxAttempts: 4, sleep }), { result: 'ok', attempts: 3 });`),
       t('gives up after maxAttempts', has('retrySerializable') + `
         let calls = 0;
         const sleeps = [];
@@ -636,7 +641,7 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
   quiz({
     slug: 'quiz-skip-locked',
     prompt: 'Ten workers poll a `jobs` table. With `SELECT ... WHERE status = \'queued\' ORDER BY id LIMIT 1 FOR UPDATE`, throughput is no better than one worker. What is the fix?',
-    options: ['Add SKIP LOCKED so each worker takes the next unlocked row', 'Switch to READ UNCOMMITTED', 'Drop the ORDER BY clause', 'Run each worker in its own database connection with a longer statement timeout'],
+    options: ['Add SKIP LOCKED so each worker takes the next unlocked row', 'Switch the workers\' sessions to READ UNCOMMITTED isolation', 'Drop the ORDER BY clause', 'Run each worker in its own database connection with a longer statement timeout'],
     answer: 0,
     hints: ['What does worker 2 do while worker 1 holds the first row?'],
     explanation: 'Every worker targets the same first row and waits for its lock. `SKIP LOCKED` makes each one pass over rows already held and claim the next free job, which is exactly the queue semantics you want.',
@@ -653,11 +658,11 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
     prompt: 'T1 moves money from account 7 to account 3; T2 moves money from 3 to 7, at the same moment. Both lock `from` first, then `to`.',
     steps: [
       { text: 'T1 locks row 7. T2 locks row 3. Now T1 asks for row 3.',
-        question: 'What happens to T1?', options: ['It waits for T2 to release row 3', 'It gets row 3 immediately', 'It aborts at once'], answer: 0 },
+        question: 'What happens to T1?', options: ['It waits for T2 to release row 3', 'It gets row 3 immediately, since T2 only read it', 'It aborts at once'], answer: 0 },
       { text: 'T1 waits on T2. Then T2 asks for row 7, which T1 holds, so T2 waits on T1. The wait-for graph is T1 -> T2 -> T1: a cycle.',
-        question: 'What does the database do?', options: ['Detects the cycle and aborts one transaction as the victim', 'Waits forever', 'Commits both in some order'], answer: 0 },
+        question: 'What does the database do?', options: ['Detects the cycle and aborts one transaction as the victim', 'Waits forever', 'Commits both, applying the two transfers in the order they arrived'], answer: 0 },
       { text: 'The deadlock detector aborts one (say T2) with a deadlock error. T1 proceeds. The application must retry T2.',
-        question: 'Which change prevents the deadlock entirely?', options: ['Lock the lower account id first in every transfer', 'Lock the larger amount first', 'Use a longer lock timeout'], answer: 0 },
+        question: 'Which change prevents the deadlock entirely?', options: ['Lock the lower account id first in every transfer', 'Lock the larger amount first', 'Use a longer lock timeout so the waiting transfer can finish'], answer: 0 },
       { text: 'With ascending-id ordering, both transfers lock row 3 first. The second one waits on row 3 before holding anything, so no cycle can form. Keep the retry anyway: other code paths may still lock in a different order.' },
     ],
     hints: ['A cycle needs opposite acquisition orders.'],
@@ -675,6 +680,7 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
       [{ r1: 'c', r2: 'a', r3: 'b', r4: 'x', r5: 'y' }, { a: 'r1', b: 'r2', c: 'r3', x: 'r5', y: 'r4', z: 'r1' }],
       [{ r1: 'a' }, { b: 'r1', c: 'r9' }],
       [{}, {}],
+      [{ rm: 'm', rc: 'c', rk: 'k' }, { a: 'rm', m: 'rc', c: 'rk', k: 'rm' }],
     ].map((args) => ({ args, expect: waitForCycles(...args) })),
     starter: S('waitForCycles(held, wanted)'),
     solution: sol(waitForCycles),
@@ -861,7 +867,13 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
         const r = mod.resolveDeadlocks(held, wanted, txns);
         assert.deepStrictEqual(r, ${JSON.stringify(resolveDeadlocks(HELD, WANTED, TXNS))});
         assert.deepStrictEqual(r.victims, ['T2']);
-        assert.deepStrictEqual(held, ${JSON.stringify(HELD)}, 'inputs are not mutated');`),
+        assert.deepStrictEqual(held, ${JSON.stringify(HELD)}, 'inputs are not mutated');
+        assert.deepStrictEqual(wanted, ${JSON.stringify(WANTED)}, 'wanted is unchanged');`),
+      t('a cycle found from its middle keeps every member', has('resolveDeadlocks') + `
+        const held = { rm: 'm', rc: 'c', rk: 'k' };
+        const wanted = { a: 'rm', m: 'rc', c: 'rk', k: 'rm' };
+        const txns = { a: { startedAt: 1, writes: 0 }, c: { startedAt: 2, writes: 0 }, k: { startedAt: 3, writes: 0 }, m: { startedAt: 9, writes: 0 } };
+        assert.deepStrictEqual(mod.resolveDeadlocks(held, wanted, txns), ${JSON.stringify(resolveDeadlocks({ rm: 'm', rc: 'c', rk: 'k' }, { a: 'rm', m: 'rc', c: 'rk', k: 'rm' }, { a: { startedAt: 1, writes: 0 }, c: { startedAt: 2, writes: 0 }, k: { startedAt: 3, writes: 0 }, m: { startedAt: 9, writes: 0 } }))});`),
       t('two independent cycles', has('resolveDeadlocks') + `
         const held = { r1: 'a', r2: 'b', r3: 'x', r4: 'y' };
         const wanted = { a: 'r2', b: 'r1', x: 'r4', y: 'r3' };

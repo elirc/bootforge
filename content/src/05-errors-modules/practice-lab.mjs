@@ -1,4 +1,5 @@
 import { lesson, module_, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
+import { datesLesson, regexLesson } from './reference.mjs';
 
 // Practice Lab for Errors, Modules & Defensive Code: the whole course reviewed through
 // flashcards, Parsons problems, fill-in, spot-the-bug, matching, and worked examples.
@@ -47,8 +48,6 @@ Next time the card appears, try to say the full list: success, caught throw, unc
   flashcard({ slug: 'card-named-vs-default', front: 'How do you import a named export versus a default export?', back: 'Named: inside braces with the exact exported name, `import { double } from "./math.js"`. Default: bare, under any local name, `import square from "./math.js"`.', explanation: 'Named imports bind by name; the default binds by position, so its local name is your choice.', skills: ['modules'] }),
   flashcard({ slug: 'card-namespace-default', front: 'After `import * as math from "./math.js"`, where is the default export?', back: 'On the namespace object under the key `default`: `math.default(3)`.', explanation: 'A namespace import bundles every export into one object, and the default export is stored as `default`.', skills: ['modules'] }),
   flashcard({ slug: 'card-live-bindings', front: 'Are ES module imports copies of the exported values?', back: 'No. They are **live bindings**: if the exporting module changes the variable, importers see the new value. Importers cannot reassign an imported binding.', explanation: 'An import is a read-only view of the original variable, not a snapshot.', skills: ['modules'] }),
-  flashcard({ slug: 'card-closure', front: 'What is a closure, and why does it give truly private state?', back: 'A function together with the variables in scope where it was defined. Those variables stay alive with the function, and code outside can only reach them through the functions you return.', explanation: 'Unlike an `_underscore` property, a closed-over variable has no name outside its scope.', skills: ['closures'] }),
-  flashcard({ slug: 'card-factory-instances', front: 'Why do two calls to `makeCounter()` produce independent counters?', back: 'Each call creates a fresh scope with its own `count` variable, and each returned function closes over its own copy.', explanation: 'Scopes are created per call, not per function definition.', skills: ['closures'] }),
   flashcard({ slug: 'card-utc-month', front: 'What does `new Date("2024-03-15T00:00:00Z").getUTCMonth()` return?', back: '`2`. Months are 0-indexed (January is 0), while days of the month start at 1.', explanation: 'Add 1 when you display a month number, and index a names array directly with the 0-based month.', skills: ['timestamps'] }),
   flashcard({ slug: 'card-inject-now', front: 'Why should a function like `isOverdue` take the current time as a parameter instead of calling `Date.now()`?', back: 'A hidden clock read gives different answers on different days, so tests flake and bugs cannot be replayed. Passing "now" in makes the function pure and deterministic.', explanation: 'This is dependency injection in its smallest form: the caller, or the test, controls time.', skills: ['timestamps', 'testing'] }),
   flashcard({ slug: 'card-regex-anchors', front: 'Why does `/\\d+/.test("item42")` return `true`, and how do you require only digits?', back: 'Without anchors a pattern matches anywhere in the string. Use `/^\\d+$/` so the digits must run from the start (`^`) to the end (`$`).', explanation: 'Forgotten anchors are the most common bug in validation regexes.', skills: ['regex-basics'] }),
@@ -162,32 +161,6 @@ Reasoning: the signature comes first and the final \`}\` last. The risky call, \
     hints: ['Which of `Math.min` and `Math.max` puts a ceiling on a number?'],
     explanation: 'Bad or missing input falls back to 20 instead of throwing, because users edit URLs. `Math.min(n, 100)` caps greedy values. `Math.max` would do the opposite and force every page to at least 100.',
     skills: ['crud-validation'],
-  }),
-  parsonsEx({
-    slug: 'parsons-counter-factory', title: 'Counter factory', difficulty: 1,
-    prompt: 'Arrange the lines into `makeCounter(start)`, which returns a function that adds 1 to a private count and returns the new count.',
-    lines: ['function makeCounter(start) {', '  let count = start;', '  return function next() {', '    count += 1;', '    return count;', '  };', '}'],
-    distractors: ['  const count = start;'],
-    hints: ['The private variable is reassigned on every call.'],
-    explanation: '`count` lives in the factory scope, so each `makeCounter` call gets its own. It must be `let` because `count += 1` reassigns it; the `const` distractor would throw on the first call.',
-    skills: ['closures'],
-  }),
-  parsonsEx({
-    slug: 'parsons-once', title: 'Run only once',
-    prompt: 'Arrange the lines into `once(fn)`: the returned function calls `fn` the first time and returns that same result on every later call.',
-    lines: ['function once(fn) {', '  let cache = null;', '  return (...args) => {', '    if (cache === null) cache = { value: fn(...args) };', '    return cache.value;', '  };', '}'],
-    hints: ['The state must survive between calls, so it lives outside the returned function.'],
-    explanation: 'The `cache` variable is closed over, so it persists across calls. Wrapping the result in `{ value }` means even a result of `null` or `undefined` is remembered.',
-    skills: ['closures'],
-  }),
-  parsonsEx({
-    slug: 'parsons-memoize', title: 'Memoize a function',
-    prompt: 'Arrange the lines into `memoize(fn)` for one-argument functions: compute `fn(key)` once per key and reuse the cached value afterward.',
-    lines: ['function memoize(fn) {', '  const cache = new Map();', '  return (key) => {', '    if (!cache.has(key)) {', '      cache.set(key, fn(key));', '    }', '    return cache.get(key);', '  };', '}'],
-    distractors: ['    const cache = new Map();'],
-    hints: ['If the Map is created inside the returned function, what happens on every call?'],
-    explanation: 'The Map is created once, in the outer scope, and every call shares it. The distractor creates a fresh Map on each call, so nothing would ever be cached.',
-    skills: ['closures', 'memoization'],
   }),
   parsonsEx({
     slug: 'parsons-add-days', title: 'Add days to a date',
@@ -362,15 +335,6 @@ function loadOr(fetchUser, id, fallback) {
     skills: ['modules'],
   }),
   fillEx({
-    slug: 'fill-closure-counter', title: 'Private counter',
-    prompt: 'Fill the blank so each counter keeps its own count that it can update.',
-    template: 'function makeCounter() {\n  ___ count = 0;\n  return () => ++count;\n}',
-    blanks: [['let']],
-    hints: ['The variable is reassigned by `++`.'],
-    explanation: '`count` must be reassignable, so it needs `let`. Because it is declared inside the factory, each call to `makeCounter` gets a fresh, private copy.',
-    skills: ['closures'],
-  }),
-  fillEx({
     slug: 'fill-utc-month', title: 'Month number',
     prompt: 'Fill the blank so `month` is `3` for March, the same on every machine.',
     template: 'const d = new Date("2024-03-15T00:00:00Z");\nconst month = d.___() + 1;',
@@ -387,42 +351,6 @@ function loadOr(fetchUser, id, fallback) {
     hints: ['One anchor pins the start of the string, the other pins the end.'],
     explanation: '`^` requires the match to start at the beginning and `$` requires it to end at the end, so no other characters can surround the digits.',
     skills: ['regex-basics'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-failures', title: 'Kinds of failure', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'A failure that may succeed if you try again later, such as a timeout, is called ___. A failure that will fail the same way every time, such as a validation error, is called ___. Checking input where it enters your code and throwing right away is called failing ___.',
-    blanks: [['transient', 'retryable', 'temporary'], ['permanent'], ['fast']],
-    hints: ['The systems view lesson sorted failures into two groups before deciding whether to retry.'],
-    explanation: 'Transient failures are worth retrying with backoff; permanent ones are not. Failing fast at the boundary keeps the error message close to the real cause.',
-    skills: ['reliability'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-reliability', title: 'Reliability terms', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Waiting longer after each failed attempt is called exponential ___. A component that stops calling a failing dependency for a cooldown period is called a circuit ___. The number of failures an SLO allows in a period is called the error ___.',
-    blanks: [['backoff', 'back-off'], ['breaker'], ['budget']],
-    hints: ['All three terms appear in the systems view lesson.'],
-    explanation: 'Exponential backoff spaces out retries, a circuit breaker fails fast while a dependency recovers, and the error budget turns an SLO into a concrete count of allowed failures.',
-    skills: ['reliability'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-modules', title: 'Module facts', mode: 'text',
-    prompt: 'Fill each blank with one word (a number may be written as a digit).',
-    template: 'ES module imports are ___ bindings, so importers see later changes to the exported variable. A module may contain at most ___ default export. A function together with the variables it captured from where it was defined is called a ___.',
-    blanks: [['live'], ['one', '1'], ['closure']],
-    hints: ['Think about what happens when an exporting module changes a variable after it was imported.'],
-    explanation: 'Imports are live, read-only views of the exporting module\'s variables. The default export is a single slot. Closures are how module-level and factory-level state stays private.',
-    skills: ['modules', 'closures'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-results', title: 'Throw or return?', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'For an expected, user-facing failure such as bad form input, return a result ___ instead of throwing. The field every result shares, so callers can branch on it, is called ___. A broken invariant caused by a programmer mistake should ___.',
-    blanks: [['object'], ['ok'], ['throw']],
-    hints: ['The two result shapes are `{ ok: true, value }` and `{ ok: false, error }`.'],
-    explanation: 'Result objects make routine failures plain values that can be collected and reported. The `ok` flag discriminates the two shapes. Programmer errors should throw so they fail fast and loudly.',
-    skills: ['error-handling'],
   }),
 ]);
 
@@ -648,38 +576,6 @@ Symptom: when the database is down, the page says "not found" instead of showing
     skills: ['debugging', 'modules'],
   }),
   spotEx({
-    slug: 'spot-shared-counter', title: 'Counters share state',
-    prompt: '`const a = makeCounter(); const b = makeCounter(); a(); b();` gives 1 then 2, but each counter should start at 1 independently. Click the buggy line.',
-    code: code`
-      let count = 0;
-      function makeCounter() {
-        return () => {
-          count += 1;
-          return count;
-        };
-      }`,
-    bugLines: [1],
-    hints: ['Where is the state created, and how many times?'],
-    explanation: '`count` is declared once at module level, so every counter closes over the same variable. Moving the declaration inside `makeCounter` gives each call its own `count`.',
-    skills: ['debugging', 'closures'],
-  }),
-  spotEx({
-    slug: 'spot-leaky-store', title: 'Private state escapes',
-    prompt: 'After `store.list().length = 0`, the store is empty, so callers can wipe its private data. Click the buggy line.',
-    code: code`
-      function makeTodoStore() {
-        const todos = [];
-        return {
-          add(title) { todos.push({ title }); },
-          list() { return todos; },
-        };
-      }`,
-    bugLines: [5],
-    hints: ['What does `list` hand to the caller: the array itself, or a copy?'],
-    explanation: 'Line 5 returns the internal array, so callers can mutate it. Returning a copy such as `[...todos]` keeps the closure state private.',
-    skills: ['debugging', 'closures'],
-  }),
-  spotEx({
     slug: 'spot-month-off-by-one', title: 'Wrong month label',
     prompt: '`monthLabel("2024-03-15T00:00:00Z")` returns `"Feb"` instead of `"Mar"`. Click the buggy line.',
     code: code`
@@ -813,13 +709,6 @@ Start with the pair you are surest of. If you know \`?.\` is about property chai
     skills: ['modules'],
   }),
   matchEx({
-    slug: 'match-closure-patterns', title: 'Closure patterns', difficulty: 2,
-    prompt: 'Match each factory with what its closed-over state does.',
-    pairs: [['`makeCounter()`', 'Remembers a number that grows each call'], ['`once(fn)`', 'Remembers the first result and reuses it'], ['`memoize(fn)`', 'Remembers results per argument in a Map'], ['`makeLimiter(max)`', 'Remembers attempts and refuses past a limit']],
-    explanation: 'All four keep private state in a variable captured by the returned function. What differs is the state: a count, a single cached result, a cache keyed by input, or an attempt tally.',
-    skills: ['closures'],
-  }),
-  matchEx({
     slug: 'match-date-getters', title: 'Date getters', difficulty: 2,
     prompt: 'For `const d = new Date("2024-03-15T00:00:00Z")` (a Friday), match each call with its result.',
     pairs: [['`d.getUTCFullYear()`', '2024'], ['`d.getUTCMonth()`', '2'], ['`d.getUTCDate()`', '15'], ['`d.getUTCDay()`', '5'], ['`d.toISOString().slice(0, 10)`', '2024-03-15']],
@@ -903,11 +792,19 @@ Use the same loop on every example in this lesson:
     prompt: 'Trace what this prints:\n\n```js\nfunction attempt(fail) {\n  try {\n    if (fail) throw new Error("nope");\n    return "from try";\n  } catch (err) {\n    return "from catch";\n  } finally {\n    console.log("finally ran");\n  }\n}\nconsole.log(attempt(false));\nconsole.log(attempt(true));\n```',
     steps: [
       { text: 'Start with `attempt(false)`. The guard does not throw, so the `try` block reaches `return "from try"`. The return value is now decided.',
-        question: 'Before the caller receives "from try", does anything else run?', options: ['No, return exits immediately', 'Yes, the finally block runs first and prints "finally ran"', 'Yes, the catch block runs'], answer: 1 },
+        question: 'Before the caller receives "from try", does anything else run?', options: [
+            'No: `return` leaves the function before anything else can run',
+            'Yes: the finally block runs first and prints "finally ran"',
+            'Yes, the catch block runs',
+          ], answer: 1 },
       { text: '`finally` runs after the return value is decided but before the function hands it back. So the output so far is `finally ran`, then `from try`.',
         question: 'Now `attempt(true)`. Which return statement decides its value?', options: ['return "from try"', 'return "from catch"', 'Neither; the error propagates'], answer: 1 },
       { text: 'The throw skips `return "from try"`, and the `catch` handles the error by returning `"from catch"`. Because the error was handled, nothing propagates.',
-        question: 'Does "finally ran" print again for the second call?', options: ['Yes, finally runs after a catch too', 'No, finally only runs once per program'], answer: 0 },
+        question: 'Does "finally ran" print again for the second call?', options: [
+            'Yes, finally runs after a catch too',
+            'No, finally only runs once per program',
+            'Only if the catch block rethrows',
+          ], answer: 0 },
       { text: 'Full output:\n\n```\nfinally ran\nfrom try\nfinally ran\nfrom catch\n```\n\n`finally` runs on every exit path, which is why it is the right home for cleanup.' },
     ],
     hints: ['`finally` runs between deciding a return value and delivering it.'],
@@ -921,9 +818,17 @@ Use the same loop on every example in this lesson:
       { text: 'Convert first: `const n = Number(text);`. Now decide which guard must come first.',
         question: 'What is `Number("abc")`, and would a check like `n < 0` catch it?', options: ['`0`, and yes', '`NaN`, and no, because every comparison with NaN is false', '`undefined`, and yes'], answer: 1 },
       { text: '`Number("abc")` is `NaN`, and `NaN < 0` and `NaN > 150` are both false, so it would slip through range checks. The NaN guard goes first:\n\n```js\nif (Number.isNaN(n)) throw new Error("age must be a number");\n```',
-        question: 'What should `parseAge("4.5")` do?', options: ['Return 4.5', 'Round to 5', 'Throw, because an age must be a whole number'], answer: 2 },
+        question: 'What should `parseAge("4.5")` do?', options: [
+            'Return 4.5 unchanged, since it is still a valid number',
+            'Round to 5',
+            'Throw: an age must be a whole number',
+          ], answer: 2 },
       { text: 'The spec says integer, so add `if (!Number.isInteger(n)) throw new Error("age must be a whole number");`. Then the range guard.',
-        question: 'Which range check is correct for 0 to 150 inclusive?', options: ['`if (n < 0 || n > 150) throw ...`', '`if (n <= 0 || n >= 150) throw ...`'], answer: 0 },
+        question: 'Which range check is correct for 0 to 150 inclusive?', options: [
+            '`if (n < 0 || n > 150) throw ...`',
+            '`if (n <= 0 || n >= 150) throw ...`',
+            '`if (n < 0 && n > 150) throw ...`',
+          ], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction parseAge(text) {\n  const n = Number(text);\n  if (Number.isNaN(n)) throw new Error("age must be a number");\n  if (!Number.isInteger(n)) throw new Error("age must be a whole number");\n  if (n < 0 || n > 150) throw new Error("age must be 0 to 150");\n  return n;\n}\n```\n\nEach guard is more specific than the one before, and each message names the exact rule that failed.' },
     ],
     hints: ['NaN fails every comparison, so it needs its own check.'],
@@ -951,7 +856,11 @@ Use the same loop on every example in this lesson:
     prompt: 'Goal: define `NotFoundError` with a `code` of `"NOT_FOUND"`, throw it from `getUser`, and turn it into a 404 response at the boundary while other errors become 500.',
     steps: [
       { text: 'Define the class:\n\n```js\nclass NotFoundError extends Error {\n  constructor(resource, id) {\n    super(`${resource} ${id} not found`);\n    this.name = "NotFoundError";\n    this.code = "NOT_FOUND";\n  }\n}\n```',
-        question: 'For `const e = new NotFoundError("user", 7)`, what is `e instanceof Error`?', options: ['`true`', '`false`, it is only a NotFoundError'], answer: 0 },
+        question: 'For `const e = new NotFoundError("user", 7)`, what is `e instanceof Error`?', options: [
+            '`true`',
+            '`false`, it is only a NotFoundError',
+            '`true`, but only after `.name` is set',
+          ], answer: 0 },
       { text: '`instanceof` walks the prototype chain, so `e` is both a `NotFoundError` and an `Error`. Now throw it: `getUser(users, id)` does `const u = users.find((x) => x.id === id); if (!u) throw new NotFoundError("user", id); return u;`.',
         question: 'At the boundary, which check should decide that the response is 404?', options: ['`err.message.includes("not found")`', '`err instanceof NotFoundError`', '`err.name.length > 0`'], answer: 1 },
       { text: 'Type checks survive message rewording; text checks do not. The boundary function:\n\n```js\nfunction toResponse(err) {\n  if (err instanceof NotFoundError) return { status: 404, body: { code: err.code, error: err.message } };\n  // ...\n}\n```',
@@ -969,9 +878,17 @@ Use the same loop on every example in this lesson:
       { text: 'JavaScript lets you throw any value, so a `catch (e)` block cannot assume `e.message` exists. Start with the common case: `if (e instanceof Error) return { name: e.name, message: e.message };`',
         question: 'For a `TypeError`, what does this return for `name`?', options: ['`"Error"`', '`"TypeError"`', '`undefined`'], answer: 1 },
       { text: 'Built-in subclasses set their own `name`, so a TypeError reports `"TypeError"`. Next, the non-Error values.',
-        question: 'What should `normalizeError("disk full")` return?', options: ['`{ name: "Error", message: "disk full" }`', '`{ name: "string", message: undefined }`', 'It should throw'], answer: 0 },
+        question: 'What should `normalizeError("disk full")` return?', options: [
+            '`{ name: "Error", message: "disk full" }`',
+            '`{ name: "string", message: undefined }`',
+            'It should throw a TypeError for the string',
+          ], answer: 0 },
       { text: 'Treat any non-Error as a generic `"Error"` and convert the value to text with `String(e)`. `String(null)` is `"null"` and `String(42)` is `"42"`, and `String` never throws for these values.',
-        question: 'Why use `String(e)` instead of `e.toString()`?', options: ['They are identical in every case', '`null.toString()` throws a TypeError, while `String(null)` returns "null"'], answer: 1 },
+        question: 'Why use `String(e)` instead of `e.toString()`?', options: [
+            'They are identical in every case',
+            '`null.toString()` throws; `String(null)` returns "null"',
+            '`String(null)` throws, while `null.toString()` gives "null"',
+          ], answer: 1 },
       { text: 'Final version:\n\n```js\nfunction normalizeError(e) {\n  if (e instanceof Error) return { name: e.name, message: e.message };\n  return { name: "Error", message: String(e) };\n}\n```\n\nA logging or response layer can now treat every failure the same way.' },
     ],
     explanation: 'Normalizing at the catch site removes guesswork downstream. Real Errors keep their name and message, and anything else is wrapped in a predictable shape using `String`, which is safe for `null` and `undefined`.',
@@ -982,9 +899,17 @@ Use the same loop on every example in this lesson:
     prompt: 'Goal: `validateOrder(order)` returns `{ ok: true, value: { qty, email } }` or `{ ok: false, errors: [...] }` listing **every** problem. `qty` must be a whole number of at least 1; `email` must contain `@`.',
     steps: [
       { text: 'Bad orders are expected user input, not bugs, so this function returns results instead of throwing. Start with `const errors = [];`.',
-        question: 'For `{ qty: 0, email: "x" }`, how many errors should be reported?', options: ['1, stop at the first problem', '2, one for qty and one for email'], answer: 1 },
+        question: 'For `{ qty: 0, email: "x" }`, how many errors should be reported?', options: [
+            '1, stop at the first problem',
+            '2, one for qty and one for email',
+            '3: one per field, including the valid name',
+          ], answer: 1 },
       { text: 'A collecting validator checks every field: \n\n```js\nif (!Number.isInteger(order.qty) || order.qty < 1) errors.push("qty must be a whole number >= 1");\nif (typeof order.email !== "string" || !order.email.includes("@")) errors.push("email is invalid");\n```',
-        question: 'Why check `typeof order.email !== "string"` before calling `includes`?', options: ['For speed', 'If email is missing, `undefined.includes` would throw', 'It is not needed'], answer: 1 },
+        question: 'Why check `typeof order.email !== "string"` before calling `includes`?', options: [
+            'For speed, because a typeof check is cheaper than calling includes',
+            'If email is missing, `undefined.includes` would throw',
+            'It is not needed',
+          ], answer: 1 },
       { text: 'The type check short-circuits with `||`, so `includes` is only called on a real string. A missing email becomes an error message instead of a crash.',
         question: 'What should the function return when `errors` is empty?', options: ['`{ ok: true, value: { qty: order.qty, email: order.email } }`', '`{ ok: true, errors: [] }`', '`true`'], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction validateOrder(order) {\n  const errors = [];\n  if (!Number.isInteger(order.qty) || order.qty < 1) errors.push("qty must be a whole number >= 1");\n  if (typeof order.email !== "string" || !order.email.includes("@")) errors.push("email is invalid");\n  if (errors.length) return { ok: false, errors };\n  return { ok: true, value: { qty: order.qty, email: order.email } };\n}\n```\n\nThe success value contains only the checked fields, so unknown extra fields never leak through.' },
@@ -999,7 +924,11 @@ Use the same loop on every example in this lesson:
       { text: 'URLs are typed and edited by people, so a bad value is routine. This function defaults and clamps instead of throwing. Start with parsing: `const p = Number.parseInt(query.page, 10);`.',
         question: 'What is `Number.parseInt(undefined, 10)` when `page` is missing?', options: ['`0`', '`NaN`', '`1`'], answer: 1 },
       { text: 'Missing or garbage input gives `NaN`. So `const page = Number.isNaN(p) || p < 1 ? 1 : p;` falls back to page 1 for `NaN`, `0`, and negatives.',
-        question: 'For size, which expression handles both "garbage becomes 20" and "cap at 100"?', options: ['`Number.isNaN(s) || s < 1 ? 20 : Math.min(s, 100)`', '`Math.max(s || 20, 100)`', '`s ?? 20`'], answer: 0 },
+        question: 'For size, which expression handles both "garbage becomes 20" and "cap at 100"?', options: [
+            '`Number.isNaN(s) || s < 1 ? 20 : Math.min(s, 100)`',
+            '`Math.max(s || 20, 100)`',
+            '`Number.isNaN(s) ? 20 : Math.min(Math.max(s, 1), 1000)`',
+          ], answer: 0 },
       { text: 'Same pattern as page, plus `Math.min` as the ceiling. Last, the offset.',
         question: 'For page 3 and size 20, what is the offset (how many rows to skip)?', options: ['60', '40', '23'], answer: 1 },
       { text: 'Final version:\n\n```js\nfunction paginate(query) {\n  const p = Number.parseInt(query.page, 10);\n  const s = Number.parseInt(query.size, 10);\n  const page = Number.isNaN(p) || p < 1 ? 1 : p;\n  const size = Number.isNaN(s) || s < 1 ? 20 : Math.min(s, 100);\n  return { page, size, offset: (page - 1) * size };\n}\n```\n\nThe offset is computed from the sanitized values, so it is always safe.' },
@@ -1013,7 +942,11 @@ Use the same loop on every example in this lesson:
     prompt: '`stats.js` contains `export default function mean(nums) { ... }` and `export const VERSION = 2;`. Fix `app.js` so it can use both, and also call `mean` through a namespace object.',
     steps: [
       { text: 'The first attempt is `import { mean, VERSION } from "./stats.js";`. It fails with "does not provide an export named \'mean\'".',
-        question: 'Why does `{ mean }` fail?', options: ['The file name is wrong', '`mean` is the default export, and defaults have no import name', 'Functions cannot be imported'], answer: 1 },
+        question: 'Why does `{ mean }` fail?', options: [
+            'The file name `stats.js` is wrong, so the module cannot be found',
+            '`mean` is the default export, and defaults have no import name',
+            'Functions cannot be imported',
+          ], answer: 1 },
       { text: 'Named imports must match exported names, and the default export is not exported under a name. Import the default bare and the named export in braces.',
         question: 'Which line imports both correctly?', options: ['`import mean, { VERSION } from "./stats.js";`', '`import { default, VERSION } from "./stats.js";`', '`import * from "./stats.js";`'], answer: 0 },
       { text: '`import mean, { VERSION } from "./stats.js";` works. The default could be given any local name, such as `average`. Now the namespace form: `import * as stats from "./stats.js";`.',
@@ -1024,21 +957,6 @@ Use the same loop on every example in this lesson:
     skills: ['modules'],
   }),
   stepsEx({
-    slug: 'worked-limiter', title: 'A limiter built on a closure',
-    prompt: 'Goal: `makeLimiter(max)` returns `tryAttempt()`, which returns `true` for the first `max` calls and `false` after that. Each limiter must be independent.',
-    steps: [
-      { text: 'The limiter needs state that survives between calls but that outside code cannot change. Put it in the factory scope:\n\n```js\nfunction makeLimiter(max) {\n  let used = 0;\n  return function tryAttempt() {\n    // ...\n  };\n}\n```',
-        question: 'If `a = makeLimiter(2)` and `b = makeLimiter(2)`, do `a` and `b` share `used`?', options: ['Yes, there is only one `used`', 'No, each call to makeLimiter creates its own `used`'], answer: 1 },
-      { text: 'Each factory call creates a fresh scope, so the limiters are independent. Now the body.',
-        question: 'Which body gives `true, true, false` for `max = 2`?', options: ['`used += 1; return used < max;`', '`if (used >= max) return false; used += 1; return true;`'], answer: 1 },
-      { text: 'Check before counting. The first option returns `true, false, false` for `max = 2`, because after the second increment `used < max` is `2 < 2`, which is false.',
-        question: 'After three calls, what does `a.used` evaluate to from outside?', options: ['`2`', '`undefined`, because `used` is a closed-over variable, not a property'], answer: 1 },
-      { text: 'Final version:\n\n```js\nfunction makeLimiter(max) {\n  let used = 0;\n  return function tryAttempt() {\n    if (used >= max) return false;\n    used += 1;\n    return true;\n  };\n}\n```\n\nThe count is truly private. The only way to affect it is to call `tryAttempt`.' },
-    ],
-    explanation: 'The closure keeps `used` alive and private. Checking the limit before incrementing gives exactly `max` successes, and separate factory calls give separate counters.',
-    skills: ['closures'],
-  }),
-  stepsEx({
     slug: 'worked-due-status', title: 'Due-date status with an injected clock',
     prompt: 'Goal: `dueStatus(dueIso, nowIso)` returns `"overdue"`, `"due-soon"` (due within 2 days, including today), or `"ok"`. Dates are UTC midnight ISO strings.',
     steps: [
@@ -1047,7 +965,11 @@ Use the same loop on every example in this lesson:
       { text: 'A due date in the past gives a negative number: `-2`. So `days < 0` means overdue.',
         question: 'Due `2024-05-12`, now `2024-05-12`. Which status should this be?', options: ['"overdue"', '"due-soon"', '"ok"'], answer: 1 },
       { text: 'Due today is `days === 0`, which is not overdue yet, so it counts as due soon. The rule is `days <= 2` for `"due-soon"` once overdue is excluded.',
-        question: 'In what order should the checks go?', options: ['`days < 0` first, then `days <= 2`, then "ok"', '`days <= 2` first, then `days < 0`'], answer: 0 },
+        question: 'In what order should the checks go?', options: [
+            '`days < 0` first, then `days <= 2`, then "ok"',
+            '`days <= 2` first, then `days < 0`',
+            'Either order works, because the two ranges never overlap',
+          ], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction dueStatus(dueIso, nowIso) {\n  const days = Math.round((new Date(dueIso).getTime() - new Date(nowIso).getTime()) / MS_PER_DAY);\n  if (days < 0) return "overdue";\n  if (days <= 2) return "due-soon";\n  return "ok";\n}\n```\n\nIf `days <= 2` came first, every overdue item (negative days) would be labeled "due-soon".' },
     ],
     hints: ['Negative days mean the due date is in the past.'],
@@ -1059,11 +981,19 @@ Use the same loop on every example in this lesson:
     prompt: 'Goal: `parseRoute(path)` returns `{ resource, id }` for paths like `"/posts/123"`, `{ resource, id: null }` for `"/posts"`, and `null` for anything else.',
     steps: [
       { text: 'Start with the resource: a slash, then lowercase letters, captured: `/^\\/([a-z]+)/`. The `^` anchor makes sure the path starts with it.',
-        question: 'Without a `$` at the end, would `"/posts/123/extra"` be rejected?', options: ['Yes', 'No, an unanchored end lets extra text follow'], answer: 1 },
+        question: 'Without a `$` at the end, would `"/posts/123/extra"` be rejected?', options: [
+            'Yes',
+            'No, an unanchored end lets extra text follow',
+            'Yes, because the `^` anchor already rejects any extra characters',
+          ], answer: 1 },
       { text: 'Add `$` so nothing may follow. Next, the optional id. It is a slash plus digits, and the whole piece may be absent: `(?:\\/(\\d+))?`. The `(?: )` groups without capturing, and the trailing `?` makes the group optional.',
         question: 'For `"/posts"`, what is `m[2]` (the id capture)?', options: ['`""`', '`undefined`, because the optional group did not take part', '`null`'], answer: 1 },
       { text: 'A capture group that did not participate gives `undefined`. The full pattern is `/^\\/([a-z]+)(?:\\/(\\d+))?$/`.',
-        question: 'What should the function do when `path.match(...)` returns `null`?', options: ['Return `null` before reading any groups', 'Read `m[1]` anyway'], answer: 0 },
+        question: 'What should the function do when `path.match(...)` returns `null`?', options: [
+            'Return `null` before reading any groups',
+            'Read `m[1]` anyway',
+            'Throw an error naming the path that did not match',
+          ], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction parseRoute(path) {\n  const m = path.match(/^\\/([a-z]+)(?:\\/(\\d+))?$/);\n  if (m === null) return null;\n  return { resource: m[1], id: m[2] === undefined ? null : Number(m[2]) };\n}\n```\n\nOne anchored pattern both validates the shape and extracts the parts.' },
     ],
     explanation: 'Anchors reject partial matches, a non-capturing optional group handles the missing id, and the null check guards against non-matching paths. The `undefined` capture is normalized to `null` at the boundary.',
@@ -1078,7 +1008,11 @@ Use the same loop on every example in this lesson:
       { text: '`100 * 2 ** 0` is 100 ms. Attempt 2 also fails with 503.',
         question: 'How long is the second sleep?', options: ['100 ms', '200 ms', '400 ms'], answer: 1 },
       { text: '`100 * 2 ** 1` is 200 ms. Attempt 3 succeeds, and `return await fn()` hands the result back. The recorded sleeps are `[100, 200]`.',
-        question: 'If `fn` had thrown status 400 on attempt 1 instead, how many sleeps would there be?', options: ['0, because 400 is permanent and is rethrown immediately', '3, one per remaining attempt'], answer: 0 },
+        question: 'If `fn` had thrown status 400 on attempt 1 instead, how many sleeps would there be?', options: [
+            '0, because 400 is permanent and is rethrown immediately',
+            '3, one per remaining attempt',
+            '1: a client error gets exactly one retry before it is rethrown',
+          ], answer: 0 },
       { text: 'A 400 is the caller\'s fault and fails the same way every time, so it is rethrown at once with no sleeps. Injecting `sleep` lets a test record these delays without actually waiting, the same trick as injecting a clock.' },
     ],
     explanation: 'Exponential backoff doubles the wait after each transient failure, and the first success ends the loop. Permanent errors skip the retry machinery entirely, which prevents retry storms.',
@@ -1086,4 +1020,5 @@ Use the same loop on every example in this lesson:
   }),
 ]);
 
-export default module_('practice-lab', 'Practice Lab', [recall, parsons, fill, spot, matching, worked]);
+// Dates and regex basics live here as short optional reference lessons (wave 15, A-13); the electives own the depth.
+export default module_('practice-lab', 'Practice Lab', [recall, parsons, fill, spot, matching, worked, datesLesson, regexLesson]);

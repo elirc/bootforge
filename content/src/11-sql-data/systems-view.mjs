@@ -77,9 +77,9 @@ The first plan says \`SCAN\`: SQLite will visit every row and test the condition
       slug: 'quiz-offset-cost',
       prompt: 'An endpoint pages through 10 million orders with `ORDER BY id LIMIT 20 OFFSET ?`. Why does page 400,000 get slow, and what fixes it?',
       options: [
-        'LIMIT is slow on large tables; remove it',
-        'The database still steps past all 8 million skipped rows. Keyset pagination (`WHERE id > :lastSeenId ORDER BY id LIMIT 20`) jumps straight to the start of the page',
-        'OFFSET values above 1 million are not allowed',
+        'LIMIT is slow on large tables, so remove it and slice the rows in the app',
+        'The skipped rows are still read; use keyset paging (`WHERE id > ?`)',
+        'OFFSET above 1 million is rejected by SQLite, so the query fails outright',
         'Adding more replicas makes OFFSET constant-time',
       ],
       answer: 1,
@@ -94,8 +94,8 @@ The first plan says \`SCAN\`: SQLite will visit every row and test the condition
         'A user edits their display name (the write goes to the primary) and the app immediately reloads the profile from a read replica that is 2 seconds behind. What do they see, and what is a common fix?',
       options: [
         'The new name; replicas are always current',
-        'The old name. Route that user\'s reads to the primary (or to a replica known to have caught up) for a short time after they write',
-        'An error, because replicas reject reads during lag',
+        'The old name; read from the primary for a short time after a write',
+        'An error: a replica refuses reads while it is behind the primary, so retry',
         'Half old and half new name',
       ],
       answer: 1,

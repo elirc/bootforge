@@ -1,0 +1,207 @@
+{
+ "course": "design-mock-loops",
+ "generatedAt": "2026-11-14T15:36:40.265Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 326,
+ "mutable": 54,
+ "mutants": 316,
+ "killed": 302,
+ "survived": 14,
+ "exercisesWithSurvivors": 10,
+ "byClass": {
+  "constant-return": {
+   "generated": 35,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 57,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 75,
+   "survived": 1
+  },
+  "compare-flip": {
+   "generated": 68,
+   "survived": 8
+  },
+  "off-by-one": {
+   "generated": 29,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 16,
+   "survived": 4
+  },
+  "early-return-first": {
+   "generated": 13,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 5,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 7,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 4,
+   "survived": 1
+  },
+  "sql-no-order": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 4,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "design-mock-loops/approvals/approvals-answer/resolve-delegate": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.to > b.to`",
+    "line": 8,
+    "diff": "        .filter((d) => d.from === cur && d.start <= now && now < d.end)\n-       .sort((a, b) => b.start - a.start || (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));\n+       .sort((a, b) => b.start - a.start || (a.to < b.to ? -1 : a.to >= b.to ? 1 : 0));\n      if (!active.length) return { approver: cur, chain, cycle: false };",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.to < b.to`",
+    "line": 8,
+    "diff": "        .filter((d) => d.from === cur && d.start <= now && now < d.end)\n-       .sort((a, b) => b.start - a.start || (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));\n+       .sort((a, b) => b.start - a.start || (a.to <= b.to ? -1 : a.to > b.to ? 1 : 0));\n      if (!active.length) return { approver: cur, chain, cycle: false };",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-mock-loops/approvals/approvals-answer/route-request": [
+   {
+    "class": "guard-order",
+    "description": "guard `w.minAmount !== undefined && request.amo` and guard `w.maxAmount !== undefined && request.amo` swapped",
+    "line": 6,
+    "diff": "      const w = s.when ?? {};\n-     if (w.minAmount !== undefined && request.amount < w.minAmount) continue;\n-     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n+     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n+     if (w.minAmount !== undefined && request.amount < w.minAmount) continue;\n      if (w.categories !== undefined && !w.categories.includes(request.category)) continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `w.maxAmount !== undefined && request.amo` and guard `w.categories !== undefined && !w.categor` swapped",
+    "line": 7,
+    "diff": "      if (w.minAmount !== undefined && request.amount < w.minAmount) continue;\n-     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n-     if (w.categories !== undefined && !w.categories.includes(request.category)) continue;\n+     if (w.categories !== undefined && !w.categories.includes(request.category)) continue;\n+     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n      const approvers = s.approvers.filter((a) => a !== request.requester);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "design-mock-loops/approvals/approvals-answer/run-approvals": [
+   {
+    "class": "guard-order",
+    "description": "guard `w.minAmount !== undefined && request.amo` and guard `w.maxAmount !== undefined && request.amo` swapped",
+    "line": 6,
+    "diff": "      const w = s.when ?? {};\n-     if (w.minAmount !== undefined && request.amount < w.minAmount) continue;\n-     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n+     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n+     if (w.minAmount !== undefined && request.amount < w.minAmount) continue;\n      if (w.categories !== undefined && !w.categories.includes(request.category)) continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `w.maxAmount !== undefined && request.amo` and guard `w.categories !== undefined && !w.categor` swapped",
+    "line": 7,
+    "diff": "      if (w.minAmount !== undefined && request.amount < w.minAmount) continue;\n-     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n-     if (w.categories !== undefined && !w.categories.includes(request.category)) continue;\n+     if (w.categories !== undefined && !w.categories.includes(request.category)) continue;\n+     if (w.maxAmount !== undefined && request.amount >= w.maxAmount) continue;\n      const approvers = s.approvers.filter((a) => a !== request.requester);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "design-mock-loops/billing/billing-answer/build-invoice": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `sub.discountPct > 0`",
+    "line": 11,
+    "diff": "    const subtotal = lines.reduce((s, l) => s + l.cents, 0);\n-   if (sub.discountPct > 0 && subtotal > 0) {\n+   if (sub.discountPct >= 0 && subtotal > 0) {\n      const off = Math.round((subtotal * sub.discountPct) / 100);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `subtotal > 0`",
+    "line": 11,
+    "diff": "    const subtotal = lines.reduce((s, l) => s + l.cents, 0);\n-   if (sub.discountPct > 0 && subtotal > 0) {\n+   if (sub.discountPct > 0 && subtotal >= 0) {\n      const off = Math.round((subtotal * sub.discountPct) / 100);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-mock-loops/billing/billing-deep-dive/renewal-spread": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `m < windowMin`",
+    "line": 13,
+    "diff": "      let m = fnv1a(id) % windowMin;\n-     while (m < windowMin && load[m] >= perMinute) m++;\n+     while (m <= windowMin && load[m] >= perMinute) m++;\n      if (m === windowMin) { overflow.push(id); continue; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-mock-loops/bulk-io/import-answer/resumable-import": [
+   {
+    "class": "equality-flip",
+    "description": "`===` → `!==` in `crashAt.row === j`",
+    "line": 22,
+    "diff": "          else unchanged++;\n-         if (crashAt && crashAt.chunk === i && crashAt.row === j) throw new Error('crash');\n+         if (crashAt && crashAt.chunk === i && crashAt.row !== j) throw new Error('crash');\n        });",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   }
+  ],
+  "design-mock-loops/flag-service/flags-answer/simulate-rollout": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 18,
+    "diff": "      .filter((id) => seenAt[id] - publishAt > deadlineMs)\n-     .sort((a, b) => seenAt[b] - seenAt[a] || (a < b ? -1 : 1));\n+     .sort((a, b) => seenAt[b] - seenAt[a] || (a <= b ? -1 : 1));\n    const withinPct = Math.round((100 * (ids.length - stragglers.length)) / ids.length);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-mock-loops/flag-service/flags-deep-dive/config-client": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `res.snapshot.version > snap.version`",
+    "line": 10,
+    "diff": "        const res = await fetchFn(snap.version);\n-       if (res.status === 200 && res.snapshot.version > snap.version) {\n+       if (res.status === 200 && res.snapshot.version >= snap.version) {\n          snap = res.snapshot;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-mock-loops/metering/metering-deep-dive/rate-usage": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < tiers.length`",
+    "line": 10,
+    "diff": "    let total = 0;\n-   for (let i = 0; i < tiers.length && prev < qty; i++) {\n+   for (let i = 0; i <= tiers.length && prev < qty; i++) {\n      const cap = tiers[i].upTo === null ? qty : Math.min(qty, tiers[i].upTo);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-mock-loops/platform-cases/tracker/create-project-limited": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (3 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 7,
+    "diff": "  export function createProject(db, { workspaceId, projectId, name }) {\n-   db.exec('BEGIN IMMEDIATE');\n+   ;\n    try {\n  …\n      db.prepare('INSERT INTO projects(workspace_id, id, name) VALUES (?, ?, ?)').run(workspaceId, projectId, name);\n-     db.exec('COMMIT');\n+     ;\n      return { used: used + 1, limit };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 71
+}

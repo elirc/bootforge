@@ -1,0 +1,406 @@
+{
+  "course": "interview-concepts",
+  "modules": {
+    "js-async": [
+      {
+        "id": "interview-concepts/js-async/write-the-classics",
+        "idea": "Write debounce, memoize, Promise.all and a small LRU from memory and explain each line.",
+        "why": "Still the most common frontend and full-stack screen questions.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/js-async/core-js",
+          "interview-concepts/js-async/async"
+        ],
+        "exercises": [
+          "interview-concepts/js-async/async/promise-all",
+          "interview-concepts/js-async/async/promise-all-settled",
+          "interview-concepts/js-async/async/quiz-await-loop",
+          "interview-concepts/js-async/core-js/memoize",
+          "interview-concepts/js-async/async/debounce",
+          "interview-concepts/js-async/async/throttle-times"
+        ],
+        "laterCourses": [
+          "functions-deep",
+          "async-js"
+        ],
+        "senior": "Covers edge cases (rejection order, this binding, cache eviction) and where each is used in real code."
+      },
+      {
+        "id": "interview-concepts/js-async/explain-event-loop",
+        "idea": "Explain the event loop as: run the stack, drain all microtasks, then take one macrotask, and predict an output with it.",
+        "why": "Tests a real mental model, not trivia.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/js-async/async"
+        ],
+        "exercises": [
+          "interview-concepts/js-async/async/promise-all",
+          "interview-concepts/js-async/async/promise-all-settled",
+          "interview-concepts/js-async/async/output-event-loop",
+          "interview-concepts/js-async/async/debounce",
+          "interview-concepts/js-async/async/throttle-times",
+          "interview-concepts/js-async/async/map-limit"
+        ],
+        "laterCourses": [
+          "read-js/async-order"
+        ],
+        "senior": "Connects it to a production bug (a blocked loop, starved I/O)."
+      },
+      {
+        "id": "interview-concepts/js-async/closures-with-a-use",
+        "idea": "Explain closures with a concrete use (once(), a counter, a stale closure in an effect), not a definition.",
+        "why": "Interviewers want the mechanism tied to code.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "interview-concepts/js-async/core-js"
+        ],
+        "exercises": [
+          "interview-concepts/js-async/core-js/curry",
+          "interview-concepts/js-async/core-js/diff-paths",
+          "interview-concepts/js-async/core-js/quiz-var-loop",
+          "interview-concepts/js-async/core-js/spot-once",
+          "interview-concepts/js-async/core-js/memoize",
+          "interview-concepts/js-async/core-js/flatten-depth"
+        ],
+        "laterCourses": [
+          "read-js/closures-this"
+        ],
+        "senior": "Brings up memory retention and a real stale-closure bug."
+      }
+    ],
+    "typescript": [
+      {
+        "id": "interview-concepts/typescript/narrow-unknown",
+        "idea": "Narrow unknown with type guards and discriminated unions; any switches checking off and spreads silently.",
+        "why": "The TypeScript question every full-stack loop asks.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/typescript/ts-types",
+          "interview-concepts/typescript/ts-narrowing"
+        ],
+        "exercises": [
+          "interview-concepts/typescript/ts-types/is-user",
+          "interview-concepts/typescript/ts-narrowing/area",
+          "interview-concepts/typescript/ts-narrowing/observable",
+          "interview-concepts/typescript/ts-types/quiz-runtime-check",
+          "interview-concepts/typescript/ts-narrowing/quiz-narrow-null",
+          "interview-concepts/typescript/ts-narrowing/spot-narrowing-null"
+        ],
+        "laterCourses": [
+          "read-ts/types-as-docs"
+        ],
+        "senior": "Talks about validating at runtime boundaries (zod-style) so static and runtime types agree."
+      },
+      {
+        "id": "interview-concepts/typescript/structural-and-generic",
+        "idea": "Types are structural, and generics with constraints keep a function precise about what it returns.",
+        "why": "Explains most compiler errors people hit.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/typescript/ts-types"
+        ],
+        "exercises": [
+          "interview-concepts/typescript/ts-types/pick",
+          "interview-concepts/typescript/ts-types/bucket-by",
+          "interview-concepts/typescript/ts-types/schema",
+          "interview-concepts/typescript/ts-types/worked-pick",
+          "interview-concepts/typescript/ts-types/card-structural",
+          "interview-concepts/typescript/ts-types/fill-keyof"
+        ],
+        "laterCourses": [
+          "read-ts/types-as-docs"
+        ],
+        "senior": "Gives a concrete API-client example where the generic prevents a bug."
+      },
+      {
+        "id": "interview-concepts/typescript/types-erase-at-runtime",
+        "idea": "Types disappear at runtime, so network, storage and user data are validated even in fully typed code.",
+        "why": "The \"why is TypeScript not enough?\" question.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/typescript/ts-narrowing"
+        ],
+        "exercises": [
+          "interview-concepts/typescript/ts-narrowing/area",
+          "interview-concepts/typescript/ts-narrowing/parse-config",
+          "interview-concepts/typescript/ts-narrowing/card-exhaustive"
+        ],
+        "laterCourses": [
+          "read-ts/types-as-docs"
+        ],
+        "senior": "Names where in the request path validation sits."
+      }
+    ],
+    "http-apis": [
+      {
+        "id": "interview-concepts/http-apis/method-semantics-decide-retries",
+        "idea": "GET, PUT and DELETE are idempotent and POST is not, and that decides what a client or proxy may safely retry.",
+        "why": "Connects HTTP trivia to correctness.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/http-apis/http-semantics"
+        ],
+        "exercises": [
+          "interview-concepts/http-apis/http-semantics/method-traits",
+          "interview-concepts/http-apis/http-semantics/match-route",
+          "interview-concepts/http-apis/http-semantics/explain-url-enter",
+          "interview-concepts/http-apis/http-semantics/card-safe-idempotent",
+          "interview-concepts/http-apis/http-semantics/match-status-codes"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries"
+        ],
+        "senior": "Adds idempotency keys for POST and explains what a proxy retry does to a non-idempotent call."
+      },
+      {
+        "id": "interview-concepts/http-apis/rest-design-answer",
+        "idea": "A REST design answer covers resources, status codes, pagination, versioning, errors and caching headers (ETag, Cache-Control).",
+        "why": "The mid-level API-design round.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/http-apis/api-design"
+        ],
+        "exercises": [
+          "interview-concepts/http-apis/api-design/merge-patch",
+          "interview-concepts/http-apis/api-design/match-rest-routes",
+          "interview-concepts/http-apis/api-design/cursor-page",
+          "interview-concepts/http-apis/api-design/idempotent-handler",
+          "interview-concepts/http-apis/api-design/worked-merge-patch",
+          "interview-concepts/http-apis/api-design/explain-rest-graphql"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "project:task-api/readme"
+        ],
+        "senior": "Justifies each choice against a client's needs and names what changes for a public API."
+      },
+      {
+        "id": "interview-concepts/http-apis/explain-http-caching",
+        "idea": "Explain Cache-Control, ETag with If-None-Match (304), and why authenticated responses are private.",
+        "why": "Caching is part of every API round.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/http-apis/http-semantics"
+        ],
+        "exercises": [
+          "interview-concepts/http-apis/http-semantics/conditional-get",
+          "interview-concepts/http-apis/http-semantics/quiz-no-cache",
+          "interview-concepts/http-apis/http-semantics/cache-status",
+          "interview-concepts/http-apis/http-semantics/worked-conditional-get",
+          "interview-concepts/http-apis/http-semantics/explain-url-enter",
+          "interview-concepts/http-apis/http-semantics/match-status-codes"
+        ],
+        "laterCourses": [
+          "interview-concepts/security-perf"
+        ],
+        "senior": "Covers CDN behaviour for personalised pages."
+      }
+    ],
+    "databases": [
+      {
+        "id": "interview-concepts/databases/index-matches-query",
+        "idea": "An index helps when its leading columns match the WHERE and ORDER BY; each index costs writes and storage.",
+        "why": "Slow queries are the commonest backend performance issue.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/databases/db-concepts",
+          "interview-concepts/databases/sql-queries"
+        ],
+        "exercises": [
+          "interview-concepts/databases/sql-queries/top-paid-per-dept",
+          "interview-concepts/databases/db-concepts/quiz-composite-index",
+          "interview-concepts/databases/db-concepts/uses-index",
+          "interview-concepts/databases/sql-queries/more-than-manager",
+          "interview-concepts/databases/sql-queries/dept-headcount",
+          "interview-concepts/databases/sql-queries/top-two-per-dept"
+        ],
+        "laterCourses": [
+          "project:inventory-api/low-stock"
+        ],
+        "senior": "Reads an EXPLAIN plan and names a composite index order with a reason."
+      },
+      {
+        "id": "interview-concepts/databases/transactions-and-anomalies",
+        "idea": "A transaction makes a group of writes atomic; isolation levels decide which anomalies (lost update, write skew) can still happen.",
+        "why": "Lost updates in read-modify-write code are everywhere.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "interview-concepts/databases/db-concepts"
+        ],
+        "exercises": [
+          "interview-concepts/databases/db-concepts/transfer",
+          "interview-concepts/databases/db-concepts/match-isolation",
+          "interview-concepts/databases/db-concepts/card-acid",
+          "interview-concepts/databases/db-concepts/parsons-with-transaction"
+        ],
+        "laterCourses": [
+          "distributed-data/isolation-locking"
+        ],
+        "senior": "Picks the fix (row lock, constraint, version check, serializable + retry) per scenario."
+      },
+      {
+        "id": "interview-concepts/databases/explain-n-plus-one",
+        "idea": "Explain N+1 with how you detect it (query count) and how you fix it (join or batch).",
+        "why": "The commonest ORM question.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/databases/db-concepts"
+        ],
+        "exercises": [
+          "interview-concepts/databases/db-concepts/dedupe-in-flight",
+          "interview-concepts/databases/db-concepts/detect-n-plus-one",
+          "interview-concepts/databases/db-concepts/batch-loader",
+          "interview-concepts/databases/db-concepts/worked-n-plus-one",
+          "interview-concepts/databases/db-concepts/explain-slow-query",
+          "interview-concepts/databases/db-concepts/card-index-cost"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one"
+        ],
+        "senior": "Mentions DataLoader-style batching across list endpoints."
+      }
+    ],
+    "react-browser": [
+      {
+        "id": "interview-concepts/react-browser/render-and-reconcile",
+        "idea": "Explain a render as: state change, re-run the component, diff the element tree, commit DOM changes, with keys deciding identity.",
+        "why": "The React-internals question in every frontend loop.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/react-browser/react-core"
+        ],
+        "exercises": [
+          "interview-concepts/react-browser/react-core/shallow-equal",
+          "interview-concepts/react-browser/react-core/deps-changed",
+          "interview-concepts/react-browser/react-core/quiz-double-set",
+          "interview-concepts/react-browser/react-core/spot-mutated-state",
+          "interview-concepts/react-browser/react-core/keyed-diff",
+          "interview-concepts/react-browser/react-core/render-to-string"
+        ],
+        "laterCourses": [
+          "read-react/render-model"
+        ],
+        "senior": "Mentions batching, concurrent rendering, and how the compiler changes memo advice."
+      },
+      {
+        "id": "interview-concepts/react-browser/events-and-rendering-pipeline",
+        "idea": "Events bubble from target to root (delegation uses this), and layout reads after writes force synchronous reflow.",
+        "why": "Explains both event bugs and jank.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/react-browser/browser"
+        ],
+        "exercises": [
+          "interview-concepts/react-browser/browser/delegate",
+          "interview-concepts/react-browser/browser/propagation-path",
+          "interview-concepts/react-browser/browser/dispatch-event",
+          "interview-concepts/react-browser/browser/explain-long-list",
+          "interview-concepts/react-browser/browser/card-delegation",
+          "interview-concepts/react-browser/browser/card-reflow-repaint"
+        ],
+        "laterCourses": [
+          "read-react"
+        ],
+        "senior": "Relates it to measured INP / Core Web Vitals."
+      },
+      {
+        "id": "interview-concepts/react-browser/effects-and-fetching",
+        "idea": "Explain when effects run and why data fetching moved to query libraries and server components.",
+        "why": "The modern React question.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/react-browser/react-core"
+        ],
+        "exercises": [
+          "interview-concepts/react-browser/react-core/deps-changed"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state"
+        ],
+        "senior": "Discusses races and waterfalls explicitly."
+      }
+    ],
+    "security-perf": [
+      {
+        "id": "interview-concepts/security-perf/vuln-and-defence-pairs",
+        "idea": "Name each common web vulnerability with its defence: XSS and output escaping plus CSP, CSRF and SameSite plus tokens, SQLi and parameters, IDOR and scoped queries.",
+        "why": "The standard security screen.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "interview-concepts/security-perf/security"
+        ],
+        "exercises": [
+          "interview-concepts/security-perf/security/worked-csrf",
+          "interview-concepts/security-perf/security/explain-xss-csrf",
+          "interview-concepts/security-perf/security/card-xss-types",
+          "interview-concepts/security-perf/security/card-samesite"
+        ],
+        "laterCourses": [
+          "auth-flows"
+        ],
+        "senior": "Prioritizes by likelihood in the system at hand and mentions detection (logs, alerts)."
+      },
+      {
+        "id": "interview-concepts/security-perf/caching-layers",
+        "idea": "Caching happens at several layers (browser, CDN, app, database) and each one needs an invalidation story.",
+        "why": "Cache bugs are stale-data bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/security-perf/performance"
+        ],
+        "exercises": [
+          "interview-concepts/security-perf/performance/lru-cache",
+          "interview-concepts/security-perf/performance/quiz-lcp-fix",
+          "interview-concepts/security-perf/performance/spot-unbounded-cache",
+          "interview-concepts/security-perf/performance/memoize-ttl",
+          "interview-concepts/security-perf/performance/ttl-lru",
+          "interview-concepts/security-perf/performance/explain-slow-page"
+        ],
+        "laterCourses": [
+          "performance-caching",
+          "design-follow-ups/failure"
+        ],
+        "senior": "Quantifies the hit rate needed and plans for a cold cache after recovery."
+      },
+      {
+        "id": "interview-concepts/security-perf/measure-then-fix",
+        "idea": "Answer performance questions by measuring first (Core Web Vitals, server timings, query plans), then fixing.",
+        "why": "Guessed fixes are a down-level signal.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-concepts/security-perf/performance"
+        ],
+        "exercises": [
+          "interview-concepts/security-perf/performance/latency-summary",
+          "interview-concepts/security-perf/performance/quiz-lcp-fix",
+          "interview-concepts/security-perf/performance/spot-unbounded-cache",
+          "interview-concepts/security-perf/performance/plan-slices",
+          "interview-concepts/security-perf/performance/explain-slow-page",
+          "interview-concepts/security-perf/performance/card-web-vitals"
+        ],
+        "laterCourses": [
+          "debugging-craft/perf-reports"
+        ],
+        "senior": "Prioritizes by user impact and sets a budget."
+      }
+    ]
+  }
+}

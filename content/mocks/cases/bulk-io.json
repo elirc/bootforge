@@ -1,0 +1,385 @@
+{
+  "id": "bulk-io",
+  "order": 4,
+  "title": "Bulk import and export",
+  "summary": "Customers import CSVs of up to 2 million contacts and export everything at any time.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "bulk-io",
+    "lesson": "import-answer",
+    "exercise": "design-mock-loops/bulk-io/import-answer/written-import-mock"
+  },
+  "prompt": "Customers upload CSVs of up to 2 million contacts to import into their account, and can export all their contacts at any time. Design it.",
+  "hidden": [
+    {
+      "id": "partial",
+      "text": "Row-level validation with a downloadable error report; partial success is fine."
+    },
+    {
+      "id": "reupload",
+      "text": "Re-uploading the same file must not create duplicates."
+    },
+    {
+      "id": "resume",
+      "text": "A worker crash at row 1.2M must not restart from zero or apply rows twice."
+    },
+    {
+      "id": "fairness",
+      "text": "One tenant's 2M-row import must not starve everyone else."
+    },
+    {
+      "id": "snapshot",
+      "text": "Exports are consistent snapshots."
+    }
+  ],
+  "numbers": "500 imports a day; p95 is 200k rows, the worst case 2M rows of about 1 KB each; one worker upserts about 2,000 rows per second; exports go up to 5M rows.",
+  "clarify": [
+    {
+      "id": "bad-rows",
+      "q": "If some rows in a file are invalid, should the whole import fail?",
+      "a": "No. Import the good rows and give the customer a downloadable report of the bad ones with the row number and the reason. Partial success is fine.",
+      "reveals": [
+        "partial"
+      ]
+    },
+    {
+      "id": "same-file",
+      "q": "What should happen if a customer uploads the same file twice?",
+      "a": "They do it all the time, usually after fixing a few rows. A second upload must not create duplicate contacts.",
+      "reveals": [
+        "reupload"
+      ]
+    },
+    {
+      "id": "crash",
+      "q": "Workers get redeployed during the day. What if one dies halfway through a big file?",
+      "a": "That happens. A crash at row 1.2 million must not start over from zero, and it must not apply any row twice.",
+      "reveals": [
+        "resume"
+      ]
+    },
+    {
+      "id": "tenants",
+      "q": "Do imports from different customers share the same workers?",
+      "a": "Yes, one pool. Last quarter one customer's 2-million-row import blocked everyone else's small imports for an hour, and support heard about it.",
+      "reveals": [
+        "fairness"
+      ]
+    },
+    {
+      "id": "export-edits",
+      "q": "Can customers keep editing contacts while an export runs?",
+      "a": "Yes, and the export must still be a consistent picture of the data, with no row twice and none missing.",
+      "reveals": [
+        "snapshot"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many imports a day, and how big are the files?",
+      "numbers": true,
+      "a": "500 imports a day; p95 is 200k rows, the worst case 2M rows of about 1 KB each; one worker upserts about 2,000 rows per second; exports go up to 5M rows."
+    },
+    {
+      "id": "match",
+      "q": "When a row matches an existing contact, should it update it, skip it or create a new one?",
+      "a": "Update it. Customers give each contact their own external id; when there is none we match on email."
+    },
+    {
+      "id": "button",
+      "q": "Should the upload button be blue or green?",
+      "a": "Ask the designers. It does not change the system.",
+      "noise": true
+    },
+    {
+      "id": "delimiter",
+      "q": "Do customers prefer commas or semicolons in their CSVs?",
+      "a": "Both appear; the parser detects the delimiter. Not a design question.",
+      "noise": true
+    },
+    {
+      "id": "team-size",
+      "q": "How many people work on the contacts team?",
+      "a": "Five engineers. Assume normal infrastructure: a database, object storage and a job queue.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "import-export-dupes",
+      "structure": "correctness",
+      "idea": "design-mock-loops/bulk-io/snapshot-exports",
+      "ask": "An enterprise customer exports 5M contacts every night while their team keeps editing. They saw one contact twice and another missing. Explain why, and design the export so it cannot happen.",
+      "lookFor": [
+        "OFFSET pagination over changing data skips and duplicates rows",
+        "Keyset pagination on a stable unique key",
+        "Pins the export to one as-of point (snapshot transaction or version cutoff)",
+        "Writes the file asynchronously and delivers an expiring link",
+        "Reads from a replica and checkpoints the cursor"
+      ],
+      "model": "The old export almost certainly paged with OFFSET over a changing table: an insert earlier in the sort order shifts later pages by one, so a row is read twice, and a delete shifts them back so a row is skipped. Keyset pagination (WHERE id > last_id ORDER BY id LIMIT 5000) makes the boundary a value, not a position. Then pin the export to one point in time: run it inside a repeatable-read snapshot on a replica, or filter by an updated_at cutoff recorded at the start. The job writes parts to object storage, checkpoints its last id so a crash resumes, and delivers a signed link that expires."
+    },
+    {
+      "id": "import-undo",
+      "structure": "change",
+      "idea": "production-architecture/live-data/backfill-verify-cut-rollback",
+      "ask": "A customer imported the wrong file on Monday: it overwrote phone numbers on 300k contacts and created 40k junk contacts. On Wednesday they want Monday undone, but their team has edited a few thousand of those contacts since. What does your system do?",
+      "lookFor": [
+        "A per-import change log with before and after values",
+        "Reverses only where the data still matches what the import wrote",
+        "Edited-since contacts become conflicts for the customer, compared per field",
+        "The undo is a resumable, dry-run-first job",
+        "Prevention: an overwrite preview or a staged import with a diff"
+      ],
+      "model": "If imports record a change log (before and after values for each field they wrote), undo walks Monday's log backwards: junk contacts are deleted if they still look exactly as imported, and phones are restored where the field still holds the imported value. Contacts edited since are not overwritten; they go on a conflict list (\"import set X, someone later set Y, before it was Z\"), compared per field so a title change does not block restoring a phone. The undo is itself a chunked, checkpointed job with a dry run the customer approves. Next time: a preview before any import that overwrites existing fields, and bounded change-log retention because it holds PII."
+    },
+    {
+      "id": "import-whale",
+      "structure": "whale",
+      "idea": "design-follow-ups/scale/whale-tenant",
+      "ask": "One customer starts uploading 20 GB files every night. What changes?",
+      "lookFor": [
+        "The same streamed, chunked pipeline still works; raise limits deliberately",
+        "Per-tenant concurrency caps keep others moving",
+        "Estimates how long it takes and whether it fits the night",
+        "Considers a dedicated pool or tier for that customer"
+      ],
+      "model": "The pipeline already streams from object storage and works in chunks, so file size changes duration, not design: 20 GB is about 20M rows, roughly 3 hours on one worker at 2,000 rows a second, or under an hour with that tenant allowed four chunks at once. Per-tenant concurrency caps and round-robin chunk scheduling keep everyone else's small imports moving. I would raise the file limit for that customer explicitly, watch database write load during their window, and if it keeps growing, offer a dedicated worker pool as a paid tier."
+    },
+    {
+      "id": "import-3am",
+      "structure": "operability",
+      "idea": "background-jobs/outbox-observability/watch-oldest-age",
+      "ask": "How would you know that imports are stuck before customers tell support?",
+      "lookFor": [
+        "A journey SLI: share of imports finished within a target time by size",
+        "Queue age per tenant, not just queue length",
+        "Alerts on imports with no checkpoint progress for N minutes",
+        "Pages only for broad impact; single-tenant stalls become tickets"
+      ],
+      "model": "The journey SLI is the share of imports that finish within a target time for their size, say 95% of 200k-row files within 10 minutes. Because progress is a sum of checkpoints, \"no new checkpoint for 10 minutes on a running import\" is a precise stall signal. Queue age per tenant shows starvation that total queue length hides. I would page when the SLI burns fast across many tenants, and open a ticket when one import stalls, since a single bad file is usually the customer's data."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "import-resume",
+      "say": "Skip the upload details. Go deeper on crash recovery: the worker dies at row 1.2 million. Walk me through exactly what happens.",
+      "lookFor": [
+        "Chunks of a few thousand rows, each in one transaction",
+        "Rows are upserted by a natural key and the checkpoint is written in the same transaction",
+        "A crash rolls back only the open chunk; a restart skips checkpointed chunks",
+        "Progress and the report are sums over checkpoints"
+      ],
+      "model": "The worker streams the file in chunks of a few thousand rows. Each chunk is one transaction: validate, upsert valid rows by (tenant, external id), insert error rows, insert the checkpoint row for (import, chunk), commit. A crash at row 1.2M rolls back only the open chunk. Any worker that picks up the import skips chunks that already have checkpoints and continues, so no row is applied twice and nothing restarts from zero. Progress and the final report are sums over checkpoints, so they are exact after the crash."
+    },
+    {
+      "id": "import-upload",
+      "say": "Let us skip ahead. Go deeper on the upload itself: how does a 2 GB file get from the browser to your workers?",
+      "lookFor": [
+        "A signed URL so the browser uploads straight to object storage",
+        "The API only creates the import record and enqueues it",
+        "Workers stream-parse from object storage",
+        "Size limits and content checks before processing"
+      ],
+      "model": "The browser asks the API for a signed upload URL and sends the file straight to object storage, so 2 GB never flows through the API servers. When the upload completes, the API creates an imports row (tenant, file key, column mapping, status) and enqueues it. A worker stream-parses the object in chunks, so memory stays flat. The signed URL limits size and content type, and the worker checks the header row and delimiter before committing to a long run."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Upload and import up to 2M contacts, export any time; hidden: row-level validation with an error report and partial success, idempotent re-uploads, crash-safe resume, fairness across tenants, and consistent exports."
+    },
+    {
+      "title": "Numbers",
+      "text": "500 imports a day at p95 200k rows is about 100M rows a day, which a few workers handle; the worst case is a 2 GB file that takes about 17 minutes on one worker at 2,000 rows per second."
+    },
+    {
+      "title": "Upload",
+      "text": "The browser gets a signed URL and uploads straight to object storage; the API then creates an imports row (tenant, file key, column mapping, status) and enqueues it."
+    },
+    {
+      "title": "Data model",
+      "text": "Contacts with UNIQUE (tenant_id, external_id); import_checkpoints keyed by (import_id, chunk) with created, updated, unchanged and error counts; import_errors with row number, field and message."
+    },
+    {
+      "title": "Flow",
+      "text": "A worker streams the file and processes chunks of a few thousand rows. Each chunk is one transaction: validate rows with the course 48 rules, upsert valid rows by external id, insert error rows, insert the checkpoint, commit. A crash rolls back the open chunk; any worker resumes by skipping chunks that have checkpoints, and progress and the report are sums over checkpoints, so they are exact after a crash."
+    },
+    {
+      "title": "Fairness",
+      "text": "Chunks are scheduled, not whole imports; each tenant may run two chunks at once and workers pick tenants round-robin (the course 31/40 scheduler), so small imports are not stuck behind a 2M-row one."
+    },
+    {
+      "title": "Exports",
+      "text": "An export job pinned to an as-of point reads contacts with keyset pagination, writes the file to object storage, and returns an expiring signed link (course 32 run-export-job)."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "What \"matching\" means (create vs update vs skip, blank cells), and how to undo an import."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden",
+      "level": "mid",
+      "label": "Surfaces partial success with an error report, idempotent re-upload, crash recovery, fairness, and consistent exports."
+    },
+    {
+      "id": "mid-upload",
+      "level": "mid",
+      "label": "Uploads directly to object storage via a signed URL and processes asynchronously."
+    },
+    {
+      "id": "mid-upsert-key",
+      "level": "mid",
+      "label": "Upserts by a natural key with a unique constraint so re-uploads do not duplicate.",
+      "idea": "design-mock-loops/bulk-io/upsert-by-natural-key"
+    },
+    {
+      "id": "mid-chunks",
+      "level": "mid",
+      "label": "Processes in chunks with a checkpoint per chunk and resumes from checkpoints.",
+      "idea": "design-mock-loops/bulk-io/checkpoint-with-the-rows"
+    },
+    {
+      "id": "senior-same-tx",
+      "level": "senior",
+      "label": "Writes each checkpoint in the same transaction as its rows and derives progress and the report from checkpoints.",
+      "idea": "design-mock-loops/bulk-io/checkpoint-with-the-rows"
+    },
+    {
+      "id": "senior-fair-chunks",
+      "level": "senior",
+      "label": "Schedules chunks fairly across tenants with a per-tenant cap, citing an existing scheduler.",
+      "idea": "background-jobs/queues-workers/bounded-fair-concurrency"
+    },
+    {
+      "id": "senior-export-snapshot",
+      "level": "senior",
+      "label": "Pins exports to an as-of point with keyset pagination and delivers via an expiring link.",
+      "idea": "design-mock-loops/bulk-io/snapshot-exports"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "a background job imports the file",
+      "senior": "signed-URL upload, streamed parse, chunks as the unit of work and scheduling"
+    },
+    {
+      "mid": "use upserts",
+      "senior": "upsert by natural key plus a checkpoint in the same transaction, so resume is exact"
+    },
+    {
+      "mid": "show progress",
+      "senior": "progress and the report are sums over checkpoints, so they survive crashes"
+    },
+    {
+      "mid": "queue imports",
+      "senior": "per-tenant concurrency caps with fair scheduling across tenants (cite 31/40)"
+    }
+  ],
+  "mistakes": [
+    "Streaming the 2 GB upload through the API servers.",
+    "One giant transaction for the whole file: hours of locks and a total rollback on any crash.",
+    "Progress counters kept in worker memory.",
+    "Treating a re-upload as new rows because the key is a generated id instead of the customer's id."
+  ],
+  "contrast": {
+    "mid": "Requirements: import up to 2M contacts and export any time. Bad rows go into an error report and good rows import (partial success), re-uploading must not duplicate, a crash must resume, one tenant must not block others, and exports must be consistent.\n\nUpload: the browser gets a signed URL and uploads straight to object storage; the API creates an import record and queues it.\n\nData model: contacts with UNIQUE (tenant_id, external_id); import checkpoints per chunk; import errors with row number and reason.\n\nFlow: a worker streams the file in chunks of a few thousand rows, validates them, upserts by external id, and records a checkpoint per chunk; after a crash a worker resumes from the last checkpoint.\n\nFairness: imports wait in a queue. Exports: a background job writes the file to storage and emails a link.",
+    "deltas": [
+      {
+        "id": "same-tx",
+        "senior": true,
+        "idea": "design-mock-loops/bulk-io/checkpoint-with-the-rows",
+        "text": "Writes each checkpoint in the same transaction as the chunk's rows, and derives progress and the report from checkpoints.",
+        "why": "The mid answer records checkpoints but not atomically with the rows, so a crash between the two can apply a chunk twice or skip it."
+      },
+      {
+        "id": "chunk-fairness",
+        "senior": true,
+        "idea": "background-jobs/queues-workers/bounded-fair-concurrency",
+        "text": "Schedules chunks round-robin across tenants with a per-tenant cap.",
+        "why": "A plain queue lets one 2M-row import block everyone, which is exactly last quarter's incident."
+      },
+      {
+        "id": "as-of",
+        "senior": true,
+        "idea": "design-mock-loops/bulk-io/snapshot-exports",
+        "text": "Pins the export to one as-of point with keyset pagination.",
+        "why": "The mid answer runs the export in the background but never says how it stays consistent while customers edit."
+      },
+      {
+        "id": "worst-case",
+        "senior": true,
+        "idea": "design-leveling/estimation/estimate-to-decide",
+        "text": "Estimates the worst-case file (2 GB, about 17 minutes on one worker).",
+        "why": "Only the senior answer checks that the design fits the largest file."
+      },
+      {
+        "id": "signed-url",
+        "senior": false,
+        "idea": "system-design-crud/side-effects/direct-to-storage-uploads",
+        "text": "Uploads straight to object storage with a signed URL.",
+        "why": "Both answers keep the 2 GB file away from the API servers."
+      },
+      {
+        "id": "natural-key",
+        "senior": false,
+        "idea": "design-mock-loops/bulk-io/upsert-by-natural-key",
+        "text": "Upserts by (tenant, external id) so a re-upload does not duplicate.",
+        "why": "Both answers have the unique natural key."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "queue"
+      },
+      "label": "Imports run from a queue, off the request path"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "worker"
+      },
+      "label": "Workers process the file"
+    },
+    {
+      "rule": "edge",
+      "from": {
+        "kind": "client"
+      },
+      "to": {
+        "kind": [
+          "db",
+          "third-party"
+        ],
+        "label": [
+          "storage",
+          "s3",
+          "blob",
+          "bucket"
+        ]
+      },
+      "label": "The browser uploads straight to object storage (a box labelled \"object storage\")"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "design-mock-loops/bulk-io/snapshot-exports",
+    "production-architecture/live-data/backfill-verify-cut-rollback",
+    "design-follow-ups/scale/whale-tenant",
+    "background-jobs/outbox-observability/watch-oldest-age",
+    "design-mock-loops/bulk-io/checkpoint-with-the-rows",
+    "background-jobs/queues-workers/bounded-fair-concurrency",
+    "design-leveling/estimation/estimate-to-decide",
+    "system-design-crud/side-effects/direct-to-storage-uploads",
+    "design-mock-loops/bulk-io/upsert-by-natural-key",
+    "security-architecture/authorization/authorize-lists-and-exports"
+  ]
+}

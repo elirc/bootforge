@@ -1,0 +1,20 @@
+{
+  "_doc": "Courses moved out of the guided path (2026-11-12 council review, opus55review/). An archived course stays fully usable from the Archive page (/archive): lessons, exercises and earned progress are kept, but Today, the Path, Next lesson, stretch picks and practice drills skip it. Add an entry to archive a course; delete the entry to restore it. replacedBy lists the courses that now cover the material.",
+  "courses": {
+    "functional-patterns": {
+      "date": "2026-11-12",
+      "reason": "Currying and point-free style are rarely used in CRUD codebases. Its useful parts (memoize, debounce, immutable updates, composition) are taught in Functions Deep Dive, Performance & Caching and React State.",
+      "replacedBy": ["functions-deep", "performance-caching", "react-state"]
+    },
+    "project-blog": {
+      "date": "2026-11-12",
+      "reason": "A simulated project whose markdown renderer and RSS feed are far from day-to-day CRUD work. Safe rendering, moderation and roles are covered in Security & Auth and the CRUD craft track; real projects now run through the bf CLI on the Projects page.",
+      "replacedBy": ["security-auth", "crud-updates", "project-task-api"]
+    },
+    "algorithms": {
+      "date": "2026-11-12",
+      "reason": "Its two-pointer, sliding-window, binary-search and hash-map patterns duplicate Coding Interview Patterns, which teaches them in interview form; big-O and accidental quadratics also appear in Performance & Caching.",
+      "replacedBy": ["interview-coding", "performance-caching"]
+    }
+  }
+}

@@ -44,10 +44,10 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
     slug: 'quiz-shift-cost',
     prompt: 'A queue stores jobs in an array and takes from the front with `jobs.shift()`. It holds 1,000,000 jobs. What is the problem?',
     options: [
-      'Each `shift()` moves every remaining element, so draining the queue is quadratic',
-      '`shift()` takes from the back, so the queue is really a stack',
-      '`shift()` does not return the removed element',
-      'Arrays cannot hold a million objects',
+      "Every `shift()` moves all remaining elements, so draining is quadratic",
+      "`shift()` takes from the back of the array, so the queue behaves like a stack",
+      "`shift()` returns undefined for objects, so the removed job is silently lost",
+      "Arrays over a million items switch to a slow dictionary mode that breaks ordering",
     ],
     answer: 0,
     hints: ['After removing index 0, where does the old index 1 live?'],
@@ -75,11 +75,23 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
     prompt: 'Follow one job through a slow worker and a lease expiry. Predict what the queue should do.',
     steps: [
       { text: 'The visibility timeout is 30 s. Worker A reserves job 7 at t=0 and gets token `7:1`. The lease lasts until t=30 s.',
-        question: 'Worker A is stuck in a slow API call. What happens at t=30 s?', options: ['The lease expires and job 7 becomes available again', 'Job 7 is deleted', 'Worker A is killed by the queue'], answer: 0 },
+        question: 'Worker A is stuck in a slow API call. What happens at t=30 s?', options: [
+          "Its lease expires and job 7 is visible again",
+          "Job 7 is deleted, since worker A stopped reporting",
+          "The queue kills worker A for running too long",
+        ], answer: 0 },
       { text: 'At t=30 s the lease expires. At t=31 s worker B reserves job 7 and gets token `7:2`, with a lease until t=61 s.',
-        question: 'At t=40 s worker A finally finishes and calls `ack("7:1")`. What should the queue do?', options: ['Reject it: token 7:1 is no longer current', 'Delete job 7', 'Extend worker B\'s lease'], answer: 0 },
+        question: 'At t=40 s worker A finally finishes and calls `ack("7:1")`. What should the queue do?', options: [
+          "Reject it: token 7:1 is no longer current",
+          "Accept it and delete job 7, since the ids match",
+          "Extend worker B's lease so both can finish",
+        ], answer: 0 },
       { text: 'If the queue accepted A\'s ack, it would delete job 7 while B is still running it. If B then failed, its retry would be lost. The token check rejects the stale ack.',
-        question: 'What does this scenario mean for the handler code?', options: ['It can run twice, so it must be idempotent', 'It always runs exactly once', 'It must finish within 1 second'], answer: 0 },
+        question: 'What does this scenario mean for the handler code?', options: [
+          "It can run twice, so it must be idempotent",
+          "It always runs exactly once, thanks to the tokens",
+          "It must finish within one second of being reserved",
+        ], answer: 0 },
       { text: 'Workers A and B each ran job 7. Leases give **at-least-once** delivery, never exactly-once. That is why a later lesson makes handlers idempotent, and why the visibility timeout should comfortably exceed a normal run.' },
     ],
     hints: ['A lease is a time-limited claim, not ownership forever.'],
@@ -296,6 +308,7 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
       '}',
     ],
     distractors: ['  const job = jobs.find((j) => j.runAt <= now);'],
+    groups: [[5, 6]],
     hints: ['The token is built from the attempt number, so the attempt must be bumped first.', 'One of the `find` lines would hand out a job another worker is still running.'],
     explanation: 'The search must skip jobs under an active lease; the distractor would give the same job to two workers at once. Incrementing the attempt before building the token guarantees each delivery gets a new token.',
     skills: ['background-jobs'],
@@ -560,7 +573,20 @@ Note that \`ack\` sits **after** the \`try/catch\`, not inside it. If the ack it
 
 When the queue is empty the worker sleeps before asking again. A short interval gives low latency but more empty polls; a long one is cheaper but adds delay. Tests inject the \`sleep\` function so no real time passes.
 
-**Graceful shutdown** means: stop reserving new jobs, let in-flight jobs finish (up to a deadline), then exit. Anything still running when the process dies will be redelivered after its lease expires, which is safe only because handlers are idempotent.
+**Retrieve from course 8:** a server shuts down gracefully on SIGTERM by refusing new connections and letting in-flight requests finish ([Graceful shutdown](/lesson/node-core/node-patterns/graceful-shutdown)). A worker does the same with jobs: **stop reserving** new ones, let in-flight jobs finish up to a deadline, then exit. Anything still running when the process dies is redelivered after its lease expires, which is safe only because handlers are idempotent. Without the drain, every deploy runs some jobs twice and leaves others locked until their leases time out.
+
+### Claim a job in one atomic statement
+
+With a real database as the queue, "reserve" must be **one atomic statement**. A worker that first runs \`SELECT … WHERE status = 'queued' LIMIT 1\` and then \`UPDATE … SET status = 'active'\` races with every other worker: two of them read the same row before either updates it, and the job runs twice. Claim it in a single statement that only succeeds for a still-queued row and hands the claimed row back:
+
+\`\`\`sql
+UPDATE jobs SET status = 'active', locked_by = ?, lease_until = ?, attempts = attempts + 1
+WHERE id = (SELECT id FROM jobs WHERE status = 'queued' AND run_at <= ? ORDER BY priority DESC, id LIMIT 1)
+  AND status = 'queued'
+RETURNING id, name, payload, attempts;
+\`\`\`
+
+SQLite serializes writers, so this is safe as written. In Postgres you add \`FOR UPDATE SKIP LOCKED\` to the inner \`SELECT\`, so concurrent workers skip rows another transaction is claiming instead of waiting for them. Either way, an empty result means "nothing to do", not an error.
 
 ### Common mistakes
 
@@ -572,7 +598,12 @@ When the queue is empty the worker sleeps before asking again. A short interval 
   quiz({
     slug: 'quiz-poll-interval',
     prompt: 'An idle worker polls the queue every 5 seconds. A job is enqueued just after a poll found nothing. Ignoring run time, how long can that job wait before it starts?',
-    options: ['Up to about 5 seconds', 'Exactly 0 seconds', 'Up to 10 seconds', 'Until the next deploy'],
+    options: [
+      "Up to about 5 seconds",
+      "Exactly 0 seconds, because enqueue wakes it",
+      "Up to 10 seconds",
+      "Until the next deploy restarts the worker",
+    ],
     answer: 0,
     hints: ['When is the next time the worker looks?'],
     explanation: 'The worst case is a full poll interval. Shorter intervals cut latency but multiply empty polls; brokers with blocking reads (long polling) give the best of both.',
@@ -610,7 +641,11 @@ When the queue is empty the worker sleeps before asking again. A short interval 
       { text: 'Call 1 reserves `welcome`, runs its handler, which resolves.',
         question: 'What does the queue receive after call 1?', options: ['ack for welcome', 'nack for welcome', 'nothing yet'], answer: 0 },
       { text: 'The handler resolved, so the worker acks and returns `"done"`. Call 2 reserves `resize`, and its handler rejects with "out of memory".',
-        question: 'What happens to the loop?', options: ['The error is caught, the job is nacked, and the loop continues', 'The worker process crashes', 'The job is acked'], answer: 0 },
+        question: 'What happens to the loop?', options: [
+          "The job is nacked and the loop goes on",
+          "The worker process crashes on the unhandled error",
+          "The job is acked, because the handler returned",
+        ], answer: 0 },
       { text: 'The `try/catch` around the handler turns the rejection into `nack(id, "out of memory")` and returns `"failed"`. Call 3 runs the second `welcome` successfully. Call 4 finds nothing.',
         question: 'What does call 4 return?', options: ['"idle"', '"failed"', 'It throws'], answer: 0 },
       { text: 'An empty queue is a normal state, so `runOnce` returns `"idle"` and the loop sleeps before polling again. Final tally: done 2, failed 1.' },
@@ -1035,10 +1070,10 @@ A global limit is not enough when many tenants share one queue. If one customer 
     slug: 'quiz-why-limit',
     prompt: 'Your worker could run 500 jobs at once, but each job needs a database connection and the pool has 20. What is the best concurrency limit to start with?',
     options: [
-      'About 20, matching the connection pool',
-      '500, to maximize throughput',
-      '1, to be safe',
-      'No limit; the pool will sort it out',
+      "About 20, matching the connection pool",
+      "500, so the worker reaches its highest throughput",
+      "1, to be safe",
+      "No limit; the pool queues extra requests on its own",
     ],
     answer: 0,
     hints: ['What do jobs 21 to 500 do while they wait for a connection?'],
@@ -1089,7 +1124,11 @@ A global limit is not enough when many tenants share one queue. If one customer 
       { text: 'At t=0 the two permits go to A and B. C and D wait in FIFO order.',
         question: 'When does C start?', options: ['t=100, when B finishes', 't=300, when A finishes', 't=0'], answer: 0 },
       { text: 'B finishes at 100 and hands its permit to C, which runs 100 to 200.',
-        question: 'When does D start?', options: ['t=200, when C finishes', 't=300', 't=100'], answer: 0 },
+        question: 'When does D start?', options: [
+          "t=200, when C finishes",
+          "t=300, after A finishes",
+          "t=100, when B finishes first",
+        ], answer: 0 },
       { text: 'C finishes at 200 and D runs 200 to 400. A finishes at 300.',
         question: 'When is all the work done?', options: ['t=400', 't=300', 't=700'], answer: 0 },
       { text: 'Total 400 ms for 700 ms of work: concurrency 2 roughly halves the wall time. With concurrency 4 it would be 300 ms (bounded by A), so the third and fourth permits buy only 100 ms more.' },

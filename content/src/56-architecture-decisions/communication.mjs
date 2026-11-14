@@ -177,10 +177,10 @@ Line by line: start with the entry service, multiply in every call the request w
     slug: 'quiz-temporal-coupling',
     prompt: 'Checkout calls a recommendations service synchronously to log "items bought together". Recommendations is down for 20 minutes. What happens, and what is this called?',
     options: [
-      'Checkouts fail for 20 minutes: temporal coupling, because the request waits on a call it does not need',
+      'Checkouts fail for 20 minutes: temporal coupling on a needless call',
       'Nothing: HTTP calls retry forever until the service returns',
       'Checkouts still succeed but run slower while each call times out and retries: this is eventual consistency',
-      'Only recommendations fail: services are isolated by definition',
+      'Only the recommendations widget fails: services are isolated by definition',
     ],
     answer: 0,
     hints: ['Does the user need the result of that call to finish checkout?'],
@@ -199,11 +199,11 @@ Line by line: start with the entry service, multiply in every call the request w
     prompt: 'Checkout currently calls, in order: auth, inventory reserve, payment authorize, receipt email, analytics, loyalty points. The interviewer asks: "Which of these would you keep synchronous?"',
     steps: [
       { text: 'Ask of each call: does the response to the user depend on its result? Auth decides whether the request is allowed at all.',
-        question: 'Which other calls does the order confirmation depend on?', options: ['Inventory reserve and payment authorize', 'Receipt email and analytics', 'Only loyalty points'], answer: 0 },
+        question: 'Which other calls does the order confirmation depend on?', options: ['Inventory reserve and payment authorize', 'Sending the receipt email and the analytics events', 'Only loyalty points'], answer: 0 },
       { text: 'We cannot say "order placed" without stock reserved and payment authorized, so those stay **sync** with strict timeouts. A timeout on payment needs an explicit answer ("we could not confirm payment, try again") and an idempotency key so the retry does not double-charge.',
-        question: 'What should happen to email, analytics and loyalty?', options: ['Publish an OrderPlaced event; consumers handle them asynchronously', 'Call them in parallel synchronously to save time', 'Drop them; they are optional'], answer: 0 },
+        question: 'What should happen to email, analytics and loyalty?', options: ['Publish an OrderPlaced event; consumers handle them asynchronously', 'Call them all in parallel, still synchronously, to save request time', 'Drop them; they are optional'], answer: 0 },
       { text: 'They are side effects. Write an OrderPlaced event in the same transaction as the order (outbox), and let three consumers react. Each can fail and retry without touching checkout.',
-        question: 'What new user-visible behavior must the design handle?', options: ['Points and the receipt appear a few seconds later, and the UI should say so', 'Orders sometimes disappear', 'Payment is charged twice'], answer: 0 },
+        question: 'What new user-visible behavior must the design handle?', options: ['Points and the receipt show up seconds later', 'Orders sometimes disappear when the event bus restarts', 'Payment is charged twice whenever an event is redelivered'], answer: 0 },
       { text: 'State the staleness window and the UI copy ("receipt on its way"). Close with numbers: the user path drops from six hard dependencies to three, which takes checkout from roughly 96% to over 99% available with the same components.' },
     ],
     hints: ['Sort calls into "needed for the answer" and "side effects".'],
@@ -280,6 +280,7 @@ Line by line: start with the entry service, multiply in every call the request w
       [[5, 5, 5], { start: 0, end: 5 }, 'async', 10],
       [[4, 4, 4], { start: 10, end: 12 }, 'async', 4],
       [[8, 0, 0], { start: 0, end: 0 }, 'async', 3],
+      [[1, 1], { start: 0, end: 1 }, 'async', 2],
     ].map((args) => ({ args, expect: outageRef(...args) })),
     starter: S('simulateOutage(arrivals, outage, mode, drainPerTick)'),
     solution: code`
@@ -369,7 +370,7 @@ Line by line: start with the entry service, multiply in every call the request w
     difficulty: 2,
     prompt: 'Interviewer: "Your order service calls email, analytics and loyalty synchronously. Anything you would change?" Which answer shows senior judgment?',
     options: [
-      'Publish OrderPlaced through an outbox and let the three consume it; checkout gains about three points of availability and the UI says points arrive shortly.',
+      'Publish OrderPlaced via an outbox for the three to consume; checkout gains about three points of availability.',
       'Replace every call between services with Kafka topics, add an event store and CQRS read models, and make checkout itself fully asynchronous too.',
       'Call the three in parallel instead of in sequence, which makes checkout faster, so the availability problem mostly goes away on its own.',
       'Add retries with exponential backoff and jitter plus a short timeout to each of the three calls, so transient failures no longer reach the customer during checkout.',
@@ -413,6 +414,8 @@ Line by line: start with the entry service, multiply in every call the request w
       [CHECKOUT, 96],
       [CHECKOUT, 99.9],
       [{ entry: 0.999, calls: [{ name: 'b', availability: 0.99, mode: 'sync', sideEffect: true }, { name: 'a', availability: 0.99, mode: 'sync', sideEffect: true }, { name: 'c', availability: 0.95, mode: 'async', sideEffect: true }] }, 98.9],
+      [{ entry: 1, calls: [{ name: 'x', availability: 0.5, mode: 'sync', sideEffect: true }] }, 100],
+      [{ entry: 1, calls: [{ name: 'x', availability: 0.5, mode: 'sync', sideEffect: true }] }, 50],
     ].map((args) => ({ args, expect: planRef(...args) })),
     starter: S('planBoundaries(flow, targetPercent)'),
     solution: code`
@@ -488,8 +491,8 @@ Line by line: only fields the **reader requires** matter; extra writer fields ar
 |---|---|
 | "Version the API." | Which change is backward or forward compatible and therefore which side deploys first. |
 | "Add the new field, then remove the old." | The full four-step expand-contract with what must be true before each step. |
-| "We'll coordinate the deploy." | That coordinated deploys are the coupling services were meant to remove; each step ships alone. |
-| "Change the type." | Never reuse a field name; add a new field, because old messages may sit in queues for days. |
+| "Ship the consumer change first, then the producer." | That coordinated deploys are the coupling services were meant to remove; each step ships alone. |
+| "Change the field's type in a new event version." | Never reuse a field name; add a new field, because old messages may sit in queues for days. |
 
 ### Common mistakes
 
@@ -524,11 +527,11 @@ Line by line: only fields the **reader requires** matter; extra writer fields ar
     prompt: 'OrderPlaced has a required `customerName`. You want a required `billingName` instead. Five consumers read the event; producers and consumers deploy independently. Walk the expand-contract plan.',
     steps: [
       { text: 'Step 1, **expand**: add `billingName` as an **optional** field. Producers and consumers can ship this in any order, because nobody requires it yet.',
-        question: 'What must producers do next, before any consumer may require `billingName`?', options: ['Start sending `billingName` on every event (make it required on the producer side)', 'Remove `customerName`', 'Nothing; consumers can require it immediately'], answer: 0 },
+        question: 'What must producers do next, before any consumer may require `billingName`?', options: ['Send `billingName` on every event, required on the producer side', 'Remove `customerName`', 'Nothing yet; consumers can start requiring the new field immediately'], answer: 0 },
       { text: 'Step 2: producers send both fields on every event, so `billingName` becomes required. This is forward compatible only: deploy **producers first**. Wait until old events with no `billingName` have drained from queues and retention.',
-        question: 'What do consumers do in step 3?', options: ['Switch to reading `billingName` and stop requiring `customerName`', 'Require both fields', 'Delete the topic'], answer: 0 },
+        question: 'What do consumers do in step 3?', options: ['Read `billingName` and stop requiring `customerName`', 'Require both fields until every producer has been updated', 'Delete the topic'], answer: 0 },
       { text: 'Step 3: consumers read `billingName` and treat `customerName` as optional. Making a required field optional is backward compatible only: deploy **consumers first**, and track which consumers are done.',
-        question: 'When is it safe to stop sending `customerName`?', options: ['When every consumer has deployed step 3', 'As soon as one consumer has switched', 'Right after step 1'], answer: 0 },
+        question: 'When is it safe to stop sending `customerName`?', options: ['When every consumer has deployed step 3', 'As soon as the first consumer has switched over', 'Right after step 1'], answer: 0 },
       { text: 'Step 4, **contract**: producers drop `customerName`. Removing an optional field is fully compatible. Four deploys, each safe on its own, no coordinated release. The senior addition: name what you measure between steps (consumer versions, queue age) instead of waiting "a while".' },
     ],
     hints: ['Producers must send before consumers require; consumers must stop requiring before producers stop sending.'],
@@ -718,7 +721,7 @@ Line by line: only fields the **reader requires** matter; extra writer fields ar
     difficulty: 2,
     prompt: 'Interviewer: "How do you change the `amount` field in PaymentCaptured from dollars (number) to a cents integer object?" Which answer shows senior judgment?',
     options: [
-      'Never retype the field: add `amountCents`, have producers send both, move consumers over, then drop `amount` after old events age out of the queue.',
+      'Never retype it: add `amountCents`, send both, move consumers, then drop `amount` once old events age out.',
       'Build a schema registry with versioned topics per consumer and an automated translation layer that upgrades every event in flight.',
       'Change the type, bump the event schema to v2, and ask all five consumer teams to deploy their updated parsers together in one coordinated release window.',
       'Change the type; consumers parse JSON anyway, so they will see the new shape and can adapt it in their next sprint when they notice.',

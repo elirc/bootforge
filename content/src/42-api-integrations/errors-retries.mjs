@@ -79,9 +79,17 @@ The function checks success first, then the short list of transient statuses, an
       { text: 'Provider A answers a 402 with `{"error":{"code":"card_declined","message":"Your card was declined."}}`.',
         question: 'What should `code` be?', options: ['`"card_declined"`', '`402`', '`"error"`'], answer: 0 },
       { text: 'A nests the details under `error`, so you read `error.code` and `error.message`. Provider B answers a 422 with `{"errors":[{"detail":"email is invalid"},{"detail":"name is required"}]}`.',
-        question: 'What is a sensible `message`?', options: ['`"email is invalid; name is required"`', '`"email is invalid"` only', '`"HTTP 422"`'], answer: 0 },
+        question: 'What is a sensible `message`?', options: [
+          "`\"email is invalid; name is required\"`",
+          "`\"email is invalid\"` only, the first error in the array",
+          "`\"HTTP 422\"`",
+        ], answer: 0 },
       { text: 'Joining every `detail` keeps all the problems visible. Provider C sits behind a gateway that sometimes returns a 502 with the body `<html>Bad Gateway</html>`.',
-        question: 'What happens if you call `JSON.parse` on it without a try/catch?', options: ['It throws a SyntaxError and hides the real 502', 'It returns `null`', 'It returns the string'], answer: 0 },
+        question: 'What happens if you call `JSON.parse` on it without a try/catch?', options: [
+          "It throws a SyntaxError and hides the real 502",
+          "It returns `null`, as if the body were empty",
+          "It returns the HTML string as the error message",
+        ], answer: 0 },
       { text: 'Parse inside try/catch. When the body is not JSON, use a trimmed slice of the text as the message, and fall back to `"HTTP 502"` when there is no body at all. Every caller now sees the same shape, whichever provider and whatever failure.' },
     ],
     hints: ['The goal is one shape, whatever the provider sends.'],
@@ -406,66 +414,47 @@ The function checks success first, then the short list of transient statuses, an
 // ---------- Lesson 4: timeouts and retry loops ----------
 
 const timeoutsRetries = lesson('timeouts-retries', 'Timeouts, retries and idempotency keys', `
-## Every call needs a timeout
+## Timeouts and retries against a provider
 
-\`fetch\` has **no timeout by default**. If a provider accepts the connection and then stalls, your request handler waits forever, holding memory and a connection slot. Under load, one slow provider can take your whole service down. Always bound each attempt:
+**Retrieve from course 4:** every remote call gets a deadline (\`AbortSignal.timeout\`, combined with the caller's signal through \`AbortSignal.any\`), and only transient failures are retried, with capped exponential backoff and jitter ([Async utilities](/lesson/async-js/patterns/async-utilities), [Cancellation](/lesson/async-js/patterns/cancellation)). The first items check that. This lesson adds what changes when the other side is somebody else's API.
 
-\`\`\`js
-const controller = new AbortController();
-const timer = setTimeout(() => controller.abort(), 5000);
-try {
-  return await fetch(url, { signal: controller.signal });
-} finally {
-  clearTimeout(timer);
-}
-\`\`\`
+### Why the deadline is yours to set
 
-The \`finally\` matters: without \`clearTimeout\`, every successful call leaves a live timer behind.
+\`fetch\` takes no deadline you chose. In a browser there is no limit at all; in Node, fetch is built on undici, whose defaults give up only after **300 seconds** without response headers (\`headersTimeout\`) or body data (\`bodyTimeout\`). A provider that accepts the connection and then stalls holds your request handler for five minutes. Pick the timeout from **your caller's** budget, and remember attempts multiply it: three attempts with 5-second timeouts is a 15-second worst case, so a retry policy needs an overall **deadline** too.
 
-## Retry loops
+### What a retry means to a provider
 
-A retry loop needs four decisions: **how many attempts**, **which failures** to retry (previous lesson), **how long to wait** between attempts (exponential backoff with jitter), and **what the overall deadline is**. Three attempts with 5-second timeouts is a 15-second worst case, which may be longer than your own caller will wait.
+The previous lesson sorted failures into "fix the request", "transient" and "unknown outcome". The unknown outcome is the dangerous one: a timeout on \`POST /charges\` may mean the charge happened. Retrying it is safe only if the provider can recognise the repeat.
 
-## Idempotency keys
+**Retrieve from course 15:** you built the server side of this, an idempotency-key layer that stores the first response under the key and replays it ([Caching and idempotency](/lesson/fullstack-crud/api-patterns/caching-idempotency)). As a client you are on the other end of exactly that mechanism:
 
-For non-idempotent calls like "create a charge", send an \`idempotency-key\` header. The provider stores the first result under that key and replays it for repeats. The key must be generated **once per logical operation**, before the first attempt, and reused on every retry. A new key per attempt defeats the whole mechanism.
+- Generate the key **once per logical operation** (one checkout, one refund), before the first attempt, and send the **same** key on every retry. A new key per attempt defeats the whole mechanism.
+- Derive it from your own operation id when you have one (\`order-42-charge\`), so even a retry after your process restarted reuses it.
+- Keys expire on the provider (often after 24 hours) and are scoped to one endpoint and one request body: a retry with a different body under the same key is an error, not a repeat.
 
-### Worked example: a retry loop with a fake clock
+### Fleet-wide limits
 
-\`\`\`js
-async function retry(fn, { attempts, delays, sleep }) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fn(attempt);
-    } catch (err) {
-      if (attempt >= attempts) throw err;
-      await sleep(delays[attempt - 1]);
-    }
-  }
-}
-\`\`\`
-
-\`sleep\` is injected. In production it wraps \`setTimeout\`. In tests it is a fake that records \`[200, 400]\` and returns immediately, so a test of three attempts runs in microseconds and you can assert the exact wait schedule.
+When a provider is down, every client retrying three times quadruples its load. A **retry budget** (retries at most, say, 10% of recent requests) stops your service from becoming part of the outage; the circuit breaker in [Job retry policy](/lesson/background-jobs/retries-failures/backoff) is the same idea for queued work.
 
 ### Common mistakes
 
 - No timeout at all, or a timeout without \`clearTimeout\`.
 - Generating the idempotency key inside the retry loop.
-- Retrying with no delay, which hammers a provider that is already struggling.
-- Unbounded retries, or a retry budget longer than the caller's own deadline.
+- Retrying an unknown-outcome POST without a key.
+- Unbounded retries, or retry delays longer than the caller's own deadline.
 `, [
   quiz({
     slug: 'quiz-no-timeout',
     prompt: 'A provider accepts connections but stops responding. Your code uses `await fetch(url)` with no options. What happens?',
     options: [
-      'The request can hang for a very long time, holding resources, because fetch has no default timeout',
-      'fetch rejects after 30 seconds',
-      'fetch retries automatically three times',
-      'Node kills the process',
+      'It waits about five minutes before failing',
+      'It rejects after 30 seconds with a TimeoutError',
+      'It retries the request automatically three times',
+      'Node crashes the process with an unhandled error',
     ],
     answer: 0,
-    hints: ['What default does fetch actually have?'],
-    explanation: 'Without a signal, fetch waits until the OS or the server gives up, which can take minutes. Every stuck request holds memory and a socket, so you must add a timeout with `AbortController` or `AbortSignal.timeout(ms)`.',
+    hints: ['What default does fetch actually have in Node?'],
+    explanation: 'Node\'s fetch (undici) gives up only after its 300-second `headersTimeout` or `bodyTimeout`; a browser has no limit at all. Five minutes is far longer than any caller waits, and every stuck request holds memory and a socket meanwhile, so add a deadline you chose with `AbortSignal.timeout(ms)` or an `AbortController`.',
   }),
   flashcard({
     slug: 'card-idempotency-key',

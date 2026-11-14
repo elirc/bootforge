@@ -6,14 +6,30 @@ import integration from './15-fullstack-crud/integration.mjs';
 import systemsView from './15-fullstack-crud/systems-view.mjs';
 import practiceLab from './15-fullstack-crud/practice-lab.mjs';
 import { withTickets } from './15-fullstack-crud/tickets.mjs';
+import { withCore } from './15-fullstack-crud/core.mjs';
+import { withReinforce } from './15-fullstack-crud/reinforce.mjs';
+import cookieSessions from './15-fullstack-crud/cookie-sessions.mjs';
+import envConfig from './15-fullstack-crud/env-config.mjs';
+
+/** Inserts a lesson after (or before) the lesson with id `anchor`. */
+const place = (lessons, anchor, lesson, after = true) => {
+  const at = lessons.findIndex((l) => l.id === anchor);
+  if (at < 0) throw new Error('place: no lesson ' + anchor);
+  return [...lessons.slice(0, at + (after ? 1 : 0)), lesson, ...lessons.slice(at + (after ? 1 : 0))];
+};
 
 const course = {
   id: 'fullstack-crud',
   order: 15,
   title: 'Full-Stack CRUD Patterns',
   description:
-    'The capstone: assemble the patterns every production CRUD app ships — pagination, filtering, auth, caching, repositories, SQL, transactions, migrations, validation, services, and optimistic UI — into working request-to-database flows.',
-  modules: [withTickets({ ...apiPatterns, lessons: [warmupBridge, ...apiPatterns.lessons] }), withTickets(dataLayer), withTickets({ ...integration, lessons: [...integration.lessons, systemsView] }), practiceLab],
+    'The patterns every production CRUD app ships (pagination, filtering, signed tokens, cookie sessions and password hashes, caching and idempotency keys, repositories, SQL, transactions, migrations, validation, services, client and server config, and optimistic UI), each one practised here and then built for real in the task-api and task-web projects.',
+  modules: [
+    withReinforce(withCore(withTickets({ ...apiPatterns, lessons: place([warmupBridge, ...apiPatterns.lessons], 'auth-tokens', cookieSessions) }))),
+    withReinforce(withCore(withTickets(dataLayer))),
+    withReinforce(withCore(withTickets({ ...integration, lessons: [...place(integration.lessons, 'capstone-drills', envConfig, false), systemsView] }))),
+    practiceLab,
+  ],
 };
 
 // Concept-skill tags (cross-course review threads) and designated review alternates.

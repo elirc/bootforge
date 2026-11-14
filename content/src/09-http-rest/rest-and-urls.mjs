@@ -6,6 +6,8 @@ const urlsLesson = lesson(
   'urls-and-query-strings',
   'URLs & Query Strings',
   `
+**Retrieve from course 8:** parse URLs with \`new URL\` and \`searchParams\`, never by splitting strings ([Paths & URLs](/lesson/node-core/runtime/paths-and-urls)). The first item checks that; this lesson is about the query string as an API contract: building list URLs, repeated keys, and turning string values into safe page and limit numbers.
+
 ## Taking a URL apart without regex
 
 Node (and every browser) ships two classes that make URL handling a solved problem — never parse URLs with string hacking:
@@ -65,10 +67,10 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       slug: 'quiz-encoding',
       prompt: "You need `q=coffee mug&size=XL` in a URL. What is the correct, safe way to build it?",
       options: [
-        "`'?q=' + query + '&size=' + size` — strings concatenate fine",
-        'Use `URLSearchParams` (or `encodeURIComponent`) so spaces, `&`, and `=` inside values are escaped',
-        'Replace spaces with underscores first',
-        'URLs cannot carry spaces at all, even encoded',
+        "`'?q=' + query + '&size=' + size`: strings concatenate fine in every browser",
+        "Use `URLSearchParams` so spaces, `&` and `=` in values are escaped",
+        "Replace spaces with underscores first, then concatenate the parameters",
+        "Strip the `&` and `=` characters out of the user's text before building it",
       ],
       answer: 1,
       explanation:
@@ -461,10 +463,10 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
       slug: 'quiz-no-verbs',
       prompt: 'A code review flags the route `POST /orders/42/cancel`. Under strict resource thinking, what is the most RESTful redesign?',
       options: [
-        'Keep it — verbs are fine for actions',
-        'Model the cancellation as data: `PATCH /orders/42` with `{ status: "cancelled" }` (or POST to a sub-resource like /orders/42/cancellation)',
-        '`DELETE /orders/42` — cancelling is deleting',
-        '`GET /orders/42/cancel` so it is idempotent',
+        "Keep it: verbs are fine in paths for actions that are not plain CRUD",
+        "`PATCH /orders/42` with `{ \"status\": \"cancelled\" }`: the change as data",
+        "`DELETE /orders/42`, because cancelling an order is the same as deleting it",
+        "`GET /orders/42/cancel`, so the action is idempotent and safe to retry",
       ],
       answer: 1,
       explanation:
@@ -482,10 +484,10 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
       slug: 'quiz-deep-nesting',
       prompt: 'You find yourself writing `GET /users/1/posts/10/comments/5/reactions/9`. What is the standard advice?',
       options: [
-        'Fine — more context is always better',
-        'Once a resource has a globally unique ID, address it top-level: `GET /reactions/9`. Nest at most one level',
-        'Use query params instead: `GET /?type=reaction&id=9`',
-        'Collapse the IDs: `GET /reactions/1-10-5-9`',
+        "Keep it: the full path gives the server more context to check ownership",
+        "Address it top-level, `GET /reactions/9`; nest one level at most",
+        "Move the ids into query params instead: `GET /?type=reaction&id=9`",
+        "Collapse the ids into one segment: `GET /reactions/1-10-5-9` for brevity",
       ],
       answer: 1,
       explanation:
@@ -551,12 +553,12 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
       slug: 'quiz-singleton',
       prompt: 'Your API needs "the currently authenticated user\'s own profile". Which route is the common convention?',
       options: [
-        '`GET /users/me` (or `GET /me`) — a singleton alias resolved from the auth token',
-        '`GET /users?id=self`',
-        '`POST /whoami` with the token in the body',
-        'The client should remember its own user id and call `/users/:id`',
+        "`GET /users/me` (or `/me`), resolved from the auth token",
+        "`GET /users?id=self`, with the server swapping `self` for the id",
+        "`POST /whoami` with the token in the JSON body instead of a header",
+        "The client remembers its own user id and calls `/users/:id` with it",
       ],
-      answer: 0,
+      answer: 1,
       explanation:
         "`/me` (or `/users/me`) is a singleton resource: the identity comes from the Authorization header, not the path. Making clients track their own id (option 4) works until the token is all they have — right after login. The alias also lets the server enforce 'you can only see yourself' naturally.",
     }),
@@ -889,10 +891,10 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
       slug: 'quiz-envelope-why',
       prompt: 'Why do APIs wrap success payloads in `{ "data": ... }` instead of returning the bare array `[...]`?',
       options: [
-        'JSON cannot serialize bare arrays',
-        'The envelope leaves room to add siblings later (like `meta` for pagination) without breaking every client',
-        'It compresses better',
-        'Browsers block bare-array responses',
+        "JSON cannot serialize a bare array as the top-level value of a document",
+        "The envelope can grow siblings like `meta` without breaking clients",
+        "An object compresses better than an array under gzip and brotli",
+        "Browsers refuse to parse a response whose body starts with `[`",
       ],
       answer: 1,
       explanation:
@@ -902,10 +904,10 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
       slug: 'quiz-leak',
       prompt: 'Which strategy for keeping `passwordHash` out of API responses is safest long-term?',
       options: [
-        '`delete user.passwordHash` before res.json(user)',
-        'Build the response by PICKING allowed fields into a new object (allow-list)',
-        'Rename the column to something clients will not guess',
-        'Rely on the frontend to not display it',
+        "`delete user.passwordHash` on the row just before `res.json(user)`",
+        "Build the response by picking allowed fields into a new object",
+        "Rename the column to something clients are unlikely to guess",
+        "Leave it in, and rely on the frontend never displaying the field",
       ],
       answer: 1,
       explanation:
@@ -915,10 +917,10 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
       slug: 'quiz-error-code-vs-message',
       prompt: 'In `{ error: { code: "NOT_FOUND", message: "user 42 not found" } }`, why have BOTH `code` and `message`?',
       options: [
-        'Redundancy in case one is lost in transit',
-        '`code` is a stable token for machines to branch on; `message` is for humans and may be reworded or localized freely',
-        '`code` is required by the JSON specification',
-        'The message is only for development builds',
+        "Redundancy, in case one of the two fields is lost or truncated in transit",
+        "`code` is a stable token to branch on; `message` is for people",
+        "The JSON specification requires a `code` field in every error object",
+        "The message is shown only in development builds and stripped in production",
       ],
       answer: 1,
       explanation:
@@ -1146,10 +1148,10 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
       slug: 'quiz-big-ids',
       prompt: 'Many JSON APIs send numeric database IDs as STRINGS (`"id": "9007199254740993"`). Why?',
       options: [
-        'Strings compress better than numbers',
-        'JavaScript numbers lose precision above 2^53 - 1 — a 64-bit ID parsed as a JS number can silently change value',
-        'JSON does not support numbers that large syntactically',
-        'It is purely stylistic',
+        "Strings compress better than numbers when the response is gzipped",
+        "JS numbers lose precision past 2^53 - 1, so a 64-bit id can change",
+        "JSON syntax has no way to write a number with more than 15 digits",
+        "It is a style convention only; the numbers would parse exactly the same",
       ],
       answer: 1,
       explanation:
@@ -1318,10 +1320,10 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
       slug: 'quiz-all-errors',
       prompt: 'A signup form POSTs a body with three invalid fields. What should the 400 response contain?',
       options: [
-        'The first error found — fail fast',
-        'All three errors, each naming its field — the client fixes everything in one round trip',
-        'Just the count: `{ errors: 3 }`',
-        'A generic "bad request" with no details',
+        "The first error found, so the server fails fast and saves work",
+        "All three errors, each one naming the field it belongs to",
+        "Just the count, like `{ errors: 3 }`, so the client knows how many",
+        "A generic \"bad request\" message, so attackers learn nothing",
       ],
       answer: 1,
       explanation:
@@ -1331,10 +1333,10 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
       slug: 'quiz-why-server-validates',
       prompt: 'The frontend already validates the form in JavaScript. Why must the server validate again?',
       options: [
-        'Frontend validation is usually buggy',
-        'Anyone can bypass the frontend entirely — curl, scripts, and attackers talk straight to the API',
-        'To keep the response times consistent',
-        'It does not need to — duplicate validation is waste',
+        "Frontend validation is usually buggy, so a second check catches its mistakes",
+        "Anyone can skip the frontend and call the API with curl or a script",
+        "Validating on both sides keeps response times consistent across clients",
+        "It does not need to: validating twice is duplicated work and slows requests",
       ],
       answer: 1,
       explanation:
@@ -1342,12 +1344,12 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
     }),
     quiz({
       slug: 'quiz-zero-falsy',
-      prompt: 'Your validator uses `if (!body.quantity) errors.push("quantity is required")`. A customer orders with `quantity: 0`... wait, but also `quantity: 2` works. What orders break?',
+      prompt: 'Your validator uses `if (!body.quantity) errors.push("quantity is required")`. Orders with `quantity: 2` go through. Which orders does this check wrongly reject?',
       options: [
-        'None — the check is fine',
-        'Any body where quantity is 0 — falsy, so it is wrongly reported as missing (same trap for empty string and false)',
-        'Only bodies missing quantity entirely',
-        'Bodies where quantity is a string',
+        "None: `!body.quantity` is the standard check for a missing field",
+        "Orders with `quantity: 0`, which is falsy, so it is called missing",
+        "Only orders whose body has no `quantity` key at all, as intended",
+        "Orders where `quantity` arrives as a string, such as `\"2\"`",
       ],
       answer: 1,
       explanation:
@@ -1369,10 +1371,10 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
       slug: 'quiz-400-vs-422',
       prompt: 'Some APIs answer invalid bodies with 400, others with 422 Unprocessable Entity. What is the practical guidance?',
       options: [
-        '422 is wrong — it belongs to WebDAV only',
-        'Either is defensible (400 = malformed/invalid request, 422 = well-formed but semantically invalid). Pick ONE and be consistent across the API',
-        '400 for GET requests, 422 for POST requests',
-        'Use 500 so clients always retry',
+        "422 is wrong for JSON APIs: it is defined for WebDAV servers only",
+        "Either is defensible; pick one and use it across the whole API",
+        "Use 400 for invalid GET requests and 422 for invalid POST bodies",
+        "Use 500, so clients treat the failure as transient and retry it",
       ],
       answer: 1,
       explanation:

@@ -1,0 +1,232 @@
+{
+  "course": "engineering-practice",
+  "modules": {
+    "practice": [
+      {
+        "id": "engineering-practice/practice/reproduce-then-fix",
+        "idea": "Reproduce a bug with a failing test first, then fix it without changing the public contract.",
+        "why": "Fixes without a reproduction regress, and contract changes break callers.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "engineering-practice/practice/debugging"
+        ],
+        "exercises": [
+          "engineering-practice/practice/debugging/quiz-reproduction-first",
+          "engineering-practice/practice/debugging/explain-ticket-evidence"
+        ],
+        "laterCourses": [
+          "debugging-craft/debugging-loop/minimal-repro",
+          "read-js"
+        ],
+        "sig": "reproduc|failing test first"
+      },
+      {
+        "id": "engineering-practice/practice/tests-that-catch-defects",
+        "idea": "A good test fails when behaviour breaks: assert outcomes, cover boundaries and error paths, and avoid asserting implementation details.",
+        "why": "Suites that pass on broken code give false confidence.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "engineering-practice/practice/testing"
+        ],
+        "exercises": [
+          "engineering-practice/practice/testing/test-pagination",
+          "engineering-practice/practice/testing/test-tenant-list",
+          "engineering-practice/practice/testing/explain-test-design",
+          "engineering-practice/practice/testing/test-search-ranking",
+          "engineering-practice/practice/testing/test-proration",
+          "engineering-practice/practice/testing/test-login-limiter",
+          "engineering-practice/practice/testing/test-storage-key",
+          "engineering-practice/practice/testing/test-apply-discount"
+        ],
+        "laterCourses": [
+          "testing-quality/quality-judgment/reviewing-suites"
+        ],
+        "sig": "mutant|catch(es)? (the|this) bug|test that (fails|catches)"
+      },
+      {
+        "id": "engineering-practice/practice/recoverable-migrations",
+        "idea": "A migration must leave the database usable if it fails halfway: transactional steps or expand/contract.",
+        "why": "A half-applied migration is a production outage.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "engineering-practice/practice/migrations"
+        ],
+        "exercises": [
+          "engineering-practice/practice/migrations/atomic-runner",
+          "engineering-practice/practice/migrations/normalized-email",
+          "engineering-practice/practice/migrations/quiz-ledger-boundary",
+          "engineering-practice/practice/migrations/explain-migration-recovery",
+          "engineering-practice/practice/migrations/money-to-cents",
+          "engineering-practice/practice/migrations/sessions-fk-rebuild",
+          "engineering-practice/practice/migrations/search-backfill-resume",
+          "engineering-practice/practice/migrations/notification-prefs-table"
+        ],
+        "laterCourses": [
+          "system-design-crud/schema-evolution/expand-contract"
+        ],
+        "sig": "migration.{0,40}(fail|recover|rollback|halfway)"
+      },
+      {
+        "id": "engineering-practice/practice/review-with-evidence",
+        "idea": "In a PR review, name the defect, its severity, the evidence (input and wrong output) and a concrete fix.",
+        "why": "Vague review comments waste cycles; evidence-backed ones get fixed.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "engineering-practice/practice/reviews"
+        ],
+        "exercises": [
+          "engineering-practice/practice/reviews/quiz-blocking-finding",
+          "engineering-practice/practice/reviews/review-invoice-endpoint",
+          "engineering-practice/practice/reviews/review-rewards-redeem",
+          "engineering-practice/practice/reviews/review-task-patch",
+          "engineering-practice/practice/reviews/review-order-create",
+          "engineering-practice/practice/reviews/review-refresh-rotation",
+          "engineering-practice/practice/reviews/review-search-endpoint",
+          "engineering-practice/practice/reviews/review-upload-handler"
+        ],
+        "laterCourses": [
+          "code-reading/refactor-review/reviewing-diffs",
+          "read-node"
+        ],
+        "sig": "code review|PR review|review (comment|the diff)|severity"
+      },
+      {
+        "id": "engineering-practice/practice/evidence-before-hypothesis",
+        "idea": "In an incident, separate evidence from hypotheses, change one thing at a time and record what would disprove each guess.",
+        "why": "Guess-driven debugging prolongs outages.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "engineering-practice/practice/incidents"
+        ],
+        "exercises": [
+          "engineering-practice/practice/incidents/quiz-fact-or-hypothesis",
+          "engineering-practice/practice/incidents/branch-checkout-500",
+          "engineering-practice/practice/incidents/investigate-revoked-access",
+          "engineering-practice/practice/incidents/investigate-partial-migration",
+          "engineering-practice/practice/incidents/investigate-duplicate-import",
+          "engineering-practice/practice/incidents/investigate-key-rotation",
+          "engineering-practice/practice/incidents/investigate-notification-storm",
+          "engineering-practice/practice/incidents/investigate-search-latency"
+        ],
+        "laterCourses": [
+          "debugging-craft/debugging-loop/scientific-method",
+          "deployment-ops/flags-ops/logs-incidents"
+        ],
+        "sig": "hypothes|incident"
+      }
+    ],
+    "code-design": [
+      {
+        "id": "engineering-practice/code-design/inject-dependencies",
+        "idea": "Pass dependencies (db, clock, logger, fetch) as parameters so code is testable and swappable.",
+        "why": "Hard-wired dependencies make tests slow, flaky or impossible.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "engineering-practice/code-design/dependency-injection"
+        ],
+        "exercises": [
+          "engineering-practice/code-design/dependency-injection/greeting-clock",
+          "engineering-practice/code-design/dependency-injection/subscription-renewer",
+          "engineering-practice/code-design/dependency-injection/output-fake-clock",
+          "engineering-practice/code-design/dependency-injection/explain-injection",
+          "engineering-practice/code-design/dependency-injection/user-service",
+          "engineering-practice/code-design/dependency-injection/session-checker",
+          "engineering-practice/code-design/dependency-injection/tw-overdue",
+          "engineering-practice/code-design/dependency-injection/checkout-challenge"
+        ],
+        "laterCourses": [
+          "testing-quality/testable-design/injected-dependencies",
+          "api-integrations/client-design/transport-seam"
+        ],
+        "sig": "dependency injection|inject(ed)? (the )?(clock|db|store|repo|logger|fetch|dependenc)",
+        "aliases": [
+          "design-patterns/creational-wiring/di-sameas-16"
+        ]
+      },
+      {
+        "id": "engineering-practice/code-design/adapter-for-third-parties",
+        "idea": "Wrap third-party APIs in an adapter with your own small interface so the rest of the code does not depend on them.",
+        "why": "Vendor changes then touch one file, and tests use a fake adapter.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "engineering-practice/code-design/adapter-facade"
+        ],
+        "exercises": [
+          "engineering-practice/code-design/adapter-facade/search-facade",
+          "engineering-practice/code-design/adapter-facade/quiz-adapter-vs-facade",
+          "engineering-practice/code-design/adapter-facade/output-adapter",
+          "engineering-practice/code-design/adapter-facade/explain-adapter-boundary",
+          "engineering-practice/code-design/adapter-facade/payment-adapter",
+          "engineering-practice/code-design/adapter-facade/quote-facade",
+          "engineering-practice/code-design/adapter-facade/notification-facade-challenge",
+          "engineering-practice/code-design/adapter-facade/quiz-adapter-location"
+        ],
+        "laterCourses": [
+          "api-integrations/client-design/transport-seam"
+        ],
+        "sig": "adapter|facade",
+        "aliases": [
+          "design-patterns/structural/adapter-sameas-16"
+        ]
+      },
+      {
+        "id": "engineering-practice/code-design/strategy-map-over-ifs",
+        "idea": "Replace a growing if/else on a type with a strategy map; use observers or events for side effects that should not couple.",
+        "why": "Keeps pricing, notification and export rules open to extension without edits everywhere.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "engineering-practice/code-design/strategy-observer"
+        ],
+        "exercises": [
+          "engineering-practice/code-design/strategy-observer/pricer",
+          "engineering-practice/code-design/strategy-observer/price-watcher",
+          "engineering-practice/code-design/strategy-observer/quiz-strategy-benefit",
+          "engineering-practice/code-design/strategy-observer/output-emitter-unsubscribe",
+          "engineering-practice/code-design/strategy-observer/explain-strategy-observer",
+          "engineering-practice/code-design/strategy-observer/validate-with-rules",
+          "engineering-practice/code-design/strategy-observer/observable-store",
+          "engineering-practice/code-design/strategy-observer/emitter-challenge"
+        ],
+        "laterCourses": [
+          "background-jobs"
+        ],
+        "sig": "strategy|observer",
+        "aliases": [
+          "design-patterns/behavioral/strategy-state-sameas-16"
+        ]
+      },
+      {
+        "id": "engineering-practice/code-design/explicit-state-machines",
+        "idea": "Model a lifecycle (order: pending, paid, shipped) as an explicit transition table and reject illegal transitions.",
+        "why": "Implicit status juggling causes impossible states such as refunded-but-shipped.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "engineering-practice/code-design/state-machines"
+        ],
+        "exercises": [
+          "engineering-practice/code-design/state-machines/order-transition",
+          "engineering-practice/code-design/state-machines/ticket-machine",
+          "engineering-practice/code-design/state-machines/quiz-booleans-vs-status",
+          "engineering-practice/code-design/state-machines/explain-state-machine",
+          "engineering-practice/code-design/state-machines/replay-events",
+          "engineering-practice/code-design/state-machines/guarded-transition",
+          "engineering-practice/code-design/state-machines/order-machine-challenge"
+        ],
+        "laterCourses": [
+          "system-design-crud-cases/ecommerce-orders/order-lifecycle",
+          "project-inventory"
+        ],
+        "sig": "state machine|transition table|illegal transition"
+      }
+    ]
+  }
+}

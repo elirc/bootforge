@@ -1,6 +1,7 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import { onceSuite } from './test-drills.mjs';
 import warmupBridge from './warmup.mjs';
+import { finishLesson, explainBacks, callbacksOpeners, closureTrace } from './finish.mjs';
 
 // ---------- Lesson: functions-as-values ----------
 
@@ -52,9 +53,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         'Given `function greet() { return "hi"; }`, what is the difference between `greet` and `greet()`?',
       options: [
         'No difference — both run the function',
-        '`greet` is a reference to the function; `greet()` calls it and produces its return value',
+        '`greet` is the function; `greet()` runs it and gives its return value',
+        '`greet` runs the function, and `greet()` returns the function itself so you can store it',
         '`greet` is a syntax error outside of a call',
-        '`greet()` returns the function itself',
       ],
       answer: 1,
       explanation:
@@ -72,7 +73,12 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
     quiz({
       slug: 'quiz-typeof-fn',
       prompt: 'What does `typeof (() => {})` evaluate to?',
-      options: ["`'object'`", "`'function'`", "`'arrow'`", "`'lambda'`"],
+      options: [
+        '`\'object\'`',
+        '`\'function\'`',
+        '`\'arrow function\'`',
+        '`\'lambda\'`',
+      ],
       answer: 1,
       explanation:
         "Functions are the one kind of object with their own `typeof` result: `'function'`. This makes `typeof v === 'function'` the standard check before calling something you were handed.",
@@ -442,6 +448,8 @@ const callbacksLesson = lesson(
   `
 ## Callbacks and inversion of control
 
+> **Retrieve from course 2.** \`reduce\` and the sort comparator are owned by [Arrays & Objects](/lesson/arrays-objects/arrays/reduce-and-sort): the seed is the first accumulator, and \`sort\` compares strings unless you pass a comparator. Here you switch sides and write the functions that call callbacks.
+
 A **callback** is a function you hand to another function, which decides *when* and *with what arguments* to call it. That flip — "you don't call the library, the library calls you" — is called **inversion of control**. \`arr.map(fn)\`, \`addEventListener('click', fn)\`, and Express middleware are all the same contract.
 
 ### Worked example: reimplementing map
@@ -475,9 +483,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       slug: 'quiz-inversion',
       prompt: 'What does "inversion of control" mean for a callback passed to `arr.map(fn)`?',
       options: [
-        'The callback runs immediately, before map starts',
-        '`map` decides when to call `fn` and what arguments it receives',
-        'The callback controls how many elements map visits',
+        'The callback runs immediately, once, before `map` starts the loop',
+        '`map` decides when `fn` runs and with which arguments',
+        'The callback decides how many elements `map` visits by returning false',
         'The callback must call map back when it finishes',
       ],
       answer: 1,
@@ -488,10 +496,10 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       slug: 'quiz-callback-return',
       prompt: 'In `[1, 2, 3].filter(fn)`, what does `filter` do with each value `fn` returns?',
       options: [
-        'Collects the returned values into the result array',
-        'Treats it as a boolean: truthy keeps the element, falsy drops it',
-        'Ignores it — filter only cares that fn runs',
-        'Uses it as the index of the next element to visit',
+        'It collects the returned values into the result array, in order',
+        'It keeps the element when the value is truthy',
+        'It ignores the value; `filter` only needs the callback to run once per item',
+        'It uses the value as the index of the next element to visit',
       ],
       answer: 1,
       explanation:
@@ -513,7 +521,12 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
     quiz({
       slug: 'quiz-foreach-return',
       prompt: 'You wrote `const out = [1, 2].forEach((n) => n * 2);` — what is `out`?',
-      options: ['`[2, 4]`', '`undefined` — forEach discards callback results; use map to collect them', '`[1, 2]`', '`2`'],
+      options: [
+        '`[2, 4]`, a new array',
+        '`undefined`',
+        '`[1, 2]`, the original array',
+        '`2`',
+      ],
       answer: 1,
       explanation:
         'forEach exists purely for side effects: it ignores what the callback returns and itself returns undefined. When you want the transformed values, the contract you need is map. Choosing the host function IS choosing what happens to your return values.',
@@ -577,6 +590,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'maps values', code: "assert.equal(typeof mod.myMap, 'function', 'export myMap'); assert.deepStrictEqual(mod.myMap([1, 2, 3], (n) => n * 10), [10, 20, 30]);" },
             { name: 'passes the index', code: "assert.deepStrictEqual(mod.myMap(['a', 'b'], (s, i) => i + s), ['0a', '1b']);" },
             { name: 'empty array', code: 'assert.deepStrictEqual(mod.myMap([], (n) => n), []);' },
+            { name: 'works on a frozen input', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); assert.deepStrictEqual(mod.myMap(input, (n) => n + 1), [2, 3]); assert.deepStrictEqual(input, [1, 2]);" },
           ],
           hint: 'Loop with an index so you can pass (element, index) to fn.',
           why: 'You own the loop and the output array; the callback owns the transformation. Passing `(element, index)` in that order matches the real map contract, which is why the index-using test works.',
@@ -591,6 +605,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'keeps evens', code: "assert.equal(typeof mod.myFilter, 'function', 'export myFilter'); assert.deepStrictEqual(mod.myFilter([1, 2, 3, 4], (n) => n % 2 === 0), [2, 4]);" },
             { name: 'truthiness counts', code: "assert.deepStrictEqual(mod.myFilter(['a', '', 'b'], (s) => s), ['a', 'b']);" },
             { name: 'none match', code: 'assert.deepStrictEqual(mod.myFilter([1, 3], (n) => n > 10), []);' },
+            { name: 'works on a frozen input', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2, 3]); assert.deepStrictEqual(mod.myFilter(input, (n) => n > 1), [2, 3]); assert.deepStrictEqual(input, [1, 2, 3]);" },
           ],
           hint: 'Push the ORIGINAL element when the callback result is truthy.',
           why: 'filter uses the callback as a yes/no judge — the element itself (not the callback result) lands in the output. The truthiness test (`if (fn(item))`, not `=== true`) matches the real contract.',
@@ -672,6 +687,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'drops evens', code: "assert.equal(typeof mod.myReject, 'function', 'export myReject'); assert.deepStrictEqual(mod.myReject([1, 2, 3, 4], (n) => n % 2 === 0), [1, 3]);" },
             { name: 'all rejected', code: 'assert.deepStrictEqual(mod.myReject([2, 4], (n) => n % 2 === 0), []);' },
+            { name: 'works on a frozen input', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2, 3]); assert.deepStrictEqual(mod.myReject(input, (n) => n === 2), [1, 3]); assert.deepStrictEqual(input, [1, 2, 3]);" },
           ],
           hint: 'filter with the condition negated.',
           why: 'Negating the predicate at the call site (`!fn(item)`) inverts filter without touching the callback. Utility libraries ship reject precisely because "everything that fails the test" reads better than a doubly-negated filter.',
@@ -823,7 +839,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       solution: 'export function sortWith(arr, cmp) {\n  return [...arr].sort(cmp);\n}',
       tests: [
         { name: 'sorts a copy ascending', code: "assert.equal(typeof mod.sortWith, 'function', 'export sortWith'); const input = [3, 1, 2]; assert.deepStrictEqual(mod.sortWith(input, (a, b) => a - b), [1, 2, 3]);" },
-        { name: 'input is NOT mutated', code: 'const input = [3, 1, 2]; mod.sortWith(input, (a, b) => a - b); assert.deepStrictEqual(input, [3, 1, 2]);' },
+        { name: 'input is NOT mutated (frozen)', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([3, 1, 2]); assert.deepStrictEqual(mod.sortWith(input, (a, b) => a - b), [1, 2, 3]); assert.deepStrictEqual(input, [3, 1, 2]);" },
         { name: 'works descending', code: 'assert.deepStrictEqual(mod.sortWith([1, 3, 2], (a, b) => b - a), [3, 2, 1]);' },
       ],
       hints: [
@@ -916,7 +932,7 @@ The variable stays alive because the returned function still references it; the 
         'A closure captures an outer variable. When the inner function later reads it, what does it see?',
       options: [
         'A frozen copy of the value from when the function was created',
-        'The variable itself — its current value at the time of the call',
+        'The variable itself, with its current value',
         'undefined, unless the outer function is still running',
         'A deep clone of the original value',
       ],
@@ -929,9 +945,9 @@ The variable stays alive because the returned function still references it; the 
       prompt:
         'If `makeCounter()` declares `let count = 0` inside itself and returns an incrementing function, what do two separate calls to `makeCounter()` produce?',
       options: [
-        'Two functions sharing one count',
-        'Two functions, each with its own independent count',
-        'An error — count is already declared',
+        'Two functions sharing one count, which both increment',
+        'Two functions, each with its own count',
+        'An error, because `count` is already declared',
         'Two functions that both start counting at 2',
       ],
       answer: 1,
@@ -957,10 +973,10 @@ The variable stays alive because the returned function still references it; the 
       prompt:
         '`const inc = makeCounter();` — can outside code reset the internal `count` of `inc` directly (without calling functions the factory returned)?',
       options: [
-        'Yes: inc.count = 0',
-        'Yes, via the global scope',
-        'No — the variable is only reachable through the functions that closed over it',
-        'Only in strict mode',
+        'Yes: `inc.count = 0` resets it',
+        'Yes, through the global scope, where `count` was declared',
+        'No, only the returned functions can reach it',
+        'Only in sloppy mode, via `inc.arguments.count`',
       ],
       answer: 2,
       explanation:
@@ -971,10 +987,10 @@ The variable stays alive because the returned function still references it; the 
       skills: ['memoization'],
       prompt: 'Why is memoize (cache results per argument) only safe to apply to functions that always return the same output for the same input?',
       options: [
-        'Because Map keys must be strings',
-        'Because the cache REPLAYS old results — if the function could answer differently later, the cache would serve wrong answers',
-        'Because memoize changes the argument order',
-        'It is safe for every function',
+        'Because `Map` keys must be strings, and only pure functions return strings',
+        'The cache replays old answers, which would be wrong if results can change',
+        'Because memoize changes the argument order of the wrapped function',
+        'It is safe for every function; the cache is cleared on each call',
       ],
       answer: 1,
       explanation:
@@ -1399,10 +1415,10 @@ addTen(5);  // 15
       slug: 'quiz-factory-def',
       prompt: 'What does a function factory return?',
       options: [
-        'The result of running its configuration',
-        'A new function specialized by the arguments the factory received',
+        'The result of running its configuration once',
+        'A new function, configured by the factory\'s arguments',
         'A class instance',
-        'A promise of a function',
+        'A promise that resolves to a function',
       ],
       answer: 1,
       explanation:
@@ -1412,7 +1428,7 @@ addTen(5);  // 15
       slug: 'quiz-fresh-closure',
       prompt: 'After `const a = makeAdder(1); const b = makeAdder(2);`, what do `a` and `b` share?',
       options: [
-        'The same captured variable n',
+        'The same captured variable `n`, set to 2 by the second call',
         'Nothing — each factory call created its own closure',
         'A global adder registry',
         'They are the same function object',
@@ -1426,9 +1442,9 @@ addTen(5);  // 15
       prompt: 'What is "partial application"?',
       options: [
         'Running only part of a function body',
-        'Producing a new function by fixing some arguments of an existing one',
-        'Calling a function with too few arguments and getting undefined',
-        'Splitting a function into two files',
+        'Fixing some arguments of a function to get a new function',
+        'Calling a function with too few arguments and getting `undefined`',
+        'Splitting one function into two smaller files',
       ],
       answer: 1,
       explanation:
@@ -1789,6 +1805,7 @@ addTen(5);  // 15
         { name: 'valid input', code: "assert.equal(typeof mod.makeValidator, 'function', 'export makeValidator'); const v = mod.makeValidator({ required: true, minLength: 2, maxLength: 5 }); assert.deepStrictEqual(v('abc'), []);" },
         { name: 'required + too short stack', code: "const v = mod.makeValidator({ required: true, minLength: 2 }); assert.deepStrictEqual(v(''), ['required', 'too short']);" },
         { name: 'too long', code: "const v = mod.makeValidator({ maxLength: 3 }); assert.deepStrictEqual(v('abcdef'), ['too long']);" },
+        { name: 'exactly minLength and exactly maxLength are valid', code: "const v = mod.makeValidator({ minLength: 2, maxLength: 4 }); assert.deepStrictEqual(v('ab'), []); assert.deepStrictEqual(v('abcd'), []);" },
         { name: 'no rules → always valid', code: "assert.deepStrictEqual(mod.makeValidator({})(''), []);" },
       ],
       hints: [
@@ -1839,8 +1856,12 @@ addTen(5);  // 15
 
 export default module_('higher-order', 'Higher-Order Functions', [
   warmupBridge,
-  functionsAsValuesLesson,
-  callbacksLesson,
-  closuresLesson,
-  factoriesLesson,
+  finishLesson(functionsAsValuesLesson, { explain: explainBacks['functions-as-values'] }),
+  finishLesson(callbacksLesson, {
+    explain: explainBacks.callbacks,
+    prepend: callbacksOpeners,
+    retrieves: { 'quiz-sort-default': 'arrays-objects/arrays/comparator-sort' },
+  }),
+  finishLesson(closuresLesson, { explain: explainBacks.closures, core: ['make-counter', 'with-counter'], append: [closureTrace] }),
+  finishLesson(factoriesLesson, { explain: explainBacks['function-factories'] }),
 ]);

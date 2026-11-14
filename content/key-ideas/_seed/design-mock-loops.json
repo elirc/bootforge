@@ -1,0 +1,489 @@
+{
+  "course": "design-mock-loops",
+  "modules": {
+    "billing": [
+      {
+        "id": "design-mock-loops/billing/unique-period-invoice",
+        "idea": "Make the billing run idempotent with a unique (subscription, period) invoice, so a crashed and retried run cannot double-invoice.",
+        "why": "Retrieves idempotency as a constraint, the strongest form.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/billing/billing-answer",
+          "design-mock-loops/billing/billing-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/billing/billing-answer/invoice-run",
+          "design-mock-loops/billing/billing-deep-dive/dunning-next",
+          "design-mock-loops/billing/billing-answer/quiz-billing-clarify",
+          "design-mock-loops/billing/billing-answer/output-billing-retry",
+          "design-mock-loops/billing/billing-deep-dive/quiz-billing-outage-senior",
+          "design-mock-loops/billing/billing-answer/period-key"
+        ],
+        "laterCourses": [
+          "mock:billing"
+        ],
+        "senior": "Adds a reconciliation against provider charges as evidence."
+      },
+      {
+        "id": "design-mock-loops/billing/immutable-invoices",
+        "idea": "Finalized invoices are immutable; corrections are credit notes.",
+        "why": "Same rule as append-only ledgers and audit logs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-mock-loops/billing/billing-answer"
+        ],
+        "exercises": [
+          "design-mock-loops/billing/billing-answer/build-invoice",
+          "design-mock-loops/billing/billing-answer/worked-billing-answer",
+          "design-mock-loops/billing/billing-answer/written-billing-mock"
+        ],
+        "laterCourses": [
+          "mock:billing",
+          "project:inventory-api/ledger"
+        ],
+        "senior": "Connects to audit and revenue-recognition needs."
+      },
+      {
+        "id": "design-mock-loops/billing/entitlements-snapshot",
+        "idea": "Entitlement checks read a cached snapshot with explicit invalidation, never the billing system per request.",
+        "why": "Billing should never be on the hot path.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-mock-loops/billing/billing-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/billing/billing-deep-dive/entitlements-at",
+          "design-mock-loops/billing/billing-deep-dive/worked-billing-deep-dive",
+          "design-mock-loops/billing/billing-deep-dive/written-billing-outage"
+        ],
+        "laterCourses": [
+          "mock:billing"
+        ],
+        "senior": "Defines what happens when the snapshot is stale or missing (fail open or closed per feature)."
+      }
+    ],
+    "metering": [
+      {
+        "id": "design-mock-loops/metering/dedupe-late-events",
+        "idea": "Usage events arrive late and duplicated, so dedupe by event id, close periods at a cutoff, and bill late events as adjustments.",
+        "why": "Every usage-based product has this problem.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-mock-loops/metering/metering-answer",
+          "design-mock-loops/metering/metering-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/metering/metering-answer/quiz-metering-clarify",
+          "design-mock-loops/metering/metering-answer/spot-late-by-event-time",
+          "design-mock-loops/metering/metering-deep-dive/quiz-metering-dispute-senior",
+          "design-mock-loops/metering/metering-answer/aggregate-usage",
+          "design-mock-loops/metering/metering-deep-dive/dedupe-window",
+          "design-mock-loops/metering/metering-answer/worked-metering-answer"
+        ],
+        "laterCourses": [
+          "mock:metering"
+        ],
+        "senior": "States the worst-case overage from node count and sync interval."
+      },
+      {
+        "id": "design-mock-loops/metering/enforce-fast-bill-exact",
+        "idea": "Keep fast approximate quota enforcement separate from exact billing aggregation from raw events.",
+        "why": "Different accuracy and latency needs, different paths.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/metering/metering-answer"
+        ],
+        "exercises": [
+          "design-mock-loops/metering/metering-answer/quota-decision",
+          "design-mock-loops/metering/metering-answer/quiz-metering-clarify",
+          "design-mock-loops/metering/metering-answer/local-counter-drift",
+          "design-mock-loops/metering/metering-answer/worked-metering-answer",
+          "design-mock-loops/metering/metering-answer/written-metering-mock",
+          "design-mock-loops/metering/metering-answer/output-two-clocks"
+        ],
+        "laterCourses": [
+          "mock:metering"
+        ],
+        "senior": "Keeps raw events so disputed periods can be recomputed."
+      },
+      {
+        "id": "design-mock-loops/metering/pre-aggregate-usage",
+        "idea": "Pre-aggregate usage per tenant and window in the pipeline; dashboards never count raw events at query time.",
+        "why": "Query-time counting does not scale.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-mock-loops/metering/metering-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/metering/metering-deep-dive/quiz-metering-dispute-senior",
+          "design-mock-loops/metering/metering-deep-dive/dedupe-window",
+          "design-mock-loops/metering/metering-deep-dive/worked-metering-deep-dive",
+          "design-mock-loops/metering/metering-deep-dive/written-metering-replay",
+          "design-mock-loops/metering/metering-deep-dive/written-metering-region",
+          "design-mock-loops/metering/metering-deep-dive/quiz-new-meter"
+        ],
+        "laterCourses": [
+          "mock:metering"
+        ],
+        "senior": "Keeps raw events for recomputation while serving rollups."
+      }
+    ],
+    "flag-service": [
+      {
+        "id": "design-mock-loops/flag-service/evaluate-locally-fail-static",
+        "idea": "SDKs evaluate flags locally from a snapshot plus deltas and keep the last known snapshot when the service is down.",
+        "why": "No network hop per request; static stability.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/flag-service/flags-answer",
+          "design-mock-loops/flag-service/flags-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/flag-service/flags-answer/snapshot-fanout",
+          "design-mock-loops/flag-service/flags-answer/apply-delta",
+          "design-mock-loops/flag-service/flags-deep-dive/config-client",
+          "design-mock-loops/flag-service/flags-answer/quiz-flags-clarify",
+          "design-mock-loops/flag-service/flags-answer/spot-delta-gap",
+          "design-mock-loops/flag-service/flags-deep-dive/quiz-flags-down-senior"
+        ],
+        "laterCourses": [
+          "mock:flag-service",
+          "production-architecture/fault-isolation"
+        ],
+        "senior": "Measures propagation by SDK-reported versions and alerts on lag."
+      },
+      {
+        "id": "design-mock-loops/flag-service/stable-bucketing-and-validation",
+        "idea": "Bucket users by a stable hash so frontend and backend agree, and validate prerequisites and cycles at publish time.",
+        "why": "Inconsistent variants ruin experiments.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-mock-loops/flag-service/flags-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/flag-service/flags-deep-dive/written-flags-bad-change",
+          "design-mock-loops/flag-service/flags-deep-dive/quiz-same-variant"
+        ],
+        "laterCourses": [
+          "mock:flag-service",
+          "interview-coding/graphs-grids"
+        ],
+        "senior": "Adds a publish-time safety check for risky targeting changes."
+      },
+      {
+        "id": "design-mock-loops/flag-service/guard-flag-changes",
+        "idea": "Flag changes are versioned and audited, with guardrails (percentage caps, approvals) on risky targeting.",
+        "why": "A bad flag flip is a production incident.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/flag-service/flags-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/flag-service/flags-deep-dive/config-client",
+          "design-mock-loops/flag-service/flags-deep-dive/worked-flags-deep-dive",
+          "design-mock-loops/flag-service/flags-deep-dive/written-flags-exposure",
+          "design-mock-loops/flag-service/flags-deep-dive/written-flags-bad-change",
+          "design-mock-loops/flag-service/flags-deep-dive/quiz-same-variant",
+          "design-mock-loops/flag-service/flags-deep-dive/match-flags-gauntlet"
+        ],
+        "laterCourses": [
+          "mock:flag-service"
+        ],
+        "senior": "Adds automatic rollback on error-rate regression."
+      }
+    ],
+    "bulk-io": [
+      {
+        "id": "design-mock-loops/bulk-io/checkpoint-with-the-rows",
+        "idea": "Process imports in chunks and write each checkpoint in the same transaction as its rows, so a crash resumes without gaps or double-applied rows.",
+        "why": "The heart of every reliable import.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/bulk-io/import-answer",
+          "design-mock-loops/bulk-io/import-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/bulk-io/import-answer/import-load",
+          "design-mock-loops/bulk-io/import-answer/resume-from",
+          "design-mock-loops/bulk-io/import-deep-dive/upsert-decision",
+          "design-mock-loops/bulk-io/import-deep-dive/import-eta",
+          "design-mock-loops/bulk-io/import-answer/output-reupload",
+          "design-mock-loops/bulk-io/import-deep-dive/quiz-import-fairness-senior"
+        ],
+        "laterCourses": [
+          "mock:bulk-io",
+          "project:inventory-api/csv-import"
+        ],
+        "senior": "Schedules chunks fairly across tenants with a per-tenant cap."
+      },
+      {
+        "id": "design-mock-loops/bulk-io/upsert-by-natural-key",
+        "idea": "Re-uploads are safe when rows upsert by a natural key backed by a unique constraint.",
+        "why": "Duplicate contacts after a re-upload is the top import complaint.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/bulk-io/import-answer"
+        ],
+        "exercises": [
+          "design-mock-loops/bulk-io/import-answer/resume-from",
+          "design-mock-loops/bulk-io/import-answer/quiz-import-clarify",
+          "design-mock-loops/bulk-io/import-answer/output-reupload",
+          "design-mock-loops/bulk-io/import-answer/worked-import-answer",
+          "design-mock-loops/bulk-io/import-answer/written-import-mock",
+          "design-mock-loops/bulk-io/import-answer/quiz-import-senior"
+        ],
+        "laterCourses": [
+          "mock:bulk-io",
+          "project:inventory-api/csv-import"
+        ],
+        "senior": "Offers an undo for a wrong file (versioned rows or a staging table)."
+      },
+      {
+        "id": "design-mock-loops/bulk-io/snapshot-exports",
+        "idea": "Exports are consistent snapshots: pin an as-of point and page with keyset pagination.",
+        "why": "Exports taken while users edit otherwise mix states.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/bulk-io/import-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/bulk-io/import-deep-dive/upsert-decision",
+          "design-mock-loops/bulk-io/import-deep-dive/import-eta",
+          "design-mock-loops/bulk-io/import-deep-dive/undo-plan",
+          "design-mock-loops/bulk-io/import-deep-dive/written-import-export",
+          "design-mock-loops/bulk-io/import-deep-dive/card-export-snapshot",
+          "design-mock-loops/bulk-io/import-deep-dive/match-import-gauntlet"
+        ],
+        "laterCourses": [
+          "mock:bulk-io",
+          "crud-lists/selection"
+        ],
+        "senior": "Streams to object storage with a signed download URL."
+      }
+    ],
+    "audit-platform": [
+      {
+        "id": "design-mock-loops/audit-platform/audit-in-the-same-transaction",
+        "idea": "Write the audit event in the same transaction as the mutation (or via the outbox) so no change escapes the log, including jobs and admin tools.",
+        "why": "Completeness is the requirement auditors test.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-mock-loops/audit-platform/audit-answer"
+        ],
+        "exercises": [
+          "design-mock-loops/audit-platform/audit-answer/quiz-audit-clarify",
+          "design-mock-loops/audit-platform/audit-answer/completeness-gaps",
+          "design-mock-loops/audit-platform/audit-answer/worked-audit-answer",
+          "design-mock-loops/audit-platform/audit-answer/written-audit-mock",
+          "design-mock-loops/audit-platform/audit-answer/output-completeness",
+          "design-mock-loops/audit-platform/audit-answer/card-audit-outbox"
+        ],
+        "laterCourses": [
+          "mock:audit-platform",
+          "crud-updates/change-history"
+        ],
+        "senior": "Proves completeness by reconciling against the database change stream."
+      },
+      {
+        "id": "design-mock-loops/audit-platform/tamper-evident-append-only",
+        "idea": "Audit storage is append-only and tamper-evident (hash chains or per-batch Merkle roots).",
+        "why": "Integrity claims need cryptographic evidence.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/audit-platform/audit-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/audit-platform/audit-deep-dive/merkle-root",
+          "design-mock-loops/audit-platform/audit-deep-dive/output-tamper",
+          "design-mock-loops/audit-platform/audit-deep-dive/inclusion-proof",
+          "design-mock-loops/audit-platform/audit-deep-dive/worked-audit-deep-dive",
+          "design-mock-loops/audit-platform/audit-deep-dive/written-audit-support",
+          "design-mock-loops/audit-platform/audit-deep-dive/written-audit-gdpr"
+        ],
+        "laterCourses": [
+          "mock:audit-platform",
+          "project:inventory-api/ledger"
+        ],
+        "senior": "Publishes roots externally and explains why not one global chain."
+      },
+      {
+        "id": "design-mock-loops/audit-platform/partition-by-time",
+        "idea": "Partition audit data by time with a tenant index, so searches prune to recent partitions and retention drops whole partitions.",
+        "why": "Audit volume grows forever.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/audit-platform/audit-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/audit-platform/audit-deep-dive/merkle-root",
+          "design-mock-loops/audit-platform/audit-deep-dive/quiz-audit-siem-senior",
+          "design-mock-loops/audit-platform/audit-deep-dive/inclusion-proof",
+          "design-mock-loops/audit-platform/audit-deep-dive/worked-audit-deep-dive",
+          "design-mock-loops/audit-platform/audit-deep-dive/written-audit-support",
+          "design-mock-loops/audit-platform/audit-deep-dive/written-audit-gdpr"
+        ],
+        "laterCourses": [
+          "mock:audit-platform",
+          "production-architecture/data-lifecycle"
+        ],
+        "senior": "Splits hot and cold tiers with a stated query SLA."
+      }
+    ],
+    "approvals": [
+      {
+        "id": "design-mock-loops/approvals/pin-rule-version",
+        "idea": "Version workflow definitions and pin each request to the version it started with.",
+        "why": "Rules change while requests are in flight.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/approvals/approvals-answer"
+        ],
+        "exercises": [
+          "design-mock-loops/approvals/approvals-answer/approval-load",
+          "design-mock-loops/approvals/approvals-answer/advance-instance",
+          "design-mock-loops/approvals/approvals-answer/quiz-approvals-clarify",
+          "design-mock-loops/approvals/approvals-answer/output-duplicate-click",
+          "design-mock-loops/approvals/approvals-answer/route-request",
+          "design-mock-loops/approvals/approvals-answer/resolve-delegate"
+        ],
+        "laterCourses": [
+          "mock:approvals"
+        ],
+        "senior": "Offers an explicit, audited migration for in-flight requests."
+      },
+      {
+        "id": "design-mock-loops/approvals/one-decision-per-step",
+        "idea": "Record decisions with a version-guarded update so duplicate clicks from email and chat produce exactly one decision.",
+        "why": "Retrieves optimistic concurrency in a design setting.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-mock-loops/approvals/approvals-answer",
+          "design-mock-loops/approvals/approvals-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/approvals/approvals-answer/advance-instance",
+          "design-mock-loops/approvals/approvals-answer/output-duplicate-click",
+          "design-mock-loops/approvals/approvals-deep-dive/spot-missing-version-guard",
+          "design-mock-loops/approvals/approvals-answer/run-approvals",
+          "design-mock-loops/approvals/approvals-answer/worked-approvals-answer",
+          "design-mock-loops/approvals/approvals-answer/written-approvals-mock"
+        ],
+        "laterCourses": [
+          "mock:approvals",
+          "project:task-api/update"
+        ],
+        "senior": "Uses single-use action tokens and writes the audit event with the decision."
+      },
+      {
+        "id": "design-mock-loops/approvals/durable-timers",
+        "idea": "Escalations and reminders are durable timer rows checked by a worker, not in-memory timeouts, and a stale firing checks current state first.",
+        "why": "Timers must survive deploys.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-mock-loops/approvals/approvals-deep-dive"
+        ],
+        "exercises": [
+          "design-mock-loops/approvals/approvals-deep-dive/approval-reducer",
+          "design-mock-loops/approvals/approvals-deep-dive/quiz-approvals-rules-senior",
+          "design-mock-loops/approvals/approvals-deep-dive/worked-approvals-deep-dive",
+          "design-mock-loops/approvals/approvals-deep-dive/written-approvals-bulk",
+          "design-mock-loops/approvals/approvals-deep-dive/written-approvals-migration",
+          "design-mock-loops/approvals/approvals-deep-dive/output-stale-timer"
+        ],
+        "laterCourses": [
+          "mock:approvals",
+          "background-jobs/scheduling"
+        ],
+        "senior": "Alerts when escalations silently stop firing."
+      }
+    ],
+    "fresh-prompts": [
+      {
+        "id": "design-mock-loops/fresh-prompts/contention-hotspot",
+        "idea": "A flash sale is a contention problem: serialize per item (atomic decrement or a queue), add admission control, and make purchase idempotent.",
+        "why": "Hot rows appear in every ticketing and inventory system.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-interview/fresh-prompts/flash-sale"
+        ],
+        "exercises": [
+          "system-design-interview/fresh-prompts/flash-sale/hold-store",
+          "system-design-interview/fresh-prompts/flash-sale/worked-flash-sale-answer",
+          "system-design-interview/fresh-prompts/flash-sale/waiting-room",
+          "system-design-interview/fresh-prompts/flash-sale/sell-atomic",
+          "system-design-interview/fresh-prompts/flash-sale/admission-token",
+          "system-design-interview/fresh-prompts/flash-sale/simulate-drop"
+        ],
+        "laterCourses": [
+          "project:inventory-api/reservations",
+          "distributed-data/isolation-locking"
+        ],
+        "senior": "Sizes the hot row's write rate and moves it off the primary path."
+      },
+      {
+        "id": "design-mock-loops/fresh-prompts/fan-out-choice",
+        "idea": "Choose fan-out on write or on read from the follower distribution; very large audiences are pulled on read.",
+        "why": "Notification and feed prompts hinge on it.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-interview/fresh-prompts/fanout-presence"
+        ],
+        "exercises": [
+          "system-design-interview/fresh-prompts/fanout-presence/worked-notification-answer",
+          "system-design-interview/fresh-prompts/fanout-presence/fanout-plan",
+          "system-design-interview/fresh-prompts/fanout-presence/written-doc-presence"
+        ],
+        "laterCourses": [
+          "background-jobs/queues-workers"
+        ],
+        "senior": "Mixes the two with a threshold and explains the cost curve.",
+        "aliases": [
+          "system-design-case-studies/news-feed/fanout-write-vs-read"
+        ]
+      },
+      {
+        "id": "design-mock-loops/fresh-prompts/soft-state-presence",
+        "idea": "Presence and live location are soft state with heartbeats and TTLs, kept in memory and tolerant of loss.",
+        "why": "Not everything belongs in the database.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-interview/fresh-prompts/fanout-presence",
+          "system-design-interview/fresh-prompts/ride-matching"
+        ],
+        "exercises": [
+          "system-design-interview/fresh-prompts/fanout-presence/notifier",
+          "system-design-interview/fresh-prompts/ride-matching/cell-of",
+          "system-design-interview/fresh-prompts/fanout-presence/worked-notification-answer",
+          "system-design-interview/fresh-prompts/ride-matching/worked-ride-answer",
+          "system-design-interview/fresh-prompts/fanout-presence/presence-load",
+          "system-design-interview/fresh-prompts/fanout-presence/presence"
+        ],
+        "laterCourses": [
+          "background-jobs"
+        ],
+        "senior": "States the acceptable staleness and the reconnect storm plan."
+      }
+    ]
+  }
+}

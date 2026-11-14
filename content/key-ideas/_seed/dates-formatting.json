@@ -1,0 +1,347 @@
+{
+  "course": "dates-formatting",
+  "modules": {
+    "timestamps": [
+      {
+        "id": "dates-formatting/timestamps/store-utc-instants",
+        "idea": "Store instants as UTC (ISO-8601 with Z or epoch ms) and convert to the user's zone only for display.",
+        "why": "Local-time storage breaks across servers, users and DST.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/timestamps/epoch-and-iso"
+        ],
+        "exercises": [
+          "dates-formatting/timestamps/epoch-and-iso/iso-to-millis",
+          "dates-formatting/timestamps/epoch-and-iso/partition-timestamps",
+          "dates-formatting/timestamps/epoch-and-iso/quiz-epoch-zero",
+          "dates-formatting/timestamps/epoch-and-iso/output-roundtrip",
+          "dates-formatting/timestamps/epoch-and-iso/millis-to-iso",
+          "dates-formatting/timestamps/epoch-and-iso/seconds-to-iso",
+          "dates-formatting/timestamps/epoch-and-iso/iso-to-seconds",
+          "dates-formatting/timestamps/epoch-and-iso/canonical-instant"
+        ],
+        "laterCourses": [
+          "system-design-crud/data-modeling/deletes-history",
+          "system-design-crud-cases/booking-reservations/holds-and-races"
+        ],
+        "sig": "\\bUTC\\b|toISOString|ISO.?8601"
+      },
+      {
+        "id": "dates-formatting/timestamps/compare-as-numbers",
+        "idea": "Compare instants as numbers (getTime or epoch ms), never as display strings.",
+        "why": "String comparison of formatted dates sorts wrongly.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/timestamps/comparing-instants"
+        ],
+        "exercises": [
+          "dates-formatting/timestamps/comparing-instants/is-before",
+          "dates-formatting/timestamps/comparing-instants/sort-by-created",
+          "dates-formatting/timestamps/comparing-instants/output-compare",
+          "dates-formatting/timestamps/comparing-instants/is-same-instant",
+          "dates-formatting/timestamps/comparing-instants/earliest",
+          "dates-formatting/timestamps/comparing-instants/latest",
+          "dates-formatting/timestamps/comparing-instants/clamp-instant",
+          "dates-formatting/timestamps/comparing-instants/is-between"
+        ],
+        "laterCourses": [],
+        "sig": "getTime\\(\\)|compar\\w+ (dates|instants|timestamps)"
+      },
+      {
+        "id": "dates-formatting/timestamps/parse-with-offset",
+        "idea": "Date strings without Z or an offset are parsed inconsistently (date-only as UTC, date-time as local); always include the offset.",
+        "why": "Off-by-one-day bugs come from implicit local parsing.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/timestamps/epoch-and-iso",
+          "dates-formatting/timestamps/comparing-instants"
+        ],
+        "exercises": [
+          "dates-formatting/timestamps/epoch-and-iso/iso-to-millis",
+          "dates-formatting/timestamps/epoch-and-iso/partition-timestamps",
+          "dates-formatting/timestamps/comparing-instants/is-before",
+          "dates-formatting/timestamps/comparing-instants/sort-by-created",
+          "dates-formatting/timestamps/epoch-and-iso/quiz-epoch-zero",
+          "dates-formatting/timestamps/epoch-and-iso/output-roundtrip",
+          "dates-formatting/timestamps/comparing-instants/output-compare",
+          "dates-formatting/timestamps/epoch-and-iso/iso-to-seconds"
+        ],
+        "laterCourses": [
+          "read-js/crud-logic/money-dates"
+        ],
+        "sig": "time ?zone|offset|local time"
+      }
+    ],
+    "utc-math": [
+      {
+        "id": "dates-formatting/utc-math/durations-vs-calendar-units",
+        "idea": "Add fixed durations in milliseconds, but add calendar units (days, months) with calendar fields, clamping month ends.",
+        "why": "Adding 30 days is not adding a month; billing dates drift.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/utc-math/epoch-arithmetic",
+          "dates-formatting/utc-math/calendar-fields"
+        ],
+        "exercises": [
+          "dates-formatting/utc-math/calendar-fields/day-of-week-name",
+          "dates-formatting/utc-math/calendar-fields/next-yearly-date",
+          "dates-formatting/utc-math/calendar-fields/quiz-month-index",
+          "dates-formatting/utc-math/calendar-fields/output-utc-getters",
+          "dates-formatting/utc-math/calendar-fields/is-weekend",
+          "dates-formatting/utc-math/calendar-fields/start-of-day",
+          "dates-formatting/utc-math/calendar-fields/end-of-day",
+          "dates-formatting/utc-math/calendar-fields/is-leap-year"
+        ],
+        "laterCourses": [],
+        "sig": "add\\w* (a )?month|calendar (unit|math|field)|month.end"
+      },
+      {
+        "id": "dates-formatting/utc-math/days-are-not-24h",
+        "idea": "In a real time zone a day can be 23 or 25 hours, so local-day math must use calendar fields, not 86,400,000 ms.",
+        "why": "Reminders fire an hour off twice a year.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dates-formatting/utc-math/epoch-arithmetic"
+        ],
+        "exercises": [
+          "dates-formatting/utc-math/epoch-arithmetic/trial-days-left",
+          "dates-formatting/utc-math/epoch-arithmetic/add-days",
+          "dates-formatting/utc-math/epoch-arithmetic/add-weeks",
+          "dates-formatting/utc-math/epoch-arithmetic/full-days-between"
+        ],
+        "laterCourses": [],
+        "sig": "\\bDST\\b|23.hour|25.hour"
+      },
+      {
+        "id": "dates-formatting/utc-math/dates-are-mutable",
+        "idea": "Date objects are mutable; copy before calling setters.",
+        "why": "Shared Date objects change underneath other code.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/utc-math/calendar-fields"
+        ],
+        "exercises": [
+          "dates-formatting/utc-math/calendar-fields/day-of-week-name",
+          "dates-formatting/utc-math/calendar-fields/next-yearly-date",
+          "dates-formatting/utc-math/calendar-fields/is-weekend",
+          "dates-formatting/utc-math/calendar-fields/start-of-day",
+          "dates-formatting/utc-math/calendar-fields/end-of-day",
+          "dates-formatting/utc-math/calendar-fields/start-of-month",
+          "dates-formatting/utc-math/calendar-fields/end-of-month",
+          "dates-formatting/utc-math/calendar-fields/day-of-year"
+        ],
+        "laterCourses": [],
+        "sig": "Date.{0,20}mutab|mutat\\w* (the )?date"
+      }
+    ],
+    "durations": [
+      {
+        "id": "dates-formatting/durations/split-ms-into-parts",
+        "idea": "Break milliseconds into days, hours and minutes with integer division and remainders.",
+        "why": "Countdowns and \"time spent\" columns need exact parts.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/durations/ms-to-parts"
+        ],
+        "exercises": [
+          "dates-formatting/durations/ms-to-parts/duration-parts",
+          "dates-formatting/durations/ms-to-parts/humanize-duration",
+          "dates-formatting/durations/ms-to-parts/quiz-minutes-part",
+          "dates-formatting/durations/ms-to-parts/output-divmod",
+          "dates-formatting/durations/ms-to-parts/parts-to-ms",
+          "dates-formatting/durations/ms-to-parts/format-clock",
+          "dates-formatting/durations/ms-to-parts/format-hm",
+          "dates-formatting/durations/ms-to-parts/format-hms"
+        ],
+        "laterCourses": [],
+        "sig": "milliseconds into|ms into|hours and minutes"
+      },
+      {
+        "id": "dates-formatting/durations/relative-time-intl",
+        "idea": "Show relative time (\"3 days ago\") with Intl.RelativeTimeFormat rather than hand-built strings.",
+        "why": "Hand-built relative strings are wrong across languages and plurals.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dates-formatting/durations/parsing-and-relative"
+        ],
+        "exercises": [
+          "dates-formatting/durations/parsing-and-relative/relative-time"
+        ],
+        "laterCourses": [],
+        "sig": "RelativeTimeFormat|ago"
+      },
+      {
+        "id": "dates-formatting/durations/strict-duration-parsing",
+        "idea": "Parse duration strings strictly and reject unknown units.",
+        "why": "Lenient parsing turns \"5mins\" into 0.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/durations/parsing-and-relative"
+        ],
+        "exercises": [
+          "dates-formatting/durations/parsing-and-relative/parse-clock",
+          "dates-formatting/durations/parsing-and-relative/countdown-string",
+          "dates-formatting/durations/parsing-and-relative/quiz-number-undefined",
+          "dates-formatting/durations/parsing-and-relative/output-parse-groups",
+          "dates-formatting/durations/parsing-and-relative/parse-hms",
+          "dates-formatting/durations/parsing-and-relative/parse-hm-text",
+          "dates-formatting/durations/parsing-and-relative/parse-duration-full",
+          "dates-formatting/durations/parsing-and-relative/ms-until"
+        ],
+        "laterCourses": [],
+        "sig": "parse\\w* (a )?duration|duration string"
+      }
+    ],
+    "formatting": [
+      {
+        "id": "dates-formatting/formatting/intl-with-timezone",
+        "idea": "Format dates and numbers with Intl (DateTimeFormat with an explicit timeZone, NumberFormat with a currency) instead of manual padding.",
+        "why": "Hand formatting is wrong for most locales and zones.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dates-formatting/formatting/date-patterns",
+          "dates-formatting/formatting/numbers-validation"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/date-patterns/pad2",
+          "dates-formatting/formatting/date-patterns/format-time12",
+          "dates-formatting/formatting/date-patterns/quiz-padstart",
+          "dates-formatting/formatting/date-patterns/output-pad-assemble",
+          "dates-formatting/formatting/date-patterns/format-ymd",
+          "dates-formatting/formatting/date-patterns/format-us-date",
+          "dates-formatting/formatting/date-patterns/format-time24",
+          "dates-formatting/formatting/date-patterns/format-long-date"
+        ],
+        "laterCourses": [
+          "js-fundamentals/values/numbers-math",
+          "project-expenses"
+        ],
+        "sig": "\\bIntl\\b|NumberFormat|DateTimeFormat|toLocale"
+      },
+      {
+        "id": "dates-formatting/formatting/validate-parsed-values",
+        "idea": "Check parsed numbers and dates (Number.isFinite, isNaN(date.getTime())) before using them.",
+        "why": "Invalid Date and NaN propagate silently into storage.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/formatting/numbers-validation"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/numbers-validation/thousands-sep",
+          "dates-formatting/formatting/numbers-validation/parse-ymd-strict",
+          "dates-formatting/formatting/numbers-validation/quiz-feb30",
+          "dates-formatting/formatting/numbers-validation/output-rollover-tofixed"
+        ],
+        "laterCourses": [
+          "express-api/handlers/route-params-and-query"
+        ],
+        "sig": "Number\\.isFinite|Invalid Date|isNaN"
+      },
+      {
+        "id": "dates-formatting/formatting/format-at-the-edge",
+        "idea": "Keep raw values (cents, epoch ms, ISO strings) in data and APIs and format only in the view layer, once.",
+        "why": "Formatted strings in payloads break sorting, math and other locales.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/formatting/date-patterns",
+          "dates-formatting/formatting/numbers-validation"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/date-patterns/format-time12",
+          "dates-formatting/formatting/numbers-validation/thousands-sep",
+          "dates-formatting/formatting/date-patterns/format-ymd",
+          "dates-formatting/formatting/date-patterns/format-us-date",
+          "dates-formatting/formatting/date-patterns/format-time24",
+          "dates-formatting/formatting/date-patterns/format-long-date",
+          "dates-formatting/formatting/date-patterns/format-weekday-date",
+          "dates-formatting/formatting/date-patterns/format-compact-stamp"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/api-data-types",
+          "crud-lists"
+        ],
+        "sig": "format"
+      }
+    ],
+    "calendar-logic": [
+      {
+        "id": "dates-formatting/calendar-logic/half-open-overlap",
+        "idea": "Represent ranges as half-open [start, end); two ranges overlap when aStart < bEnd and bStart < aEnd.",
+        "why": "Booking and scheduling bugs are mostly off-by-one overlap checks.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/calendar-logic/ranges-and-overlap"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/ranges-and-overlap/ranges-overlap",
+          "dates-formatting/calendar-logic/ranges-and-overlap/free-slots",
+          "dates-formatting/calendar-logic/ranges-and-overlap/quiz-touching-ranges",
+          "dates-formatting/calendar-logic/ranges-and-overlap/output-overlap-formula",
+          "dates-formatting/calendar-logic/ranges-and-overlap/overlap-minutes",
+          "dates-formatting/calendar-logic/ranges-and-overlap/range-contains-range",
+          "dates-formatting/calendar-logic/ranges-and-overlap/dates-in-range",
+          "dates-formatting/calendar-logic/ranges-and-overlap/count-nights"
+        ],
+        "laterCourses": [
+          "system-design-crud-cases/booking-reservations/availability-overlap"
+        ],
+        "sig": "overlap|half.open"
+      },
+      {
+        "id": "dates-formatting/calendar-logic/recurrence-in-zone",
+        "idea": "Compute recurring events in the event's IANA zone, not by adding 7 x 24 hours.",
+        "why": "Weekly meetings shift by an hour after DST otherwise.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dates-formatting/calendar-logic/business-days-recurrence"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/business-days-recurrence/is-business-day",
+          "dates-formatting/calendar-logic/business-days-recurrence/quiz-slip-business-day",
+          "dates-formatting/calendar-logic/business-days-recurrence/next-business-day",
+          "dates-formatting/calendar-logic/business-days-recurrence/add-business-days",
+          "dates-formatting/calendar-logic/business-days-recurrence/business-days-between",
+          "dates-formatting/calendar-logic/business-days-recurrence/upcoming-occurrences"
+        ],
+        "laterCourses": [],
+        "sig": "recurr|\\bDST\\b"
+      },
+      {
+        "id": "dates-formatting/calendar-logic/date-only-fields",
+        "idea": "Date-only values (birthday, due date) are not instants; store them as YYYY-MM-DD strings.",
+        "why": "Storing a birthday as midnight UTC shows the wrong day in other zones.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dates-formatting/calendar-logic/ranges-and-overlap",
+          "dates-formatting/calendar-logic/business-days-recurrence"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/business-days-recurrence/is-business-day",
+          "dates-formatting/calendar-logic/business-days-recurrence/occurrences-in-month",
+          "dates-formatting/calendar-logic/ranges-and-overlap/dates-in-range",
+          "dates-formatting/calendar-logic/business-days-recurrence/next-business-day",
+          "dates-formatting/calendar-logic/business-days-recurrence/add-business-days",
+          "dates-formatting/calendar-logic/business-days-recurrence/next-weekday",
+          "dates-formatting/calendar-logic/business-days-recurrence/nth-weekday-of-month"
+        ],
+        "laterCourses": [],
+        "sig": "date.only|YYYY-MM-DD"
+      }
+    ]
+  }
+}

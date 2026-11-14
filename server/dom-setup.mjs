@@ -12,12 +12,14 @@ import esbuild from 'esbuild';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_DIR = path.join(REPO, '.tmp', 'grade-env');
-const BUNDLE_FORMAT = 2; // bump when the entry or plugin below changes
+const BUNDLE_FORMAT = 3; // bump when the entry or plugin below changes
 
 const ENTRY = `
 module.exports = {
   jsdom: () => require('jsdom'),
   testingLibrary: () => ({ rtl: require('@testing-library/react'), userEvent: require('@testing-library/user-event') }),
+  // Plain-DOM exercises (env: 'dom'): Testing Library without React.
+  testingDom: () => ({ dom: require('@testing-library/dom'), userEvent: require('@testing-library/user-event') }),
 };
 `;
 

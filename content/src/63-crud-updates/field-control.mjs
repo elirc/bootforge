@@ -1,5 +1,6 @@
-import { lesson, module_, codeEx, fnEx, quiz, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, reviewEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, RES, RES_NOTE } from '../_crud.mjs';
+import { HOUSE_LINK } from './conventions.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-updates');
 const M = 'field-control';
@@ -39,7 +40,7 @@ Line by line: \`title\` is in the mask and in the body → set. \`assignee.id\` 
 
 ### Validating masks
 
-Reject unknown paths (\`assigne.id\`) with a 400 rather than silently ignoring them, exactly like unknown body keys. A mask entry may name a whole sub-object (\`address\`), which covers every path under it (\`address.city\`).
+Reject unknown paths (\`assigne.id\`) with a 422 field error rather than silently ignoring them, exactly like unknown body keys. (The mask arrives in the body, so this is a field rule; see the ${HOUSE_LINK}.) A mask entry may name a whole sub-object (\`address\`), which covers every path under it (\`address.city\`).
 
 ### Common mistakes
 
@@ -227,6 +228,21 @@ export function applyMask(resource, update, paths) {
     explanation: 'Each format answers "what changes?" differently: inferred from keys (merge patch), listed explicitly (mask), spelled out as operations (JSON Patch), or "everything" (PUT).',
     skills: ['http-semantics'],
   }),
+  writtenEx({
+    slug: 'explain-field-mask',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: what a field mask decides',
+    prompt: 'In 2–3 sentences, explain what decides which fields change in a field-mask update, what happens to a masked path that has no value in the body, and why unknown paths are rejected.',
+    solution: 'The mask, not the body, decides: a masked path with a value is set, a masked path with no value is cleared, and values outside the mask are ignored. Unknown paths are rejected with a 422 instead of skipped, because a typo such as assigne.id would otherwise change nothing and look like a successful save.',
+    rubric: [
+      { id: 'mask-decides', label: 'The mask decides: masked with a value is set, masked without a value is cleared, unmasked values are ignored.' },
+      { id: 'unknown-why', label: 'Why reject unknown paths: a silently ignored typo looks like success while nothing changes.' },
+    ],
+    hints: ['Cover the three cases, then the typo.'],
+    explanation: 'Masks make "which fields" explicit, which is also what makes clearing explicit. Strict path validation keeps that explicitness honest.',
+    skills: ['http-semantics'],
+  }),
 ]);
 
 // ---------- Lesson 4: per-role and per-state field policies ----------
@@ -277,7 +293,7 @@ Line by line: unknown fields are forbidden too (the allowlist is the policy). Th
 
 ### Where this sits in the pipeline
 
-The policy check runs **after** validation. An unknown key or a wrong type is a malformed request and gets the validator's \`400\`. The policy then judges well-formed fields: a role that may not write a field gets \`403\`. The policy below still treats a key without a rule as forbidden, as defence in depth for code paths that skip validation. Some APIs answer a *state* lock (\`amount\` after submission) with \`409\` ("conflicts with the current state") instead of \`403\`. Either is defensible if it is consistent; this course uses \`403\` with the field list for both.
+The policy check runs **after** validation. An unknown key or a wrong type is a field error and gets the validator's \`422\`. The policy then judges well-formed fields: a role that may not write a field gets \`403\` \`forbidden_fields\`, because the caller may see the record but not change those fields. The policy below still treats a key without a rule as forbidden, as defence in depth for code paths that skip validation. Some APIs answer a *state* lock (\`amount\` after submission) with \`409\` ("conflicts with the current state") instead of \`403\`. Either is defensible if it is consistent; the ${HOUSE_LINK} use \`403\` with the field list for both, and so does this course.
 
 ### Reject or ignore?
 
@@ -332,6 +348,7 @@ ${POLICY_DOC}`,
   }),
   fnEx({
     slug: 'forbidden-fields',
+    tier: 'core',
     title: 'Which patched fields are forbidden?',
     prompt: 'Export `forbiddenFields(patch, policy, role, state)`: the sorted list of keys in `patch` that are not writable for `role` in the stored `state`. Keys that have no rule in the policy are forbidden. Use the policy from the previous exercise.',
     fn: 'forbiddenFields',
@@ -403,7 +420,7 @@ ${POLICY_DOC}`,
     prompt: `Export \`makePolicyPatch({ repo, policy })\` returning a handler for \`PATCH /expenses/:id\`:
 
 1. Load \`repo.get(Number(req.params.id))\`; missing → \`404\` \`{ error: { code: 'not_found' } }\`.
-2. The body must be a non-empty plain object, else \`400\` \`{ error: { code: 'empty_patch' } }\`.
+2. A body that is not a plain object (an array, \`null\`) cannot be read as a patch: \`400\` \`{ error: { code: 'invalid_body' } }\`. A plain object with no keys breaks a rule: \`422\` \`{ error: { code: 'empty_patch' } }\`.
 3. Compute the forbidden keys for \`req.user.role\` against the **stored** \`status\` (unknown keys are forbidden). Any → \`403\` \`{ error: { code: 'forbidden_fields', fields: [...sorted] } }\` and nothing is written.
 4. Otherwise \`repo.update(id, body)\` and respond \`200\` with the result.
 
@@ -419,9 +436,8 @@ ${RES_NOTE}`,
     const stored = repo.get(id);
     if (!stored) return res.status(404).json({ error: { code: 'not_found' } });
     const body = req.body;
-    if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.keys(body).length) {
-      return res.status(400).json({ error: { code: 'empty_patch' } });
-    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: { code: 'invalid_body' } });
+    if (!Object.keys(body).length) return res.status(422).json({ error: { code: 'empty_patch' } });
     const role = req.user.role;
     const fields = Object.keys(body).filter((field) => {
       const rule = Object.hasOwn(policy, field) ? policy[field] : null;
@@ -440,7 +456,7 @@ ${RES_NOTE}`,
         t('status cannot unlock itself', `${has('makePolicyPatch')} ${PRE} const res = await run(5, { status: 'draft', amount: 1 }, 'admin'); assert.equal(res.statusCode, 403); assert.deepStrictEqual(res.body.error.fields, ['amount', 'status']); assert.equal(repo.writes, 0);`),
         t('role limits', `${has('makePolicyPatch')} ${PRE} const res = await run(6, { notes: 'fine', title: 'x' }, 'reviewer'); assert.equal(res.statusCode, 403); assert.deepStrictEqual(res.body.error.fields, ['title']);`),
         t('prototype keys are forbidden, not a crash', `${has('makePolicyPatch')} ${PRE} const res = await run(6, { constructor: 'x', notes: 'ok' }, 'admin'); assert.equal(res.statusCode, 403); assert.deepStrictEqual(res.body.error.fields, ['constructor']); assert.equal(repo.writes, 0);`),
-        t('404 and empty patch', `${has('makePolicyPatch')} ${PRE} assert.equal((await run(99, { notes: 'x' }, 'admin')).statusCode, 404); const empty = await run(6, {}, 'admin'); assert.equal(empty.statusCode, 400); assert.deepStrictEqual(empty.body, { error: { code: 'empty_patch' } }); assert.equal(repo.writes, 0);`),
+        t('404 and empty patch', `${has('makePolicyPatch')} ${PRE} assert.equal((await run(99, { notes: 'x' }, 'admin')).statusCode, 404); const empty = await run(6, {}, 'admin'); assert.equal(empty.statusCode, 422); assert.deepStrictEqual(empty.body, { error: { code: 'empty_patch' } }); assert.equal((await run(6, null, 'admin')).statusCode, 400); const list = await run(6, [{ notes: 'x' }], 'admin'); assert.equal(list.statusCode, 400); assert.deepStrictEqual(list.body, { error: { code: 'invalid_body' } }); assert.equal(repo.writes, 0);`),
       ];
     })(),
     hints: ['Load first; the stored status is the state for every rule.', 'A key without a rule is forbidden; that covers `status` and server-owned fields.'],
@@ -504,7 +520,7 @@ Tests: sent invoice + lines → 403 [lines]; admin status=paid → 403 [status];
     steps: [
       { text: 'The server exposes the policy result with the record: `GET /expenses/5` returns `{ ...expense, writable: [...] }`, computed by `writableFields(policy, user.role, expense.status)`.',
         question: 'The expense is submitted and the user is a member. Is `amount` in `writable`?',
-        options: ['No, because amount is draft-only', 'Yes, because members may edit amount', 'Only if the patch also sends status'], answer: 0 },
+        options: ['No: amount is writable only while an expense is a draft, and this one is submitted', 'Yes, because members may edit amount', 'Only if the patch also sends status'], answer: 0 },
       { text: 'Right: the state rule removes it. The form renders `amount` as read-only with a hint "Locked after submission".',
         question: 'Does the server still need to check the policy on PATCH?',
         options: ['Yes: the UI is a convenience, the API is the enforcement point', 'No: the UI already disabled the input, so the request cannot contain it', 'Only for admins'], answer: 0 },
@@ -512,6 +528,54 @@ Tests: sent invoice + lines → 403 [lines]; admin status=paid → 403 [status];
     ],
     hints: ['UI checks are advisory.'],
     explanation: 'Deriving the UI from the enforcement policy removes drift, but the server check is what actually protects the data.',
+    skills: ['authorization'],
+  }),
+  reviewEx({
+    slug: 'review-expense-policy',
+    tier: 'core',
+    title: 'Review: an expense PATCH with a field policy',
+    prompt: 'This PR adds field policies to `PATCH /expenses/:id` (policy table as in the lesson: `{ field: { roles, states? } }`). Flag each line that breaks the lesson\'s rules and tag it. Leave correct lines alone.',
+    code: code`
+      export function patchExpense({ repo, policy }) {
+        return (req, res) => {
+          const expense = repo.get(Number(req.params.id));
+          if (!expense) return res.status(404).json({ error: { code: 'not_found' } });
+          const next = { ...expense, ...req.body };
+          const forbidden = Object.keys(req.body).filter((f) => !canWrite(policy, f, req.user.role, next.status));
+          const allowed = Object.keys(req.body).filter((f) => !forbidden.includes(f));
+          if (allowed.length === 0) return res.status(403).json({ error: { code: 'forbidden_fields', fields: forbidden.sort() } });
+          const saved = repo.update(expense.id, pick(req.body, allowed));
+          return res.status(200).json(saved);
+        };
+      }
+
+      function canWrite(policy, field, role, state) {
+        const rule = policy[field];
+        return rule.roles.includes(role) && (rule.states === undefined || rule.states.includes(state));
+      }
+    `,
+    issues: [
+      { match: 'next.status', category: 'security', note: 'The state rule reads the **patched** status, so `{ status: "draft", amount: 1 }` on a submitted expense unlocks `amount`. Judge every key against `expense.status`, the stored state.' },
+      { match: 'if (allowed.length === 0)', category: 'bug', note: 'Any forbidden key must reject the whole request. With this check a mixed patch saves the allowed fields and silently drops the rest, and the client sees a 200.' },
+      { match: 'const rule = policy[field];', category: 'bug', note: 'A key with no rule (`status`, or `constructor` from the prototype) makes `rule.roles` throw, so the request becomes a 500 instead of a 403. Look the rule up with `Object.hasOwn` and treat a missing rule as forbidden.' },
+    ],
+    explanation: 'The 404 before any policy check and the 403 `forbidden_fields` body with a sorted list follow the lesson and the house conventions; the problems are which state is judged, partial success, and missing rules.',
+    skills: ['authorization', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-field-policy',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: field policies by role and state',
+    prompt: 'In 2–3 sentences, explain how a field policy decides whether a PATCH may change a field, which state it judges against, and what the response is when one field is forbidden.',
+    solution: 'One policy table lists, per field, the roles that may write it and, optionally, the stored states in which it is writable. Every key is judged against the stored record, never the patched one, because a patch could otherwise unlock the field it changes, and one forbidden key rejects the whole request with a 403 listing the fields.',
+    rubric: [
+      { id: 'table', label: 'One table per field: roles, and optional states; keys without a rule are forbidden.' },
+      { id: 'stored-state-why', label: 'Judged against the stored state, because the patched state would let a request unlock its own field.' },
+      { id: 'reject-all', label: 'Any forbidden key rejects the whole request with a 403 that lists the fields.' },
+    ],
+    hints: ['Who, which state, and what the client gets back.'],
+    explanation: 'A request must never change the conditions it is judged by. One table judged against stored state, rejected atomically, removes the whole class of field-level authorization bugs.',
     skills: ['authorization'],
   }),
 ]);

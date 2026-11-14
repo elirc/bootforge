@@ -1,8 +1,19 @@
-import { lesson, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { lesson, fnEx, quiz, outputEx, code, retrieve } from '../_lib.mjs';
+import { NO_ESCAPE } from './_core.mjs';
 
-// Warmup bridge: re-tests the TypeScript Basics skills this course builds on.
+// Warmup bridge: re-tests the TypeScript Basics skills this course builds on. Every item retrieves a ts-basics key
+// idea (the owner rule); the three marked core keep the warm-up's short core set.
+const RETRIEVES = {
+  'quiz-annotation-placement': ['ts-basics/type-annotations/annotate-boundaries', 'core'],
+  'quiz-union-members': ['ts-basics/unions-narrowing/unions-for-alternatives'],
+  'quiz-typeof-null': ['ts-basics/unions-narrowing/narrow-before-use'],
+  'output-narrowing-flow': ['ts-basics/unions-narrowing/narrow-before-use', 'core'],
+  'format-id': ['ts-basics/unions-narrowing/unions-for-alternatives'],
+  'count-items': ['ts-basics/unions-narrowing/narrow-before-use'],
+  'describe-unknown': ['ts-basics/unions-narrowing/unknown-not-any', 'core'],
+};
 
-export default lesson(
+const warmup = lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -41,10 +52,10 @@ The exercises below re-test exactly these three skills. If any of them feels sha
       slug: 'quiz-annotation-placement',
       prompt: 'Which signature annotates a function that takes a list of prices and returns their total?',
       options: [
-        '`function total(prices): number[]`',
-        '`function total(prices: number[]): number`',
         '`function total(prices: number): number[]`',
-        '`function total<number>(prices): number`',
+        '`function total(prices: number[]): number`',
+        '`function total<number>(prices: number[]): void`',
+        '`function total(prices): number[]`',
       ],
       answer: 1,
       hints: ['Parameter types go after each parameter name; the return type goes after the parameter list.'],
@@ -65,10 +76,10 @@ The exercises below re-test exactly these three skills. If any of them feels sha
       slug: 'quiz-typeof-null',
       prompt: 'A value typed `unknown` passes `typeof value === "object"`. What can it still be?',
       options: [
-        'Only a plain object',
+        'Only a plain object with at least one key',
         'A plain object, an array, or `null`',
-        'Any value at all',
-        'An object or a function',
+        'Any value except `undefined`',
+        'An object, an array, or a function',
       ],
       answer: 1,
       skills: ['type-narrowing'],
@@ -144,10 +155,16 @@ The exercises below re-test exactly these three skills. If any of them feels sha
       slug: 'describe-unknown',
       title: 'describeUnknown',
       prompt:
-        'Export `describeUnknown(value: unknown): string` returning `"null"`, `"array(<length>)"`, `"object(<key count>)"`, or the `typeof` result for everything else. Examples: `[1, 2]` → `"array(2)"`, `{ a: 1 }` → `"object(1)"`, `"hi"` → `"string"`.',
+        'Export `describeUnknown(value)`, which takes a value of unknown origin and returns `"null"`, `"array(<length>)"`, `"object(<key count>)"`, or the `typeof` result for everything else. Examples: `[1, 2]` → `"array(2)"`, `{ a: 1 }` → `"object(1)"`, `"hi"` → `"string"`. The starter has no types: type the parameter so callers can pass anything and the body must narrow before use, and type the return. No `any`, no `as`.',
       fn: 'describeUnknown',
       language: 'ts',
       difficulty: 2,
+      forbid: NO_ESCAPE,
+      typeTests: code`
+        // test: takes unknown (not any) and returns string
+        const params: Expect<Equal<Parameters<typeof mod.describeUnknown>, [value: unknown]>> = true;
+        const result: Expect<Equal<ReturnType<typeof mod.describeUnknown>, string>> = true;
+      `,
       cases: [
         { args: [null], expect: 'null' },
         { args: [[1, 2]], expect: 'array(2)' },
@@ -157,13 +174,22 @@ The exercises below re-test exactly these three skills. If any of them feels sha
         { args: [0], expect: 'number' },
         { args: [false], expect: 'boolean' },
       ],
-      starter: 'export function describeUnknown(value: unknown): string {\n  // your code here\n}\n',
+      starter: 'export function describeUnknown(value) {\n  // your code here\n}\n',
       solution:
         "export function describeUnknown(value: unknown): string {\n  if (value === null) return 'null';\n  if (Array.isArray(value)) return 'array(' + value.length + ')';\n  if (typeof value === 'object') return 'object(' + Object.keys(value).length + ')';\n  return typeof value;\n}",
       skills: ['type-narrowing'],
       hints: ['`unknown` lets you do nothing until you narrow it.', 'The order matters: null, then arrays, then objects, then the `typeof` fallback.'],
       explanation:
-        'With `unknown` you have to narrow before you can touch the value. Checking `null` and arrays before `typeof === "object"` avoids both traps from the lesson, and after those checks `Object.keys(value)` is safe. You will use this same order in the Runtime Validation lesson.',
+        'With `unknown` you have to narrow before you can touch the value; `any` would have let `value.length` compile on a number. Checking `null` and arrays before `typeof === "object"` avoids both traps from the lesson, and after those checks `Object.keys(value)` is safe. You will use this same order in the Runtime Validation lesson.',
     }),
   ]
 );
+
+export default {
+  ...warmup,
+  exercises: warmup.exercises.map((ex) => {
+    const [idea, tier] = RETRIEVES[ex.id] ?? [];
+    if (!idea) throw new Error(`ts-apps warmup: no retrieval idea for ${ex.id}`);
+    return retrieve(idea, tier ? { ...ex, tier } : ex);
+  }),
+};

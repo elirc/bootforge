@@ -1114,6 +1114,8 @@ const effectsThinking = [
           assert.equal(document.title, 'Inbox');
           view.rerender(h(mod.Inbox, { unread: 12 }));
           assert.equal(document.title, '(12) Inbox');
+          view.rerender(h(mod.Inbox, { unread: 1 }));
+          assert.equal(document.title, '(1) Inbox', 'one unread message still shows the count');
         `,
       },
       {
@@ -1754,6 +1756,12 @@ const liftingState = [
           await user.clear(${box('Celsius')});
           await user.type(${box('Celsius')}, '20');
           assert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water is liquid');
+          await user.clear(${box('Celsius')});
+          await user.type(${box('Celsius')}, '0');
+          assert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water freezes', '0 °C is freezing');
+          await user.clear(${box('Celsius')});
+          await user.type(${box('Celsius')}, '1');
+          assert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Water is liquid', '1 °C is liquid');
         `,
       },
       {

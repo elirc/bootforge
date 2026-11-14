@@ -1,4 +1,4 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, matchEx, variants, code } from '../_lib.mjs';
 
 // ---------- Lesson: requests-and-responses ----------
 
@@ -50,10 +50,10 @@ Line by line: \`method\` is always stored **uppercase** by convention. \`path\` 
       slug: 'quiz-header-case',
       prompt: 'A client sends the header `Content-Type: application/json`. Your server stores headers lowercased. Is any information lost?',
       options: [
-        'Yes — `Content-Type` and `content-type` are different headers',
-        'No — HTTP header *names* are case-insensitive, so lowercasing is safe',
-        'Yes — the value must also be lowercased to match',
-        'Only if the request is HTTPS',
+        "Yes: `Content-Type` and `content-type` are two different headers",
+        "No: header names are case-insensitive, so lowercasing is safe",
+        "Yes: the value must be lowercased as well, or it will not match",
+        "Only over HTTPS, where the header names are encrypted in transit",
       ],
       answer: 1,
       explanation:
@@ -63,10 +63,10 @@ Line by line: \`method\` is always stored **uppercase** by convention. \`path\` 
       slug: 'quiz-get-body',
       prompt: 'Your `req` object for an incoming `GET /users` request — what is in `req.body`?',
       options: [
-        'An empty object `{}` — every request has a body',
-        '`null` (or similar "nothing") — GET requests normally carry no body',
-        'The query string',
-        'The list of users being fetched',
+        "An empty object `{}`, because every request carries a body",
+        "`null`: a GET request normally carries no body",
+        "The query string, parsed into an object of parameters",
+        "The list of users that the request is fetching from the server",
       ],
       answer: 1,
       explanation:
@@ -507,10 +507,10 @@ Line by line: \`PUT\` sends the **entire new state**, so repeating it just rewri
       slug: 'quiz-delete-twice',
       prompt: 'You `DELETE /users/42`. It returns 204. You send the exact same request again and get 404. Was DELETE idempotent here?',
       options: [
-        'No — the responses differ, so it is not idempotent',
-        'Yes — idempotency is about server STATE, and user 42 is equally gone after one or two calls',
-        'No — the second call should also return 204',
-        'Only if the server uses soft deletes',
+        "No: the second call returned 404, so the two responses differ",
+        "Yes: user 42 is gone after one call or two; the state is the same",
+        "No: an idempotent DELETE must answer 204 again on the second call",
+        "Only if the server soft-deletes, so the row still exists the second time",
       ],
       answer: 1,
       explanation:
@@ -520,10 +520,10 @@ Line by line: \`PUT\` sends the **entire new state**, so repeating it just rewri
       slug: 'quiz-get-mutation',
       prompt: 'A teammate adds `GET /users/42/delete` to the API — visiting the URL deletes the user. What is the strongest objection?',
       options: [
-        'The URL is too long',
-        'GET must be safe: crawlers, browser prefetch, and proxies may fire GETs without a human asking — and silently delete data',
-        'DELETE is faster than GET',
-        'It should be POST because deletes need a body',
+        "The URL gets too long for some proxies once ids grow past a few digits",
+        "GET must be safe: crawlers and prefetchers may call it and delete data",
+        "DELETE is faster than GET, because the server can skip the response body",
+        "It should be POST, because a delete needs a request body that names the user",
       ],
       answer: 1,
       explanation:
@@ -918,16 +918,17 @@ Every response starts with a three-digit status code. The FIRST digit is the fam
 ### Worked example: picking a code
 
 \`\`\`js
-// POST /users { email: 'taken@x.io' }
-// → body invalid?            400
-// → no/bad credentials?      401
-// → valid user, no rights?   403
-// → email already exists?    409
-// → insert threw?            500
-// → all good, row inserted?  201 (+ the new user in the body)
+// POST /projects/7/tasks { "title": "Ship it" }
+// → no session / bad token?            401  (who are you?)
+// → project missing, or not yours?     404  (same answer for both: ids cannot be probed)
+// → member, but read-only role?        403  (we know you; the answer is no)
+// → body invalid (no title)?           400  (fix the request)
+// → title already used in project?     409  (valid, but clashes with current state)
+// → insert threw?                      500  (our bug)
+// → all good, row inserted?            201  (+ Location and the new task in the body)
 \`\`\`
 
-Read it top to bottom: that IS the order a well-built handler checks things — validate, authenticate, authorize, check conflicts, do the work. Each failure mode has its own code so clients can react differently (retry? re-login? show a form error?).
+Read it top to bottom: that IS the order a well-built handler checks things: authenticate, find the resource the user may see, authorize, validate, check conflicts, do the work. Authenticating before validating means an anonymous caller learns nothing about your rules or data. Each failure mode has its own code so clients can react differently (log in again? show a form error? stop retrying?). The CRUD craft track's "House API conventions" lesson uses exactly this order.
 
 ### Common mistakes
 
@@ -955,10 +956,10 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
       slug: 'quiz-200-error-body',
       prompt: 'An endpoint returns `200 OK` with body `{ "error": "user not found" }`. What is the main problem?',
       options: [
-        'Nothing — the body explains the error',
-        'Status codes are machine-readable truth: caches may store this "success", monitoring sees no errors, and generic clients treat it as OK',
-        'It should be 500 because an error occurred',
-        'The body should be a string, not an object',
+        "Nothing: the body explains the error, and every client reads the body anyway",
+        "Caches, monitors and clients read the status, so they all see a success",
+        "It should be 500, because any error on the server is a server error",
+        "The body should be a plain string, because error objects are not portable JSON",
       ],
       answer: 1,
       explanation:
@@ -978,30 +979,93 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
       explanation:
         'Integer-dividing by 100 isolates the first digit: 201→2, 404→4, 503→5, 301→3. The family carries the broad meaning (success / client error / server error / redirect) even for codes you have never met.',
     }),
-    ...variants(
-      [
-        { slug: 'pick-created', scenario: 'POST /users succeeds and a new row was inserted. The response includes the new user.', options: [200, 201, 204, 302], answer: 1, why: '201 Created is the precise success code for "a new resource now exists". Plain 200 is not wrong, but 201 tells the client something 200 does not.' },
-        { slug: 'pick-no-content', scenario: 'DELETE /sessions/9 succeeds. There is nothing useful to put in the response body.', options: [200, 201, 204, 404], answer: 2, why: '204 No Content is success with an intentionally empty body — the standard answer for a successful DELETE.' },
-        { slug: 'pick-bad-input', scenario: "POST /users arrives with body { \"email\": 42 } — email must be a string.", options: [400, 401, 404, 500], answer: 0, why: 'Malformed or invalid input is 400 Bad Request: the client can fix the request and try again. It is not a 500 — the server did nothing wrong.' },
-        { slug: 'pick-missing-auth', scenario: 'GET /me arrives with no Authorization header at all.', options: [400, 401, 403, 404], answer: 1, why: '401 Unauthorized (really: unauthenticated) — the server does not know who is asking. The response invites the client to authenticate and retry.' },
-        { slug: 'pick-forbidden', scenario: 'An authenticated intern calls GET /payroll/all. Only HR may do that.', options: [401, 403, 404, 422], answer: 1, why: 'Identity is known, permission is lacking: 403 Forbidden. Re-authenticating will not change the outcome, which is exactly what 403 signals.' },
-        { slug: 'pick-not-found', scenario: 'GET /users/999 — no user with id 999 exists.', options: [204, 400, 404, 410], answer: 2, why: "404 Not Found: the path was understood but names nothing that exists. (204 would claim success; 400 would blame the request's shape, which was fine.)" },
-        { slug: 'pick-conflict', scenario: 'POST /users with an email that already belongs to another account.', options: [400, 403, 409, 500], answer: 2, why: '409 Conflict is for requests that are well-formed but collide with current server state — duplicate keys, version mismatches, already-processed transfers.' },
-        { slug: 'pick-server-bug', scenario: 'A handler throws `TypeError: cannot read properties of undefined` and nothing catches it.', options: [400, 404, 500, 503], answer: 2, why: 'An unhandled exception is a server-side bug: 500 Internal Server Error. The client sent a reasonable request and can do nothing differently.' },
-        { slug: 'pick-rate-limit', scenario: 'A client has sent 1,000 requests in a minute; your limit is 100.', options: [403, 409, 429, 503], answer: 2, why: '429 Too Many Requests is purpose-built for rate limiting, usually with a Retry-After header telling the client when to come back.' },
-        { slug: 'pick-dependency-down', scenario: 'Your API is fine, but the database behind it is down for maintenance and nothing can be served.', options: [404, 429, 500, 503], answer: 3, why: '503 Service Unavailable means "temporarily cannot serve — try later". It signals operational trouble rather than a code bug (500), and load balancers treat it as a health signal.' },
+    matchEx({
+      slug: 'match-status-scenarios',
+      title: 'Pick the status for six scenarios',
+      prompt: 'A task API gets these six requests. Match each scenario with the status code its response should carry.',
+      pairs: [
+        ['`POST /tasks` succeeds and the new task is in the response body', '201 Created'],
+        ['`DELETE /tasks/4` succeeds and there is nothing to send back', '204 No Content'],
+        ['`POST /tasks` with `{ "title": 42 }`: title must be a string', '400 Bad Request'],
+        ['`GET /tasks` with no session cookie and no Authorization header', '401 Unauthorized'],
+        ['A signed-in member calls `DELETE /projects/2`, which only owners may do', '403 Forbidden'],
+        ['`POST /users` with an email that another account already uses', '409 Conflict'],
       ],
-      (p) =>
-        quiz({
-          slug: p.slug,
-          title: 'Pick the status code',
-          prompt: `What status code should this response carry?\n\n> ${p.scenario}`,
-          options: p.options.map((o) => String(o)),
-          answer: p.answer,
-          difficulty: 1,
-          explanation: p.why,
-        })
-    ),
+      difficulty: 2,
+      tier: 'core',
+      skills: ['http-semantics', 'error-contracts'],
+      hints: ['Two are successes, four are the client\'s fault. Among those, ask: who is asking, may they, and is the request itself fine?'],
+      explanation:
+        '201 says "a new resource exists" and 204 "done, nothing to say". 400 means the request itself is invalid; 401 means "we do not know who you are" and invites a login; 403 means "we know you, and the answer is no", so retrying will not help; 409 means a valid request that collides with current state. A client can react to each one differently, which is the point of choosing precisely.',
+    }),
+    matchEx({
+      slug: 'match-status-scenarios-ops',
+      title: 'Six more scenarios',
+      prompt: 'Match each scenario with the status code its response should carry.',
+      pairs: [
+        ['`GET /tasks/999`: no task has that id', '404 Not Found'],
+        ['A handler throws `TypeError` and nothing catches it', '500 Internal Server Error'],
+        ['A client sent 1,000 requests this minute; the limit is 100', '429 Too Many Requests'],
+        ['The API is fine, but its database is down for maintenance', '503 Service Unavailable'],
+        ['`/v1/users` moved to `/v2/users` for good', '301 Moved Permanently'],
+        ['A conditional GET whose ETag still matches', '304 Not Modified'],
+      ],
+      difficulty: 2,
+      skills: ['http-semantics'],
+      hints: ['Two are redirects or cache answers, one is the client\'s fault, three are the server\'s side.'],
+      explanation:
+        '404 names nothing that exists; 500 is our bug; 429 tells a client to slow down (usually with Retry-After); 503 is a temporary operational problem that load balancers and retry logic understand. 301 is a permanent move clients may remember, and 304 answers a conditional request with "your cached copy is still good".',
+    }),
+    fnEx({
+      slug: 'status-for-create',
+      title: 'Check in the right order',
+      prompt: code`
+        A \`POST /projects/:id/tasks\` handler must decide the status code. Export \`statusFor(attempt)\` where \`attempt\` is \`{ user, project, body, titleTaken }\`:
+        - \`user\` is \`null\` (not signed in) or \`{ id, role }\`; \`project\` is \`null\` (no such project) or \`{ ownerId, memberIds }\`; \`body\` is the parsed JSON; \`titleTaken\` says whether another task in the project already has that title.
+        Check in this order and return the first status that applies: not signed in → 401; no such project, **or** the user is neither the owner nor a member (do not reveal that the project exists) → 404; the user is a member but the role is \`'viewer'\` → 403; \`body.title\` is not a non-empty string (after trimming) → 400; \`titleTaken\` → 409; otherwise → 201.
+      `,
+      fn: 'statusFor',
+      cases: [
+        { args: [{ user: { id: 1, role: 'editor' }, project: { ownerId: 1, memberIds: [] }, body: { title: 'Ship it' }, titleTaken: false }], expect: 201 },
+        { args: [{ user: null, project: null, body: {}, titleTaken: true }], expect: 401 },
+        { args: [{ user: { id: 2, role: 'editor' }, project: null, body: { title: 'x' }, titleTaken: false }], expect: 404 },
+        { args: [{ user: { id: 9, role: 'editor' }, project: { ownerId: 1, memberIds: [2, 3] }, body: { title: 'x' }, titleTaken: false }], expect: 404 },
+        { args: [{ user: { id: 3, role: 'viewer' }, project: { ownerId: 1, memberIds: [2, 3] }, body: { title: '' }, titleTaken: true }], expect: 403 },
+        { args: [{ user: { id: 2, role: 'editor' }, project: { ownerId: 1, memberIds: [2, 3] }, body: { title: '   ' }, titleTaken: true }], expect: 400 },
+        { args: [{ user: { id: 2, role: 'editor' }, project: { ownerId: 1, memberIds: [2] }, body: { title: 7 }, titleTaken: false }], expect: 400 },
+        { args: [{ user: { id: 2, role: 'editor' }, project: { ownerId: 1, memberIds: [2] }, body: null, titleTaken: false }], expect: 400 },
+        { args: [{ user: { id: 2, role: 'editor' }, project: { ownerId: 1, memberIds: [2] }, body: { title: 'Dup' }, titleTaken: true }], expect: 409 },
+        { args: [{ user: { id: 1, role: 'viewer' }, project: { ownerId: 1, memberIds: [] }, body: { title: 'Mine' }, titleTaken: false }], expect: 201 },
+      ],
+      difficulty: 2,
+      tier: 'core',
+      skills: ['http-semantics', 'authorization'],
+      starter: code`
+        export function statusFor({ user, project, body, titleTaken }) {
+          // 401 → 404 → 403 → 400 → 409 → 201
+        }
+      `,
+      solution: code`
+        export function statusFor({ user, project, body, titleTaken }) {
+          if (user === null) return 401;
+          const isOwner = project !== null && project.ownerId === user.id;
+          const isMember = project !== null && project.memberIds.includes(user.id);
+          if (!isOwner && !isMember) return 404;
+          if (!isOwner && user.role === 'viewer') return 403;
+          const title = typeof body?.title === 'string' ? body.title.trim() : '';
+          if (title === '') return 400;
+          if (titleTaken) return 409;
+          return 201;
+        }
+      `,
+      hints: [
+        'Each check assumes the earlier ones passed: you cannot ask about roles before you know who the user is.',
+        'An outsider gets the same 404 as a missing project, so ids of other teams\' projects cannot be probed.',
+        'The owner is always allowed to write, whatever their role field says.',
+      ],
+      explanation:
+        'The order is the contract: identity (401), then existence and visibility (404, the same answer for "missing" and "not yours" so ids cannot be probed), then permission (403), then the body (400), then state (409). Validating the body before checking permission would tell a viewer, or a stranger, details about a resource they cannot touch. The CRUD craft track\'s house conventions use the same order.',
+    }),
     fnEx({
       slug: 'categorize-code',
       title: 'Code → family name',
@@ -1035,52 +1099,6 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
       explanation:
         'Dividing by 100 and flooring turns 404 into 4 — the family digit — and then a five-entry lookup object does the naming. This single function is why you never need to memorize individual codes to roughly understand a response.',
     }),
-    fnEx({
-      slug: 'status-text',
-      title: 'Status text lookup',
-      prompt: code`
-        Export \`statusText(code)\` returning the standard reason phrase for these codes, and \`'Unknown'\` for any other:
-        200 'OK', 201 'Created', 204 'No Content', 301 'Moved Permanently', 304 'Not Modified',
-        400 'Bad Request', 401 'Unauthorized', 403 'Forbidden', 404 'Not Found', 409 'Conflict',
-        429 'Too Many Requests', 500 'Internal Server Error', 503 'Service Unavailable'.
-      `,
-      fn: 'statusText',
-      cases: [
-        { args: [200], expect: 'OK' },
-        { args: [201], expect: 'Created' },
-        { args: [204], expect: 'No Content' },
-        { args: [404], expect: 'Not Found' },
-        { args: [409], expect: 'Conflict' },
-        { args: [429], expect: 'Too Many Requests' },
-        { args: [500], expect: 'Internal Server Error' },
-        { args: [599], expect: 'Unknown' },
-      ],
-      difficulty: 2,
-      starter: 'export function statusText(code) {\n  // your code here\n}\n',
-      solution: code`
-        export function statusText(code) {
-          const texts = {
-            200: 'OK',
-            201: 'Created',
-            204: 'No Content',
-            301: 'Moved Permanently',
-            304: 'Not Modified',
-            400: 'Bad Request',
-            401: 'Unauthorized',
-            403: 'Forbidden',
-            404: 'Not Found',
-            409: 'Conflict',
-            429: 'Too Many Requests',
-            500: 'Internal Server Error',
-            503: 'Service Unavailable',
-          };
-          return texts[code] ?? 'Unknown';
-        }
-      `,
-      hints: ['One lookup object, number keys are fine.', 'Finish with `?? \'Unknown\'`.'],
-      explanation:
-        'Number keys in an object literal are coerced to strings and back transparently, so `texts[404]` just works. Typing this table out once is also the best memorization drill there is — these thirteen codes cover 99% of real API traffic.',
-    }),
     ...variants(
       [
         {
@@ -1092,6 +1110,8 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
             { args: [204], expect: true },
             { args: [199], expect: false },
             { args: [301], expect: false },
+            { args: [299], expect: true },
+            { args: [300], expect: false },
           ],
           sol: 'export function isSuccess(code) {\n  return code >= 200 && code <= 299;\n}',
           hint: 'A range check with two comparisons.',
@@ -1106,24 +1126,11 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
             { args: [400], expect: true },
             { args: [500], expect: false },
             { args: [399], expect: false },
+            { args: [499], expect: true },
           ],
           sol: 'export function isClientError(code) {\n  return code >= 400 && code <= 499;\n}',
           hint: 'Same shape, 400s.',
           why: 'Client errors mean "fix your request" — retrying unchanged is pointless. Distinguishing this family from 5xx drives real retry policies: 4xx → give up, 5xx → maybe retry.',
-        },
-        {
-          slug: 'is-server-error',
-          fn: 'isServerError',
-          desc: 'returns `true` for codes 500-599 inclusive',
-          cases: [
-            { args: [500], expect: true },
-            { args: [503], expect: true },
-            { args: [499], expect: false },
-            { args: [200], expect: false },
-          ],
-          sol: 'export function isServerError(code) {\n  return code >= 500 && code <= 599;\n}',
-          hint: 'Same shape, 500s.',
-          why: 'Server errors are the family worth alerting on: the client did nothing wrong. Monitoring systems count exactly this predicate to compute error rates.',
         },
       ],
       (p) =>
@@ -1140,50 +1147,6 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
           explanation: p.why,
         })
     ),
-    fnEx({
-      slug: 'pick-status',
-      title: 'Situation → status',
-      prompt: code`
-        Export \`pickStatus(situation)\` mapping a situation string to its status code:
-        'ok' → 200, 'created' → 201, 'no-content' → 204, 'bad-input' → 400, 'unauthenticated' → 401,
-        'forbidden' → 403, 'not-found' → 404, 'conflict' → 409, 'rate-limited' → 429, 'server-error' → 500.
-        Unknown situation → 500 (when in doubt, it's our bug).
-      `,
-      fn: 'pickStatus',
-      cases: [
-        { args: ['created'], expect: 201 },
-        { args: ['no-content'], expect: 204 },
-        { args: ['bad-input'], expect: 400 },
-        { args: ['unauthenticated'], expect: 401 },
-        { args: ['forbidden'], expect: 403 },
-        { args: ['not-found'], expect: 404 },
-        { args: ['conflict'], expect: 409 },
-        { args: ['rate-limited'], expect: 429 },
-        { args: ['mystery'], expect: 500 },
-      ],
-      difficulty: 2,
-      starter: 'export function pickStatus(situation) {\n  // your code here\n}\n',
-      solution: code`
-        export function pickStatus(situation) {
-          const map = {
-            ok: 200,
-            created: 201,
-            'no-content': 204,
-            'bad-input': 400,
-            unauthenticated: 401,
-            forbidden: 403,
-            'not-found': 404,
-            conflict: 409,
-            'rate-limited': 429,
-            'server-error': 500,
-          };
-          return map[situation] ?? 500;
-        }
-      `,
-      hints: ['Lookup object again — keys with dashes need quotes.', 'The fallback is 500, not null: an unrecognized situation is itself a server-side surprise.'],
-      explanation:
-        'Defaulting the unknown case to 500 encodes a real principle: if the server cannot even classify what happened, that is by definition an internal error. Note which keys need quoting in the object literal — any key containing a dash.',
-    }),
     fnEx({
       slug: 'should-retry',
       title: 'Retryable?',
@@ -1241,6 +1204,7 @@ Read it top to bottom: that IS the order a well-built handler checks things — 
         { name: 'all success', code: "assert.deepStrictEqual(mod.summarizeStatuses([200, 201, 204]), { total: 3, families: { '2xx': 3 }, errorRate: 0 });" },
         { name: 'empty log', code: 'assert.deepStrictEqual(mod.summarizeStatuses([]), { total: 0, families: {}, errorRate: 0 });' },
         { name: 'rounding to 2 decimals', code: "assert.deepStrictEqual(mod.summarizeStatuses([200, 200, 500]), { total: 3, families: { '2xx': 2, '5xx': 1 }, errorRate: 0.33 });" },
+        { name: 'the error range is exactly 400 to 599', code: "assert.deepStrictEqual(mod.summarizeStatuses([399, 400, 599]), { total: 3, families: { '3xx': 1, '4xx': 1, '5xx': 1 }, errorRate: 0.67 });" },
       ],
       hints: [
         'Guard the empty array first (division by zero → NaN).',
@@ -1316,10 +1280,10 @@ Line by line: the header value is \`scheme SP credentials\`. Splitting on the sp
       slug: 'quiz-cache-directives',
       prompt: 'What is the difference between `Cache-Control: no-cache` and `Cache-Control: no-store`?',
       options: [
-        'None — they are synonyms',
-        '`no-cache` means "you may store it but must revalidate before using it"; `no-store` means "never write this down at all"',
-        '`no-store` is for browsers, `no-cache` is for proxies',
-        '`no-cache` disables cookies',
+        "None: they are two spellings of the same rule, kept for older browsers",
+        "`no-cache` may store but must revalidate; `no-store` never stores it",
+        "`no-store` applies only to browsers, while `no-cache` applies to proxies and CDNs",
+        "`no-cache` turns off cookies for the response; `no-store` turns off its body cache",
       ],
       answer: 1,
       explanation:
@@ -1342,10 +1306,10 @@ Line by line: the header value is \`scheme SP credentials\`. Splitting on the sp
       slug: 'quiz-auth-sensitivity',
       prompt: 'Why do production systems scrub the `Authorization` header from request logs?',
       options: [
-        'It is too long for log storage',
-        'It contains live credentials — anyone who reads the log can replay them as that user',
-        'Logging it violates the HTTP specification',
-        'It changes on every request so logging it is useless',
+        "It is too long for log storage once JWTs carry many claims",
+        "It holds live credentials: anyone reading the log can replay them",
+        "Logging any request header violates the HTTP specification for servers",
+        "It changes on every request, so the logged value is useless for debugging",
       ],
       answer: 1,
       explanation:

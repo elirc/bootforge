@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx } from './_shared.mjs';
 
 export default lesson(
   'typing-props',
   'Typing Props: Interfaces, Optionals, Unions',
   `
-${TS_CONVENTION}
-
 ## Props get an interface
 
 A component's props are its public API — give them a named type:
@@ -50,10 +48,10 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       slug: 'quiz-literal-union',
       prompt: "What does typing a prop as `kind: 'primary' | 'danger'` (instead of `kind: string`) buy you?",
       options: [
-        'Faster string comparisons at runtime',
-        'Other strings fail to compile, and editors autocomplete the two values',
+        'The compiler emits faster comparisons for the two known strings',
+        'Other strings fail to compile, and editors suggest both values',
         'The prop becomes optional',
-        'React checks the value against the union at runtime and warns',
+        'React checks the value against the union at runtime and logs a warning',
       ],
       answer: 1,
       explanation:
@@ -87,50 +85,6 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       hints: ['|| falls back on ANY falsy value; ?? only on null/undefined.'],
       explanation:
         "With `count: 0`: `||` sees falsy 0 and substitutes 10, while `??` keeps the real 0 → '10/0 items'. With `{}` both fall back → '10/10 items'. For numeric and string props, `??` (or a destructuring default) is the correct idiom.",
-    }),
-    tsFnEx({
-      slug: 'button-kind',
-      title: 'Button with a kind union',
-      prompt: code`
-        Export \`Button(props)\` with props typed as
-        \`interface ButtonProps { label: string; kind: 'primary' | 'danger' }\`.
-        Return \`{ type: 'button', props: { className: 'btn btn-' + kind }, children: [label] }\`.
-      `,
-      fn: 'Button',
-      cases: [
-        {
-          args: [{ label: 'Save', kind: 'primary' }],
-          expect: { type: 'button', props: { className: 'btn btn-primary' }, children: ['Save'] },
-        },
-        {
-          args: [{ label: 'Delete', kind: 'danger' }],
-          expect: { type: 'button', props: { className: 'btn btn-danger' }, children: ['Delete'] },
-        },
-      ],
-      difficulty: 1,
-      starter: code`
-        interface ButtonProps {
-          label: string;
-          kind: 'primary' | 'danger';
-        }
-
-        export function Button({ label, kind }: ButtonProps) {
-          // your code here
-        }
-      `,
-      solution: code`
-        interface ButtonProps {
-          label: string;
-          kind: 'primary' | 'danger';
-        }
-
-        export function Button({ label, kind }: ButtonProps) {
-          return { type: 'button', props: { className: 'btn btn-' + kind }, children: [label] };
-        }
-      `,
-      hints: ['Concatenate the kind into the className; label is the only child.'],
-      explanation:
-        'The union type restricts `kind` to the two variants the CSS actually defines, so the string concatenation can never build a class that does not exist. The runtime code is one line; the interface is the contract that keeps every caller honest.',
     }),
     tsFnEx({
       slug: 'badge-optional-tone',
@@ -221,55 +175,6 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       explanation:
         '`Record<Size, number>` is exhaustive by construction: add `"xl"` to the Size union and this lookup table refuses to compile until you supply the pixel value. The if/else chain it replaces would just silently fall through.',
     }),
-    tsFnEx({
-      slug: 'price-tag',
-      title: 'Multiple optionals',
-      prompt: code`
-        Export \`PriceTag(props)\` typed \`interface PriceTagProps { cents: number; currency?: string; strike?: boolean }\`
-        with defaults currency='$', strike=false.
-        Return \`{ type: 'span', props: { className }, children: [text] }\` where
-        text = currency + (cents / 100).toFixed(2), and className is 'price strike' when strike else 'price'.
-      `,
-      fn: 'PriceTag',
-      cases: [
-        { args: [{ cents: 1999 }], expect: { type: 'span', props: { className: 'price' }, children: ['$19.99'] } },
-        {
-          args: [{ cents: 500, currency: '€', strike: true }],
-          expect: { type: 'span', props: { className: 'price strike' }, children: ['€5.00'] },
-        },
-        { args: [{ cents: 0 }], expect: { type: 'span', props: { className: 'price' }, children: ['$0.00'] } },
-      ],
-      difficulty: 2,
-      starter: code`
-        interface PriceTagProps {
-          cents: number;
-          currency?: string;
-          strike?: boolean;
-        }
-
-        export function PriceTag({ cents, currency = '$', strike = false }: PriceTagProps) {
-          // your code here
-        }
-      `,
-      solution: code`
-        interface PriceTagProps {
-          cents: number;
-          currency?: string;
-          strike?: boolean;
-        }
-
-        export function PriceTag({ cents, currency = '$', strike = false }: PriceTagProps) {
-          return {
-            type: 'span',
-            props: { className: strike ? 'price strike' : 'price' },
-            children: [currency + (cents / 100).toFixed(2)],
-          };
-        }
-      `,
-      hints: ['toFixed(2) formats the dollars; the ternary picks the className.'],
-      explanation:
-        'Each optional gets its own default at the destructuring site — no `props.currency ? ... : ...` scattered below. Note the money habit carried over from the JS courses: state stores integer cents; only the display layer divides and formats.',
-    }),
     tsCodeEx({
       slug: 'required-vs-optional-fix',
       title: 'Fix the props contract',
@@ -345,7 +250,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: 'Why give props a named `interface ButtonProps` instead of typing them inline in the signature?',
       options: [
         'Inline types are not allowed for destructured parameters',
-        'A named type can be exported and reused by callers, tests, and wrappers',
+        'Callers, tests, and wrappers can import and reuse a named type',
         'Interfaces run faster than inline types',
         'React checks named interfaces at runtime; inline types are erased',
       ],
@@ -355,29 +260,6 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
     }),
     ...variants(
       [
-        {
-          slug: 'toggle-pill',
-          fn: 'TogglePill',
-          iface: "interface TogglePillProps { label: string; on: boolean }",
-          desc: "returns `{ type: 'button', props: { className: on ? 'pill on' : 'pill', ariaPressed: on }, children: [label] }`.",
-          cases: [
-            { args: [{ label: 'Wifi', on: true }], expect: { type: 'button', props: { className: 'pill on', ariaPressed: true }, children: ['Wifi'] } },
-            { args: [{ label: 'BT', on: false }], expect: { type: 'button', props: { className: 'pill', ariaPressed: false }, children: ['BT'] } },
-          ],
-          sol: code`
-            interface TogglePillProps { label: string; on: boolean }
-
-            export function TogglePill({ label, on }: TogglePillProps) {
-              return {
-                type: 'button',
-                props: { className: on ? 'pill on' : 'pill', ariaPressed: on },
-                children: [label],
-              };
-            }
-          `,
-          hint: 'A ternary for the class; pass the boolean through for ariaPressed.',
-          why: 'Booleans flow two ways here: converted to a presentation string (className) and passed raw where the consumer wants the boolean (aria). Keeping the raw value in props preserves information the class string has already flattened.',
-        },
         {
           slug: 'progress-clamped',
           fn: 'Progress',
@@ -403,32 +285,6 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           hint: 'Math.min(100, Math.max(0, percent)) before building the tree.',
           why: '`percent: number` cannot promise 0–100 — ranges are beyond the type system — so the component defends at the boundary. Types catch shape errors; runtime clamps catch value errors. You need both.',
         },
-        {
-          slug: 'link-external',
-          fn: 'SmartLink',
-          iface: 'interface SmartLinkProps { href: string; text: string }',
-          desc: "marks external links: if href starts with 'http', props must include `target: '_blank'` and `rel: 'noopener'`; internal links get neither key... both get `href`. Return `{ type: 'a', props, children: [text] }` where props is `{ href }` for internal and `{ href, target: '_blank', rel: 'noopener' }` for external.",
-          cases: [
-            { args: [{ href: '/about', text: 'About' }], expect: { type: 'a', props: { href: '/about' }, children: ['About'] } },
-            {
-              args: [{ href: 'https://x.dev', text: 'Docs' }],
-              expect: { type: 'a', props: { href: 'https://x.dev', target: '_blank', rel: 'noopener' }, children: ['Docs'] },
-            },
-          ],
-          sol: code`
-            interface SmartLinkProps { href: string; text: string }
-
-            export function SmartLink({ href, text }: SmartLinkProps) {
-              const external = href.startsWith('http');
-              const props = external
-                ? { href, target: '_blank', rel: 'noopener' }
-                : { href };
-              return { type: 'a', props, children: [text] };
-            }
-          `,
-          hint: 'startsWith("http") decides which props object literal to build.',
-          why: 'Conditional PROPS (not just conditional classes): the two branches build structurally different objects, and the absent keys really are absent — matching how React treats undefined-vs-missing attributes differently in edge cases.',
-        },
       ],
       (p) =>
         tsFnEx({
@@ -446,110 +302,6 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
     ),
     ...variants(
       [
-        {
-          slug: 'chip-count',
-          fn: 'Chip',
-          iface: 'interface ChipProps { label: string; count?: number }',
-          desc: "returns `{ type: 'span', props: { className: 'chip' }, children }` where children is `[label]` when count is omitted, and `[label, ' (' + count + ')']` when provided — INCLUDING count 0.",
-          cases: [
-            { args: [{ label: 'Inbox' }], expect: { type: 'span', props: { className: 'chip' }, children: ['Inbox'] } },
-            { args: [{ label: 'Inbox', count: 3 }], expect: { type: 'span', props: { className: 'chip' }, children: ['Inbox', ' (3)'] } },
-            { args: [{ label: 'Spam', count: 0 }], expect: { type: 'span', props: { className: 'chip' }, children: ['Spam', ' (0)'] } },
-          ],
-          sol: code`
-            interface ChipProps { label: string; count?: number }
-
-            export function Chip({ label, count }: ChipProps) {
-              const children: string[] = [label];
-              if (count !== undefined) children.push(' (' + count + ')');
-              return { type: 'span', props: { className: 'chip' }, children };
-            }
-          `,
-          hint: 'Check count !== undefined — NOT truthiness, or 0 disappears.',
-          why: 'The "provided vs truthy" distinction in one drill: `if (count)` hides a real zero, `if (count !== undefined)` renders it. For optional numeric props, undefined is the only correct absence test.',
-        },
-        {
-          slug: 'stock-label',
-          fn: 'StockLabel',
-          iface: "interface StockLabelProps { status: 'in-stock' | 'low' | 'out' }",
-          desc: "maps the status union to display text via a Record — 'in-stock' → 'In stock', 'low' → 'Only a few left', 'out' → 'Sold out' — returning `{ type: 'em', props: { className: 'stock-' + status }, children: [text] }`.",
-          cases: [
-            { args: [{ status: 'in-stock' }], expect: { type: 'em', props: { className: 'stock-in-stock' }, children: ['In stock'] } },
-            { args: [{ status: 'low' }], expect: { type: 'em', props: { className: 'stock-low' }, children: ['Only a few left'] } },
-            { args: [{ status: 'out' }], expect: { type: 'em', props: { className: 'stock-out' }, children: ['Sold out'] } },
-          ],
-          sol: code`
-            type Stock = 'in-stock' | 'low' | 'out';
-
-            interface StockLabelProps { status: Stock }
-
-            const text: Record<Stock, string> = {
-              'in-stock': 'In stock',
-              low: 'Only a few left',
-              out: 'Sold out',
-            };
-
-            export function StockLabel({ status }: StockLabelProps) {
-              return { type: 'em', props: { className: 'stock-' + status }, children: [text[status]] };
-            }
-          `,
-          hint: 'A Record<Stock, string> lookup; quoted keys where the literal has a dash.',
-          why: 'Machine values ("in-stock") and human copy ("In stock") should never be the same string — the Record is the translation table, exhaustively checked. Keys with dashes just need quotes.',
-        },
-        {
-          slug: 'rating-stars',
-          fn: 'Rating',
-          iface: 'interface RatingProps { value: number; max?: number }',
-          desc: "(max defaults to 5) clamps value into [0, max] and ROUNDS it, then returns `{ type: 'span', props: { label: rounded + '/' + max }, children: ['*'.repeat(rounded) + '.'.repeat(max - rounded)] }`.",
-          cases: [
-            { args: [{ value: 3 }], expect: { type: 'span', props: { label: '3/5' }, children: ['***..'] } },
-            { args: [{ value: 4.6 }], expect: { type: 'span', props: { label: '5/5' }, children: ['*****'] } },
-            { args: [{ value: -2 }], expect: { type: 'span', props: { label: '0/5' }, children: ['.....'] } },
-            { args: [{ value: 2, max: 3 }], expect: { type: 'span', props: { label: '2/3' }, children: ['**.'] } },
-          ],
-          sol: code`
-            interface RatingProps { value: number; max?: number }
-
-            export function Rating({ value, max = 5 }: RatingProps) {
-              const rounded = Math.min(max, Math.max(0, Math.round(value)));
-              return {
-                type: 'span',
-                props: { label: rounded + '/' + max },
-                children: ['*'.repeat(rounded) + '.'.repeat(max - rounded)],
-              };
-            }
-          `,
-          hint: 'Round first, then clamp (or clamp the rounded value); repeat builds both halves.',
-          why: 'Numbers from ratings APIs are messy (4.6, -2 from bugs); the component normalizes once and derives both the accessible label and the visual from the SAME normalized value, so they can never disagree.',
-        },
-        {
-          slug: 'initials-avatar',
-          fn: 'InitialsAvatar',
-          iface: 'interface InitialsAvatarProps { name: string }',
-          desc: "computes initials: first letter of the first word + first letter of the last word, uppercased (single word → one letter; empty/whitespace name → '?'). Returns `{ type: 'div', props: { className: 'avatar' }, children: [initials] }`.",
-          cases: [
-            { args: [{ name: 'ada lovelace' }], expect: { type: 'div', props: { className: 'avatar' }, children: ['AL'] } },
-            { args: [{ name: 'Plato' }], expect: { type: 'div', props: { className: 'avatar' }, children: ['P'] } },
-            { args: [{ name: '  ' }], expect: { type: 'div', props: { className: 'avatar' }, children: ['?'] } },
-            { args: [{ name: 'Grace Brewster Hopper' }], expect: { type: 'div', props: { className: 'avatar' }, children: ['GH'] } },
-          ],
-          sol: code`
-            interface InitialsAvatarProps { name: string }
-
-            export function InitialsAvatar({ name }: InitialsAvatarProps) {
-              const words = name.trim().split(/\\s+/).filter((w) => w !== '');
-              let initials = '?';
-              if (words.length === 1) {
-                initials = words[0][0].toUpperCase();
-              } else if (words.length > 1) {
-                initials = (words[0][0] + words[words.length - 1][0]).toUpperCase();
-              }
-              return { type: 'div', props: { className: 'avatar' }, children: [initials] };
-            }
-          `,
-          hint: 'trim, split on whitespace, branch on 0 / 1 / many words. First and LAST word (middle names skipped).',
-          why: 'First + LAST word (not first two) is how real avatar initials work — "Grace Brewster Hopper" is GH. The three-way branch over word count is the kind of edge-case enumeration that belongs in a pure function with four tests, not inline JSX.',
-        },
       ],
       (p) =>
         tsFnEx({
@@ -585,50 +337,6 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           `,
           hint: 'icon goes in children, label goes in ariaLabel.',
           why: 'Making `label` REQUIRED in the props type is accessibility enforced by the compiler: nobody can ship an unnamed icon button, because the component will not type-check without the screen-reader text.',
-        },
-        {
-          slug: 'truncated-text',
-          fn: 'TruncatedText',
-          iface: 'interface TruncatedTextProps { text: string; max?: number }',
-          desc: "(max defaults to 20) returns `{ type: 'span', props: { title: text }, children: [display] }` where display is the text unchanged when within max, else the first `max - 1` characters plus '…' (so the display never exceeds max characters).",
-          cases: [
-            { args: [{ text: 'short' }], expect: { type: 'span', props: { title: 'short' }, children: ['short'] } },
-            { args: [{ text: 'exactly-ten', max: 11 }], expect: { type: 'span', props: { title: 'exactly-ten' }, children: ['exactly-ten'] } },
-            { args: [{ text: 'hello world', max: 8 }], expect: { type: 'span', props: { title: 'hello world' }, children: ['hello w…'] } },
-          ],
-          sol: code`
-            interface TruncatedTextProps { text: string; max?: number }
-
-            export function TruncatedText({ text, max = 20 }: TruncatedTextProps) {
-              const display = text.length <= max ? text : text.slice(0, max - 1) + '…';
-              return { type: 'span', props: { title: text }, children: [display] };
-            }
-          `,
-          hint: 'slice(0, max - 1) + the ellipsis — the ellipsis itself occupies one of the max characters.',
-          why: 'The full text survives in `title` (hover reveals it) while the child is bounded — truncation without information loss. The max-1 arithmetic is the detail: naive `slice(0, max) + "…"` produces max+1 characters.',
-        },
-        {
-          slug: 'duration-label',
-          fn: 'DurationLabel',
-          iface: 'interface DurationLabelProps { seconds: number }',
-          desc: "formats whole seconds as 'm:ss' — `{ type: 'time', props: {}, children: [formatted] }`. 65 → '1:05', 9 → '0:09', 600 → '10:00'.",
-          cases: [
-            { args: [{ seconds: 65 }], expect: { type: 'time', props: {}, children: ['1:05'] } },
-            { args: [{ seconds: 9 }], expect: { type: 'time', props: {}, children: ['0:09'] } },
-            { args: [{ seconds: 600 }], expect: { type: 'time', props: {}, children: ['10:00'] } },
-            { args: [{ seconds: 0 }], expect: { type: 'time', props: {}, children: ['0:00'] } },
-          ],
-          sol: code`
-            interface DurationLabelProps { seconds: number }
-
-            export function DurationLabel({ seconds }: DurationLabelProps) {
-              const m = Math.floor(seconds / 60);
-              const s = seconds % 60;
-              return { type: 'time', props: {}, children: [m + ':' + String(s).padStart(2, '0')] };
-            }
-          `,
-          hint: 'floor-divide for minutes, % for seconds, padStart(2, "0") for the seconds.',
-          why: "padStart is the difference between '1:5' and '1:05' — the zero-padding every timer UI needs. Formatting lives in the component (a derivation), while state keeps raw seconds for arithmetic.",
         },
         {
           slug: 'money-union',
@@ -680,7 +388,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
         'Never — booleans are simpler',
         'When a third mode is plausible, or two booleans could conflict',
         'When the value comes from the server, since booleans do not survive JSON',
-        'When the component has children',
+        'Only when the values are shown to users, since union strings double as labels',
       ],
       answer: 1,
       explanation:
@@ -693,7 +401,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
         'It makes rendering faster',
         'It turns a write to the owner’s data into a compile error',
         'React skips diffing readonly props, since the type says they never change',
-        'It is required for JSX',
+        'TypeScript requires it before props can be destructured in the signature',
       ],
       answer: 1,
       explanation:

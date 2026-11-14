@@ -1,5 +1,6 @@
 import { lesson, module_, matchEx, stepsEx, code } from '../_lib.mjs';
 import { spotFix, fixEx, tracedOut, checkedQuiz, traceViz, fence, has, t } from '../_reading.mjs';
+import { finishLesson } from './finish.mjs';
 
 const C = 'read-js';
 const M = 'async-order';
@@ -31,6 +32,8 @@ const POOL = code`
 
 const eventLoopMd = `
 ## Reading async code: who runs next?
+
+> **Recap** from [The event loop](/lesson/async-js/foundations/the-event-loop): synchronous code runs first, then promise callbacks, then timers, and each \`await\` pauses only its own function. This lesson applies that order to longer, realistic code.
 
 Async JavaScript runs one piece at a time. To predict the order, sort every pending piece of work into three bins:
 
@@ -234,6 +237,7 @@ const eventLoop = lesson('event-loop', 'Event-Loop Order in Real Code', eventLoo
     explanation: 'Reading a retry helper means answering three questions: what counts as failure (a rejection, caught only because of `return await`), how long it waits between tries, and what stops it early. Each one is a common source of production bugs.',
   }),
 ]);
+await finishLesson(eventLoop, 'async-order/event-loop', { retrieves: { 'trace-save-flow': 'async-js/foundations/event-loop-order' } });
 
 // ---------------------------------------------------------------- lesson 6: async bugs
 const RACE = code`
@@ -257,6 +261,8 @@ const RACE = code`
 
 const asyncBugsMd = `
 ## The async bugs worth recognizing on sight
+
+> **Recap** from [async/await](/lesson/async-js/foundations/async-await): a \`try/catch\` only catches a rejection that is awaited inside it. This lesson hunts the bugs that follow when that rule, or the order of responses, is forgotten.
 
 Most async bugs in code review are one of a few shapes. Learn to recognize them by reading, before they reach production:
 
@@ -526,5 +532,6 @@ const asyncBugs = lesson('async-bugs', 'Async Bugs: Races, Lost Errors & Missing
     explanation: 'Each smell can be found by reading, without running anything. That is why they are worth memorizing: you can flag them in code review at a glance.',
   }),
 ]);
+await finishLesson(asyncBugs, 'async-order/async-bugs', { retrieves: { 'spot-return-without-await': 'async-js/foundations/await-inside-try', 'match-async-smells': 'async-js/patterns/floating-promises' } });
 
 export default module_(M, 'Async Order & Async Bugs', [eventLoop, asyncBugs]);

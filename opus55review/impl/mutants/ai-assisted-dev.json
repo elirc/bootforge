@@ -1,0 +1,73 @@
+{
+ "course": "ai-assisted-dev",
+ "generatedAt": "2026-11-14T17:45:19.811Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 73,
+ "mutable": 6,
+ "mutants": 27,
+ "killed": 26,
+ "survived": 1,
+ "exercisesWithSurvivors": 1,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 6,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 1,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 4,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 1,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 1,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 9,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 1,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "ai-assisted-dev/hallucinated-apis/api-reality-check/fix-hallucinated-helpers": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.updated_at < b.updated_at`",
+    "line": 10,
+    "diff": "  export function newestFirst(rows: readonly Row[]): Row[] {\n-   return rows.toSorted((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));\n+   return rows.toSorted((a, b) => (a.updated_at <= b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 19
+}

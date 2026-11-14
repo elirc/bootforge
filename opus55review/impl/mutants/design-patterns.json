@@ -1,0 +1,297 @@
+{
+ "course": "design-patterns",
+ "generatedAt": "2026-11-13T01:44:53.899Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 251,
+ "mutable": 96,
+ "mutants": 311,
+ "killed": 286,
+ "survived": 25,
+ "exercisesWithSurvivors": 15,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 107,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 77,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 13,
+   "survived": 5
+  },
+  "early-return-first": {
+   "generated": 13,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 41,
+   "survived": 12
+  },
+  "guard-order": {
+   "generated": 5,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 32,
+   "survived": 4
+  },
+  "no-await": {
+   "generated": 12,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 3,
+   "survived": 3
+  },
+  "sql-order-direction": {
+   "generated": 3,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 4,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "design-patterns/behavioral/command-chain/drawing-commands": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...shape, … }` → `Object.assign(shape, …)` (writes into the input)",
+    "line": 14,
+    "diff": "      add(shape) {\n-       run({ execute: () => { list = [...list, { ...shape }]; }, undo: () => { list = list.filter((s) => s.id !== shape.id); } });\n+       run({ execute: () => { list = [...list, Object.assign(shape, {  })]; }, undo: () => { list = list.filter((s) => s.id !== shape.id); } });\n      },",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "design-patterns/behavioral/command-chain/history-challenge": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `undoStack.length > 0`",
+    "line": 27,
+    "diff": "      },\n-     canUndo: () => undoStack.length > 0,\n+     canUndo: () => undoStack.length > 1,\n      canRedo: () => redoStack.length > 0,",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "design-patterns/behavioral/command-chain/todo-commands-ts": [
+   {
+    "class": "mutate-input",
+    "description": "`[...state, { id: cmd.id, title: cmd.title, done: f` → pushes onto `state` in place",
+    "line": 10,
+    "diff": "      case 'add':\n-       return [...state, { id: cmd.id, title: cmd.title, done: false }];\n+       return (state.push({ id: cmd.id, title: cmd.title, done: false }), state);\n      case 'toggle':",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "design-patterns/behavioral/state-machines/guarded-transition": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...o, … }` → `Object.assign(o, …)` (writes into the input)",
+    "line": 7,
+    "diff": "      },\n-     cancel: (o) => ({ ...o, status: 'cancelled' }),\n+     cancel: (o) => (Object.assign(o, { status: 'cancelled' })),\n    },",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...o, … }` → `Object.assign(o, …)` (writes into the input)",
+    "line": 12,
+    "diff": "        if (!o.address) throw new Error('missing address');\n-       return { ...o, status: 'shipped' };\n+       return Object.assign(o, { status: 'shipped' });\n      },",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...o, … }` → `Object.assign(o, …)` (writes into the input)",
+    "line": 14,
+    "diff": "      },\n-     refund: (o) => ({ ...o, status: 'refunded', paidCents: 0 }),\n+     refund: (o) => (Object.assign(o, { status: 'refunded', paidCents: 0 })),\n    },",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "design-patterns/behavioral/strategy-observer/price-watcher": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `price < w.below`",
+    "line": 15,
+    "diff": "          if (w.above !== undefined && price > w.above && (prev === undefined || prev <= w.above)) w.fn({ symbol, price, direction: 'above' });\n-         if (w.below !== undefined && price < w.below && (prev === undefined || prev >= w.below)) w.fn({ symbol, price, direction: 'below' });\n+         if (w.below !== undefined && price <= w.below && (prev === undefined || prev >= w.below)) w.fn({ symbol, price, direction: 'below' });\n        }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `prev >= w.below`",
+    "line": 15,
+    "diff": "          if (w.above !== undefined && price > w.above && (prev === undefined || prev <= w.above)) w.fn({ symbol, price, direction: 'above' });\n-         if (w.below !== undefined && price < w.below && (prev === undefined || prev >= w.below)) w.fn({ symbol, price, direction: 'below' });\n+         if (w.below !== undefined && price < w.below && (prev === undefined || prev > w.below)) w.fn({ symbol, price, direction: 'below' });\n        }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `prev <= w.above`",
+    "line": 14,
+    "diff": "          w.last = price;\n-         if (w.above !== undefined && price > w.above && (prev === undefined || prev <= w.above)) w.fn({ symbol, price, direction: 'above' });\n+         if (w.above !== undefined && price > w.above && (prev === undefined || prev < w.above)) w.fn({ symbol, price, direction: 'above' });\n          if (w.below !== undefined && price < w.below && (prev === undefined || prev >= w.below)) w.fn({ symbol, price, direction: 'below' });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `price > w.above`",
+    "line": 14,
+    "diff": "          w.last = price;\n-         if (w.above !== undefined && price > w.above && (prev === undefined || prev <= w.above)) w.fn({ symbol, price, direction: 'above' });\n+         if (w.above !== undefined && price >= w.above && (prev === undefined || prev <= w.above)) w.fn({ symbol, price, direction: 'above' });\n          if (w.below !== undefined && price < w.below && (prev === undefined || prev >= w.below)) w.fn({ symbol, price, direction: 'below' });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-patterns/behavioral/strategy-observer/validate-with-rules": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `v.length >= n`",
+    "line": 4,
+    "diff": "  }\n- export const minLength = (n) => (v) => (v.length >= n ? null : 'must be at least ' + n + ' characters');\n+ export const minLength = (n) => (v) => (v.length > n ? null : 'must be at least ' + n + ' characters');\n  export const matches = (regex, message) => (v) => (regex.test(v) ? null : message);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-patterns/creational-wiring/dependency-injection/session-checker": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `remainingMs(s) > 0`",
+    "line": 3,
+    "diff": "    const remainingMs = (s) => (s.revoked ? 0 : Math.max(0, s.startedAt + ttlMs - clock()));\n-   return { isValid: (s) => remainingMs(s) > 0, remainingMs };\n+   return { isValid: (s) => remainingMs(s) > 1, remainingMs };\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "design-patterns/data-access/repositories/paged-list": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 5,
+    "diff": "    const params = typeof done === 'boolean' ? [done ? 1 : 0] : [];\n-   const rows = db.prepare('SELECT id, title, done, due_at FROM tasks' + where + ' ORDER BY id LIMIT ? OFFSET ?').all(...params, size, offset);\n+   const rows = db.prepare('SELECT id, title, done, due_at FROM tasks' + where + ' LIMIT ? OFFSET ?').all(...params, size, offset);\n    const total = db.prepare('SELECT COUNT(*) AS n FROM tasks' + where).get(...params).n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "design-patterns/data-access/repositories/sql-note-repo": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY tag` removed",
+    "line": 2,
+    "diff": "  export function createNoteRepo(db) {\n-   const tagsFor = db.prepare('SELECT tag FROM note_tags WHERE note_id = ? ORDER BY tag');\n+   const tagsFor = db.prepare('SELECT tag FROM note_tags WHERE note_id = ?');\n    const byId = db.prepare('SELECT id, title FROM notes WHERE id = ?');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY n.id` removed",
+    "line": 21,
+    "diff": "      findByTag: (tag) =>\n-       db.prepare('SELECT n.id, n.title FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ? ORDER BY n.id').all(tag).map(toNote),\n+       db.prepare('SELECT n.id, n.title FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?').all(tag).map(toNote),\n    };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "design-patterns/data-access/repositories/sql-update-remove": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `done.run(value ? 1 : 0, id).changes > 0`",
+    "line": 7,
+    "diff": "      rename: (id, title) => rename.run(title, id).changes > 0,\n-     setDone: (id, value) => done.run(value ? 1 : 0, id).changes > 0,\n+     setDone: (id, value) => done.run(value ? 1 : 0, id).changes >= 0,\n      remove: (id) => del.run(id).changes > 0,",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-patterns/refactoring/refactor-conditionals/shipping-strategy-table": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `kg <= 1`",
+    "line": 2,
+    "diff": "  export const METHODS = {\n-   standard: (kg) => (kg <= 1 ? 499 : 499 + Math.ceil(kg - 1) * 150),\n+   standard: (kg) => (kg < 1 ? 499 : 499 + Math.ceil(kg - 1) * 150),\n    express: (kg) => 1299 + Math.ceil(kg) * 200,",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `kg <= 1`",
+    "line": 2,
+    "diff": "  export const METHODS = {\n-   standard: (kg) => (kg <= 1 ? 499 : 499 + Math.ceil(kg - 1) * 150),\n+   standard: (kg) => (kg <= 0 ? 499 : 499 + Math.ceil(kg - 1) * 150),\n    express: (kg) => 1299 + Math.ceil(kg) * 200,",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "design-patterns/refactoring/systems-view/normalize-provider-error": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `s >= 500`",
+    "line": 8,
+    "diff": "      const s = err.status;\n-     const kind = s === 429 || s >= 500 ? 'retryable' : s === 422 ? 'declined' : s >= 400 && s < 500 ? 'invalid' : 'unknown';\n+     const kind = s === 429 || s > 500 ? 'retryable' : s === 422 ? 'declined' : s >= 400 && s < 500 ? 'invalid' : 'unknown';\n      return { provider, kind, code: err.errorCode ?? null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `s < 500`",
+    "line": 8,
+    "diff": "      const s = err.status;\n-     const kind = s === 429 || s >= 500 ? 'retryable' : s === 422 ? 'declined' : s >= 400 && s < 500 ? 'invalid' : 'unknown';\n+     const kind = s === 429 || s >= 500 ? 'retryable' : s === 422 ? 'declined' : s >= 400 && s <= 500 ? 'invalid' : 'unknown';\n      return { provider, kind, code: err.errorCode ?? null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `s >= 400`",
+    "line": 8,
+    "diff": "      const s = err.status;\n-     const kind = s === 429 || s >= 500 ? 'retryable' : s === 422 ? 'declined' : s >= 400 && s < 500 ? 'invalid' : 'unknown';\n+     const kind = s === 429 || s >= 500 ? 'retryable' : s === 422 ? 'declined' : s > 400 && s < 500 ? 'invalid' : 'unknown';\n      return { provider, kind, code: err.errorCode ?? null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "design-patterns/refactoring/systems-view/sharded-repository": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 18,
+    "diff": "          .map((r) => ({ ...r }))\n-         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));\n+         .sort((a, b) => (a.id <= b.id ? -1 : a.id > b.id ? 1 : 0));\n      },",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.id > b.id`",
+    "line": 18,
+    "diff": "          .map((r) => ({ ...r }))\n-         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));\n+         .sort((a, b) => (a.id < b.id ? -1 : a.id >= b.id ? 1 : 0));\n      },",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-patterns/structural/decorator-proxy/access-proxy": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof value !== 'function'` and guard `Object.hasOwn(rules, key) && !rules[key]` swapped",
+    "line": 5,
+    "diff": "        const value = Reflect.get(target, key, receiver);\n-       if (typeof value !== 'function') return value;\n-       if (Object.hasOwn(rules, key) && !rules[key].includes(user.role)) throw new Error('forbidden: ' + String(key));\n+       if (Object.hasOwn(rules, key) && !rules[key].includes(user.role)) throw new Error('forbidden: ' + String(key));\n+       if (typeof value !== 'function') return value;\n        return value.bind(target);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "design-patterns/structural/decorator-proxy/with-validation": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `problem.length > 0`",
+    "line": 4,
+    "diff": "      const problem = validate(...args);\n-     if (typeof problem === 'string' && problem.length > 0) throw new TypeError(problem);\n+     if (typeof problem === 'string' && problem.length > 1) throw new TypeError(problem);\n      return fn.apply(this, args);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 155
+}

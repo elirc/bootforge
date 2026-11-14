@@ -1,0 +1,371 @@
+{
+  "id": "bookings",
+  "order": 8,
+  "title": "Hotel and meeting-room booking",
+  "summary": "Booking for 300 hotels: availability search, a 10-minute hold while the guest pays, confirmation, and meeting rooms in 30-minute slots.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "commerce-cases",
+    "lesson": "bookings",
+    "exercise": "design-mock-loops/commerce-cases/bookings/written-bookings-mock"
+  },
+  "prompt": "Design booking for a chain of 300 hotels: guests search availability, hold a room while they pay, and get a confirmation. The hotels' meeting rooms book in 30-minute slots.",
+  "hidden": [
+    {
+      "id": "no-double",
+      "text": "Two guests can never hold the same room for overlapping nights, even when they book in the same second."
+    },
+    {
+      "id": "holds-expire",
+      "text": "A guest holds a room for about 10 minutes while paying; an unpaid hold must free itself."
+    },
+    {
+      "id": "local-zone",
+      "text": "Nights and slots are in the hotel's local time zone, including across daylight saving changes."
+    },
+    {
+      "id": "back-to-back",
+      "text": "Back-to-back bookings are allowed: a checkout on the 12th and a check-in on the 12th do not conflict."
+    }
+  ],
+  "numbers": "300 hotels with about 200 rooms each; 2M availability searches a day, with a peak of about 5 times the average; about 50k bookings a day; a hold lasts 10 minutes.",
+  "clarify": [
+    {
+      "id": "last-room",
+      "q": "Two guests try to book the last room for the same nights within a second. Who gets it?",
+      "a": "Exactly one of them. A double-booked room means a guest at the front desk with nowhere to sleep; it must never happen.",
+      "reveals": [
+        "no-double"
+      ]
+    },
+    {
+      "id": "hold",
+      "q": "How long can a guest hold a room while paying?",
+      "a": "About 10 minutes. If they abandon the payment page, the room must come back on its own.",
+      "reveals": [
+        "holds-expire"
+      ]
+    },
+    {
+      "id": "zone",
+      "q": "Which time zone are check-in dates and meeting slots in?",
+      "a": "The hotel's local time. A 9:00 meeting in Lisbon is 9:00 in Lisbon all year, across daylight saving changes.",
+      "reveals": [
+        "local-zone"
+      ]
+    },
+    {
+      "id": "same-day",
+      "q": "If one guest checks out on the 12th and another checks in on the 12th, is that a conflict?",
+      "a": "No, that is the normal case: housekeeping turns the room over in the afternoon. Both stays must be bookable.",
+      "reveals": [
+        "back-to-back"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many hotels, rooms, searches and bookings, and how peaky is it?",
+      "numbers": true,
+      "a": "300 hotels with about 200 rooms each; 2M availability searches a day, with a peak of about 5 times the average; about 50k bookings a day; a hold lasts 10 minutes."
+    },
+    {
+      "id": "freshness",
+      "q": "How fresh must search results be?",
+      "a": "A second or two stale is fine; guests accept an occasional \"just taken\" when they click Book. A wrong confirmation is not fine."
+    },
+    {
+      "id": "room-or-type",
+      "q": "Does a guest book a specific room or a room type?",
+      "a": "A room type at a hotel. We pick a free room of that type at booking time so the hotel's room plan stays exact. Meeting rooms are always booked by specific room."
+    },
+    {
+      "id": "recurring",
+      "q": "Do meeting-room bookings ever repeat, like every Tuesday?",
+      "a": "Not today. The conference sales team keeps asking for it, so expect it next."
+    },
+    {
+      "id": "photos",
+      "q": "Do we show room photos in a carousel?",
+      "a": "Yes, the content team owns photos. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "loyalty",
+      "q": "Which loyalty tiers exist?",
+      "a": "Silver, gold and platinum; they change the welcome message. Not a design question.",
+      "noise": true
+    },
+    {
+      "id": "projectors",
+      "q": "Do meeting rooms have projectors?",
+      "a": "Most do; it is an attribute on the room. It does not change the design.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "bookings-provider-down",
+      "structure": "failure",
+      "idea": "design-follow-ups/failure/decide-degradation",
+      "ask": "The payment provider is down for 20 minutes on a Friday evening, at about 3 bookings a second. What do guests experience, and what happens when it comes back?",
+      "lookFor": [
+        "Search and holds keep working; only payment is down",
+        "Holds whose payment could not start are extended once, with a bound",
+        "A breaker fails fast and the guest sees the new hold time",
+        "Recovery: retries with the same idempotency keys, paced below the provider limit"
+      ],
+      "model": "Walk the dependencies: search runs on replicas and holds on the primary, so neither needs the provider; only payment is dead. Decide the degradation: a breaker fails payment starts fast, and holds whose payment could not start are extended once, to 30 minutes, and the guest is told \"your room is held until 19:45; we will email a payment link\". At 3 bookings a second, 20 minutes is about 3,600 extended holds. When it returns, payment links go out paced below its rate limit, each charge reusing its idempotency key. Holds still unpaid at their new expiry are free by the availability rule. Losing a sale beats a confirmed booking nobody paid for, so nothing is confirmed without payment."
+    },
+    {
+      "id": "bookings-conference",
+      "structure": "scale",
+      "idea": "production-architecture/capacity-autoscaling/shed-load-early",
+      "ask": "A conference opens 2,000 rooms across 8 hotels in one city at 09:00, and 30k attendees search and book in the first 5 minutes. What saturates first?",
+      "lookFor": [
+        "Search jumps to about 1,000 a second but scales on replicas and a short cache",
+        "The hold path concentrates on a few hundred room rows",
+        "Picks a random free room and returns \"taken\" fast, offering the next one",
+        "Sheds search before booking, and names the trigger for doing more"
+      ],
+      "model": "30k attendees doing about 10 searches each in 5 minutes is 1,000 searches a second, 9 times today's 116 peak, but search scales: add replicas and cache each (hotel, dates) result for 5 seconds. What concentrates is the hold path: thousands of attempts on the same 2,000 rooms, and if every request picks the first free room, they all lock the same row and most fail. So each attempt picks a random free room of the type and uses SKIP LOCKED, returns \"taken\" in milliseconds, and offers the next one. If we still overload, search is shed first with 503 and Retry-After, never holds or confirmations. I would not shard the primary; the trigger is p99 lock wait above 50 ms on booking transactions."
+    },
+    {
+      "id": "bookings-recurring",
+      "structure": "change",
+      "idea": "dates-formatting/calendar-logic/recurrence-in-zone",
+      "ask": "Meeting rooms now need recurring bookings: every Tuesday 9:00 to 10:30 in Lisbon for a year. How do you store them, and how do you roll it out?",
+      "lookFor": [
+        "A rule in local time with the IANA zone, plus materialized slot rows the key protects",
+        "Occurrences computed from the wall clock, so 9:00 stays 9:00 across DST",
+        "Conflicting dates reported up front; a job extends the window idempotently",
+        "Behind a flag, internal hotels first, with abort criteria"
+      ],
+      "model": "Store the series as a rule (weekly on Tuesday, 09:00 local, 90 minutes, Europe/Lisbon, until a date) and materialize the next 13 weeks as slot rows keyed by (room, slot_start in UTC), so the primary key still referees conflicts. Each occurrence is computed from the wall clock in the zone, not by adding 7 x 24 hours: 9:00 Lisbon is 09:00 UTC in winter and 08:00 UTC after the last Sunday of March. Creating a series inserts its slots in one transaction and lists any dates already taken so the organizer can skip them. A weekly job extends the window, keyed by (series, date). Rollout: behind a flag, two internal hotels first, aborting if slot conflicts or job lag climb."
+    },
+    {
+      "id": "bookings-room-412",
+      "structure": "correctness",
+      "idea": "distributed-data/isolation-locking/constraints-beat-checks",
+      "ask": "The front desk in Lisbon reports two guests with keys to room 412 for the same night. How would your design have prevented it, and how would you catch it if it happened anyway?",
+      "lookFor": [
+        "States the invariant: no two active bookings of a room overlap",
+        "An exclusion constraint on confirmed bookings as the database backstop",
+        "A nightly overlap query that must return zero",
+        "Reconciles with the hotel's front-desk system and pages on any break"
+      ],
+      "model": "The invariant: no two active bookings of one room have overlapping half-open stays. The booking transaction locks the room row before checking, and I would add a database backstop for confirmed bookings: an exclusion constraint on (room_id WITH =, daterange(check_in, check_out) WITH &&) WHERE status = 'confirmed'. Holds stay in the transactional check, because \"expired means free\" depends on now and cannot be a constraint. A nightly self-join for overlapping confirmed stays must return zero, and a daily reconciliation compares our bookings with the hotel's front-desk system per room and night. Any break pages the on-call and the hotel, which re-rooms the second guest; the fix is audited."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "bookings-last-room",
+      "say": "Skip search. Go deeper on the booking transaction: two guests click Book on the last deluxe room in the same second. Walk me through it.",
+      "lookFor": [
+        "On the primary: lock the room row, check overlap, insert the hold, commit",
+        "The overlap test is new.in < old.out and old.in < new.out",
+        "Expired holds count as free inside the check",
+        "Without the lock, two transactions both see no conflict (write skew)"
+      ],
+      "model": "Both requests go to the primary. Each transaction runs SELECT ... FROM rooms WHERE id = ? FOR UPDATE, so they serialize on the room. The first then looks for a booking with the same room_id where status is confirmed, or held with hold_expires_at > now(), and new.check_in < old.check_out and old.check_in < new.check_out; it finds none, inserts the hold with hold_expires_at = now + 10 minutes, and commits. The second was waiting on the lock; it now sees that hold, so it gets \"taken\" and is offered another room. Without the lock, two READ COMMITTED transactions would both find no conflict and both insert: that is write skew."
+    },
+    {
+      "id": "bookings-late-payment",
+      "say": "Let us skip ahead. Go deeper on holds: the payment succeeds at minute 11, after the hold expired and someone else took the room.",
+      "lookFor": [
+        "Confirm is conditional: held and not expired, or the room is still free",
+        "If the room is gone, refund automatically and offer alternatives",
+        "The provider session expires before the hold, to make this rare",
+        "The confirm is idempotent on the provider event id"
+      ],
+      "model": "Confirmation is a conditional update: SET status = confirmed WHERE id = ? AND status = held AND hold_expires_at > now(). At minute 11 that matches nothing, so the handler re-runs the overlap check in a transaction: if the room is still free for those nights it confirms anyway; if someone else holds it, the payment is refunded automatically with an idempotency key built from the booking id, and the guest gets an email with free rooms of the same type. To make this rare, the provider payment session expires after 9 minutes, inside the 10-minute hold. The webhook is deduped by event id, so a second delivery cannot refund twice."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Search, hold while paying, confirmation, and meeting-room slots, plus the unstated rules: never double book even in the same second, holds expire after about 10 minutes, dates and slots are in the hotel's local zone, and back-to-back stays are allowed."
+    },
+    {
+      "title": "Numbers",
+      "text": "2M searches a day is about 23 a second, around 116 at peak, while 50k bookings a day is under one a second, so reads are the load and correctness is the problem."
+    },
+    {
+      "title": "Data model",
+      "text": "Hotels with an IANA zone; rooms; bookings with room_id, a half-open [check_in, check_out), status held, confirmed or cancelled, and hold_expires_at; meeting slots as rows keyed by (room, slot_start)."
+    },
+    {
+      "title": "Search",
+      "text": "Availability queries run on replicas (an anti-join of rooms against overlapping active bookings) and may be a second stale, because the booking check is authoritative."
+    },
+    {
+      "title": "Booking",
+      "text": "On the primary, one transaction checks for an overlapping active booking (new.in < old.out and old.in < new.out, ignoring expired holds) and inserts the hold; for slots the primary key does it, and a duplicate insert simply fails."
+    },
+    {
+      "title": "Holds",
+      "text": "The availability rule treats an expired hold as free, so correctness never waits for a job; a cleanup job marks them cancelled for reports, and a payment webhook confirms the hold."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "The hold during a provider outage, and recurring meeting bookings materialized as slot rows."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden-requirements",
+      "level": "mid",
+      "label": "Surfaces the unstated rules: no double booking under concurrency, expiring holds, local time zones, back-to-back stays allowed."
+    },
+    {
+      "id": "mid-half-open",
+      "level": "mid",
+      "label": "Stores stays as half-open intervals and states the overlap condition.",
+      "idea": "dates-formatting/calendar-logic/half-open-overlap"
+    },
+    {
+      "id": "mid-one-transaction",
+      "level": "mid",
+      "label": "Checks overlap and inserts the hold in one transaction on the primary (or lets a key enforce slots).",
+      "idea": "design-mock-loops/commerce-cases/no-overlap-by-constraint"
+    },
+    {
+      "id": "mid-holds",
+      "level": "mid",
+      "label": "Holds expire and a payment confirmation turns a hold into a booking."
+    },
+    {
+      "id": "senior-read-write-split",
+      "level": "senior",
+      "label": "Separates stale-tolerant search on replicas from the authoritative check on the primary, with the numbers to justify it.",
+      "idea": "system-design-fundamentals/scaling-reads/replica-lag"
+    },
+    {
+      "id": "senior-expiry-rule",
+      "level": "senior",
+      "label": "Makes expired holds free by rule, so correctness never depends on the cleanup job.",
+      "idea": "design-mock-loops/commerce-cases/no-overlap-by-constraint"
+    },
+    {
+      "id": "senior-zones",
+      "level": "senior",
+      "label": "Stores the hotel's IANA zone and explains how DST affects nights and slots.",
+      "idea": "dates-formatting/formatting/store-iana-zone"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "check availability, then insert",
+      "senior": "the check and the insert in one transaction under a lock, or a key the database enforces"
+    },
+    {
+      "mid": "store dates",
+      "senior": "half-open intervals [check-in, check-out) in the hotel's zone, so back-to-back bookings pass"
+    },
+    {
+      "mid": "temporary holds",
+      "senior": "holds with an expiry that the availability rule ignores once expired; the cleanup job only tidies"
+    },
+    {
+      "mid": "cache search results",
+      "senior": "searches on replicas or a cache; the booking check always on the primary"
+    }
+  ],
+  "mistakes": [
+    "Closed intervals, so a checkout and a check-in on the same day look like a conflict.",
+    "Checking availability on a read replica that lags behind the booking just made.",
+    "Relying on the hold-cleanup job for correctness, so a late job double books a room.",
+    "Storing local dates without the hotel's zone, so a DST change shifts every booking by an hour."
+  ],
+  "contrast": {
+    "mid": "Requirements: availability search, a hold while the guest pays, confirmation, and meeting rooms in 30-minute slots. Two guests never get one room for overlapping nights, an unpaid hold frees the room after 10 minutes, dates and slots are in the hotel's local time, and a checkout and a check-in on the same day do not conflict.\n\nData model: hotels with their time zone; rooms; bookings with room_id, a half-open [check_in, check_out), status (held, confirmed, cancelled) and hold_expires_at; meeting slots keyed by (room_id, slot_start).\n\nBooking: on the primary, one transaction locks the room, looks for an active booking where new.in < old.out and old.in < new.out, and inserts the hold if there is none. For slots the primary key decides: a second insert fails.\n\nHolds: a job cancels expired holds every minute; the payment webhook confirms a hold.\n\nSearch: results are cached per hotel and dates.",
+    "deltas": [
+      {
+        "id": "read-write-split",
+        "senior": true,
+        "idea": "system-design-fundamentals/scaling-reads/replica-lag",
+        "text": "Justifies the read/write split with numbers: about 116 searches a second at peak against under one booking a second, with search on replicas that may be a second stale.",
+        "why": "The mid answer caches search but never sizes it or says why stale search is safe while the booking check must stay on the primary."
+      },
+      {
+        "id": "expiry-by-rule",
+        "senior": true,
+        "idea": "design-mock-loops/commerce-cases/no-overlap-by-constraint",
+        "text": "Treats an expired hold as free in the availability rule, so correctness never waits for the cleanup job.",
+        "why": "In the mid answer an expired hold blocks the room until the job runs; the senior job only tidies."
+      },
+      {
+        "id": "iana-dst",
+        "senior": true,
+        "idea": "dates-formatting/formatting/store-iana-zone",
+        "text": "Stores each hotel's IANA zone and explains how a DST change moves slot instants but not local times.",
+        "why": "The mid answer says \"time zone\" but not what is stored or what DST does to a 9:00 slot."
+      },
+      {
+        "id": "half-open",
+        "senior": false,
+        "idea": "dates-formatting/calendar-logic/half-open-overlap",
+        "text": "Stores stays as half-open [check_in, check_out) and states the overlap test, so back-to-back stays pass.",
+        "why": "Both answers use half-open intervals."
+      },
+      {
+        "id": "one-transaction",
+        "senior": false,
+        "idea": "design-mock-loops/commerce-cases/no-overlap-by-constraint",
+        "text": "Checks overlap and inserts the hold in one transaction on the primary.",
+        "why": "Both answers make the check and the insert atomic."
+      },
+      {
+        "id": "slot-key",
+        "senior": false,
+        "idea": "distributed-data/isolation-locking/constraints-beat-checks",
+        "text": "Lets the primary key on (room, slot_start) enforce meeting slots.",
+        "why": "Both answers let the database referee fixed slots."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": [
+          "db",
+          "cache"
+        ]
+      },
+      "min": 2,
+      "label": "Search reads from a replica or cache, apart from the primary"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "third-party"
+      },
+      "label": "The payment provider is on the diagram"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": [
+          "worker",
+          "queue"
+        ]
+      },
+      "label": "A job tidies expired holds off the request path"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "design-mock-loops/commerce-cases/no-overlap-by-constraint",
+    "system-design-fundamentals/scaling-reads/replica-lag",
+    "design-follow-ups/failure/decide-degradation",
+    "dates-formatting/calendar-logic/half-open-overlap",
+    "dates-formatting/formatting/store-iana-zone",
+    "dates-formatting/calendar-logic/recurrence-in-zone",
+    "dates-formatting/timestamps/store-utc-instants",
+    "production-architecture/capacity-autoscaling/shed-load-early",
+    "distributed-data/isolation-locking/constraints-beat-checks"
+  ]
+}

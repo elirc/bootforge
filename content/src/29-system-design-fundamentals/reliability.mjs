@@ -25,50 +25,45 @@ const failureHandling = lesson(
   `
 ## Every remote call can fail, hang, or succeed slowly
 
-Once a system is more than one process, every call crosses a network that can drop, delay or duplicate it. Reliability patterns are small, boring rules that keep one sick dependency from taking the whole system down with it. You have already met the pieces:
+**Recap.** In **Asynchronous JavaScript** you gave every remote call a timeout and retried only transient failures, with capped exponential backoff and jitter ([Async utilities](/lesson/async-js/patterns/async-utilities)). The two "Retrieve" items below check that you still have it; this lesson is about what those per-call rules do to a **whole system** of services.
 
-- In **Asynchronous JavaScript** you used \`Promise.race\` and combinators. A **timeout** is a race between the real work and a timer.
-- In **Events, Queues & Real-Time Apps** (connection-resilience and retries-dlq) you wrote reconnect loops with exponential backoff and a dead-letter list. The same backoff now protects request paths.
-- In **Errors, Modules & Defensive Code** you classified errors. Here classification decides *whether to retry at all*: a 400 will fail the same way forever, while a 503 or \`ECONNRESET\` may succeed next time.
-- In **Design Patterns** (state machines) you modelled explicit states and transitions. A **circuit breaker** is exactly that: \`closed → open → half-open → closed\`.
+### Retries multiply across layers
 
-The patterns, in the order a request meets them:
+A retry is extra load sent to a dependency at the moment it is least able to take it. One rule per call is fine; the same rule at every layer is not:
 
-1. **Timeout**: never wait forever. A slow dependency that holds your threads or sockets is worse than a dead one.
-2. **Retry with backoff and jitter**: retry only retryable errors, wait longer each time (\`base * 2^attempt\`, capped), and randomize the wait so thousands of clients do not retry in lockstep.
-3. **Retry budget**: cap retries to a fraction of normal traffic, so retries cannot multiply load during an outage.
-4. **Circuit breaker**: after N consecutive failures, stop calling the dependency for a cooldown, then let one trial request through.
-5. **Bulkhead**: give each dependency its own concurrency limit, so a slow payment provider cannot use up the slots search needs.
-6. **Graceful degradation**: when all else fails, serve a fallback (stale cache data, a default, a reduced page) instead of an error.
-
-All of these are **simulated** in this lesson: time comes from an injected clock or fake scheduler, randomness from an injected \`random()\`, and dependencies are plain async functions. The logic is the same logic production libraries run. Only the clock and network are fake.
-
-### Worked example: retry with full jitter
-
-\`\`\`js
-async function retry(fn, { retries, base, cap, random, sleep, isRetryable }) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (attempt >= retries || !isRetryable(err)) throw err;
-      const exp = Math.min(cap, base * 2 ** attempt); // 100, 200, 400, ... capped
-      await sleep(Math.floor(random() * exp));         // full jitter: anywhere in [0, exp)
-    }
-  }
-}
+\`\`\`text
+browser (3 attempts) -> gateway (3 attempts) -> orders service (3 attempts) -> database
+worst case for one click: 3 x 3 x 3 = 27 database calls
 \`\`\`
 
-Line by line: the loop counts attempts from 0. A success returns at once. On failure we give up if we are out of retries **or** the error is not retryable, and we rethrow the original error so the caller sees the real cause. Otherwise the exponential window doubles each attempt up to \`cap\`, and **full jitter** picks a delay uniformly inside it. With \`random = () => 0.5\`, \`base = 100\`, the delays are 50, 100, 200. \`sleep\` and \`random\` are injected, so a test runs the whole schedule instantly. **Equal jitter** is a middle ground: \`exp / 2 + random() * exp / 2\`, which keeps a guaranteed minimum wait.
+Pick **one** layer to retry (usually the one closest to the failing dependency, which knows whether the call is idempotent) and give the other layers timeouts only. Each layer's timeout must also be **shorter** than its caller's: a service that waits 30 s for a client that gave up at 2 s only burns connections.
+
+### Retry budgets
+
+Backoff spreads retries out but does not reduce them. A **retry budget** caps retries to a fraction of normal traffic (say 10%): when more than one in ten calls is already a retry, new failures are returned at once. During an outage the dependency then sees at most 1.1x its normal load instead of 3x.
+
+### Circuit breakers
+
+A breaker is the state machine from **Design Patterns**: \`closed -> open -> half-open -> closed\`. After N consecutive failures it **opens** and fails calls immediately for a cooldown, then lets **one** trial call through. A success closes it; a failure opens it again. The breaker turns "every request waits for a timeout" into "every request fails in microseconds", which is what keeps your own threads and sockets free.
+
+### Bulkheads and graceful degradation
+
+A **bulkhead** gives each dependency its own concurrency limit (a pool, a queue, a semaphore), so a hung payment provider fills only the payment slots and search keeps working. **Graceful degradation** is the last line: serve a stale cached value, a default, or a smaller page instead of an error, and say so in the response or the UI.
+
+All of these are **simulated** in this lesson: time comes from an injected clock or fake scheduler, randomness from an injected \`random()\`, and dependencies are plain async functions. The logic is the same logic production libraries run.
+
+### Worked example: where the budget goes
+
+A checkout calls payments with a 2 s timeout. Payments starts hanging. Without a breaker, every checkout holds a worker for 2 s; with 50 workers that is at most 25 checkouts per second, for **every** page served by that pool, not only checkout. With a breaker that opens after 5 failures, the next calls fail in under a millisecond, the pool drains, and the rest of the site stays up while checkout shows "payments are delayed, try again in a minute".
 
 ### Common mistakes
 
-- **Retrying at every layer.** If the browser, gateway and service each retry 3 times, one user click can become 4 × 4 × 4 = 64 calls to a struggling database. Retry at one layer and give the others timeouts only.
-- **Retrying non-idempotent writes** without an idempotency key (from **API Design**), which charges a card twice.
-- **Retrying 4xx errors.** Validation failures never fix themselves.
-- **Backoff without jitter**, which turns an outage into synchronized waves of retries.
-- **Timeouts longer than the caller's timeout.** If the client gives up at 2 s, a 30 s server-side timeout only wastes resources.
+- **Retrying at every layer**, so one click becomes dozens of calls to a struggling database.
+- **Retrying non-idempotent writes** without an idempotency key, which charges a card twice.
+- **One shared pool** for every dependency, so the slowest one takes all the slots.
+- **Timeouts longer than the caller's timeout.**
 - **A breaker that never lets a trial through**, so it stays open after the dependency recovers.
+- **Failing loudly when a stale answer would do**: a product page without fresh recommendations is better than an error page.
 `,
   [
     quiz({
@@ -90,7 +85,7 @@ Line by line: the loop counts attempts from 0. A success returns at once. On fai
       slug: 'quiz-why-jitter',
       prompt: 'A cache cluster restarts and 10,000 clients get errors at the same instant. All of them retry with pure exponential backoff (100 ms, 200 ms, 400 ms...) and no jitter. What happens?',
       options: [
-        'The retries arrive in synchronized spikes of 10,000 requests, which can knock the recovering cluster over again',
+        'Retries arrive in synchronized spikes that knock it over again',
         'The retries spread out evenly because each client has a different network latency',
         'Nothing bad: exponential backoff alone guarantees the load drops',
         'The clients deadlock waiting for each other',
@@ -447,7 +442,7 @@ console.log(total.toFixed(4));               // "0.9993"
 console.log(((1 - total) * 30 * 24 * 60).toFixed(1)); // about 30 minutes per month
 \`\`\`
 
-Line by line: \`serial\` multiplies, so every extra required component lowers the total. \`parallel\` multiplies the chances of failure, so two 99% servers together give 99.99%. The whole path is a series of the load balancer, the redundant app tier and one database, giving about 99.93%, or roughly 30 minutes of expected downtime in a 30-day month. The weakest **non-redundant** component (the 99.95% database) dominates. Adding a third app server would barely help, while a database replica with failover would.
+Line by line: \`serial\` multiplies, so every extra required component lowers the total. \`parallel\` multiplies the chances of failure, so two 99% servers together give 99.99%, if their failures are independent (a shared rack, deploy or database makes the real number lower). The whole path is a series of the load balancer, the redundant app tier and one database, giving about 99.93%, or roughly 30 minutes of expected downtime in a 30-day month. The weakest **non-redundant** component (the 99.95% database) dominates. Adding a third app server would barely help, while a database replica with failover would.
 
 All availability numbers in these exercises are simulated inputs. Real ones come from measured request logs, the SLIs you compute first.
 
@@ -474,8 +469,8 @@ All availability numbers in these exercises are simulated inputs. Real ones come
       slug: 'quiz-budget-spent',
       prompt: 'A search service has an SLO of 99.9% over 30 days. Halfway through the window it has served 2,000,000 requests and 2,600 failed. What does the error budget say?',
       options: [
-        'The budget for the requests so far (2,000) is already exceeded, so the team should prioritize reliability work over risky launches',
-        'Everything is fine: 2,600 is only 0.13% of requests',
+        'The budget so far (2,000) is spent; prioritize reliability work',
+        'Everything is fine: 2,600 is only 0.13% of all the requests served',
         'The SLO is met because the window is not over yet',
         'The team has 600 failures of budget left',
       ],
@@ -538,109 +533,6 @@ All availability numbers in these exercises are simulated inputs. Real ones come
           hints: ['Filter to non-5xx first, then count how many are within the threshold.'],
           why: 'Users experience slowness as failure, so mature services have a latency SLO next to availability ("99% of requests under 300 ms"). Excluding 5xx keeps the two SLIs independent: a fast error should not improve your latency number.',
           skills: ['reliability', 'observability'],
-        },
-        {
-          slug: 'allowed-downtime',
-          title: 'Nines to minutes',
-          prompt: code`
-            In **Dates, Time & Formatting** you converted durations between units. Export \`allowedDowntimeMinutes(slo, days)\` returning the downtime an SLO allows over a window of \`days\`: \`(1 - slo) * days * 24 * 60\`, rounded to 1 decimal place (\`Math.round(x * 10) / 10\`).
-          `,
-          starter: starter('allowedDowntimeMinutes(slo, days)'),
-          sol: 'export function allowedDowntimeMinutes(slo, days) {\n  return Math.round((1 - slo) * days * 24 * 60 * 10) / 10;\n}',
-          tests: [
-            t('monthly windows', "assert.equal(typeof mod.allowedDowntimeMinutes, 'function', 'export allowedDowntimeMinutes'); assert.equal(mod.allowedDowntimeMinutes(0.999, 30), 43.2); assert.equal(mod.allowedDowntimeMinutes(0.9999, 30), 4.3); assert.equal(mod.allowedDowntimeMinutes(0.9995, 28), 20.2);"),
-            t('weekly and yearly', 'assert.equal(mod.allowedDowntimeMinutes(0.99, 7), 100.8); assert.equal(mod.allowedDowntimeMinutes(0.999, 365), 525.6);'),
-            t('100% allows nothing', 'assert.equal(mod.allowedDowntimeMinutes(1, 30), 0);'),
-          ],
-          hints: ['A day has 24 * 60 = 1440 minutes.'],
-          why: 'Translating nines into minutes makes an SLO concrete: 99.99% means about 4 minutes a month, which rules out manual failover and any deploy that needs a maintenance window. Rounding only at the end avoids errors such as 43.199999.',
-          skills: ['reliability', 'capacity-estimation'],
-        },
-        {
-          slug: 'error-budget',
-          title: 'Error budget remaining',
-          prompt: code`
-            Export \`errorBudget({ slo, total, failed })\` returning \`{ allowed, remaining, consumedPct }\`:
-            - \`allowed = Math.round((1 - slo) * total)\` failures.
-            - \`remaining = allowed - failed\` (negative when overspent).
-            - \`consumedPct = Math.round((failed / allowed) * 1000) / 10\` (one decimal). If \`allowed\` is 0, \`consumedPct\` is 100 when \`failed > 0\`, else 0.
-          `,
-          starter: starter('errorBudget({ slo, total, failed })'),
-          sol: 'export function errorBudget({ slo, total, failed }) {\n  const allowed = Math.round((1 - slo) * total);\n  const remaining = allowed - failed;\n  const consumedPct = allowed === 0 ? (failed > 0 ? 100 : 0) : Math.round((failed / allowed) * 1000) / 10;\n  return { allowed, remaining, consumedPct };\n}',
-          tests: [
-            t('partially spent', "assert.equal(typeof mod.errorBudget, 'function', 'export errorBudget'); assert.deepStrictEqual(mod.errorBudget({ slo: 0.999, total: 1000000, failed: 250 }), { allowed: 1000, remaining: 750, consumedPct: 25 });"),
-            t('overspent', 'assert.deepStrictEqual(mod.errorBudget({ slo: 0.999, total: 2000000, failed: 2600 }), { allowed: 2000, remaining: -600, consumedPct: 130 });'),
-            t('one decimal and tiny traffic', 'assert.deepStrictEqual(mod.errorBudget({ slo: 0.99, total: 3000, failed: 7 }), { allowed: 30, remaining: 23, consumedPct: 23.3 }); assert.deepStrictEqual(mod.errorBudget({ slo: 0.999, total: 100, failed: 1 }), { allowed: 0, remaining: -1, consumedPct: 100 }); assert.deepStrictEqual(mod.errorBudget({ slo: 0.999, total: 100, failed: 0 }), { allowed: 0, remaining: 0, consumedPct: 0 });'),
-          ],
-          hints: ['Round `allowed` to a whole number of failures before using it.', 'Guard the division when allowed is 0.'],
-          why: 'The error budget turns an SLO into a decision tool: "we have 750 failures left this month" can be weighed against a risky migration. The zero-allowed guard matters for low-traffic services, where a strict SLO rounds down to no budget at all, which is itself a sign the SLO window or target needs rethinking.',
-          skills: ['reliability', 'slo-math'],
-        },
-        {
-          slug: 'burn-rate',
-          title: 'Burn rate',
-          prompt: code`
-            Export \`burnRate({ slo, requests, failures })\`: the observed error rate (\`failures / requests\`) divided by the allowed error rate (\`1 - slo\`), rounded to 2 decimal places. Return 0 when \`requests\` is 0.
-          `,
-          starter: starter('burnRate({ slo, requests, failures })'),
-          sol: 'export function burnRate({ slo, requests, failures }) {\n  if (requests === 0) return 0;\n  return Math.round((failures / requests / (1 - slo)) * 100) / 100;\n}',
-          tests: [
-            t('normal and fast burns', "assert.equal(typeof mod.burnRate, 'function', 'export burnRate'); assert.equal(mod.burnRate({ slo: 0.999, requests: 10000, failures: 10 }), 1); assert.equal(mod.burnRate({ slo: 0.999, requests: 10000, failures: 144 }), 14.4);"),
-            t('slow burn and rounding', 'assert.equal(mod.burnRate({ slo: 0.99, requests: 3000, failures: 10 }), 0.33); assert.equal(mod.burnRate({ slo: 0.995, requests: 800, failures: 0 }), 0);'),
-            t('no traffic', 'assert.equal(mod.burnRate({ slo: 0.999, requests: 0, failures: 0 }), 0);'),
-          ],
-          hints: ['Allowed error rate = 1 - slo.'],
-          why: 'Burn rate is what good SLO alerts fire on. A burn rate of 14.4 sustained for an hour spends 2% of a 30-day budget, which is urgent; a burn rate of 1 is exactly on budget and should not page anyone. Alerting on burn rate instead of raw error counts automatically scales with traffic and with the SLO target.',
-          skills: ['reliability', 'observability'],
-        },
-        {
-          slug: 'serial-availability',
-          title: 'Availability of components in series',
-          prompt: code`
-            Export \`serialAvailability(parts)\`: the availability of a request path that needs **every** component in \`parts\` (an array of availabilities between 0 and 1). Multiply them, then round to 6 decimal places (\`Math.round(x * 1e6) / 1e6\`). An empty path has availability 1.
-          `,
-          starter: starter('serialAvailability(parts)'),
-          sol: 'export function serialAvailability(parts) {\n  const a = parts.reduce((p, x) => p * x, 1);\n  return Math.round(a * 1e6) / 1e6;\n}',
-          tests: [
-            t('multiplies', "assert.equal(typeof mod.serialAvailability, 'function', 'export serialAvailability'); assert.equal(mod.serialAvailability([0.999, 0.999, 0.9995]), 0.997502); assert.equal(mod.serialAvailability([0.9999, 0.99]), 0.989901);"),
-            t('single and empty', 'assert.equal(mod.serialAvailability([0.95]), 0.95); assert.equal(mod.serialAvailability([]), 1);'),
-          ],
-          hints: ['reduce with a starting value of 1.'],
-          why: 'Every required hop lowers availability, so long synchronous call chains are fragile: ten 99.9% services in series are only about 99%. This is the arithmetic behind advice like "make non-critical calls asynchronous or optional".',
-          skills: ['reliability', 'capacity-estimation'],
-        },
-        {
-          slug: 'parallel-availability',
-          title: 'Availability of redundant components',
-          prompt: code`
-            Export \`parallelAvailability(parts)\`: the availability of a group of redundant components where **any one** working is enough. Assume independent failures: \`1 - product of (1 - a)\`. Round to 6 decimal places. An empty group has availability 0.
-          `,
-          starter: starter('parallelAvailability(parts)'),
-          sol: 'export function parallelAvailability(parts) {\n  const allFail = parts.reduce((p, x) => p * (1 - x), 1);\n  return Math.round((1 - allFail) * 1e6) / 1e6;\n}',
-          tests: [
-            t('redundancy multiplies failure chances', "assert.equal(typeof mod.parallelAvailability, 'function', 'export parallelAvailability'); assert.equal(mod.parallelAvailability([0.99, 0.99]), 0.9999); assert.equal(mod.parallelAvailability([0.9, 0.9, 0.9]), 0.999); assert.equal(mod.parallelAvailability([0.95, 0.98]), 0.999);"),
-            t('single and empty', 'assert.equal(mod.parallelAvailability([0.9]), 0.9); assert.equal(mod.parallelAvailability([]), 0);'),
-          ],
-          hints: ['The group fails only if every member fails: multiply the (1 - a) values.'],
-          why: 'Redundancy is how cheap, unreliable machines become a reliable service: three 90% servers give 99.9%. The independence assumption is the catch. Replicas sharing a rack, a region or a deploy pipeline fail together, and then the real number is much closer to a single server.',
-          skills: ['reliability', 'scalability'],
-        },
-        {
-          slug: 'required-replicas',
-          title: 'How many replicas do we need?',
-          reviewOf: `${M}/slos-availability/compose-availability-challenge`,
-          prompt: code`
-            Capacity planning in reverse: export \`requiredReplicas(single, target, maxReplicas)\` returning the smallest \`n\` from 1 to \`maxReplicas\` such that \`n\` independent replicas of availability \`single\` in parallel reach at least \`target\`. Compare using the parallel availability rounded to 6 decimals (\`Math.round((1 - (1 - single) ** n) * 1e6) / 1e6 >= target\`). Return \`null\` if even \`maxReplicas\` is not enough.
-          `,
-          starter: starter('requiredReplicas(single, target, maxReplicas)'),
-          sol: 'export function requiredReplicas(single, target, maxReplicas) {\n  for (let n = 1; n <= maxReplicas; n++) {\n    const a = Math.round((1 - (1 - single) ** n) * 1e6) / 1e6;\n    if (a >= target) return n;\n  }\n  return null;\n}',
-          tests: [
-            t('typical sizing', "assert.equal(typeof mod.requiredReplicas, 'function', 'export requiredReplicas'); assert.equal(mod.requiredReplicas(0.99, 0.9999, 10), 2); assert.equal(mod.requiredReplicas(0.9, 0.9999, 10), 4); assert.equal(mod.requiredReplicas(0.999, 0.99, 10), 1);"),
-            t('not reachable within the limit', 'assert.equal(mod.requiredReplicas(0.5, 0.99, 5), null); assert.equal(mod.requiredReplicas(0.5, 0.99, 7), 7);'),
-          ],
-          hints: ['Loop n upward and return as soon as the target is met.', 'n replicas all fail with probability (1 - single) ** n.'],
-          why: 'This is the parallel formula from the challenge used to answer a planning question: "how many app servers until this tier stops being the weak link?" Each replica cuts the failure chance by the same factor, so a few replicas reach many nines quickly, as long as their failures really are independent.',
-          skills: ['reliability', 'capacity-estimation'],
         },
       ],
       ['reliability', 'slo-math']

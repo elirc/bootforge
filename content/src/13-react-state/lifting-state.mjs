@@ -65,28 +65,28 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       slug: 'quiz-controlled',
       prompt: 'What makes an input component "controlled"?',
       options: [
-        'It validates its own value',
-        'Its displayed value comes from a prop, and every change is reported through a callback instead of stored locally',
-        'It uses useRef to read the DOM value',
+        'It keeps the typed value in its own state and validates every change before saving it',
+        'Its value comes from a prop and every change is reported through a callback',
+        'It uses a ref to read the current DOM value whenever the parent asks for it',
         'It disables itself while loading',
       ],
       answer: 1,
       explanation:
-        'Controlled = the parent owns the value; the child is a pure projection `value in, events out`. The input cannot drift from app state because it HAS no private state. (Uncontrolled inputs keep the value in the DOM and you read it on demand.)',
+        'Controlled = the parent owns the value; the child is a pure projection `value in, events out`. The input cannot drift from app state because it HAS no private state. (Uncontrolled inputs keep the value in the DOM or in their own state, and you read it on demand, for example through a ref.)',
     }),
     quiz({
       slug: 'quiz-props-readonly',
       prompt:
         'A child "optimizes" by doing `props.items.push(newItem)` instead of calling `props.onAdd(newItem)`. What breaks?',
       options: [
-        'Nothing — it is faster',
-        'The parent’s state array is mutated behind React’s back: no re-render now, phantom item later, and memoization lies',
-        'The push throws because props are frozen',
-        'Only TypeScript projects are affected',
+        'Nothing: the child gets its own copy of the array, so only the child’s list changes',
+        'The parent’s state array is mutated behind React’s back, so nothing re-renders',
+        'The push throws a TypeError, because React freezes every array passed as a prop',
+        'Only TypeScript projects are affected, since readonly props are a type-level rule',
       ],
       answer: 1,
       explanation:
-        'Props are references into the OWNER’s state. Mutating them edits the parent’s state without a setter: React schedules nothing now, and the smuggled item surfaces whenever something else triggers a render. Changes must travel up through callbacks so the owner updates state properly.',
+        'Props are references into the OWNER’s state. Mutating them edits the parent’s state without a setter: React schedules nothing now, the smuggled item surfaces whenever something else triggers a render, and memoized components comparing that same array reference skip updates they needed. The child shares the parent’s array (no copy is made), React does not freeze arrays inside props, and plain JavaScript lets the push run. Changes must travel up through callbacks so the owner updates state properly.',
     }),
     outputEx({
       slug: 'output-callback-up',
@@ -110,183 +110,8 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       explanation:
         "blue,red,blue — each simulated click invokes the handler stored in that element's props, which calls the parent's callback with the child's label, which appends via a functional update. That loop — props down, callback up, state change, new render — is React's entire data-flow story.",
     }),
-    fnEx({
-      slug: 'labeled-counter-el',
-      title: 'Render a value from props',
-      prompt: code`
-        Export \`CounterDisplay(props)\` — a pure component. Given \`{ label, count }\`, return the element
-        \`{ type: 'p', props: { className: 'counter' }, children: [label + ': ' + count] }\`.
-        (Element = \`{ type, props, children }\` plain object.)
-      `,
-      fn: 'CounterDisplay',
-      cases: [
-        {
-          args: [{ label: 'Clicks', count: 3 }],
-          expect: { type: 'p', props: { className: 'counter' }, children: ['Clicks: 3'] },
-        },
-        {
-          args: [{ label: 'Score', count: 0 }],
-          expect: { type: 'p', props: { className: 'counter' }, children: ['Score: 0'] },
-        },
-      ],
-      difficulty: 1,
-      starter: 'export function CounterDisplay(props) {\n  // return the element object\n}\n',
-      solution: code`
-        export function CounterDisplay(props) {
-          return {
-            type: 'p',
-            props: { className: 'counter' },
-            children: [props.label + ': ' + props.count],
-          };
-        }
-      `,
-      hints: ['Return the literal object; the only computed part is the children string.'],
-      explanation:
-        'A display component is a pure function from props to element — same inputs, same tree, nothing stored. This purity is what lets the tests (and React) call it as often as they like with no setup.',
-    }),
     ...variants(
       [
-        {
-          slug: 'badge-component',
-          fn: 'Badge',
-          desc: code`
-            renders a status badge. Given \`{ text, tone }\` (tone: 'ok' | 'warn' | 'danger'), return
-            \`{ type: 'span', props: { className: 'badge badge-' + tone }, children: [text] }\`.
-          `,
-          cases: [
-            {
-              args: [{ text: 'Paid', tone: 'ok' }],
-              expect: { type: 'span', props: { className: 'badge badge-ok' }, children: ['Paid'] },
-            },
-            {
-              args: [{ text: 'Overdue', tone: 'danger' }],
-              expect: { type: 'span', props: { className: 'badge badge-danger' }, children: ['Overdue'] },
-            },
-          ],
-          sol: code`
-            export function Badge({ text, tone }) {
-              return { type: 'span', props: { className: 'badge badge-' + tone }, children: [text] };
-            }
-          `,
-          hint: 'Build the className from the tone prop; text is the only child.',
-          why: 'Mapping a semantic prop (tone) to presentation (className) inside the component keeps call sites declarative: parents say WHAT the badge means, the component decides how that looks.',
-          d: 1,
-        },
-        {
-          slug: 'list-view',
-          fn: 'ListView',
-          desc: code`
-            renders a list. Given \`{ items }\` (array of strings), return
-            \`{ type: 'ul', props: {}, children: [...] }\` with one \`{ type: 'li', props: { key: item }, children: [item] }\` per item, in order.
-          `,
-          cases: [
-            {
-              args: [{ items: ['a', 'b'] }],
-              expect: {
-                type: 'ul',
-                props: {},
-                children: [
-                  { type: 'li', props: { key: 'a' }, children: ['a'] },
-                  { type: 'li', props: { key: 'b' }, children: ['b'] },
-                ],
-              },
-            },
-            { args: [{ items: [] }], expect: { type: 'ul', props: {}, children: [] } },
-          ],
-          sol: code`
-            export function ListView({ items }) {
-              return {
-                type: 'ul',
-                props: {},
-                children: items.map((item) => ({ type: 'li', props: { key: item }, children: [item] })),
-              };
-            }
-          `,
-          hint: 'map items into li elements; remember parentheses around the returned object literal.',
-          why: 'Lists are maps — the array of data becomes an array of elements. The `key` prop is how React matches old and new children across renders; a stable identity per item keeps edits from scrambling sibling state.',
-          d: 2,
-        },
-        {
-          slug: 'user-card-conditional',
-          fn: 'UserCard',
-          desc: code`
-            renders conditionally. Given \`{ name, isAdmin }\`, return
-            \`{ type: 'div', props: { className: 'card' }, children }\` where children is
-            \`[nameEl]\` for regular users and \`[nameEl, badgeEl]\` for admins, with
-            nameEl = \`{ type: 'h2', props: {}, children: [name] }\` and
-            badgeEl = \`{ type: 'span', props: { className: 'admin' }, children: ['Admin'] }\`.
-          `,
-          cases: [
-            {
-              args: [{ name: 'Ada', isAdmin: true }],
-              expect: {
-                type: 'div',
-                props: { className: 'card' },
-                children: [
-                  { type: 'h2', props: {}, children: ['Ada'] },
-                  { type: 'span', props: { className: 'admin' }, children: ['Admin'] },
-                ],
-              },
-            },
-            {
-              args: [{ name: 'Bob', isAdmin: false }],
-              expect: {
-                type: 'div',
-                props: { className: 'card' },
-                children: [{ type: 'h2', props: {}, children: ['Bob'] }],
-              },
-            },
-          ],
-          sol: code`
-            export function UserCard({ name, isAdmin }) {
-              const children = [{ type: 'h2', props: {}, children: [name] }];
-              if (isAdmin) {
-                children.push({ type: 'span', props: { className: 'admin' }, children: ['Admin'] });
-              }
-              return { type: 'div', props: { className: 'card' }, children };
-            }
-          `,
-          hint: 'Build the children array first; push the badge only for admins.',
-          why: 'Conditional rendering without JSX is just conditional array building. Note that the badge is ABSENT for non-admins — not rendered-but-hidden; the tree simply does not contain it, exactly like `{isAdmin && <Badge/>}`.',
-          d: 2,
-        },
-        {
-          slug: 'layout-slots',
-          fn: 'Layout',
-          desc: code`
-            composes children it does not create. Given \`{ sidebar, content }\` — both ALREADY-BUILT elements — return
-            \`{ type: 'div', props: { className: 'layout' }, children: [asideEl, mainEl] }\` where
-            asideEl = \`{ type: 'aside', props: {}, children: [sidebar] }\` and mainEl = \`{ type: 'main', props: {}, children: [content] }\`.
-          `,
-          cases: [
-            {
-              args: [{ sidebar: { type: 'nav', props: {}, children: [] }, content: { type: 'p', props: {}, children: ['hi'] } }],
-              expect: {
-                type: 'div',
-                props: { className: 'layout' },
-                children: [
-                  { type: 'aside', props: {}, children: [{ type: 'nav', props: {}, children: [] }] },
-                  { type: 'main', props: {}, children: [{ type: 'p', props: {}, children: ['hi'] }] },
-                ],
-              },
-            },
-          ],
-          sol: code`
-            export function Layout({ sidebar, content }) {
-              return {
-                type: 'div',
-                props: { className: 'layout' },
-                children: [
-                  { type: 'aside', props: {}, children: [sidebar] },
-                  { type: 'main', props: {}, children: [content] },
-                ],
-              };
-            }
-          `,
-          hint: 'Place the received elements inside the wrappers — Layout never looks inside them.',
-          why: 'Slot composition: Layout positions elements it treats as opaque values. Because elements are just data, passing them as props is passing any other value — the key to reusable shells (layouts, modals, cards) that know nothing about their contents.',
-          d: 2,
-        },
       ],
       (p) =>
         fnEx({
@@ -307,8 +132,8 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       prompt: 'Why does React want a stable `key` on list items (and why is the array INDEX a poor key for reorderable lists)?',
       options: [
         'Keys are only for debugging output',
-        'Keys let React match old and new children by identity; with index keys, reordering re-matches items to the WRONG old state (checkboxes, inputs stay behind)',
-        'Keys make rendering faster but have no correctness impact',
+        'Keys match old and new children by identity; index keys re-match reordered items to the WRONG state (checkboxes, inputs)',
+        'Keys only make the diff faster; each item keeps its own checkbox and input state either way',
         'Index keys throw a warning and render nothing',
       ],
       answer: 1,
@@ -377,75 +202,6 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       ],
       explanation:
         'The row renders state it does not own and reports intentions it does not execute: `onToggle(id)` says "the user wants this toggled" and the OWNER decides what that means (probably `dispatch(toggle(id))`). Sending the id instead of the whole todo keeps the contract minimal.',
-    }),
-    codeEx({
-      slug: 'find-first-by-type',
-      title: 'Tree search: first match',
-      prompt: code`
-        Export \`findByType(el, type)\` that depth-first searches an element tree (children before siblings, left to right) and returns the FIRST element whose \`type\` matches — possibly \`el\` itself — or \`null\` if none. Strings in children are skipped.
-      `,
-      difficulty: 2,
-      starter: 'export function findByType(el, type) {\n  // your code here\n}\n',
-      solution: code`
-        export function findByType(el, type) {
-          if (el.type === type) return el;
-          for (const child of el.children) {
-            if (typeof child === 'object' && child !== null) {
-              const found = findByType(child, type);
-              if (found) return found;
-            }
-          }
-          return null;
-        }
-      `,
-      tests: [
-        {
-          name: 'finds a nested element',
-          code: `
-            assert.equal(typeof mod.findByType, 'function', 'export findByType');
-            const tree = {
-              type: 'div', props: {}, children: [
-                { type: 'p', props: {}, children: ['text'] },
-                { type: 'section', props: {}, children: [{ type: 'button', props: { id: 'go' }, children: ['Go'] }] },
-              ],
-            };
-            const btn = mod.findByType(tree, 'button');
-            assert.equal(btn.props.id, 'go');
-          `,
-        },
-        {
-          name: 'returns the root when it matches',
-          code: `
-            const tree = { type: 'div', props: {}, children: [{ type: 'div', props: { inner: true }, children: [] }] };
-            const found = mod.findByType(tree, 'div');
-            assert.strictEqual(found, tree, 'the root itself matches first in depth-first order');
-          `,
-        },
-        {
-          name: 'depth-first: children before later siblings',
-          code: `
-            const tree = {
-              type: 'main', props: {}, children: [
-                { type: 'div', props: {}, children: [{ type: 'em', props: { which: 'deep' }, children: [] }] },
-                { type: 'em', props: { which: 'shallow' }, children: [] },
-              ],
-            };
-            assert.equal(mod.findByType(tree, 'em').props.which, 'deep');
-          `,
-        },
-        {
-          name: 'null when absent',
-          code: `
-            assert.strictEqual(mod.findByType({ type: 'p', props: {}, children: ['x'] }, 'table'), null);
-          `,
-        },
-      ],
-      hints: [
-        'Check the node itself first, then recurse into element children in order.',
-        'Return as soon as a recursive call finds something.',
-      ],
-      explanation:
-        'Depth-first with early return: self, then each child subtree fully before the next sibling — which is why the DEEP em wins over the shallow one. This is `querySelector` for your own element format, and the recursion shape to reuse for any "first match in a tree" problem.',
     }),
     codeEx({
       slug: 'stepper-component',
@@ -586,51 +342,6 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       explanation:
         'Storing both temperatures would allow them to disagree; storing one makes the other a derivation, and the Fahrenheit input simply converts at the boundary in both directions. Any number of views (Kelvin, a slider, a chart) could join without adding state.',
     }),
-    fnEx({
-      slug: 'find-element',
-      title: 'Walk an element tree',
-      prompt: code`
-        Export \`countByType(el, type)\` that walks an element tree \`{ type, props, children }\` (children: strings or elements) and returns how many elements (including \`el\` itself) have the given \`type\`. Strings are not elements.
-      `,
-      fn: 'countByType',
-      cases: [
-        {
-          args: [
-            {
-              type: 'div',
-              props: {},
-              children: [
-                { type: 'button', props: {}, children: ['a'] },
-                { type: 'div', props: {}, children: [{ type: 'button', props: {}, children: ['b'] }] },
-              ],
-            },
-            'button',
-          ],
-          expect: 2,
-        },
-        { args: [{ type: 'p', props: {}, children: ['x'] }, 'p'], expect: 1 },
-        { args: [{ type: 'p', props: {}, children: [] }, 'div'], expect: 0 },
-      ],
-      difficulty: 2,
-      starter: 'export function countByType(el, type) {\n  // your code here\n}\n',
-      solution: code`
-        export function countByType(el, type) {
-          let count = el.type === type ? 1 : 0;
-          for (const child of el.children) {
-            if (typeof child === 'object' && child !== null) {
-              count += countByType(child, type);
-            }
-          }
-          return count;
-        }
-      `,
-      hints: [
-        'Recursion: count this node, then recurse into object children.',
-        'Skip string children — they are text, not elements.',
-      ],
-      explanation:
-        'Element trees are plain recursive data, so tree questions are plain recursion: handle the node, recurse into element children, ignore text. This is exactly what testing-library matchers and React DevTools do under the hood — walk the tree you just built.',
-    }),
     codeEx({
       slug: 'filterable-list-challenge',
       title: 'Challenge: the filterable list, wired end to end',
@@ -704,6 +415,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
             const s2 = mod.appReducer(s1, { type: 'ADD_ITEM', item: 'Banana' });
             assert.deepStrictEqual(s2, { query: 'ap', items: ['Apple', 'Banana'] });
             assert.deepStrictEqual(s0, { query: '', items: ['Apple'] }, 'no mutation');
+            assert.deepStrictEqual(s1, { query: 'ap', items: ['Apple'] }, 'ADD_ITEM must not write into the previous state');
             const s3 = mod.appReducer(s2, { type: 'WAT' });
             assert.strictEqual(s3, s2);
           `,
@@ -712,7 +424,9 @@ Testing this without a DOM is easy: call the component function, inspect the ret
           name: 'renders only matching items (case-insensitive)',
           code: `
             assert.equal(typeof mod.App, 'function', 'export App');
-            const el = mod.App({ query: 'ap', items: ['Apple', 'Banana', 'Grape'] }, () => {});
+            const state = { query: 'ap', items: ['Apple', 'Banana', 'Grape'] };
+            const el = mod.App(state, () => {});
+            assert.deepStrictEqual(state.items, ['Apple', 'Banana', 'Grape'], 'rendering must not change state.items');
             const list = el.children[1];
             assert.equal(list.type, 'ul');
             assert.deepStrictEqual(list.children.map((li) => li.children[0]), ['Apple', 'Grape']);
@@ -761,8 +475,8 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       slug: 'quiz-lift-how-far',
       prompt: 'How far up should state be lifted?',
       options: [
-        'Always to the app root, for consistency',
-        'To the CLOSEST common ancestor of every component that reads or writes it — and no higher',
+        'Always to the app root, so any component can reach it later',
+        'To the CLOSEST common ancestor of every component that reads or writes it',
         'To the first component that has no props',
         'State should never be lifted; use effects to sync',
       ],

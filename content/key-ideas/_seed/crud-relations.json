@@ -1,0 +1,200 @@
+{
+  "course": "crud-relations",
+  "modules": {
+    "parent-child": [
+      {
+        "id": "crud-relations/parent-child/scope-through-parent",
+        "idea": "Load and change children through their parent and tenant (WHERE project_id = ? AND tenant_id = ?), never by child id alone.",
+        "why": "Child-id-only routes are the commonest IDOR in nested resources.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-relations/parent-child/scoped-children"
+        ],
+        "exercises": [
+          "crud-relations/parent-child/scoped-children/get-scoped-task",
+          "crud-relations/parent-child/scoped-children/ticket-resolve-comments",
+          "crud-relations/parent-child/scoped-children/quiz-parent-mismatch",
+          "crud-relations/parent-child/scoped-children/spot-url-parent-only",
+          "crud-relations/parent-child/scoped-children/move-task",
+          "crud-relations/parent-child/scoped-children/card-chain-404"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization",
+          "read-node/crud-api"
+        ]
+      },
+      {
+        "id": "crud-relations/parent-child/delete-policy-per-relation",
+        "idea": "Choose cascade, restrict or set-null per relation from the domain, and show the delete's impact before it runs.",
+        "why": "Accidental cascades delete customer data.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "crud-relations/parent-child/delete-policies"
+        ],
+        "exercises": [
+          "crud-relations/parent-child/delete-policies/delete-rules-ddl",
+          "crud-relations/parent-child/delete-policies/ticket-cascade-orphans",
+          "crud-relations/parent-child/delete-policies/quiz-customer-invoices",
+          "crud-relations/parent-child/delete-policies/plan-delete",
+          "crud-relations/parent-child/delete-policies/delete-preview",
+          "crud-relations/parent-child/delete-policies/choose-delete-rules"
+        ],
+        "laterCourses": [
+          "data-access/transactions-lifecycle"
+        ]
+      },
+      {
+        "id": "crud-relations/parent-child/many-to-many-as-diff",
+        "idea": "A many-to-many link (tags) is a join table with a composite unique key; replacing the set is a diff applied in one transaction.",
+        "why": "Delete-all-then-insert loses history and races.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-relations/parent-child/scoped-children",
+          "project-blog/tags-search/tags"
+        ],
+        "exercises": [
+          "project-blog/tags-search/tags/normalize-tag",
+          "project-blog/tags-search/tags/related-posts",
+          "crud-relations/parent-child/scoped-children/quiz-parent-mismatch",
+          "project-blog/tags-search/tags/quiz-join-table",
+          "project-blog/tags-search/tags/spot-tag-count",
+          "project-blog/tags-search/tags/parse-tag-input"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one"
+        ]
+      }
+    ],
+    "hierarchies": [
+      {
+        "id": "crud-relations/hierarchies/materialized-path-moves",
+        "idea": "A materialized path makes subtree queries a prefix match; moving a subtree rewrites paths and must refuse to move a node under its own descendant.",
+        "why": "Folders, categories and org charts are everywhere.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-relations/hierarchies/tree-paths",
+          "project-blog/comments/threads"
+        ],
+        "exercises": [
+          "crud-relations/hierarchies/tree-paths/ancestors-from-path",
+          "crud-relations/hierarchies/tree-paths/ticket-path-helpers",
+          "project-blog/comments/threads/prune-thread",
+          "crud-relations/hierarchies/tree-paths/quiz-trailing-slash",
+          "crud-relations/hierarchies/tree-paths/spot-loose-prefix",
+          "crud-relations/hierarchies/tree-paths/can-move"
+        ],
+        "laterCourses": [
+          "interview-coding/graphs-grids"
+        ]
+      },
+      {
+        "id": "crud-relations/hierarchies/bounded-ordered-trees",
+        "idea": "Trees need an explicit depth limit, a sibling order, and an index on the path for fast subtree reads.",
+        "why": "Unbounded depth breaks UIs and queries.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-relations/hierarchies/tree-paths"
+        ],
+        "exercises": [
+          "crud-relations/hierarchies/tree-paths/ticket-path-helpers",
+          "crud-relations/hierarchies/tree-paths/quiz-trailing-slash",
+          "crud-relations/hierarchies/tree-paths/move-paths",
+          "crud-relations/hierarchies/tree-paths/worked-breadcrumbs"
+        ],
+        "laterCourses": [
+          "crud-relations/ordering"
+        ]
+      },
+      {
+        "id": "crud-relations/hierarchies/adjacency-plus-recursive-cte",
+        "idea": "An adjacency list (parent_id) with recursive CTEs is the simpler choice when subtree reads are rare; choose by the read and write pattern.",
+        "why": "Picking the tree model is a real schema decision.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "crud-relations/hierarchies/tree-paths"
+        ],
+        "exercises": [
+          "crud-relations/hierarchies/tree-paths/move-category",
+          "crud-relations/hierarchies/tree-paths/worked-breadcrumbs",
+          "crud-relations/hierarchies/tree-paths/match-tree-models"
+        ],
+        "laterCourses": [
+          "interview-concepts/databases"
+        ]
+      }
+    ],
+    "ordering": [
+      {
+        "id": "crud-relations/ordering/gapped-positions",
+        "idea": "Gapped integer positions let most moves update one row, with an occasional renumber.",
+        "why": "Reordering by rewriting every row is slow and race-prone.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-relations/ordering/positions"
+        ],
+        "exercises": [
+          "crud-relations/ordering/positions/move-updates",
+          "crud-relations/ordering/positions/ticket-review-move-to-list",
+          "crud-relations/ordering/positions/quiz-neighbour-move",
+          "crud-relations/ordering/positions/spot-shift-range",
+          "crud-relations/ordering/positions/position-between",
+          "crud-relations/ordering/positions/renumber"
+        ],
+        "laterCourses": [
+          "read-react/identity"
+        ]
+      },
+      {
+        "id": "crud-relations/ordering/fractional-rank-keys",
+        "idea": "Fractional rank keys insert between any two items without renumbering; key length grows and needs rebalancing.",
+        "why": "How Linear, Figma and Jira order things.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-relations/ordering/rank-keys"
+        ],
+        "exercises": [
+          "crud-relations/ordering/rank-keys/is-valid-rank",
+          "crud-relations/ordering/rank-keys/sort-by-rank",
+          "crud-relations/ordering/rank-keys/quiz-rank-ties",
+          "crud-relations/ordering/rank-keys/spot-swapped-rank",
+          "crud-relations/ordering/rank-keys/key-between",
+          "crud-relations/ordering/rank-keys/worked-kanban-drop"
+        ],
+        "laterCourses": [
+          "crud-lists/row-edits",
+          "distributed-data/consistency"
+        ]
+      },
+      {
+        "id": "crud-relations/ordering/move-relative-to-neighbours",
+        "idea": "A reorder request names the neighbours (after X), not an absolute index, so concurrent moves stay meaningful.",
+        "why": "Absolute indexes go stale as soon as another user moves something.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "crud-relations/ordering/positions",
+          "crud-relations/ordering/rank-keys"
+        ],
+        "exercises": [
+          "crud-relations/ordering/positions/move-updates",
+          "crud-relations/ordering/positions/ticket-review-move-to-list",
+          "crud-relations/ordering/rank-keys/is-valid-rank",
+          "crud-relations/ordering/positions/quiz-neighbour-move",
+          "crud-relations/ordering/positions/spot-shift-range",
+          "crud-relations/ordering/rank-keys/quiz-rank-ties"
+        ],
+        "laterCourses": [
+          "distributed-data/consistency"
+        ]
+      }
+    ]
+  }
+}

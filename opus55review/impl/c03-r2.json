@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "courses": {
+      "ts-basics": {
+        "summary": "Annotations, interfaces, tuples, unions, narrowing, unknown vs any and literal types for describing the records a CRUD app handles.",
+        "outcomes": [
+          "Annotate function boundaries so wrong calls fail to compile, knowing annotations are erased at runtime",
+          "Model optional and readonly fields in entity shapes",
+          "Model statuses and ids with literal unions or as const objects instead of enums",
+          "Narrow unions and unknown values with real checks, never any or casts",
+          "Share one domain model across modules with import type"
+        ],
+        "prerequisites": ["errors-modules"]
+      },
+      "ts-apps": {
+        "summary": "Generics, constraints, utility types, discriminated unions, typed state machines, type guards, schema-first types and DTO mapping, with the learner writing types the compiler checks.",
+        "outcomes": [
+          "Write generic helpers such as firstOrNull, getProp and sumBy that keep caller types without any or casts",
+          "Derive create and patch DTO types from one entity type with utility types",
+          "Model API results and order lifecycles with discriminated unions and typed transition tables",
+          "Check unknown JSON with type guards and derive types from one hand-built runtime schema",
+          "Map database rows to DTOs field by field, knowing the compiler will not stop a leaked field"
+        ],
+        "prerequisites": ["ts-basics"]
+      }
+    },
+    "lessons": {
+      "ts-basics/type-annotations/warmup-bridge": "After this lesson you can recall the typeof, copying and callback habits from courses 1–3 that TypeScript describes.",
+      "ts-basics/type-annotations/primitives-and-annotations": "After this lesson you can annotate parameters and return types, read the errors they catch, and explain why erased annotations do not check runtime data.",
+      "ts-basics/type-annotations/interfaces-and-object-types": "After this lesson you can describe record shapes with interfaces, tell an optional field from a nullable one, and explain the excess-property check.",
+      "ts-basics/type-annotations/arrays-and-tuples": "After this lesson you can type arrays and tuples and choose a tuple when each position has its own meaning.",
+      "ts-basics/type-annotations/functions-and-signatures": "After this lesson you can type callbacks by their signature, rely on contextual typing at the call site, and mark throw-only helpers as never.",
+      "ts-basics/unions-narrowing/union-types": "After this lesson you can model ids and statuses that take one of several types and use only what every member allows until you narrow.",
+      "ts-basics/unions-narrowing/narrowing": "After this lesson you can narrow unions with typeof, in and equality checks so each branch is type-safe, and avoid the truthiness trap.",
+      "ts-basics/unions-narrowing/unknown-and-any": "After this lesson you can type untrusted input as unknown and narrow it with typeof, in and instanceof, without any or casts.",
+      "ts-basics/unions-narrowing/literal-types-and-enums": "After this lesson you can model statuses with literal unions or an as const object and explain why they beat enum.",
+      "ts-basics/unions-narrowing/type-aliases-vs-interfaces": "After this lesson you can declare a domain model once in a shared types module, compose it with & or extends, and import it with import type.",
+      "ts-apps/generics/warmup-bridge": "After this lesson you can recall annotations, unions, narrowing and unknown from TypeScript Basics.",
+      "ts-apps/generics/generic-functions": "After this lesson you can write generic functions such as firstOrNull and filterArray whose type parameter links input and output, without any.",
+      "ts-apps/generics/generic-constraints": "After this lesson you can constrain generics with extends and keyof so getProp and sumBy accept only real (or numeric) keys, without casts.",
+      "ts-apps/generics/generic-data-structures": "After this lesson you can build a typed queue or stack from a generic factory whose closure keeps the state private.",
+      "ts-apps/generics/built-in-utility-types": "After this lesson you can derive create and patch types from one entity with Omit and Partial and write their runtime counterparts.",
+      "ts-apps/modeling/discriminated-unions": "After this lesson you can model shapes and results as discriminated unions, handle each case and add an exhaustive never check.",
+      "ts-apps/modeling/type-safe-state": "After this lesson you can encode an order lifecycle as a typed transition table and write reducers over state unions that ignore illegal transitions.",
+      "ts-apps/modeling/runtime-validation": "After this lesson you can check unknown JSON with type guards (value is User) and parsers that report which field failed, without casts.",
+      "ts-apps/modeling/schema-first-types": "After this lesson you can build a small runtime schema and derive its type with Infer<typeof schema>, so the parser and the type cannot drift.",
+      "ts-apps/modeling/api-types": "After this lesson you can type rows and DTOs separately and map between them field by field, knowing that return row would compile and leak fields."
+    }
+  },
+  "archive": {},
+  "paths": "No change. ts-apps gained one lesson (modeling/schema-first-types, between runtime-validation and api-types); no course was added, cut or reordered.",
+  "ideaRenames": {},
+  "guide": "### TypeScript core items (ts-basics, ts-apps)\n\nEvery core TypeScript code item has an untyped starter (the learner writes the types), `typeTests` (`Expect<Equal<…>>` plus `// @ts-expect-error` lines for misuse, each under a `// test:` label) and `forbid: ['any', 'as']`. Course-local helpers in `content/src/07-ts-apps/_core.mjs`: `NO_ESCAPE`, `tsVariant({ difficulty, noun })` (the `variants()` mapper; params may carry `tier`, `typeTests`, `forbid`, `pure` (frozen inputs), `extraTests`), and `openWith(lesson, { slug: ideaId })` (moves the listed items to the front wrapped in `retrieve()`). `content/src/07-ts-apps/explain.mjs` `withCore(lesson)` prepends the lesson's `compileQuiz` (from `compile.mjs`) and appends its explain-back, both core. Narrow `unknown` with `typeof`/`in` (`'id' in obj && typeof obj.id === 'number'`) or `const rec: Record<string, unknown> = { ...obj }`; never `obj as Record<string, unknown>` in a core solution.\n\nWarm-up bridges map every item to a prerequisite idea with a `RETRIEVES` table in the lesson file (`{ slug: [ideaId, 'core'?] }`), so the short warm-up core is kept explicitly."
+}

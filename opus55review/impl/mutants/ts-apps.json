@@ -1,0 +1,91 @@
+{
+ "course": "ts-apps",
+ "generatedAt": "2026-11-14T01:11:35.155Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 315,
+ "mutable": 148,
+ "mutants": 526,
+ "killed": 522,
+ "survived": 4,
+ "exercisesWithSurvivors": 4,
+ "byClass": {
+  "constant-return": {
+   "generated": 125,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 145,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 108,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 10,
+   "survived": 3
+  },
+  "early-return-first": {
+   "generated": 58,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 34,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 13,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 33,
+   "survived": 1
+  }
+ },
+ "survivors": {
+  "ts-apps/generics/generic-functions/interleave": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < len`",
+    "line": 4,
+    "diff": "    const len = Math.max(a.length, b.length);\n-   for (let i = 0; i < len; i++) {\n+   for (let i = 0; i <= len; i++) {\n      if (i < a.length) out.push(a[i]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "ts-apps/generics/warmup-bridge/count-items": [
+   {
+    "class": "guard-order",
+    "description": "guard `input === null` and guard `Array.isArray(input)` swapped",
+    "line": 2,
+    "diff": "  export function countItems(input: string | string[] | null): number {\n-   if (input === null) return 0;\n-   if (Array.isArray(input)) return input.length;\n+   if (Array.isArray(input)) return input.length;\n+   if (input === null) return 0;\n    return input.split(',').map((s) => s.trim()).filter((s) => s !== '').length;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-apps/generics/warmup-bridge/describe-unknown": [
+   {
+    "class": "guard-order",
+    "description": "guard `value === null` and guard `Array.isArray(value)` swapped",
+    "line": 2,
+    "diff": "  export function describeUnknown(value: unknown): string {\n-   if (value === null) return 'null';\n-   if (Array.isArray(value)) return 'array(' + value.length + ')';\n+   if (Array.isArray(value)) return 'array(' + value.length + ')';\n+   if (value === null) return 'null';\n    if (typeof value === 'object') return 'object(' + Object.keys(value).length + ')';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-apps/modeling/runtime-validation/parse-bool": [
+   {
+    "class": "guard-order",
+    "description": "guard `s === 'true'` and guard `s === 'false'` swapped",
+    "line": 4,
+    "diff": "  export function parseBool(s: string): ParseResult {\n-   if (s === 'true') return { ok: true, value: true };\n-   if (s === 'false') return { ok: true, value: false };\n+   if (s === 'false') return { ok: true, value: false };\n+   if (s === 'true') return { ok: true, value: true };\n    return { ok: false, error: 'expected \"true\" or \"false\"' };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 313
+}

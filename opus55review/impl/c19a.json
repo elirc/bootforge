@@ -1,0 +1,115 @@
+{
+  "agent": "c19a",
+  "meta": {
+    "courses": {
+      "crud-updates": {
+        "summary": "The track's House API Conventions, then the edit path done right: absent vs null in PATCH, minimal patches, field masks, field policies by role and state, atomic JSON Patch, action endpoints such as publish, and field-level history with safe reverts.",
+        "outcomes": [
+          "Answer every CRUD outcome with the house status, error body and list shape",
+          "Tell absent from null in PATCH bodies and send minimal patches",
+          "Restrict editable fields by mask, role and record state",
+          "Apply JSON Patch atomically and model transitions as guarded action endpoints",
+          "Record field-level change history in the same transaction as the update",
+          "Show a record as of a past time and revert changes safely"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      },
+      "crud-lists": {
+        "summary": "List states and cursor pages, saved views, relative date filters, row selection and select-all-matching, bulk actions with honest partial failures, bounded bulk endpoints, inline edits and undoable deletes.",
+        "outcomes": [
+          "Render loading, refreshing, empty, no-match and stale-error states on a list screen",
+          "Save views that survive column changes and resolve relative date filters per viewer",
+          "Select rows with shift-ranges and select all matching, resolved on the server",
+          "Run bulk actions and report partial failures honestly",
+          "Build bulk endpoints with caps, owner scope and per-item results",
+          "Edit cells inline with a per-row save queue and undo deletes"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      },
+      "crud-relations": {
+        "summary": "Children scoped through their parents, many-to-many links as diffs, tenant isolation across relationships, delete policies with impact previews, materialized-path trees and threads, and manual ordering with gapped positions and rank keys.",
+        "outcomes": [
+          "Scope child records through their parent and replace many-to-many sets as diffs",
+          "Keep links, names, reports and caches inside one tenant's data",
+          "Choose cascade, restrict or set null and preview delete impact",
+          "Store hierarchies as materialized paths, move subtrees without cycles and render threads",
+          "Let users reorder items with gapped positions and neighbour-relative moves",
+          "Insert between items with fractional rank keys"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      }
+    },
+    "lessons": {
+      "crud-updates/patch-semantics/house-conventions": "After this lesson you can answer every CRUD outcome with the house status, error body and list shape, and recognise a lesson or API that follows a different rule.",
+      "crud-updates/patch-semantics/absent-null-value": "After this lesson you can read a PATCH body as keep, clear or set for each field and validate only the keys a client sent.",
+      "crud-updates/patch-semantics/minimal-patches": "After this lesson you can build the smallest honest patch from an edit form by normalising and diffing its values.",
+      "crud-updates/field-control/field-masks": "After this lesson you can apply and validate an update mask, including nested paths and explicit clears.",
+      "crud-updates/field-control/field-policies": "After this lesson you can decide which fields a role may change in each record state, enforce it with one policy table and render the form from it.",
+      "crud-updates/json-patch/json-patch-ops": "After this lesson you can apply a JSON Patch atomically on a copy, with test operations as preconditions.",
+      "crud-updates/json-patch/action-endpoints": "After this lesson you can design an action endpoint for a business transition, with the state check inside the write and safe retries.",
+      "crud-updates/change-history/field-audit": "After this lesson you can write field-level history in the same transaction as the update, with redaction and nothing for no-op saves.",
+      "crud-updates/change-history/as-of-and-revert": "After this lesson you can show a record as of a past time and revert one change safely as a new change.",
+      "crud-lists/list-states/view-states": "After this lesson you can tell loading, refreshing, empty, no-match and error states apart and keep rows on screen while a list refetches.",
+      "crud-lists/list-states/saved-views": "After this lesson you can store saved views that survive column changes, pick the right default view and detect a modified view.",
+      "crud-lists/list-states/date-filters": "After this lesson you can store relative date filters in saved views and resolve them per request in the viewer's time zone.",
+      "crud-lists/selection/page-selection": "After this lesson you can model row selection with ids and an anchor, including shift-ranges and the header checkbox.",
+      "crud-lists/selection/all-matching": "After this lesson you can implement select all matching as a filter plus exclusions, resolved and re-counted on the server.",
+      "crud-lists/bulk-actions/bulk-client": "After this lesson you can run a bulk action in batches, report partial failure honestly and retry only what can succeed.",
+      "crud-lists/bulk-actions/bulk-endpoint": "After this lesson you can design a capped, authorised bulk endpoint with per-item results in best-effort or atomic mode.",
+      "crud-lists/row-edits/inline-edit": "After this lesson you can build inline cell editing that keeps drafts on failure and saves each row in order.",
+      "crud-lists/row-edits/undo-delete": "After this lesson you can replace delete confirmations with undo, using a deferred delete or a soft delete with a restore window.",
+      "crud-relations/parent-child/scoped-children": "After this lesson you can load, change and move children only through their parents, and replace a many-to-many set as a diff.",
+      "crud-relations/parent-child/multi-tenancy": "After this lesson you can keep links, unique names, reports and caches inside one customer's data in a shared database.",
+      "crud-relations/parent-child/delete-policies": "After this lesson you can choose a delete rule for each relationship and preview a delete's impact before it runs.",
+      "crud-relations/hierarchies/tree-paths": "After this lesson you can store a hierarchy as materialized paths, move subtrees without cycles and render comment threads in order.",
+      "crud-relations/ordering/positions": "After this lesson you can reorder items with gapped positions and neighbour-relative moves.",
+      "crud-relations/ordering/rank-keys": "After this lesson you can insert between any two items with fractional rank keys and keep the order stable under ties."
+    }
+  },
+  "archive": {},
+  "paths": "",
+  "ideaRenames": {
+    "crud-updates/patch-semantics/validate-the-merged-result": "crud-updates/patch-semantics/validate-patch-keys"
+  },
+  "newIdeas": [
+    "crud-updates/patch-semantics/house-api-conventions",
+    "crud-lists/list-states/relative-date-filters",
+    "crud-relations/parent-child/tenant-across-relations"
+  ],
+  "lessonMoves": {},
+  "newLessons": [
+    "crud-updates/patch-semantics/house-conventions",
+    "crud-lists/list-states/date-filters",
+    "crud-relations/parent-child/multi-tenancy"
+  ],
+  "houseRule": "400 only when the request cannot be read (not JSON, a body that is not an object, a query value or cursor that does not parse); 422 validation_failed for a body that was read and breaks a field rule (missing, wrong type, unknown key, empty patch, too many ids); 404 for missing or not yours (other owner or tenant, wrong parent, row already deleted); 403 forbidden_fields for a visible record whose fields this role or state may not change; 409 for a stale version in the body, a disallowed transition, a delete blocked by children or an expired undo window; 412 for a stale If-Match; 428 for a missing required If-Match; 201 with Location for a create; 200 with the resource for a PATCH or a retried action; 204 for a delete. Lists answer { items, nextCursor } with nextCursor null on the last page, an opaque base64url cursor { v, sort, after: [value, id] }, 400 for an unusable cursor (never a silent restart), and limit 1-100 (else 400).",
+  "deviationLabel": "A lesson, ticket or course that follows another rule says so in one line starting with '**House note:**', naming the rule it uses and why. The conventions lesson keeps a table of the known cross-course deviations; inside a ticket or PR review, the ticket's team rule wins.",
+  "crossCourse": [
+    {
+      "where": "express-api (content/src/10-express-api: handlers.mjs ~1473, http-labs.mjs ~479 and ~595, practice-lab.mjs card-crud-statuses ~46, fill ~263, match ~752; key idea express-api/handlers/crud-outcome-statuses)",
+      "conflict": "Answers 400 for every invalid body; the house answers 422 for a body that was read and broke a field rule, and 400 only when the body cannot be read.",
+      "request": "Either switch field-error statuses to 422 (keep 400 for unparseable bodies and bad query values), or add one line to the crud-handlers lesson: '**House note:** this course answers 400 for every invalid body; the CRUD track uses 422 for field errors ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)).' If switched, delete the Express APIs row from the deviation table in content/src/63-crud-updates/conventions.mjs."
+    },
+    {
+      "where": "fullstack-crud (content/src/15-fullstack-crud/api-patterns.mjs ~343-394, cursor-page; practice-lab.mjs ~447, ~868)",
+      "conflict": "An invalid cursor silently restarts from the first page ('An invalid cursor should behave like no cursor: decode to 0'), and the list array is called data; the house (and api-design) answer 400 naming cursor, and the project names the array items.",
+      "request": "Make cursor-page return an error (e.g. { error: 'invalid_cursor' }) for a cursor that does not decode, and test it; or add a House note that this lesson restarts for simplicity and the house answers 400. The data/items naming can stay as a labelled difference. If fixed, delete the Full-Stack CRUD row from the deviation table in conventions.mjs."
+    },
+    {
+      "where": "task-api project (content/projects/task-api: checks/_helpers.mjs ~117-119 expectValidation, checks/04-validation.test.mjs, checks/05-update.test.mjs ~16, checks/09-tests.test.mjs ~22 advice, solutions/*/src/errors.js validationFailed, steps/04-validation.md ~5/30/68, steps/05-update.md ~29, READMEs' error tables)",
+      "conflict": "Body field errors are 400 validation_failed; the house is 422. (Step 03 already says '400 vs 422 as the house page says'; query and cursor errors at 400 are already house-correct.)",
+      "request": "Switch body field errors to 422 validation_failed in checks, solutions, step docs and READMEs, keep 400 invalid_json and 400 for query values, then run validate-project task-api. Afterwards delete the 'Task Tracker API project' row from the deviation table in content/src/63-crud-updates/conventions.mjs and regenerate crud-updates. Also: project.json keyIdeas may use the new id crud-updates/patch-semantics/validate-patch-keys (the old id is kept as an alias, so nothing breaks)."
+    },
+    {
+      "where": "api-design (content/src/24-api-design/pagination-filtering.mjs, resource-modeling.mjs ~667)",
+      "conflict": "Offset lists answer { data, meta } and clamp an oversized limit; the project rejects limit > 100 with a 400. Both are documented and labelled in the conventions lesson; no change required.",
+      "request": "Optional: one sentence in the cursor-pagination lesson that the CRUD track and the project name the array items and reject out-of-range limits."
+    }
+  ],
+  "guide": "<!-- c19a crud craft -->\n### House API conventions (CRUD craft track 63-65)\n\nThe track's single status page is the lesson `crud-updates/patch-semantics/house-conventions` (`content/src/63-crud-updates/conventions.mjs`). Cite it with `HOUSE_LINK` from `content/src/_crud.mjs`. Rule: 400 only for a request that cannot be read (not JSON, a body that is not an object, an unparseable query value or cursor); 422 `validation_failed` for field rules; 404 for missing or not yours; 403 `forbidden_fields`; 409 for a stale body version, a disallowed transition, blocked deletes and expired undo windows; 412 stale If-Match; 428 missing If-Match; 201 + Location; lists `{ items, nextCursor }`. A lesson or ticket that follows another rule says so in one line starting with `**House note:**`; the conventions lesson keeps the cross-course deviation table (remove a row when that course is fixed).",
+  "verification": {
+    "crud-updates": "generate, validate --concurrency 2 (All content valid), tells (no OVER, no LOW), mutate --concurrency 2, key-ideas --check (Key ideas valid), 4/4 checkpoints, course review 10",
+    "crud-lists": "same; 4/4 checkpoints, course review 10",
+    "crud-relations": "same; 3/3 checkpoints, course review 10"
+  }
+}

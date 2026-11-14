@@ -1,4 +1,4 @@
-import { validationFailed } from './errors.js';
+import { badRequest, validationFailed } from './errors.js';
 
 const PRIORITIES = ['low', 'medium', 'high'];
 
@@ -15,7 +15,7 @@ function isRealDate(value) {
  */
 function checkFields(body, { titleRequired }) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    throw validationFailed([{ field: 'body', message: 'Send a JSON object.' }]);
+    throw badRequest([{ field: 'body', message: 'Send a JSON object.' }]);
   }
   const clean = {};
   const problems = [];
@@ -48,7 +48,7 @@ function checkFields(body, { titleRequired }) {
   return { clean, problems };
 }
 
-/** Returns a complete, trusted input for a new task, or throws a 400 listing every problem. */
+/** Returns a complete, trusted input for a new task, or throws a 422 listing every problem. */
 export function validateCreate(body) {
   const { clean, problems } = checkFields(body, { titleRequired: true });
   if (problems.length) throw validationFailed(problems);

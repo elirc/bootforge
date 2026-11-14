@@ -1,0 +1,179 @@
+{
+ "course": "design-follow-ups",
+ "generatedAt": "2026-11-14T16:29:48.781Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 201,
+ "mutable": 42,
+ "mutants": 245,
+ "killed": 234,
+ "survived": 11,
+ "exercisesWithSurvivors": 10,
+ "byClass": {
+  "constant-return": {
+   "generated": 39,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 67,
+   "survived": 6
+  },
+  "early-return-first": {
+   "generated": 19,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 42,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 46,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 16,
+   "survived": 1
+  },
+  "mutate-input": {
+   "generated": 5,
+   "survived": 2
+  },
+  "sql-no-order": {
+   "generated": 2,
+   "survived": 2
+  },
+  "sql-compare-flip": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 2,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 4,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "design-follow-ups/change/rollout-plan/order-cohorts": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 4,
+    "diff": "    return [...cohorts]\n-     .sort((a, b) => group(a) - group(b) || a.risk - b.risk || a.users - b.users || (a.name < b.name ? -1 : 1))\n+     .sort((a, b) => group(a) - group(b) || a.risk - b.risk || a.users - b.users || (a.name <= b.name ? -1 : 1))\n      .map((c) => c.name);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-follow-ups/correctness/exactly-once/choose-key-scope": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 23,
+    "diff": "    }\n-   keys.sort((a, b) => (a.name < b.name ? -1 : 1));\n+   keys.sort((a, b) => (a.name <= b.name ? -1 : 1));\n    return { keys, warnings };",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-follow-ups/correctness/invariants-repair/find-broken-totals": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY o.id` removed",
+    "line": 5,
+    "diff": "      'FROM orders o LEFT JOIN order_lines l ON l.order_id = o.id ' +\n-     'GROUP BY o.id HAVING o.total_cents <> COALESCE(SUM(l.amount_cents), 0) ORDER BY o.id'\n+     'GROUP BY o.id HAVING o.total_cents <> COALESCE(SUM(l.amount_cents), 0)'\n    ).all();",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "design-follow-ups/failure/failure-mode-walk/fmea-rank": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 4,
+    "diff": "      .map((r) => ({ id: r.id, severity: r.severity, rpn: r.severity * r.likelihood * r.detectability }))\n-     .sort((a, b) => b.rpn - a.rpn || b.severity - a.severity || (a.id < b.id ? -1 : 1))\n+     .sort((a, b) => b.rpn - a.rpn || b.severity - a.severity || (a.id <= b.id ? -1 : 1))\n      .map((r) => ({ id: r.id, rpn: r.rpn }));",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-follow-ups/operability/signals-for-a-design/journey-sli": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `counts[k - 1]`",
+    "line": 12,
+    "diff": "      sessions: counts[k],\n-     fromPrevPct: k === 0 ? 100 : counts[k - 1] ? Math.round((counts[k] / counts[k - 1]) * 1000) / 10 : 0,\n+     fromPrevPct: k === 0 ? 100 : counts[k - 0] ? Math.round((counts[k] / counts[k - 1]) * 1000) / 10 : 0,\n    }));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "design-follow-ups/operability/three-am/triage": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 5,
+    "diff": "      .filter((c) => c.minutesAgo <= 60)\n-     .sort((a, b) => a.minutesAgo - b.minutesAgo || (a.name < b.name ? -1 : 1));\n+     .sort((a, b) => a.minutesAgo - b.minutesAgo || (a.name <= b.name ? -1 : 1));\n    for (const c of recent) {",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-follow-ups/scale/growth-stages/scaling-plan": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...c, … }` → `Object.assign(c, …)` (writes into the input)",
+    "line": 9,
+    "diff": "    for (let month = 1; month <= months; month++) {\n-     state = state.map((c) => ({ ...c, load: Math.round(c.load * (1 + monthlyGrowth)) }));\n+     state = state.map((c) => (Object.assign(c, { load: Math.round(c.load * (1 + monthlyGrowth)) })));\n      const blocked = new Set();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "design-follow-ups/scale/whale-tenant/live-move": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 14,
+    "diff": "    const copyBatch = () => {\n-     const rows = src.prepare('SELECT id, body FROM notes WHERE tenant = ? AND id > ? ORDER BY id LIMIT ?').all(tenant, cursor, batchSize);\n+     const rows = src.prepare('SELECT id, body FROM notes WHERE tenant = ? AND id > ? LIMIT ?').all(tenant, cursor, batchSize);\n      for (const r of rows) upsert(dst, r.id, r.body);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "design-follow-ups/scale/whale-tenant/rebalance": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...x, … }` → `Object.assign(x, …)` (writes into the input)",
+    "line": 2,
+    "diff": "  export function rebalance(shards, cap) {\n-   const state = shards.map((s) => ({ id: s.id, tenants: s.tenants.map((x) => ({ ...x })) }));\n+   const state = shards.map((s) => ({ id: s.id, tenants: s.tenants.map((x) => (Object.assign(x, {  }))) }));\n    const load = (s) => s.tenants.reduce((sum, x) => sum + x.load, 0);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.tenant < b.tenant`",
+    "line": 13,
+    "diff": "        .filter((x) => !x.pinned && x.load <= room)\n-       .sort((a, b) => b.load - a.load || (a.tenant < b.tenant ? -1 : 1))[0];\n+       .sort((a, b) => b.load - a.load || (a.tenant <= b.tenant ? -1 : 1))[0];\n      if (!pick) return { ok: false, moves, stuck: over.id, loads: loads() };",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "design-follow-ups/scale/whale-tenant/whales": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.tenant < b.tenant`",
+    "line": 6,
+    "diff": "      .filter((u) => (u.units / total) * 100 >= sharePct)\n-     .sort((a, b) => b.units - a.units || (a.tenant < b.tenant ? -1 : 1))\n+     .sort((a, b) => b.units - a.units || (a.tenant <= b.tenant ? -1 : 1))\n      .map((u) => ({ tenant: u.tenant, sharePct: Math.round((u.units / total) * 1000) / 10 }));",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 46
+}

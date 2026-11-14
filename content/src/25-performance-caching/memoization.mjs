@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, code } from '../_lib.mjs';
 import { ASYNC, drills, starter } from './_perf.mjs';
+import { finish } from './reinforce.mjs';
 
 const C = 'performance-caching/memoization';
 
@@ -9,11 +10,11 @@ const memoKeys = lesson(
   'memo-keys',
   'Memoization: Keys and Limits',
   `
-## Remember the answer, but key it correctly
+**Retrieve from course 3:** \`memoize(fn)\` keeps its cache in a closure, so each wrapper has its own private Map, and it is only safe for pure functions ([closures](/lesson/functions-deep/higher-order/closures)). The first two items check that; this lesson adds what makes a memo cache correct in a real service: complete keys, a bound, and invalidation.
 
-**Memoization** wraps a function so that repeated calls with the same inputs return a stored result instead of recomputing it. It trades memory for time, and it is only correct for **pure** functions: the same inputs must always give the same output, with no side effects that a repeated call would skip.
+## Key it correctly
 
-Most memoization bugs are not about caching. They are about **keys**: deciding when two calls count as "the same".
+Most memoization bugs are not about caching. They are about **keys**: deciding when two calls count as "the same". A key must contain **every input the result depends on**, normalized so that equivalent calls share one entry.
 
 \`\`\`js
 function memoizeWith(keyFn, fn) {
@@ -42,13 +43,15 @@ Line by line: the cache lives in the closure, private to this wrapper. \`keyFn\`
 
 **Size limits:** an unbounded cache on an unbounded input space is a memory leak. Cap it and evict old entries. The next module builds proper LRU caches.
 
+**Hidden inputs:** a price that depends on today's exchange rates has an input that is not an argument. Either put it in the key (a rates version) or clear the cache when it changes.
+
 ### Common mistakes
 
-- Memoizing an impure function (one that reads the clock, the database or a mutable global). It returns stale answers forever.
+- Leaving an input out of the key (\`sku + region\` for a price that also depends on currency). The cache then answers one caller with another caller's result.
 - Using a truthiness check (\`if (cache.get(k))\`) instead of \`has\`, so falsy results are never cached.
 - Creating the memoized wrapper inside the function that uses it, so every call gets a new, empty cache.
 `,
-  [
+  finish('memoization/memo-keys', [
     quiz({
       slug: 'quiz-pure-only',
       prompt: 'Which function is safe to memoize?',
@@ -66,7 +69,7 @@ Line by line: the cache lives in the closure, private to this wrapper. \`keyFn\`
     quiz({
       slug: 'quiz-join-key-collision',
       prompt: 'A memoizer builds keys with `args.join(\',\')`. Which pair of calls wrongly shares one cache entry?',
-      options: ["`f('a,b')` and `f('a', 'b')`", "`f('a')` and `f('b')`", '`f(1, 2)` and `f(2, 1)`', '`f()` and `f(0)`'],
+      options: ["`f('a,b')` and `f('a', 'b')`", "`f('ab')` and `f('a', 'b')`", '`f(1, 2)` and `f(2, 1)`', "`f('a b')` and `f('a', 'b')`"],
       answer: 0,
       hints: ["Join each pair of argument lists by hand and compare the strings."],
       explanation:
@@ -226,6 +229,7 @@ Line by line: the cache lives in the closure, private to this wrapper. \`keyFn\`
           tests: [
             { name: 'equivalent inputs share one computation', code: "assert.equal(typeof mod.makePriceQuote, 'function', 'export makePriceQuote'); const calls = []; const quote = mod.makePriceQuote((sku, tier, region) => { calls.push([sku, tier, region]); return sku + ':' + tier + ':' + region; }); assert.equal(quote(' ab-1 ', 3, 'EU'), 'AB-1:small:eu'); assert.equal(quote('AB-1', 9, 'eu'), 'AB-1:small:eu'); assert.deepStrictEqual(calls, [['AB-1', 'small', 'eu']]);" },
             { name: 'tiers split the cache', code: "let n = 0; const quote = mod.makePriceQuote(() => ++n); quote('X', 9, 'us'); quote('X', 10, 'us'); quote('X', 99, 'us'); quote('X', 100, 'us'); quote('X', 5000, 'us'); assert.equal(n, 3);" },
+            { name: 'tier boundaries at 10 and 100', code: "const quote = mod.makePriceQuote((sku, tier) => tier); assert.deepStrictEqual([1, 9, 10, 99, 100].map((q) => quote('B' + q, q, 'us')), ['small', 'small', 'medium', 'medium', 'large']);" },
             { name: 'regions and skus are distinct keys', code: "let n = 0; const quote = mod.makePriceQuote(() => ++n); quote('X', 1, 'us'); quote('X', 1, 'eu'); quote('Y', 1, 'us'); assert.equal(n, 3);" },
           ],
           hints: ['Normalize first, then build the key from the normalized values.', 'Pass the normalized values, not the raw ones, to computeQuote.'],
@@ -296,14 +300,14 @@ Line by line: the cache lives in the closure, private to this wrapper. \`keyFn\`
         'A trie of Maps keys on every argument exactly as Map does: by identity for objects, by value for primitives, never by string form. Collisions like "a,b" versus ("a", "b") and 1 versus "1" become impossible. Keying the first level by argument count separates calls that differ only in trailing undefineds. The done flag is the trie version of `cache.has`. This is how libraries such as reselect and memoizee avoid serialization. The cost is one Map node per distinct argument prefix, so long-lived caches still need a size policy.',
       skills: ['memoization', 'closures'],
     }),
-  ]
+  ])
 );
 
 // ---------- Lesson: promise-dedupe ----------
 
 const promiseDedupe = lesson(
   'promise-dedupe',
-  'Async Memoization and In-Flight Dedupe',
+  'Async Caching: Share In-Flight Requests',
   `
 ## Cache the promise, not the value
 
@@ -339,11 +343,16 @@ Two related tools:
 - Caching rejected promises, so a failure sticks until restart.
 - An unconditional \`cache.delete(key)\` in a callback. If the entry was already replaced, you just deleted someone else's fresh data.
 `,
-  [
+  finish('memoization/promise-dedupe', [
     quiz({
       slug: 'quiz-cache-promise',
       prompt: 'Three components call `getUser(7)` in the same tick. `getUser` checks a cache, and on a miss does `const u = await fetchUser(7); cache.set(7, u); return u;`. How many fetches happen?',
-      options: ['3, because all three miss before the first fetch finishes', '1, because the cache catches the other two', '0, because the cache is warm', '2, because the third one waits for the first'],
+      options: [
+        '3: all three miss before the first fetch returns',
+        '1: the second and third calls find the first result in the cache',
+        '0: the cache was warmed by the component that rendered first',
+        '2: the third call waits because two requests are already open',
+      ],
       answer: 0,
       hints: ['When is `cache.set` reached, compared with when the other calls check the cache?'],
       explanation:
@@ -353,10 +362,10 @@ Two related tools:
       slug: 'quiz-cache-rejection',
       prompt: 'An async memoizer stores promises but never removes rejected ones. The first request for key "a" fails because of a brief network outage. What happens next?',
       options: [
-        'Every later call for "a" returns the same rejected promise and fails instantly, with no retry, until the cache is cleared',
-        'The next call automatically retries',
-        'The rejection is converted into undefined and cached',
-        'Node crashes on the unhandled rejection the next time "a" is requested',
+        'Every later call returns the same rejected promise and fails at once',
+        'The next call notices the rejection and retries the request automatically',
+        'The rejection is converted into a cached undefined, so later calls get no data',
+        'Node crashes with an unhandled rejection the next time the key "a" is requested',
       ],
       answer: 0,
       hints: ["Can a promise that has already rejected ever resolve later?"],
@@ -517,6 +526,7 @@ Two related tools:
           tests: [
             { name: 'loads once and stores the value', code: "assert.equal(typeof mod.createConfigLoader, 'function', 'export createConfigLoader'); let n = 0; const c = mod.createConfigLoader(async () => ({ v: ++n })); assert.equal(c.peek(), undefined); const [a, b] = await Promise.all([c.get(), c.get()]); assert.equal(a.v, 1); assert.equal(b.v, 1); assert.deepStrictEqual(c.peek(), { v: 1 }); await c.get(); assert.equal(n, 1);" },
             { name: 'invalidate forces a reload', code: 'let n = 0; const c = mod.createConfigLoader(async () => ++n); await c.get(); c.invalidate(); assert.equal(c.peek(), undefined); assert.equal(await c.get(), 2);' },
+            { name: 'a failed load is retried by the next get', code: "let n = 0; const c = mod.createConfigLoader(async () => { n++; if (n === 1) throw new Error('config down'); return 'cfg'; }); await assert.rejects(c.get(), /config down/); assert.equal(await c.get(), 'cfg'); assert.equal(n, 2);" },
             { name: 'stale in-flight load does not write back', code: ASYNC + "const ds = []; const c = mod.createConfigLoader(() => { const d = deferred(); ds.push(d); return d.promise; }); const first = c.get(); c.invalidate(); const second = c.get(); assert.equal(ds.length, 2, 'invalidate must drop the in-flight promise'); ds[0].resolve('old'); assert.equal(await first, 'old', 'the original caller still gets its value'); await flush(); assert.equal(c.peek(), undefined, 'old load must not repopulate'); ds[1].resolve('new'); assert.equal(await second, 'new'); assert.equal(c.peek(), 'new');" },
           ],
           hints: ['Bump a generation counter on invalidate().', 'Capture the generation when a load starts, and only store its value if the generation is unchanged when it resolves.'],
@@ -576,7 +586,7 @@ Two related tools:
         'Storing promises means one Map holds both states: while pending it dedupes, and once fulfilled it caches. Rejections are the exception, so the catch handler removes them, but only after checking that the entry is still the same promise. Otherwise an old failure could evict a newer success, which is exactly the race in the last test. Invalidation is just a delete. The old promise still resolves for the callers holding it, but nothing re-inserts it. Libraries like React Query and SWR build their request dedupe and cache on this same mechanism.',
       skills: ['memoization', 'async-control-flow'],
     }),
-  ]
+  ])
 );
 
 export default module_('memoization', 'Memoization', [memoKeys, promiseDedupe]);

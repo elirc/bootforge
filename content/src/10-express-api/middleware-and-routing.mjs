@@ -1,5 +1,9 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, variants, code } from '../_lib.mjs';
 import { traceViz } from '../_viz.mjs';
+import { pureFnEx } from '../_crud.mjs';
+
+/** Adds one raw test to a built exercise (pureFnEx cases cannot check identity). */
+const withTest = (ex, test) => ({ ...ex, tests: [...ex.tests, test] });
 
 const RES =
   'const res = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } };';
@@ -192,10 +196,10 @@ The order of the printed lines is the onion: \`logger\` in, \`route\`, \`auth\` 
       slug: 'quiz-test-both-sides',
       prompt: 'A complete test for a GATEKEEPER middleware (like requireBody) asserts... (pick the fullest correct set)',
       options: [
-        'Reject: right status and body. Pass: next called and `req.body` unchanged',
-        'Reject: right status/body and next not called. Pass: next called and res untouched',
-        'Only that next is called for good input',
-        'That the middleware returns true or false',
+        'Reject: right status and body. Pass: next called and `req.body` left unchanged',
+        'Reject: status, body, no next. Pass: next called, res untouched',
+        'Pass: next is called exactly once for good input, which proves the guard works',
+        'That the middleware returns true for good input and false for bad input',
       ],
       answer: 1,
       explanation:
@@ -373,7 +377,7 @@ The order of the printed lines is the onion: \`logger\` in, \`route\`, \`auth\` 
         'Everything global — simpler',
         'Global: logging, request ids, rate limiting. Per-route: auth and role guards',
         'Everything per-route — more explicit',
-        'Global: auth and role guards. Per-route: logging, request ids, rate limiting',
+        'Global: auth and role guards. Per-route: logging and request ids',
       ],
       answer: 1,
       explanation:
@@ -385,7 +389,7 @@ The order of the printed lines is the onion: \`logger\` in, \`route\`, \`auth\` 
       options: [
         'All four are gatekeepers',
         'Decorators: request-id stamper and logger. Gatekeepers: auth and rate limiter',
-        'Decorators: auth and request-id stamper. Gatekeepers: logger and rate limiter',
+        'Decorators: auth and request ids. Gatekeepers: logger and rate limiter',
         'The distinction has no practical consequence',
       ],
       answer: 1,
@@ -418,6 +422,10 @@ The order of the printed lines is the onion: \`logger\` in, \`route\`, \`auth\` 
         {
           name: 'defaults when absent or garbage',
           code: `const req = { method: 'GET', path: '/items', query: { page: 'x' }, headers: {}, body: null }; let called = false; mod.pagingDefaults(req, {}, () => { called = true; }); assert.equal(req.query.page, 1); assert.equal(req.query.perPage, 20);`,
+        },
+        {
+          name: 'zero falls back to the default; 1 is kept',
+          code: `const a = { method: 'GET', path: '/items', query: { page: '0', perPage: '0' }, headers: {}, body: null }; mod.pagingDefaults(a, {}, () => {}); assert.deepStrictEqual([a.query.page, a.query.perPage], [1, 20], 'page=0 and perPage=0 are below the floor'); const b = { method: 'GET', path: '/items', query: { page: '2', perPage: '1' }, headers: {}, body: null }; mod.pagingDefaults(b, {}, () => {}); assert.deepStrictEqual([b.query.page, b.query.perPage], [2, 1], 'perPage=1 is valid');`,
         },
       ],
       hints: ['The familiar gauntlet, but the OUTPUT is written back onto req.query.'],
@@ -732,6 +740,8 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
 
 **Station 2 — authorize.** By the time a role guard runs, \`req.user\` exists (auth ran first!). Wrong role → **403**, not 401 — identity was fine, permission was not.
 
+**House note:** this lesson also answers 403 when a known user asks for someone else's record, so that 401 and 403 stay visibly apart. The CRUD track's [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions) answer **404** for a record that is not yours (the same body as a missing one), so nobody can probe which ids exist; keep 403 for a role or state that may not act on a record the caller can see.
+
 ### Common mistakes
 
 - Role guard before auth in the chain → \`req.user\` is undefined and everyone gets 403 (or a crash).
@@ -757,7 +767,7 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
       prompt: 'Which pair of 401 messages is the best practice for (a) missing/malformed header and (b) well-formed but unknown token?',
       options: [
         "(a) 'authentication required' (b) 'invalid token' — distinct but both bland",
-        "(a) 'no Authorization header found' (b) 'token abc123 not in session table'",
+        "(a) 'no Authorization header' (b) 'token abc123 not in sessions'",
         "(a) 'authentication required' (b) 'user ada's token expired at 10:31'",
         'Both should be empty bodies',
       ],
@@ -769,10 +779,10 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
       slug: 'quiz-token-in-query',
       prompt: 'A teammate suggests accepting tokens as `?token=abc123` "for easier testing". The main objection?',
       options: [
-        'Query strings have length limits',
+        'Query strings have length limits that long tokens can exceed',
         'URLs get logged, so the token leaks',
-        'Tokens contain characters URLs cannot carry',
-        'It would be slower to parse',
+        'Tokens contain characters a URL cannot carry, even when encoded',
+        'Parsing the query string on every request is slower than reading a header',
       ],
       answer: 1,
       explanation:
@@ -1352,6 +1362,10 @@ Walk it: malformed-or-missing header → 401; well-formed but unknown token → 
           code: `const store = new Map([['7', { id: '7' }]]); const h = mod.makeAdminOnlyDelete({}, store); ${RES} h({ method: 'DELETE', path: '/users/7', params: { id: '7' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 401); assert.equal(store.size, 1);`,
         },
         {
+          name: 'unknown token → 401 invalid token, nothing deleted',
+          code: `const store = new Map([['7', { id: '7' }]]); const h = mod.makeAdminOnlyDelete({ t_admin: { id: '1', role: 'admin' } }, store); ${RES} h({ method: 'DELETE', path: '/users/7', params: { id: '7' }, headers: { authorization: 'Bearer t_stolen' }, body: null }, res); assert.equal(res.statusCode, 401); assert.deepStrictEqual(res.body, { error: { code: 'UNAUTHORIZED', message: 'invalid token' } }); assert.equal(store.size, 1);`,
+        },
+        {
           name: 'non-admin → 403, nothing deleted',
           code: `const store = new Map([['7', { id: '7' }]]); const h = mod.makeAdminOnlyDelete({ t_bob: { id: '2', role: 'user' } }, store); ${RES} h({ method: 'DELETE', path: '/users/7', params: { id: '7' }, headers: { authorization: 'Bearer t_bob' }, body: null }, res); assert.equal(res.statusCode, 403); assert.equal(store.size, 1);`,
         },
@@ -1773,7 +1787,7 @@ The router itself is then just: walk a route table in order, first match wins, s
       explanation:
         'The predicate behind the route-ordering rule: static patterns should be registered (or sorted) before parameterized ones so `/users/new` is not swallowed by `/users/:id`. The next exercise turns that rule into code.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'sort-routes-static-first',
       title: 'Order routes safely',
       prompt: code`
@@ -2082,13 +2096,13 @@ Two more rules carried in from earlier lessons:
         'Everything in the handler — that is what handlers are for',
         'Auth in middleware, validation and filter/sort/paginate in pure functions, statuses in the handler, data in the store',
         'Everything in middleware',
-        'Validation in the store, auth in the handler, filter/sort/paginate in middleware, statuses and envelopes in pure functions',
+        'Validation in the store, auth in the handler, filter/sort/paginate in middleware, statuses in pure functions',
       ],
       answer: 1,
       explanation:
         'The layering is the course: auth/roles → middleware (or shared helpers); query parsing & body validation → pure functions; filter/sort/paginate → pure pipeline; HTTP statuses & envelopes → the handler shell; data effects → the injected store. Each concern sits where it is most testable and most reusable. The handler ends up as a thin translator — orchestrating pure pieces and speaking HTTP — which is why the capstones read as composition rather than fresh logic. When a new endpoint fits this map without debate, the architecture is doing its job.',
     }),
-    fnEx({
+    withTest(pureFnEx({
       slug: 'filter-todos',
       title: 'Filter stage',
       prompt: code`
@@ -2126,8 +2140,16 @@ Two more rules carried in from earlier lessons:
       ],
       explanation:
         'Composable filtering: each optional stage narrows `result`, and stages stack naturally (the combined case applies both). Returning a copy even when nothing filtered keeps the contract uniform — callers may mutate the result (sort it!) without touching the store. This is the WHERE clause of your API.',
+    }), {
+      name: 'with no filters the result is a new array, not the input itself',
+      code: `
+        const todos = [{ id: 1, title: 'Ship API', done: false, priority: 3 }];
+        const got = mod.filterTodos(todos, {});
+        assert.notEqual(got, todos, 'return a copy: a caller that sorts the result must not reorder the store');
+        assert.deepStrictEqual(got, todos);
+      `,
     }),
-    fnEx({
+    pureFnEx({
       slug: 'sort-todos',
       title: 'Sort stage',
       prompt: code`
@@ -2268,6 +2290,10 @@ Two more rules carried in from earlier lessons:
           code: `const todos = [{ id: 1, title: 'a', done: true, priority: 1 }, { id: 2, title: 'b', done: false, priority: 1 }, { id: 3, title: 'c', done: true, priority: 1 }]; const h = mod.makeListTodos(todos); ${RES} h({ method: 'GET', path: '/todos', params: {}, query: { done: 'true' }, headers: {}, body: null }, res); assert.equal(res.body.meta.total, 2);`,
         },
         {
+          name: 'page 0 and perPage 0 fall back to defaults; perPage 1 is allowed',
+          code: `const todos = [{ id: 1, title: 'a', done: false, priority: 1 }, { id: 2, title: 'b', done: false, priority: 2 }]; const h = mod.makeListTodos(todos); ${RES} h({ method: 'GET', path: '/todos', params: {}, query: { page: '0', perPage: '0' }, headers: {}, body: null }, res); assert.deepStrictEqual(res.body.meta, { page: 1, perPage: 20, total: 2, totalPages: 1 }); const res2 = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } }; h({ method: 'GET', path: '/todos', params: {}, query: { page: '2', perPage: '1' }, headers: {}, body: null }, res2); assert.deepStrictEqual(res2.body.data.map((t) => t.id), [2]); assert.deepStrictEqual(res2.body.meta, { page: 2, perPage: 1, total: 2, totalPages: 2 });`,
+        },
+        {
           name: 'unknown sort field ignored, perPage clamped',
           code: `const todos = [{ id: 1, title: 'a', done: false, priority: 1 }]; const h = mod.makeListTodos(todos); ${RES} h({ method: 'GET', path: '/todos', params: {}, query: { sort: 'hack', perPage: '99999' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 200); assert.equal(res.body.meta.perPage, 100);`,
         },
@@ -2287,8 +2313,8 @@ Two more rules carried in from earlier lessons:
         The write side. Export \`makeCreateTodo(todos)\` (array store). Validate \`req.body\` accumulating ALL errors (strings, in this order):
         - \`title\`: required non-empty string, max 100 chars → \`'title is required'\` / \`'title must be a string'\` / \`'title must be at most 100 characters'\` (empty string counts as required-missing)
         - \`priority\`: optional; when present must be an integer 1-5 → \`'priority must be an integer between 1 and 5'\`
-        Errors → \`400\` with \`{ error: { code: 'VALIDATION', message: 'validation failed', details: errors } }\`, store untouched.
-        Valid → push \`{ id, title, done: false, priority }\` (id = numeric max of existing ids + 1, or 1; priority defaults to 3) and respond \`201\` with \`{ data: todo }\`. Treat a null/undefined body as \`{}\`.
+        Errors → \`422\` with \`{ error: { code: 'VALIDATION', message: 'validation failed', details: errors } }\` (the body was read; its fields break rules), store untouched.
+        Valid → push \`{ id, title, done: false, priority }\` (id = numeric max of existing ids + 1, or 1; priority defaults to 3) and respond \`201\` with \`{ data: todo }\`. A request that sent no body (\`null\`/\`undefined\` in this simulation, where \`express.json()\` would give you \`{}\`) counts as \`{}\`.
       ` + CONV,
       difficulty: 3,
       starter: 'export function makeCreateTodo(todos) {\n  return (req, res) => {\n    // your code here\n  };\n}\n',
@@ -2310,7 +2336,7 @@ Two more rules carried in from earlier lessons:
               }
             }
             if (errors.length > 0) {
-              return res.status(400).json({
+              return res.status(422).json({
                 error: { code: 'VALIDATION', message: 'validation failed', details: errors },
               });
             }
@@ -2333,15 +2359,19 @@ Two more rules carried in from earlier lessons:
         },
         {
           name: 'all errors accumulated',
-          code: `const todos = []; const h = mod.makeCreateTodo(todos); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: { priority: 9 } }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body.error.details, ['title is required', 'priority must be an integer between 1 and 5']); assert.equal(todos.length, 0);`,
+          code: `const todos = []; const h = mod.makeCreateTodo(todos); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: { priority: 9 } }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body.error.details, ['title is required', 'priority must be an integer between 1 and 5']); assert.equal(todos.length, 0);`,
+        },
+        {
+          name: 'priority 1 is allowed; priority 0 is not',
+          code: `const todos = []; const h = mod.makeCreateTodo(todos); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: { title: 'Low', priority: 1 } }, res); assert.equal(res.statusCode, 201); assert.equal(res.body.data.priority, 1); const res2 = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } }; h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: { title: 'Zero', priority: 0 } }, res2); assert.equal(res2.statusCode, 422); assert.equal(todos.length, 1);`,
         },
         {
           name: 'priority 2.5 rejected (not an integer)',
-          code: `const h = mod.makeCreateTodo([]); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: { title: 'x', priority: 2.5 } }, res); assert.equal(res.statusCode, 400);`,
+          code: `const h = mod.makeCreateTodo([]); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: { title: 'x', priority: 2.5 } }, res); assert.equal(res.statusCode, 422);`,
         },
         {
-          name: 'null body treated as empty',
-          code: `const h = mod.makeCreateTodo([]); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body.error.details, ['title is required']);`,
+          name: 'no body treated as empty',
+          code: `const h = mod.makeCreateTodo([]); ${RES} h({ method: 'POST', path: '/todos', params: {}, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body.error.details, ['title is required']);`,
         },
       ],
       hints: [
@@ -2388,6 +2418,8 @@ Two more rules carried in from earlier lessons:
         { args: [{ title: '', priority: 0 }], expect: ['title is required', 'priority must be an integer between 1 and 5'] },
         { args: [{ title: 7 }], expect: ['title must be a string'] },
         { args: [{ title: 'ok', priority: 5 }], expect: [] },
+        { args: [{ title: 'x'.repeat(100), priority: 1 }], expect: [] },
+        { args: [{ title: 'x'.repeat(101), priority: 6 }], expect: ['title must be at most 100 characters', 'priority must be an integer between 1 and 5'] },
       ],
       difficulty: 2,
       starter: 'export function validateTodoBody(body) {\n  // your code here\n}\n',
@@ -2414,7 +2446,7 @@ Two more rules carried in from earlier lessons:
       explanation:
         'Extracting validation from the handler makes it testable at fnEx speed (no fake res) and reusable by the update endpoint, a CLI importer, or a message-queue consumer. The handler shrinks to: `const errors = validateTodoBody(req.body); if (errors.length) return sendValidationErrors(...)`. Pure core, thin HTTP shell — the architecture this whole course has been sneaking up on.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'apply-list-query',
       title: 'The pure pipeline',
       prompt: code`
@@ -2428,6 +2460,7 @@ Two more rules carried in from earlier lessons:
         { args: [[{ id: 1, title: 'b', done: false, priority: 1 }, { id: 2, title: 'a', done: false, priority: 2 }], { sort: 'title' }], expect: [{ id: 2, title: 'a', done: false, priority: 2 }, { id: 1, title: 'b', done: false, priority: 1 }] },
         { args: [[{ id: 1, title: 'Ship', done: true, priority: 1 }, { id: 2, title: 'Ship more', done: false, priority: 2 }], { done: 'false', q: 'ship' }], expect: [{ id: 2, title: 'Ship more', done: false, priority: 2 }] },
         { args: [[{ id: 2, title: 'x', done: false, priority: 1 }, { id: 1, title: 'y', done: false, priority: 2 }], {}], expect: [{ id: 2, title: 'x', done: false, priority: 1 }, { id: 1, title: 'y', done: false, priority: 2 }] },
+        { args: [[{ id: 1, title: 'x', done: false, priority: 1 }, { id: 2, title: 'y', done: false, priority: 3 }, { id: 3, title: 'z', done: true, priority: 2 }], { sort: '-priority' }], expect: [{ id: 2, title: 'y', done: false, priority: 3 }, { id: 3, title: 'z', done: true, priority: 2 }, { id: 1, title: 'x', done: false, priority: 1 }] },
       ],
       difficulty: 3,
       starter: 'export function applyListQuery(todos, query) {\n  // your code here\n}\n',
@@ -2742,7 +2775,7 @@ Two more rules carried in from earlier lessons:
 
         \`list\`: after auth, respond \`200\` with \`{ data }\` — the todos filtered to \`done: false\` ONLY when \`req.query.open\` is \`'true'\`, else all todos. (No pagination here.)
 
-        \`create\`: after auth, the user's \`role\` must be \`'editor'\` or \`'admin'\` → else \`403\` \`{ error: { code: 'FORBIDDEN', message: 'requires one of: editor, admin' } }\`. Then \`title\` must be a non-empty string → else \`400\` \`{ error: { code: 'VALIDATION', message: 'title is required' } }\`. Then push \`{ id: max+1 (or 1), title, done: false, priority: 3, createdBy: user.id }\` and respond \`201\` \`{ data: todo }\`.
+        \`create\`: after auth, the user's \`role\` must be \`'editor'\` or \`'admin'\` → else \`403\` \`{ error: { code: 'FORBIDDEN', message: 'requires one of: editor, admin' } }\`. Then \`title\` must be a non-empty string → else \`422\` \`{ error: { code: 'VALIDATION', message: 'title is required' } }\`. Then push \`{ id: max+1 (or 1), title, done: false, priority: 3, createdBy: user.id }\` and respond \`201\` \`{ data: todo }\`.
       ` + CONV,
       difficulty: 3,
       starter: code`
@@ -2778,7 +2811,7 @@ Two more rules carried in from earlier lessons:
               }
               const title = req.body?.title;
               if (typeof title !== 'string' || title === '') {
-                return res.status(400).json({ error: { code: 'VALIDATION', message: 'title is required' } });
+                return res.status(422).json({ error: { code: 'VALIDATION', message: 'title is required' } });
               }
               let max = 0;
               for (const t of todos) max = Math.max(max, t.id);
@@ -2807,8 +2840,8 @@ Two more rules carried in from earlier lessons:
           code: `const todos = [{ id: 4, title: 'old', done: false, priority: 1 }]; const api = mod.makeTodosApi(todos, { t2: { id: 'u2', role: 'editor' } }); ${RES} api.create({ method: 'POST', path: '/todos', params: {}, query: {}, headers: { authorization: 'Bearer t2' }, body: { title: 'Ship the course' } }, res); assert.equal(res.statusCode, 201); assert.deepStrictEqual(res.body.data, { id: 5, title: 'Ship the course', done: false, priority: 3, createdBy: 'u2' }); assert.equal(todos.length, 2);`,
         },
         {
-          name: 'editor with bad body → 400, store clean',
-          code: `const todos = []; const api = mod.makeTodosApi(todos, { t2: { id: 'u2', role: 'editor' } }); ${RES} api.create({ method: 'POST', path: '/todos', params: {}, query: {}, headers: { authorization: 'Bearer t2' }, body: {} }, res); assert.equal(res.statusCode, 400); assert.equal(todos.length, 0);`,
+          name: 'editor with bad body → 422, store clean',
+          code: `const todos = []; const api = mod.makeTodosApi(todos, { t2: { id: 'u2', role: 'editor' } }); ${RES} api.create({ method: 'POST', path: '/todos', params: {}, query: {}, headers: { authorization: 'Bearer t2' }, body: {} }, res); assert.equal(res.statusCode, 422); assert.equal(todos.length, 0);`,
         },
         {
           name: 'unknown token on create → 401 before any other check',
@@ -2817,11 +2850,11 @@ Two more rules carried in from earlier lessons:
       ],
       hints: [
         'Write authenticate(req) → user-or-null ONCE inside the factory; both handlers call it.',
-        'Gauntlet order in create: 401 → 403 → 400 → mutate → 201.',
+        'Gauntlet order in create: 401 → 403 → 422 → mutate → 201.',
         'createdBy comes from the TOKEN (req.user equivalent), never from the body.',
       ],
       explanation:
-        'The whole course in one factory: shared auth as a private closure helper, the 401→403→400→201 gauntlet in canonical order (identity before permission before validity — each check meaningless without the previous), the viewer/editor split showing role granularity, and `createdBy` sourced from the authenticated identity rather than the body (clients do not get to claim authorship). You have now built every layer of a backend web API as pure, tested functions — Express will feel like familiar furniture when you meet the real thing.',
+        'The whole course in one factory: shared auth as a private closure helper, the 401→403→422→201 gauntlet in canonical order (identity before permission before validity — each check meaningless without the previous), the viewer/editor split showing role granularity, and `createdBy` sourced from the authenticated identity rather than the body (clients do not get to claim authorship). You have now built every layer of a backend web API as pure, tested functions — Express will feel like familiar furniture when you meet the real thing.',
     }),
     writtenEx({
       slug: 'review-todo-update',
@@ -2865,17 +2898,17 @@ Two more rules carried in from earlier lessons:
 
         1. Authorization is missing. The route runs auth but never compares req.user.id with todo.createdBy. Any logged-in viewer can PATCH /todos/3 and edit another user's todo. Add: if (todo.createdBy !== req.user.id && req.user.role !== 'admin') respond 403 FORBIDDEN (or 404 if we decide to hide existence). That check goes after the lookup and before any write.
         2. Mass assignment. Object.assign(todo, req.body) copies every field, so { "createdBy": "me", "id": 99 } reassigns ownership and identity. Build the update from an allowlist (title, done, priority) and reject or ignore id and createdBy consistently.
-        3. Validation is incomplete and crashes. req.body.title.length throws a TypeError when title is absent, so a valid { "done": true } request returns 500, and a null body does too. Validate each provided field: title is a trimmed non-empty string of at most 100 chars, done is a boolean (false must stay allowed), and priority is an integer from 1 to 5. Collect the errors and answer 400 VALIDATION before mutating anything.
-        4. The error contract is broken. Not-found returns 200 with { ok: false } instead of 404 NOT_FOUND, the 400 body lacks the { error: { code, message } } envelope, and the 500 leaks err.stack to the client. Use the shared error helpers or wrapper: 404 NOT_FOUND, 400 VALIDATION, and a generic 500 'internal error' with the stack only in the server logs.
+        3. Validation is incomplete and crashes. req.body.title.length throws a TypeError when title is absent, so a valid { "done": true } request returns 500, and a null body does too. Validate each provided field: title is a trimmed non-empty string of at most 100 chars, done is a boolean (false must stay allowed), and priority is an integer from 1 to 5. Collect the errors and answer 422 VALIDATION before mutating anything.
+        4. The error contract is broken. Not-found returns 200 with { ok: false } instead of 404 NOT_FOUND, the title-too-long error is a 400 without the { error: { code, message } } envelope (a field error is a 422), and the 500 leaks err.stack to the client. Use the shared error helpers or wrapper: 404 NOT_FOUND, 422 VALIDATION, and a generic 500 'internal error' with the stack only in the server logs.
         5. Minor: t.id == req.params.id relies on loose equality. Parse the id with Number.parseInt and answer 400 for NaN, as the other /todos/:id handlers do.
 
-        Required tests: a non-owner viewer gets 403 and the todo is unchanged; an admin may edit; { createdBy, id } in the body cannot change them; { done: true } alone succeeds (no 500); { done: false } is accepted; an empty title, a 101-char title, priority 0 or 2.5 each give 400 with no mutation; an unknown id gives 404 with the envelope; a forced internal error gives 500 without a stack in the body.
+        Required tests: a non-owner viewer gets 403 and the todo is unchanged; an admin may edit; { createdBy, id } in the body cannot change them; { done: true } alone succeeds (no 500); { done: false } is accepted; an empty title, a 101-char title, priority 0 or 2.5 each give 422 with no mutation; an unknown id gives 404 with the envelope; a forced internal error gives 500 without a stack in the body.
       `,
       rubric: [
         { id: 'ownership-check', label: 'Identifies that any authenticated user can edit any todo and adds a creator-or-admin check before the write, with a cross-user example request.' },
         { id: 'mass-assignment', label: 'Flags Object.assign(todo, req.body) as mass assignment that can change createdBy/id and replaces it with an allowlist of title, done and priority.' },
         { id: 'field-validation', label: 'Notes that req.body.title.length crashes when title is absent and specifies per-field validation (title length, boolean done including false, integer priority 1-5) that runs before mutation.' },
-        { id: 'error-envelope', label: 'Points out the 200-for-not-found, the missing { error: { code, message } } envelope on 400, and the stack trace leaked in the 500, and gives the correct statuses and codes.' },
+        { id: 'error-envelope', label: 'Points out the 200-for-not-found, the title error sent as a bare 400 instead of a 422 in the { error: { code, message } } envelope, and the stack trace leaked in the 500, and gives the correct statuses and codes.' },
         { id: 'regression-tests', label: 'Lists at least four concrete regression tests, including a non-owner rejection and a protected-field attempt, each asserting that the stored todo is unchanged.' },
         { id: 'recommendation', label: 'Gives an explicit request-changes recommendation grounded in the findings, not in style preferences.' },
       ],

@@ -1,0 +1,219 @@
+{
+  "course": "express-api",
+  "modules": {
+    "handlers": [
+      {
+        "id": "express-api/handlers/handler-is-a-function",
+        "idea": "A handler is a function of (req, res); create it from a factory that receives its store so it can be tested with a fake res.",
+        "why": "Testable handlers and injected stores are the basis of every later project.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/handlers/handler-basics"
+        ],
+        "exercises": [
+          "express-api/handlers/handler-basics/http-first-routes",
+          "express-api/handlers/handler-basics/http-status-and-headers",
+          "express-api/handlers/handler-basics/quiz-handler-signature",
+          "express-api/handlers/handler-basics/output-chain-return",
+          "express-api/handlers/handler-basics/handler-health",
+          "express-api/handlers/handler-basics/handler-version",
+          "express-api/handlers/handler-basics/handler-teapot",
+          "express-api/handlers/handler-basics/handler-not-found"
+        ],
+        "laterCourses": [
+          "fullstack-crud/integration/service-layer",
+          "project-task-api"
+        ],
+        "sig": "\\(req, res\\)|handler factory|fake res"
+      },
+      {
+        "id": "express-api/handlers/params-are-strings",
+        "idea": "Route params and query values are strings: parse, validate and default them (with ??, not ||) before use.",
+        "why": "Number(\"\") is 0 and \"false\" is truthy; both ship as bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/handlers/route-params-and-query"
+        ],
+        "exercises": [
+          "express-api/handlers/route-params-and-query/http-book-by-id",
+          "express-api/handlers/route-params-and-query/http-book-search",
+          "express-api/handlers/route-params-and-query/quiz-params-vs-query",
+          "express-api/handlers/route-params-and-query/output-destructure-query",
+          "express-api/handlers/route-params-and-query/explain-validate-params",
+          "express-api/handlers/route-params-and-query/echo-param",
+          "express-api/handlers/route-params-and-query/get-square",
+          "express-api/handlers/route-params-and-query/make-get-user"
+        ],
+        "laterCourses": [
+          "api-design/resource-modeling/query-contracts",
+          "fullstack-crud/api-patterns/pagination"
+        ],
+        "sig": "req\\.params|req\\.query|query param|route param"
+      },
+      {
+        "id": "express-api/handlers/crud-outcome-statuses",
+        "idea": "CRUD handlers map outcomes to statuses: list 200, create 201, missing 404, delete 204, conflict 409, invalid 400/422.",
+        "why": "Consistent statuses are the contract the frontend and tests depend on.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/handlers/crud-handlers"
+        ],
+        "exercises": [
+          "express-api/handlers/crud-handlers/http-todo-create-read",
+          "express-api/handlers/crud-handlers/http-todo-update-delete",
+          "express-api/handlers/crud-handlers/quiz-create-status",
+          "express-api/handlers/crud-handlers/explain-create-response",
+          "express-api/handlers/crud-handlers/crud-get",
+          "express-api/handlers/crud-handlers/crud-create",
+          "express-api/handlers/crud-handlers/crud-update",
+          "express-api/handlers/crud-handlers/crud-remove"
+        ],
+        "laterCourses": [
+          "fullstack-crud",
+          "crud-updates"
+        ],
+        "sig": "\\b(201|204)\\b|404 (for|when)|status for"
+      },
+      {
+        "id": "express-api/handlers/central-error-handler",
+        "idea": "Throw or forward errors to one error middleware (err, req, res, next) that maps domain errors to the error envelope.",
+        "why": "One mapping point keeps responses consistent and avoids leaking stack traces.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/handlers/error-responses"
+        ],
+        "exercises": [
+          "express-api/handlers/error-responses/http-error-middleware",
+          "express-api/handlers/error-responses/http-async-and-bad-json",
+          "express-api/handlers/error-responses/explain-error-handler",
+          "express-api/handlers/error-responses/quiz-throw-unhandled",
+          "express-api/handlers/error-responses/quiz-express5-async"
+        ],
+        "laterCourses": [
+          "fullstack-crud/integration/service-layer",
+          "api-design/error-contracts/error-envelopes"
+        ],
+        "sig": "error(-handling)? middleware|next\\(err|errorHandler|err, req, res, next"
+      },
+      {
+        "id": "express-api/handlers/async-errors-forwarded",
+        "idea": "Express 4 does not catch rejected async handlers: wrap them (asyncHandler) or rely on Express 5, which forwards rejections.",
+        "why": "Unforwarded rejections hang requests or crash the process.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "express-api/handlers/error-responses"
+        ],
+        "exercises": [
+          "express-api/handlers/error-responses/http-async-and-bad-json",
+          "express-api/handlers/error-responses/quiz-throw-unhandled",
+          "express-api/handlers/error-responses/quiz-express5-async"
+        ],
+        "laterCourses": [
+          "read-node/handlers-workers/middleware"
+        ],
+        "sig": "asyncHandler|Express 5|async handler|unhandled rejection"
+      }
+    ],
+    "middleware-and-routing": [
+      {
+        "id": "express-api/middleware-and-routing/middleware-order",
+        "idea": "Middleware runs in registration order and each one either calls next() exactly once or ends the response.",
+        "why": "Double responses and skipped auth come from order and next() mistakes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/middleware-and-routing/middleware-chain"
+        ],
+        "exercises": [
+          "express-api/middleware-and-routing/middleware-chain/http-request-id-and-log",
+          "express-api/middleware-and-routing/middleware-chain/http-maintenance-gate",
+          "express-api/middleware-and-routing/middleware-chain/quiz-mw-signature",
+          "express-api/middleware-and-routing/middleware-chain/output-chain-trace",
+          "express-api/middleware-and-routing/middleware-chain/explain-middleware-order",
+          "express-api/middleware-and-routing/middleware-chain/make-logger-mw",
+          "express-api/middleware-and-routing/middleware-chain/require-body-mw",
+          "express-api/middleware-and-routing/middleware-chain/request-id-mw"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization/ownership-and-guards",
+          "read-node/handlers-workers/middleware"
+        ],
+        "sig": "middleware|next\\(\\)"
+      },
+      {
+        "id": "express-api/middleware-and-routing/authn-then-authz",
+        "idea": "Authentication middleware sets req.user or answers 401; authorization checks ownership or role per resource and answers 403 or 404.",
+        "why": "Most API security bugs are a missing ownership check, not broken login.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/middleware-and-routing/auth-middleware"
+        ],
+        "exercises": [
+          "express-api/middleware-and-routing/auth-middleware/http-bearer-auth",
+          "express-api/middleware-and-routing/auth-middleware/http-owner-or-admin",
+          "express-api/middleware-and-routing/auth-middleware/explain-401-vs-403",
+          "express-api/middleware-and-routing/auth-middleware/make-auth-mw",
+          "express-api/middleware-and-routing/auth-middleware/require-role-mw",
+          "express-api/middleware-and-routing/auth-middleware/require-any-role-mw",
+          "express-api/middleware-and-routing/auth-middleware/optional-auth-mw",
+          "express-api/middleware-and-routing/auth-middleware/can-access-resource"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization/ownership-and-guards",
+          "system-design-crud/multi-tenancy/tenant-scoping",
+          "crud-relations/parent-child/scoped-children"
+        ],
+        "sig": "req\\.user|\\b401\\b|\\b403\\b|ownership|owner check|not yours"
+      },
+      {
+        "id": "express-api/middleware-and-routing/specific-routes-first",
+        "idea": "Routes match in registration order, so specific paths (/todos/stats) must come before parameterized ones (/todos/:id).",
+        "why": "\"stats\" being treated as an id is a common routing bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/middleware-and-routing/routing"
+        ],
+        "exercises": [
+          "express-api/middleware-and-routing/routing/http-router-mount",
+          "express-api/middleware-and-routing/routing/http-nested-router",
+          "express-api/middleware-and-routing/routing/quiz-route-order",
+          "express-api/middleware-and-routing/routing/output-pathfor-roundtrip",
+          "express-api/middleware-and-routing/routing/explain-route-order",
+          "express-api/middleware-and-routing/routing/segments-of-pattern",
+          "express-api/middleware-and-routing/routing/match-route",
+          "express-api/middleware-and-routing/routing/path-for-pattern"
+        ],
+        "laterCourses": [
+          "api-design/resource-modeling/route-patterns"
+        ],
+        "sig": "route order|registration order|\\/:id.{0,40}(before|after)|shadow(s|ed)? (the )?route"
+      },
+      {
+        "id": "express-api/middleware-and-routing/test-over-http",
+        "idea": "Test the assembled API over real HTTP: status, headers and body for each route, including error paths.",
+        "why": "Unit-tested handlers can still be wired wrong; integration tests catch it.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "express-api/middleware-and-routing/rest-integration"
+        ],
+        "exercises": [
+          "express-api/middleware-and-routing/rest-integration/test-notes-api-http"
+        ],
+        "laterCourses": [
+          "testing-quality",
+          "engineering-practice/practice/testing",
+          "project-task-api"
+        ],
+        "sig": "over (real )?HTTP|integration test|listen\\(0"
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, SA, sol, rubric, DB } from './_dd.mjs';
+import { t, has, ref, S, SA, sol, rubric, DB, withFrozenInputs } from './_dd.mjs';
 
 const M = 'event-sourcing-workflows';
 
@@ -314,9 +314,9 @@ The caller says which version its decision was based on. If the stream moved, th
       { text: 'The command succeeds and returns `{ version: 4, position: 9001 }`. The list projection has not processed 9,001 yet.',
         question: 'If the UI immediately re-fetches the list, what does the user see?', options: ['The old name: the projection is 11 events behind', 'The new name', 'An error'], answer: 0 },
       { text: 'The list still shows the old name. That looks like a lost write to the user, even though nothing was lost.',
-        question: 'Which fix keeps the projection asynchronous?', options: ['Return the position and have the read wait until the checkpoint is at least 9,001 (with a timeout)', 'Make the projection update inside the command transaction', 'Tell users to refresh again'], answer: 0 },
+        question: 'Which fix keeps the projection asynchronous?', options: ['Return the position; the read waits until the checkpoint reaches 9,001', 'Update the projection inside the command transaction so it is never behind', 'Tell users to refresh again'], answer: 0 },
       { text: 'The read endpoint accepts `minPosition=9001` and waits briefly (or polls) until the projection checkpoint reaches it. Alternatively the client shows the new name optimistically, since it already knows it.',
-        question: 'What should you monitor?', options: ['Projection lag: head position minus each checkpoint', 'Number of event types', 'Size of the snapshots table'], answer: 0 },
+        question: 'What should you monitor?', options: ['Projection lag: head position minus each checkpoint', 'Number of event types', 'Size of the snapshots table and how fast it is growing'], answer: 0 },
       { text: 'Alert on projection lag per projection; a stuck projection silently serves old data. This is the same read-your-writes idea as LSN tokens with replicas (M3), applied to read models.' },
     ],
     hints: ['Compare the event position with the checkpoint.'],
@@ -334,7 +334,8 @@ The caller says which version its decision was based on. If the stream moved, th
         const events = ${JSON.stringify(ACCOUNT_EVENTS)};
         assert.deepStrictEqual(mod.foldAccount(events), { status: 'open', balance: 75, version: 4 });
         assert.deepStrictEqual(mod.foldAccount([]), { status: 'none', balance: 0, version: 0 });
-        assert.deepStrictEqual(mod.foldAccount([...events, { version: 5, type: 'Closed' }, { version: 6, type: 'NoteAdded' }]), { status: 'closed', balance: 75, version: 6 });`),
+        assert.deepStrictEqual(mod.foldAccount([...events, { version: 5, type: 'Closed' }, { version: 6, type: 'NoteAdded' }]), { status: 'closed', balance: 75, version: 6 });
+        assert.deepStrictEqual(mod.foldAccount([...events, { version: 5, type: 'NoteAdded' }]), { status: 'open', balance: 75, version: 5 }, 'an unrelated event changes only the version');`),
       t('a gap in the stream is an error', has('foldAccount') + `
         assert.throws(() => mod.foldAccount([{ version: 1, type: 'Opened' }, { version: 3, type: 'Deposited', amount: 1 }]), /version gap: expected 2, got 3/);`),
     ],
@@ -342,7 +343,7 @@ The caller says which version its decision was based on. If the stream moved, th
     explanation: 'State is a pure function of the events, so any past state can be rebuilt by folding a prefix. The gap check catches a corrupted or partially loaded stream instead of silently computing a wrong balance. Courses 26 and 40 folded order events the same way; the difference here is that the fold is the only way to read the data.',
     skills: ['event-sourcing', 'reducers'],
   }),
-  codeEx({
+  withFrozenInputs(codeEx({
     slug: 'append-events',
     title: 'Optimistic append',
     prompt: 'Export `appendEvents(stream, expectedVersion, events)`. `stream` is `{ id, events }` where the current version is `events.length`. If `expectedVersion` differs, throw `Error(\'version conflict: expected X, actual Y\')`. Otherwise return a **new** stream with the events appended, each given `version` = previous version + 1. Never mutate the input.',
@@ -363,7 +364,7 @@ The caller says which version its decision was based on. If the stream moved, th
     explanation: 'Two withdrawals that both loaded version 2 and checked the balance cannot both append version 3: the second gets a conflict, reloads, and sees the first withdrawal. That is optimistic concurrency at the aggregate level, with no locks held while the command thinks.',
     skills: ['event-sourcing', 'immutability'],
     reviewOf: ref(M, 'event-sourcing-cqrs', 'create-event-store'),
-  }),
+  }), 'appendEvents', [{ id: 'acct-9', events: [{ type: 'Opened', version: 1 }] }, 1, [{ type: 'Deposited', amount: 4 }, { type: 'Withdrawn', amount: 1 }]]),
   fnEx({
     slug: 'project-balances',
     title: 'An idempotent projection',
@@ -395,7 +396,7 @@ The caller says which version its decision was based on. If the stream moved, th
     explanation: 'The billing projection is 2,001 events behind: either it is slow or it is stuck on a poison event. Lag per projection, alerted on, is the CQRS equivalent of replica-lag monitoring.',
     skills: ['event-sourcing', 'observability'],
   }),
-  codeEx({
+  [[{ schema: 1, type: 'Deposited', account: 'A', amount: 2.5 }], [{ schema: 2, type: 'Withdrawn', account: 'B', amountCents: 500, currency: 'EUR' }]].reduce((ex, args) => withFrozenInputs(ex, 'upcast', args), codeEx({
     slug: 'upcast-event',
     title: 'Upcast old events',
     prompt:
@@ -419,7 +420,7 @@ The caller says which version its decision was based on. If the stream moved, th
     hints: ['Chain the steps with `if (e.schema === 1)` then `if (e.schema === 2)` so a v1 event goes through both.', 'Destructure to drop the old field: `const { amount, ...rest } = e`.'],
     explanation: 'Upcasting keeps history immutable while letting the code see one shape. Each step only knows the previous version, so adding schema 4 later means writing one more step. Fractional dollars are a classic reason for a v2: integer cents avoid floating-point drift in balances.',
     skills: ['event-sourcing', 'immutability'],
-  }),
+  })),
   writtenEx({
     slug: 'written-should-we-es',
     title: 'Mock answer: should invoicing use event sourcing?',
@@ -551,6 +552,11 @@ The caller says which version its decision was based on. If the stream moved, th
         assert.deepStrictEqual(loaded, { state: { balance: 50, open: true }, version: 5, fromSnapshot: true, replayed: 1 });
         const all = db.prepare("SELECT type, data FROM events WHERE stream_id = 'a' ORDER BY version").all().map((r) => ({ ...JSON.parse(r.data), type: r.type }));
         assert.deepStrictEqual(loaded.state, all.reduce(fold, { balance: 0 }), 'snapshot + tail equals a full fold');`),
+      t('load replays events in version order', DB + has('createEventStore') + `
+        const fold = (s, e) => ({ ...s, log: [...s.log, e.type] });
+        const store = mod.createEventStore(db, { snapshotEvery: 100, fold, initial: { log: [] } });
+        store.append('o', 0, [{ type: 'Opened' }, { type: 'Renamed' }, { type: 'Closed' }]);
+        assert.deepStrictEqual(store.load('o').state.log, ['Opened', 'Renamed', 'Closed']);`),
     ],
     hints: ['`COALESCE(MAX(version), 0)` gives the current version of an empty stream.', 'Do the version check, inserts and snapshot inside one BEGIN/COMMIT with ROLLBACK in the catch.', 'Upsert snapshots with `ON CONFLICT (stream_id) DO UPDATE`.'],
     explanation: 'The UNIQUE constraint makes the version check race-proof: even if two processes both read version 2, only one can insert version 3, and the loser sees a conflict. Snapshots are a cache of the fold, written in the same transaction as the events that justify them, so "snapshot plus tail equals full fold" always holds. SQLite here is real; a production store would add a global position column for projections.',
@@ -625,11 +631,11 @@ The step counter is the only state: the workflow function is re-run from the sta
     prompt: 'An order workflow runs `reserve -> charge -> ship`. A deploy changes it to `reserve -> fraudCheck -> charge -> ship`. Instance #8812 had already completed reserve and charge before the deploy, then its worker restarted.',
     steps: [
       { text: 'The new worker replays #8812\'s history `[reserve, charge]` against the new code. Step 0 asks for reserve: it matches and returns the recorded result.',
-        question: 'What happens at step 1?', options: ['The code asks for fraudCheck but the history says charge: nondeterminism', 'fraudCheck runs and the workflow continues', 'charge runs again'], answer: 0 },
+        question: 'What happens at step 1?', options: ['The code asks for fraudCheck but the history says charge: nondeterminism', 'The new fraudCheck step runs on replay, and each in-flight workflow continues', 'charge runs again'], answer: 0 },
       { text: 'The engine detects that history and code disagree and fails the replay. Silently running fraudCheck would act on a past that never happened: the charge already happened without it.',
         question: 'How should the change have been shipped?', options: ['Guard the new step with a version/patch check so old instances keep the old path', 'Restart all in-flight workflows from scratch', 'Edit the stored histories to insert fraudCheck'], answer: 0 },
       { text: 'With a patch marker, new instances record "patched: fraud-check" and take the new path; replays of old histories without the marker take the old path. Once no old instances remain, the old branch is deleted.',
-        question: 'What else must be true of the activities themselves?', options: ['They must be idempotent: a crash after the side effect but before recording repeats them', 'They must be pure functions', 'They must finish within one second'], answer: 0 },
+        question: 'What else must be true of the activities themselves?', options: ['Idempotent: a crash after the effect but before it is recorded repeats it', 'They must be pure functions with no side effects, just like workflow code', 'They must finish within one second'], answer: 0 },
       { text: 'Activities are at-least-once, so `charge` needs an idempotency key (the workflow id plus step). Interview summary: determinism is a contract of the workflow code, versioning is how you change it safely, and idempotency is still your job inside activities.' },
     ],
     hints: ['Replay matches code against history step by step.'],
@@ -669,6 +675,19 @@ The step counter is the only state: the workflow function is re-run from the sta
         a.schedule('t1', 10, { n: 1 });
         assert.deepStrictEqual(b.claimDue(10), [{ id: 't1', payload: { n: 1 } }]);
         assert.deepStrictEqual(a.claimDue(10), []);`),
+      t('claims in due order, all or nothing', DB + has('createTimerStore') + `
+        const timers = mod.createTimerStore(db);
+        timers.schedule('late', 30, { n: 3 });
+        timers.schedule('mid', 20, { n: 2 });
+        timers.schedule('early', 10, { n: 1 });
+        assert.deepStrictEqual(timers.claimDue(25).map((x) => x.id), ['early', 'mid'], 'earliest due first');
+        timers.schedule('ok', 40, {});
+        timers.schedule('zz-boom', 41, {});
+        db.exec("CREATE TRIGGER boom BEFORE UPDATE ON timers WHEN NEW.id = 'zz-boom' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+        assert.throws(() => timers.claimDue(50), /boom/);
+        assert.equal(db.prepare("SELECT status FROM timers WHERE id = 'late'").get().status, 'pending', 'a failed claim marks nothing');
+        db.exec('DROP TRIGGER boom');
+        db.exec('BEGIN'); db.exec('ROLLBACK');`),
     ],
     hints: ['`INSERT OR IGNORE` makes schedule idempotent; check `.changes`.', 'Guard the fired update with `AND status = \'pending\'`.'],
     explanation: 'Deadlines live in the database, so they survive deploys and crashes, and the claim marks them fired in the same transaction that selects them. With several pollers on Postgres you would add `FOR UPDATE SKIP LOCKED` to the select (M1); SQLite serializes writers, so the transaction is enough here.',
@@ -683,6 +702,7 @@ The step counter is the only state: the workflow function is re-run from the sta
       [[{ id: 'b', dueAt: 100, status: 'pending' }, { id: 'a', dueAt: 100, status: 'pending' }, { id: 'c', dueAt: 50, status: 'fired' }, { id: 'd', dueAt: 300, status: 'pending' }, { id: 'e', dueAt: 200, status: 'pending' }], 150],
       [[{ id: 'x', dueAt: 10, status: 'cancelled' }], 999],
       [[], 0],
+      [[{ id: 'n', dueAt: 100, status: 'pending' }, { id: 'f', dueAt: 101, status: 'pending' }], 100],
     ].map((args) => ({ args, expect: fireDue(...args) })),
     starter: S('fireDue(timers, now)'),
     solution: sol(fireDue),
@@ -721,6 +741,7 @@ The step counter is the only state: the workflow function is re-run from the sta
       [[{ name: 'reserve' }, { name: 'charge' }], [{ name: 'reserve' }, { name: 'charge' }, { name: 'ship' }]],
       [[{ name: 'reserve' }, { name: 'charge' }, { name: 'ship' }], [{ name: 'reserve' }]],
       [[], [{ name: 'reserve' }]],
+      [[{ name: 'reserve' }, { name: 'charge' }], [{ name: 'reserve' }, { name: 'charge' }]],
     ].map((args) => ({ args, expect: nondeterminismCheck(...args) })),
     starter: S('nondeterminismCheck(history, commands)'),
     solution: sol(nondeterminismCheck),

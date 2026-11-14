@@ -1,0 +1,100 @@
+{
+  "_doc": "Courses moved out of the guided path (2026-11-12 council review, opus55review/). An archived course stays fully usable from the Archive page (/archive): lessons, exercises and earned progress are kept, but Today, the Path, Next lesson, stretch picks and practice drills skip it. Add an entry to archive a course; delete the entry to restore it. replacedBy lists the courses that now cover the material.",
+  "courses": {
+    "algorithms": {
+      "date": "2026-11-12",
+      "reason": "Its two-pointer, sliding-window, binary-search and hash-map patterns duplicate Coding Interview Patterns, which teaches them in interview form; big-O and accidental quadratics also appear in Performance & Caching.",
+      "replacedBy": ["interview-coding", "performance-caching"]
+    },
+    "functional-patterns": {
+      "date": "2026-11-12",
+      "reason": "Currying and point-free style are rarely used in CRUD codebases. Its useful parts (memoize, debounce, immutable updates, composition) are taught in Functions Deep Dive, Performance & Caching and React State.",
+      "replacedBy": ["functions-deep", "performance-caching", "react-state"]
+    },
+    "project-blog": {
+      "date": "2026-11-12",
+      "reason": "A simulated project whose markdown renderer and RSS feed are far from day-to-day CRUD work. Safe rendering, moderation and roles are covered in Web Security & Auth (auth-flows) and the CRUD craft track; real projects now run through the bf CLI on the Projects page.",
+      "replacedBy": ["auth-flows", "crud-updates", "project-task-api"]
+    },
+    "security-auth": {
+      "date": "2026-11-14",
+      "reason": "Merged into Web Security & Auth (auth-flows), lesson by lesson: allowlist validation, escaping and normalization (untrusted-input), roles and ownership guards (authorization), SQL injection, CSRF, redirects and rate limits (web-attacks), signed tokens and HMAC (email-verification links, CSRF tokens, ID tokens), and sessions (a hardened session store). Ported items: 6 recall cards, 6 spot-the-bug items, quiz-revocation and quiz-hmac-purpose; its ideas live on as auth-flows ideas with the old ids as aliases. Not ported: the SHA-256 digest lesson (owned by Node.js Core crypto-and-ids), the object-spread 'sessions as pure functions' drills, and the 19-item systems view (security at scale belongs to Security Architecture).",
+      "replacedBy": ["auth-flows"]
+    },
+    "design-patterns": {
+      "date": "2026-11-14",
+      "reason": "Folded into other courses (B CUT, README §4): dependency injection, adapters and facades, strategy and observer, and state machines are now the Code design module of Engineering Practice (16); repository and unit of work moved to Data Access & ORMs (39). The remaining lessons (factories, decorators and proxies, command and chain, refactoring) stay readable here.",
+      "replacedBy": ["engineering-practice", "data-access"]
+    },
+    "realtime-events": {
+      "date": "2026-11-14",
+      "reason": "Merged into Background Work & Live Updates (background-jobs): its SSE, reconnect and heartbeat, presence and ordering, and transport lessons now form the live-updates module there. Its job-queue module duplicated background-jobs, and its emitter and broker rebuilds are covered by node-core.",
+      "replacedBy": ["background-jobs"]
+    },
+    "web-a11y-html": {
+      "date": "2026-11-14",
+      "reason": "Its practical core moved onto a real DOM graded with Testing Library: escaping text, attributes and URLs (Browser & DOM, escaping-contexts), keyboard patterns and focus (Browser & DOM, keyboard-focus), and labels, fieldsets, ARIA state, live regions, error wiring and native validation (Accessible Forms & UX, form-markup, native-validation and accessible-errors), where getByRole and getByLabelText compute the real accessible name instead of a hand-written one. Not ported: landmarks and heading outlines, data tables, and the contrast-ratio and mini-linter auditing lessons; they stay readable here as reference.",
+      "replacedBy": ["dom-browser", "forms-ux"]
+    },
+    "system-design-case-studies": {
+      "date": "2026-11-14",
+      "reason": "Its seven classic cases used their own case format. The ones that matter most for CRUD and SaaS interviews (URL shortener, payments ledger, feed fan-out, chat presence) were rebuilt in the Case Library on one template with clarifying questions, estimates, diagrams and follow-ups, reusing its tested drills. The rate limiter, uploads and autocomplete cases stay readable here.",
+      "replacedBy": ["design-mock-loops", "system-design-fundamentals"]
+    },
+    "system-design-crud-cases": {
+      "date": "2026-11-14",
+      "reason": "Its CRUD cases (orders, bookings, a multi-tenant tracker, a public API with webhooks) were rebuilt in the Case Library on one template with clarifying questions, estimates, diagrams and follow-ups, reusing its tested SQLite drills. The admin-reporting and collaborative-editing cases stay readable here.",
+      "replacedBy": ["design-mock-loops", "system-design-crud"]
+    },
+    "css-layout": {
+      "date": "2026-11-14",
+      "reason": "Layout cannot be practised honestly with pure functions: the course computes flex and grid sizing in JavaScript, which does not transfer to building layouts in a browser. Its concept lessons (specificity, the cascade, the box model, flexbox, grid, media queries, tokens) stay readable from the Archive page.",
+      "replacedBy": []
+    },
+    "client-state": {
+      "date": "2026-11-14",
+      "reason": "Merged into React App Architecture (react-patterns). Its state-taxonomy, normalized-state, mini-store and selectors lessons were ported into react-patterns as the Client State module (with a real useSyncExternalStore item), and its query cache, invalidation, optimistic updates and pagination are taught there on real components in the Server State module. Not carried over: the middleware/thunks lesson and the memoized-selectors lesson (createSelector-style memoizers; react-patterns keeps selector equality and memo-rules instead) and the hand-built server cache internals (hash keys, stale-while-revalidate timing; react-state systems-view keeps swr-read).",
+      "replacedBy": ["react-patterns"]
+    },
+    "git-workflow": {
+      "date": "2026-11-14",
+      "reason": "Git internals were simulated as plain data and learners never ran git (B-09). The practice now happens in the bf project ship-it, steps 1-5 and 10, with real git in seeded repositories (focused commits and .gitignore, a merge conflict, rebase -i with a fixup, a reflog rescue, bisect plus revert, an annotated release tag). Its mental-model quizzes, spot-the-bug items and worked examples moved to Ship It: concepts (modules git-model and git-history); the commit/merge/cherry-pick simulators were not carried over.",
+      "replacedBy": ["ship-it-concepts"]
+    },
+    "node-tooling": {
+      "date": "2026-11-14",
+      "reason": "Its practice was building tools by hand (semver, dotenv and lockfile parsers, a lint engine, module resolvers) rather than using them (B-09). Ship It: concepts keeps its judgement items on package.json sections, semver ranges and bumps (including the 0.x caret), lockfiles and npm ci, npm scripts, strict env config (Boolean(\"false\")), module formats, linting and workspaces; the bf project ship-it, steps 6 and 10, applies them to a real service.",
+      "replacedBy": ["ship-it-concepts"]
+    },
+    "deployment-ops": {
+      "date": "2026-11-14",
+      "reason": "Dockerfiles, pipelines and deploys were modeled as in-memory simulations (B-09). The real files are now practised in the bf project ship-it: step 7 (JSON logs, a health check that can fail, graceful SIGTERM shutdown), step 8 (Dockerfile) and step 9 (CI workflow). Ship It: concepts keeps the concept, spot and quiz items and is the home of what the project does not cover: health versus readiness checks, rolling, blue-green and canary deploys, feature flags with sticky percentage rollouts, and incident logs.",
+      "replacedBy": ["ship-it-concepts"]
+    },
+    "project-inventory": {
+      "date": "2026-11-14",
+      "reason": "A simulated project of single functions with no real build. The real inventory-api project (/projects/inventory-api, with bf check) covers the same domain: stock ledger, reservations, CSV import, low-stock reports, an outbox worker and supplier webhooks. Its lessons map to the CRUD craft and SQL courses.",
+      "replacedBy": ["crud-updates", "crud-lists", "sql-advanced", "system-design-crud"]
+    },
+    "project-expenses": {
+      "date": "2026-11-14",
+      "reason": "It claimed React + API but simulated React with element trees. The real task-web project (/projects/task-web) builds a React client against the task-api with real React grading; budgets, forms and optimistic sync are covered by the React and full-stack courses.",
+      "replacedBy": ["react-patterns", "react-state", "forms-ux", "fullstack-crud"]
+    },
+    "code-reading": {
+      "date": "2026-11-14",
+      "reason": "Its strategy modules (entry points and call graphs, data flow, summaries and contracts, learning from tests, extending a module, refactoring and diff review) moved to Reading a Codebase in the code-reading track; its tracing module duplicated Reading JavaScript. Its id also collided with the code-reading track id.",
+      "replacedBy": ["read-codebase", "read-js"]
+    },
+    "system-design-interview": {
+      "date": "2026-11-14",
+      "reason": "Its framework, estimation, API and data model, and trade-off modules were merged into course 55, \"The Design Interview: Method and Scoring\" (the code drills that encoded rubric heuristics or transcribed formulas were cut, review C R2/C-04), and its fresh prompts moved to the case library (course 62) and the Mock interview page.",
+      "replacedBy": ["design-leveling", "design-mock-loops"]
+    },
+    "architecture-evolution": {
+      "date": "2026-11-14",
+      "reason": "Split in the 2026-11 council review (C R7). Module 1 (reviewing a design, review feedback) moved to Critique this design; modules 2-5 (architecture smells, the strangler fig, moving live data, legacy strategy) merged into Production and evolution. Their exercises live on there with new ids.",
+      "replacedBy": ["critique-design", "production-architecture"]
+    }
+  }
+}

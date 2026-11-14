@@ -1,0 +1,343 @@
+{
+  "course": "project-task-api",
+  "modules": {
+    "domain-model": [
+      {
+        "id": "project-task-api/domain-model/validate-once-all-errors",
+        "idea": "Validate and normalize input once at the boundary, and return every field error in one 400 response with a stable shape.",
+        "why": "Clients (and task-web) render field errors from that shape.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/domain-model/validation"
+        ],
+        "exercises": [
+          "project-task-api/domain-model/validation/validate-title",
+          "project-task-api/domain-model/validation/validate-signup",
+          "project-task-api/domain-model/validation/quiz-collect-errors",
+          "project-task-api/domain-model/validation/spot-or-instead-of-and",
+          "project-task-api/domain-model/validation/is-valid-date",
+          "project-task-api/domain-model/validation/validate-tags"
+        ],
+        "laterCourses": [
+          "project:task-api/validation",
+          "project:task-web/create"
+        ]
+      },
+      {
+        "id": "project-task-api/domain-model/status-as-state-machine",
+        "idea": "Status is a state machine with allowed transitions; an illegal transition is rejected with the house status for it, never silently applied.",
+        "why": "Status fields are in every CRUD domain (orders, tickets, invoices).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/domain-model/status-rules"
+        ],
+        "exercises": [
+          "project-task-api/domain-model/status-rules/can-transition",
+          "project-task-api/domain-model/status-rules/quiz-transition-table",
+          "project-task-api/domain-model/status-rules/allowed-actions",
+          "project-task-api/domain-model/status-rules/apply-status",
+          "project-task-api/domain-model/status-rules/apply-patch",
+          "project-task-api/domain-model/status-rules/worked-apply-status"
+        ],
+        "laterCourses": [
+          "crud-updates/json-patch",
+          "project:task-api/update"
+        ]
+      },
+      {
+        "id": "project-task-api/domain-model/patch-presence",
+        "idea": "PATCH applies only fields that are present, null clears a nullable field, and unknown fields are rejected.",
+        "why": "Retrieves crud-updates' core rule inside a real project.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/domain-model/status-rules"
+        ],
+        "exercises": [
+          "project-task-api/domain-model/status-rules/diff-tasks",
+          "project-task-api/domain-model/status-rules/spot-mutating-patch",
+          "project-task-api/domain-model/status-rules/apply-status",
+          "project-task-api/domain-model/status-rules/apply-patch",
+          "project-task-api/domain-model/status-rules/worked-apply-status"
+        ],
+        "laterCourses": [
+          "crud-updates/patch-semantics",
+          "project:task-api/update"
+        ]
+      }
+    ],
+    "persistence": [
+      {
+        "id": "project-task-api/persistence/invariants-as-constraints",
+        "idea": "Invariants live in the schema (NOT NULL, CHECK, UNIQUE, foreign keys) so the database rejects bad data whichever code path writes it.",
+        "why": "App-only validation is bypassed by scripts, jobs and future code.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "project-task-api/persistence/schema"
+        ],
+        "exercises": [
+          "project-task-api/persistence/schema/create-tasks-table",
+          "project-task-api/persistence/schema/quiz-defense-in-depth",
+          "project-task-api/persistence/schema/spot-missing-cascade",
+          "project-task-api/persistence/schema/table-columns",
+          "project-task-api/persistence/schema/worked-tags-table",
+          "project-task-api/persistence/schema/parsons-task-tags-sql"
+        ],
+        "laterCourses": [
+          "project:task-api/schema",
+          "project:inventory-api/schema"
+        ]
+      },
+      {
+        "id": "project-task-api/persistence/repository-bound-params",
+        "idea": "Repository methods use bound parameters and return mapped domain objects.",
+        "why": "Retrieves data-access and the injection rule.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/persistence/repository"
+        ],
+        "exercises": [
+          "project-task-api/persistence/repository/insert-task",
+          "project-task-api/persistence/repository/user-repo",
+          "project-task-api/persistence/repository/quiz-repo-boundary",
+          "project-task-api/persistence/repository/spot-sql-injection",
+          "project-task-api/persistence/repository/find-task",
+          "project-task-api/persistence/repository/delete-task"
+        ],
+        "laterCourses": [
+          "data-access/repositories",
+          "project:task-api/create-read"
+        ]
+      },
+      {
+        "id": "project-task-api/persistence/server-owns-ids-and-time",
+        "idea": "The server assigns ids and timestamps from an injected clock; clients never supply them.",
+        "why": "Client-set timestamps break ordering and audits; an injected clock makes tests deterministic.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/persistence/schema",
+          "project-task-api/persistence/repository"
+        ],
+        "exercises": [
+          "project-task-api/persistence/schema/create-tasks-table",
+          "project-task-api/persistence/schema/seed-database",
+          "project-task-api/persistence/repository/insert-task",
+          "project-task-api/persistence/repository/user-repo",
+          "project-task-api/persistence/repository/quiz-repo-boundary",
+          "project-task-api/persistence/repository/spot-sql-injection"
+        ],
+        "laterCourses": [
+          "project:task-api/create-read"
+        ]
+      }
+    ],
+    "handlers": [
+      {
+        "id": "project-task-api/handlers/house-status-codes",
+        "idea": "Handlers map outcomes to the house conventions: 201 + Location on create, 204 on delete, 404 for missing-or-not-yours, 409 on a stale version, 400 vs 422 as the house page says.",
+        "why": "D-12 found the app contradicting itself; one page fixes that.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "project-task-api/handlers/create-read",
+          "project-task-api/handlers/update-delete",
+          "project-task-api/handlers/routing-errors"
+        ],
+        "exercises": [
+          "project-task-api/handlers/create-read/signup-handler",
+          "project-task-api/handlers/update-delete/delete-handler",
+          "project-task-api/handlers/update-delete/bulk-complete-handler",
+          "project-task-api/handlers/routing-errors/run-pipeline",
+          "project-task-api/handlers/create-read/quiz-create-status",
+          "project-task-api/handlers/create-read/spot-missing-return"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "read-node/crud-api",
+          "project:task-api/readme"
+        ]
+      },
+      {
+        "id": "project-task-api/handlers/one-error-middleware",
+        "idea": "One error format and one error-mapping middleware make every failure look the same to clients.",
+        "why": "Clients can only handle errors they can parse.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "project-task-api/handlers/routing-errors"
+        ],
+        "exercises": [
+          "project-task-api/handlers/routing-errors/to-http-error"
+        ],
+        "laterCourses": [
+          "read-node/handlers-workers",
+          "project:task-api/validation"
+        ]
+      },
+      {
+        "id": "project-task-api/handlers/version-guarded-update",
+        "idea": "Updates carry the version the client read and fail with 409 when it is stale, which prevents lost updates.",
+        "why": "Two tabs editing the same record is daily reality.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/handlers/update-delete"
+        ],
+        "exercises": [
+          "project-task-api/handlers/update-delete/bulk-complete-handler",
+          "project-task-api/handlers/update-delete/parse-if-match",
+          "project-task-api/handlers/update-delete/complete-handler",
+          "project-task-api/handlers/update-delete/send-repo-result",
+          "project-task-api/handlers/update-delete/patch-handler",
+          "project-task-api/handlers/update-delete/worked-patch-order"
+        ],
+        "laterCourses": [
+          "project:task-api/update",
+          "project:task-web/edit",
+          "crud-lists/row-edits",
+          "distributed-data/isolation-locking"
+        ]
+      }
+    ],
+    "auth-ownership": [
+      {
+        "id": "project-task-api/auth-ownership/authn-once-in-middleware",
+        "idea": "Authenticate once in middleware that attaches the user; handlers trust req.user and never a userId from the body.",
+        "why": "Body-supplied user ids are a classic IDOR.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/auth-ownership/authentication"
+        ],
+        "exercises": [
+          "project-task-api/auth-ownership/authentication/parse-bearer",
+          "project-task-api/auth-ownership/authentication/logout",
+          "project-task-api/auth-ownership/authentication/quiz-hash-tokens",
+          "project-task-api/auth-ownership/authentication/spot-unhashed-lookup",
+          "project-task-api/auth-ownership/authentication/hash-token",
+          "project-task-api/auth-ownership/authentication/create-session"
+        ],
+        "laterCourses": [
+          "auth-flows/sessions-cookies",
+          "project:task-api/auth"
+        ]
+      },
+      {
+        "id": "project-task-api/auth-ownership/ownership-in-the-query",
+        "idea": "Every query is scoped by owner (or share), so another user's task is indistinguishable from a missing one.",
+        "why": "Retrieves auth-flows' scope-queries rule.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/auth-ownership/ownership"
+        ],
+        "exercises": [
+          "project-task-api/auth-ownership/ownership/can-access",
+          "project-task-api/auth-ownership/ownership/share-handler",
+          "project-task-api/auth-ownership/ownership/quiz-404-not-403",
+          "project-task-api/auth-ownership/ownership/spot-unscoped-update",
+          "project-task-api/auth-ownership/ownership/get-owned-task",
+          "project-task-api/auth-ownership/ownership/scoped-get-handler"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization",
+          "project:task-api/auth"
+        ]
+      },
+      {
+        "id": "project-task-api/auth-ownership/sharing-is-a-relation",
+        "idea": "Sharing is its own relation, checked in the same scoped query, with share permissions narrower than ownership.",
+        "why": "Sharing features are where ownership checks get weakened.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/auth-ownership/ownership"
+        ],
+        "exercises": [
+          "project-task-api/auth-ownership/ownership/can-access",
+          "project-task-api/auth-ownership/ownership/share-handler",
+          "project-task-api/auth-ownership/ownership/quiz-404-not-403",
+          "project-task-api/auth-ownership/ownership/list-accessible",
+          "project-task-api/auth-ownership/ownership/visible-task-ids",
+          "project-task-api/auth-ownership/ownership/authorize"
+        ],
+        "laterCourses": [
+          "security-architecture/authorization"
+        ]
+      }
+    ],
+    "lists-tests": [
+      {
+        "id": "project-task-api/lists-tests/list-contract",
+        "idea": "List endpoints validate filter and sort against allowlists, cap the limit, and page with an opaque cursor that includes a tie-breaker.",
+        "why": "The list endpoint is the most-used and most-abused route of any API.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/lists-tests/list-queries"
+        ],
+        "exercises": [
+          "project-task-api/lists-tests/list-queries/parse-list-query",
+          "project-task-api/lists-tests/list-queries/page-by-due-date",
+          "project-task-api/lists-tests/list-queries/quiz-keyset-why",
+          "project-task-api/lists-tests/list-queries/spot-order-by-injection",
+          "project-task-api/lists-tests/list-queries/build-where",
+          "project-task-api/lists-tests/list-queries/cursor-codec"
+        ],
+        "laterCourses": [
+          "crud-lists",
+          "project:task-api/list",
+          "project:inventory-api/pagination"
+        ]
+      },
+      {
+        "id": "project-task-api/lists-tests/test-over-http-fresh-db",
+        "idea": "API tests run over real HTTP against a fresh database per test and assert status, body and side effects.",
+        "why": "Step 9 grades the learner's own tests against hidden mutants.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/lists-tests/api-tests"
+        ],
+        "exercises": [
+          "project-task-api/lists-tests/api-tests/test-parse-id",
+          "project-task-api/lists-tests/api-tests/test-delete-handler",
+          "project-task-api/lists-tests/api-tests/quiz-what-to-test",
+          "project-task-api/lists-tests/api-tests/spot-swallowed-assert",
+          "project-task-api/lists-tests/api-tests/call-helper",
+          "project-task-api/lists-tests/api-tests/test-can-transition"
+        ],
+        "laterCourses": [
+          "testing-quality",
+          "project:task-api/tests"
+        ]
+      },
+      {
+        "id": "project-task-api/lists-tests/test-unhappy-paths",
+        "idea": "API tests cover the unhappy paths: 400 details, 404 for another user's task, 409 on a stale version, bad cursors.",
+        "why": "Step 9's hidden mutants are all unhappy-path bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "project-task-api/lists-tests/api-tests"
+        ],
+        "exercises": [
+          "project-task-api/lists-tests/api-tests/test-delete-handler",
+          "project-task-api/lists-tests/api-tests/quiz-what-to-test",
+          "project-task-api/lists-tests/api-tests/spot-swallowed-assert",
+          "project-task-api/lists-tests/api-tests/fake-clock",
+          "project-task-api/lists-tests/api-tests/test-create-handler",
+          "project-task-api/lists-tests/api-tests/parsons-handler-test"
+        ],
+        "laterCourses": [
+          "project:task-api/tests"
+        ]
+      }
+    ]
+  }
+}

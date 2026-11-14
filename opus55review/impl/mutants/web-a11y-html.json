@@ -1,0 +1,559 @@
+{
+ "course": "web-a11y-html",
+ "generatedAt": "2026-11-13T03:37:59.863Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 241,
+ "mutable": 86,
+ "mutants": 462,
+ "killed": 406,
+ "survived": 56,
+ "exercisesWithSurvivors": 30,
+ "byClass": {
+  "constant-return": {
+   "generated": 57,
+   "survived": 1
+  },
+  "early-return-empty": {
+   "generated": 86,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 169,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 70,
+   "survived": 38
+  },
+  "off-by-one": {
+   "generated": 36,
+   "survived": 3
+  },
+  "early-return-first": {
+   "generated": 21,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 14,
+   "survived": 11
+  },
+  "mutate-input": {
+   "generated": 9,
+   "survived": 3
+  }
+ },
+ "survivors": {
+  "web-a11y-html/aria-keyboard/aria-states/hidden-focusable": [
+   {
+    "class": "guard-order",
+    "description": "guard `n.attrs.tabindex !== undefined` and guard `n.tag === 'a'` swapped",
+    "line": 2,
+    "diff": "  function focusable(n) {\n-   if (n.attrs.tabindex !== undefined) return parseInt(n.attrs.tabindex, 10) >= 0;\n-   if (n.tag === 'a') return n.attrs.href !== undefined;\n+   if (n.tag === 'a') return n.attrs.href !== undefined;\n+   if (n.attrs.tabindex !== undefined) return parseInt(n.attrs.tabindex, 10) >= 0;\n    return ['button', 'input', 'select', 'textarea'].includes(n.tag) && n.attrs.disabled === undefined;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/aria-keyboard/aria-states/redundant-roles": [
+   {
+    "class": "guard-order",
+    "description": "guard `/^h[1-6]$/.test(n.tag)` and guard `n.tag === 'a'` swapped",
+    "line": 3,
+    "diff": "  function implicitRole(n) {\n-   if (/^h[1-6]$/.test(n.tag)) return 'heading';\n-   if (n.tag === 'a') return n.attrs.href !== undefined ? 'link' : null;\n+   if (n.tag === 'a') return n.attrs.href !== undefined ? 'link' : null;\n+   if (/^h[1-6]$/.test(n.tag)) return 'heading';\n    return IMPLICIT[n.tag] ?? null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/listbox-reducer-challenge": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `en[en.length - 1]`",
+    "line": 28,
+    "diff": "      case 'Home': return en.length && en[0] !== state.active ? { ...state, active: en[0] } : state;\n-     case 'End': return en.length && en[en.length - 1] !== state.active ? { ...state, active: en[en.length - 1] } : state;\n+     case 'End': return en.length && en[en.length - 0] !== state.active ? { ...state, active: en[en.length - 1] } : state;\n      case 'Enter': case ' ': return { ...state, selected: state.active, open: false, active: null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...state, … }` → `Object.assign(state, …)` (writes into the input)",
+    "line": 18,
+    "diff": "      if (!o || o.disabled) return state;\n-     return { ...state, selected: event.index, open: false, active: null };\n+     return Object.assign(state, { selected: event.index, open: false, active: null });\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/next-enabled": [
+   {
+    "class": "guard-order",
+    "description": "guard `enabled.length === 0` and guard `key === 'Home'` swapped",
+    "line": 4,
+    "diff": "    const enabled = disabled.map((d, i) => (d ? -1 : i)).filter((i) => i >= 0);\n-   if (enabled.length === 0) return current;\n-   if (key === 'Home') return enabled[0];\n+   if (key === 'Home') return enabled[0];\n+   if (enabled.length === 0) return current;\n    if (key === 'End') return enabled[enabled.length - 1];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `k <= n`",
+    "line": 11,
+    "diff": "    if (step === 0) return current;\n-   for (let k = 1; k <= n; k++) {\n+   for (let k = 1; k < n; k++) {\n      const i = (((current + step * k) % n) + n) % n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `key === 'Home'` and guard `key === 'End'` swapped",
+    "line": 5,
+    "diff": "    if (enabled.length === 0) return current;\n-   if (key === 'Home') return enabled[0];\n-   if (key === 'End') return enabled[enabled.length - 1];\n+   if (key === 'End') return enabled[enabled.length - 1];\n+   if (key === 'Home') return enabled[0];\n    let step = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/roving-tabindex": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `active >= 0`",
+    "line": 2,
+    "diff": "  export function rovingTabindex(count, active) {\n-   const a = active >= 0 && active < count ? active : 0;\n+   const a = active > 0 && active < count ? active : 0;\n    return Array.from({ length: count }, (_, i) => (i === a ? '0' : '-1'));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `active >= 0`",
+    "line": 2,
+    "diff": "  export function rovingTabindex(count, active) {\n-   const a = active >= 0 && active < count ? active : 0;\n+   const a = active >= 1 && active < count ? active : 0;\n    return Array.from({ length: count }, (_, i) => (i === a ? '0' : '-1'));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `active < count`",
+    "line": 2,
+    "diff": "  export function rovingTabindex(count, active) {\n-   const a = active >= 0 && active < count ? active : 0;\n+   const a = active >= 0 && active <= count ? active : 0;\n    return Array.from({ length: count }, (_, i) => (i === a ? '0' : '-1'));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/tab-order": [
+   {
+    "class": "constant-return",
+    "description": "`tabOrder` returns the first case's expected value `[\"promo\",\"buy\",\"chat\",\"logo\",\"q\",\"card\",\"note\"]` for every input",
+    "line": 11,
+    "diff": "  }\n- export function tabOrder(tree) {\n+ export function tabOrder(tree) { return [\"promo\",\"buy\",\"chat\",\"logo\",\"q\",\"card\",\"note\"];\n    const items = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every test expects the same value: add a case with a different answer."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `n.tag === 'a'` and guard `n.tag === 'input'` swapped",
+    "line": 7,
+    "diff": "    }\n-   if (n.tag === 'a') return n.attrs.href !== undefined ? 0 : null;\n-   if (n.tag === 'input') return n.attrs.type === 'hidden' ? null : 0;\n+   if (n.tag === 'input') return n.attrs.type === 'hidden' ? null : 0;\n+   if (n.tag === 'a') return n.attrs.href !== undefined ? 0 : null;\n    return ['button', 'select', 'textarea'].includes(n.tag) ? 0 : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/typeahead": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `k <= n`",
+    "line": 4,
+    "diff": "    const c = char.toLowerCase();\n-   for (let k = 1; k <= n; k++) {\n+   for (let k = 1; k < n; k++) {\n      const i = (current + k) % n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/audit-page-capstone": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `style.size >= 18.66`",
+    "line": 63,
+    "diff": "      if (n.children.some((c) => typeof c === 'string' && c.trim())) {\n-       const large = style.size >= 24 || (style.bold && style.size >= 18.66);\n+       const large = style.size >= 24 || (style.bold && style.size > 18.66);\n        const need = large ? 3 : 4.5;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `r < need`",
+    "line": 66,
+    "diff": "        const r = contrastRatio(style.color, style.bg);\n-       if (r < need) issues.push({ severity: 'error', rule: 'contrast', target, detail: (Math.floor(r * 100) / 100).toFixed(2) + ':1 < ' + need + ':1' });\n+       if (r <= need) issues.push({ severity: 'error', rule: 'contrast', target, detail: (Math.floor(r * 100) / 100).toFixed(2) + ':1 < ' + need + ':1' });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/contrast-ratio": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `v <= 0.04045`",
+    "line": 11,
+    "diff": "      const v = c / 255;\n-     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;\n+     return v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;\n    });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/format-report": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x < y`",
+    "line": 2,
+    "diff": "  const SEVERITY = { error: 0, warning: 1, info: 2 };\n- const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);\n+ const cmp = (x, y) => (x <= y ? -1 : x > y ? 1 : 0);\n  function sortIssues(issues) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `x > y`",
+    "line": 2,
+    "diff": "  const SEVERITY = { error: 0, warning: 1, info: 2 };\n- const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);\n+ const cmp = (x, y) => (x < y ? -1 : x >= y ? 1 : 0);\n  function sortIssues(issues) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/is-large-text": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `sizePx >= 18.66`",
+    "line": 2,
+    "diff": "  export function isLargeText({ sizePx, bold }) {\n-   return sizePx >= 24 || (bold === true && sizePx >= 18.66);\n+   return sizePx >= 24 || (bold === true && sizePx > 18.66);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/palette-report": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `r < need`",
+    "line": 26,
+    "diff": "      const need = large ? 3 : 4.5;\n-     if (r < need) rows.push({ r, i, line: fg + ' on ' + bg + ': ' + (Math.floor(r * 100) / 100).toFixed(2) + ':1 needs ' + need + ':1' });\n+     if (r <= need) rows.push({ r, i, line: fg + ' on ' + bg + ': ' + (Math.floor(r * 100) / 100).toFixed(2) + ':1 needs ' + need + ':1' });\n    });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `v <= 0.04045`",
+    "line": 11,
+    "diff": "      const v = c / 255;\n-     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;\n+     return v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;\n    });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/relative-luminance": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `v <= 0.04045`",
+    "line": 11,
+    "diff": "      const v = c / 255;\n-     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;\n+     return v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;\n    });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/contrast-reports/sort-issues": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `issues.sort()` sorts the input in place",
+    "line": 4,
+    "diff": "  export function sortIssues(issues) {\n-   return [...issues].sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || cmp(a.rule, b.rule) || cmp(a.target, b.target));\n+   return issues.sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || cmp(a.rule, b.rule) || cmp(a.target, b.target));\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x < y`",
+    "line": 2,
+    "diff": "  const SEVERITY = { error: 0, warning: 1, info: 2 };\n- const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);\n+ const cmp = (x, y) => (x <= y ? -1 : x > y ? 1 : 0);\n  export function sortIssues(issues) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/mini-linters/lint-page-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x < y`",
+    "line": 28,
+    "diff": "    }\n-   const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);\n+   const cmp = (x, y) => (x <= y ? -1 : x > y ? 1 : 0);\n    return findings.sort((p, q) => cmp(p.rule, q.rule) || cmp(p.target, q.target));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/auditing/systems-view/aggregate-issues": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.rule > b.rule`",
+    "line": 13,
+    "diff": "      .map(([rule, r]) => ({ rule, pages: r.urls.size, occurrences: r.occurrences }))\n-     .sort((a, b) => b.pages - a.pages || b.occurrences - a.occurrences || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0));\n+     .sort((a, b) => b.pages - a.pages || b.occurrences - a.occurrences || (a.rule < b.rule ? -1 : a.rule >= b.rule ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.rule < b.rule`",
+    "line": 13,
+    "diff": "      .map(([rule, r]) => ({ rule, pages: r.urls.size, occurrences: r.occurrences }))\n-     .sort((a, b) => b.pages - a.pages || b.occurrences - a.occurrences || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0));\n+     .sort((a, b) => b.pages - a.pages || b.occurrences - a.occurrences || (a.rule <= b.rule ? -1 : a.rule > b.rule ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "web-a11y-html/auditing/systems-view/new-and-fixed": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 6,
+    "diff": "    const cur = toMap(current);\n-   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);\n+   const cmp = (a, b) => (a <= b ? -1 : a > b ? 1 : 0);\n    const order = (a, b) => cmp(a.rule, b.rule) || cmp(a.url, b.url) || cmp(a.path, b.path);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/escaping/text-attribute-escaping/serialize-challenge": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof node === 'string'` and guard `!/^[a-z][a-z0-9-]*$/.test(node.tag)` swapped",
+    "line": 5,
+    "diff": "  export function serialize(node) {\n-   if (typeof node === 'string') return escapeText(node);\n-   if (!/^[a-z][a-z0-9-]*$/.test(node.tag)) throw new Error('invalid tag: ' + node.tag);\n+   if (!/^[a-z][a-z0-9-]*$/.test(node.tag)) throw new Error('invalid tag: ' + node.tag);\n+   if (typeof node === 'string') return escapeText(node);\n    let attrs = '';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/html-tagged-template": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof v === 'object' && typeof v.__html` and guard `Array.isArray(v)` swapped",
+    "line": 4,
+    "diff": "    if (v === null || v === undefined || v === false) return '';\n-   if (typeof v === 'object' && typeof v.__html === 'string') return v.__html;\n-   if (Array.isArray(v)) return v.map(convert).join('');\n+   if (Array.isArray(v)) return v.map(convert).join('');\n+   if (typeof v === 'object' && typeof v.__html === 'string') return v.__html;\n    return escapeAttr(String(v));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/is-safe-url": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(b - 1) <= 32`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b > a && s.charCodeAt(b - 1) < 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a <= b && s.charCodeAt(a) <= 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `b > a`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b >= a && s.charCodeAt(b - 1) <= 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/render-comment-card": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a <= b && s.charCodeAt(a) <= 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(b - 1) <= 32`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b > a && s.charCodeAt(b - 1) < 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(a) <= 32`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a < b && s.charCodeAt(a) < 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/render-link": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(b - 1) <= 32`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b > a && s.charCodeAt(b - 1) < 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a <= b && s.charCodeAt(a) <= 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/render-template-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a <= b && s.charCodeAt(a) <= 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `b > a`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b >= a && s.charCodeAt(b - 1) <= 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(a) <= 32`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a < b && s.charCodeAt(a) < 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(b - 1) <= 32`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b > a && s.charCodeAt(b - 1) < 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/sanitize-attrs": [
+   {
+    "class": "guard-order",
+    "description": "guard `k.toLowerCase().startsWith('on')` and guard `URL_ATTRS.has(k.toLowerCase()) && !isSaf` swapped",
+    "line": 18,
+    "diff": "    for (const [k, v] of Object.entries(attrs)) {\n-     if (k.toLowerCase().startsWith('on')) continue;\n-     if (URL_ATTRS.has(k.toLowerCase()) && !isSafeUrl(String(v))) continue;\n+     if (URL_ATTRS.has(k.toLowerCase()) && !isSafeUrl(String(v))) continue;\n+     if (k.toLowerCase().startsWith('on')) continue;\n      out[k] = v;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a <= b && s.charCodeAt(a) <= 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(a) <= 32`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a < b && s.charCodeAt(a) < 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.charCodeAt(b - 1) <= 32`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b > a && s.charCodeAt(b - 1) < 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/escaping/urls-templates/url-scheme": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `b > a`",
+    "line": 6,
+    "diff": "    while (a < b && s.charCodeAt(a) <= 32) a++;\n-   while (b > a && s.charCodeAt(b - 1) <= 32) b--;\n+   while (b >= a && s.charCodeAt(b - 1) <= 32) b--;\n    const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s.slice(a, b));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let a = 0, b = s.length;\n-   while (a < b && s.charCodeAt(a) <= 32) a++;\n+   while (a <= b && s.charCodeAt(a) <= 32) a++;\n    while (b > a && s.charCodeAt(b - 1) <= 32) b--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/forms/validation-schema/build-form-challenge": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `items.length === 1`",
+    "line": 15,
+    "diff": "    if (items.length === 0) return null;\n-   const title = items.length === 1 ? 'There is 1 problem' : 'There are ' + items.length + ' problems';\n+   const title = items.length === 0 ? 'There is 1 problem' : 'There are ' + items.length + ' problems';\n    return el('div', { role: 'alert', tabindex: '-1' }, [el('h2', {}, [title]), el('ul', {}, items)]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "web-a11y-html/forms/validation-schema/validate-field": [
+   {
+    "class": "guard-order",
+    "description": "guard `v === ''` and guard `field.type === 'number' && !Number.isFin` swapped",
+    "line": 4,
+    "diff": "    const { label } = field;\n-   if (v === '') return field.required ? label + ' is required' : null;\n-   if (field.type === 'number' && !Number.isFinite(Number(v))) return label + ' must be a number';\n+   if (field.type === 'number' && !Number.isFinite(Number(v))) return label + ' must be a number';\n+   if (v === '') return field.required ? label + ' is required' : null;\n    if (field.type === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)) return label + ' must be a valid email';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `v.length < field.minLength`",
+    "line": 7,
+    "diff": "    if (field.type === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)) return label + ' must be a valid email';\n-   if (field.minLength !== undefined && v.length < field.minLength) return label + ' must be at least ' + field.minLength + ' characters';\n+   if (field.minLength !== undefined && v.length <= field.minLength) return label + ' must be at least ' + field.minLength + ' characters';\n    if (field.pattern !== undefined && !new RegExp('^(?:' + field.pattern + ')$').test(value)) return label + ' is not in the expected format';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `field.minLength !== undefined && v.lengt` and guard `field.pattern !== undefined && !new RegE` swapped",
+    "line": 7,
+    "diff": "    if (field.type === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)) return label + ' must be a valid email';\n-   if (field.minLength !== undefined && v.length < field.minLength) return label + ' must be at least ' + field.minLength + ' characters';\n-   if (field.pattern !== undefined && !new RegExp('^(?:' + field.pattern + ')$').test(value)) return label + ' is not in the expected format';\n+   if (field.pattern !== undefined && !new RegExp('^(?:' + field.pattern + ')$').test(value)) return label + ' is not in the expected format';\n+   if (field.minLength !== undefined && v.length < field.minLength) return label + ' must be at least ' + field.minLength + ' characters';\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `field.type === 'email' && !/^[^\\s@]+@[^\\` and guard `field.minLength !== undefined && v.lengt` swapped",
+    "line": 6,
+    "diff": "    if (field.type === 'number' && !Number.isFinite(Number(v))) return label + ' must be a number';\n-   if (field.type === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)) return label + ' must be a valid email';\n-   if (field.minLength !== undefined && v.length < field.minLength) return label + ' must be at least ' + field.minLength + ' characters';\n+   if (field.minLength !== undefined && v.length < field.minLength) return label + ' must be at least ' + field.minLength + ' characters';\n+   if (field.type === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)) return label + ' must be a valid email';\n    if (field.pattern !== undefined && !new RegExp('^(?:' + field.pattern + ')$').test(value)) return label + ' is not in the expected format';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "web-a11y-html/semantic-structure/landmarks-headings/heading-skips": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < levels.length`",
+    "line": 3,
+    "diff": "    const out = [];\n-   for (let i = 1; i < levels.length; i++) if (levels[i] > levels[i - 1] + 1) out.push(i);\n+   for (let i = 1; i <= levels.length; i++) if (levels[i] > levels[i - 1] + 1) out.push(i);\n    return out;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "web-a11y-html/semantic-structure/lists-tables-controls/fix-clickable-divs": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...node.attrs, … }` → `Object.assign(node.attrs, …)` (writes into the input)",
+    "line": 6,
+    "diff": "      return { tag: 'button', attrs: { ...node.attrs, type: 'button' }, children };\n-   return { tag: node.tag, attrs: { ...node.attrs }, children };\n+   return { tag: node.tag, attrs: Object.assign(node.attrs, {  }), children };\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "web-a11y-html/semantic-structure/lists-tables-controls/table-to-records": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < headers.length`",
+    "line": 11,
+    "diff": "      kids(tr, ['th', 'td']).forEach((cell, i) => {\n-       if (i < headers.length) rec[headers[i]] = text(cell).trim();\n+       if (i <= headers.length) rec[headers[i]] = text(cell).trim();\n      });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 222
+}

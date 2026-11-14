@@ -1,6 +1,6 @@
 import { lesson, module_, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 
-// Practice Lab: the whole Authentication Flows course, practiced through different teaching methods.
+// Practice Lab: the whole Web Security & Auth course, practiced through different teaching methods.
 
 const recall = lesson('recall-deck', 'Recall Deck', `
 ## How to use a recall deck
@@ -37,6 +37,17 @@ Card: *Why does a remember-me token have both a selector and a validator?*
   flashcard({ slug: 'card-oauth-state-nonce', front: 'What is the difference between OAuth `state` and OIDC `nonce`?', back: '`state` ties the **callback** to the browser that started the flow (stops login CSRF). `nonce` ties the **ID token** to that login request (stops token replay).', explanation: 'Both are random values the client stores and checks, but they protect different messages.', skills: ['authentication'] }),
   flashcard({ slug: 'card-pkce', front: 'How is a PKCE `code_challenge` computed with the S256 method?', back: '`base64url(sha256(code_verifier))`, without padding. The verifier is 43 to 128 random unreserved characters, revealed only at the token endpoint.', explanation: 'A stolen authorization code is useless without the verifier, which never travels through the browser redirect.', skills: ['authentication'] }),
   flashcard({ slug: 'card-totp-replay', front: 'How does TOTP verification stay tolerant of clock drift but reject replays?', back: 'Accept the current step ±1 (the window), and accept only steps **strictly greater** than the stored `lastUsedStep`.', explanation: 'The window absorbs drift and slow typing; `lastUsedStep` makes each code usable once.', skills: ['authentication'] }),
+  flashcard({ slug: 'card-mass-assignment', front: 'What is mass assignment, and how do you defend against it?', back: 'Copying a whole request body into a record, so an attacker can add fields like `role: "admin"`. Defend by copying only an allowlist of fields, as `pickAllowed(body, ["title", "done"])` does.', explanation: 'The client decides which keys appear in the body, so the server must decide which keys it accepts.', skills: ['crud-validation'] }),
+  flashcard({ slug: 'card-escape-on-output', front: 'Where should HTML escaping happen: when input arrives, or when it is rendered?', back: 'When it is rendered, for the specific output context. Store the raw text. Escaping on input corrupts data for other contexts (JSON, SQL, email) and is easy to double-escape.', explanation: 'Validate on the way in; escape on the way out, matched to where the text ends up.', skills: ['injection-defense'] }),
+  flashcard({ slug: 'card-idor', front: 'User A changes `/api/invoices/1041` to `/api/invoices/1042` and sees user B\'s invoice. What is the bug called, and what is the fix?', back: 'An insecure direct object reference (IDOR), a broken ownership check. Scope every lookup by the authenticated user, for example `WHERE id = ? AND owner_id = ?`, and treat a missing or foreign record the same way.', explanation: 'Ids in URLs are guessable. Access depends on who is asking, not on knowing the id.', skills: ['authorization'] }),
+  flashcard({ slug: 'card-parameterized', front: 'Why do parameterized queries stop SQL injection, and what can a `?` placeholder not hold?', back: 'The SQL text and the values travel separately, so a value can never change the query\'s structure. A placeholder can hold **values** only, not identifiers such as column names. Those need an allowlist.', explanation: '`ORDER BY ?` binds a constant, not a column, so sort columns must come from a fixed menu.', skills: ['injection-defense'] }),
+  flashcard({ slug: 'card-csrf', front: 'Why does CSRF work, and what are two defenses?', back: 'The browser attaches cookies to any request to your site, even one triggered by another site. Defend with a per-session CSRF token that the attacker cannot read, and with `SameSite` cookies.', explanation: 'CSRF abuses the browser\'s automatic credentials, so the defense requires something the attacker\'s page cannot supply.', skills: ['authentication'] }),
+  flashcard({ slug: 'card-open-redirect', front: 'Why is `//evil.example` dangerous as a post-login `?next=` value, even though it starts with `/`?', back: 'A leading `//` is a protocol-relative URL, so the browser goes to `evil.example`. Accept only paths that start with a single `/`, with no second slash or backslash.', explanation: 'Open redirects make phishing links look like they come from your domain.', skills: ['injection-defense'] }),
+  flashcard({ slug: 'card-csp-nonce', front: 'How does a nonce-based `script-src` stop an XSS payload that slipped past escaping?', back: 'The server sends a fresh random nonce per response and puts it only on its own `<script nonce="...">` tags. Injected scripts and inline handlers have no nonce, so the browser refuses to run them.', explanation: "CSP is the second layer. `'unsafe-inline'` or a wildcard source switches the protection off.", skills: ['injection-defense'] }),
+  flashcard({ slug: 'card-cors-not-csrf', front: 'Does a missing or strict CORS policy protect a cookie-authenticated API from CSRF?', back: 'No. A cross-site form POST is a simple request: it is sent with cookies and runs without any preflight. CORS only decides whether the calling page may **read** the response.', explanation: 'Use CSRF tokens and SameSite cookies for unwanted sends; use an exact origin allowlist for permitted reads.', skills: ['http-semantics'] }),
+  flashcard({ slug: 'card-ssrf-checks', front: 'Name four checks before your server fetches a user-supplied webhook URL.', back: 'Only `https:` on the default port and no credentials; resolve the host and block **every** private, loopback, link-local or metadata address; connect to the checked address; do not follow redirects (or re-check each hop).', explanation: 'SSRF defence reasons about where the packets go, not about how the hostname looks.', skills: ['injection-defense'] }),
+  flashcard({ slug: 'card-proto-pollution', front: 'How can `JSON.parse` plus a deep merge give every object an `isAdmin` property?', back: 'JSON.parse turns `"__proto__"` into an ordinary own key; a naive merge then writes into `target["__proto__"]`, which is `Object.prototype`. Skip `__proto__`, `constructor` and `prototype`, and merge own keys only.', explanation: 'Keys are input too. Use `Map` or `Object.create(null)` for user-keyed lookups.', skills: ['injection-defense'] }),
+  flashcard({ slug: 'card-passkey-storage', front: 'What does a server store for a passkey, and why is a leak of it harmless for login?', back: 'The credential id, the **public** key, the signature counter and the user id. A public key can verify a signature but never produce one.', explanation: "Passkeys move the secret to the user's device; recovery flows become the weakest path.", skills: ['authentication'] }),
 ]);
 
 const parsons = lesson('parsons', 'Parsons Problems', `
@@ -258,28 +269,6 @@ The salt is stored as hex text. Without an encoding argument, \`Buffer.from\` tr
     explanation: '`response_type=code` selects the authorization-code flow, and `S256` tells the server to hash the verifier with SHA-256. The `openid` scope is what turns OAuth into OIDC and produces an ID token.',
     skills: ['authentication'],
   }),
-  fillEx({
-    slug: 'fill-auth-vocab',
-    title: 'Auth vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Planting a known session id in a victim\'s browser before they log in is called session ___. Revealing which emails have accounts through different responses is called user ___. The stable OIDC claim that identifies a user at a provider is ___.',
-    blanks: [['fixation'], ['enumeration'], ['sub', 'subject']],
-    hints: ['The defense for the first one is issuing a new id at login.'],
-    explanation: 'Fixation is defeated by a new session id at login, enumeration by uniform responses and dummy hashing, and accounts are linked by `iss` + `sub`, never by email.',
-    skills: ['authentication'],
-  }),
-  fillEx({
-    slug: 'fill-totp-vocab',
-    title: 'TOTP vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'An HOTP counter is encoded as 8 bytes in big-___ order. The step that selects 4 bytes of the HMAC using the low nibble of the last byte is called dynamic ___. Secrets in authenticator QR codes are encoded in base___.',
-    blanks: [['endian'], ['truncation'], ['32', 'thirty-two']],
-    hints: ['The alphabet of the encoding is A-Z plus 2-7.'],
-    explanation: 'Big-endian puts the most significant byte first, dynamic truncation turns 20 HMAC bytes into a 31-bit number, and base32 keeps secrets case-insensitive and free of lookalike characters.',
-    skills: ['authentication'],
-  }),
 ]);
 
 const spot = lesson('spot-the-bug', 'Spot the Bug', `
@@ -435,6 +424,97 @@ Symptom: a callback with **no** state parameter is accepted for a user who never
     explanation: 'Line 2 divides milliseconds by 30, producing a counter 1000 times too large. TOTP uses Unix **seconds**: `Math.floor(nowMs / 1000 / 30)`.',
     skills: ['debugging', 'authentication'],
   }),
+  spotEx({
+    slug: 'spot-escape-order', title: 'Double-escaped output',
+    prompt: '`escapeHtml("<b>")` returns `"&amp;lt;b&amp;gt;"`, which the page displays as `&lt;b&gt;`. Click the buggy line.',
+    code: code`
+      function escapeHtml(s) {
+        return s
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("&", "&amp;");
+      }`,
+    bugLines: [6],
+    hints: ['Which replacement re-escapes the output of the others?'],
+    explanation: 'The `&` replacement on line 6 runs last, so it turns the `&` in `&lt;` into `&amp;`. It must move to the start of the chain so later entities are left alone.',
+    skills: ['debugging', 'injection-defense'],
+  }),
+  spotEx({
+    slug: 'spot-redirect-includes', title: 'Redirected to a look-alike',
+    prompt: 'After login, `?next=https://evil.example/?myapp.example` sends the user to evil.example. Click the buggy line.',
+    code: code`
+      function safeRedirect(target) {
+        if (typeof target !== "string") return "/";
+        if (target.includes("myapp.example")) return target;
+        if (target.startsWith("/") && !target.startsWith("//")) return target;
+        return "/";
+      }`,
+    bugLines: [3],
+    hints: ['Can an attacker put your domain name anywhere in their URL?'],
+    explanation: 'Line 3 trusts any URL that mentions the domain, and an attacker controls the whole string. Dropping that line leaves only the strict relative-path rule, the safe default for post-login redirects. (A complete guard also rejects backslashes and control characters such as tab, which browsers strip, so `/\\t/evil.example` is not as local as it looks.)',
+    skills: ['debugging'],
+  }),
+  spotEx({
+    slug: 'spot-fail-open-role', title: 'A typo grants everything',
+    prompt: 'A user whose role was mistyped as `"superuser"` can delete any post. `rolePerms` has only `admin`, `editor`, and `viewer`. Click the buggy line.',
+    code: code`
+      function can(user, permission, rolePerms) {
+        if (!Array.isArray(user.roles)) return false;
+        for (const role of user.roles) {
+          if (!rolePerms[role]) return true;
+          if (rolePerms[role].includes(permission)) return true;
+        }
+        return false;
+      }`,
+    bugLines: [4],
+    hints: ['What should an unknown role grant?'],
+    explanation: 'Line 4 treats an unknown role as "allow everything". Authorization must fail closed: an unknown role should be skipped with `continue` so it grants nothing.',
+    skills: ['debugging', 'authorization'],
+  }),
+  spotEx({
+    slug: 'spot-owner-from-body', title: 'Editing someone else\'s note',
+    prompt: 'User A edits user B\'s note by sending `{ "ownerId": "B", "title": "pwned" }`. Auth middleware sets `req.userId`. Click the buggy line.',
+    code: code`
+      function updateNote(req, res) {
+        const note = notes.find((n) => n.id === req.params.id);
+        if (!note || note.ownerId !== req.body.ownerId) return res.status(404).json({ error: "not found" });
+        note.title = req.body.title;
+        return res.json(note);
+      }`,
+    bugLines: [3],
+    hints: ['Who controls `req.body`?'],
+    explanation: 'Line 3 compares the owner with a value the attacker supplies, so they can claim any owner. It must compare with `req.userId`, which comes from the verified session.',
+    skills: ['debugging', 'authorization'],
+  }),
+  spotEx({
+    slug: 'spot-sql-concat', title: 'Everyone is Ada',
+    prompt: 'Searching for the name `x\' OR \'1\'=\'1` returns the first user, and searching for `O\'Brien` throws a SQL syntax error. Click the buggy line.',
+    code: code`
+      function getUserByName(db, name) {
+        const sql = "SELECT id, name FROM users WHERE name = '" + name + "'";
+        const row = db.prepare(sql).get();
+        return row ? { ...row } : null;
+      }`,
+    bugLines: [2],
+    hints: ['Where does the user input end up?'],
+    explanation: 'The damage happens when line 3 runs the query, but the cause is line 2, which splices the input into the SQL text. Use a placeholder, `WHERE name = ?`, and pass `name` to `.get(name)`.',
+    skills: ['debugging', 'injection-defense'],
+  }),
+  spotEx({
+    slug: 'spot-csrf-fail-open', title: 'Forms without tokens accepted',
+    prompt: 'A cross-site form that omits the CSRF field entirely is accepted. Click the buggy line.',
+    code: code`
+      function verifyCsrf(sessionId, key, submitted) {
+        if (!submitted) return true;
+        const expected = csrfTokenFor(sessionId, key);
+        return submitted === expected;
+      }`,
+    bugLines: [2],
+    hints: ['What should happen when the token is missing?'],
+    explanation: 'Line 2 fails open: a missing token is treated as valid, which is exactly what an attacker\'s form sends. A missing, empty, or non-string token must return `false`.',
+    skills: ['debugging', 'authentication'],
+  }),
 ]);
 
 const matching = lesson('matching', 'Matching', `
@@ -545,11 +625,11 @@ This lesson's exercises *are* the worked examples. Each one traces a complete au
     prompt: 'Ana (MFA enabled, record `scrypt$1024$...`, current policy N = 2048) signs in. Follow the request through every layer.',
     steps: [
       { text: 'The handler normalizes `" Ana@X.com"` to `ana@x.com`, checks the throttle for `ana@x.com|<ip>` (no delay active), and verifies the password against her record using the record\'s N = 1024.',
-        question: 'Verification succeeds. What happens to the hash?', options: ['It is rehashed with N = 2048 and saved', 'Nothing; hashes never change', 'It is deleted until MFA passes'], answer: 0 },
+        question: 'Verification succeeds. What happens to the hash?', options: ['It is rehashed with N = 2048 and saved', 'Nothing: a stored hash never changes once it is written', 'It is deleted until MFA passes'], answer: 0 },
       { text: 'A successful verify plus `needsRehash` triggers a login-time upgrade. The throttle state for her key is cleared.',
-        question: 'Ana has MFA enabled. Does she get a session cookie now?', options: ['No; the login state becomes mfa-pending', 'Yes; MFA is checked on the next request'], answer: 0 },
+        question: 'Ana has MFA enabled. Does she get a session cookie now?', options: ['No: the login state becomes mfa-pending', 'Yes: MFA is checked on the next request', 'Yes, but only with SameSite=Strict'], answer: 0 },
       { text: 'The state machine moves to `mfa-pending` with `attempts: 0`. No session is issued yet. She types a code; the server tries steps current ±1, skipping any step at or before `lastUsedStep`.',
-        question: 'The code matches step current - 1. What must be stored?', options: ['lastUsedStep = current - 1', 'Nothing', 'The code itself'], answer: 0 },
+        question: 'The code matches step current - 1. What must be stored?', options: ['lastUsedStep = current - 1, so the code cannot be replayed', 'Nothing: the session alone is proof enough', 'The six-digit code itself, in plain text'], answer: 0 },
       { text: 'With `lastUsedStep` updated, the state becomes `authenticated`. Now the server creates a **fresh** session (never one from the request), stores `sha256(sid)`, and sends `__Host-sid=<sid>; Path=/; HttpOnly; Secure; SameSite=Lax`.' },
     ],
     hints: ['Each layer finishes its job before the next begins.'],
@@ -562,11 +642,11 @@ This lesson's exercises *are* the worked examples. Each one traces a complete au
     prompt: 'An attacker knows Ana\'s email and is logged into her account with a stolen session. Ana notices and resets her password.',
     steps: [
       { text: 'Ana submits "forgot password". The server deletes her outstanding reset tokens, stores `sha256(token)` with a 30-minute expiry, and emails her the link. The response is the same 202 it gives for any email.',
-        question: 'The attacker also requests a reset for Ana a minute later. What happens to Ana\'s link?', options: ['It is superseded; only the newest link works', 'Both links work', 'The attacker\'s request fails'], answer: 0 },
+        question: 'The attacker also requests a reset for Ana a minute later. What happens to Ana\'s link?', options: ['It is superseded; only the newest works', 'Both links keep working until each one expires', 'The attacker\'s request fails with a 429 for that email'], answer: 0 },
       { text: 'Only the newest token is valid, but that link went to **Ana\'s** inbox too. The attacker cannot read it. Ana uses the latest email and submits a strong new password.',
-        question: 'What must happen besides storing the new password hash?', options: ['Mark the token used, delete her other tokens, and revoke all her sessions and remember-me tokens', 'Only mark the token used'], answer: 0 },
+        question: 'What must happen besides storing the new password hash?', options: ['Mark it used, drop other tokens, revoke sessions', 'Only mark the token used, so the link cannot be replayed', 'Email Ana a notice and keep her sessions, so she stays logged in'], answer: 0 },
       { text: 'Revoking sessions is what evicts the attacker, who was already logged in. Without that step the reset changes the password but leaves the intruder inside.',
-        question: 'The attacker replays an old link from Ana\'s inbox that they somehow obtained. Response?', options: ['The same generic invalid-or-expired error', 'A message that the link was already used'], answer: 0 },
+        question: 'The attacker replays an old link from Ana\'s inbox that they somehow obtained. Response?', options: ['The same generic "invalid or expired link" error', 'A message saying that the link was already used', 'A new link, sent to the email address on file'], answer: 0 },
       { text: 'Used, superseded, expired, and unknown tokens all get one generic error. The flow ends with a new password, no valid reset links, and no sessions other than the one Ana creates by logging in again.' },
     ],
     hints: ['Think about what the attacker already has, not just what they could steal.'],
@@ -579,9 +659,9 @@ This lesson's exercises *are* the worked examples. Each one traces a complete au
     prompt: 'app.test (a single-page app with a small backend) adds "Sign in with ExampleID" using the authorization-code flow with PKCE and OIDC.',
     steps: [
       { text: 'Before redirecting, the app generates three random values: `state`, `nonce`, and a `code_verifier`. It stores all three in the user\'s pre-login session and sends `state`, `nonce`, and `code_challenge = base64url(sha256(verifier))` with `code_challenge_method=S256`.',
-        question: 'Which of the three values never appears in the browser redirect?', options: ['The code_verifier', 'The state', 'The nonce'], answer: 0 },
+        question: 'Which of the three values never appears in the browser redirect?', options: ['The code_verifier, kept in the session', 'The state, which the callback checks', 'The nonce, which ends up in the ID token'], answer: 0 },
       { text: 'Only the challenge travels in the redirect; the verifier is revealed later over the back channel. The provider authenticates the user and redirects to `/callback?code=...&state=...`.',
-        question: 'What does the callback check before calling /token?', options: ['state matches the stored value (then delete it)', 'The code length', 'Nothing'], answer: 0 },
+        question: 'What does the callback check before calling /token?', options: ['state matches the stored value (then delete it)', 'That the code is at least 32 characters', 'Nothing: the provider already validated everything'], answer: 0 },
       { text: 'State matches and is deleted. The backend POSTs the code, redirect URI, and **verifier** to /token. The provider hashes the verifier and compares it with the stored challenge, then returns an access token and an ID token.',
         question: 'The ID token signature is valid. Which claims must still be checked?', options: ['iss, aud, exp/iat, and nonce', 'Only exp', 'None; the signature covers everything'], answer: 0 },
       { text: 'After `iss`, `aud`, time, and `nonce` checks pass, the app looks up the identity `iss|sub`. Found: log in that user. Not found and the email belongs to an existing account: ask the user to log in with their password and link the provider explicitly, never auto-link by email. Finally the app issues its **own** session cookie.' },
@@ -596,11 +676,11 @@ This lesson's exercises *are* the worked examples. Each one traces a complete au
     prompt: 'Ben turns on two-factor authentication. Walk through enrollment and his first login with it.',
     steps: [
       { text: 'Ben re-enters his password (step-up for a sensitive change). The server generates a 20-byte secret, stores `mfa: { status: "pending", secret }`, and shows a QR code of `otpauth://totp/BootForge:ben%40x.com?secret=...&issuer=BootForge`.',
-        question: 'Ben scans it. Is MFA now active?', options: ['No; he must first type a valid code to confirm', 'Yes; scanning is enough'], answer: 0 },
+        question: 'Ben scans it. Is MFA now active?', options: ['No: he must first confirm with a code', 'Yes: scanning the QR code is enough to switch it on', 'Yes, once he has downloaded his recovery codes'], answer: 0 },
       { text: 'He types the code shown in his app. It matches the current step, so the server sets `status: "enabled"` and records that step as `lastUsedStep`, so the setup code cannot be reused. It also shows ten recovery codes **once** and stores only their SHA-256 hashes.',
-        question: 'Ben logs out and back in 10 seconds later, typing the same code (same 30 s step). Result?', options: ['Rejected: that step is not later than lastUsedStep', 'Accepted: still inside the window'], answer: 0 },
+        question: 'Ben logs out and back in 10 seconds later, typing the same code (same 30 s step). Result?', options: ['Rejected: that step is not later than lastUsedStep', 'Accepted: it is still inside the ±1 window', 'Accepted, because it is a new login session'], answer: 0 },
       { text: 'Replay protection rejects it. Ben waits for the next code and gets in. A month later he loses his phone and logs in with a recovery code typed as `abcd efgh`.',
-        question: 'How should the server handle that input?', options: ['Normalize (remove spaces/dashes, upper-case), hash, match, and delete that hash', 'Compare the raw text with stored plain codes'], answer: 0 },
+        question: 'How should the server handle that input?', options: ['Normalize it (no spaces or dashes, upper-case), hash, match, delete', 'Compare the raw text with the stored plain-text codes', 'Reject it: recovery codes must be typed with the dash'], answer: 0 },
       { text: 'The normalized code matches one stored hash, which is removed so it cannot work twice. Ben is told he has nine codes left and is prompted to enroll a new authenticator, which repeats the pending-then-confirm flow.' },
     ],
     hints: ['Trust the secret only after the user proves their app computes it.'],

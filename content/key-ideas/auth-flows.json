@@ -1,0 +1,765 @@
+{
+  "course": "auth-flows",
+  "modules": {
+    "untrusted-input": [
+      {
+        "id": "auth-flows/untrusted-input/allowlist-at-boundary",
+        "idea": "Validate input against an allowlist schema at the boundary and copy only known fields; never spread req.body into a record (mass assignment).",
+        "why": "Mass assignment (role, ownerId in the body) is a top real-world API flaw (OWASP API3).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/untrusted-input/allowlist-validation"
+        ],
+        "exercises": [
+          "auth-flows/untrusted-input/allowlist-validation/pick-allowed",
+          "auth-flows/untrusted-input/allowlist-validation/review-profile-patch",
+          "auth-flows/untrusted-input/allowlist-validation/quiz-allowlist-vs-blocklist",
+          "auth-flows/untrusted-input/allowlist-validation/explain-untrusted-keys",
+          "auth-flows/untrusted-input/allowlist-validation/validate-registration",
+          "auth-flows/untrusted-input/allowlist-validation/is-valid-username"
+        ],
+        "laterCourses": [
+          "crud-updates/field-control",
+          "read-ts/typed-crud",
+          "project:task-api/validation"
+        ],
+        "aliases": [
+          "security-auth/input-validation/allowlist-input"
+        ]
+      },
+      {
+        "id": "auth-flows/untrusted-input/prototype-pollution",
+        "idea": "Merging user JSON into objects can write __proto__ or constructor.prototype; reject those keys or merge into null-prototype objects or Maps.",
+        "why": "One deep-merge helper can change behaviour of every object in the process.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/untrusted-input/allowlist-validation"
+        ],
+        "exercises": [
+          "auth-flows/untrusted-input/allowlist-validation/safe-merge",
+          "auth-flows/untrusted-input/allowlist-validation/spot-merge-proto",
+          "auth-flows/untrusted-input/allowlist-validation/output-proto-pollution",
+          "auth-flows/untrusted-input/allowlist-validation/review-profile-patch",
+          "auth-flows/untrusted-input/allowlist-validation/explain-untrusted-keys"
+        ],
+        "laterCourses": [
+          "crud-updates/json-patch",
+          "auth-flows/authorization/ownership-and-guards"
+        ]
+      },
+      {
+        "id": "auth-flows/untrusted-input/csp-second-layer",
+        "idea": "Escaping on output is the first layer; a nonce-based Content-Security-Policy without 'unsafe-inline' is the second, so one missed escape does not become running script.",
+        "why": "Stored XSS ships through the one template someone forgot to escape; CSP turns that bug from account takeover into a blocked script.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/untrusted-input/escape-csp"
+        ],
+        "exercises": [
+          "auth-flows/untrusted-input/escape-csp/csp-problems",
+          "auth-flows/untrusted-input/escape-csp/quiz-csp-second-layer",
+          "auth-flows/untrusted-input/escape-csp/explain-escape-csp",
+          "auth-flows/untrusted-input/escape-csp/quiz-store-raw",
+          "auth-flows/untrusted-input/escape-csp/render-comment",
+          "auth-flows/untrusted-input/escape-csp/render-comments-dom"
+        ],
+        "laterCourses": [
+          "read-react",
+          "interview-concepts/security-perf"
+        ],
+        "aliases": [
+          "auth-flows/untrusted-input/escape-for-the-context"
+        ],
+        "sig": "Content-Security-Policy|\\bCSP\\b"
+      },
+      {
+        "id": "auth-flows/untrusted-input/markdown-escape-then-allow",
+        "idea": "User markdown is rendered by escaping everything first, then allowing a small set of tags and URL schemes (no javascript: links).",
+        "why": "Comment and description fields with \"rich text\" are where XSS ships.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/untrusted-input/escape-csp"
+        ],
+        "exercises": [
+          "auth-flows/untrusted-input/escape-csp/render-markdown",
+          "auth-flows/untrusted-input/escape-csp/render-link",
+          "auth-flows/untrusted-input/escape-csp/render-comment",
+          "auth-flows/untrusted-input/escape-csp/explain-escape-csp"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "auth-flows/web-attacks/redirects-rate-limits"
+        ]
+      },
+      {
+        "id": "auth-flows/untrusted-input/normalize-then-check",
+        "idea": "Normalize (trim, case, Unicode) before validating and comparing identifiers such as emails and usernames.",
+        "why": "Unnormalized identifiers allow duplicate or look-alike accounts.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "auth-flows/untrusted-input/escape-csp"
+        ],
+        "exercises": [
+          "auth-flows/untrusted-input/escape-csp/normalize-email",
+          "auth-flows/untrusted-input/allowlist-validation/validate-registration",
+          "auth-flows/password-storage/upgrades-policy/output-normalize"
+        ],
+        "laterCourses": [],
+        "sig": "normaliz(e|ing) (an )?(emails?|usernames?|identifiers?)",
+        "aliases": [
+          "security-auth/input-validation/normalize-then-check"
+        ]
+      }
+    ],
+    "password-storage": [
+      {
+        "id": "auth-flows/password-storage/slow-salted-kdf",
+        "idea": "A password record is self-describing (algorithm, cost, salt, hash), its cost is tuned so one hash takes tens of milliseconds, and verification re-derives with the record's own parameters.",
+        "why": "Records that carry their parameters survive cost upgrades and algorithm migrations; a fast hash or a hard-coded cost does not.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/password-storage/scrypt-basics"
+        ],
+        "exercises": [
+          "auth-flows/password-storage/scrypt-basics/verify-phc",
+          "auth-flows/password-storage/scrypt-basics/derive-key-hex",
+          "auth-flows/password-storage/scrypt-basics/worked-record-design",
+          "auth-flows/password-storage/scrypt-basics/explain-self-describing-record",
+          "auth-flows/password-storage/scrypt-basics/quiz-cost-parameter",
+          "auth-flows/password-storage/scrypt-basics/est-scrypt-memory",
+          "auth-flows/password-storage/scrypt-basics/hash-password-record",
+          "auth-flows/password-storage/scrypt-basics/verify-password"
+        ],
+        "laterCourses": [
+          "project:task-api/auth",
+          "interview-concepts/security-perf",
+          "security-architecture"
+        ],
+        "aliases": [
+          "security-auth/hashing-crypto/slow-salted-kdf"
+        ]
+      },
+      {
+        "id": "auth-flows/password-storage/params-stored-rehash",
+        "idea": "Store the algorithm and cost parameters with each hash so the app can rehash on the next successful login when they change.",
+        "why": "Lets you raise cost or migrate algorithms without forcing resets.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/password-storage/upgrades-policy"
+        ],
+        "exercises": [
+          "auth-flows/password-storage/upgrades-policy/needs-rehash",
+          "auth-flows/password-storage/upgrades-policy/worked-login-upgrade",
+          "auth-flows/password-storage/upgrades-policy/quiz-when-rehash",
+          "auth-flows/password-storage/upgrades-policy/explain-upgrade-paths",
+          "auth-flows/password-storage/upgrades-policy/login-and-upgrade",
+          "auth-flows/password-storage/upgrades-policy/spot-rehash-before-verify"
+        ],
+        "laterCourses": [
+          "security-architecture/keys-secrets",
+          "auth-flows/sessions-cookies/login-logout"
+        ]
+      },
+      {
+        "id": "auth-flows/password-storage/length-and-breach-checks",
+        "idea": "Password policy favours length and breached-password checks over composition rules, plus rate-limited attempts.",
+        "why": "NIST 800-63B guidance; composition rules hurt users and do not stop stuffing.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/password-storage/upgrades-policy"
+        ],
+        "exercises": [
+          "auth-flows/password-storage/upgrades-policy/password-policy",
+          "auth-flows/password-storage/upgrades-policy/quiz-policy-choice",
+          "auth-flows/password-storage/upgrades-policy/card-composition-rules"
+        ],
+        "laterCourses": [
+          "security-architecture/abuse-edge"
+        ]
+      }
+    ],
+    "sessions-cookies": [
+      {
+        "id": "auth-flows/sessions-cookies/cookie-attributes",
+        "idea": "Cookie attributes decide where a cookie goes: a __Host- name forces Secure, Path=/ and no Domain, and a cookie is cleared only by repeating its name, path and domain.",
+        "why": "A cookie scoped too widely leaks to sibling subdomains, and a logout cookie with the wrong Path deletes nothing.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/sessions-cookies/cookie-headers"
+        ],
+        "exercises": [
+          "auth-flows/sessions-cookies/cookie-headers/cookies-for-request",
+          "auth-flows/sessions-cookies/cookie-headers/explain-session-cookie-flags",
+          "auth-flows/sessions-cookies/cookie-headers/serialize-cookie",
+          "auth-flows/sessions-cookies/cookie-headers/clear-cookie",
+          "auth-flows/sessions-cookies/cookie-headers/validate-cookie-options",
+          "auth-flows/sessions-cookies/cookie-headers/path-matches",
+          "auth-flows/sessions-cookies/cookie-headers/cookie-jar"
+        ],
+        "laterCourses": [
+          "project:task-web/auth",
+          "interview-concepts/security-perf",
+          "read-js/crud-auth"
+        ],
+        "aliases": [
+          "security-auth/tokens-sessions/cookie-flags"
+        ]
+      },
+      {
+        "id": "auth-flows/sessions-cookies/rotate-and-hash-session-ids",
+        "idea": "Issue a new session id on login and privilege change (prevents fixation) and store only a hash of the token server-side.",
+        "why": "A database leak should not hand out live sessions.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/sessions-cookies/session-store",
+          "auth-flows/sessions-cookies/login-logout"
+        ],
+        "exercises": [
+          "auth-flows/sessions-cookies/session-store/session-key",
+          "auth-flows/sessions-cookies/session-store/resolve-session",
+          "auth-flows/sessions-cookies/login-logout/worked-login-handler",
+          "auth-flows/sessions-cookies/login-logout/explain-uniform-login",
+          "auth-flows/sessions-cookies/session-store/new-session-id",
+          "auth-flows/sessions-cookies/session-store/rotate-with-grace",
+          "auth-flows/sessions-cookies/session-store/spot-raw-key-lookup"
+        ],
+        "laterCourses": [
+          "read-js/crud-auth",
+          "project:task-api/auth",
+          "auth-flows/mfa-totp/mfa-flows"
+        ]
+      },
+      {
+        "id": "auth-flows/sessions-cookies/logout-kills-server-session",
+        "idea": "Logout deletes the server-side session, not just the cookie, and sessions have both an idle and an absolute expiry.",
+        "why": "Cookie-only logout leaves stolen tokens valid.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/sessions-cookies/login-logout",
+          "auth-flows/sessions-cookies/session-store"
+        ],
+        "exercises": [
+          "auth-flows/sessions-cookies/login-logout/branch-logout-shared-computer",
+          "auth-flows/sessions-cookies/session-store/explain-two-timeouts",
+          "auth-flows/sessions-cookies/session-store/quiz-idle-vs-absolute",
+          "auth-flows/sessions-cookies/session-store/session-status",
+          "auth-flows/sessions-cookies/session-store/worked-session-lookup",
+          "auth-flows/sessions-cookies/login-logout/logout-handler"
+        ],
+        "laterCourses": [
+          "read-js/crud-auth",
+          "project:task-web/auth"
+        ]
+      },
+      {
+        "id": "auth-flows/sessions-cookies/sessions-vs-tokens",
+        "idea": "Server sessions are revocable at once; stateless tokens need short expiry and a refresh strategy.",
+        "why": "Logout and account lockout must actually work.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/sessions-cookies/session-store"
+        ],
+        "exercises": [
+          "auth-flows/sessions-cookies/session-store/quiz-revocation",
+          "auth-flows/sessions-cookies/session-store/revoke-others",
+          "auth-flows/sessions-cookies/session-store/match-session-events",
+          "auth-flows/sessions-cookies/session-store/session-store-impl"
+        ],
+        "laterCourses": [
+          "security-architecture"
+        ],
+        "sig": "revoc|refresh token",
+        "aliases": [
+          "security-auth/tokens-sessions/sessions-vs-tokens"
+        ]
+      }
+    ],
+    "account-tokens": [
+      {
+        "id": "auth-flows/account-tokens/single-use-hashed-tokens",
+        "idea": "Reset, verification and remember-me tokens are random, high-entropy, single-use, short-lived and stored hashed.",
+        "why": "Reusable or guessable reset links are account takeover.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/account-tokens/reset-tokens",
+          "auth-flows/account-tokens/remember-me",
+          "auth-flows/account-tokens/email-verification"
+        ],
+        "exercises": [
+          "auth-flows/account-tokens/reset-tokens/magic-links",
+          "auth-flows/account-tokens/reset-tokens/review-reset-tokens",
+          "auth-flows/account-tokens/reset-tokens/worked-reset-redeem",
+          "auth-flows/account-tokens/reset-tokens/explain-reset-rules",
+          "auth-flows/account-tokens/remember-me/classify-remember",
+          "auth-flows/account-tokens/remember-me/worked-remember-rotation",
+          "auth-flows/account-tokens/email-verification/unsubscribe-links"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks",
+          "design-mock-loops/approvals"
+        ]
+      },
+      {
+        "id": "auth-flows/account-tokens/no-account-enumeration",
+        "idea": "Signup and reset responses look identical whether or not the account exists, so attackers cannot enumerate users.",
+        "why": "Enumeration feeds credential stuffing and phishing.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/account-tokens/reset-tokens"
+        ],
+        "exercises": [
+          "auth-flows/account-tokens/reset-tokens/quiz-unknown-email-reset",
+          "auth-flows/account-tokens/reset-tokens/review-reset-tokens",
+          "auth-flows/account-tokens/reset-tokens/request-reset",
+          "auth-flows/account-tokens/reset-tokens/reset-service"
+        ],
+        "laterCourses": [
+          "security-architecture/abuse-edge",
+          "read-node/crud-api"
+        ]
+      },
+      {
+        "id": "auth-flows/account-tokens/sensitive-change-protocol",
+        "idea": "Email or password changes re-authenticate, confirm the new address before switching, notify the old one, and revoke other sessions.",
+        "why": "Most takeovers finish by changing the email silently.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "auth-flows/account-tokens/email-verification",
+          "auth-flows/account-tokens/reset-tokens"
+        ],
+        "exercises": [
+          "auth-flows/account-tokens/email-verification/worked-email-change",
+          "auth-flows/account-tokens/email-verification/apply-email-change",
+          "auth-flows/account-tokens/reset-tokens/redeem-reset",
+          "auth-flows/account-tokens/reset-tokens/reset-service"
+        ],
+        "laterCourses": [
+          "security-architecture/governance"
+        ]
+      },
+      {
+        "id": "auth-flows/account-tokens/hash-vs-hmac",
+        "idea": "A hash proves integrity; an HMAC with a secret key proves who made it; neither is a password store.",
+        "why": "Unkeyed hashes for signatures and fast hashes for passwords are both breaches.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/account-tokens/email-verification"
+        ],
+        "exercises": [
+          "auth-flows/account-tokens/email-verification/sign-verification",
+          "auth-flows/account-tokens/email-verification/quiz-hmac-purpose",
+          "auth-flows/account-tokens/email-verification/output-base64url-payload",
+          "auth-flows/account-tokens/email-verification/explain-signed-links"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks"
+        ],
+        "sig": "HMAC|createHmac",
+        "aliases": [
+          "security-auth/hashing-crypto/hash-vs-hmac"
+        ]
+      },
+      {
+        "id": "auth-flows/account-tokens/secrets-from-config",
+        "idea": "Keys come from configuration, never code, and carry a key id so they can be rotated.",
+        "why": "Hard-coded secrets leak through git history.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/account-tokens/email-verification"
+        ],
+        "exercises": [
+          "auth-flows/account-tokens/email-verification/verifier-keyring",
+          "auth-flows/account-tokens/email-verification/quiz-key-rotation"
+        ],
+        "laterCourses": [
+          "security-architecture/keys-secrets"
+        ],
+        "sig": "hard.?coded secret|key rotation|rotate (the )?(key|secret)",
+        "aliases": [
+          "security-auth/hashing-crypto/secrets-from-config"
+        ]
+      },
+      {
+        "id": "auth-flows/account-tokens/verify-before-trusting",
+        "idea": "A signed token is payload plus signature; verify the signature and expiry before reading any claim.",
+        "why": "Reading claims before verifying is the classic JWT bug.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/account-tokens/email-verification"
+        ],
+        "exercises": [
+          "auth-flows/account-tokens/email-verification/quiz-bind-email",
+          "auth-flows/account-tokens/email-verification/verify-verification",
+          "auth-flows/account-tokens/email-verification/spot-mac-wrong-part",
+          "auth-flows/account-tokens/email-verification/parsons-verify-token"
+        ],
+        "laterCourses": [
+          "auth-flows/oauth-oidc/pkce-oidc"
+        ],
+        "sig": "verify (the )?signature|signed tokens?",
+        "aliases": [
+          "security-auth/tokens-sessions/verify-before-trusting"
+        ]
+      }
+    ],
+    "authorization": [
+      {
+        "id": "auth-flows/authorization/scope-queries-by-owner",
+        "idea": "Authorize every request on the server by scoping the query to the owner or tenant (WHERE id = ? AND owner_id = ?), rather than fetching first and checking later.",
+        "why": "IDOR / broken object-level authorization is OWASP API #1.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/authorization/ownership-and-guards"
+        ],
+        "exercises": [
+          "auth-flows/authorization/ownership-and-guards/find-owned",
+          "auth-flows/authorization/ownership-and-guards/review-invoice-endpoint",
+          "auth-flows/authorization/ownership-and-guards/quiz-idor",
+          "auth-flows/authorization/ownership-and-guards/explain-idor",
+          "auth-flows/authorization/ownership-and-guards/can-modify",
+          "auth-flows/authorization/ownership-and-guards/delete-note-handler"
+        ],
+        "laterCourses": [
+          "crud-relations/parent-child",
+          "read-node/crud-api",
+          "read-ts/typed-crud",
+          "project:task-api/auth",
+          "new:ai-assisted-dev"
+        ],
+        "aliases": [
+          "security-auth/authorization/scope-every-lookup"
+        ]
+      },
+      {
+        "id": "auth-flows/authorization/not-yours-is-404",
+        "idea": "A resource that exists but is not yours gets the same 404 as a missing one, so ids do not leak (house convention).",
+        "why": "Phase-0 found the app contradicting itself here (existence oracle in read-node).",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/authorization/ownership-and-guards"
+        ],
+        "exercises": [
+          "auth-flows/authorization/ownership-and-guards/delete-note-handler",
+          "auth-flows/authorization/ownership-and-guards/quiz-404-vs-403",
+          "auth-flows/authorization/ownership-and-guards/update-note-handler",
+          "auth-flows/authorization/ownership-and-guards/explain-idor",
+          "auth-flows/authorization/ownership-and-guards/review-invoice-endpoint"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "read-node/crud-api",
+          "project:task-api/auth"
+        ],
+        "aliases": [
+          "security-auth/authorization/not-found-for-not-yours"
+        ]
+      },
+      {
+        "id": "auth-flows/authorization/check-permissions-not-roles",
+        "idea": "Handlers check permissions (can edit this task) through one policy function, not role names scattered through code.",
+        "why": "Roles change; scattered role checks rot into privilege bugs.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/authorization/roles-permissions"
+        ],
+        "exercises": [
+          "auth-flows/authorization/roles-permissions/can-permission",
+          "auth-flows/authorization/roles-permissions/allowed-actions",
+          "auth-flows/authorization/roles-permissions/explain-rbac-deny",
+          "auth-flows/authorization/roles-permissions/output-permission-union",
+          "auth-flows/authorization/roles-permissions/quiz-fail-closed",
+          "auth-flows/authorization/roles-permissions/satisfies-requirement",
+          "auth-flows/authorization/roles-permissions/add-role-immutable"
+        ],
+        "laterCourses": [
+          "security-architecture/authorization",
+          "crud-updates/field-control"
+        ],
+        "aliases": [
+          "security-auth/authorization/deny-by-default"
+        ]
+      }
+    ],
+    "oauth-oidc": [
+      {
+        "id": "auth-flows/oauth-oidc/code-flow-pkce-state",
+        "idea": "Sign-in with a provider uses the authorization-code flow with PKCE and a state value; the code is exchanged for tokens server-side.",
+        "why": "\"Login with Google\" is in nearly every SaaS; implicit flow is deprecated.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/oauth-oidc/authorization-code",
+          "auth-flows/oauth-oidc/pkce-oidc"
+        ],
+        "exercises": [
+          "auth-flows/oauth-oidc/authorization-code/build-authorize-url",
+          "auth-flows/oauth-oidc/authorization-code/worked-code-flow",
+          "auth-flows/oauth-oidc/authorization-code/explain-code-flow",
+          "auth-flows/oauth-oidc/authorization-code/parse-callback",
+          "auth-flows/oauth-oidc/authorization-code/oauth-client",
+          "auth-flows/oauth-oidc/pkce-oidc/quiz-pkce-purpose",
+          "auth-flows/oauth-oidc/pkce-oidc/code-challenge",
+          "auth-flows/oauth-oidc/pkce-oidc/review-oauth-callback"
+        ],
+        "laterCourses": [
+          "security-architecture/authorization",
+          "auth-flows/web-attacks/csrf-cors"
+        ]
+      },
+      {
+        "id": "auth-flows/oauth-oidc/verify-id-token-link-by-sub",
+        "idea": "Trust an ID token only after checking signature, iss, aud, exp and nonce, and link accounts by (issuer, sub), never by email alone.",
+        "why": "Linking by unverified email is a known takeover path.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/oauth-oidc/pkce-oidc"
+        ],
+        "exercises": [
+          "auth-flows/oauth-oidc/pkce-oidc/verify-logout-token",
+          "auth-flows/oauth-oidc/pkce-oidc/review-oauth-callback",
+          "auth-flows/oauth-oidc/pkce-oidc/worked-id-token",
+          "auth-flows/oauth-oidc/pkce-oidc/explain-id-token-checks",
+          "auth-flows/oauth-oidc/pkce-oidc/validate-claims",
+          "auth-flows/oauth-oidc/pkce-oidc/spot-link-by-email",
+          "auth-flows/oauth-oidc/pkce-oidc/find-or-create-user",
+          "auth-flows/oauth-oidc/pkce-oidc/verify-id-token"
+        ],
+        "laterCourses": [
+          "security-architecture",
+          "auth-flows/web-attacks/ssrf"
+        ]
+      },
+      {
+        "id": "auth-flows/oauth-oidc/provider-tokens-server-side",
+        "idea": "Provider access and refresh tokens stay on the server, encrypted at rest, with the narrowest scopes requested.",
+        "why": "Tokens in the browser or broad scopes turn one XSS into account takeover at the provider.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/oauth-oidc/authorization-code"
+        ],
+        "exercises": [
+          "auth-flows/oauth-oidc/authorization-code/oauth-client",
+          "auth-flows/oauth-oidc/authorization-code/quiz-back-channel",
+          "auth-flows/oauth-oidc/authorization-code/build-token-request",
+          "auth-flows/oauth-oidc/authorization-code/parse-token-response",
+          "auth-flows/oauth-oidc/authorization-code/auth-server"
+        ],
+        "laterCourses": [
+          "security-architecture/keys-secrets"
+        ]
+      }
+    ],
+    "mfa-totp": [
+      {
+        "id": "auth-flows/mfa-totp/totp-window-no-reuse",
+        "idea": "TOTP is an HMAC over a 30-second counter: accept a small drift window and reject a code that was already used.",
+        "why": "Shows you understand MFA rather than calling a library blindly.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/mfa-totp/hotp-totp",
+          "auth-flows/mfa-totp/mfa-flows"
+        ],
+        "exercises": [
+          "auth-flows/mfa-totp/mfa-flows/verify-window",
+          "auth-flows/mfa-totp/mfa-flows/trace-totp-window",
+          "auth-flows/mfa-totp/mfa-flows/worked-window-replay",
+          "auth-flows/mfa-totp/hotp-totp/hotp-resync",
+          "auth-flows/mfa-totp/hotp-totp/explain-totp",
+          "auth-flows/mfa-totp/hotp-totp/quiz-otp-offline",
+          "auth-flows/mfa-totp/mfa-flows/spot-replay-check"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks"
+        ]
+      },
+      {
+        "id": "auth-flows/mfa-totp/mfa-recovery-and-reauth",
+        "idea": "MFA needs hashed single-use recovery codes and re-authentication before it can be disabled or changed.",
+        "why": "Support-desk recovery is where MFA is bypassed in practice.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "auth-flows/mfa-totp/mfa-flows"
+        ],
+        "exercises": [
+          "auth-flows/mfa-totp/mfa-flows/explain-mfa-flows",
+          "auth-flows/mfa-totp/mfa-flows/use-recovery-code",
+          "auth-flows/mfa-totp/mfa-flows/format-recovery-codes",
+          "auth-flows/mfa-totp/mfa-flows/quiz-confirm-enrollment",
+          "auth-flows/mfa-totp/mfa-flows/mfa-verifier",
+          "auth-flows/mfa-totp/mfa-flows/enrollment"
+        ],
+        "laterCourses": [
+          "security-architecture/governance",
+          "auth-flows/web-attacks/redirects-rate-limits"
+        ]
+      },
+      {
+        "id": "auth-flows/mfa-totp/passkeys-origin-bound",
+        "idea": "Passkeys resist phishing because the credential is bound to the site's origin and the server stores only a public key.",
+        "why": "Passkeys are the 2026 default for consumer sign-in.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/mfa-totp/passkeys"
+        ],
+        "exercises": [
+          "auth-flows/mfa-totp/passkeys/verify-assertion",
+          "auth-flows/mfa-totp/passkeys/quiz-passkey-phishing",
+          "auth-flows/mfa-totp/passkeys/parse-auth-data",
+          "auth-flows/mfa-totp/passkeys/worked-passkey-ceremonies",
+          "auth-flows/mfa-totp/passkeys/explain-passkeys",
+          "auth-flows/mfa-totp/passkeys/spot-challenge-reuse"
+        ],
+        "laterCourses": [
+          "interview-concepts/security-perf",
+          "auth-flows/web-attacks/csrf-cors"
+        ]
+      }
+    ],
+    "web-attacks": [
+      {
+        "id": "auth-flows/web-attacks/params-for-values-allowlist-identifiers",
+        "idea": "Bind every value at every query, including values read back from your own tables (second-order), and map identifiers such as ORDER BY columns through an allowlist.",
+        "why": "Injection survives in code bases that \"use parameterized queries\" through sort parameters and stored values.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/web-attacks/sql-injection"
+        ],
+        "exercises": [
+          "auth-flows/web-attacks/sql-injection/fix-second-order",
+          "auth-flows/web-attacks/sql-injection/sort-users-allowlist",
+          "auth-flows/web-attacks/sql-injection/quiz-second-order",
+          "auth-flows/web-attacks/sql-injection/order-by-clause",
+          "auth-flows/web-attacks/sql-injection/explain-parameters",
+          "auth-flows/web-attacks/sql-injection/login-lookup"
+        ],
+        "laterCourses": [
+          "data-access/query-builders",
+          "read-node/crud-api",
+          "new:ai-assisted-dev"
+        ],
+        "aliases": [
+          "security-auth/classic-vulns/placeholders-always"
+        ]
+      },
+      {
+        "id": "auth-flows/web-attacks/cors-is-not-csrf",
+        "idea": "Cookie-authenticated state changes need a per-session CSRF token checked in constant time plus SameSite; a CORS allowlist matches origins exactly and never reflects them with credentials.",
+        "why": "Confusing CORS with CSRF protection is a frequent interview and production mistake.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "auth-flows/web-attacks/csrf-cors"
+        ],
+        "exercises": [
+          "auth-flows/web-attacks/csrf-cors/verify-csrf",
+          "auth-flows/web-attacks/csrf-cors/cors-headers",
+          "auth-flows/web-attacks/csrf-cors/spot-cors-reflect",
+          "auth-flows/web-attacks/csrf-cors/explain-csrf-cors",
+          "auth-flows/web-attacks/csrf-cors/quiz-csrf-mechanism",
+          "auth-flows/web-attacks/csrf-cors/csrf-token-for"
+        ],
+        "laterCourses": [
+          "interview-concepts/security-perf",
+          "project:task-web/auth"
+        ],
+        "aliases": [
+          "security-auth/classic-vulns/csrf-for-cookie-auth"
+        ]
+      },
+      {
+        "id": "auth-flows/web-attacks/safe-redirects",
+        "idea": "Redirect only to same-origin relative paths checked after normalization (reject //, backslashes and control characters).",
+        "why": "Phase-0 found the app's own guard bypassable with \"/\\t/evil\".",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/web-attacks/redirects-rate-limits"
+        ],
+        "exercises": [
+          "auth-flows/web-attacks/redirects-rate-limits/safe-redirect",
+          "auth-flows/web-attacks/redirects-rate-limits/test-safe-redirect",
+          "auth-flows/web-attacks/redirects-rate-limits/explain-redirect-rules",
+          "auth-flows/practice-lab/spot-the-bug/spot-redirect-includes"
+        ],
+        "laterCourses": [
+          "security-architecture/abuse-edge"
+        ],
+        "aliases": [
+          "security-auth/classic-vulns/safe-redirects"
+        ]
+      },
+      {
+        "id": "auth-flows/web-attacks/rate-limit-sensitive-endpoints",
+        "idea": "Rate-limit login, reset and expensive endpoints per account and per IP, answering 429 with Retry-After.",
+        "why": "Credential stuffing and scraping are constant background load on any public app.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "auth-flows/web-attacks/redirects-rate-limits"
+        ],
+        "exercises": [
+          "auth-flows/web-attacks/redirects-rate-limits/quiz-rate-limit-why",
+          "auth-flows/web-attacks/redirects-rate-limits/output-sliding-trace",
+          "auth-flows/web-attacks/redirects-rate-limits/fixed-window",
+          "auth-flows/web-attacks/redirects-rate-limits/sliding-window",
+          "auth-flows/web-attacks/redirects-rate-limits/login-lockout"
+        ],
+        "laterCourses": [
+          "api-integrations/limits-pagination",
+          "security-architecture/abuse-edge"
+        ],
+        "aliases": [
+          "security-auth/classic-vulns/rate-limit-auth"
+        ]
+      },
+      {
+        "id": "auth-flows/web-attacks/ssrf-egress",
+        "idea": "Fetching a user-supplied URL needs a scheme allowlist, resolved-IP checks against private ranges, no blind redirects, and a timeout.",
+        "why": "Webhooks and \"import from URL\" features are SSRF entry points (cloud metadata theft).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "auth-flows/web-attacks/ssrf"
+        ],
+        "exercises": [
+          "auth-flows/web-attacks/ssrf/check-webhook-url",
+          "auth-flows/web-attacks/ssrf/is-blocked-ipv4",
+          "auth-flows/web-attacks/ssrf/quiz-ssrf-target",
+          "auth-flows/web-attacks/ssrf/spot-ssrf-redirect",
+          "auth-flows/web-attacks/ssrf/explain-ssrf"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks",
+          "security-architecture/abuse-edge"
+        ]
+      }
+    ]
+  }
+}

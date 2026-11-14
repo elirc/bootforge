@@ -1,0 +1,8 @@
+node_modules
+*.db
+*.db-shm
+*.db-wal
+.env
+.bootforge.json
+# The git scenario repositories are separate repositories; they are not part of this project's history.
+scenarios/

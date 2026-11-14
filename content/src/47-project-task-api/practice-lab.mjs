@@ -30,7 +30,7 @@ The cards follow the project in order: domain model, persistence, handlers, auth
 - Skipping cards that feel easy. Quick, confident answers are cheap to confirm.
 `, [
   flashcard({ slug: 'card-server-owned', front: 'Which task fields may a client never set directly?', back: '`id`, `ownerId`, `status` on create, `version`, `createdAt`, `updatedAt`, and `completedAt`. The server sets them from the database, the signed-in user, the status rules, and the injected clock.', explanation: 'Building tasks field by field from validated input is what keeps these fields out of the client\'s reach (mass assignment).' }),
-  flashcard({ slug: 'card-result-shape', front: 'What shape does every validator in the project return?', back: '`{ ok: true, value }` with normalized input, or `{ ok: false, errors }` mapping each bad field to a message.', explanation: 'One shape lets every handler branch on `result.ok` and pass `errors` straight into a 400 response.' }),
+  flashcard({ slug: 'card-result-shape', front: 'What shape does every validator in the project return?', back: '`{ ok: true, value }` with normalized input, or `{ ok: false, errors }` mapping each bad field to a message.', explanation: 'One shape lets every handler branch on `result.ok` and pass `errors` straight into a 422 response.' }),
   flashcard({ slug: 'card-transitions', front: 'List the allowed status moves.', back: '`todo → doing`, `todo → done`, `doing → todo`, `doing → done`, `done → todo` (reopen). Nothing else, including staying in the same status.', explanation: 'Keeping the moves in one table means `canTransition`, error messages, and UI buttons all agree.' }),
   flashcard({ slug: 'card-tags-table', front: 'Why do tags live in a `task_tags` table instead of a text column?', back: 'One row per tag allows exact filtering (`tag = ?`), a composite primary key `(task_id, tag)` that forbids duplicates per task, and a cascade that deletes tags with their task.', explanation: 'A comma-separated column would need `LIKE` filters, which match "homework" when you search for "work".' }),
   flashcard({ slug: 'card-versioned-update', front: 'How does the repository detect a lost update?', back: '`UPDATE ... WHERE id = ? AND version = ?` with the version the client read. If `changes` is 0, someone else changed the task first.', explanation: 'The check and the write are one atomic statement, so two writers cannot both win.' }),
@@ -101,7 +101,7 @@ Reasoning: you cannot check \`id\` before it exists, so \`parseId\` comes first,
     lines: [
       'return (req, res) => {',
       '  const result = validate(req.body);',
-      '  if (!result.ok) return sendError(res, 400, "validation_failed", "invalid task", result.errors);',
+      '  if (!result.ok) return sendError(res, 422, "validation_failed", "invalid task", result.errors);',
       '  const task = makeTask(result.value, { ownerId: req.user.id, now: clock.now() });',
       '  const created = repo.create(task);',
       '  res.status(201).set("Location", `/tasks/${created.id}`).json(created);',
@@ -356,7 +356,7 @@ Symptom: \`isOverdue({ status: 'todo', dueDate: '2026-10-17' }, '2026-10-17')\` 
     prompt: 'When SQLite fails, clients receive `{ error: { code: "internal", message: "SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email" } }`. Click the buggy line.',
     code: code`
       function toHttpError(err) {
-        const known = { not_found: 404, validation_failed: 400, version_conflict: 409 };
+        const known = { not_found: 404, validation_failed: 422, version_conflict: 409 };
         if (Object.hasOwn(known, err.code)) {
           return { status: known[err.code], body: { error: { code: err.code, message: err.message } } };
         }
@@ -439,7 +439,7 @@ Start with the pairs you are sure of. Each one you place narrows the remaining c
     slug: 'match-error-codes', title: 'Error codes and statuses', difficulty: 2,
     prompt: 'Match each error code in the project with its HTTP status.',
     pairs: [
-      ['`validation_failed`', '400'],
+      ['`validation_failed`', '422'],
       ['`unauthorized`', '401'],
       ['`forbidden`', '403'],
       ['`not_found`', '404'],
@@ -505,8 +505,8 @@ These examples trace whole requests through the project, crossing several layers
       { text: 'The router matches `POST /tasks`. The auth step parses the bearer token, hashes it, and finds Ana\'s live session.',
         question: 'What does the auth step set?', options: ['`req.user = { id: 1 }`', '`req.user = { id: 2 }` from the body', 'Nothing; handlers read the token themselves'], answer: 0 },
       { text: 'The auth step sets `req.user = { id: 1 }`. Next, `validateNewTask` runs on the body.',
-        question: 'What does the validator do with `ownerId: 2`?', options: ['Accepts it', 'Reports `ownerId: "unknown field"`, so the request fails with 400'], answer: 1 },
-      { text: '`ownerId` is not an allowed field, so the validator returns `{ ok: false, errors: { ownerId: "unknown field" } }` and the handler answers `400 validation_failed`. Nothing is written. Suppose Ana resends without `ownerId`.',
+        question: 'What does the validator do with `ownerId: 2`?', options: ['Accepts it', 'Reports `ownerId: "unknown field"`, so the request fails with 422'], answer: 1 },
+      { text: '`ownerId` is not an allowed field, so the validator returns `{ ok: false, errors: { ownerId: "unknown field" } }` and the handler answers `422 validation_failed`. Nothing is written. Suppose Ana resends without `ownerId`.',
         question: 'What title and tags does the stored task get?', options: ['`"  Plan  trip "` and `["Work", "work"]`', '`"Plan trip"` and `["work"]`'], answer: 1 },
       { text: 'Normalization trims and collapses the title and lowercases and de-duplicates tags. The repository inserts the task and its tag in one transaction and returns id 12. The handler answers `201` with `Location: /tasks/12` and the stored task, `ownerId: 1`, `status: "todo"`, `version: 1`.' },
     ],

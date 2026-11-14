@@ -572,6 +572,8 @@ const versionsSubmit = lesson(
   `
 ## What you already know
 
+**Recap.** ETags with \`If-Match\` (412 on a stale write) and server-side idempotency keys are taught in **Full-Stack CRUD Patterns** ([Caching and idempotency](/lesson/fullstack-crud/api-patterns/caching-idempotency)); the first item retrieves them. This lesson is about the races they prevent and how the database enforces them.
+
 - **Full-Stack CRUD Patterns** (data layer): \`updateIfVersion\`, an \`UPDATE ... WHERE id = ? AND version = ?\` that returns \`changes\`, and a 409 when it is 0.
 - **HTTP & REST**: \`ETag\`, \`If-Match\`, \`412 Precondition Failed\` and \`428 Precondition Required\`.
 - **API Design & Data Contracts**: idempotency keys that make a retried POST safe.

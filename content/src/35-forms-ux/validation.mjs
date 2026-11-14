@@ -1,5 +1,7 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested } from './_kit.mjs';
+import { drill, tested, withItems } from './_kit.mjs';
+import { RULES, SCHEMAS } from './_real.mjs';
+import { nativeValidation } from './new-lessons.mjs';
 
 const C = 'forms-ux/validation';
 
@@ -55,10 +57,10 @@ Forms built from configuration (an admin panel, a survey builder) store rules as
     slug: 'quiz-empty-passes',
     prompt: 'Why should rules like `minLength`, `email`, and `pattern` return `null` (no error) for an empty value?',
     options: [
-      'So only `required` decides whether blank is allowed, and optional fields can stay empty',
+      'So only `required` decides whether blank is allowed',
       'Because empty strings cannot be measured',
-      'To make validation faster',
-      'Because browsers skip empty fields',
+      'To make validation faster by skipping most rule calls',
+      'Because browsers never submit empty fields to the server',
     ],
     answer: 0,
     hints: ['Think about an optional "website" field with a URL rule.'],
@@ -86,7 +88,7 @@ Forms built from configuration (an admin panel, a survey builder) store rules as
     skills: ['higher-order-functions'],
   }),
   stepsEx({
-    slug: 'worked-when-rule',
+    slug: 'worked-when-rule', tier: 'core',
     title: 'A rule that depends on another field',
     prompt: 'A signup form has `accountType` (`"personal"` or `"business"`) and `company`. The company name is required only for business accounts. Build it from small rules.',
     steps: [
@@ -95,7 +97,7 @@ Forms built from configuration (an admin panel, a survey builder) store rules as
       { text: '`when` takes a predicate over all values and a rule:\n\n```js\nconst when = (pred, rule) => (v, values) => (pred(values) ? rule(v, values) : null);\n```',
         question: 'What does `when((vals) => vals.accountType === "business", required())` return for `company: ""` on a **personal** account?', options: ['`null`', '`"Required"`', 'It throws'], answer: 0 },
       { text: 'The predicate is false, so the wrapped rule never runs and the result is `null`. For a business account the same input gives `"Required"`.',
-        question: 'The user switches from business to personal. When should the company field be re-validated?', options: ['When accountType changes, because the rule depends on it', 'Only when company changes', 'Never'], answer: 0 },
+        question: 'The user switches from business to personal. When should the company field be re-validated?', options: ['When accountType changes, since the rule reads it', 'Only when the company field itself is edited again later', 'Never, because the rule already ran once'], answer: 0 },
       { text: 'A rule that reads another field is a **dependency**. When `accountType` changes, re-run the company rule too, or a stale "Required" message stays on screen after it no longer applies. Many libraries call this `deps` or "trigger".' },
     ],
     hints: ['The second argument of a rule is the whole values object.'],
@@ -137,7 +139,7 @@ const m = mod.maxLength(5); assert.equal(m('abcdef'), 'Must be at most 5 charact
     skills: ['closures', 'crud-validation'],
   }),
   tested({
-    slug: 'compose', title: 'compose: first failing rule wins',
+    slug: 'compose', tier: 'core', title: 'compose: first failing rule wins',
     prompt: 'Export `compose(...rules)`. It returns a rule `(value, values) => message | null` that runs each rule in order with both arguments and returns the first non-null message, or `null` if all pass. Later rules must not run once one fails.',
     fn: 'compose', params: '...rules',
     sol: code`
@@ -238,7 +240,7 @@ const num = (v) => (!/\\d/.test(v) ? 'One number' : null);`,
     skills: ['crud-validation', 'date-math'],
   }),
   drill({
-    slug: 'normalize', title: 'Normalize before you validate',
+    slug: 'normalize', title: 'Normalize before you validate', frozen: true,
     prompt: 'Export `normalize(values, spec)`. `spec` maps field names to a list of steps applied in order: `"trim"`, `"lower"`, `"collapse"` (runs of whitespace become one space), and `"digits"` (remove every non-digit). Fields not in `spec` and non-string values are returned unchanged. Return a new object.',
     fn: 'normalize', params: 'values, spec',
     sol: code`
@@ -361,6 +363,7 @@ const num = (v) => (!/\\d/.test(v) ? 'One number' : null);`,
       [[{ age: 'ten' }, { age: 'numeric|min:18' }], { age: 'age must be a number' }],
       [[{ age: '' }, { age: 'numeric|min:18' }], {}],
       [[{ bio: 'abcdef' }, { bio: 'max:5' }], { bio: 'bio must be at most 5 characters' }],
+      [[{ bio: 'abcde', name: 'Al', age: '18' }, { bio: 'max:5', name: 'required|min:2', age: 'numeric|min:18|max:18' }], {}],
       [[{ email: 'ada@x' }, { email: 'required|email' }], { email: 'email must be a valid email' }],
       [[{ password: 'secret1', confirm: 'secret2' }, { password: 'required|min:6', confirm: 'required|same:password' }], { confirm: 'confirm must match password' }],
       [[{ email: 'ada@x.io', qty: '3' }, { email: 'required|email', qty: 'numeric|max:10' }], {}],
@@ -406,6 +409,7 @@ const num = (v) => (!/\\d/.test(v) ? 'One number' : null);`,
       [[{ zip: '1234' }, { zip: [{ rule: 'required' }, { rule: 'pattern', source: '^\\d{5}$', message: 'Use 5 digits' }] }], { zip: 'Use 5 digits' }],
       [[{ size: 'XL' }, { size: [{ rule: 'oneOf', values: ['S', 'M', 'L'] }] }], { size: 'Choose one of: S, M, L' }],
       [[{ nick: '' }, { nick: [{ rule: 'minLength', n: 3 }] }], {}],
+      [[{ nick: 'abc', tag: 'abcdefgh' }, { nick: [{ rule: 'minLength', n: 3 }], tag: [{ rule: 'maxLength', n: 8 }] }], {}],
       [[{ nick: 'toolongname', zip: '12345' }, { nick: [{ rule: 'maxLength', n: 8 }], zip: [{ rule: 'pattern', source: '^\\d{5}$', message: 'Use 5 digits' }] }], { nick: 'Must be at most 8 characters' }],
     ],
     hints: ['Write `check(ruleObject, value)` for one rule, then loop with an early `break`.'],
@@ -478,16 +482,16 @@ The same schema can validate on the client, validate again on the server (never 
     explanation: 'Reporting all broken fields at once, each with its first problem, lets the user fix everything in one pass. Stopping at the first field makes them submit five times; listing every rule of every field is noise.',
   }),
   stepsEx({
-    slug: 'worked-paths',
+    slug: 'worked-paths', tier: 'core',
     title: 'How an issue gets its path',
     prompt: 'Parse `{ items: [{ qty: 2 }, { qty: 0 }] }` against `items: array of { qty: number, min 1 }`. Follow the path as the parser recurses.',
     steps: [
       { text: 'The root is an object. The parser visits field `items` with path `"items"`.',
         question: 'The array has two elements. What path does the second element get?', options: ['`"items.1"`', '`"1"`', '`"items[2]"`'], answer: 0 },
       { text: 'Array elements extend the path with their index: `"items.0"` and `"items.1"` (zero-based).',
-        question: 'Inside `items.1`, the parser checks `qty`. What is the full path of its issue?', options: ['`"items.1.qty"`', '`"qty"`', '`"items.qty"`'], answer: 0 },
+        question: 'Inside `items.1`, the parser checks `qty`. What is the full path of its issue?', options: ['`"items.1.qty"`', '`"items.qty.1"`', '`"items[1].qty"`'], answer: 0 },
       { text: 'Each level appends its key: `"items" + ".1" + ".qty"`. The issue is `{ path: "items.1.qty", message: "Must be at least 1" }`.',
-        question: 'The input field for that row is named `items.1.qty`. What does the form do with the issue?', options: ['Looks up the error by that exact name and shows it next to the second row', 'Shows it at the top only', 'Shows it next to every qty field'], answer: 0 },
+        question: 'The input field for that row is named `items.1.qty`. What does the form do with the issue?', options: ['Shows it next to the second row\'s qty field', 'Shows it once at the top of the form only', 'Shows it next to every qty field in the list'], answer: 0 },
       { text: 'Because paths use the same dotted names as the inputs, mapping issues to fields is a direct lookup. That is why the path must be built from the full prefix at every level, not just the last key.' },
     ],
     hints: ['Every recursive call receives the path so far.'],
@@ -530,6 +534,11 @@ The same schema can validate on the client, validate again on the server (never 
       [[{ type: 'number', int: true, min: 1 }, 1.5], 'Must be a whole number'],
       [[{ type: 'number', min: 1 }, 0], 'Must be at least 1'],
       [[{ type: 'number', max: 10 }, 10], null],
+      [[{ type: 'number', min: 1 }, 1], null],
+      [[{ type: 'string', min: 2, max: 3 }, 'ab'], null],
+      [[{ type: 'string', min: 2, max: 3 }, 'abc'], null],
+      [[{ type: 'string', min: 2 }, ['a']], 'Expected a string'],
+      [[{ type: 'number', min: 5 }, '3'], 'Expected a number'],
       [[{ type: 'number' }, '3'], 'Expected a number'],
       [[{ type: 'boolean' }, 'true'], 'Expected true or false'],
       [[{ type: 'enum', values: ['S', 'M'] }, 'L'], 'Must be one of: S, M'],
@@ -539,7 +548,7 @@ The same schema can validate on the client, validate again on the server (never 
     skills: ['type-narrowing'],
   }),
   drill({
-    slug: 'parse-object', title: 'Parse a flat object',
+    slug: 'parse-object', tier: 'core', title: 'Parse a flat object',
     prompt: [
       'Export `parseObject(schema, input)`. `schema.fields` maps names to primitive schemas (string, number, enum) that may also have `optional: true` or a `default`.',
       'For each field: a value of `undefined`, `null`, or `""` is **missing**. Missing with a `default` uses the default; missing and optional is left out; otherwise the error is `"Required"`. Present values must pass the type and constraint checks: string `min` gives `"Must be at least n characters"`, number `min` gives `"Must be at least n"`, a wrong type gives `"Expected a string"` / `"Expected a number"`, enum gives `"Must be one of: a, b"`.',
@@ -583,6 +592,8 @@ The same schema can validate on the client, validate again on the server (never 
       [[{ fields: { nick: { type: 'string', optional: true }, qty: { type: 'number' } } }, { nick: '', qty: 0 }],
         { ok: true, data: { qty: 0 } }],
       [[{ fields: { qty: { type: 'number' } } }, { qty: '3' }], { ok: false, errors: { qty: 'Expected a number' } }],
+      [[{ fields: { age: { type: 'number', min: 13 }, name: { type: 'string', min: 2 } } }, { age: '5', name: ['a'] }], { ok: false, errors: { age: 'Expected a number', name: 'Expected a string' } }],
+      [[{ fields: { age: { type: 'number', min: 13 }, name: { type: 'string', min: 2 } } }, { age: 13, name: 'Al' }], { ok: true, data: { age: 13, name: 'Al' } }],
       [[{ fields: { plan: { type: 'enum', values: ['free', 'pro'] } } }, { plan: 'gold' }], { ok: false, errors: { plan: 'Must be one of: free, pro' } }],
     ],
     hints: ['Handle the missing case first, with its three outcomes.', 'Build `data` only from schema fields, which strips unknown keys automatically.'],
@@ -634,6 +645,8 @@ The same schema can validate on the client, validate again on the server (never 
       [[{ type: 'object', fields: { tags: { type: 'array', of: { type: 'string' } } } }, { tags: 'js' }],
         { ok: false, issues: [{ path: 'tags', message: 'Expected a list' }] }],
       [[{ type: 'object', fields: { a: { type: 'number' } } }, { a: 0 }], { ok: true, issues: [] }],
+      [[{ type: 'object', fields: { name: { type: 'string', min: 2 }, items: { type: 'array', min: 2, of: { type: 'object', fields: { qty: { type: 'number', min: 1 } } } } } }, { name: 'Al', items: [{ qty: 1 }, { qty: 1 }] }], { ok: true, issues: [] }],
+      [[{ type: 'object', fields: { tags: { type: 'array', of: { type: 'string' }, min: 3 } } }, { tags: 'js' }], { ok: false, issues: [{ path: 'tags', message: 'Expected a list' }] }],
     ],
     hints: ['Write a recursive `walk(schema, value, path, issues)`.', 'Join paths carefully so the root does not produce a leading dot.'],
     why: 'Passing the path down the recursion gives every issue its full address, which is exactly the input name in a nested form. Collecting into one shared list visits fields in schema order, so the error summary lists them in the same order as the form.',
@@ -693,7 +706,9 @@ The same schema can validate on the client, validate again on the server (never 
       ['min and max', `const s = mod.string().min(2).max(4);
 assert.deepStrictEqual(s.parse('a'), { ok: false, error: 'Must be at least 2 characters' });
 assert.deepStrictEqual(s.parse('abcde'), { ok: false, error: 'Must be at most 4 characters' });
-assert.deepStrictEqual(s.parse('abc'), { ok: true, value: 'abc' });`],
+assert.deepStrictEqual(s.parse('abc'), { ok: true, value: 'abc' });
+assert.deepStrictEqual(s.parse('ab'), { ok: true, value: 'ab' });
+assert.deepStrictEqual(s.parse('abcd'), { ok: true, value: 'abcd' });`],
       ['trim happens before checks', `const s = mod.string().trim().min(2);
 assert.deepStrictEqual(s.parse('  a  '), { ok: false, error: 'Must be at least 2 characters' });
 assert.deepStrictEqual(s.parse('  ab '), { ok: true, value: 'ab' });`],
@@ -890,6 +905,10 @@ assert.equal(strict.parse('ab').ok, false);`],
         { success: false, data: null, issues: [{ path: 'a', message: 'Expected a string' }, { path: 'b', message: 'Expected an object' }] }],
       [[{ type: 'object', fields: { qty: { type: 'number', coerce: true } } }, { qty: '3x' }],
         { success: false, data: null, issues: [{ path: 'qty', message: 'Expected a number' }] }],
+      [[{ type: 'object', fields: { news: { type: 'boolean', optional: true, default: false } } }, {}],
+        { success: true, data: { news: false }, issues: [] }],
+      [[{ type: 'object', fields: { age: { type: 'number', min: 13 }, tags: { type: 'array', min: 2, of: { type: 'string' } } } }, { age: 13, tags: ['a', 'b'] }],
+        { success: true, data: { age: 13, tags: ['a', 'b'] }, issues: [] }],
     ],
     hints: ['Coerce first, then handle missing, then switch on the type.', 'Use a sentinel value to mean "omit this key" for optional fields.', 'Pass the path down and append one key or index per level.'],
     why: 'The parser does three jobs in a fixed order: coerce raw input, settle missing values (default, optional, or required), then check the type and constraints. Returning new values from each level builds clean data while the shared issue list collects every failure with its path. Unknown keys disappear because objects are rebuilt from the schema.',
@@ -939,4 +958,4 @@ assert.equal(strict.parse('ab').ok, false);`],
   }),
 ]);
 
-export default module_('validation', 'Validation Rules & Schemas', [rules, schemas]);
+export default module_('validation', 'Validation Rules & Schemas', [nativeValidation, withItems(rules, RULES), withItems(schemas, SCHEMAS)]);

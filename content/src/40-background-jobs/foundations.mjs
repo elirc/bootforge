@@ -49,10 +49,10 @@ Put **identifiers** in payloads, not whole records. By the time the job runs, th
     slug: 'quiz-what-to-defer',
     prompt: 'A signup endpoint does the four things below. Which one is the best candidate to move into a background job?',
     options: [
-      'Sending the welcome email through an external provider',
-      'Checking that the email address is not already taken',
-      'Inserting the user row so the response can include its id',
-      'Validating that the email contains an @',
+      "Sending the welcome email through an external provider",
+      "Checking that the email address is not already taken by another account",
+      "Inserting the user row so the response can include the new user's id",
+      "Validating the email",
     ],
     answer: 0,
     hints: ['Which step does the user not need to finish before they see a response?'],
@@ -70,7 +70,11 @@ Put **identifiers** in payloads, not whole records. By the time the job runs, th
     prompt: 'Goal: take a slow signup handler and move its email into a background job without changing what the client sees.',
     steps: [
       { text: 'The original handler validates, inserts the user, then calls `await mailer.send(...)`. The provider takes about 900 ms, and when it is down the whole signup returns 500.',
-        question: 'Which part should move into a job?', options: ['The `mailer.send` call', 'The insert', 'The validation'], answer: 0 },
+        question: 'Which part should move into a job?', options: [
+          "The `mailer.send` call",
+          "The insert into the users table",
+          "The input validation",
+        ], answer: 0 },
       { text: 'The email is the only step the client does not need in its response. Replace it with `await queue.enqueue("send-welcome", { userId: user.id })`.',
         question: 'Where must the enqueue go relative to the insert?', options: ['After the insert succeeds', 'Before the insert, to save time', 'It does not matter'], answer: 0 },
       { text: 'Enqueue only after the insert succeeds. Otherwise a failed insert (for example a duplicate email) would still leave a job for a user that does not exist.',
@@ -521,7 +525,9 @@ const APPLY_EVENT = code`
 const lifecycle = lesson('job-lifecycle', 'Job records and the state machine', `
 ## A job is a small state machine
 
-Once a job is written down, it moves through a handful of states. Making those states explicit, and refusing illegal moves, is what lets a job system survive crashes and retries without losing or duplicating work.
+Once a job is written down, it moves through a handful of states.
+
+**Retrieve from course 7:** a status field is only safe when the legal moves live in one transition table and every change goes through it ([Type-safe state](/lesson/ts-apps/modeling/type-safe-state)). The first item checks that; here the table gets the job-specific states, plus attempts and timestamps, which is what lets a job system survive crashes and retries without losing or duplicating work.
 
 The states used throughout this course:
 
@@ -682,7 +688,11 @@ Each event returns a **new** object rather than mutating the old one. Pure trans
       { text: 'The job starts `queued` with `attempts: 0`. A worker sends `start` at t=0.',
         question: 'What are the status and attempts after `start`?', options: ['active, attempts 1', 'active, attempts 0', 'queued, attempts 1'], answer: 0 },
       { text: 'Status is `active` and `attempts` is 1, because attempts are counted on start. The handler throws, and the worker sends `fail` with `retryAt: 30000` at t=200.',
-        question: 'What is the status after this fail?', options: ['scheduled, runAt 30000', 'dead', 'queued, runAt 0'], answer: 0 },
+        question: 'What is the status after this fail?', options: [
+          "scheduled, runAt 30000",
+          "dead, attempts exhausted",
+          "queued again with runAt 0 (now)",
+        ], answer: 0 },
       { text: 'One attempt used, two remain, and the retry time is in the future, so the job is `scheduled` until t=30000. It is promoted to `queued`, started (attempts 2), and fails again; then started a third time (attempts 3) and fails again.',
         question: 'With attempts 3 and maxAttempts 3, what does the third `fail` produce?', options: ['dead', 'scheduled for another retry', 'completed'], answer: 0 },
       { text: '`attempts >= maxAttempts`, so the job becomes `dead` and keeps its `lastError`. It stays there until someone fixes the cause and redrives it (`dead -> queued`), which is the only way out.' },

@@ -1,0 +1,97 @@
+{
+  "meta": {
+    "courses": {
+      "design-leveling": {
+        "summary": "How to run a 45-minute design round and how it is scored: phases and clarifying questions, estimates that decide, the API and data model first, trade-offs and deep dives, then evidence per dimension, driving, project stories, leadership questions and calibration.",
+        "outcomes": [
+          "Run a design round to the clock and ask the clarifying questions that change the design",
+          "Estimate the numbers that pick between designs and say what each decides",
+          "Sketch and review an API and data model before drawing boxes",
+          "State trade-offs and choose the deep dive as interviewers record them",
+          "Tell and defend a past-project story built from your own work, and grade and upgrade transcripts to the senior bar"
+        ],
+        "prerequisites": [
+          "system-design-fundamentals",
+          "system-design-crud"
+        ]
+      },
+      "architecture-decisions": {
+        "prerequisites": [
+          "design-leveling"
+        ]
+      },
+      "distributed-data": {
+        "prerequisites": [
+          "design-leveling"
+        ]
+      }
+    },
+    "lessons": {
+      "design-leveling/framework/phases-timing": "After this lesson you can run a 45-minute design round in phases with time budgets, say where you are, and cut scope by risk when you fall behind.",
+      "design-leveling/framework/clarifying-questions": "After this lesson you can ask clarifying questions whose answers change the design, each with a default assumption that keeps the round moving.",
+      "design-leveling/estimation/traffic-storage": "After this lesson you can estimate peak QPS and yearly storage with round numbers in a few minutes and say the decision each number makes.",
+      "design-leveling/estimation/capacity-planning": "After this lesson you can turn a peak load into a node count with utilization headroom, a lost zone and growth runway.",
+      "design-leveling/api-data-model/api-sketch": "After this lesson you can sketch the core API before the boxes and review it for retry safety, bounded lists, ownership and resource naming.",
+      "design-leveling/api-data-model/data-model-sketch": "After this lesson you can derive tables, keys and indexes from the access patterns and enforce invariants with constraints.",
+      "design-leveling/tradeoffs/articulating-tradeoffs": "After this lesson you can state a trade-off as both options, their costs, the deciding factor and the switch condition, with the availability arithmetic behind it.",
+      "design-leveling/tradeoffs/deep-dives": "After this lesson you can pick the deep dive at the bottleneck or correctness risk and walk its latency budget.",
+      "design-leveling/scorecard/the-scorecard": "After this lesson you can explain how interviewers record evidence per dimension and turn a set of notes into a level.",
+      "design-leveling/scorecard/down-level-patterns": "After this lesson you can spot the habits that get answers down-levelled and rewrite a paragraph to avoid them.",
+      "design-leveling/driving/scoping-phasing": "After this lesson you can propose the scope of a vague prompt as a shippable v1 with a trigger for v2.",
+      "design-leveling/driving/redirects-pushback": "After this lesson you can absorb a redirect by re-planning out loud and answer pushback by weighing it, neither caving nor digging in.",
+      "design-leveling/project-deep-dive/project-story": "After this lesson you can tell a past-project story with context, constraint, decision, alternative and checkable result, including one built from your own bf log.",
+      "design-leveling/project-deep-dive/drill-down": "After this lesson you can prepare every layer of your story two levels deeper and check that its numbers add up.",
+      "design-leveling/tech-leadership/design-docs-out-loud": "After this lesson you can present alternatives against explicit criteria with a recommendation, a decision owner and a revisit point.",
+      "design-leveling/tech-leadership/influence-migrations": "After this lesson you can resolve a technical disagreement with evidence and forecast a cross-team migration from its burndown.",
+      "design-leveling/calibration/grade-transcripts": "After this lesson you can grade a design transcript against the prompt's hard part in rubric language, citing lines.",
+      "design-leveling/calibration/upgrade-answers": "After this lesson you can upgrade a mid answer with numbers, failure modes, operability and evolution while keeping it within the time budget.",
+      "architecture-decisions/boundaries/choosing-structure": "After this lesson you can argue for a modular monolith, name the drivers that justify a service, and spot a distributed monolith in a diagram.",
+      "architecture-decisions/boundaries/module-boundaries": "After this lesson you can enforce module boundaries with import rules and table ownership, and find violations in an import graph.",
+      "architecture-decisions/communication/sync-async": "After this lesson you can decide which calls stay synchronous, compute the availability of the sync chain, and draw the async rest.",
+      "architecture-decisions/communication/contracts": "After this lesson you can evolve a contract between independently deployed services with expand and contract and tolerant readers.",
+      "architecture-decisions/data-stores/sql-or-nosql": "After this lesson you can defend the relational default and add another store only for a named access pattern, with its sync cost.",
+      "architecture-decisions/data-stores/key-design": "After this lesson you can choose partition and sort keys from the query list and estimate the load on the whale tenant's partition.",
+      "architecture-decisions/edges/api-style": "After this lesson you can choose REST, GraphQL, a BFF or gRPC per consumer and name the caching and cost limits each needs.",
+      "architecture-decisions/edges/rendering-client-data": "After this lesson you can choose static, server or client rendering per page and keep personalized responses out of shared caches.",
+      "architecture-decisions/edges/gateway-versioning": "After this lesson you can serve app versions you cannot force-upgrade, review a versioning change, and raise a minimum version from traffic data.",
+      "architecture-decisions/judgment/build-vs-buy": "After this lesson you can decide build or buy from total cost with people and on-call included, and price the exit.",
+      "architecture-decisions/judgment/cost-models": "After this lesson you can express a cloud bill as unit economics per tenant and find the dominant cost term.",
+      "architecture-decisions/adrs/writing-adrs": "After this lesson you can write a short ADR with context, decision, alternatives and operational consequences, superseded rather than edited.",
+      "architecture-decisions/adrs/defending-decisions": "After this lesson you can defend a decision with its revisit trigger and work a fired trigger through to a superseding ADR.",
+      "distributed-data/isolation-locking/isolation-anomalies": "After this lesson you can name the isolation anomaly behind a check-then-write race and pick the cheapest fix that makes it impossible.",
+      "distributed-data/isolation-locking/locks-deadlocks": "After this lesson you can prevent deadlocks with a fixed lock order, retry the victim, and debug a deadlock incident from the database log.",
+      "distributed-data/replication-failover/quorums-repair": "After this lesson you can explain replica lag and quorum overlap, and route reads per endpoint so users see their own writes.",
+      "distributed-data/replication-failover/failover-fencing": "After this lesson you can fence a stale leader with lease tokens checked by storage, so split brain fails loudly.",
+      "distributed-data/consistency/session-guarantees": "After this lesson you can give a session read-your-writes with a log-position token and pick a fresh-enough replica.",
+      "distributed-data/consistency/cap-pacelc-clocks": "After this lesson you can choose consistency per operation, price a majority read across regions, and order events without wall clocks.",
+      "distributed-data/delivery-sagas/end-to-end-semantics": "After this lesson you can reason about every crash point of a pipeline and get effectively-once effects with idempotent receivers.",
+      "distributed-data/delivery-sagas/sagas-2pc": "After this lesson you can design a saga with compensations and a pivot, and say why 2PC is rare in web stacks.",
+      "distributed-data/cdc-derived/cdc-vs-outbox": "After this lesson you can replace dual writes with an outbox or CDC and draw how changes reach a search index.",
+      "distributed-data/cdc-derived/derived-correctness": "After this lesson you can detect drift in a derived store and rebuild it from a snapshot plus catch-up without a gap.",
+      "distributed-data/event-sourcing-workflows/event-sourcing-cqrs": "After this lesson you can say when event sourcing is worth its cost and when an audit table and an outbox-fed read model are enough.",
+      "distributed-data/event-sourcing-workflows/durable-workflows": "After this lesson you can run long processes on durable timers with deterministic replay and handle a timer that fires after the state moved on."
+    }
+  },
+  "archive": {
+    "system-design-interview": {
+      "reason": "Its framework, estimation, API and data model, and trade-off modules were merged into course 55, \"The Design Interview: Method and Scoring\" (the code drills that encoded rubric heuristics or transcribed formulas were cut, review C R2/C-04), and its fresh prompts moved to the case library (course 62) and the Mock interview page.",
+      "replacedBy": [
+        "design-leveling",
+        "design-mock-loops"
+      ]
+    }
+  },
+  "paths": "Interview path (PATHS.interview): drop system-design-interview (archived); design-leveling (55) now carries the method and should follow system-design-fundamentals (29) and system-design-crud (31), before the case library (62). Track: design-leveling moved from 'architecture' to 'system-design' in its course spec, because it absorbed 54 (a system-design course) and is the interview-method course of that track; move it back if the lead prefers the old grouping. Courses 56-62 that list system-design-interview as a prerequisite in course-meta.json should list design-leveling instead.",
+  "ideaRenames": {},
+  "lessonMoves": {
+    "system-design-interview/framework/phases-timing": "design-leveling/framework/phases-timing",
+    "system-design-interview/framework/clarifying-questions": "design-leveling/framework/clarifying-questions",
+    "system-design-interview/estimation/traffic-storage": "design-leveling/estimation/traffic-storage",
+    "system-design-interview/estimation/capacity-planning": "design-leveling/estimation/capacity-planning",
+    "system-design-interview/api-data-model/api-sketch": "design-leveling/api-data-model/api-sketch",
+    "system-design-interview/api-data-model/data-model-sketch": "design-leveling/api-data-model/data-model-sketch",
+    "system-design-interview/tradeoffs/articulating-tradeoffs": "design-leveling/tradeoffs/articulating-tradeoffs",
+    "system-design-interview/tradeoffs/deep-dives": "design-leveling/tradeoffs/deep-dives"
+  },
+  "guide": "### Senior delta as an exercise (\"upgrade this answer\")\n\nCourses 55-57 keep a small `_w15.mjs` helper per course directory: `explain()` builds a core explain-back (2-3 rubric rows, a model answer of 200-350 characters, checked at build time) and `upgrade({ slug, ideaId, title, question, mid, solution })` builds an extra-tier written item whose prompt is a passing mid-level answer and whose rubric is the key idea's `senior` line (read from `content/key-ideas/<course>.json`, so they cannot drift) plus one shared row (\"keeps what the mid answer got right, tied to this system\"). Write the mid answer as a correct, passing answer that lacks only the senior delta (C-10), never as a wrong answer. Add the item id to the idea's `exercises`.\n\n`shape(module, plan)` applies a per-lesson plan in `wave15.mjs` (`first` retrieval items, `recap` text, `cut`, `add`, `patch`, and `core`, the lesson's whole core set) so a lesson file's own items keep their ids while the core shape is set in one place."
+}

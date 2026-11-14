@@ -1,0 +1,685 @@
+{
+  "course": "production-architecture",
+  "modules": {
+    "deploy-safety": [
+      {
+        "id": "production-architecture/deploy-safety/mixed-version-window",
+        "idea": "During every deploy old and new code run together, so each change must work in both directions for that window.",
+        "why": "Most deploy incidents are compatibility incidents.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/deploy-safety/mixed-versions"
+        ],
+        "exercises": [
+          "production-architecture/deploy-safety/mixed-versions/compat-matrix",
+          "production-architecture/deploy-safety/mixed-versions/quiz-both-directions",
+          "production-architecture/deploy-safety/mixed-versions/must-read",
+          "production-architecture/deploy-safety/mixed-versions/deploy-window-check",
+          "production-architecture/deploy-safety/mixed-versions/worked-required-field",
+          "production-architecture/deploy-safety/mixed-versions/quiz-senior-remove-field"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/deploys-ops",
+          "design-follow-ups/change"
+        ],
+        "senior": "Plans for the rollback, where new data meets old code."
+      },
+      {
+        "id": "production-architecture/deploy-safety/expand-migrate-contract",
+        "idea": "Ship schema changes as expand, migrate, contract, across separate deploys, with code tolerating both shapes in between.",
+        "why": "A single-deploy column rename takes the site down.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/deploy-safety/cross-component"
+        ],
+        "exercises": [
+          "production-architecture/deploy-safety/cross-component/derive-edges",
+          "production-architecture/deploy-safety/cross-component/quiz-safe-order",
+          "production-architecture/deploy-safety/cross-component/intermediate-states-valid",
+          "production-architecture/deploy-safety/cross-component/worked-multi-currency",
+          "production-architecture/deploy-safety/cross-component/written-cross-stack",
+          "production-architecture/deploy-safety/cross-component/fill-expand-contract-order"
+        ],
+        "laterCourses": [
+          "data-access/transactions-lifecycle",
+          "project:task-api/schema"
+        ],
+        "senior": "Sequences DB, service and client changes and states the order explicitly."
+      },
+      {
+        "id": "production-architecture/deploy-safety/flag-risky-changes",
+        "idea": "Risky behaviour changes go behind flags so rollback is a config change, not a redeploy.",
+        "why": "Faster mitigation, smaller incidents.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "production-architecture/deploy-safety/mixed-versions"
+        ],
+        "exercises": [
+          "production-architecture/deploy-safety/mixed-versions/quiz-senior-remove-field"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/deploys-ops",
+          "design-mock-loops/flag-service"
+        ],
+        "senior": "Plans flag removal and tests both flag states."
+      }
+    ],
+    "backups-dr": [
+      {
+        "id": "production-architecture/backups-dr/rpo-rto-and-restore-tests",
+        "idea": "RPO bounds data loss and RTO bounds downtime; a backup that was never restored is not a backup.",
+        "why": "DR questions are standard for senior SaaS roles.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "production-architecture/backups-dr/rpo-rto"
+        ],
+        "exercises": [
+          "production-architecture/backups-dr/rpo-rto/recoverable-point",
+          "production-architecture/backups-dr/rpo-rto/restore-chain",
+          "production-architecture/backups-dr/rpo-rto/quiz-replica-not-backup",
+          "production-architecture/backups-dr/rpo-rto/spot-silent-gap",
+          "production-architecture/backups-dr/rpo-rto/restore-minutes",
+          "production-architecture/backups-dr/rpo-rto/meets-objectives"
+        ],
+        "laterCourses": [
+          "design-follow-ups/failure"
+        ],
+        "senior": "Gives numbers per data class and the drill schedule that proves them."
+      },
+      {
+        "id": "production-architecture/backups-dr/dr-tier-by-cost",
+        "idea": "Pick a DR tier (backup-restore, pilot light, warm standby, active-active) from the RTO the business pays for.",
+        "why": "Over-engineering DR wastes money; under-engineering ends companies.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "production-architecture/backups-dr/dr-tiers"
+        ],
+        "exercises": [
+          "production-architecture/backups-dr/dr-tiers/dr-frontier",
+          "production-architecture/backups-dr/dr-tiers/pick-dr-tier",
+          "production-architecture/backups-dr/dr-tiers/quiz-pilot-vs-warm",
+          "production-architecture/backups-dr/dr-tiers/drill-gaps",
+          "production-architecture/backups-dr/dr-tiers/dr-plan",
+          "production-architecture/backups-dr/dr-tiers/worked-dr-proposal"
+        ],
+        "laterCourses": [
+          "design-follow-ups/failure",
+          "mock:audit-platform"
+        ],
+        "senior": "Prices each tier and names the single decision-maker for failover."
+      },
+      {
+        "id": "production-architecture/backups-dr/backups-need-controls",
+        "idea": "Backups need their own encryption, access control, retention and residency rules.",
+        "why": "Backups are a common breach and compliance gap.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/backups-dr/rpo-rto"
+        ],
+        "exercises": [
+          "production-architecture/backups-dr/rpo-rto/recoverable-point",
+          "production-architecture/backups-dr/rpo-rto/restore-chain",
+          "production-architecture/backups-dr/rpo-rto/quiz-replica-not-backup",
+          "production-architecture/backups-dr/rpo-rto/spot-silent-gap",
+          "production-architecture/backups-dr/rpo-rto/restore-minutes",
+          "production-architecture/backups-dr/rpo-rto/meets-objectives"
+        ],
+        "laterCourses": [
+          "production-architecture/data-lifecycle",
+          "security-architecture/keys-secrets"
+        ],
+        "senior": "Covers erasure requests for backups."
+      }
+    ],
+    "capacity-autoscaling": [
+      {
+        "id": "production-architecture/capacity-autoscaling/zone-loss-headroom",
+        "idea": "Size so that losing one availability zone still leaves enough capacity for peak.",
+        "why": "N+1 thinking is what keeps an AZ outage from becoming yours.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/capacity-autoscaling/headroom"
+        ],
+        "exercises": [
+          "production-architecture/capacity-autoscaling/headroom/instances-for-az-loss",
+          "production-architecture/capacity-autoscaling/headroom/runway-months",
+          "production-architecture/capacity-autoscaling/headroom/quiz-az-loss",
+          "production-architecture/capacity-autoscaling/headroom/spot-az-divisor",
+          "production-architecture/capacity-autoscaling/headroom/start-by",
+          "production-architecture/capacity-autoscaling/headroom/disk-runway"
+        ],
+        "laterCourses": [
+          "design-leveling/estimation"
+        ],
+        "senior": "Shows the arithmetic (3 AZs at most 66% each)."
+      },
+      {
+        "id": "production-architecture/capacity-autoscaling/autoscaling-without-flapping",
+        "idea": "Autoscale on a leading signal with cooldowns and minimum capacity; autoscaling does not help a saturated database.",
+        "why": "Flapping and misplaced scaling are common incident causes.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "production-architecture/capacity-autoscaling/autoscaling"
+        ],
+        "exercises": [
+          "production-architecture/capacity-autoscaling/autoscaling/target-tracking-desired",
+          "production-architecture/capacity-autoscaling/autoscaling/queue-desired",
+          "production-architecture/capacity-autoscaling/autoscaling/quiz-worker-signal",
+          "production-architecture/capacity-autoscaling/autoscaling/spot-clamp",
+          "production-architecture/capacity-autoscaling/autoscaling/step-policy",
+          "production-architecture/capacity-autoscaling/autoscaling/scaling-signal"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale"
+        ],
+        "senior": "Identifies the true bottleneck before adding instances."
+      },
+      {
+        "id": "production-architecture/capacity-autoscaling/shed-load-early",
+        "idea": "When over capacity, shed or queue low-priority load early (429/503 with Retry-After) instead of letting everything slow down.",
+        "why": "Graceful degradation beats collapse.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "production-architecture/capacity-autoscaling/autoscaling",
+          "production-architecture/capacity-autoscaling/headroom"
+        ],
+        "exercises": [
+          "production-architecture/capacity-autoscaling/autoscaling/queue-desired",
+          "production-architecture/capacity-autoscaling/autoscaling/quiz-worker-signal",
+          "production-architecture/capacity-autoscaling/autoscaling/scaling-signal",
+          "production-architecture/capacity-autoscaling/headroom/capacity-review"
+        ],
+        "laterCourses": [
+          "auth-flows/web-attacks",
+          "design-follow-ups/failure"
+        ],
+        "senior": "Defines which traffic is shed first."
+      }
+    ],
+    "fault-isolation": [
+      {
+        "id": "production-architecture/fault-isolation/cells-and-shuffle-sharding",
+        "idea": "Cells cap blast radius, and shuffle sharding reduces how many tenants share the same fate.",
+        "why": "How large SaaS keeps one bad tenant from being everyone's outage.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/fault-isolation/cells"
+        ],
+        "exercises": [
+          "production-architecture/fault-isolation/cells/shuffle-shard",
+          "production-architecture/fault-isolation/cells/overlap",
+          "production-architecture/fault-isolation/cells/quiz-cell-blast-radius",
+          "production-architecture/fault-isolation/cells/full-overlap-probability",
+          "production-architecture/fault-isolation/cells/tenant-blast-radius",
+          "production-architecture/fault-isolation/cells/place-tenants"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale",
+          "mock:*"
+        ],
+        "senior": "Explains the routing layer and how a tenant moves between cells."
+      },
+      {
+        "id": "production-architecture/fault-isolation/static-stability",
+        "idea": "The data plane keeps serving with its last known config when the control plane is down.",
+        "why": "Flag services, auth and config systems must fail static.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/fault-isolation/static-stability"
+        ],
+        "exercises": [
+          "production-architecture/fault-isolation/static-stability/control-plane-hazards",
+          "production-architecture/fault-isolation/static-stability/capacity-after-az-loss",
+          "production-architecture/fault-isolation/static-stability/simulate-control-plane-outage",
+          "production-architecture/fault-isolation/static-stability/card-static-stability",
+          "production-architecture/fault-isolation/static-stability/parsons-lkg",
+          "production-architecture/fault-isolation/static-stability/match-static-fixes"
+        ],
+        "laterCourses": [
+          "mock:flag-service"
+        ],
+        "senior": "Applies it to their own dependencies (auth provider, flag SDK)."
+      },
+      {
+        "id": "production-architecture/fault-isolation/timeouts-bulkheads-breakers",
+        "idea": "Contain dependency failures with timeouts, bulkheads (separate pools) and circuit breakers so one slow dependency cannot take every request down.",
+        "why": "Cascading failure is the classic outage.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "production-architecture/fault-isolation/cells",
+          "production-architecture/fault-isolation/static-stability"
+        ],
+        "exercises": [
+          "production-architecture/fault-isolation/cells/worked-cell-design",
+          "production-architecture/fault-isolation/cells/quiz-tenancy-tiers",
+          "production-architecture/fault-isolation/cells/match-tenancy-tiers"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries"
+        ],
+        "senior": "Sets breaker thresholds from real latency data."
+      }
+    ],
+    "multi-region-residency": [
+      {
+        "id": "production-architecture/multi-region-residency/multi-region-has-a-reason",
+        "idea": "Go multi-region for latency, residency or DR you can name, knowing it costs consistency and complexity; active-passive comes first.",
+        "why": "Unmotivated multi-region is a down-level signal.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/multi-region-residency/regional-design"
+        ],
+        "exercises": [
+          "production-architecture/multi-region-residency/regional-design/route-read",
+          "production-architecture/multi-region-residency/regional-design/write-latency",
+          "production-architecture/multi-region-residency/regional-design/quiz-read-local",
+          "production-architecture/multi-region-residency/regional-design/spot-route-down-region",
+          "production-architecture/multi-region-residency/regional-design/route-tenant",
+          "production-architecture/multi-region-residency/regional-design/unique-claim"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Picks per-table home regions and explains write routing."
+      },
+      {
+        "id": "production-architecture/multi-region-residency/every-copy-counts",
+        "idea": "Residency means knowing every copy of the data: backups, logs, caches, analytics, search indexes and vendors.",
+        "why": "Residency audits fail on forgotten copies.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/multi-region-residency/data-residency"
+        ],
+        "exercises": [
+          "production-architecture/multi-region-residency/data-residency/residency-audit",
+          "production-architecture/multi-region-residency/data-residency/derived-copies",
+          "production-architecture/multi-region-residency/data-residency/quiz-forgotten-copy",
+          "production-architecture/multi-region-residency/data-residency/spot-exempt-and",
+          "production-architecture/multi-region-residency/data-residency/home-region-for",
+          "production-architecture/multi-region-residency/data-residency/split-record"
+        ],
+        "laterCourses": [
+          "security-architecture/governance"
+        ],
+        "senior": "Builds a data inventory as an artifact of the design."
+      },
+      {
+        "id": "production-architecture/multi-region-residency/home-region-routing",
+        "idea": "Multi-region needs region-independent ids and a routing rule (the tenant's home region) applied at the edge.",
+        "why": "Id collisions and cross-region writes are the hard parts.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/multi-region-residency/regional-design"
+        ],
+        "exercises": [
+          "production-architecture/multi-region-residency/regional-design/route-read",
+          "production-architecture/multi-region-residency/regional-design/write-latency",
+          "production-architecture/multi-region-residency/regional-design/quiz-read-local",
+          "production-architecture/multi-region-residency/regional-design/spot-route-down-region",
+          "production-architecture/multi-region-residency/regional-design/route-tenant",
+          "production-architecture/multi-region-residency/regional-design/unique-claim"
+        ],
+        "laterCourses": [
+          "architecture-decisions/data-stores"
+        ],
+        "senior": "Handles a tenant moving regions."
+      }
+    ],
+    "data-lifecycle": [
+      {
+        "id": "production-architecture/data-lifecycle/retention-by-class",
+        "idea": "Retention is set per data class with archival tiers and legal holds, enforced by jobs rather than intentions.",
+        "why": "Storage cost and compliance both depend on it.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "production-architecture/data-lifecycle/retention-archival"
+        ],
+        "exercises": [
+          "production-architecture/data-lifecycle/retention-archival/archive-batch",
+          "production-architecture/data-lifecycle/retention-archival/quiz-partition-drop",
+          "production-architecture/data-lifecycle/retention-archival/spot-hold-ignored",
+          "production-architecture/data-lifecycle/retention-archival/lifecycle-actions",
+          "production-architecture/data-lifecycle/retention-archival/tier-cost",
+          "production-architecture/data-lifecycle/retention-archival/run-archival"
+        ],
+        "laterCourses": [
+          "mock:audit-platform"
+        ],
+        "senior": "Proves deletion happened (metrics, audit events)."
+      },
+      {
+        "id": "production-architecture/data-lifecycle/erasure-and-crypto-shredding",
+        "idea": "Erasure across systems needs a data inventory, and crypto-shredding of per-user keys for append-only or backup copies.",
+        "why": "GDPR erasure versus an immutable audit log is a classic follow-up.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/data-lifecycle/erasure"
+        ],
+        "exercises": [
+          "production-architecture/data-lifecycle/erasure/erasure-plan",
+          "production-architecture/data-lifecycle/erasure/overdue-systems",
+          "production-architecture/data-lifecycle/erasure/quiz-shred-backups",
+          "production-architecture/data-lifecycle/erasure/spot-delete-backups",
+          "production-architecture/data-lifecycle/erasure/create-shredder",
+          "production-architecture/data-lifecycle/erasure/backup-expiry"
+        ],
+        "laterCourses": [
+          "mock:audit-platform",
+          "security-architecture/keys-secrets"
+        ],
+        "senior": "Handles erasure in backups and in derived stores explicitly."
+      },
+      {
+        "id": "production-architecture/data-lifecycle/soft-delete-is-not-erasure",
+        "idea": "Soft delete hides data; erasure must remove it and its copies within the legal deadline.",
+        "why": "Confusing the two fails GDPR requests.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "production-architecture/data-lifecycle/erasure",
+          "production-architecture/data-lifecycle/retention-archival"
+        ],
+        "exercises": [
+          "production-architecture/data-lifecycle/erasure/erasure-plan",
+          "production-architecture/data-lifecycle/erasure/overdue-systems",
+          "production-architecture/data-lifecycle/erasure/quiz-shred-backups",
+          "production-architecture/data-lifecycle/erasure/spot-delete-backups",
+          "production-architecture/data-lifecycle/erasure/create-shredder",
+          "production-architecture/data-lifecycle/erasure/backup-expiry"
+        ],
+        "laterCourses": [
+          "data-access/transactions-lifecycle"
+        ],
+        "senior": "Schedules purges and proves them with audit events."
+      }
+    ],
+    "smells": [
+      {
+        "id": "production-architecture/smells/distributed-monolith-evidence",
+        "idea": "Lockstep deploys, chatty synchronous calls and shared tables are evidence that services form a distributed monolith.",
+        "why": "Diagnosing from evidence beats opinion in reviews.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/smells/distributed-monolith"
+        ],
+        "exercises": [
+          "architecture-evolution/smells/distributed-monolith/co-deploy-pairs",
+          "architecture-evolution/smells/distributed-monolith/shared-table-writers",
+          "architecture-evolution/smells/distributed-monolith/quiz-dm-evidence",
+          "architecture-evolution/smells/distributed-monolith/spot-co-deploy-abs",
+          "architecture-evolution/smells/distributed-monolith/distributed-monolith-report",
+          "architecture-evolution/smells/distributed-monolith/worked-dm-diagnosis"
+        ],
+        "laterCourses": [
+          "critique-design",
+          "architecture-decisions/boundaries"
+        ],
+        "senior": "Proposes the cheapest decoupling step first, with a metric."
+      },
+      {
+        "id": "production-architecture/smells/one-owner-per-table",
+        "idea": "A shared database couples services through its schema; each table needs exactly one owning service.",
+        "why": "Shared tables block independent deploys.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/smells/data-smells"
+        ],
+        "exercises": [
+          "architecture-evolution/smells/data-smells/cross-owner-joins",
+          "architecture-evolution/smells/data-smells/service-sccs",
+          "architecture-evolution/smells/data-smells/quiz-integration-db",
+          "architecture-evolution/smells/data-smells/decoupling-plan",
+          "architecture-evolution/smells/data-smells/worked-decouple-orders",
+          "architecture-evolution/smells/data-smells/parsons-cross-owner"
+        ],
+        "laterCourses": [
+          "critique-design"
+        ],
+        "senior": "Plans the move of a shared table without downtime."
+      },
+      {
+        "id": "production-architecture/smells/diagnose-with-metrics",
+        "idea": "Diagnose architecture smells from data (deploy coupling, call graphs, change-failure rate), not opinion.",
+        "why": "Evidence wins architecture arguments.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-evolution/smells/distributed-monolith"
+        ],
+        "exercises": [
+          "architecture-evolution/smells/distributed-monolith/co-deploy-pairs",
+          "architecture-evolution/smells/distributed-monolith/quiz-dm-evidence",
+          "architecture-evolution/smells/distributed-monolith/spot-co-deploy-abs",
+          "architecture-evolution/smells/distributed-monolith/distributed-monolith-report",
+          "architecture-evolution/smells/distributed-monolith/worked-dm-diagnosis",
+          "architecture-evolution/smells/distributed-monolith/written-lockstep-services"
+        ],
+        "laterCourses": [
+          "design-leveling/tech-leadership"
+        ],
+        "senior": "Brings a delivery metric to the review."
+      }
+    ],
+    "strangler": [
+      {
+        "id": "production-architecture/strangler/routing-seam",
+        "idea": "Strangle a monolith behind a routing seam, moving one capability at a time with a fallback to the old path.",
+        "why": "Rewrites fail; incremental extraction ships.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/strangler/strangler-routing"
+        ],
+        "exercises": [
+          "architecture-evolution/strangler/strangler-routing/route-for",
+          "architecture-evolution/strangler/strangler-routing/set-route-pct",
+          "architecture-evolution/strangler/strangler-routing/quiz-sticky-routing",
+          "architecture-evolution/strangler/strangler-routing/spot-prefix-boundary",
+          "architecture-evolution/strangler/strangler-routing/acl-translate",
+          "architecture-evolution/strangler/strangler-routing/migration-coverage"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/deploys-ops"
+        ],
+        "senior": "Picks the first capability by risk and value, not by ease."
+      },
+      {
+        "id": "production-architecture/strangler/parallel-run-before-cutover",
+        "idea": "Run old and new side by side and compare outputs before cutting over.",
+        "why": "The only real evidence a rewrite is equivalent.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/strangler/parallel-run"
+        ],
+        "exercises": [
+          "architecture-evolution/strangler/parallel-run/cutover-ready",
+          "architecture-evolution/strangler/parallel-run/quiz-parallel-run",
+          "architecture-evolution/strangler/parallel-run/spot-ignore-prefix",
+          "architecture-evolution/strangler/parallel-run/extraction-plan",
+          "architecture-evolution/strangler/parallel-run/diff-results",
+          "architecture-evolution/strangler/parallel-run/parallel-runner"
+        ],
+        "laterCourses": [
+          "design-follow-ups/change"
+        ],
+        "senior": "Defines the tolerated diff rate and what happens on mismatch."
+      },
+      {
+        "id": "production-architecture/strangler/reads-before-writes",
+        "idea": "Extract read paths first, then writes, with the old system as fallback until the new one is proven.",
+        "why": "Extraction order decides rollback cost.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/strangler/parallel-run",
+          "architecture-evolution/strangler/strangler-routing"
+        ],
+        "exercises": [
+          "architecture-evolution/strangler/parallel-run/sync-back",
+          "architecture-evolution/strangler/parallel-run/cutover-ready",
+          "architecture-evolution/strangler/strangler-routing/route-for",
+          "architecture-evolution/strangler/strangler-routing/set-route-pct",
+          "architecture-evolution/strangler/parallel-run/quiz-parallel-run",
+          "architecture-evolution/strangler/parallel-run/extraction-plan"
+        ],
+        "laterCourses": [
+          "production-architecture/live-data"
+        ],
+        "senior": "Defines exit criteria per phase."
+      }
+    ],
+    "live-data": [
+      {
+        "id": "production-architecture/live-data/backfill-verify-cut-rollback",
+        "idea": "Move live data by dual-writing or CDC, backfilling, verifying, cutting reads over, and keeping a rollback window.",
+        "why": "Data moves are the riskiest migrations.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/live-data/cross-store-move"
+        ],
+        "exercises": [
+          "architecture-evolution/live-data/cross-store-move/dual-write-divergence",
+          "architecture-evolution/live-data/cross-store-move/reverse-sync",
+          "architecture-evolution/live-data/cross-store-move/quiz-dual-write-diverge",
+          "architecture-evolution/live-data/cross-store-move/catch-up-eta",
+          "architecture-evolution/live-data/cross-store-move/rollback-window",
+          "architecture-evolution/live-data/cross-store-move/worked-move-users"
+        ],
+        "laterCourses": [
+          "distributed-data/cdc-derived",
+          "mock:bulk-io"
+        ],
+        "senior": "States the point of no return and how long the rollback window lasts."
+      },
+      {
+        "id": "production-architecture/live-data/reshard-by-range",
+        "idea": "Resharding splits ranges while traffic continues, using copy, catch-up and an atomic routing switch.",
+        "why": "Growth eventually forces it.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/live-data/resharding"
+        ],
+        "exercises": [
+          "architecture-evolution/live-data/resharding/range-for",
+          "architecture-evolution/live-data/resharding/split-range",
+          "architecture-evolution/live-data/resharding/quiz-point-of-no-return",
+          "architecture-evolution/live-data/resharding/spot-range-boundary",
+          "architecture-evolution/live-data/resharding/reshard-days",
+          "architecture-evolution/live-data/resharding/range-moves"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale"
+        ],
+        "senior": "Handles hot keys and the whale tenant during the split."
+      },
+      {
+        "id": "production-architecture/live-data/verify-with-checksums",
+        "idea": "Verify a data move with per-range counts and checksums before cutover, and keep both copies until the rollback window closes.",
+        "why": "Silent migration loss is found months later.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/live-data/cross-store-move"
+        ],
+        "exercises": [
+          "architecture-evolution/live-data/cross-store-move/dual-write-divergence",
+          "architecture-evolution/live-data/cross-store-move/worked-move-users",
+          "architecture-evolution/live-data/cross-store-move/written-zero-downtime-move",
+          "architecture-evolution/live-data/cross-store-move/quiz-senior-move",
+          "architecture-evolution/live-data/cross-store-move/parsons-reverse-sync"
+        ],
+        "laterCourses": [
+          "design-mock-loops/bulk-io"
+        ],
+        "senior": "Automates verification and alerts on drift during the dual run."
+      }
+    ],
+    "legacy-strategy": [
+      {
+        "id": "production-architecture/legacy-strategy/risk-times-cost-of-delay",
+        "idea": "Prioritize architecture work by risk and cost of delay, expressed in business terms.",
+        "why": "Debt work only gets funded when it is framed this way.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/legacy-strategy/debt-triage"
+        ],
+        "exercises": [
+          "architecture-evolution/legacy-strategy/debt-triage/wsjf",
+          "architecture-evolution/legacy-strategy/debt-triage/payback-months",
+          "architecture-evolution/legacy-strategy/debt-triage/quiz-debt-interest",
+          "architecture-evolution/legacy-strategy/debt-triage/spot-payback-units",
+          "architecture-evolution/legacy-strategy/debt-triage/incident-cost",
+          "architecture-evolution/legacy-strategy/debt-triage/debt-portfolio"
+        ],
+        "laterCourses": [
+          "design-leveling/tech-leadership"
+        ],
+        "senior": "Brings an incident or velocity number as evidence."
+      },
+      {
+        "id": "production-architecture/legacy-strategy/migration-with-sunset",
+        "idea": "A migration plan has usage metrics, milestones, owners and a sunset date for the old path.",
+        "why": "Migrations without sunsets run forever.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-evolution/legacy-strategy/migration-sunset"
+        ],
+        "exercises": [
+          "architecture-evolution/legacy-strategy/migration-sunset/validate-migration-plan",
+          "architecture-evolution/legacy-strategy/migration-sunset/quiz-brownout",
+          "architecture-evolution/legacy-strategy/migration-sunset/sunset-readiness",
+          "architecture-evolution/legacy-strategy/migration-sunset/worked-auth-retirement",
+          "architecture-evolution/legacy-strategy/migration-sunset/written-migration-rfc",
+          "architecture-evolution/legacy-strategy/migration-sunset/card-point-of-no-return"
+        ],
+        "laterCourses": [
+          "architecture-decisions/edges"
+        ],
+        "senior": "Plans for the last 5% of stragglers explicitly."
+      },
+      {
+        "id": "production-architecture/legacy-strategy/budget-maintenance-capacity",
+        "idea": "Agree a standing share of capacity for maintenance and migrations instead of fighting ticket by ticket.",
+        "why": "Unbudgeted debt work never happens.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-evolution/legacy-strategy/debt-triage"
+        ],
+        "exercises": [
+          "architecture-evolution/legacy-strategy/debt-triage/debt-portfolio",
+          "architecture-evolution/legacy-strategy/debt-triage/worked-debt-pitch",
+          "architecture-evolution/legacy-strategy/debt-triage/written-leadership-no"
+        ],
+        "laterCourses": [
+          "design-leveling/tech-leadership"
+        ],
+        "senior": "Ties the budget to an incident trend."
+      }
+    ]
+  }
+}

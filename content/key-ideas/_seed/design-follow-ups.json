@@ -1,0 +1,355 @@
+{
+  "course": "design-follow-ups",
+  "modules": {
+    "scale": [
+      {
+        "id": "design-follow-ups/scale/first-thing-to-saturate",
+        "idea": "Answer \"what happens at 10x?\" by naming the first resource to saturate, the metric that warns you, and the next step (replicas, cache, partitioning).",
+        "why": "The most common follow-up in any design round.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/scale/growth-stages"
+        ],
+        "exercises": [
+          "design-follow-ups/scale/growth-stages/next-move",
+          "design-follow-ups/scale/growth-stages/lever-effect",
+          "design-follow-ups/scale/growth-stages/quiz-first-step",
+          "design-follow-ups/scale/growth-stages/spot-replica-staleness",
+          "design-follow-ups/scale/growth-stages/replica-eligible",
+          "design-follow-ups/scale/growth-stages/pools-needed"
+        ],
+        "laterCourses": [
+          "mock:*",
+          "design-leveling/estimation"
+        ],
+        "senior": "Gives the step after next and the cost of each."
+      },
+      {
+        "id": "design-follow-ups/scale/whale-tenant",
+        "idea": "Contain a whale tenant with per-tenant limits, fair queues, and dedicated partitions or cells.",
+        "why": "B2B SaaS load is dominated by a few tenants.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/scale/whale-tenant"
+        ],
+        "exercises": [
+          "design-follow-ups/scale/whale-tenant/whales",
+          "design-follow-ups/scale/whale-tenant/quiz-protect-first",
+          "design-follow-ups/scale/whale-tenant/rebalance",
+          "design-follow-ups/scale/whale-tenant/worked-whale",
+          "design-follow-ups/scale/whale-tenant/written-whale-week",
+          "design-follow-ups/scale/whale-tenant/written-dedicated-move"
+        ],
+        "laterCourses": [
+          "background-jobs/queues-workers",
+          "mock:metering",
+          "mock:bulk-io"
+        ],
+        "senior": "Turns isolation into a pricing tier conversation."
+      },
+      {
+        "id": "design-follow-ups/scale/cheap-steps-first",
+        "idea": "Exhaust cheap steps (indexes, caching, read replicas, batching) before sharding or new services.",
+        "why": "Premature sharding is a down-level signal.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/scale/growth-stages"
+        ],
+        "exercises": [
+          "design-follow-ups/scale/growth-stages/next-move",
+          "design-follow-ups/scale/growth-stages/lever-effect",
+          "design-follow-ups/scale/growth-stages/spot-replica-staleness",
+          "design-follow-ups/scale/growth-stages/replica-eligible",
+          "design-follow-ups/scale/growth-stages/delta-for",
+          "design-follow-ups/scale/growth-stages/design-lint"
+        ],
+        "laterCourses": [
+          "interview-concepts/databases"
+        ],
+        "senior": "Prices each step and the headroom it buys."
+      }
+    ],
+    "failure": [
+      {
+        "id": "design-follow-ups/failure/failure-walk",
+        "idea": "For each component say what fails, who notices, what the user sees and how it recovers.",
+        "why": "Structure keeps the answer complete under pressure.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/failure/failure-mode-walk"
+        ],
+        "exercises": [
+          "design-follow-ups/failure/failure-mode-walk/fmea-rank",
+          "design-follow-ups/failure/failure-mode-walk/give-up-time",
+          "design-follow-ups/failure/failure-mode-walk/quiz-slow-vs-dead",
+          "design-follow-ups/failure/failure-mode-walk/spot-retries-ignored",
+          "design-follow-ups/failure/failure-mode-walk/timeout-inversions",
+          "design-follow-ups/failure/failure-mode-walk/failure-table"
+        ],
+        "laterCourses": [
+          "mock:*",
+          "critique-design"
+        ],
+        "senior": "Prioritizes the failure that loses data over the one that loses availability."
+      },
+      {
+        "id": "design-follow-ups/failure/recovery-causes-outages",
+        "idea": "Recovery causes its own outages (thundering herds, cold caches, backlog drains), so plan jitter, warm-up and rate-limited replay.",
+        "why": "Second outages on recovery are common and avoidable.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/failure/recovery"
+        ],
+        "exercises": [
+          "design-follow-ups/failure/recovery/drain-time",
+          "design-follow-ups/failure/recovery/reconnect-schedule",
+          "design-follow-ups/failure/recovery/quiz-drain",
+          "design-follow-ups/failure/recovery/spot-same-seed",
+          "design-follow-ups/failure/recovery/cold-cache-hits",
+          "design-follow-ups/failure/recovery/warmup-ramp"
+        ],
+        "laterCourses": [
+          "background-jobs/retries-failures",
+          "mock:audit-platform"
+        ],
+        "senior": "Sizes the backlog drain time."
+      },
+      {
+        "id": "design-follow-ups/failure/decide-degradation",
+        "idea": "Decide per dependency what the product does when it is down: serve stale, hide the feature, queue the write, or fail.",
+        "why": "Users see degradation, not architecture.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "design-follow-ups/failure/failure-mode-walk"
+        ],
+        "exercises": [
+          "design-follow-ups/failure/failure-mode-walk/quiz-slow-vs-dead",
+          "design-follow-ups/failure/failure-mode-walk/failure-table",
+          "design-follow-ups/failure/failure-mode-walk/worked-redis-dies",
+          "design-follow-ups/failure/failure-mode-walk/written-failure-walk",
+          "design-follow-ups/failure/failure-mode-walk/output-rpn",
+          "design-follow-ups/failure/failure-mode-walk/match-mode-mitigation"
+        ],
+        "laterCourses": [
+          "production-architecture/fault-isolation"
+        ],
+        "senior": "Ties each choice to a business priority."
+      }
+    ],
+    "correctness": [
+      {
+        "id": "design-follow-ups/correctness/invariants-checked-and-repaired",
+        "idea": "State the invariants, check them continuously with reconciliation jobs, and have a repair path.",
+        "why": "\"How do you know the data is right?\" separates seniors.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/correctness/invariants-repair"
+        ],
+        "exercises": [
+          "design-follow-ups/correctness/invariants-repair/check-invariants",
+          "design-follow-ups/correctness/invariants-repair/apply-repairs",
+          "design-follow-ups/correctness/invariants-repair/quiz-transactions-not-enough",
+          "design-follow-ups/correctness/invariants-repair/find-broken-totals",
+          "design-follow-ups/correctness/invariants-repair/sample-for-audit",
+          "design-follow-ups/correctness/invariants-repair/repair-plan"
+        ],
+        "laterCourses": [
+          "mock:billing",
+          "project:inventory-api/ledger"
+        ],
+        "senior": "Alerts on drift and names who owns the repair."
+      },
+      {
+        "id": "design-follow-ups/correctness/exactly-once-under-pressure",
+        "idea": "Answer \"is it exactly-once?\" with: delivery is at-least-once, the effect is made idempotent by a key or unique constraint, and a reconciliation catches the rest.",
+        "why": "Retrieves distributed-data's rule in the follow-up format.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/correctness/exactly-once"
+        ],
+        "exercises": [
+          "design-follow-ups/correctness/exactly-once/exactly-once-audit",
+          "design-follow-ups/correctness/exactly-once/worked-walk-the-chain",
+          "design-follow-ups/correctness/exactly-once/quiz-exactly-once-claim",
+          "design-follow-ups/correctness/exactly-once/spot-key-with-timestamp",
+          "design-follow-ups/correctness/exactly-once/choose-key-scope",
+          "design-follow-ups/correctness/exactly-once/worked-under-pressure"
+        ],
+        "laterCourses": [
+          "distributed-data/delivery-sagas",
+          "mock:billing",
+          "mock:metering"
+        ],
+        "senior": "States which failure direction (lose or duplicate) the business prefers."
+      },
+      {
+        "id": "design-follow-ups/correctness/reconcile-with-external",
+        "idea": "Reconcile your records against external systems (payment provider, supplier) on a schedule; webhooks alone drift.",
+        "why": "Money bugs are found by reconciliation.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-follow-ups/correctness/invariants-repair"
+        ],
+        "exercises": [
+          "design-follow-ups/correctness/invariants-repair/quiz-transactions-not-enough",
+          "design-follow-ups/correctness/invariants-repair/spot-inner-join",
+          "design-follow-ups/correctness/invariants-repair/sample-for-audit",
+          "design-follow-ups/correctness/invariants-repair/repair-plan",
+          "design-follow-ups/correctness/invariants-repair/worked-duplicate-charges",
+          "design-follow-ups/correctness/invariants-repair/written-no-double-charge"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks",
+          "mock:billing"
+        ],
+        "senior": "Defines who handles breaks and how fast."
+      }
+    ],
+    "change": [
+      {
+        "id": "design-follow-ups/change/rollout-is-part-of-design",
+        "idea": "A rollout plan (flags, dark launch, phased data migration, rollback at each stage) is part of the design, not an afterthought.",
+        "why": "Seniors are judged on shipping safely.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-follow-ups/change/rollout-plan"
+        ],
+        "exercises": [
+          "design-follow-ups/change/rollout-plan/order-cohorts",
+          "design-follow-ups/change/rollout-plan/recovery-path",
+          "design-follow-ups/change/rollout-plan/quiz-deploy-vs-release",
+          "design-follow-ups/change/rollout-plan/spot-largest-jump",
+          "design-follow-ups/change/rollout-plan/max-exposure",
+          "design-follow-ups/change/rollout-plan/irreversible-last"
+        ],
+        "laterCourses": [
+          "production-architecture/deploy-safety",
+          "mock:flag-service"
+        ],
+        "senior": "Names the metric that gates each phase."
+      },
+      {
+        "id": "design-follow-ups/change/test-the-design",
+        "idea": "Test a design with load tests, fault injection, contract tests and shadow traffic, not only unit tests.",
+        "why": "Shows you can prove the design works.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-follow-ups/change/testing-a-design"
+        ],
+        "exercises": [
+          "design-follow-ups/change/testing-a-design/coverage-gaps",
+          "design-follow-ups/change/testing-a-design/quiz-soak",
+          "design-follow-ups/change/testing-a-design/spot-abort-ignored",
+          "design-follow-ups/change/testing-a-design/chaos-result",
+          "design-follow-ups/change/testing-a-design/worked-test-plan",
+          "design-follow-ups/change/testing-a-design/written-test-plan"
+        ],
+        "laterCourses": [
+          "production-architecture/strangler"
+        ],
+        "senior": "Picks the single test that would most reduce risk."
+      },
+      {
+        "id": "design-follow-ups/change/rollouts-include-data",
+        "idea": "A rollout plan includes the data: backfills, dual reads and the point of no return.",
+        "why": "Data is what makes rollbacks hard.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-follow-ups/change/rollout-plan"
+        ],
+        "exercises": [
+          "design-follow-ups/change/rollout-plan/quiz-deploy-vs-release",
+          "design-follow-ups/change/rollout-plan/irreversible-last",
+          "design-follow-ups/change/rollout-plan/worked-rollout-pricing",
+          "design-follow-ups/change/rollout-plan/written-one-way-migration",
+          "design-follow-ups/change/rollout-plan/card-point-of-no-return"
+        ],
+        "laterCourses": [
+          "production-architecture/live-data"
+        ],
+        "senior": "States when rollback stops being possible."
+      }
+    ],
+    "operability": [
+      {
+        "id": "design-follow-ups/operability/slis-from-journeys",
+        "idea": "Pick SLIs from user journeys (latency, error rate, freshness) and alert on SLO burn, not on CPU.",
+        "why": "Alert fatigue and missed outages both come from wrong signals.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-follow-ups/operability/signals-for-a-design"
+        ],
+        "exercises": [
+          "design-follow-ups/operability/signals-for-a-design/journey-sli",
+          "design-follow-ups/operability/signals-for-a-design/alert-quality",
+          "design-follow-ups/operability/signals-for-a-design/quiz-journey-sli",
+          "design-follow-ups/operability/signals-for-a-design/spot-night-pages",
+          "design-follow-ups/operability/signals-for-a-design/alert-plan",
+          "design-follow-ups/operability/signals-for-a-design/worked-monitor-checkout"
+        ],
+        "laterCourses": [
+          "background-jobs/outbox-observability",
+          "mock:*"
+        ],
+        "senior": "Adds a silent-failure signal (no events received) to the dashboard."
+      },
+      {
+        "id": "design-follow-ups/operability/debug-the-design-live",
+        "idea": "At 3am, start from the symptom, check recent changes, then per-dependency dashboards, and narrow by tenant and region.",
+        "why": "Incident handling is part of senior interviews.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-follow-ups/operability/three-am"
+        ],
+        "exercises": [
+          "design-follow-ups/operability/three-am/mitigation-for",
+          "design-follow-ups/operability/three-am/quiz-mitigate-first",
+          "design-follow-ups/operability/three-am/spot-old-deploy",
+          "design-follow-ups/operability/three-am/triage",
+          "design-follow-ups/operability/three-am/worked-three-am",
+          "design-follow-ups/operability/three-am/written-debug-live"
+        ],
+        "laterCourses": [
+          "debugging-craft/debugging-loop",
+          "ship-it-concepts/deploys-ops"
+        ],
+        "senior": "Mitigates first (roll back, shed load) and diagnoses second."
+      },
+      {
+        "id": "design-follow-ups/operability/alert-on-absence",
+        "idea": "Alert on absence (no events, no successful jobs, no heartbeats), because silent failures raise no errors.",
+        "why": "Stopped pipelines are otherwise found by customers.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-follow-ups/operability/signals-for-a-design"
+        ],
+        "exercises": [
+          "design-follow-ups/operability/signals-for-a-design/worked-monitor-checkout",
+          "design-follow-ups/operability/signals-for-a-design/written-monitoring",
+          "design-follow-ups/operability/signals-for-a-design/written-quiet-pager",
+          "design-follow-ups/operability/signals-for-a-design/quiz-senior-monitoring"
+        ],
+        "laterCourses": [
+          "mock:approvals",
+          "mock:flag-service"
+        ],
+        "senior": "Adds an end-to-end synthetic check."
+      }
+    ]
+  }
+}

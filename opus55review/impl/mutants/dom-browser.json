@@ -1,0 +1,217 @@
+{
+ "course": "dom-browser",
+ "generatedAt": "2026-11-14T13:43:16.245Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 209,
+ "mutable": 87,
+ "mutants": 392,
+ "killed": 375,
+ "survived": 17,
+ "exercisesWithSurvivors": 13,
+ "byClass": {
+  "constant-return": {
+   "generated": 52,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 87,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 8,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 14,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 119,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 20,
+   "survived": 12
+  },
+  "off-by-one": {
+   "generated": 55,
+   "survived": 2
+  },
+  "compare-flip": {
+   "generated": 28,
+   "survived": 3
+  },
+  "no-await": {
+   "generated": 9,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "dom-browser/dom-tree/queries-traversal/matches-simple": [
+   {
+    "class": "guard-order",
+    "description": "guard `selector[0] === '#'` and guard `selector[0] === '.'` swapped",
+    "line": 3,
+    "diff": "    if ('text' in node) return false;\n-   if (selector[0] === '#') return node.attrs.id === selector.slice(1);\n-   if (selector[0] === '.') return (node.attrs.class || '').split(/\\s+/).includes(selector.slice(1));\n+   if (selector[0] === '.') return (node.attrs.class || '').split(/\\s+/).includes(selector.slice(1));\n+   if (selector[0] === '#') return node.attrs.id === selector.slice(1);\n    return node.tag === selector;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/dom-tree/queries-traversal/query-all": [
+   {
+    "class": "guard-order",
+    "description": "guard `s[0] === '#'` and guard `s[0] === '.'` swapped",
+    "line": 2,
+    "diff": "  function hit(n, s) {\n-   if (s[0] === '#') return n.attrs.id === s.slice(1);\n-   if (s[0] === '.') return (n.attrs.class || '').split(/\\s+/).includes(s.slice(1));\n+   if (s[0] === '.') return (n.attrs.class || '').split(/\\s+/).includes(s.slice(1));\n+   if (s[0] === '#') return n.attrs.id === s.slice(1);\n    return n.tag === s;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/events/delegation/delegate": [
+   {
+    "class": "guard-order",
+    "description": "guard `s[0] === '#'` and guard `s[0] === '.'` swapped",
+    "line": 3,
+    "diff": "    if (!n.tag) return false;\n-   if (s[0] === '#') return n.attrs.id === s.slice(1);\n-   if (s[0] === '.') return (n.attrs.class || '').split(/\\s+/).includes(s.slice(1));\n+   if (s[0] === '.') return (n.attrs.class || '').split(/\\s+/).includes(s.slice(1));\n+   if (s[0] === '#') return n.attrs.id === s.slice(1);\n    return n.tag === s;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/events/delegation/delegate-many": [
+   {
+    "class": "guard-order",
+    "description": "guard `s[0] === '#'` and guard `s[0] === '.'` swapped",
+    "line": 3,
+    "diff": "    if (!n.tag) return false;\n-   if (s[0] === '#') return n.attrs.id === s.slice(1);\n-   if (s[0] === '.') return (n.attrs.class || '').split(/\\s+/).includes(s.slice(1));\n+   if (s[0] === '.') return (n.attrs.class || '').split(/\\s+/).includes(s.slice(1));\n+   if (s[0] === '#') return n.attrs.id === s.slice(1);\n    return n.tag === s;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/network-routing/fetch-abort/parse-body": [
+   {
+    "class": "guard-order",
+    "description": "guard `type.includes('application/json')` and guard `type.startsWith('text/')` swapped",
+    "line": 4,
+    "diff": "    const type = res.headers.get('content-type') || '';\n-   if (type.includes('application/json')) return res.json();\n-   if (type.startsWith('text/')) return res.text();\n+   if (type.startsWith('text/')) return res.text();\n+   if (type.includes('application/json')) return res.json();\n    return res.arrayBuffer();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/network-routing/fetch-abort/should-retry": [
+   {
+    "class": "guard-order",
+    "description": "guard `attempt >= maxAttempts || outcome === 'a` and guard `!IDEMPOTENT.includes(method.toUpperCase(` swapped",
+    "line": 3,
+    "diff": "  export function shouldRetry({ outcome, status, method, attempt, maxAttempts }) {\n-   if (attempt >= maxAttempts || outcome === 'aborted') return false;\n-   if (!IDEMPOTENT.includes(method.toUpperCase())) return false;\n+   if (!IDEMPOTENT.includes(method.toUpperCase())) return false;\n+   if (attempt >= maxAttempts || outcome === 'aborted') return false;\n    if (outcome === 'network') return true;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/network-routing/file-inputs/dom-file-preview": [
+   {
+    "class": "guard-order",
+    "description": "guard `file.size === 0` and guard `file.size > MAX` swapped",
+    "line": 6,
+    "diff": "    if (!TYPES.includes(file.type)) return 'Choose a PNG or JPEG image.';\n-   if (file.size === 0) return 'That file is empty.';\n-   if (file.size > MAX) return 'The image must be 1 MB or smaller.';\n+   if (file.size > MAX) return 'The image must be 1 MB or smaller.';\n+   if (file.size === 0) return 'That file is empty.';\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/network-routing/file-inputs/file-problem": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `dot >= 0`",
+    "line": 6,
+    "diff": "    const dot = file.name.lastIndexOf('.');\n-   const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : '';\n+   const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '';\n    const type = file.type || (Object.hasOwn(BY_EXTENSION, ext) ? BY_EXTENSION[ext] : '');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `dot >= 0`",
+    "line": 6,
+    "diff": "    const dot = file.name.lastIndexOf('.');\n-   const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : '';\n+   const ext = dot >= 1 ? file.name.slice(dot + 1).toLowerCase() : '';\n    const type = file.type || (Object.hasOwn(BY_EXTENSION, ext) ? BY_EXTENSION[ext] : '');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "dom-browser/network-routing/urls-routing/dom-history-router": [
+   {
+    "class": "guard-order",
+    "description": "guard `path === '/'` and guard `path === '/about'` swapped",
+    "line": 4,
+    "diff": "  function titleFor(path) {\n-   if (path === '/') return 'Home';\n-   if (path === '/about') return 'About';\n+   if (path === '/about') return 'About';\n+   if (path === '/') return 'Home';\n    const task = path.match(/^\\/tasks\\/([^/]+)$/);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/network-routing/urls-routing/read-filters": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `n >= 1`",
+    "line": 6,
+    "diff": "      q: p.get('q') ?? '',\n-     page: Number.isInteger(n) && n >= 1 ? n : 1,\n+     page: Number.isInteger(n) && n > 1 ? n : 1,\n      tags: p.getAll('tag'),",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "dom-browser/network-routing/urls-routing/should-intercept": [
+   {
+    "class": "guard-order",
+    "description": "guard `click.defaultPrevented || click.button !` and guard `click.metaKey || click.ctrlKey || click.` swapped",
+    "line": 2,
+    "diff": "  export function shouldIntercept(click, origin) {\n-   if (click.defaultPrevented || click.button !== 0) return false;\n-   if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return false;\n+   if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return false;\n+   if (click.defaultPrevented || click.button !== 0) return false;\n    if (click.target && click.target !== '_self') return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `click.metaKey || click.ctrlKey || click.` and guard `click.target && click.target !== '_self'` swapped",
+    "line": 3,
+    "diff": "    if (click.defaultPrevented || click.button !== 0) return false;\n-   if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return false;\n-   if (click.target && click.target !== '_self') return false;\n+   if (click.target && click.target !== '_self') return false;\n+   if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return false;\n    if (click.download) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `click.target && click.target !== '_self'` and guard `click.download` swapped",
+    "line": 4,
+    "diff": "    if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return false;\n-   if (click.target && click.target !== '_self') return false;\n-   if (click.download) return false;\n+   if (click.download) return false;\n+   if (click.target && click.target !== '_self') return false;\n    return new URL(click.href, origin).origin === origin;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/rendering/building-nodes/safe-attrs": [
+   {
+    "class": "guard-order",
+    "description": "guard `/^on/i.test(k) || v === false || v === n` and guard `URL_ATTRS.includes(k) && String(v).toLow` swapped",
+    "line": 5,
+    "diff": "    for (const [k, v] of Object.entries(attrs)) {\n-     if (/^on/i.test(k) || v === false || v === null) continue;\n-     if (URL_ATTRS.includes(k) && String(v).toLowerCase().replace(/\\s+/g, '').startsWith('javascript:')) continue;\n+     if (URL_ATTRS.includes(k) && String(v).toLowerCase().replace(/\\s+/g, '').startsWith('javascript:')) continue;\n+     if (/^on/i.test(k) || v === false || v === null) continue;\n      out[k] = v === true ? '' : String(v);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "dom-browser/rendering/keyed-lists/keyed-patch": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `at >= 0`",
+    "line": 9,
+    "diff": "      const at = dom.indexOf(key);\n-     if (at >= 0) {\n+     if (at > 0) {\n        dom.splice(at, 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `at >= 0`",
+    "line": 9,
+    "diff": "      const at = dom.indexOf(key);\n-     if (at >= 0) {\n+     if (at >= 1) {\n        dom.splice(at, 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 173
+}

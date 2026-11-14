@@ -1,0 +1,384 @@
+{
+  "id": "flash-sale",
+  "order": 13,
+  "title": "Stadium ticket drop",
+  "summary": "A ticket drop: 60,000 stadium seats on sale at 10:00 to a million waiting fans, with fair admission, 10-minute holds and no double sales.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "fresh-prompts",
+    "lesson": "flash-sale",
+    "exercise": "design-mock-loops/fresh-prompts/flash-sale/written-flash-sale-mock"
+  },
+  "prompt": "Design the ticket drop for a stadium concert: 60,000 seats go on sale at 10:00, and about a million fans will be waiting.",
+  "hidden": [
+    {
+      "id": "no-double-sale",
+      "text": "No seat is ever sold twice, while a million people click at once."
+    },
+    {
+      "id": "fair-admission",
+      "text": "Fans are admitted roughly in arrival order, and bots must not take every seat."
+    },
+    {
+      "id": "expiring-holds",
+      "text": "A fan who holds a seat keeps it while paying (10 minutes), and an unpaid hold returns to the pool."
+    },
+    {
+      "id": "isolation",
+      "text": "The rest of the site (other events, account pages) must keep working during the drop."
+    }
+  ],
+  "numbers": "About 1M fans, most of them arriving in the first minute; 60,000 seats; a hold lasts 10 minutes; the payment provider accepts about 500 charges per second for us.",
+  "clarify": [
+    {
+      "id": "same-seat",
+      "q": "What if two fans click the same seat in the same millisecond?",
+      "a": "With a million people clicking it will happen thousands of times. A seat sold twice means two fans at one gate with the same ticket, and that must never happen.",
+      "reveals": [
+        "no-double-sale"
+      ]
+    },
+    {
+      "id": "fair",
+      "q": "What does \"fair\" mean here: first come, first served?",
+      "a": "Roughly arrival order, and no bot farm takes half the stadium. Last time scalpers bought 40% of the seats in the first minute.",
+      "reveals": [
+        "fair-admission"
+      ]
+    },
+    {
+      "id": "hold",
+      "q": "What happens to a seat while a fan is entering card details?",
+      "a": "It is theirs for 10 minutes. If they do not pay, it goes back on sale, and nobody else may buy it meanwhile.",
+      "reveals": [
+        "expiring-holds"
+      ]
+    },
+    {
+      "id": "same-systems",
+      "q": "Does the drop run on the same systems as the rest of the site?",
+      "a": "Today, yes, and the last drop took the whole site down for an hour. Other events must keep selling during a drop.",
+      "reveals": [
+        "isolation"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many fans, how fast do they arrive, and what can payments take?",
+      "numbers": true,
+      "a": "About 1M fans, most of them arriving in the first minute; 60,000 seats; a hold lasts 10 minutes; the payment provider accepts about 500 charges per second for us."
+    },
+    {
+      "id": "per-fan",
+      "q": "How many tickets may one fan buy?",
+      "a": "Up to 4 per account for this show. Fans who buy 4 and come back for more are the scalpers we are worried about."
+    },
+    {
+      "id": "seat-pick",
+      "q": "Do fans pick an exact seat on a map, or a section?",
+      "a": "They pick a section and price tier, and we assign the best available seats in it. An interactive seat map is a later phase."
+    },
+    {
+      "id": "price",
+      "q": "Is the price fixed, or does it move with demand?",
+      "a": "Fixed per tier, set before the sale. No dynamic pricing this time, so a price never changes during a checkout."
+    },
+    {
+      "id": "countdown",
+      "q": "Should the sale page have a countdown animation with the artist's branding?",
+      "a": "Marketing will design it. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "currency",
+      "q": "Which currencies do we sell in?",
+      "a": "US dollars only for this show. That changes no box.",
+      "noise": true
+    },
+    {
+      "id": "paper",
+      "q": "Do we print paper tickets?",
+      "a": "No, tickets live in the app. Not a design question.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "flash-load-test",
+      "structure": "change",
+      "idea": "design-follow-ups/change/test-the-design",
+      "ask": "The drop is in two weeks. How do you know, before 10:00 on the day, that this holds a million fans?",
+      "lookFor": [
+        "A load test at the real arrival curve (1M fans in about a minute), not average traffic",
+        "A production-sized environment with fault injection on the seat store and the provider",
+        "Checks the waiting room degrades by queueing, not by erroring",
+        "Abort and go/no-go criteria written before the test, plus a rehearsal drop"
+      ],
+      "model": "Unit tests prove logic, not capacity. I would run a spike test at the real curve: a million virtual fans joining within 60 seconds (about 17k requests a second) against a production-sized copy, with a fake provider capped at 500 charges a second. Pass criteria are written first: queue join p99 under 1 second, zero 5xx at the door, admissions steady at 500 a second, zero double sales in the reconciliation. Then fault injection: kill a seat-store node and slow the provider to 2 seconds. A rehearsal drop for a small show a week before checks the real CDN and bot rules."
+    },
+    {
+      "id": "flash-room-crash",
+      "structure": "failure",
+      "idea": "design-follow-ups/failure/decide-degradation",
+      "ask": "The waiting-room service crashes at 10:00:30, with 800,000 fans in line. What do fans see, and what happens when it comes back?",
+      "lookFor": [
+        "Fails closed: the sale API keeps refusing requests without a valid token",
+        "Queue positions are durable or held in a signed ticket, so order survives a restart",
+        "Fans already admitted keep buying; their tokens are checked locally",
+        "Recovery resumes admission at the same rate, with clients polling with jitter"
+      ],
+      "model": "Admission fails closed: the sale API checks token signatures locally, so it keeps refusing anyone without a token, and the 30,000 or so fans already admitted keep buying. Fans in line see \"you are in line, hold on\" from the CDN-cached page. Their position is a signed ticket (show, account, join time) stored in the client and in a replicated queue store, so a restarted waiting room rebuilds the same order instead of restarting the drop. On recovery it resumes at 500 admissions a second; clients poll with jitter every 5 to 10 seconds, so the restart is not a second spike."
+    },
+    {
+      "id": "flash-double-sale",
+      "structure": "correctness",
+      "idea": "design-follow-ups/correctness/reconcile-with-external",
+      "ask": "The morning after, the artist's manager asks you to prove that no seat was sold twice and nobody paid without a ticket. What do you show?",
+      "lookFor": [
+        "States the invariants: one ticket per (show, seat), one paid charge per ticket",
+        "UNIQUE (show, seat) makes a double sale impossible to commit",
+        "A reconciliation joins tickets to provider charges by hold id",
+        "Classified breaks: charge without seat (refund), seat without charge (release)"
+      ],
+      "model": "Two invariants: at most one ticket per (show, seat), and exactly one successful charge per ticket. The first is a UNIQUE constraint, so a double sale cannot commit; I would show the zero-violation count. The second needs the provider, so a reconciliation pulls every charge for the drop and joins it to tickets by the hold id used as the idempotency key. Breaks fall into buckets: a charge with no ticket (late webhook after the hold expired) is refunded automatically, a ticket with no charge is released, and anything else goes to a person. The report runs hourly during the drop."
+    },
+    {
+      "id": "flash-3x",
+      "structure": "scale",
+      "idea": "production-architecture/capacity-autoscaling/shed-load-early",
+      "ask": "The artist posts the link early and 3 million fans arrive in the first minute instead of one million. What breaks first, and does autoscaling save you?",
+      "lookFor": [
+        "Recomputes: about 50k requests a second at the door",
+        "Says the admission rate stays 500 a second; it is set by the seat store and provider",
+        "Pre-scales the door and sheds early with 503 plus Retry-After, never a slow queue",
+        "Autoscaling reacts in minutes and does not help the seat store"
+      ],
+      "model": "3M fans in a minute is about 50k joins a second, 3x the plan. The page is CDN-cached, so the first wall is the join endpoint and the queue store. Autoscaling reacts in 2 to 5 minutes, after the minute that matters, and adding instances never raises the seat store or the provider, so admission stays at 500 a second. The levers are pre-scaling the door to the worst case before 10:00 and shedding early: past a set join rate, the door answers 503 with Retry-After and a jittered retry, keeping latency flat for those already in line. Next to saturate is the queue store's writes; I would shard it by account."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "flash-bots",
+      "say": "Skip the payment flow. Go deeper on bots: a scalper farm controls 20,000 accounts. How do you stop them taking 40% of the stadium?",
+      "lookFor": [
+        "Layered friction: per-account, per-device and per-card limits, then risk signals and a CAPTCHA",
+        "Admission tokens signed, short-lived and bound to one account and show",
+        "A token cannot be shared or replayed, and buys at most 4 seats",
+        "Measures false positives on real fans"
+      ],
+      "model": "One wall does not work, so the friction is layered and rises with risk. Joining the line needs a logged-in account older than a cutoff with a verified phone; each account, device fingerprint and card may hold one place and buy 4 seats. Risk signals (new accounts, datacenter IPs, identical devices) push a fan to a CAPTCHA, not a block. The admission token is signed, valid for 10 minutes, and bound to account and show, so a farm cannot buy tokens and resell them. I would track how many real fans hit a CAPTCHA and the share of seats ending on resale sites."
+    },
+    {
+      "id": "flash-take",
+      "say": "Let us skip ahead. Go deeper on taking a seat: show me the exact operation, and what happens when a hold expires mid-payment.",
+      "lookFor": [
+        "One conditional UPDATE that both checks and takes, never read-then-write",
+        "A hold with expires_at; expired holds count as free",
+        "A job releases expired holds and the waiting room admits more fans",
+        "A webhook for an expired, resold hold refunds instead of selling"
+      ],
+      "model": "The take is one statement: UPDATE seats SET status = 'held', hold_id = ?, expires_at = now() + 10 min WHERE show = ? AND section = ? AND (status = 'free' OR expires_at < now()) LIMIT n RETURNING seat. Zero rows means sold out in that section. The payment webhook then runs UPDATE ... SET status = 'sold' WHERE hold_id = ? AND status = 'held'; if the hold expired and the seat was resold, that matches nothing and the charge is refunded. A job releases expired holds every few seconds and tells the waiting room to admit that many more fans."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Sell 60,000 seats to a million fans, plus the unstated rules: never sell a seat twice, admit fans roughly in arrival order with limits against bots, hold a seat for 10 minutes while the fan pays, and keep the rest of the site working."
+    },
+    {
+      "title": "Numbers",
+      "text": "A million fans in a minute is about 17k requests a second at the door, while the seat store and the provider can serve about 500 purchases a second, and only 6% of fans can get a seat."
+    },
+    {
+      "title": "Waiting room",
+      "text": "Every fan joins a line served from memory and a CDN-cached page; it admits about 500 fans a second, each with a short-lived token signed for one account and one show, and per-account and per-device limits stop bot farms."
+    },
+    {
+      "title": "Taking a seat",
+      "text": "The sale API checks the token and takes a seat with one atomic operation (a conditional update or a per-section counter), recording a hold that expires in 10 minutes; a UNIQUE (show, seat) on sold tickets backs it up."
+    },
+    {
+      "title": "Holds and payment",
+      "text": "The fan pays on the provider page; the webhook turns the hold into a ticket idempotently, and a job returns expired holds to the pool, which the waiting room then admits more fans for."
+    },
+    {
+      "title": "Isolation",
+      "text": "The drop runs on its own inventory store and its own capacity, so other events keep selling."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "A load test at the real arrival curve, and failing closed if the waiting room crashes."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden-requirements",
+      "level": "mid",
+      "label": "Surfaces the unstated rules: no double sale, fair admission with bot limits, expiring holds, isolation from the rest of the site."
+    },
+    {
+      "id": "mid-waiting-room",
+      "level": "mid",
+      "label": "Puts a waiting room in front that admits fans at a bounded rate."
+    },
+    {
+      "id": "mid-atomic-take",
+      "level": "mid",
+      "label": "Takes a seat with one atomic operation, never read-then-write.",
+      "idea": "distributed-data/isolation-locking/constraints-beat-checks"
+    },
+    {
+      "id": "mid-holds",
+      "level": "mid",
+      "label": "Holds expire after a fixed time and return to the pool."
+    },
+    {
+      "id": "senior-numbers",
+      "level": "senior",
+      "label": "Compares the arrival rate with what the inventory and the provider can serve, and sets the admission rate from it.",
+      "idea": "design-mock-loops/fresh-prompts/contention-hotspot"
+    },
+    {
+      "id": "senior-tokens",
+      "level": "senior",
+      "label": "Uses signed, short-lived admission tokens bound to one account, and per-account or per-device limits.",
+      "idea": "security-architecture/abuse-edge/progressive-friction"
+    },
+    {
+      "id": "senior-isolation",
+      "level": "senior",
+      "label": "Isolates the drop from the rest of the site and says how it fails (closed) if admission breaks.",
+      "idea": "production-architecture/fault-isolation/cells-and-shuffle-sharding"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "add servers for the spike",
+      "senior": "a waiting room that admits at the rate the seat store and payments can serve, with the numbers"
+    },
+    {
+      "mid": "check the seat is free, then sell it",
+      "senior": "one atomic conditional take per seat (or a queue per section), so the check and the sale cannot split"
+    },
+    {
+      "mid": "hold seats in the cart",
+      "senior": "holds with an expiry, released by a job, and a signed admission token per fan"
+    },
+    {
+      "mid": "block bots",
+      "senior": "per-account and per-device admission limits, tokens that cannot be shared, and the sale isolated from the main site"
+    }
+  ],
+  "mistakes": [
+    "Letting a million clients hit the seat database directly at 10:00.",
+    "Read-then-write seat selection, so two fans get the same seat.",
+    "Holds that never expire, so abandoned checkouts sell the show out on paper.",
+    "Running the drop on the same database as the rest of the site."
+  ],
+  "contrast": {
+    "mid": "Requirements: sell 60,000 seats to about a million fans. A seat must never be sold twice, fans are let in roughly in arrival order with limits on bots, a fan holds a seat for 10 minutes while paying, and the rest of the site keeps working.\n\nWaiting room: fans join a virtual queue and are admitted in batches at a rate the backend can handle, so the seat database never sees the full crowd. Each account may buy at most 4 tickets, and we add a CAPTCHA to slow down bots.\n\nTaking a seat: an atomic conditional update marks the seat held only if it is still free, with an expiry time. A UNIQUE (show, seat) on tickets backs it up.\n\nPayment: the fan pays on the provider page and the webhook marks the seat sold. A job releases expired holds back to the pool.\n\nIsolation: the drop gets its own inventory database and servers, so other events keep selling.",
+    "deltas": [
+      {
+        "id": "admission-rate",
+        "senior": true,
+        "idea": "design-mock-loops/fresh-prompts/contention-hotspot",
+        "text": "Compares 17k arrivals a second with the 500 purchases a second the seat store and provider can serve, and sets the admission rate from it.",
+        "why": "The mid answer admits \"at a rate the backend can handle\" but never names the number; the senior answer derives it and notes only 6% of fans can get a seat."
+      },
+      {
+        "id": "signed-tokens",
+        "senior": true,
+        "idea": "security-architecture/abuse-edge/progressive-friction",
+        "text": "Issues short-lived admission tokens signed for one account and one show, with per-account and per-device limits.",
+        "why": "A CAPTCHA and a per-account cap are one wall; tokens that cannot be shared plus device limits are what stop a farm of accounts."
+      },
+      {
+        "id": "fail-closed",
+        "senior": true,
+        "idea": "design-follow-ups/failure/decide-degradation",
+        "text": "Says how the drop fails: if the waiting room breaks, the sale API fails closed instead of opening to everyone.",
+        "why": "The mid answer isolates the drop but never decides what happens when admission itself breaks."
+      },
+      {
+        "id": "idempotent-ticket",
+        "senior": true,
+        "idea": "design-follow-ups/correctness/exactly-once-under-pressure",
+        "text": "Turns the hold into a ticket idempotently from the webhook, and admits more fans as expired holds return.",
+        "why": "Webhooks arrive more than once and late; the mid answer just \"marks the seat sold\" and never links released holds back to admission."
+      },
+      {
+        "id": "waiting-room",
+        "senior": false,
+        "idea": "system-design-fundamentals/scaling-writes/hot-keys",
+        "text": "Queues the crowd in a waiting room instead of scaling the seat store for a million clients.",
+        "why": "Both answers put admission control in front of the one hot show."
+      },
+      {
+        "id": "atomic-take",
+        "senior": false,
+        "idea": "distributed-data/isolation-locking/constraints-beat-checks",
+        "text": "Takes a seat with one atomic conditional update, backed by UNIQUE (show, seat).",
+        "why": "Both answers avoid read-then-write."
+      },
+      {
+        "id": "own-store",
+        "senior": false,
+        "idea": "production-architecture/fault-isolation/cells-and-shuffle-sharding",
+        "text": "Runs the drop on its own inventory store and capacity so other events keep selling.",
+        "why": "Both answers isolate the blast radius of the drop."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "cdn"
+      },
+      "label": "A CDN serves the waiting-room page"
+    },
+    {
+      "rule": "noEdge",
+      "from": {
+        "kind": "client"
+      },
+      "to": {
+        "kind": "db"
+      },
+      "label": "Fans never reach the seat store directly"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "third-party"
+      },
+      "label": "The payment provider is on the diagram"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": [
+          "worker",
+          "queue"
+        ]
+      },
+      "label": "A job releases expired holds, or a queue holds the line"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "design-mock-loops/fresh-prompts/contention-hotspot",
+    "system-design-fundamentals/scaling-writes/hot-keys",
+    "design-follow-ups/change/test-the-design",
+    "design-follow-ups/failure/decide-degradation",
+    "design-follow-ups/correctness/reconcile-with-external",
+    "design-follow-ups/correctness/exactly-once-under-pressure",
+    "production-architecture/capacity-autoscaling/shed-load-early",
+    "production-architecture/fault-isolation/cells-and-shuffle-sharding",
+    "security-architecture/abuse-edge/progressive-friction",
+    "distributed-data/isolation-locking/constraints-beat-checks"
+  ]
+}

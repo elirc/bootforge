@@ -1,6 +1,9 @@
 import { lesson, module_, codeEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { crudHelpers, pureFnEx, DB, USABLE, HOUSE_LINK } from '../_crud.mjs';
 import { ticketResolveComments, ticketCascadeOrphans } from './_tickets.mjs';
+import multiTenancy from './tenancy.mjs';
+
+const TAGS_SQL = "db.exec(\"CREATE TABLE posts(id INTEGER PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(post_id, tag_id)); INSERT INTO posts VALUES (1,'Intro'),(2,'Deep dive'); INSERT INTO tags VALUES (1,'js'),(2,'node'),(3,'web'); INSERT INTO post_tags VALUES (1,1),(1,2),(1,3),(2,1);\"); const names = (p) => db.prepare('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name').all(p).map((r) => r.name);";
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
 const M = 'parent-child';
@@ -17,7 +20,7 @@ const scoped = lesson('scoped-children', 'Scoping Children to Parents', `
 1. the task belongs to project 1, and
 2. project 1 belongs to the caller's organisation.
 
-If either link fails, answer **404**, exactly as if the task did not exist. A 403 would confirm that task 102 is real, and a 200 would serve task 102 from project 2 under project 1's URL, or worse, from another tenant.
+If either link fails, answer **404**, exactly as if the task did not exist. A 403 would confirm that task 102 is real, and a 200 would serve task 102 from project 2 under project 1's URL, or worse, from another tenant. (This is the "missing or not yours" row of the ${HOUSE_LINK}.)
 
 ### Worked example: one query checks the chain
 
@@ -33,6 +36,10 @@ Line by line: the JOIN brings in the parent so its \`org_id\` can be checked. \`
 ### Moving a child to another parent
 
 \`PATCH /tasks/102 { "projectId": 4 }\` is not a plain field edit. The caller must be allowed to write to **both** the source and the destination parent, the destination must accept children (an archived project should not), and the task usually needs a new \`position\` at the end of the destination list. Do it in one transaction. (*System Design for CRUD Apps* has a tenant-checked repository move; here the move also re-positions the task and enforces a destination rule.)
+
+### Many-to-many children: replace the set as a diff
+
+A post's tags (or a task's labels) are links in a join table, \`post_tags(post_id, tag_id)\`, with a composite primary key so a link exists once. When the editor saves the tag field, do not delete every link and insert them again. Compute the difference (\`add\` = wanted but not linked, \`remove\` = linked but not wanted) and apply it in one transaction: \`DELETE FROM post_tags WHERE post_id = ? AND tag_id NOT IN (?, ...)\`, then \`INSERT OR IGNORE\` for each wanted tag. Unchanged links are never touched, and readers never see the post without its tags.
 
 ### Common mistakes
 
@@ -159,6 +166,91 @@ Roll back on any error path or exception and leave the connection usable. Use pl
     skills: ['authorization'],
   }),
   ticketResolveComments,
+  pureFnEx({
+    slug: 'diff-tags',
+    title: 'Diff two tag lists',
+    prompt: 'Export `diffTags(current, next)` returning `{ add, remove }`: the tags in `next` that are not in `current`, and the tags in `current` that are not in `next`. Sort both arrays alphabetically and ignore duplicates. Do not modify the inputs (the tests freeze them).',
+    fn: 'diffTags',
+    starter: S('diffTags(current, next)'),
+    solution: `export function diffTags(current, next) {
+  const cur = new Set(current);
+  const nxt = new Set(next);
+  return {
+    add: [...nxt].filter((tag) => !cur.has(tag)).sort(),
+    remove: [...cur].filter((tag) => !nxt.has(tag)).sort(),
+  };
+}`,
+    cases: [
+      { args: [['js', 'node', 'web'], ['sqlite', 'node']], expect: { add: ['sqlite'], remove: ['js', 'web'] } },
+      { args: [[], ['b', 'a', 'b']], expect: { add: ['a', 'b'], remove: [] } },
+      { args: [['x'], ['x']], expect: { add: [], remove: [] } },
+      { args: [['z', 'y'], []], expect: { add: [], remove: ['y', 'z'] } },
+    ],
+    hints: ['Two sets, two filters.', 'Spread a `Set` into an array before `filter` and `sort`, so the inputs stay untouched.'],
+    explanation: 'Sets make each membership test cheap and drop duplicates for free. The diff is what the transaction applies: only `add` is inserted and only `remove` is deleted, so unchanged links are left alone.',
+    skills: ['data-transformation'],
+  }),
+  codeEx({
+    slug: 'set-post-tags',
+    title: 'Replace a post\'s tags as a diff (real SQLite)',
+    prompt: `Export \`setPostTags(db, postId, names)\` for \`posts(id, title)\`, \`tags(id, name UNIQUE)\` and \`post_tags(post_id, tag_id)\` (composite primary key). \`names\` are already normalised and may repeat.
+
+- Missing post → \`null\`, and nothing is written.
+- Otherwise, in ONE transaction: create missing tags (\`INSERT OR IGNORE\`), delete this post's links to tags that are not wanted, and link every wanted tag (\`INSERT OR IGNORE\`). Links that stay must not be deleted and re-inserted.
+- Return the unique names, sorted. On an error, roll back and rethrow.
+
+Use placeholders for every value, one \`?\` per id in a \`NOT IN\` list.`,
+    starter: S('setPostTags(db, postId, names)'),
+    solution: `export function setPostTags(db, postId, names) {
+  if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) return null;
+  const wanted = [...new Set(names)];
+  db.exec('BEGIN');
+  try {
+    const ids = wanted.map((name) => {
+      db.prepare('INSERT OR IGNORE INTO tags(name) VALUES (?)').run(name);
+      return db.prepare('SELECT id FROM tags WHERE name = ?').get(name).id;
+    });
+    const keep = ids.length ? ' AND tag_id NOT IN (' + ids.map(() => '?').join(', ') + ')' : '';
+    db.prepare('DELETE FROM post_tags WHERE post_id = ?' + keep).run(postId, ...ids);
+    const link = db.prepare('INSERT OR IGNORE INTO post_tags(post_id, tag_id) VALUES (?, ?)');
+    for (const id of ids) link.run(postId, id);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return wanted.sort();
+}`,
+    tests: [
+      t('links new tags and drops unwanted ones', `${has('setPostTags')} ${DB} ${TAGS_SQL} assert.deepStrictEqual(mod.setPostTags(db, 1, ['node', 'sqlite', 'node']), ['node', 'sqlite']); assert.deepStrictEqual(names(1), ['node', 'sqlite']); assert.deepStrictEqual(names(2), ['js'], 'other posts keep their links'); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tags WHERE name = 'js'").get().n, 1, 'tags themselves are not deleted');`),
+      t('a link that stays is not deleted and re-inserted', `${has('setPostTags')} ${DB} ${TAGS_SQL} const rowid = () => db.prepare('SELECT rowid AS r FROM post_tags WHERE post_id = 1 AND tag_id = 2').get().r; const before = rowid(); mod.setPostTags(db, 1, ['node', 'web']); assert.equal(rowid(), before, 'the node link must be left alone'); assert.deepStrictEqual(names(1), ['node', 'web']);`),
+      t('an empty list clears the links; a missing post is null', `${has('setPostTags')} ${DB} ${TAGS_SQL} assert.deepStrictEqual(mod.setPostTags(db, 1, []), []); assert.deepStrictEqual(names(1), []); assert.equal(mod.setPostTags(db, 42, ['x']), null); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tags WHERE name = 'x'").get().n, 0);`),
+      t('a failure rolls back every change', `${has('setPostTags')} ${DB} ${TAGS_SQL} db.exec("CREATE TRIGGER boom BEFORE INSERT ON post_tags WHEN (SELECT name FROM tags WHERE id = NEW.tag_id) = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END;"); assert.throws(() => mod.setPostTags(db, 1, ['node', 'boom']), /boom/); assert.deepStrictEqual(names(1), ['js', 'node', 'web']); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tags WHERE name = 'boom'").get().n, 0); ${USABLE}`),
+      t('values are bound, not concatenated', `${has('setPostTags')} ${DB} ${TAGS_SQL} const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.setPostTags(db, 2, ["it's", 'node']); assert.ok(sqls.every((s) => !/it's|node|\\b2\\b/.test(s)), 'use placeholders: ' + sqls.join(' | ')); assert.deepStrictEqual(names(2), ["it's", 'node']);`),
+    ],
+    hints: [
+      'De-duplicate with a `Set`, check the post, then open the transaction.',
+      'Resolve every wanted name to an id first (`INSERT OR IGNORE`, then `SELECT id`). The DELETE then keeps exactly those ids with `NOT IN (?, ...)`; with no wanted tags it has no `NOT IN` part.',
+      '`INSERT OR IGNORE` on the link table skips links that already exist, which is what leaves unchanged links alone.',
+    ],
+    explanation: 'Replacing a set as a diff touches only what changed: stale links are deleted, new ones inserted, and the rest keep their rows (and anything that hangs off them, such as a created-at). One transaction makes the change atomic, so a failure leaves the old tags in place and readers never see an empty list. One placeholder per id keeps the `NOT IN` list parameterised however many tags there are.',
+    skills: ['sql-transactions', 'schema-design'],
+  }),
+  writtenEx({
+    slug: 'explain-scoped-children',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: children through their parents',
+    prompt: 'In 2–3 sentences, explain how `GET /projects/1/tasks/102` decides whether to return the task, and what it answers when a link of the chain fails.',
+    solution: 'It loads the task with one query that joins the parent and checks the whole chain: task 102 belongs to project 1, and project 1 belongs to the caller\'s organisation from the session. If any link fails it answers 404, exactly like a missing task, because a 403 or a task served from another parent would confirm or leak the record.',
+    rubric: [
+      { id: 'whole-chain', label: 'One query checks the whole chain: child in that parent, parent in the caller\'s organisation (from the session).' },
+      { id: 'why-404', label: 'Any broken link is a 404 like a missing record, because another answer leaks that the id exists.' },
+    ],
+    hints: ['Which two links does the URL promise?'],
+    explanation: 'The URL names every parent, and every parent is part of the authorization. Checking the chain in one query leaves no gap between check and load.',
+    skills: ['authorization'],
+  }),
 ]);
 
 // ---------- Lesson 2: delete policies ----------
@@ -199,7 +291,7 @@ CREATE TABLE invoice_lines(
 );
 \`\`\`
 
-Line by line: deleting a customer who still has invoices raises a constraint error, which the API turns into \`409 { code: 'has_dependents' }\`. Deleting an invoice removes its lines in the same statement.
+Line by line: deleting a customer who still has invoices raises a constraint error, which the API turns into \`409 { code: 'has_dependents' }\` (a delete blocked by children is a state conflict in the ${HOUSE_LINK}). Deleting an invoice removes its lines in the same statement.
 
 ### Tell the user what will happen
 
@@ -371,6 +463,22 @@ User delete preview: "Deactivating Ana will unassign 14 open tickets (they retur
     skills: ['schema-design'],
   }),
   ticketCascadeOrphans,
+  writtenEx({
+    slug: 'explain-delete-policies',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: a delete rule per relationship',
+    prompt: 'In 2–3 sentences, explain how you choose the `ON DELETE` rule for each relationship, where the rule lives, and what the user sees before a large delete.',
+    solution: 'Each relationship gets its rule from the domain: CASCADE for parts that cannot exist alone, RESTRICT for records with legal or financial meaning, SET NULL for optional links. The rule lives in the schema so every write path obeys it, and before a destructive delete an impact preview walks the cascade edges and counts the rows.',
+    rubric: [
+      { id: 'rule-per-edge', label: 'CASCADE for parts, RESTRICT for meaningful records, SET NULL for optional links, chosen per relationship.' },
+      { id: 'schema-why', label: 'In the schema (foreign keys on), because scripts and admin tools bypass application code.' },
+      { id: 'preview', label: 'An impact preview with counts before a large or cascading delete.' },
+    ],
+    hints: ['Can the child exist alone, and does anyone need it later?'],
+    explanation: 'Delete rules encode what is "part of" a record versus "related to" it. Putting them in the schema and previewing their effect prevents both orphans and catastrophic cascades.',
+    skills: ['schema-design'],
+  }),
 ]);
 
-export default module_(M, 'Parents, Children & Deletes', [scoped, deletePolicies]);
+export default module_(M, 'Parents, Children & Deletes', [scoped, multiTenancy, deletePolicies]);

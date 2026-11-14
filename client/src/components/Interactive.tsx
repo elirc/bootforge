@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { marked } from 'marked';
 import type { PublicExercise } from '../api';
 import { Markdown } from '../md';
 import './interactive.css';
+import { DiagramEditor, diagramComplete, diagramPayload, formatDiagramAnswer } from './DiagramEditor'; // m-mock
 
 /** Teaching-method formats graded by /api/grade-interactive. Answers are kept as JSON strings in drafts and history. */
-export const INTERACTIVE = new Set(['parsons', 'fill', 'spot', 'match', 'flashcard', 'steps']);
+export const INTERACTIVE = new Set(['parsons', 'fill', 'spot', 'match', 'flashcard', 'steps', 'trace', 'estimate', 'review', 'branch', 'diagram']);
 export const isInteractive = (ex: PublicExercise) => INTERACTIVE.has(ex.type);
 const BLANK = '___';
 
@@ -33,6 +35,59 @@ const stepValues = (ex: PublicExercise, raw: string) => {
 const stringList = (raw: string) => { const v = parseAnswer<unknown>(raw, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; };
 const numberList = (raw: string) => { const v = parseAnswer<unknown>(raw, []); return Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : []; };
 
+// ---- f-formats: answer shapes of trace, estimate, review and branch ----
+/** trace: one string per variable per checkpoint. */
+const traceValues = (ex: PublicExercise, raw: string): string[][] => {
+  const parsed = parseAnswer<unknown>(raw, []);
+  const list: unknown[] = Array.isArray(parsed) ? parsed : [];
+  return (ex.checkpoints ?? []).map((cp, i) => cp.vars.map((_, j) => { const row = list[i]; const v: unknown = Array.isArray(row) ? row[j] : ''; return typeof v === 'string' ? v : ''; }));
+};
+interface EstimateAnswer { value: string; assumptions: string }
+const estimateAnswer = (raw: string): EstimateAnswer => {
+  const p = parseAnswer<unknown>(raw, null);
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return { value: '', assumptions: '' };
+  const o = p as Record<string, unknown>;
+  return { value: typeof o.value === 'string' ? o.value : typeof o.value === 'number' ? String(o.value) : '', assumptions: typeof o.assumptions === 'string' ? o.assumptions : '' };
+};
+interface ReviewFlag { line: number; category: string }
+const reviewFlags = (raw: string): ReviewFlag[] => {
+  const p = parseAnswer<unknown>(raw, []);
+  const list = Array.isArray(p) ? p.filter((f): f is ReviewFlag => !!f && typeof f === 'object' && Number.isInteger((f as ReviewFlag).line) && typeof (f as ReviewFlag).category === 'string') : [];
+  return [...new Map(list.map((f) => [f.line, f])).values()].sort((a, b) => a.line - b.line);
+};
+/** Replays a debugging-session path: the step reached, the picks at each step, and how many moves were detours. */
+function replayBranch(ex: PublicExercise, path: string[]) {
+  const steps = ex.branchSteps ?? [];
+  const picks: string[][] = steps.map(() => []);
+  let at = 0;
+  let used = 0;
+  for (const id of path) {
+    if (at >= steps.length) break;
+    const option = steps[at].options.find((o) => o.id === id);
+    if (!option || picks[at].includes(id)) break;
+    picks[at].push(id);
+    used++;
+    if (option.advances) at++;
+  }
+  return { at, picks, used, done: steps.length > 0 && at >= steps.length, detours: used - at };
+}
+const SUFFIX: Record<string, number> = { k: 1e3, m: 1e6, mn: 1e6, mm: 1e6, b: 1e9, bn: 1e9, g: 1e9, t: 1e12, tn: 1e12 };
+/** Same reading as parseEstimate in server/interactive-core.mjs: 1200, 1.2k, 3e5, 4 × 10^6, 2,500,000, ~40M. */
+export function parseEstimate(raw: string): number {
+  const s = raw.trim().replace(/^[~≈≃]\s*/, '').replace(/[,_\s]/g, '');
+  if (!s) return NaN;
+  const pow = /^([-+]?(?:\d+\.?\d*|\.\d+))(?:[x×*]10\^([-+]?\d+)|e([-+]?\d+))?$/i.exec(s);
+  if (pow) return Number(pow[1]) * 10 ** Number(pow[2] ?? pow[3] ?? 0);
+  const bare = /^10\^([-+]?\d+)$/.exec(s);
+  if (bare) return 10 ** Number(bare[1]);
+  const m = /^([-+]?(?:\d+\.?\d*|\.\d+))([a-z]{1,2})$/i.exec(s);
+  return m && SUFFIX[m[2].toLowerCase()] !== undefined ? Number(m[1]) * SUFFIX[m[2].toLowerCase()] : NaN;
+}
+const formatNumber = (n: number) => (Math.abs(n) >= 1e15 || (n !== 0 && Math.abs(n) < 1e-3) ? n.toExponential(2) : n.toLocaleString('en-US', { maximumSignificantDigits: 4 }));
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
+const checkpointWhere = (cp: { line: number | null; visit: number }) => (cp.line === null ? 'When the program has finished' : `Just before line ${cp.line} runs${cp.visit > 1 ? ` (the ${ordinal(cp.visit)} time)` : ''}`);
+const inlineMd = (md: string) => ({ __html: marked.parseInline(md) as string });
+
 /** The JSON value submitted to the grader. */
 export function interactivePayload(ex: PublicExercise, raw: string): unknown {
   switch (ex.type) {
@@ -41,6 +96,11 @@ export function interactivePayload(ex: PublicExercise, raw: string): unknown {
     case 'spot': return numberList(raw).sort((a, b) => a - b);
     case 'match': return matchValues(ex, raw);
     case 'steps': return stepValues(ex, raw);
+    case 'trace': return traceValues(ex, raw);
+    case 'estimate': return estimateAnswer(raw);
+    case 'review': return reviewFlags(raw);
+    case 'branch': return stringList(raw).slice(0, replayBranch(ex, stringList(raw)).used);
+    case 'diagram': return diagramPayload(ex, raw);
     default: return parseAnswer<string>(raw, '');
   }
 }
@@ -52,6 +112,11 @@ export function interactiveComplete(ex: PublicExercise, raw: string): boolean {
     case 'spot': return numberList(raw).length > 0;
     case 'match': return matchValues(ex, raw).every(Boolean);
     case 'steps': return (ex.steps ?? []).every((s, i) => !s.options || stepValues(ex, raw)[i] !== null);
+    case 'trace': return traceValues(ex, raw).every((row) => row.every((v) => v.trim() !== ''));
+    case 'estimate': return Number.isFinite(parseEstimate(estimateAnswer(raw).value));
+    case 'review': return reviewFlags(raw).length > 0;
+    case 'branch': return replayBranch(ex, stringList(raw)).done;
+    case 'diagram': return diagramComplete(ex, raw);
     default: return false;
   }
 }
@@ -67,6 +132,18 @@ export function formatInteractiveAnswer(ex: PublicExercise, raw: string): string
     case 'match': return (ex.left ?? []).map((l, i) => `${l}  →  ${matchValues(ex, raw)[i] || '(none)'}`).join('\n');
     case 'flashcard': return RATING_LABELS[parseAnswer<string>(raw, '')] ?? raw;
     case 'steps': return (ex.steps ?? []).map((s, i) => s.options ? `Checkpoint ${i + 1}: ${s.options[stepValues(ex, raw)[i] ?? -1] ?? '(no answer)'}` : null).filter(Boolean).join('\n');
+    case 'trace': { const values = traceValues(ex, raw); return (ex.checkpoints ?? []).map((cp, i) => `Checkpoint ${i + 1}: ${cp.vars.map((name, j) => `${name} = ${values[i][j] || '(empty)'}`).join(', ')}`).join('\n'); }
+    case 'estimate': { const a = estimateAnswer(raw); return `${a.value || '(no number)'} ${ex.unit ?? ''}`.trim() + (a.assumptions.trim() ? `\nAssumptions: ${a.assumptions.trim()}` : ''); }
+    case 'review': {
+      const lines = (ex.code ?? '').split('\n');
+      const label = (id: string) => ex.categories?.find((c) => c.id === id)?.label ?? id;
+      return reviewFlags(raw).map((f) => `Line ${f.line} [${label(f.category)}]: ${lines[f.line - 1]?.trim() ?? ''}`).join('\n') || '(no lines flagged)';
+    }
+    case 'branch': {
+      const { picks } = replayBranch(ex, stringList(raw));
+      return (ex.branchSteps ?? []).map((s, i) => picks[i].length ? `Step ${i + 1}: ${picks[i].map((id) => { const o = s.options.find((x) => x.id === id); return `${o?.text ?? id}${o?.advances ? '' : ' (detour)'}`; }).join(' → ')}` : null).filter(Boolean).join('\n') || '(no moves yet)';
+    }
+    case 'diagram': return formatDiagramAnswer(ex, raw);
     default: return raw;
   }
 }
@@ -96,6 +173,11 @@ export function InteractiveInput(props: InputProps & { onRate: (rating: string) 
     case 'match': return <Match {...props} />;
     case 'flashcard': return <Flashcard key={props.exercise.id} {...props} />;
     case 'steps': return <Steps key={props.exercise.id} {...props} />;
+    case 'trace': return <TraceState {...props} />;
+    case 'estimate': return <Estimate {...props} />;
+    case 'review': return <Review key={props.exercise.id} {...props} />;
+    case 'branch': return <Branch {...props} />;
+    case 'diagram': return <DiagramEditor key={props.exercise.id} exercise={props.exercise} value={props.value} onChange={props.onChange} disabled={props.disabled} />;
     default: return null;
   }
 }
@@ -312,4 +394,189 @@ function Steps({ exercise, value, onChange, disabled, lastResult }: InputProps) 
       : failedNow.length ? 'Change the predictions marked ✗, then check them again.'
       : 'You have seen every step. Check your predictions to grade the checkpoints.'}</li>
   </ol>;
+}
+
+// ---- f-formats (wave 15): trace the state, estimate, diff review, debugging session ----
+
+/** Trace the state: the code with numbered checkpoint badges, and one input per variable per checkpoint. */
+function TraceState({ exercise, value, onChange, disabled, lastResult }: InputProps) {
+  const checkpoints = exercise.checkpoints ?? [];
+  const values = traceValues(exercise, value);
+  const failed = failedNames(lastResult);
+  const lines = (exercise.code ?? '').split('\n');
+  const badges = new Map<number, number[]>();
+  checkpoints.forEach((cp, i) => { if (cp.line !== null) badges.set(cp.line, [...(badges.get(cp.line) ?? []), i + 1]); });
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const set = (i: number, j: number, text: string) => onChange(JSON.stringify(values.map((row, a) => row.map((v, b) => (a === i && b === j ? text : v)))));
+  const total = checkpoints.reduce((n, cp) => n + cp.vars.length, 0);
+  let flat = 0;
+  const onKeyDown = (k: number, e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    inputs.current[k + 1]?.focus();
+  };
+  return <div className="trace-ex">
+    <pre className="code-display trace-code" tabIndex={0} aria-label="Code to trace"><code>{lines.map((line, n) => {
+      const marks = badges.get(n + 1);
+      return <span key={n} className={`trace-line${marks ? ' marked' : ''}`}>
+        <span className="line-no" aria-hidden="true">{n + 1}</span>
+        <span className="trace-gutter">{marks?.map((k) => <span key={k} className="trace-badge" title={`Checkpoint ${k}`}>{k}</span>)}</span>
+        {line || ' '}{'\n'}</span>;
+    })}</code></pre>
+    <p className="muted small">Type each value as a JavaScript literal: <code>3</code>, <code>"done"</code>, <code>[1, 2]</code>, <code>{'{ id: 1 }'}</code>. Quotes and spacing do not matter.</p>
+    <ol className="trace-checkpoints">
+      {checkpoints.map((cp, i) => <li key={i}>
+        <fieldset className="trace-cp">
+          <legend><span className="trace-badge" aria-hidden="true">{i + 1}</span> Checkpoint {i + 1}: {checkpointWhere(cp).toLowerCase()}</legend>
+          {cp.vars.map((name, j) => {
+            const k = flat++;
+            const id = `${exercise.id}-cp${i}-${j}`;
+            return <div className="trace-var" key={name}>
+              <label htmlFor={id}><code>{name}</code> =</label>
+              <input id={id} ref={(el) => { inputs.current[k] = el; }} className="text-input trace-input" value={values[i]?.[j] ?? ''} disabled={disabled}
+                spellCheck={false} autoComplete="off" autoCapitalize="off" enterKeyHint={k < total - 1 ? 'next' : 'done'}
+                aria-invalid={failed.has(`Checkpoint ${i + 1} · ${name}`) || undefined} onKeyDown={(e) => onKeyDown(k, e)} onChange={(e) => set(i, j, e.target.value)} />
+            </div>;
+          })}
+        </fieldset>
+      </li>)}
+    </ol>
+  </div>;
+}
+
+/** Estimate: one number (k/M/e-notation allowed, echoed back as read) and optional assumptions. */
+function Estimate({ exercise, value, onChange, disabled, lastResult }: InputProps) {
+  const answer = estimateAnswer(value);
+  const parsed = parseEstimate(answer.value);
+  const set = (patch: Partial<EstimateAnswer>) => onChange(JSON.stringify({ ...answer, ...patch }));
+  const id = `${exercise.id}-estimate`;
+  const wrong = !!lastResult?.some((r) => !r.pass);
+  return <div className="estimate">
+    <label className="field-label" htmlFor={id}>Your estimate</label>
+    <div className="estimate-row">
+      <input id={id} className="text-input estimate-input" inputMode="decimal" autoComplete="off" spellCheck={false} value={answer.value} disabled={disabled}
+        aria-describedby={`${id}-read`} aria-invalid={wrong || undefined} placeholder="e.g. 1.2k" onChange={(e) => set({ value: e.target.value })} />
+      {exercise.unit && <span className="estimate-unit">{exercise.unit}</span>}
+    </div>
+    <p id={`${id}-read`} className="muted small">
+      {!answer.value.trim() ? 'Write 1200, 1.2k, 3e5 or 4M.' : Number.isFinite(parsed) ? `Reads as ${formatNumber(parsed)}${exercise.unit ? ` ${exercise.unit}` : ''}.` : 'Not a number yet. Try 1200, 1.2k, 3e5 or 4M.'}
+      {exercise.toleranceLabel && ` Counts as right ${exercise.toleranceLabel}.`}
+    </p>
+    {exercise.assumptions !== false && <>
+      <label className="field-label" htmlFor={`${id}-notes`}>Your assumptions <span className="muted small">(optional, not graded)</span></label>
+      <textarea id={`${id}-notes`} className="text-input estimate-notes" rows={3} maxLength={600} disabled={disabled} value={answer.assumptions}
+        placeholder="Users, actions per user, bytes per row, peak factor…" onChange={(e) => set({ assumptions: e.target.value })} />
+      <p className="muted small">Write the chain first; compare it with the reference after you check.</p>
+    </>}
+  </div>;
+}
+
+/** Diff review: select a line to flag it, then pick a category for it. */
+function Review({ exercise, value, onChange, disabled }: InputProps) {
+  const flags = reviewFlags(value);
+  const byLine = new Map(flags.map((f) => [f.line, f.category]));
+  const categories = exercise.categories ?? [];
+  const label = (id: string) => categories.find((c) => c.id === id)?.label ?? id;
+  const [open, setOpen] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const lines = (exercise.code ?? '').split('\n');
+  const diff = !!exercise.diff;
+  useEffect(() => {
+    if (open === null) return;
+    root.current?.querySelector<HTMLButtonElement>(`[data-picker="${open}"] button[aria-pressed="true"], [data-picker="${open}"] button`)?.focus();
+  }, [open]);
+  const focusLine = (n: number) => requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(`[data-line="${n}"]`)?.focus());
+  const setFlag = (line: number, category: string | null) => {
+    const next = flags.filter((f) => f.line !== line);
+    if (category) next.push({ line, category });
+    next.sort((a, b) => a.line - b.line);
+    onChange(JSON.stringify(next));
+    setOpen(null);
+    focusLine(line);
+  };
+  const close = (n: number) => { setOpen(null); focusLine(n); };
+  const maxFalse = exercise.maxFalse ?? 1;
+  return <div className="review-ex" ref={root}>
+    <p className="muted small">{exercise.issueCount ? `This change has ${exercise.issueCount} planted issues. ` : ''}Select a line to flag it, then choose a category. Up to {maxFalse} extra flag{maxFalse === 1 ? '' : 's'} on correct lines {maxFalse === 1 ? 'is' : 'are'} allowed.</p>
+    <div className={`review-code${diff ? ' is-diff' : ''}`} role="group" aria-label={diff ? 'Lines of the diff' : 'Lines of the file'}>
+      {lines.map((line, i) => {
+        const n = i + 1;
+        const sign = diff ? line[0] ?? ' ' : ' ';
+        const hunk = diff && line.startsWith('@@');
+        const kind = hunk ? 'hunk' : sign === '+' ? 'add' : sign === '-' ? 'del' : 'ctx';
+        const body = diff && !hunk ? line.slice(1) : line;
+        const flagged = byLine.get(n);
+        return <div key={i} className={`review-row d-${kind}${flagged ? ' flagged' : ''}${open === n ? ' open' : ''}`}>
+          <button type="button" className="review-line" data-line={n} disabled={disabled || !body.trim() || hunk} aria-expanded={open === n}
+            aria-label={`Line ${n}${kind === 'add' ? ', added' : kind === 'del' ? ', removed' : ''}: ${body.trim() || 'blank'}${flagged ? `. Flagged: ${label(flagged)}` : ''}`}
+            onClick={() => (open === n ? close(n) : setOpen(n))}>
+            <span className="line-no" aria-hidden="true">{n}</span>
+            {diff && <span className="review-sign" aria-hidden="true">{hunk ? '' : sign === '-' ? '−' : sign === '+' ? '+' : ''}</span>}
+            <code>{body || ' '}</code>
+            {flagged && <span className="review-tag" aria-hidden="true">{label(flagged)}</span>}
+          </button>
+          {open === n && <div className="review-picker" data-picker={n} role="group" aria-label={`Category for line ${n}`}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(n); } }}>
+            {categories.map((c) => <button key={c.id} type="button" className={`btn ${flagged === c.id ? 'primary' : 'secondary'} review-cat`} aria-pressed={flagged === c.id}
+              onClick={() => setFlag(n, c.id)}>{c.label}</button>)}
+            {flagged && <button type="button" className="btn ghost review-cat" onClick={() => setFlag(n, null)}>Remove flag</button>}
+            <button type="button" className="btn ghost review-cat" onClick={() => close(n)}>Cancel</button>
+          </div>}
+        </div>;
+      })}
+    </div>
+    <p className="small review-summary" aria-live="polite">{flags.length ? `Flagged: ${flags.map((f) => `line ${f.line} (${label(f.category)})`).join(', ')}.` : 'No lines flagged yet.'}</p>
+  </div>;
+}
+
+/** Debugging session: one step at a time; a wrong move shows its consequence and the learner chooses again. */
+function Branch({ exercise, value, onChange, disabled }: InputProps) {
+  const steps = exercise.branchSteps ?? [];
+  const path = stringList(value);
+  const { at, picks, used, done, detours } = replayBranch(exercise, path);
+  const root = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    if (target) root.current?.querySelector<HTMLElement>(target)?.focus();
+  }, [value]);
+  const choose = (step: number, id: string, advances: boolean) => {
+    focusAfter.current = advances ? (step + 1 >= steps.length ? '[data-branch-done]' : `[data-branch-step="${step + 1}"]`) : `[data-branch-result="${step}-${id}"]`;
+    onChange(JSON.stringify([...path.slice(0, used), id]));
+  };
+  const max = exercise.maxDetours ?? 1;
+  return <div className="branch-ex" ref={root}>
+    <ol className="branch-steps">
+      {steps.slice(0, Math.min(at + 1, steps.length)).map((step, i) => {
+        const current = i === at && !done;
+        return <li key={i} className={`branch-step${current ? ' current' : ''}`}>
+          <div className="branch-obs" data-branch-step={i} tabIndex={-1}>
+            <p className="eyebrow">Step {i + 1} of {steps.length}</p>
+            <Markdown source={step.text} />
+          </div>
+          <p className="branch-q" id={`${exercise.id}-bq${i}`}>{step.question ? <span dangerouslySetInnerHTML={inlineMd(step.question)} /> : 'What do you do next?'}</p>
+          <ul className="branch-options" aria-labelledby={`${exercise.id}-bq${i}`}>
+            {step.options.map((o) => {
+              const tried = picks[i].includes(o.id);
+              const state = tried ? (o.advances ? 'right' : 'wrong') : '';
+              return <li key={o.id}>
+                <button type="button" className={`branch-opt${state ? ` ${state}` : ''}`} disabled={disabled || !current || tried} aria-pressed={tried}
+                  onClick={() => choose(i, o.id, !!o.advances)}>
+                  <span className="branch-mark" aria-hidden="true">{state === 'right' ? '✓' : state === 'wrong' ? '✗' : ''}</span>
+                  <span className="branch-text" dangerouslySetInnerHTML={inlineMd(o.text)} />
+                  {state && <span className="visually-hidden">{state === 'right' ? ' (the move that worked)' : ' (a detour)'}</span>}
+                </button>
+                {tried && o.result && <div className={`branch-result ${state}`} data-branch-result={`${i}-${o.id}`} tabIndex={-1} aria-live="polite">
+                  <Markdown source={o.result} />
+                </div>}
+              </li>;
+            })}
+          </ul>
+        </li>;
+      })}
+    </ol>
+    {done && exercise.resolution && <div className="branch-resolution" data-branch-done tabIndex={-1}><p className="eyebrow">Fixed</p><Markdown source={exercise.resolution} /></div>}
+    <p className="muted small">{detours} detour{detours === 1 ? '' : 's'} so far. Pass with at most {max}.{done ? ' Check your path to record it.' : ''}</p>
+  </div>;
 }

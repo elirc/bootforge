@@ -1,0 +1,101 @@
+{
+ "course": "critique-design",
+ "generatedAt": "2026-11-14T16:37:35.905Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 59,
+ "mutable": 10,
+ "mutants": 54,
+ "killed": 49,
+ "survived": 5,
+ "exercisesWithSurvivors": 5,
+ "byClass": {
+  "constant-return": {
+   "generated": 5,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 9,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 19,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 4,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 9,
+   "survived": 4
+  },
+  "guard-order": {
+   "generated": 1,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 3,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 4,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "critique-design/planted-flaws/data-path/shared-stores": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.store < b.store`",
+    "line": 14,
+    "diff": "      .map(([store, set]) => ({ store, writers: [...set].sort() }))\n-     .sort((a, b) => (a.store < b.store ? -1 : 1));\n+     .sort((a, b) => (a.store <= b.store ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "critique-design/review-lens/review-feedback/feedback-line": [
+   {
+    "class": "guard-order",
+    "description": "guard `f.kind === 'question'` and guard `f.kind === 'suggestion'` swapped",
+    "line": 6,
+    "diff": "    }\n-   if (f.kind === 'question') {\n-     return 'Question (' + f.area + '): ' + f.text + (f.text.endsWith('?') ? '' : '?');\n+   if (f.kind === 'suggestion') {\n+     return 'Suggestion (' + f.area + '): ' + f.text + (f.alternative ? ' Consider: ' + f.alternative : '');\n    }\n  …\n    }\n-   if (f.kind === 'suggestion') {\n-     return 'Suggestion (' + f.area + '): ' + f.text + (f.alternative ? ' Consider: ' + f.alternative : '');\n+   if (f.kind === 'question') {\n+     return 'Question (' + f.area + '): ' + f.text + (f.text.endsWith('?') ? '' : '?');\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "critique-design/review-lens/review-feedback/review-summary": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 11,
+    "diff": "    const sev = (f) => f.impact + (f.reversible ? 0 : 1);\n-   const merged = [...byId.values()].sort((a, b) => sev(b) - sev(a) || (a.id < b.id ? -1 : 1));\n+   const merged = [...byId.values()].sort((a, b) => sev(b) - sev(a) || (a.id <= b.id ? -1 : 1));\n    const blocking = [], questions = [], suggestions = [];",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "critique-design/review-lens/review-feedback/triage-findings": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 4,
+    "diff": "    const out = { blocking: [], questions: [], suggestions: [] };\n-   const sorted = [...findings].sort((a, b) => sev(b) - sev(a) || (a.id < b.id ? -1 : 1));\n+   const sorted = [...findings].sort((a, b) => sev(b) - sev(a) || (a.id <= b.id ? -1 : 1));\n    for (const f of sorted) {",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "critique-design/review-lens/review-lens/risk-register": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 8,
+    "diff": "      })\n-     .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));\n+     .sort((a, b) => b.score - a.score || (a.id <= b.id ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 13
+}

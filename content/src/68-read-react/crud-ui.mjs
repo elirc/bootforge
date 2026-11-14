@@ -1,5 +1,8 @@
-import { lesson, module_, quiz, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { hunt, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { lesson, module_, quiz, matchEx, stepsEx, writtenEx, retrieve, code } from '../_lib.mjs';
+import { hunt, huntFix, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { TWINS } from './twins.mjs';
+import { TEST_ITEMS } from './tests.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-react';
 const M = 'crud-ui';
@@ -66,6 +69,8 @@ const screen = () => console.log(sim.text().replace('Open 2Open missing', ''));`
 const hooksMd = `
 ## The data-fetching hook every CRUD screen has
 
+> **Recap** from [The fetch lifecycle](/lesson/react-state/effects-and-data/fetch-lifecycle): a fetch is a status (loading, success, error), and an effect must ignore or abort responses from runs it has cleaned up. This lesson reads one such hook line by line and hunts for the guard, the dep or the retry that is missing.
+
 Before React Query or SWR, and still inside them, there is a hook shaped like \`useResource(load, id)\`: an effect that loads something when \`id\` changes and stores \`{ status, data, error }\`. Detail pages, edit forms and dashboards all depend on one. Reading one well means checking four things:
 
 1. **Deps:** the effect re-runs when the **id** (and the loader) change.
@@ -109,7 +114,15 @@ ${await traceViz({
 - An inline loader (\`useResource((id) => api.get(id), id)\`): a new function every render, so the effect runs every render.
 `;
 
-const resourceHunts = await hunt(RESOURCE, { lang: 'jsx', prelude: RES_PRELUDE, skills: ['async-control-flow', 'react-rendering'] }, [
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const RESOURCE_DECOYS = [
+  { from: "const [state, setState] = useState({ status: 'loading', data: null, error: null });\n  const [attempt, setAttempt] = useState(0);", to: "const [attempt, setAttempt] = useState(0);\n  const [state, setState] = useState({ status: 'loading', data: null, error: null });" },
+  { from: 'return { ...state, retry };', to: 'return { retry, ...state };' },
+  { from: 'await sleep(id === 1 ? 300 : 100);', to: 'await sleep(id !== 1 ? 100 : 300);' },
+  { rename: ['ignore', 'stale'] },
+];
+
+const resourceHunts = await hunt(RESOURCE, { lang: 'jsx', prelude: RES_PRELUDE, skills: ['async-control-flow', 'react-rendering'], decoys: RESOURCE_DECOYS }, [
   { slug: 'spot-no-ignore', title: 'The wrong project title',
     from: "if (!ignore) setState({ status: 'ready'", to: "setState({ status: 'ready'",
     prompt: 'A user opens project 1, then quickly clicks **Open 2**. After a moment, the header reads **Project 1** while the URL says 2. Click the line that causes it.' + SIM_NOTE,
@@ -130,8 +143,14 @@ const resourceHunts = await hunt(RESOURCE, { lang: 'jsx', prelude: RES_PRELUDE, 
     explanation: 'The memoized callback captured `attempt` from the first render (0), so every click sets it to 1. After the first click it already *is* 1, and React skips the identical update. The updater form `setAttempt((n) => n + 1)` reads the current value, so empty deps are safe.' },
 ]);
 
+const resourceHunt = Object.fromEntries(resourceHunts.map((e) => [e.id, e]));
+
 const hooks = lesson('data-hooks', 'Reading Data-Fetching Hooks', hooksMd, [
-  ...resourceHunts,
+  retrieve('read-js/async-order/async-bug-shapes', resourceHunt['spot-no-ignore']),
+  resourceHunt['spot-missing-id-dep'],
+  resourceHunt['spot-stale-retry'],
+  huntFix(resourceHunts, 'spot-no-ignore', TWINS['spot-no-ignore']),
+  ...TEST_ITEMS['crud-ui/data-hooks'],
   await checkedQuiz({
     slug: 'quiz-resource-timeline', title: 'What does the user see, and when?', difficulty: 2, skills: ['code-reading', 'react-rendering', 'async-control-flow'],
     prompt: 'Using the lesson\'s `App`, the user opens a missing project, then project 2. What is on screen at each of the logged moments? (The button labels are stripped.)' + SIM_NOTE + '\n\n' + fence(code`
@@ -151,7 +170,7 @@ const hooks = lesson('data-hooks', 'Reading Data-Fetching Hooks', hooksMd, [
     hints: ['The effect resets the state to loading at the start of every run.'],
     explanation: 'Opening the missing project resets the state to loading straight away. After 100 ms the error arrives. Opening project 2 runs the effect again, which **resets** to loading, so the old error disappears immediately instead of lingering. Then project 2 arrives. The reset line is what keeps the screen from mixing two requests\' states.',
   }),
-  matchEx({
+  retrieve('react-state/effects-and-data/fetch-status-and-races', matchEx({
     slug: 'match-fetch-hook-lines', title: 'What each line protects against', skills: ['code-reading', 'react-rendering'],
     prompt: 'Match each part of `useResource` to the bug it prevents.',
     pairs: [
@@ -162,7 +181,8 @@ const hooks = lesson('data-hooks', 'Reading Data-Fetching Hooks', hooksMd, [
       ['`return () => { ignore = true; }`', 'Setting state after unmount'],
     ],
     explanation: 'Five lines, five classic bugs. If you can say what each line is for, you can review any fetching hook (or understand what a library like React Query does for you).',
-  }),
+  })),
+  EXPLAIN_BACKS['crud-ui/data-hooks'],
 ]);
 
 // ---------------------------------------------------------------- lesson: edit forms
@@ -213,6 +233,8 @@ const screen = () => console.log(sim.text());`;
 const formsMd = `
 ## Edit forms: a draft, a diff and a submit
 
+> **Recap** from [Native validation](/lesson/forms-ux/validation/native-validation) and [Rule combinators](/lesson/forms-ux/validation/rule-combinators): native constraints such as \`required\` are the first layer, and the rest is small named rules composed per field. This lesson reads a hand-written edit form to see which rules it checks, on which value, and when.
+
 Every "edit record" screen has the same parts, and reading one is mostly checking how they connect:
 
 - **The draft:** form state initialized from the record. Inputs show the draft, and each change updates *one* field and keeps the others.
@@ -243,7 +265,15 @@ ${await traceViz({
 - No \`finally\`: a failed save leaves the button stuck on "Saving…".
 `;
 
-const formHunts = await hunt(FORM, { lang: 'jsx', prelude: FORM_PRELUDE, skills: ['forms'] }, [
+const FORM_DECOYS = [
+  { from: "const [error, setError] = useState('');\n  const [saving, setSaving] = useState(false);", to: "const [saving, setSaving] = useState(false);\n  const [error, setError] = useState('');" },
+  { from: 'const estimate = Number(draft.estimate);', to: 'const estimate = +draft.estimate;' },
+  { from: "setError('Could not save: ' + err.message);", to: 'setError(`Could not save: ${err.message}`);' },
+  { from: '<button disabled={saving || !dirty}>', to: '<button disabled={!dirty || saving}>' },
+  { rename: ['update', 'onField'] },
+];
+
+const formHunts = await hunt(FORM, { lang: 'jsx', prelude: FORM_PRELUDE, skills: ['forms'], decoys: FORM_DECOYS }, [
   { slug: 'spot-draft-overwrite', title: 'Editing the title loses the estimate', skills: ['immutability'],
     from: 'const update = (field) => (e) => setDraft((d) => ({ ...d, [field]: e.target.value }));', to: 'const update = (field) => (e) => setDraft({ [field]: e.target.value });',
     prompt: 'A user changes only the title and clicks **Save**, and gets "Estimate must be a whole number", although they never touched the estimate. Click the line that causes it.' + SIM_NOTE,
@@ -270,14 +300,29 @@ const formHunts = await hunt(FORM, { lang: 'jsx', prelude: FORM_PRELUDE, skills:
     explanation: 'On a valid submit the handler sets the error to the **current** error (the render\'s snapshot, "Title is required"), so it never clears. Every submit path should leave the error state describing *this* attempt: cleared on success, replaced on failure.' },
 ]);
 
+const formHunt = Object.fromEntries(formHunts.map((e) => [e.id, e]));
+
 const forms = lesson('edit-forms', 'Edit Forms: Drafts, Dirty State & Submit', formsMd, [
-  ...formHunts,
+  retrieve('forms-ux/validation/native-validation-first', quiz({
+    slug: 'quiz-native-required', title: 'What would `required` add?', difficulty: 1, skills: ['forms', 'code-reading'],
+    prompt: 'A teammate suggests adding `required` to the edit form\'s title input, on top of the `draft.title.trim()` check in `submit`. What does the attribute add?',
+    options: ['The browser blocks an empty submit and announces the field', 'Nothing: `required` is ignored on controlled React inputs', 'It also rejects a title of spaces, so the trim check can go', 'It replaces the server check, so the API can skip validation'],
+    answer: 0,
+    hints: ['Native constraint validation runs before `onSubmit`. Does it treat "   " as empty?'],
+    explanation: 'Native validation is the first layer: an empty `required` field blocks the submit and the browser explains why, for free and accessibly. It does not trim (spaces count as a value), so the JavaScript rule stays, and the server validates again anyway.',
+  })),
+  formHunt['spot-draft-overwrite'],
+  retrieve('forms-ux/submission-wizards/dirty-against-saved', formHunt['spot-dirty-types']),
+  retrieve('forms-ux/validation/compose-rules', formHunt['spot-blank-title']),
+  formHunt['spot-stale-error'],
+  huntFix(formHunts, 'spot-draft-overwrite', TWINS['spot-draft-overwrite']),
+  ...TEST_ITEMS['crud-ui/edit-forms'],
   stepsEx({
     slug: 'walk-form-after-save', title: 'What happens after a successful save?', skills: ['code-reading', 'forms', 'react-rendering'],
     prompt: 'Read the original `EditTaskForm`. The parent saves the task and passes the **updated** task back in as the `task` prop. Predict what the form shows.',
     steps: [
       { text: 'After the save, `saving` goes back to false, and the parent re-renders the form with the new `task` (title "Write API docs").',
-        question: 'What is the draft now?', options: ['Still the draft the user typed. `useState` ignores the new prop', 'Reset from the new task prop', 'Empty', 'The old task'], answer: 0 },
+        question: 'What is the draft now?', options: ['What the user typed: `useState` ignores new props', 'Reset from the new task prop on the next render', 'Empty, because the parent replaced the task object', 'The old task, because the save has not finished yet'], answer: 0 },
       { text: '`useState(initial)` uses its argument only on mount, so the draft is unchanged. In this case the draft happens to equal the new task, because the user typed it.',
         question: 'Is the form dirty after the save?', options: ['No: the draft now matches the updated record', 'Yes: dirty never resets', 'Yes, because the version changed', 'It depends on `saving`'], answer: 0 },
       { text: 'Dirty is computed during render from draft vs. **current** prop, so it clears by itself. But if the server **normalized** the record (for example, trimmed the notes), the draft would differ and the form would stay dirty. Many apps remount the form with `key={task.version}` after saving, so the draft always restarts from the server\'s version.' },
@@ -298,6 +343,7 @@ const forms = lesson('edit-forms', 'Edit Forms: Drafts, Dirty State & Submit', f
     hints: ['Try the form with only a keyboard and a screen reader, in your head.', 'What is `Number("")`?'],
     explanation: 'A review that names concrete scenarios (a cleared estimate, a second tab, a screen reader) is actionable. "Improve accessibility" is not.',
   }),
+  EXPLAIN_BACKS['crud-ui/edit-forms'],
 ]);
 
 // ---------------------------------------------------------------- lesson: list screens
@@ -368,6 +414,8 @@ const screen = () => console.log(sim.text().replace(/OpenDone|toggle \\d|delete 
 const listsMd = `
 ## List screens: derived data, pages and optimistic updates
 
+> **Recap** from [Optimistic updates](/lesson/react-patterns/server-state/optimistic-updates): an optimistic update changes the UI at once and rolls back if the request fails. This lesson reads one list screen to check that the rollback, the derived rows and the page number stay correct together.
+
 A list screen holds a little state (the records, a filter, a page) and **derives** everything else during render: the visible rows, the page count, the slice for this page. Reading it means checking that every derived value is recomputed when its inputs change, and that the page stays valid when the filter shrinks the list.
 
 The second half is **optimistic updates**: change the UI first, call the API, and **roll back** if the call fails. The rollback is where the subtle bugs are:
@@ -399,7 +447,15 @@ ${await traceViz({
 - Boolean filters written as \`filter === 'done' && t.done\`, which can never match open tasks.
 `;
 
-const listHunts = await hunt(LIST, { lang: 'jsx', prelude: LIST_PRELUDE, skills: ['state-management'] }, [
+const LIST_DECOYS = [
+  { from: "const [notice, setNotice] = useState('');\n  const PAGE = 2;", to: "const PAGE = 2;\n  const [notice, setNotice] = useState('');" },
+  { from: 'const pages = Math.max(1, Math.ceil(visible.length / PAGE));', to: 'const pages = Math.ceil(visible.length / PAGE) || 1;' },
+  { from: 'setTasks((ts) => ts.filter((t) => t.id !== id));', to: 'setTasks((ts) => ts.filter((t) => !(t.id === id)));' },
+  { rename: ['shown', 'pageRows'] },
+  { from: '{notice && <p role="alert">{notice}</p>}', to: '{notice ? <p role="alert">{notice}</p> : null}' },
+];
+
+const listHunts = await hunt(LIST, { lang: 'jsx', prelude: LIST_PRELUDE, skills: ['state-management'], decoys: LIST_DECOYS }, [
   { slug: 'spot-page-not-reset', title: '"Page 3 of 1"', skills: ['pagination'],
     from: '    setPage(1);\n', to: '    setPage(page);\n',
     prompt: 'On page 3 of "All", the user clicks the **Done** filter and sees an empty list labelled "Page 3 of 1". Click the line that causes it.' + SIM_NOTE,
@@ -432,8 +488,16 @@ const listHunts = await hunt(LIST, { lang: 'jsx', prelude: LIST_PRELUDE, skills:
     explanation: 'The memoized `visible` list depends on `tasks` but doesn\'t list it, so deleting a task (or toggling one) doesn\'t recompute it. The page count derives from `visible`, so it is stale too. For a cheap filter, the simplest fix is to not memoize at all.' },
 ]);
 
+const listHunt = Object.fromEntries(listHunts.map((e) => [e.id, e]));
+
 const lists = lesson('list-screens', 'List Screens & Optimistic Updates', listsMd, [
-  ...listHunts,
+  retrieve('react-patterns/server-state/optimistic-with-rollback', listHunt['spot-snapshot-rollback']),
+  listHunt['spot-page-not-reset'],
+  retrieve('read-js/trace-state/aliasing-and-shallow-copies', listHunt['spot-mutating-toggle']),
+  listHunt['spot-filter-boolean'],
+  listHunt['spot-memo-deps'],
+  huntFix(listHunts, 'spot-snapshot-rollback', TWINS['spot-snapshot-rollback']),
+  ...TEST_ITEMS['crud-ui/list-screens'],
   await checkedQuiz({
     slug: 'quiz-optimistic-sequence', title: 'Two toggles, one failure', difficulty: 2, skills: ['code-reading', 'state-management'],
     prompt: 'In the **original** `TaskList`, the API fails only for task 2. The user toggles task 1 and then task 2 without waiting. What is on screen afterwards (button labels stripped)?' + SIM_NOTE + '\n\n' + fence(code`
@@ -458,11 +522,12 @@ const lists = lesson('list-screens', 'List Screens & Optimistic Updates', listsM
         <li key={t.id}>{t.title} <button onClick={() => setTasks((ts) => ts.filter((_, j) => j !== i))}>delete</button></li>
       ))}
     `, 'jsx') + '\n\nWith the **Done** filter on (showing B and E), the user deletes **E**. Which task disappears?',
-    options: ['B: index 1 refers to the full list, where B is second', 'E, as intended', 'Nothing is deleted', 'E and B'],
+    options: ['B: index 1 is B in the full list', 'E, as intended: the index is E\'s position', 'Nothing: the click handler has no row to delete', 'Both E and B, one for each render of the list'],
     answer: 0,
     hints: ['`i` is E\'s index in `shown`. The filter runs on `tasks`.'],
     explanation: 'E is at index 1 of the **filtered** list, but the filter is applied to the **full** list, where index 1 is B. Indexes from a derived list must never be used against the source list; delete by id.',
   }),
+  EXPLAIN_BACKS['crud-ui/list-screens'],
 ]);
 
 export default module_(M, 'CRUD Screens: Fetching, Forms & Lists', [hooks, forms, lists]);

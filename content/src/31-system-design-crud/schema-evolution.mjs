@@ -611,7 +611,7 @@ const backfillsFlags = lesson(
 ## What you already know
 
 - **Advanced SQL & Data Modeling** and **API Design & Data Contracts**: keyset (cursor) pagination with \`WHERE id > ? ORDER BY id LIMIT ?\`.
-- **Data Structures & Algorithms** and **Web Security & Auth Fundamentals**: hash functions map any string to a well-spread number.
+- **Node.js Core** (crypto and ids): hash functions map any string to a well-spread number.
 - **JavaScript Fundamentals** (Systems view): feature flags as config.
 - **System Design Fundamentals** (reliability): error budgets, and rolling back when the error rate climbs.
 

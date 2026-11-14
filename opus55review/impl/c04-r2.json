@@ -1,0 +1,65 @@
+{
+  "meta": {
+    "courses": {
+      "node-core": {
+        "summary": "Real Node: env and config, paths and buffers, events, the workbench (npm scripts, .env, --watch, --inspect, node --test, git), an atomic JSON file store, stream pipelines, a server on node:http and graceful shutdown.",
+        "outcomes": [
+          "Load typed, validated server config from environment variables and layered JSON",
+          "Parse paths and URLs with node:path and the URL class, and handle bytes, hex and base64",
+          "Run a project from package.json scripts, debug with --inspect and test with node --test",
+          "Store JSON on disk with an atomic write and process large files with stream.pipeline",
+          "Serve requests with node:http and shut down gracefully on SIGTERM"
+        ],
+        "prerequisites": ["ts-basics"]
+      },
+      "http-rest": {
+        "summary": "Requests, methods, status codes, headers, URLs, resource routes, error envelopes, request validation and reading an OpenAPI contract, then the client side: a fetch client, cookies, CORS and CSRF.",
+        "outcomes": [
+          "Pick the right method and status code for each CRUD scenario",
+          "Design noun-based resource routes and query strings, and return one error envelope",
+          "Validate request bodies at the edge and report every invalid field",
+          "Read an OpenAPI operation and predict exactly what a client must send",
+          "Write a fetch client that checks res.ok and retries 429/503 safely, and set session cookies and CORS correctly"
+        ],
+        "prerequisites": ["node-core"]
+      }
+    },
+    "lessons": {
+      "node-core/runtime/process-and-env": "After this lesson you can parse argv flags and read typed, validated settings from environment variables, failing fast at startup.",
+      "node-core/runtime/paths-and-urls": "After this lesson you can build file paths with node:path and parse hosts, paths and query params with URL.",
+      "node-core/runtime/buffers-and-encoding": "After this lesson you can convert between strings, bytes, hex and base64, and tell string length from byte length.",
+      "node-core/runtime/events": "After this lesson you can build event buses with on, off and once and predict the order listeners run in.",
+      "node-core/workbench/npm-and-scripts": "After this lesson you can run a project through package.json scripts and explain why CI installs with npm ci from the lockfile.",
+      "node-core/workbench/dev-loop": "After this lesson you can keep secrets in an uncommitted .env, reload with node --watch and debug with --inspect.",
+      "node-core/workbench/node-test": "After this lesson you can write focused tests with node:test and node:assert/strict and run them with node --test.",
+      "node-core/workbench/git-basics": "After this lesson you can explain commits, branches and the staging area, and keep secrets out of history.",
+      "node-core/node-patterns/crypto-and-ids": "After this lesson you can choose SHA-256, scrypt or randomUUID for fingerprints, passwords and ids.",
+      "node-core/node-patterns/json-config": "After this lesson you can parse JSON safely, layer config with a deep merge and coerce string values by schema.",
+      "node-core/node-patterns/files-and-json": "After this lesson you can read JSON with an ENOENT fallback and write it atomically with a temp file and rename.",
+      "node-core/node-patterns/streams-concepts": "After this lesson you can process large files line by line with stream.pipeline and explain backpressure.",
+      "node-core/node-patterns/http-server": "After this lesson you can serve JSON routes with node:http, ending each response exactly once.",
+      "node-core/node-patterns/graceful-shutdown": "After this lesson you can stop a server on SIGTERM, drain in-flight requests, close resources and exit with a deadline.",
+      "http-rest/http/requests-and-responses": "After this lesson you can read and build HTTP requests and responses, including request lines, headers and bodies.",
+      "http-rest/http/methods-and-semantics": "After this lesson you can pick the right HTTP method for an action and say which methods are safe and idempotent.",
+      "http-rest/http/status-codes": "After this lesson you can choose the status code for each CRUD scenario, checking 401, 404, 403, 400 and 409 in order.",
+      "http-rest/http/headers-and-content": "After this lesson you can parse Authorization, Content-Type, Accept and Cache-Control headers and keep credentials out of URLs.",
+      "http-rest/rest-and-urls/urls-and-query-strings": "After this lesson you can build list URLs with URLSearchParams and turn query strings into safe page and limit values.",
+      "http-rest/rest-and-urls/rest-resource-design": "After this lesson you can design noun-based resource routes, including nested routes, for a full CRUD route table.",
+      "http-rest/rest-and-urls/json-apis": "After this lesson you can return one success and error envelope and serialize records without leaking private fields.",
+      "http-rest/rest-and-urls/request-validation": "After this lesson you can validate request bodies and params at the edge and report every invalid field at once.",
+      "http-rest/rest-and-urls/read-openapi": "After this lesson you can read an OpenAPI operation and say which params, body fields, auth and responses a client must handle.",
+      "http-rest/client-and-browser/fetch-client": "After this lesson you can write a fetch client that checks res.ok, keeps error bodies, and retries 429/503 honouring Retry-After.",
+      "http-rest/client-and-browser/cookies-cors-csrf": "After this lesson you can set HttpOnly, Secure, SameSite session cookies, answer CORS preflights and block cross-site writes."
+    }
+  },
+  "archive": {},
+  "paths": "",
+  "ideaRenames": {},
+  "lessonMoves": {
+    "http-rest/rest-and-urls/fetch-client": "http-rest/client-and-browser/fetch-client",
+    "http-rest/rest-and-urls/cookies-cors-csrf": "http-rest/client-and-browser/cookies-cors-csrf"
+  },
+  "metaRemove": {
+    "lessons": ["node-core/node-patterns/async-node"]
+  }
+}

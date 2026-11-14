@@ -126,7 +126,7 @@ function Profile({ showBio }) {
         options: ['Eggs', 'Bread', 'Nothing'], answer: 1 },
       { text: 'Row key 1 kept its state (`checked: true`), but it now renders **Bread**. The check mark jumped to the wrong item, a real and confusing bug.',
         question: 'What key fixes it?',
-        options: ['key={Math.random()}', 'key={t.id}, a stable id from the data', 'No key at all'], answer: 1 },
+        options: ['key={Math.random()}, new on every render', 'key={t.id}, a stable id from the data', 'No key, so React falls back to the index'], answer: 1 },
       { text: 'With `key={t.id}`, Eggs keeps its own row and state wherever it moves. Random keys would be worse than indexes: every render would destroy and recreate every row. Index keys are only acceptable for static lists that never reorder.' },
     ],
     hints: ['React matches children by key, not by content.'],

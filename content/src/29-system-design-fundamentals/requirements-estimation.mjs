@@ -86,7 +86,7 @@ Traffic is never flat. Lunchtime, evenings, and product launches create **peaks*
       slug: 'quiz-read-heavy',
       prompt: 'You measure a 200:1 read/write ratio on a product catalog. Which design direction does that number most directly suggest?',
       options: [
-        'Add caching and read replicas in front of the primary database',
+        'Add a cache and read replicas',
         'Partition the database by product id to spread writes',
         'Put every write on a queue so the database is never blocked',
         'Switch from SQL to a write-optimized log store',
@@ -260,36 +260,6 @@ Traffic is never flat. Lunchtime, evenings, and product launches create **peaks*
           skills: ['capacity-estimation'],
         },
         {
-          slug: 'peak-factor',
-          title: 'Peak factor from hourly counts',
-          prompt: code`
-            Export \`peakFactor(hourlyCounts)\`, where \`hourlyCounts\` is an array of 24 request counts (one per hour).
-            Return \`{ avgQps, peakQps, factor, peakHour }\`: QPS values are counts divided by 3600; \`avgQps\` and \`peakQps\` are rounded to 2 decimals and \`factor\` (peakQps / avgQps, computed from the **unrounded** values) to 1 decimal. \`peakHour\` is the index of the first busiest hour. If every count is 0, \`factor\` is \`null\`.
-          `,
-          starter: starter('peakFactor(hourlyCounts)'),
-          sol: code`
-            export function peakFactor(hourlyCounts) {
-              const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
-              const total = hourlyCounts.reduce((a, b) => a + b, 0);
-              const avg = total / hourlyCounts.length / 3600;
-              let peakHour = 0;
-              hourlyCounts.forEach((c, i) => {
-                if (c > hourlyCounts[peakHour]) peakHour = i;
-              });
-              const peak = hourlyCounts[peakHour] / 3600;
-              return { avgQps: r(avg, 2), peakQps: r(peak, 2), factor: total === 0 ? null : r(peak / avg, 1), peakHour };
-            }
-          `,
-          tests: [
-            t('evening peak', "assert.equal(typeof mod.peakFactor, 'function', 'export peakFactor'); const h = Array(24).fill(36000); h[20] = 108000; h[21] = 108000; assert.deepStrictEqual(mod.peakFactor(h), { avgQps: 11.67, peakQps: 30, factor: 2.6, peakHour: 20 });"),
-            t('flat traffic has factor 1', "assert.deepStrictEqual(mod.peakFactor(Array(24).fill(7200)), { avgQps: 2, peakQps: 2, factor: 1, peakHour: 0 });"),
-            t('all zero', "assert.deepStrictEqual(mod.peakFactor(Array(24).fill(0)), { avgQps: 0, peakQps: 0, factor: null, peakHour: 0 });"),
-          ],
-          hints: ['Divide by 3600 to go from requests per hour to requests per second.', 'Compute the factor before rounding the QPS values.'],
-          why: 'The peak factor is the multiplier you will reuse in every estimate: average load comes cheaply from daily totals, and the factor converts it to the load you must survive. Computing it from unrounded values avoids compounding rounding error, which matters when the average is small.',
-          skills: ['capacity-estimation'],
-        },
-        {
           slug: 'meets-targets',
           title: 'Check measurements against non-functional targets',
           prompt: code`
@@ -321,34 +291,6 @@ Traffic is never flat. Lunchtime, evenings, and product launches create **peaks*
           hints: ['`\'max\' in tg` tells you which kind of target you have.', 'Check for undefined/null explicitly so that a measured 0 still counts.'],
           why: 'Once non-functional requirements are data with numbers, checking them is a loop, which is how real SLO dashboards and release gates work. Two details carry the design meaning: a missing metric is a failure (you cannot claim a target you do not measure), and a 0 error rate is a real measurement, not a missing one.',
           skills: ['system-design', 'observability'],
-        },
-        {
-          slug: 'provision-capacity',
-          title: 'Derive a provisioning target',
-          prompt: code`
-            Export \`provisionTarget({ avgQps, peakFactor, headroom, growthPerYear, years })\`.
-            - \`peakQps = avgQps * peakFactor\`.
-            - Grow it by \`growthPerYear\` (a fraction, 0.5 means +50%) compounded for \`years\` years: \`futurePeak = peakQps * (1 + growthPerYear) ** years\`.
-            - \`headroom\` is the fraction of capacity kept free, so \`provisionQps = futurePeak / (1 - headroom)\`.
-            Return \`{ peakQps, futurePeak, provisionQps }\`, each rounded **up** to a whole number with \`Math.ceil\`. Throw a \`RangeError\` when \`headroom\` is not in [0, 1).
-          `,
-          starter: starter('provisionTarget({ avgQps, peakFactor, headroom, growthPerYear, years })'),
-          sol: code`
-            export function provisionTarget({ avgQps, peakFactor, headroom, growthPerYear, years }) {
-              if (!(headroom >= 0 && headroom < 1)) throw new RangeError('headroom must be in [0, 1)');
-              const peak = avgQps * peakFactor;
-              const future = peak * (1 + growthPerYear) ** years;
-              return { peakQps: Math.ceil(peak), futurePeak: Math.ceil(future), provisionQps: Math.ceil(future / (1 - headroom)) };
-            }
-          `,
-          tests: [
-            t('peak, growth and headroom', "assert.equal(typeof mod.provisionTarget, 'function', 'export provisionTarget'); assert.deepStrictEqual(mod.provisionTarget({ avgQps: 1000, peakFactor: 3, headroom: 0.25, growthPerYear: 0.5, years: 2 }), { peakQps: 3000, futurePeak: 6750, provisionQps: 9000 });"),
-            t('rounds up', "assert.deepStrictEqual(mod.provisionTarget({ avgQps: 115.7, peakFactor: 2, headroom: 0.3, growthPerYear: 0, years: 0 }), { peakQps: 232, futurePeak: 232, provisionQps: 331 });"),
-            t('invalid headroom', "assert.throws(() => mod.provisionTarget({ avgQps: 1, peakFactor: 1, headroom: 1, growthPerYear: 0, years: 0 }), RangeError); assert.throws(() => mod.provisionTarget({ avgQps: 1, peakFactor: 1, headroom: -0.1, growthPerYear: 0, years: 0 }), RangeError);"),
-          ],
-          hints: ['Headroom divides: keeping 25% free means you can only use 75% of capacity.', 'Use `**` for compound growth.'],
-          why: 'This chain (average, then peak, then growth, then headroom) is the skeleton of every capacity plan. Headroom divides rather than multiplies: with 25% kept free, 6,750 rps of load needs 9,000 rps of capacity, not 8,437. Rounding up is deliberate, because capacity estimates should err on the side of surviving.',
-          skills: ['capacity-estimation'],
         },
         {
           slug: 'traffic-summary',
@@ -526,7 +468,7 @@ Traffic is never flat. Lunchtime, evenings, and product launches create **peaks*
 
 const estimation = lesson(
   'estimation',
-  'Back-of-Envelope Estimation',
+  'Quick Estimation: Numbers Before Boxes',
   `
 ## Numbers before boxes
 
@@ -557,7 +499,9 @@ Line by line: 10M users times 5 actions is 50M actions per day. Dividing by 86,4
 
 Rough orders of magnitude: reading memory takes ~100 ns, an SSD random read ~100 us, a round trip inside one data center ~0.5 ms, a disk seek ~10 ms, and a round trip across an ocean ~150 ms. The lesson: **network hops and disks dominate**, so a design that makes five sequential cross-region calls cannot meet a 100 ms target, whatever the code does. In **Performance & Caching** you measured the cost of hidden loops in code; here the same habit applies to hops between machines.
 
-All functions in this lesson are plain arithmetic on assumed inputs. They do not measure anything real; they model it.
+### Estimates, not formulas
+
+Most practice here asks for a **number**, not code: you choose the chain of assumptions, type an answer such as \`1700\`, \`1.7k\` or \`2e6\`, and it passes when it is within the stated tolerance of the reference (usually 2-3×, tighter when the chain is fixed). After you answer, the reference chain and **what the number decides** appear. That last line is the point: an estimate that does not change a design choice was not worth the minutes.
 
 ### Common mistakes
 
@@ -636,29 +580,6 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
     ...drills(
       [
         {
-          slug: 'qps-from-dau',
-          title: 'QPS from daily active users',
-          prompt: code`
-            Export \`qpsFromDau({ dau, actionsPerUser, peakFactor })\` returning \`{ perDay, avgQps, peakQps }\`. \`perDay = dau * actionsPerUser\`; \`avgQps = perDay / 86400\`; \`peakQps = avgQps * peakFactor\`. Round both QPS values **up** with \`Math.ceil\`, and compute the peak from the **unrounded** average.
-          `,
-          starter: starter('qpsFromDau({ dau, actionsPerUser, peakFactor })'),
-          sol: code`
-            export function qpsFromDau({ dau, actionsPerUser, peakFactor }) {
-              const perDay = dau * actionsPerUser;
-              const avg = perDay / 86400;
-              return { perDay, avgQps: Math.ceil(avg), peakQps: Math.ceil(avg * peakFactor) };
-            }
-          `,
-          tests: [
-            t('typical app', "assert.equal(typeof mod.qpsFromDau, 'function', 'export qpsFromDau'); assert.deepStrictEqual(mod.qpsFromDau({ dau: 10000000, actionsPerUser: 5, peakFactor: 3 }), { perDay: 50000000, avgQps: 579, peakQps: 1737 });"),
-            t('peak from unrounded average', "assert.deepStrictEqual(mod.qpsFromDau({ dau: 86400, actionsPerUser: 1.5, peakFactor: 2.5 }), { perDay: 129600, avgQps: 2, peakQps: 4 });"),
-            t('exact division', "assert.deepStrictEqual(mod.qpsFromDau({ dau: 864000, actionsPerUser: 10, peakFactor: 2 }), { perDay: 8640000, avgQps: 100, peakQps: 200 });"),
-          ],
-          hints: ['86,400 seconds per day.', 'Apply Math.ceil only at the end.'],
-          why: 'Rounding the average before multiplying by the peak factor compounds error: in the second test, ceil(1.5) * 2.5 would give 5 instead of the correct 4. Keep full precision through the chain and round once, up, at the boundary where you report a capacity number.',
-          skills: ['capacity-estimation'],
-        },
-        {
           slug: 'format-bytes',
           title: 'Human-readable byte counts',
           prompt: code`
@@ -687,57 +608,6 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
           hints: ['Divide by 1000 while the value is at least 1000 and there is a bigger unit.', 'toFixed(1) gives the single decimal.'],
           why: 'Estimates are communicated to humans, and "18.3 TB" is reviewable at a glance where 18250000000000 is not. Committing to powers of 1000 (and saying so) avoids the 2.4% per step drift between KB and KiB that confuses capacity discussions.',
           skills: null,
-        },
-        {
-          slug: 'storage-growth',
-          title: 'Storage growth over years',
-          prompt: code`
-            Export \`storageGrowth({ writesPerDay, bytesPerWrite, years, replication, overhead })\`. Use 365 days per year.
-            \`raw = writesPerDay * bytesPerWrite * 365 * years\`. \`overhead\` is a fraction for indexes and metadata (0.2 means +20%), so \`logical = raw * (1 + overhead)\`. \`total = logical * replication\`.
-            Return \`{ raw, logical, total }\` in bytes, each rounded with \`Math.round\`.
-          `,
-          starter: starter('storageGrowth({ writesPerDay, bytesPerWrite, years, replication, overhead })'),
-          sol: code`
-            export function storageGrowth({ writesPerDay, bytesPerWrite, years, replication, overhead }) {
-              const raw = writesPerDay * bytesPerWrite * 365 * years;
-              const logical = raw * (1 + overhead);
-              return { raw: Math.round(raw), logical: Math.round(logical), total: Math.round(logical * replication) };
-            }
-          `,
-          tests: [
-            t('five years of URLs', "assert.equal(typeof mod.storageGrowth, 'function', 'export storageGrowth'); assert.deepStrictEqual(mod.storageGrowth({ writesPerDay: 1000000, bytesPerWrite: 500, years: 5, replication: 3, overhead: 0.2 }), { raw: 912500000000, logical: 1095000000000, total: 3285000000000 });"),
-            t('no overhead, single copy', "assert.deepStrictEqual(mod.storageGrowth({ writesPerDay: 100, bytesPerWrite: 10, years: 1, replication: 1, overhead: 0 }), { raw: 365000, logical: 365000, total: 365000 });"),
-          ],
-          hints: ['Apply the overhead before replication; replicas copy the indexes too.'],
-          why: 'Storage scales with totals, not peaks, so there is no peak factor here. Replication is usually the biggest multiplier: one million 500-byte writes a day is under 1 TB of raw data over five years but over 3 TB on disk with indexes and three replicas. Forgetting either multiplier undersizes the database.',
-          skills: ['capacity-estimation'],
-        },
-        {
-          slug: 'bandwidth',
-          title: 'Bandwidth in megabits per second',
-          prompt: code`
-            Export \`bandwidth({ qps, bytesPerRequest, bytesPerResponse })\` returning \`{ ingressMbps, egressMbps }\`: \`qps * bytes * 8 / 1e6\`, each rounded to one decimal.
-            Also export \`linksNeeded(mbps, linkGbps, maxUtilization)\`: how many links of \`linkGbps\` gigabits per second are needed if each may run at most at \`maxUtilization\` (e.g. 0.7) of capacity. Round up; at least 1.
-          `,
-          starter: 'export function bandwidth({ qps, bytesPerRequest, bytesPerResponse }) {\n  // your code here\n}\n\nexport function linksNeeded(mbps, linkGbps, maxUtilization) {\n  // your code here\n}\n',
-          sol: code`
-            const r1 = (x) => Math.round(x * 10) / 10;
-            export function bandwidth({ qps, bytesPerRequest, bytesPerResponse }) {
-              return { ingressMbps: r1((qps * bytesPerRequest * 8) / 1e6), egressMbps: r1((qps * bytesPerResponse * 8) / 1e6) };
-            }
-
-            export function linksNeeded(mbps, linkGbps, maxUtilization) {
-              return Math.max(1, Math.ceil(mbps / (linkGbps * 1000 * maxUtilization)));
-            }
-          `,
-          tests: [
-            t('ingress and egress', "assert.equal(typeof mod.bandwidth, 'function', 'export bandwidth'); assert.deepStrictEqual(mod.bandwidth({ qps: 3000, bytesPerRequest: 800, bytesPerResponse: 40000 }), { ingressMbps: 19.2, egressMbps: 960 });"),
-            t('rounding', "assert.deepStrictEqual(mod.bandwidth({ qps: 7, bytesPerRequest: 333, bytesPerResponse: 1 }), { ingressMbps: 0, egressMbps: 0 }); assert.deepStrictEqual(mod.bandwidth({ qps: 70, bytesPerRequest: 333, bytesPerResponse: 1000 }), { ingressMbps: 0.2, egressMbps: 0.6 });"),
-            t('links needed', "assert.equal(typeof mod.linksNeeded, 'function', 'export linksNeeded'); assert.equal(mod.linksNeeded(960, 1, 0.7), 2); assert.equal(mod.linksNeeded(700, 1, 0.7), 1); assert.equal(mod.linksNeeded(0, 10, 0.5), 1); assert.equal(mod.linksNeeded(12000, 10, 0.6), 2);"),
-          ],
-          hints: ['Bytes to bits: multiply by 8. Bits to megabits: divide by 1e6.', 'A 1 Gbps link is 1000 Mbps.'],
-          why: 'Responses are usually much bigger than requests, so egress dominates and is what CDNs exist to absorb. Planning links for at most 70% utilization leaves room for bursts and for a failed link; 960 Mbps "fits" a 1 Gbps link on paper but needs two in practice.',
-          skills: ['capacity-estimation'],
         },
         {
           slug: 'fanout-writes',
@@ -783,29 +653,6 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
           skills: ['capacity-estimation', 'system-design'],
         },
         {
-          slug: 'servers-needed',
-          title: 'How many servers?',
-          prompt: code`
-            Export \`serversNeeded({ peakQps, qpsPerServer, targetUtilization, minServers })\`.
-            Each server should run at most at \`targetUtilization\` (e.g. 0.6) of its \`qpsPerServer\` capacity. Compute \`ceil(peakQps / (qpsPerServer * targetUtilization))\`, then add **one spare** (N+1, so losing any one server still leaves enough), and never return fewer than \`minServers\`.
-          `,
-          starter: starter('serversNeeded({ peakQps, qpsPerServer, targetUtilization, minServers })'),
-          sol: code`
-            export function serversNeeded({ peakQps, qpsPerServer, targetUtilization, minServers }) {
-              const base = Math.ceil(peakQps / (qpsPerServer * targetUtilization));
-              return Math.max(minServers, base + 1);
-            }
-          `,
-          tests: [
-            t('N+1 at 60% utilization', "assert.equal(typeof mod.serversNeeded, 'function', 'export serversNeeded'); assert.equal(mod.serversNeeded({ peakQps: 3000, qpsPerServer: 500, targetUtilization: 0.6, minServers: 2 }), 11);"),
-            t('minimum wins for tiny load', "assert.equal(mod.serversNeeded({ peakQps: 10, qpsPerServer: 1000, targetUtilization: 0.5, minServers: 3 }), 3);"),
-            t('exact fit still adds a spare', "assert.equal(mod.serversNeeded({ peakQps: 2000, qpsPerServer: 1000, targetUtilization: 1, minServers: 1 }), 3);"),
-          ],
-          hints: ['Usable capacity per server is qpsPerServer * targetUtilization.', 'Add one, then take the max with minServers.'],
-          why: 'Running servers near 100% makes latency explode as queues build, so you plan for a target utilization. N+1 means a deploy or a crashed host does not drop you below peak capacity. A minimum server count (usually 2 or 3, one per availability zone) covers redundancy even when the load is tiny.',
-          skills: ['capacity-estimation', 'scalability'],
-        },
-        {
           slug: 'latency-budget',
           title: 'Sum a latency budget',
           prompt: code`
@@ -838,39 +685,6 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
           ],
           hints: ['Destructure with a default: `{ name, ms, times = 1 }`.', 'Use a strict > comparison so the first step wins ties.'],
           why: 'A latency budget makes the latency-numbers table actionable: two cross-ocean round trips alone cost 300 ms, so no amount of code optimization meets a 100 ms target. The fix is architectural (move the data closer, parallelize, or cache), which is exactly the kind of decision estimation is meant to surface early.',
-          skills: ['capacity-estimation'],
-        },
-        {
-          slug: 'estimate-chat-app',
-          title: 'Estimate a chat service',
-          reviewOf: `${M}/estimation/estimate-system-challenge`,
-          prompt: code`
-            Estimate a chat service. Export \`estimateChat({ dau, messagesPerUser, bytesPerMessage, peakFactor, retentionDays })\`.
-            - \`sendQps\`: average messages per second (dau * messagesPerUser / 86400), rounded up.
-            - \`peakSendQps\`: unrounded average * peakFactor, rounded up.
-            - \`storageBytes\`: messages per day * bytesPerMessage * retentionDays (one copy), rounded.
-            - \`deliveriesPerDay\`: each message is delivered to exactly one recipient device plus an echo to the sender's other devices, so assume **2 deliveries per message**.
-            Return \`{ sendQps, peakSendQps, storageBytes, deliveriesPerDay }\`.
-          `,
-          starter: starter('estimateChat({ dau, messagesPerUser, bytesPerMessage, peakFactor, retentionDays })'),
-          sol: code`
-            export function estimateChat({ dau, messagesPerUser, bytesPerMessage, peakFactor, retentionDays }) {
-              const perDay = dau * messagesPerUser;
-              const avg = perDay / 86400;
-              return {
-                sendQps: Math.ceil(avg),
-                peakSendQps: Math.ceil(avg * peakFactor),
-                storageBytes: Math.round(perDay * bytesPerMessage * retentionDays),
-                deliveriesPerDay: perDay * 2,
-              };
-            }
-          `,
-          tests: [
-            t('chat estimate', "assert.equal(typeof mod.estimateChat, 'function', 'export estimateChat'); assert.deepStrictEqual(mod.estimateChat({ dau: 50000000, messagesPerUser: 40, bytesPerMessage: 100, peakFactor: 2, retentionDays: 30 }), { sendQps: 23149, peakSendQps: 46297, storageBytes: 6000000000000, deliveriesPerDay: 4000000000 });"),
-            t('small numbers', "assert.deepStrictEqual(mod.estimateChat({ dau: 1000, messagesPerUser: 1, bytesPerMessage: 200, peakFactor: 3, retentionDays: 1 }), { sendQps: 1, peakSendQps: 1, storageBytes: 200000, deliveriesPerDay: 2000 });"),
-          ],
-          hints: ['Same QPS chain as qpsFromDau: per day, then per second, then peak.', 'Storage uses the daily total, not the peak.'],
-          why: 'A chat app is write-heavy and delivery-heavy rather than read-heavy, so its estimate centers on send rate, deliveries and retention instead of a read ratio. It exercises the same arithmetic as the system estimate challenge in a different workload, which is the skill being reviewed: picking which numbers matter for the product.',
           skills: ['capacity-estimation'],
         },
       ],
@@ -914,74 +728,6 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
       hints: ['Check every unit: is each number average or peak, bits or bytes, one copy or three?'],
       explanation:
         'Most estimation errors are missing multipliers: peak factor, utilization headroom, bits per byte, replication. Each one alone is a 2-8x error, and together they turned 5 servers and 25 TB into roughly 25 servers and 80 TB. The corrected numbers also change the architecture, which is why estimates are reviewed before design.',
-    }),
-    codeEx({
-      slug: 'estimate-system-challenge',
-      title: 'Challenge: a full back-of-envelope estimate',
-      difficulty: 3,
-      prompt: code`
-        Export \`estimateSystem(spec)\` for a read-heavy service. \`spec\` is:
-        \`{ dau, writesPerUser, readsPerUser, peakFactor, bytesPerWrite, bytesPerRead, years, replication, qpsPerServer, targetUtilization }\`.
-
-        Return an object with:
-        - \`writeQps\`, \`readQps\`: average per second (per day / 86400), rounded up.
-        - \`peakWriteQps\`, \`peakReadQps\`: unrounded average * peakFactor, rounded up.
-        - \`readWriteRatio\`: readsPerUser / writesPerUser rounded to 1 decimal.
-        - \`storageTB\`: dau * writesPerUser * bytesPerWrite * 365 * years * replication / 1e12, rounded to 1 decimal.
-        - \`peakEgressGbps\`: unrounded peak read QPS * bytesPerRead * 8 / 1e9, rounded to 2 decimals.
-        - \`servers\`: ceil((unrounded peak reads + unrounded peak writes) / (qpsPerServer * targetUtilization)) + 1, and at least 2.
-        - \`bottleneck\`: \`'storage'\` if storageTB > 100, else \`'bandwidth'\` if peakEgressGbps > 10, else \`'compute'\`.
-
-        Throw a \`RangeError\` if any numeric input is negative or if \`writesPerUser\`, \`qpsPerServer\` or \`targetUtilization\` is 0.
-      `,
-      starter: starter('estimateSystem(spec)'),
-      solution: code`
-        export function estimateSystem(spec) {
-          for (const [k, v] of Object.entries(spec)) {
-            if (typeof v !== 'number' || v < 0) throw new RangeError(k + ' must be a non-negative number');
-          }
-          for (const k of ['writesPerUser', 'qpsPerServer', 'targetUtilization']) {
-            if (spec[k] === 0) throw new RangeError(k + ' must be positive');
-          }
-          const { dau, writesPerUser, readsPerUser, peakFactor, bytesPerWrite, bytesPerRead, years, replication, qpsPerServer, targetUtilization } = spec;
-          const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
-          const writesPerDay = dau * writesPerUser;
-          const readsPerDay = dau * readsPerUser;
-          const w = writesPerDay / 86400;
-          const rd = readsPerDay / 86400;
-          const pw = w * peakFactor;
-          const pr = rd * peakFactor;
-          const storageTB = r((writesPerDay * bytesPerWrite * 365 * years * replication) / 1e12, 1);
-          const peakEgressGbps = r((pr * bytesPerRead * 8) / 1e9, 2);
-          const servers = Math.max(2, Math.ceil((pr + pw) / (qpsPerServer * targetUtilization)) + 1);
-          const bottleneck = storageTB > 100 ? 'storage' : peakEgressGbps > 10 ? 'bandwidth' : 'compute';
-          return {
-            writeQps: Math.ceil(w),
-            readQps: Math.ceil(rd),
-            peakWriteQps: Math.ceil(pw),
-            peakReadQps: Math.ceil(pr),
-            readWriteRatio: r(readsPerUser / writesPerUser, 1),
-            storageTB,
-            peakEgressGbps,
-            servers,
-            bottleneck,
-          };
-        }
-      `,
-      tests: [
-        t('photo app is bandwidth-bound', "assert.equal(typeof mod.estimateSystem, 'function', 'export estimateSystem'); const got = mod.estimateSystem({ dau: 10000000, writesPerUser: 2, readsPerUser: 100, peakFactor: 3, bytesPerWrite: 200000, bytesPerRead: 50000, years: 0.01, replication: 3, qpsPerServer: 2000, targetUtilization: 0.5 }); assert.deepStrictEqual(got, { writeQps: 232, readQps: 11575, peakWriteQps: 695, peakReadQps: 34723, readWriteRatio: 50, storageTB: 43.8, peakEgressGbps: 13.89, servers: 37, bottleneck: 'bandwidth' });"),
-        t('storage-bound over years', "const got = mod.estimateSystem({ dau: 1000000, writesPerUser: 10, readsPerUser: 30, peakFactor: 2, bytesPerWrite: 10000, bytesPerRead: 1000, years: 5, replication: 3, qpsPerServer: 1000, targetUtilization: 0.6 }); assert.deepStrictEqual(got, { writeQps: 116, readQps: 348, peakWriteQps: 232, peakReadQps: 695, readWriteRatio: 3, storageTB: 547.5, peakEgressGbps: 0.01, servers: 3, bottleneck: 'storage' });"),
-        t('small compute-bound service gets at least 2', "const got = mod.estimateSystem({ dau: 1000, writesPerUser: 3, readsPerUser: 10, peakFactor: 2, bytesPerWrite: 100, bytesPerRead: 100, years: 1, replication: 2, qpsPerServer: 500, targetUtilization: 0.7 }); assert.deepStrictEqual(got, { writeQps: 1, readQps: 1, peakWriteQps: 1, peakReadQps: 1, readWriteRatio: 3.3, storageTB: 0, peakEgressGbps: 0, servers: 2, bottleneck: 'compute' });"),
-        t('invalid inputs', "const base = { dau: 1, writesPerUser: 1, readsPerUser: 1, peakFactor: 1, bytesPerWrite: 1, bytesPerRead: 1, years: 1, replication: 1, qpsPerServer: 1, targetUtilization: 1 }; assert.throws(() => mod.estimateSystem({ ...base, dau: -1 }), RangeError); assert.throws(() => mod.estimateSystem({ ...base, writesPerUser: 0 }), RangeError); assert.throws(() => mod.estimateSystem({ ...base, targetUtilization: 0 }), RangeError); assert.doesNotThrow(() => mod.estimateSystem({ ...base, readsPerUser: 0 }));"),
-      ],
-      hints: [
-        'Keep every intermediate value unrounded; round only in the returned object.',
-        'Servers are sized for peak reads plus peak writes together.',
-        'Check the bottleneck rules in order: storage, then bandwidth, then compute.',
-      ],
-      explanation:
-        'This is the whole estimation chain from the lesson in one function: QPS from DAU, peak factor, storage with replication, bits for bandwidth, servers with utilization and N+1. The interesting output is the bottleneck, because it says which part of the design deserves attention: a photo app with modest storage is bandwidth-bound (use a CDN), while a write-heavy app retained for years is storage-bound (plan partitioning and tiered storage). Keeping values unrounded until the end avoids the compounding rounding errors that the earlier drills warned about.',
-      skills: ['capacity-estimation', 'system-design'],
     }),
   ]
 );

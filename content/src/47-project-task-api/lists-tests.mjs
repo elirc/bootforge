@@ -58,12 +58,12 @@ The \`id\` breaks ties between tasks created in the same millisecond. Fetching \
     slug: 'quiz-keyset-why',
     prompt: 'A user scrolls their task list with `LIMIT 20 OFFSET n` while a teammate keeps adding tasks. What goes wrong, and what fixes it?',
     options: [
-      'New rows shift the offsets, so pages repeat or skip tasks; a keyset cursor on (created_at, id) fixes it',
-      'Nothing goes wrong; OFFSET is stable under inserts',
-      'The query gets slower, so add an index on title',
-      'SQLite rejects OFFSET above 100, so use a bigger LIMIT',
+      'Nothing goes wrong, because OFFSET is stable under inserts',
+      'New rows shift the offsets, so pages repeat or skip tasks',
+      'The query gets slower, so an index on title is needed',
+      'SQLite rejects an OFFSET above 100, so use a bigger LIMIT',
     ],
-    answer: 0,
+    answer: 1,
     hints: ['OFFSET counts rows, and the rows before the offset can change.'],
     explanation: 'OFFSET means "skip n rows", and inserts change which rows those are. A keyset cursor says "rows after this exact key", which inserts elsewhere cannot disturb.',
   }),
@@ -79,11 +79,11 @@ The \`id\` breaks ties between tasks created in the same millisecond. Fetching \
     prompt: 'Goal: return 2 tasks per page ordered by `(created_at, id)` with a `nextCursor`. Rows (created_at, id): (10, 1), (20, 2), (20, 3), (30, 4).',
     steps: [
       { text: 'Recap: `GET /tasks` from the handlers module returned everything as `{ data, count }`. Now page it. First request, no cursor: `ORDER BY created_at, id LIMIT 3` (limit + 1).',
-        question: 'Which rows come back?', options: ['(10,1), (20,2), (20,3)', '(10,1), (20,2)', 'All four'], answer: 0 },
+        question: 'Which rows come back?', options: ['(10,1), (20,2), (20,3)', '(10,1), (20,2)', 'All four rows, since LIMIT is 3 + 1'], answer: 0 },
       { text: 'Three rows came back for a limit of 2, so a next page exists. Return the first two, and build the cursor from the **last returned** row: `(20, 2)`.',
-        question: 'With cursor (20, 2), which condition selects the next page?', options: ['`created_at > 20`', '`created_at > 20 OR (created_at = 20 AND id > 2)`', '`id > 2`'], answer: 1 },
+        question: 'With cursor (20, 2), which condition selects the next page?', options: ['`created_at > 20`', '`created_at > 20 OR (created_at = 20 AND id > 2)`', '`created_at >= 20 AND id > 2 AND owner_id = ?` together'], answer: 1 },
       { text: '`created_at > 20` alone would skip (20, 3), which ties on time. The tie-breaker on `id` keeps it. Second page: (20, 3), (30, 4), and no third row.',
-        question: 'What is `nextCursor` on the second page?', options: ['A cursor for (30, 4)', '`null`'], answer: 1 },
+        question: 'What is `nextCursor` on the second page?', options: ['A cursor for (30, 4)', '`null`', 'The same cursor, (20, 2)'], answer: 1 },
       { text: 'Only 2 rows came back for limit 2 (no extra row), so this is the last page: `nextCursor: null`. The client stops when it sees `null`.\n\n```js\nconst rows = stmt.all(...params, limit + 1);\nconst data = rows.slice(0, limit);\nconst last = data.at(-1);\nconst nextCursor = rows.length > limit ? encode([last.created_at, last.id]) : null;\n```' },
     ],
     hints: ['The extra row only tells you a next page exists; it is never returned.'],
@@ -183,6 +183,7 @@ export function parseListQuery(query) {
       '}',
     ],
     distractors: ['    parts.push(`status = \'${f.status}\'`);'],
+    groups: [[2, 3], [5, 6]],
     hints: ['Every fragment pushed into `parts` must have a matching value pushed into `params`.'],
     explanation: 'The owner condition is the starting point, and each filter adds a placeholder fragment plus its value in the same order. The distractor pastes the value into SQL text, which reopens SQL injection.',
     skills: ['injection-defense'],
@@ -390,7 +391,7 @@ const CORRECT_TRANSITION = "const T = { todo: ['doing', 'done'], doing: ['todo',
 // reference create handler + faulty variants, as source text for tests
 const CREATE_IMPL = (variant) => `(({ repo, clock, validate }) => (req, res) => {
   const r = validate(req.body);
-  if (!r.ok) { ${variant === 'writes-invalid' ? 'repo.create({ ownerId: req.user.id, title: "" }); ' : ''}return res.status(${variant === 'invalid-422' ? 422 : 400}).json({ error: { code: 'validation_failed', message: 'invalid task', fields: r.errors } }); }
+  if (!r.ok) { ${variant === 'writes-invalid' ? 'repo.create({ ownerId: req.user.id, title: "" }); ' : ''}return res.status(${variant === 'invalid-400' ? 400 : 422}).json({ error: { code: 'validation_failed', message: 'invalid task', fields: r.errors } }); }
   const now = clock.now();
   const v = r.value;
   const created = repo.create({ ownerId: ${variant === 'owner-from-body' ? 'req.body.ownerId ?? req.user.id' : 'req.user.id'}, title: v.title, description: v.description ?? '', status: 'todo', priority: v.priority ?? 'medium', dueDate: v.dueDate ?? null, tags: v.tags ?? [], version: 1, createdAt: ${variant === 'wall-clock' ? '123456789' : 'now'}, updatedAt: now, completedAt: null });
@@ -447,12 +448,12 @@ Line by line: one valid case proves the happy path, then one case per rule. The 
     slug: 'quiz-what-to-test',
     prompt: 'Which test gives the most confidence that `DELETE /tasks/:id` works?',
     options: [
-      'Call the handler with a fake repo: an existing id gives 204 with no body and the task is gone; a missing id gives 404; a malformed id gives 400 and the repo is untouched',
-      'Check that the handler function exists and has two parameters',
-      'Call the handler once with an existing id and check that no error was thrown',
+      'Check that the handler function exists and takes two parameters',
+      'Call it once with an existing id and check that nothing threw',
+      'Assert 204 and gone, 404 for missing, 400 with the repo untouched',
       'Read the handler source and check it contains the string "204"',
     ],
-    answer: 0,
+    answer: 2,
     hints: ['A good test fails when the behavior is wrong.'],
     explanation: 'The first option checks observable results for each branch, so any regression in status codes, body, or side effects fails it. The others would pass for many broken implementations.',
   }),
@@ -481,11 +482,11 @@ Line by line: one valid case proves the happy path, then one case per rule. The 
     prompt: 'Goal: write `testCanTransition(canTransition)` that passes for correct implementations and fails for broken ones.',
     steps: [
       { text: 'Recap: the domain module defined `todo → doing|done`, `doing → todo|done`, `done → todo`. Start with the allowed moves: assert each of the five returns `true`.',
-        question: 'A broken version returns `true` for everything. Do the five allowed-move assertions catch it?', options: ['Yes', 'No'], answer: 1 },
+        question: 'A broken version returns `true` for everything. Do the five allowed-move assertions catch it?', options: ['Yes', 'No', 'Only some of them'], answer: 1 },
       { text: 'An "always true" implementation passes every allowed-move check. You also need **forbidden** moves: `done → doing`, and staying put (`todo → todo`).',
-        question: 'Another broken version uses `TRANSITIONS[from].includes(to)` without checking `from`. Which input exposes it?', options: ['`canTransition("todo", "doing")`', '`canTransition("archived", "todo")`'], answer: 1 },
+        question: 'Another broken version uses `TRANSITIONS[from].includes(to)` without checking `from`. Which input exposes it?', options: ['`canTransition("todo", "doing")`', '`canTransition("archived", "todo")`', '`canTransition("done", "todo")`'], answer: 1 },
       { text: 'With an unknown `from`, `TRANSITIONS[from]` is `undefined` and `.includes` throws. Asserting that `canTransition("archived", "todo")` returns `false` catches it.',
-        question: 'Which assertion style is right for these checks?', options: ['`assert.ok(canTransition(a, b))`', '`assert.equal(canTransition(a, b), true)`'], answer: 1 },
+        question: 'Which assertion style is right for these checks?', options: ['`assert.ok(canTransition(a, b))`', '`assert.equal(canTransition(a, b), true)`', '`assert.notEqual(canTransition(a, b), false)`'], answer: 1 },
       { text: '`assert.ok` accepts any truthy value, such as the string `"yes"`. `assert.equal(..., true)` pins the exact contract. Final test:\n\n```js\nfor (const [a, b] of [[\'todo\',\'doing\'], [\'todo\',\'done\'], [\'doing\',\'todo\'], [\'doing\',\'done\'], [\'done\',\'todo\']])\n  assert.equal(canTransition(a, b), true);\nfor (const [a, b] of [[\'done\',\'doing\'], [\'todo\',\'todo\'], [\'archived\',\'todo\']])\n  assert.equal(canTransition(a, b), false);\n```' },
     ],
     hints: ['Test both sides of a rule: what it allows and what it forbids.'],
@@ -686,7 +687,7 @@ export function testCanTransition(canTransition) {
 The contract of \`makeCreateTask({ repo, clock, validate })\` (from the handlers module):
 
 - It calls \`validate(req.body)\`, which returns \`{ ok: true, value }\` or \`{ ok: false, errors }\`.
-- Invalid → \`400\`, body \`{ error: { code: 'validation_failed', message: <any>, fields: errors } }\`, and \`repo.create\` is **not** called.
+- Invalid → \`422\`, body \`{ error: { code: 'validation_failed', message: <any>, fields: errors } }\`, and \`repo.create\` is **not** called.
 - Valid → \`repo.create(task)\` where \`task.ownerId === req.user.id\` (never from the body), \`status: 'todo'\`, \`version: 1\`, \`createdAt\` and \`updatedAt\` from \`clock.now()\`; the response is \`201\` with header \`Location: /tasks/<id>\` and the stored task as the body.
 
 Your fake \`repo.create(task)\` should return \`{ ...task, id: <new id> }\`. The handler sets headers with \`res.set(name, value)\`; lowercase the name in your recorder. The grader runs your test against a correct factory and against broken ones (wrong status code, no Location header, owner taken from the body, a hard-coded timestamp, a write on invalid input).`,
@@ -716,7 +717,7 @@ export async function testCreateHandler(makeCreateTask) {
 
   const bad = mkRes();
   await handler({ method: 'POST', params: {}, query: {}, headers: {}, user: { id: 7 }, body: { title: '  ' } }, bad);
-  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.statusCode, 422);
   assert.equal(bad.body.error.code, 'validation_failed');
   assert.deepStrictEqual(bad.body.error.fields, { title: 'title is required' });
   assert.equal(created.length, 1);
@@ -728,7 +729,7 @@ export async function testCreateHandler(makeCreateTask) {
       t('catches ownerId taken from the body', `${has('testCreateHandler')} const impl = ${CREATE_IMPL('owner-from-body')}; await assert.rejects(async () => mod.testCreateHandler(impl));`),
       t('catches a hard-coded timestamp', `${has('testCreateHandler')} const impl = ${CREATE_IMPL('wall-clock')}; await assert.rejects(async () => mod.testCreateHandler(impl));`),
       t('catches a write on invalid input', `${has('testCreateHandler')} const impl = ${CREATE_IMPL('writes-invalid')}; await assert.rejects(async () => mod.testCreateHandler(impl));`),
-      t('catches 422 instead of 400', `${has('testCreateHandler')} const impl = ${CREATE_IMPL('invalid-422')}; await assert.rejects(async () => mod.testCreateHandler(impl));`),
+      t('catches 400 instead of 422', `${has('testCreateHandler')} const impl = ${CREATE_IMPL('invalid-400')}; await assert.rejects(async () => mod.testCreateHandler(impl));`),
     ],
     hints: ['Record every `repo.create` call in an array so you can inspect what was stored and count writes.', 'Send a body that includes `ownerId: 99` while `req.user.id` is something else.', 'Use a fake clock with a distinctive value and check both timestamps.'],
     explanation: 'Each assertion exists because some plausible bug would slip past without it: the status and `Location` checks catch response mistakes, the hostile `ownerId` in the body catches mass assignment, the distinctive fake time catches a handler that ignores the injected clock, and counting `repo.create` calls catches a write on invalid input. That is how you decide what a test needs: list the ways the code could be wrong.',

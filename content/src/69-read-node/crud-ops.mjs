@@ -1,5 +1,6 @@
-import { lesson, module_, stepsEx, code } from '../_lib.mjs';
-import { hunt, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { lesson, module_, stepsEx, quiz, retrieve, code } from '../_lib.mjs';
+import { hunt, huntFix, huntTest, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const PAY = code`
   // payments.js: idempotent POST /payments, soft-deleted invoices
@@ -48,7 +49,7 @@ const PRE = `const post = (key, invoiceId, amount) => {
 const opsMd = `
 ## Writes that are safe to retry
 
-Networks fail **after** the server has done the work: the payment went through, but the response never arrived, so the client retries. Without protection, the customer pays twice. The standard defense, used by Stripe and most payment APIs, is an **idempotency key**: the client generates a unique key per *intended* operation and sends it with every retry. The server stores the response under that key and **replays** it for repeats.
+> **Recap** from [Caching & idempotency](/lesson/fullstack-crud/api-patterns/caching-idempotency): a client sends one idempotency key per *intended* operation, and the server stores the first response under that key and replays it for every retry, so a timeout never turns into a double charge. This lesson reads that pattern in a real handler and hunts for the ways it breaks.
 
 Reading idempotency code, check:
 
@@ -90,7 +91,16 @@ ${await traceViz({
 - Recording running totals where individual amounts belong.
 `;
 
-const opsHunts = await hunt(PAY, { prelude: PRE, skills: ['idempotency'] }, [
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const PAY_DECOYS = [
+  { rename: ['fp', 'print'] },
+  { from: 'const idempotency = new Map();\nconst ledger = [];', to: 'const ledger = [];\nconst idempotency = new Map();' },
+  { from: ".map((i) => i.id + ':' + i.paid + '/' + i.amount);", to: '.map((i) => `${i.id}:${i.paid}/${i.amount}`);' },
+  { from: 'if (!key) return { status: 400', to: 'if (key === undefined) return { status: 400' },
+  { from: 'const inv = invoices.get(req.body.invoiceId);\n  let response;', to: 'let response;\n  const inv = invoices.get(req.body.invoiceId);' },
+];
+
+const opsHunts = await hunt(PAY, { prelude: PRE, skills: ['idempotency'], decoys: PAY_DECOYS }, [
   { slug: 'spot-lookup-by-body', title: 'Retries charge twice',
     from: 'const seen = idempotency.get(key);', to: 'const seen = idempotency.get(fp);',
     prompt: 'The mobile app retries a payment after a timeout, with the same `Idempotency-Key`. The customer is charged **twice**. Click the line that causes it.',
@@ -124,7 +134,113 @@ const opsHunts = await hunt(PAY, { prelude: PRE, skills: ['idempotency'] }, [
 ]);
 
 const opsLesson = lesson('idempotency', 'Idempotent Writes & Soft Deletes', opsMd, [
+  retrieve('fullstack-crud/api-patterns/etags-and-idempotency-keys', quiz({
+    slug: 'quiz-retry-same-key', title: 'A retry with the same key', difficulty: 1, tier: 'core', skills: ['idempotency', 'http-semantics'],
+    prompt: 'A client sends `POST /payments` with `Idempotency-Key: k-7`. The connection drops before the response arrives, and the client retries with the same key and the same body. What should the server do?',
+    options: ['Return the response it stored for `k-7`, without paying again', 'Run the payment again, since the first response never arrived', 'Reject the retry with 409, because the key was already used', 'Ignore the key and deduplicate by comparing request bodies'],
+    answer: 0,
+    hints: ['What is the key for, if not for exactly this retry?'],
+    explanation: 'The key names one intended operation. The server did the work the first time, so a retry must get the **stored** answer back, not a second charge and not an error. Comparing bodies cannot tell a retry from a genuine second payment of the same amount.',
+  })),
   ...opsHunts,
+  huntFix(opsHunts, 'spot-weak-fingerprint', {
+    slug: 'fix-weak-fingerprint', title: 'Fix: a reused key replays the wrong payment', difficulty: 2, exports: ['pay', 'listInvoices'],
+    skills: ['code-reading', 'debugging', 'idempotency'],
+    prompt: 'This is the payments module from the hunt "A reused key replays the wrong payment" (it exports `pay` and `listInvoices`). Fix it so a key reused with a **different** request is rejected with 422, while a true retry (same key, same body) still replays the stored response.',
+    extraTests: [
+      { name: 'a true retry still replays, and pays once', code: `
+        const post = (key, invoiceId, amount) => mod.pay({ headers: { 'idempotency-key': key }, body: { invoiceId, amount } });
+        const paidBefore = Number(mod.listInvoices()[0].split(':')[1].split('/')[0]);
+        const first = post('r-1', 'inv-1', 50);
+        assert.equal(first.status, 201);
+        assert.deepStrictEqual(post('r-1', 'inv-1', 50), first);
+        assert.equal(post('r-1', 'inv-2', 50).status, 422);
+        assert.deepStrictEqual(mod.listInvoices(), ['inv-1:' + (paidBefore + 50) + '/500']);` },
+      { name: 'the amount rules are unchanged at their limits', code: `
+        const post = (key, invoiceId, amount) => mod.pay({ headers: { 'idempotency-key': key }, body: { invoiceId, amount } });
+        const paid = Number(mod.listInvoices()[0].split(':')[1].split('/')[0]);
+        assert.equal(post('z-0', 'inv-1', 0).status, 422);
+        assert.equal(post('z-1', 'inv-1', 1).status, 201);
+        assert.equal(post('z-rest', 'inv-1', 499 - paid).status, 201);
+        assert.equal(post('z-over', 'inv-1', 1).status, 422);
+        assert.deepStrictEqual(mod.listInvoices(), ['inv-1:500/500']);` },
+    ],
+    hints: ['What does the fingerprint include? Which fields change what the request means?'],
+    explanation: 'The fingerprint must cover every field that changes the operation: the invoice **and** the amount. The extra test checks both directions of the rule: the same body replays the stored answer (no second charge), and a different invoice under the same key is a 422.',
+  }),
+  await huntTest(opsHunts, {
+    slug: 'test-idempotent-payments', title: 'Write the tests: retries and reused keys', difficulty: 2, tier: 'core', subject: 'payments.js', exports: ['pay', 'listInvoices'],
+    retrieves: 'testing-quality/test-writing/suites-judged-by-bugs-caught',
+    bugs: [
+      { variant: 'spot-lookup-by-body', name: 'charges a retry again' },
+      { variant: 'spot-weak-fingerprint', name: 'replays a reused key with a different amount' },
+      { variant: 'spot-overpay', name: 'lets payments add up past the total' },
+      { variant: 'spot-soft-delete', name: 'accepts payments for a deleted invoice', hidden: true },
+    ],
+    prompt: 'The module starts with `inv-1` (amount 500, nothing paid) and `inv-2` (soft-deleted), and every test in your file shares that state. Write tests for the payment rules a retrying client depends on: a retry pays once and gets the same answer, a reused key with a different body is rejected, and payments never exceed the invoice.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { pay, listInvoices } from './payments.js';
+
+      const post = (key, invoiceId, amount) => pay({ headers: { 'idempotency-key': key }, body: { invoiceId, amount } });
+
+      test('a retry with the same key replays the first answer and pays once', () => {
+        const first = post('k1', 'inv-1', 100);
+        assert.equal(first.status, 201);
+        assert.deepEqual(post('k1', 'inv-1', 100), first);
+        assert.deepEqual(listInvoices(), ['inv-1:100/500']);
+      });
+
+      test('the same key with a different amount is a 422', () => {
+        assert.equal(post('k1', 'inv-1', 300).status, 422);
+      });
+
+      test('payments cannot add up past the invoice total', () => {
+        assert.equal(post('k2', 'inv-1', 400).status, 201);
+        assert.equal(post('k3', 'inv-1', 1).status, 422);
+      });
+
+      test('a deleted invoice cannot be paid', () => {
+        assert.equal(post('k4', 'inv-2', 100).status, 404);
+      });
+    `,
+    hints: ['Send the same request twice with one key. What must be true of the two answers and of the invoice?', 'Pay up to exactly 500, then try 1 more.'],
+    explanation: 'Every test is a scenario a real client produces: a timeout retry, a client bug that reuses a key, two partial payments, an old link to a deleted invoice. Checking the invoice state (`listInvoices`) and not only the status is what catches the double charge: both buggy and correct versions answer 201 to the first call.',
+  }),
+  await huntTest(opsHunts, {
+    slug: 'test-payment-limits', title: 'Write the tests: exact limits and the ledger', difficulty: 2, subject: 'payments.js', exports: ['pay', 'listInvoices', 'ledger'],
+    retrieves: 'testing-quality/test-design/test-boundaries',
+    bugs: [
+      { variant: 'spot-ledger-total', name: 'records running totals in the ledger' },
+      { name: 'rejects paying exactly the remaining balance', replace: ['inv.paid + req.body.amount > inv.amount', 'inv.paid + req.body.amount >= inv.amount'] },
+      { name: 'accepts a zero amount', replace: ['req.body.amount <= 0', 'req.body.amount < 0'], hidden: true },
+    ],
+    prompt: 'Write boundary tests for the amount rules and the ledger: a payment that brings the invoice to **exactly** its total, an amount of 0, and the amounts the ledger records. `inv-1` starts at 0 of 500, and your tests share its state.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { pay, listInvoices, ledger } from './payments.js';
+
+      const post = (key, invoiceId, amount) => pay({ headers: { 'idempotency-key': key }, body: { invoiceId, amount } });
+
+      test('paying exactly the remaining balance is allowed', () => {
+        assert.equal(post('a', 'inv-1', 300).status, 201);
+        assert.equal(post('b', 'inv-1', 200).status, 201);
+        assert.deepEqual(listInvoices(), ['inv-1:500/500']);
+      });
+
+      test('a zero amount is rejected', () => {
+        assert.equal(post('c', 'inv-1', 0).status, 422);
+      });
+
+      test('the ledger records each payment, not the running total', () => {
+        assert.deepEqual(ledger.map((entry) => entry.amount), [300, 200]);
+      });
+    `,
+    hints: ['Which amounts sit exactly on the rules: the remaining balance, and the smallest amount that is not positive?', 'After two payments, what should the ledger hold?'],
+    explanation: 'The amount rule has two edges, `amount > 0` and `paid + amount <= total`, and each test sits exactly on one: 0, and the payment that completes the invoice. The ledger test needs two payments, because with one payment the running total and the amount are the same number.',
+  }),
   await checkedQuiz({
     slug: 'quiz-retry-sequence', title: 'A flaky client\'s request log', difficulty: 2, skills: ['code-reading', 'idempotency'],
     prompt: 'Using the original `pay`, what statuses does this client see (in order)?\n\n' + fence(code`
@@ -148,13 +264,14 @@ const opsLesson = lesson('idempotency', 'Idempotent Writes & Soft Deletes', opsM
     prompt: 'The lesson\'s `pay` keeps everything in memory. In production, `invoices`, `ledger` and `idempotency` are database tables. Think through a crash.',
     steps: [
       { text: 'Suppose the process crashes **after** `inv.paid += …` and the ledger insert are committed, but **before** the idempotency record is saved.',
-        question: 'The client retries with the same key. What happens?', options: ['The key is unknown, so the payment runs again: a double charge', 'The stored response is replayed', 'The API returns 422', 'The retry is rejected with 400'], answer: 0 },
+        question: 'The client retries with the same key. What happens?', options: ['The payment runs again: a double charge', 'The stored response is replayed to the client', 'The API answers 422: key reused with a new body', 'The retry is rejected with 400: the key is missing'], answer: 0 },
       { text: 'The idempotency record is missing, so the retry looks like a new payment. The protection has a hole exactly where it is needed most: partial failures.',
-        question: 'What closes the hole?', options: ['Write the payment, the ledger entry and the idempotency record in one transaction', 'Retry the save in a loop', 'Save the idempotency record after returning', 'Use a longer key'], answer: 0 },
+        question: 'What closes the hole?', options: ['One transaction for the payment, ledger entry and key record', 'Retry the idempotency save in a loop until it succeeds', 'Save the idempotency record first, before any of the payment work', 'Use a longer key so collisions after a crash are rarer'], answer: 0 },
       { text: 'All three writes go in **one transaction**, so either all exist or none do. Many implementations also insert the key first with status "in progress", so a concurrent duplicate gets a 409 instead of running in parallel. In-memory code can\'t show this; reading for "what if we crash between these two lines?" can.' },
     ],
     explanation: 'Idempotency only works if "did the work" and "remembered that I did" are atomic. Whenever two writes must agree, look for the transaction that binds them.',
   }),
+  EXPLAIN_BACKS['crud-ops/idempotency'],
 ]);
 
 export default module_('crud-ops', 'Idempotency & Soft Deletes', [opsLesson]);

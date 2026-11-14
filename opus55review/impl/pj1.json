@@ -1,0 +1,22 @@
+{
+  "meta": {},
+  "projectIdeas": {
+    "_doc": "inventory-api ideas from key-ideas-b.json projects.inventory-api.keyIdeas. They have no owner lesson or servable item, so they are not scheduled this wave. Each is mapped to the closest course idea in project.json keyIdeas, or left out because a course idea on the same step already covers it.",
+    "mapped": {
+      "inventory-api/ledger/derived-on-hand": "sql-advanced/schema-integrity/normalize-then-denormalize-deliberately (step ledger)",
+      "inventory-api/reservations/check-and-write-atomically": "system-design-crud/concurrency/atomic-updates-over-read-modify-write (step reservations)",
+      "inventory-api/reservations/expiring-idempotent-holds": "system-design-crud/concurrency/double-submit (step reservations)",
+      "inventory-api/alerts-io/report-reads-an-index": "sql-advanced/schema-integrity/index-for-the-query (step low-stock)"
+    },
+    "leftOut": {
+      "inventory-api/alerts-io/import-per-row-idempotent": "covered on step csv-import by crud-lists/bulk-actions/honest-partial-failure and read-node/crud-ops/idempotency-key-storage",
+      "inventory-api/reports-audit/tamper-evident-audit": "no inventory-api step builds an audit log (course 48's audit module has no project step)"
+    },
+    "ownerLessonsInArchivedCourses": {
+      "design-mock-loops/fresh-prompts/contention-hotspot": "owner lesson system-design-interview/fresh-prompts/flash-sale (course 54, to be archived); the reservations recall list links system-design-crud/concurrency/races-atomic instead",
+      "design-leveling/tradeoffs/tradeoff-sentence": "owner lesson system-design-interview/tradeoffs/articulating-tradeoffs (course 54, to be archived); the design-doc recall list links design-leveling/tech-leadership/design-docs-out-loud instead. c17a should give this idea an owner lesson in design-leveling."
+    }
+  },
+  "readme": "### Projects (pj1, wave 15)\n\n- The Projects page lists projects in the order they unlock on the path (Task tracker API, Task tracker web app, Inventory API, Ship it). A project whose `unlockAfter` courses are unfinished shows \"Locked: unlocks after <course>\" and can still be opened and read.\n- Inventory API has 12 steps: the new step 10 sends low-stock alerts through a transactional outbox and a worker (an atomic `UPDATE ... RETURNING` claim with a lease, timeouts, exponential backoff with jitter on an injected clock, dead letters, `GET /jobs/stats`), and step 11 receives signed supplier webhooks (HMAC over the raw body with `timingSafeEqual`, a 5-minute timestamp window, event-id dedupe, out-of-order events, 2xx before processing). The design doc is now step 12 and covers both.\n- Every inventory-api step opens with a three-line \"Before you start\" recall list linking the lessons that own its key ideas, and every project step can carry `keyIdeas` (key idea ids a pass retrieves).\n- `node tools/validate-project.mjs --project <id> --links-only` checks a project's files and lesson links in seconds: a link must open a lesson, and a link into an archived course is an error.",
+  "guide": "### Project steps: `keyIdeas` and lesson links (pj1)\n\n- A step in `content/projects/<id>/project.json` may list `keyIdeas`: distinct key idea ids (`<course>/<module>/<idea>`, lowercase letters, digits and dashes) that a pass of the step retrieves. `readProject` rejects anything else; `ext:` ids are not allowed. When a step pass is recorded, `server/projects.ts` calls every `onStepPassed` listener with `{ projectId, stepId, keyIdeas, at }`.\n- `tools/validate-project.mjs` fails a project whose step `lessons`, or `/lesson/...` links inside the step Markdown, do not open a lesson, or point into a course listed in `content/archive.json`. Links into git-workflow, node-tooling and deployment-ops print as \"pending\" until their replacement exists. `--links-only` runs only this part."
+}

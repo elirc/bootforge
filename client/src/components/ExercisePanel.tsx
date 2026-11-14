@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import CodeMirror, { EditorView, keymap, Prec, type ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { javascript } from '@codemirror/lang-javascript';
-import { api, errMsg, type GradeResult, type MissReason, type PublicExercise, type Submission } from '../api';
+import { api, engineApi, errMsg, setGradeExtras, type GradeResult, type MissReason, type PublicExercise, type ReviewMode, type Submission } from '../api';
+import { Link } from 'react-router-dom';
 import { Markdown } from '../md';
 import { useStats } from '../App';
 import { useTheme } from '../theme';
 import { readDraft, removeDraft, saveDraft } from '../drafts';
 import { formatRun } from '../run';
 import { methodFor } from '../../../shared/tracks';
-import { ownWrittenChars, WRITTEN_MIN_CHARS as WRITTEN_MIN } from '../../../shared/written';
+import { ownWrittenChars, isSeniorCriterion, WRITTEN_MIN_CHARS as WRITTEN_MIN } from '../../../shared/written';
 import { InteractiveInput, formatInteractiveAnswer, interactiveComplete, interactivePayload, isInteractive } from './Interactive';
 import { useToasts } from './Toasts';
 import { prefersReducedMotion } from './Settings';
@@ -31,7 +32,33 @@ const MISS_REASONS: { id: MissReason; label: string }[] = [
 /** Exercises with no code to type, where a "syntax slip" cannot be the reason for a miss. */
 const NO_SYNTAX = new Set<PublicExercise['type']>(['quiz', 'output']);
 /** Formats whose check values are prose or option text rather than program values. */
-const TEXT_CHECKS = new Set<PublicExercise['type']>(['quiz', 'match', 'steps', 'flashcard']);
+const TEXT_CHECKS = new Set<PublicExercise['type']>(['quiz', 'match', 'steps', 'flashcard', 'estimate', 'review', 'branch']);
+/** Self-rated formats: no Sure/Not sure tap (the rating or rubric is the learner's own judgment already). */
+const SELF_RATED = new Set<string>(['flashcard', 'written']);
+
+/** Mirrors server/learning.ts effortXp: quick formats pay at most half a code exercise, less after wrong tries. */
+function effortXp(exercise: PublicExercise, priorFails: number): number {
+  if (exercise.type === 'code' || exercise.type === 'written') return exercise.xp;
+  if (exercise.type === 'flashcard') return Math.min(exercise.xp, 2);
+  const base = Math.min(exercise.xp, [5, 10, 15][exercise.difficulty - 1] ?? 10);
+  return Math.max(1, Math.floor(base * (priorFails <= 0 ? 1 : priorFails === 1 ? 0.5 : 0.25)));
+}
+
+type Confidence = 'sure' | 'unsure';
+const CONFIDENCE_KEY = 'bootforge:confidence';
+/** The last Sure / Not sure choice, remembered for this browser session only. */
+function readConfidence(): Confidence | null {
+  try { const value = sessionStorage.getItem(CONFIDENCE_KEY); return value === 'sure' || value === 'unsure' ? value : null; } catch { return null; }
+}
+function rememberConfidence(value: Confidence | null): void {
+  try { if (value) sessionStorage.setItem(CONFIDENCE_KEY, value); else sessionStorage.removeItem(CONFIDENCE_KEY); } catch { /* Storage unavailable. */ }
+}
+
+/** The first failing check that has an input, for hint 0 ("look at the case that fails"). */
+function failingCase(result: GradeResult | null): Check | undefined {
+  if (!result || result.pass) return undefined;
+  return result.results.find((check) => !check.pass && (check.input !== undefined || check.expected !== undefined));
+}
 
 /** Tracks a CSS media query; false where matchMedia is unavailable. */
 function useMediaQuery(query: string): boolean {
@@ -179,10 +206,36 @@ function FailedCheck({ check, type, hideMessage }: { check: Check; type: PublicE
   </li>;
 }
 
-function Feedback({ result, missReason, type, stale = false, yours }: {
+/**
+ * After a confident miss ("Sure", and it was wrong): the explanation, on request. Reading it counts as help, so
+ * the next pass is assisted and the item comes back for a blank-editor redo (the hypercorrection moment).
+ */
+function SurprisedWhy({ exerciseId }: { exerciseId: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try { setText((await engineApi.explainMiss(exerciseId)).explanation); }
+    catch (e) { setError(errMsg(e)); }
+    finally { setBusy(false); }
+  };
+  return <div className="surprised">
+    {text === null ? <>
+      <button type="button" className="btn ghost surprised-toggle" aria-disabled={busy || undefined} onClick={() => void open()}>{busy ? 'Loading…' : 'Surprised? Here is why'}</button>
+      <span className="muted small"> You were sure. Reading the reason counts as help: this one comes back tomorrow from a blank editor.</span>
+    </> : <div className="explanation surprised-text" role="note"><h4>Surprised? Here is why</h4><Markdown source={text} /></div>}
+    {error && <p className="error small" role="alert">{error}</p>}
+  </div>;
+}
+
+function Feedback({ result, missReason, type, stale = false, yours, exerciseId }: {
   result: GradeResult; missReason?: MissReason; type: PublicExercise['type']; stale?: boolean;
   /** The learner's graded code, for the side-by-side comparison with the reference solution. */
   yours?: string;
+  /** Set for the live result (not history rows): enables "Surprised? Here is why" after a confident miss. */
+  exerciseId?: string;
 }) {
   const card = type === 'flashcard';
   // "Again" is an honest self-rating, not a failure: show it neutrally.
@@ -206,7 +259,7 @@ function Feedback({ result, missReason, type, stale = false, yours }: {
   return <div className={`grade-result ${neutral ? 'neutral' : result.pass ? 'pass' : 'fail'}${stale ? ' stale' : ''}`}>
     <strong className="grade-heading">{result.pass && !result.selfAssessed && <span aria-hidden="true">✓ </span>}{heading}</strong>
     {result.reviewCleared && <p className="small review-cleared">Review cleared{result.reviewXp ? ` (includes +${result.reviewXp} review XP)` : ''}. The next review of this skill is scheduled further out.</p>}
-    {result.selfAssessed && <p className="small">{card ? 'Flashcard recall is self-rated, so it counts as assisted practice rather than verified mastery.' : 'Written work is self-assessed, not automatically verified as independent mastery.'}</p>}
+    {result.selfAssessed && <p className="small">{card ? 'Your rating schedules this card (Again soon, Easy much later). It is self-rated, so it is not counted as verified mastery.' : 'Written work is self-assessed, not automatically verified as independent mastery.'}</p>}
     {result.pass && result.explanation && <div className="explanation">
       <h4>{result.selfAssessed ? 'Review notes' : 'Why this works'}</h4>
       <Markdown source={result.explanation} />
@@ -222,6 +275,9 @@ function Feedback({ result, missReason, type, stale = false, yours }: {
       <ul className="check-list">{failures.map((check, i) => <FailedCheck key={i} check={check} type={type} hideMessage={!!sharedMessage} />)}</ul>
     </>}
     {!neutral && passedLine}
+    {!result.pass && result.confidentMiss && exerciseId && !stale && <SurprisedWhy key={result.submissionId} exerciseId={exerciseId} />}
+    {result.pass && result.reviewRating && <p className="small review-next">{result.reviewRating === 1 ? 'Counted as a miss for this review: it comes back tomorrow.'
+      : result.nextReviewAt ? `Next review ${new Date(result.nextReviewAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.` : 'You know this one: it is retired from your reviews.'}</p>}
     {!result.pass && !result.selfAssessed && !card && result.submissionId && <MissReasonPicker key={result.submissionId} submissionId={result.submissionId} initial={missReason} type={type} />}
     {(result.stdout || result.stderr) && <details className="grade-console"><summary>Console output</summary>
       <pre className="run-output">{result.stdout}{result.stderr && `\n[stderr]\n${result.stderr}`}</pre></details>}
@@ -234,7 +290,19 @@ type DockTab = 'tests' | 'console' | 'preview';
 type PreviewState = { status: 'idle' | 'loading' | 'unavailable' } | { status: 'ready'; html: string } | { status: 'error'; message: string };
 type PreviewLog = { kind: 'log' | 'error'; text: string };
 
-export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next exercise →', secondaryNext, onAttempted, lessonMoments = false, resolving = false, neutralTitle }: {
+export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next exercise →', secondaryNext, onAttempted, lessonMoments = false, resolving: resolvingProp = false, neutralTitle,
+  reviewMode, recodeStarter, allowHelp = true, lessonUrl, askConfidence }: {
+  /** e1-engine: how a due review is presented. recode/alternate start from `recodeStarter` (blank editor), ignore
+   *  drafts and history, hide `lessonUrl`, and grade as a review. card/check also grade as a review. */
+  reviewMode?: ReviewMode;
+  /** Blank-editor starter for recode/alternate reviews and redos (ReviewItem.starter / RedoItem.starter). */
+  recodeStarter?: string;
+  /** False hides Hint, Reveal and the rest of the help ladder (the skill check asks for no help). */
+  allowHelp?: boolean;
+  /** Link to the lesson text, shown as "Open lesson ↗" except while re-coding from memory. */
+  lessonUrl?: string;
+  /** Shows the Sure / Not sure tap; default: core items and reviews (not flashcards or written answers). */
+  askConfidence?: boolean;
   /** `titleDerived` (set by the server) marks a title made from the slug, which can hint at the answer. */
   exercise: PublicExercise & { titleDerived?: boolean };
   /** True where the point is to solve the exercise again (practice sets): one solved earlier keeps Submit and hints until it is passed in this visit. */
@@ -257,17 +325,38 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   const { push } = useToasts();
   const { theme } = useTheme();
   const isCode = exercise.type === 'code';
+  // Run executes the learner's file alone. Test-writing (suite) and DOM (env 'dom') exercises need the grader's
+  // implementations or page, so only Submit runs them.
+  const canRun = isCode && !exercise.suite && exercise.env !== 'dom';
+  const noRunNote = exercise.suite ? 'Submit runs your tests against the correct and the buggy implementations.' : 'Submit runs your code in a page with the exercise HTML loaded.';
   const language = exercise.language ?? 'js';
-  const hasPreview = isCode && (language === 'jsx' || language === 'tsx');
-  const [initialDraft] = useState(() => readDraft(exercise.id));
+  // A jsx test-writing item (suite) is a test file, not a component: no preview, Submit runs it (c13a).
+  const hasPreview = isCode && !exercise.suite && (language === 'jsx' || language === 'tsx');
+  // A review is answered fresh: its own draft slot, no restored history, its own hint count.
+  const fresh = !!reviewMode;
+  const fromMemory = reviewMode === 'recode' || reviewMode === 'alternate';
+  const resolving = resolvingProp || fresh;
+  const draftKey = fresh ? `${exercise.id}#review` : exercise.id;
+  const baseStarter = fromMemory && recodeStarter !== undefined ? recodeStarter : exercise.starter ?? '';
+  // Debugging-style items (and starters with real code) restart from the original starter, not a blank editor.
+  const fromOriginal = fromMemory && baseStarter.trim() !== '' && baseStarter.trim() === (exercise.starter ?? '').trim() &&
+    !/your code here|TODO|\/\*\s*\.\.\.\s*\*\//i.test(baseStarter);
+  const [initialDraft] = useState(() => readDraft(draftKey));
   const [answer, setAnswer] = useState(() => {
     // Quiz drafts store the option text, not the index, so reordered options never restore the wrong choice.
     if (exercise.type === 'quiz') {
       const index = initialDraft ? exercise.options?.indexOf(initialDraft.answer) ?? -1 : -1;
       return index >= 0 ? String(index) : '';
     }
-    return initialDraft?.answer ?? (isInteractive(exercise) ? '' : exercise.starter ?? '');
+    return initialDraft?.answer ?? (isInteractive(exercise) ? '' : baseStarter);
   });
+  const showConfidence = (askConfidence ?? (exercise.tier === 'core' || fresh)) && !SELF_RATED.has(exercise.type);
+  const [confidence, setConfidence] = useState<Confidence | null>(() => (showConfidence ? readConfidence() : null));
+  const pickConfidence = (value: Confidence) => { const next = confidence === value ? null : value; setConfidence(next); rememberConfidence(next); };
+  // Hint ladder: 0 = the failing case, then authored hints, then the first line (code) or the Parsons version.
+  const [caseShown, setCaseShown] = useState(false);
+  const [helpOptions, setHelpOptions] = useState<{ firstLine: boolean; parsons: { url: string; title: string } | null } | null>(null);
+  const [firstLine, setFirstLine] = useState<string | null>(null);
   const interactive = isInteractive(exercise);
   const edited = useRef(false);
   // Mirrors `edited` for rendering: the draft notice only appears once the learner has changed something.
@@ -294,7 +383,7 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   const [attempts, setAttempts] = useState(0);
   const [reload, setReload] = useState(0);
   const [hintsShown, setHintsShown] = useState(0);
-  const [wasRevealed, setWasRevealed] = useState(exercise.status === 'revealed');
+  const [wasRevealed, setWasRevealed] = useState(!fresh && exercise.status === 'revealed');
   const [moreOpen, setMoreOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -328,16 +417,18 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   useEffect(() => {
     if (!edited.current) return;
     const draftAnswer = exercise.type === 'quiz' ? exercise.options?.[Number(answer)] ?? answer : answer;
-    setSaved(saveDraft(exercise.id, { answer: draftAnswer, criteria }));
-  }, [exercise.id, exercise.type, exercise.options, answer, criteria]);
+    setSaved(saveDraft(draftKey, { answer: draftAnswer, criteria }));
+  }, [draftKey, exercise.type, exercise.options, answer, criteria]);
   useEffect(() => {
     let cancelled = false;
     setHistoryLoading(true);
     setHistoryError('');
     api.exerciseState(exercise.id).then(s => {
       if (cancelled) return;
-      setHistory(s.submissions); setAttempts(s.attempts ?? s.submissions.length);
-      setHintsShown(s.hintsUsed); setWasRevealed(s.revealed); setMastery(s.mastery ?? '');
+      setHistory(s.submissions); setAttempts(s.attempts ?? s.submissions.length); setMastery(s.mastery ?? '');
+      // A review starts clean: earlier hints, reveals and answers are not shown again.
+      if (fresh) return;
+      setHintsShown(s.hintsUsed); setWasRevealed(s.revealed);
       if (!restoredLatest.current && s.submissions[0]) {
         restoredLatest.current = true;
         setResult(s.submissions[0].result); setGradedAnswer(s.submissions[0].answer);
@@ -372,14 +463,14 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   const submitRef = useRef(() => {});
   submitRef.current = () => { if (!submitDisabled) void submit(); };
   const runRef = useRef(() => {});
-  runRef.current = () => { if (isCode && !busy) void runCode(); };
+  runRef.current = () => { if (canRun && !busy) void runCode(); };
   const submitOnModEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); submitRef.current(); }
   };
   /** Ctrl+Enter submits and Ctrl+Shift+Enter runs from anywhere in the panel (the editor and text areas handle their own). */
   const onPanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.key !== 'Enter') return;
-    if (event.shiftKey) { if (isCode) { event.preventDefault(); runRef.current(); } return; }
+    if (event.shiftKey) { if (canRun) { event.preventDefault(); runRef.current(); } return; }
     if (exercise.type === 'flashcard') return;
     event.preventDefault();
     submitRef.current();
@@ -399,6 +490,7 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   const lastResult = result && !stale ? result.results : null;
   const runStale = runOut !== null && answer !== runAnswer;
   const ownChars = exercise.type === 'written' ? ownWrittenChars(answer, exercise.starter ?? '') : 0;
+  const writtenMin = exercise.minChars ?? WRITTEN_MIN;
 
   /**
    * Shows the feedback without cutting the exercise title off. A pass only needs its "Passed" line on screen (the
@@ -451,16 +543,21 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
     const raw = rawOverride ?? answer;
     setBusy('submit'); setError('');
     try {
-      let r: GradeResult;
-      if (interactive) r = await api.gradeInteractive(exercise.id, interactivePayload(exercise, raw));
-      else if (exercise.type === 'code') r = await api.grade(exercise.id, raw);
-      else if (exercise.type === 'quiz') r = await api.gradeQuiz(exercise.id, Number(raw));
-      else if (exercise.type === 'written') r = await api.gradeWritten(exercise.id, raw, criteria);
-      else r = await api.gradeOutput(exercise.id, raw);
+      let pending: Promise<GradeResult>;
+      // The extras are read while each api call builds its request body (synchronously), then cleared.
+      setGradeExtras({ ...(fresh ? { context: 'review' as const } : {}), ...(showConfidence && confidence ? { confidence } : {}) });
+      try {
+        if (interactive) pending = api.gradeInteractive(exercise.id, interactivePayload(exercise, raw));
+        else if (exercise.type === 'code') pending = api.grade(exercise.id, raw);
+        else if (exercise.type === 'quiz') pending = api.gradeQuiz(exercise.id, Number(raw));
+        else if (exercise.type === 'written') pending = api.gradeWritten(exercise.id, raw, criteria);
+        else pending = api.gradeOutput(exercise.id, raw);
+      } finally { setGradeExtras(undefined); }
+      const r = await pending;
       setResult(r); setGradedAnswer(raw); setMastery(r.mastery ?? mastery); setDockTab('tests');
       runAfterCommit(() => afterGrade(r.pass));
       setReload(n => n + 1);
-      if (r.pass) { setPassedHere(true); removeDraft(exercise.id); onSolved(r.mastery ?? undefined, r); refresh(); celebrate(r); }
+      if (r.pass) { setPassedHere(true); removeDraft(draftKey); onSolved(r.mastery ?? undefined, r); refresh(); celebrate(r); }
       else onAttempted?.();
     } catch (e) { setError(`Submission failed. Your draft is preserved. ${errMsg(e)}`); }
     finally { setBusy(null); }
@@ -509,15 +606,33 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   async function hint() {
     setBusy('hint'); setError('');
     try {
-      const r = await api.hint(exercise.id); setHintsShown(r.hintsUsed);
+      const r = await api.hint(exercise.id);
+      // A review counts its own hints from zero; the server keeps the lifetime count.
+      const shown = fresh ? Math.min(exercise.hints.length, hintsShown + 1) : r.hintsUsed;
+      setHintsShown(shown);
       runAfterCommit(() => {
         const last = hintsRef.current?.lastElementChild as HTMLElement | null | undefined;
         last?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
         // The Hint button unmounts after the last hint; keep keyboard focus on the hint it showed.
-        if (r.hintsUsed >= exercise.hints.length) last?.focus({ preventScroll: true });
+        if (shown >= exercise.hints.length) last?.focus({ preventScroll: true });
       });
     }
     catch (e) { setError(`Could not save hint use. Please retry. ${errMsg(e)}`); }
+    finally { setBusy(null); }
+  }
+  /** Last rung before a full reveal: what is available (no help recorded until one is used). */
+  async function loadHelpOptions() {
+    if (helpOptions) return;
+    try { setHelpOptions(await engineApi.helpOptions(exercise.id)); }
+    catch { setHelpOptions({ firstLine: false, parsons: null }); }
+  }
+  async function showFirstLine() {
+    setBusy('hint'); setError('');
+    try {
+      setFirstLine((await engineApi.firstLine(exercise.id)).line);
+      runAfterCommit(() => hintsRef.current?.lastElementChild && (hintsRef.current.lastElementChild as HTMLElement).scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }));
+    }
+    catch (e) { setError(`Could not load the first line. Please retry. ${errMsg(e)}`); }
     finally { setBusy(null); }
   }
   const rate = (rating: string) => { const raw = JSON.stringify(rating); editAnswer(raw); void submit(raw); };
@@ -529,7 +644,7 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   };
   const resetToStarter = () => {
     if (!window.confirm('Discard your draft and reset this exercise?')) return;
-    editAnswer(interactive ? '' : exercise.starter ?? '');
+    editAnswer(interactive ? '' : baseStarter);
     editCriteria(() => []);
     // The Reset button unmounts once the answer matches the starter; continue in the answer field.
     runAfterCommit(focusAnswer);
@@ -542,16 +657,37 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   // A reveal forfeits the XP (server: recordSolve returns 0 once revealed). Hints keep the XP and only mark the solve as assisted.
   const xpForfeited = wasRevealed && !solved;
   const hintOnly = hintsShown > 0 && !wasRevealed && !solved;
+  // In a review, any help (hint, first line, solution) means the item was not recalled: it comes back tomorrow.
+  const reviewHelped = fresh && (hintsShown > 0 || firstLine !== null || wasRevealed) && !passedHere;
+  // What a pass earns now (verified effort; quick formats pay less after wrong tries). A re-solve earns no new XP.
+  const xpNow = effortXp(exercise, solved ? 0 : attempts);
+  // After a solve the badge shows what was actually paid (effort XP, review bonus), not the authored value: this
+  // visit's grade, else the passing submissions in the history, else the effort value.
+  const paidXp = (() => {
+    if (passedHere && result?.pass && typeof result.xpAwarded === 'number') return result.xpAwarded;
+    const paid = history.filter((entry) => entry.pass && typeof entry.result?.xpAwarded === 'number').map((entry) => entry.result.xpAwarded);
+    return paid.length ? Math.max(...paid) : effortXp(exercise, 0);
+  })();
   const method = methodFor(exercise.type);
   const title = exercise.titleDerived && !solved ? neutralTitle ?? method?.label ?? 'Exercise' : exercise.title;
-  const canReset = exercise.type !== 'quiz' && exercise.type !== 'flashcard' && answer !== (interactive ? '' : exercise.starter ?? '');
+  const canReset = exercise.type !== 'quiz' && exercise.type !== 'flashcard' && answer !== (interactive ? '' : baseStarter);
+  // Help ladder: 0 = show the failing case, then each authored hint, then the first line of a solution (code).
+  const failCase = !stale ? failingCase(result) : undefined;
+  const nextHelp: 'case' | 'hint' | 'first' | null = !allowHelp || done ? null
+    : failCase && !caseShown ? 'case'
+    : hintsShown < exercise.hints.length ? 'hint'
+    : isCode && firstLine === null && helpOptions?.firstLine !== false ? 'first' : null;
   const closeMore = (refocus = true) => { setMoreOpen(false); if (refocus) moreButtonRef.current?.focus(); };
   const moreItems: { id: string; label: string; title?: string; off: boolean; run: () => void }[] = !done ? [] : [
-    ...(isCode ? [{ id: 'run', label: 'Run', title: 'Ctrl+Shift+Enter', off: !!busy, run: () => runRef.current() }] : []),
+    ...(canRun ? [{ id: 'run', label: 'Run', title: 'Ctrl+Shift+Enter', off: !!busy, run: () => runRef.current() }] : []),
     ...(exercise.type !== 'flashcard' ? [{ id: 'submit', label: isCode ? 'Submit again' : 'Check again', title: 'Ctrl+Enter', off: submitDisabled, run: () => submitRef.current() }] : []),
-    ...(!revealed && exercise.type !== 'flashcard' ? [{ id: 'reveal', label: 'View solution', off: blocked, run: () => { void reveal(); } }] : []),
-    ...(canReset ? [{ id: 'reset', label: exercise.starter ? 'Reset to the starter' : 'Clear my answer', off: !!busy, run: resetToStarter }] : []),
+    ...(allowHelp && !revealed && exercise.type !== 'flashcard' ? [{ id: 'reveal', label: 'View solution', off: blocked, run: () => { void reveal(); } }] : []),
+    ...(canReset ? [{ id: 'reset', label: baseStarter ? 'Reset to the starter' : 'Clear my answer', off: !!busy, run: resetToStarter }] : []),
   ];
+  // Once the authored hints are used up, find out what the last rungs offer (nothing is recorded until one is used).
+  useEffect(() => {
+    if (allowHelp && !done && hintsShown >= exercise.hints.length && (caseShown || !failCase)) void loadHelpOptions();
+  }, [hintsShown, caseShown, done]); // eslint-disable-line react-hooks/exhaustive-deps
   const onMoreKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!moreOpen) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMore(); return; }
@@ -567,7 +703,7 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
   const missReason = result ? history.find((entry) => entry.id === result.submissionId)?.missReason : undefined;
   const feedback: ReactNode = result && <>
     {stale && <p className="small muted stale-note">Feedback for your previous answer. Submit again to check your edits.</p>}
-    <Feedback type={exercise.type} result={result} stale={stale} missReason={missReason} yours={isCode && result.pass && gradedAnswer !== null ? gradedAnswer : undefined} />
+    <Feedback type={exercise.type} result={result} stale={stale} missReason={missReason} exerciseId={exercise.id} yours={isCode && result.pass && gradedAnswer !== null ? gradedAnswer : undefined} />
   </>;
 
   const dockTabs: { id: DockTab; label: string }[] = [
@@ -593,13 +729,21 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
       <span className={`diff d${exercise.difficulty}`} title={`Difficulty ${exercise.difficulty}`}>{'●'.repeat(exercise.difficulty)}</span>
       {xpForfeited
         ? <span className="xp-badge forfeited" title="You opened the solution, so solving this earns no XP"><s aria-hidden="true">{exercise.xp} XP</s> no XP<span className="visually-hidden"> (solution opened)</span></span>
-        : <span className="xp-badge">{exercise.xp} XP</span>}
+        : <span className="xp-badge" title={xpNow < exercise.xp && !solved ? 'Quick formats pay less after a wrong try' : undefined}>{solved ? paidXp : xpNow} XP</span>}
     </div>
     <div className="exercise-meta">
       {!isCode && method && <span className="method-badge"><MethodIcon type={exercise.type} size={14} /> {method.label}</span>}
       {exercise.format && <span className="format-badge">{FORMATS[exercise.format]}</span>}
-      {solved && <span className="solved-badge">{MASTERY[mastery] ?? 'Completed'}</span>}
+      {solved && !fresh && <span className="solved-badge">{MASTERY[mastery] ?? 'Completed'}</span>}
+      {lessonUrl && !fromMemory && <Link className="small ex-lesson-link" to={lessonUrl} target="_blank" rel="noopener">Open lesson ↗</Link>}
     </div>
+    {fromMemory && <div className="recode-banner" role="note">
+      {fromOriginal
+        ? <><strong>Re-code from memory.</strong> Fix it again from the original code, without the lesson open{reviewMode === 'alternate' ? ' (this is a twin of the exercise you learned)' : ''}. Hints count as a miss for this review.</>
+        : <><strong>Re-code from memory.</strong> The editor starts blank{reviewMode === 'alternate' ? ' and this is a twin of the exercise you learned' : ''}: write it
+          the way you would at work, without the lesson open. Hints count as a miss for this review.</>}
+    </div>}
+    {fresh && !fromMemory && reviewMode === 'check' && <p className="muted small review-mode-note">Review: answer from memory.</p>}
     <Markdown source={exercise.prompt} className="ex-prompt" />
     {isCode && <>
       <span className="editor-label" id={`editor-${exercise.id}`}>Your implementation</span>
@@ -623,12 +767,12 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
         <div className={`ex-dock-body${dockTab === 'tests' && result?.pass ? ' uncapped' : ''}`} role="tabpanel" aria-labelledby={`dock-${dockTab}-${exercise.id}`}>
           <div ref={resultRef} tabIndex={-1} className="result-region" aria-live="polite" hidden={dockTab !== 'tests'}>
             {feedback || <div className="ex-dock-empty">
-              <p className="muted small">Submit to run {exercise.testNames?.length ? `${exercise.testNames.length === 1 ? 'the check' : `these ${exercise.testNames.length} checks`}` : 'the checks'}. Run only executes your code.</p>
+              <p className="muted small">Submit to run {exercise.testNames?.length ? `${exercise.testNames.length === 1 ? 'the check' : `these ${exercise.testNames.length} checks`}` : 'the checks'}. {canRun ? 'Run only executes your code.' : noRunNote}</p>
               {!!exercise.testNames?.length && <ul className="test-list">{exercise.testNames.map((t, i) => <li key={i}>{t}</li>)}</ul>}
             </div>}
           </div>
           <div className={`run-block${runStale ? ' stale' : ''}`} hidden={dockTab !== 'console'}>
-            {!hasConsole && <p className="muted small ex-dock-empty">Run your code (Ctrl+Shift+Enter) to see what it prints.</p>}
+            {!hasConsole && <p className="muted small ex-dock-empty">{canRun ? 'Run your code (Ctrl+Shift+Enter) to see what it prints.' : `Run is not available for this exercise. ${noRunNote}`}</p>}
             {runOut !== null && <>
               {runStale && <p className="small muted run-caption">Output from an earlier version. Run again to refresh.</p>}
               <pre className="run-output" role="status"><code>{runOut}</code></pre>
@@ -668,11 +812,11 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
     </div>}
     {exercise.type === 'parsons' && answer !== '' && !interactiveComplete(exercise, answer) && <p className="muted small">Place exactly {exercise.lineCount} lines to enable Submit.</p>}
     {exercise.type === 'written' && <>
-      <label className="editor-label" htmlFor={`written-${exercise.id}`}>Your findings, evidence, and proposed changes</label>
+      <label className="editor-label" htmlFor={`written-${exercise.id}`}>Your answer</label>
       <textarea ref={textareaRef} id={`written-${exercise.id}`} className="output-input" rows={12} value={answer} onChange={e => editAnswer(e.target.value)} onKeyDown={submitOnModEnter} />
-      <p className="muted small">At least {WRITTEN_MIN} characters of your own reasoning{exercise.starter ? ' (the template text does not count)' : ''} · {Math.min(ownChars, WRITTEN_MIN)}/{WRITTEN_MIN}{ownChars < WRITTEN_MIN ? ` · ${WRITTEN_MIN - ownChars} to go` : ' ✓'}</p>
+      <p className="muted small">At least {writtenMin} characters of your own reasoning{exercise.starter ? ' (the template text does not count)' : ''} · {Math.min(ownChars, writtenMin)}/{writtenMin}{ownChars < writtenMin ? ` · ${writtenMin - ownChars} to go` : ' ✓'}</p>
       <fieldset className="review-rubric"><legend>Self-assessment rubric</legend>
-        <p className="muted small">Check each item only when your response addresses it. Completion is recorded as assisted/self-assessed.</p>
+        <p className="muted small">Check each item only when your response addresses it. Completion is recorded as assisted/self-assessed.{exercise.rubric?.some(item => isSeniorCriterion(item.label)) ? ' Mid-bar items are required; Senior-bar items are optional stretch goals.' : ''}</p>
         {exercise.rubric?.map(item => <label key={item.id}><input type="checkbox" checked={criteria.includes(item.id)}
           onChange={e => editCriteria(previous => e.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} />{item.label}</label>)}
       </fieldset>
@@ -681,12 +825,26 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
     {!saved ? <p className="small error" role="status">Browser storage is unavailable. Keep a copy of your draft before leaving.</p>
       : (dirty || initialDraft) && exercise.type !== 'flashcard' && !passedFresh && <p className="small muted draft-note">Draft saved in this browser.</p>}
     {xpForfeited && <p className="muted small assist-note">You opened the solution, so solving this earns no XP and counts as assisted. You can still complete it.</p>}
-    {hintOnly && <p className="muted small assist-note">Hint used: you still earn the {exercise.xp} XP, but the solve counts as assisted, not independent.</p>}
+    {hintOnly && !fresh && <p className="muted small assist-note">Hint used: you still earn the XP, but the solve counts as assisted, not independent.</p>}
+    {reviewHelped && <p className="muted small assist-note">Help used: this review counts as a miss and comes back tomorrow. Finish it anyway: practice still helps.</p>}
     {historyError && <p className="error" role="alert">{historyError} <button className="btn secondary" onClick={() => setReload(n => n + 1)}>Retry history</button></p>}
     {error && <p className="error" role="alert">{error}</p>}
     <div ref={hintsRef} aria-live="polite">
+      {caseShown && failCase && <div className="hint hint-case" tabIndex={-1}>
+        <span className="hint-step">Start with the case that fails</span>
+        <p className="small">{checkName(failCase, exercise.type)}</p>
+        {failCase.input !== undefined && <dl className="test-details"><div><dt>Input</dt><dd><pre className="hint-input"><mark>{failCase.input}</mark></pre></dd></div></dl>}
+        {(failCase.expected !== undefined || failCase.actual !== undefined) && <dl className="test-details">
+          {failCase.expected !== undefined && <div><dt>Expected</dt><dd><pre>{failCase.expected}</pre></dd></div>}
+          {failCase.actual !== undefined && <div><dt>{TEXT_CHECKS.has(exercise.type) ? 'Yours' : 'Got'}</dt><dd><pre>{failCase.actual}</pre></dd></div>}
+        </dl>}
+        <p className="muted small">Trace this input through your code by hand before changing anything.</p>
+      </div>}
       {exercise.hints.slice(0, hintsShown).map((h, i) => <div key={i} className="hint" tabIndex={-1}>
         <span className="hint-step">Hint {i + 1} of {exercise.hints.length}</span><Markdown source={h} /></div>)}
+      {firstLine !== null && <div className="hint" tabIndex={-1}><span className="hint-step">The first line of a solution</span><pre className="code-display">{firstLine}</pre></div>}
+      {allowHelp && !done && helpOptions?.parsons && hintsShown >= exercise.hints.length && <p className="small hint-parsons">
+        Still stuck? <Link to={helpOptions.parsons.url}>Try the Parsons version</Link>: put the lines of a solution in order, then come back.</p>}
     </div>
     {revealed && <div ref={revealedRef} tabIndex={-1} className="grade-result revealed"><h4>{exercise.type === 'written' ? 'Example response' : 'Reference solution'}</h4>
       <pre className="code-display">{revealed.solution}</pre><Markdown source={revealed.explanation} /></div>}
@@ -707,17 +865,26 @@ export function ExercisePanel({ exercise, onSolved, onNext, nextLabel = 'Next ex
         </div>}
       </div>
     </div> : <div className="ex-actionbar">
+      {showConfidence && exercise.type !== 'flashcard' && <div className="confidence" role="group" aria-label="How sure are you? (optional)">
+        <span className="muted small">How sure are you?</span>
+        {(['sure', 'unsure'] as const).map((value) => <button key={value} type="button" className={`chip${confidence === value ? ' picked' : ''}`}
+          aria-pressed={confidence === value} onClick={() => pickConfidence(value)}>{value === 'sure' ? 'Sure' : 'Not sure'}</button>)}
+      </div>}
       <div className="ex-actions">
-        {isCode && <button className="btn secondary" {...dim(!!busy)} onClick={() => runRef.current()} title="Ctrl+Shift+Enter">{busy === 'run' ? 'Running…' : 'Run'}</button>}
+        {canRun && <button className="btn secondary" {...dim(!!busy)} onClick={() => runRef.current()} title="Ctrl+Shift+Enter">{busy === 'run' ? 'Running…' : 'Run'}</button>}
         {exercise.type !== 'flashcard' && <button ref={submitButtonRef} className="btn primary" onClick={() => submitRef.current()} {...dim(submitDisabled)} title="Ctrl+Enter">
           {busy === 'submit' ? 'Checking…' : submitLabel}</button>}
         {showNext && <button ref={nextButtonRef} className="btn secondary" onClick={onNext}>{nextLabel}</button>}
-        {hintsShown < exercise.hints.length && <button className="btn ghost" {...dim(blocked)} onClick={() => { if (!blocked) void hint(); }}
+        {nextHelp === 'case' && <button className="btn ghost" onClick={() => { setCaseShown(true); runAfterCommit(() => (hintsRef.current?.firstElementChild as HTMLElement | null)?.focus({ preventScroll: false })); }}
+          title="Shows the failing input again; this is not counted as help">Hint: the failing case</button>}
+        {nextHelp === 'hint' && <button className="btn ghost" {...dim(blocked)} onClick={() => { if (!blocked) void hint(); }}
           title={hintsShown === 0 && !solved ? 'A hint keeps the XP but records the solve as assisted' : undefined}>{busy === 'hint' ? 'Loading hint…' : `Hint ${hintsShown + 1} of ${exercise.hints.length}`}</button>}
+        {nextHelp === 'first' && <button className="btn ghost" {...dim(blocked)} onClick={() => { if (!blocked) void showFirstLine(); }}
+          title="Counts as help, like a hint">{busy === 'hint' ? 'Loading…' : 'Show the first line'}</button>}
       </div>
       {/* Reveal and Reset: beside the main actions on wide screens, below the sticky row on phones. */}
       <div className="ex-actions ex-actions-minor">
-        {!revealed && exercise.type !== 'flashcard' && <button className="btn ghost" {...dim(blocked)} onClick={() => { if (!blocked) void reveal(); }}
+        {allowHelp && !revealed && exercise.type !== 'flashcard' && <button className="btn ghost" {...dim(blocked)} onClick={() => { if (!blocked) void reveal(); }}
           title={wasRevealed || solved ? undefined : 'Opening the solution means this exercise earns no XP'}>{busy === 'reveal' ? 'Loading solution…' : wasRevealed || solved ? 'View solution' : 'Reveal solution (no XP)'}</button>}
         {canReset && <button className="btn ghost" {...dim(!!busy)} onClick={() => { if (!busy) resetToStarter(); }}
           title={exercise.starter ? 'Reset to the starter code' : 'Clear your answer'}>{exercise.starter ? 'Reset' : 'Clear'}</button>}

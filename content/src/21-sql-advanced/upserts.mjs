@@ -155,12 +155,13 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
     mutationEx({
       slug: 'high-score-conditional',
       title: 'Only update if better',
-      prompt: `Export \`query\` — an upsert into \`scores (player, high_score)\` (two \`?\`s) where the conflict arm **only raises** the score: \`DO UPDATE SET high_score = excluded.high_score WHERE excluded.high_score > high_score\`. Tests run it with \`["ada", 2000]\` (beats 900 → updates), \`["grace", 100]\` (loses to 1200 → no change, 0 rows changed), and \`["linus", 300]\` (new player → insert).\n\n${SCORES_MD}`,
+      prompt: `Export \`query\` — an upsert into \`scores (player, high_score)\` (two \`?\`s) where the conflict arm **only raises** the score: \`DO UPDATE SET high_score = excluded.high_score WHERE excluded.high_score > high_score\`. Tests run it with \`["ada", 2000]\` (beats 900 → updates), \`["grace", 100]\` (loses to 1200 → no change, 0 rows changed), \`["grace", 1200]\` (a tie is not better → 0 rows changed), and \`["linus", 300]\` (new player → insert).\n\n${SCORES_MD}`,
       seed: SCORES_SEED,
       sql: 'INSERT INTO scores (player, high_score) VALUES (?, ?) ON CONFLICT (player) DO UPDATE SET high_score = excluded.high_score WHERE excluded.high_score > high_score',
       paramSets: [
         ['ada', 2000],
         ['grace', 100],
+        ['grace', 1200],
         ['linus', 300],
       ],
       verify: 'SELECT player, high_score FROM scores ORDER BY player',

@@ -1,0 +1,14 @@
+# Everything listed here stays out of the build context, so COPY can never send it into the image.
+node_modules
+.git
+.github
+.env
+*.db
+*.db-shm
+*.db-wal
+scenarios
+drills
+test
+.bootforge.json
+Dockerfile
+.dockerignore

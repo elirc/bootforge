@@ -71,42 +71,15 @@ Patterns** matter: redundancy is the only way to be more available than your par
       'The first option is the SLI (the measurement). The second sets a target for it over a window, which is the SLO. The third is an SLA, a contract with consequences, usually looser than the internal SLO so the team has warning before it is breached.',
   }),
   quiz({
-    slug: 'quiz-nines',
-    title: 'How long is 99.9%?',
-    skills: [SD, 'reliability'],
-    prompt: 'A service has a 99.9% availability SLO over a 30-day window. About how much total downtime does the error budget allow?',
-    options: ['About 4 minutes', 'About 43 minutes', 'About 7 hours', 'About 3 days'],
-    answer: 1,
-    hints: ['30 days x 24 hours x 60 minutes x 0.001.'],
-    explanation:
-      '43,200 minutes x 0.001 = 43.2 minutes. Each extra nine divides the budget by ten: 99.99% allows about 4.3 minutes a month, which is less than one slow rollback.',
-  }),
-  quiz({
     slug: 'quiz-burn-rate',
     title: 'What a burn rate means',
     skills: [SD, 'observability'],
     prompt: 'Over the last hour, 1% of requests failed. The SLO is 99.9% over 30 days. What is the burn rate, and what does it mean?',
-    options: [
-      '0.01: the budget is barely being used',
-      '1: exactly on budget',
-      '10: at this rate the whole 30-day budget would be gone in 3 days',
-      '99: the service is down',
-    ],
+    options: ["0.01: the budget is barely touched, so no one needs to be paged tonight", "1: exactly on budget", "10: at this rate the whole 30-day budget would be gone in 3 days", "99: the service is fully down, so every request in the window is failing"],
     answer: 2,
     hints: ['Burn rate = observed error rate / allowed error rate.'],
     explanation:
       'The allowed error rate is 0.1%, so 1% is a burn rate of 10. Sustained, it spends a 30-day budget in 30 / 10 = 3 days. Alerting on burn rate rather than raw error count makes the alert threshold mean the same thing for every service.',
-  }),
-  quiz({
-    slug: 'quiz-serial-availability',
-    title: 'Dependencies in series',
-    skills: [SD, 'reliability'],
-    prompt: 'Every request needs the API (99.9%) AND the database (99.9%), which fail independently. What availability can the request path achieve at best?',
-    options: ['99.9%', 'About 99.8%', '99.99%', '100%, because they back each other up'],
-    answer: 1,
-    hints: ['Both must be up: multiply.'],
-    explanation:
-      '0.999 x 0.999 = 0.998001, about 99.8%. Serial dependencies multiply, so each hard dependency lowers the ceiling. Only redundancy (parallel paths) raises it, which is why design docs list every hard dependency and its SLO.',
   }),
   outputEx({
     slug: 'output-error-budgets',
@@ -122,121 +95,6 @@ Patterns** matter: redundancy is the only way to be more available than your par
     hints: ['The window is 43,200 minutes; multiply by 1 - slo.'],
     explanation:
       '432, 43.2, 21.6, and 4.32 minutes. Rounding hides floating-point noise such as 43.200000000000045. Seeing the minutes next to each target is the fastest way to decide whether an SLO is realistic for a team that deploys daily.',
-  }),
-  outputEx({
-    slug: 'output-merge-outages',
-    title: 'Predict the output: overlapping alerts',
-    skills: [SD, 'observability'],
-    code: code`
-      const alerts = [[50, 60], [10, 30], [25, 40], [60, 65]];
-      const sorted = [...alerts].sort((a, b) => a[0] - b[0]);
-      const merged = [];
-      for (const [s, e] of sorted) {
-        const last = merged[merged.length - 1];
-        if (last && s <= last[1]) last[1] = Math.max(last[1], e);
-        else merged.push([s, e]);
-      }
-      const naive = alerts.reduce((n, [s, e]) => n + (e - s), 0);
-      const real = merged.reduce((n, [s, e]) => n + (e - s), 0);
-      console.log(JSON.stringify(merged), 'naive', naive, 'real', real);
-    `,
-    hints: ['Sort by start, then extend the last interval while the next one starts before it ends (touching counts).'],
-    explanation:
-      '[10,30] and [25,40] overlap into [10,40]; [50,60] and [60,65] touch and merge into [50,65]. Real downtime is 30 + 15 = 45 minutes, while naive summing reports 50. On a 43.2-minute budget that difference decides whether the SLO was breached.',
-  }),
-  fnEx({
-    slug: 'error-budget-minutes',
-    title: 'Error budget in minutes',
-    skills: [SD, 'reliability'],
-    prompt: code`
-      Export \`errorBudgetMinutes(slo, days)\`: the minutes of full outage allowed by an availability SLO over a window of \`days\`.
-      Compute \`(1 - slo) * days * 24 * 60\` and round to 2 decimals with \`Math.round(x * 100) / 100\`.
-    `,
-    fn: 'errorBudgetMinutes',
-    cases: [
-      { args: [0.999, 30], expect: 43.2 },
-      { args: [0.99, 7], expect: 100.8 },
-      { args: [0.9999, 30], expect: 4.32 },
-      { args: [0.995, 1], expect: 7.2 },
-      { args: [1, 30], expect: 0 },
-    ],
-    starter: code`
-      export function errorBudgetMinutes(slo, days) {
-        // your code here
-      }
-    `,
-    solution: code`
-      export function errorBudgetMinutes(slo, days) {
-        return Math.round((1 - slo) * days * 24 * 60 * 100) / 100;
-      }
-    `,
-    hints: ['A day has 1,440 minutes.', 'Round at the end to remove floating-point noise.'],
-    explanation:
-      'The budget is the SLO restated as a quantity a team can spend. Rounding matters because `1 - 0.999` is not exactly 0.001 in floating point; reports should never show 43.200000000000045 minutes.',
-  }),
-  fnEx({
-    slug: 'request-sli',
-    title: 'Compute a request-based SLI',
-    skills: [SD, 'observability'],
-    prompt: code`
-      Export \`requestSli(requests, maxLatencyMs)\`. Each request is \`{ status, ms }\`. A request is **good** when
-      \`status < 500\` AND \`ms <= maxLatencyMs\` (a 404 is the client's problem; a slow 200 still hurts users).
-      Return \`{ good, total, sli }\` where \`sli = good / total\` rounded to 4 decimals (\`Math.round(x * 10000) / 10000\`), and \`sli = 1\` when there are no requests.
-    `,
-    fn: 'requestSli',
-    cases: [
-      { args: [[{ status: 200, ms: 100 }, { status: 503, ms: 20 }, { status: 404, ms: 50 }, { status: 200, ms: 900 }], 300], expect: { good: 2, total: 4, sli: 0.5 } },
-      { args: [[{ status: 200, ms: 300 }, { status: 201, ms: 10 }, { status: 500, ms: 10 }], 300], expect: { good: 2, total: 3, sli: 0.6667 } },
-      { args: [[], 300], expect: { good: 0, total: 0, sli: 1 } },
-      { args: [[{ status: 499, ms: 1 }], 1], expect: { good: 1, total: 1, sli: 1 } },
-    ],
-    starter: code`
-      export function requestSli(requests, maxLatencyMs) {
-        // your code here
-      }
-    `,
-    solution: code`
-      export function requestSli(requests, maxLatencyMs) {
-        const total = requests.length;
-        const good = requests.filter((r) => r.status < 500 && r.ms <= maxLatencyMs).length;
-        const sli = total === 0 ? 1 : Math.round((good / total) * 10000) / 10000;
-        return { good, total, sli };
-      }
-    `,
-    hints: ['Good needs both conditions.', 'Guard the empty window before dividing.'],
-    explanation:
-      'The definition of "good" is the most important decision in an SLO, and it belongs in the design doc. Counting slow successes as bad keeps the SLI honest about what users feel; counting 4xx as good keeps client mistakes from consuming the service\'s budget.',
-  }),
-  fnEx({
-    slug: 'burn-rate',
-    title: 'Burn rate from an error fraction',
-    skills: [SD, 'observability'],
-    prompt: code`
-      Export \`burnRate(errorFraction, slo)\` = \`errorFraction / (1 - slo)\`, rounded to 2 decimals (\`Math.round(x * 100) / 100\`).
-      A burn rate of 1 spends exactly the budget over the window; 10 spends it ten times faster.
-    `,
-    fn: 'burnRate',
-    cases: [
-      { args: [0.01, 0.999], expect: 10 },
-      { args: [0.001, 0.999], expect: 1 },
-      { args: [0.0144, 0.999], expect: 14.4 },
-      { args: [0, 0.99], expect: 0 },
-      { args: [0.05, 0.99], expect: 5 },
-    ],
-    starter: code`
-      export function burnRate(errorFraction, slo) {
-        // your code here
-      }
-    `,
-    solution: code`
-      const round2 = (x) => Math.round(x * 100) / 100;
-      export function burnRate(errorFraction, slo) {
-        return round2(errorFraction / (1 - slo));
-      }
-    `,
-    hints: ['Allowed error rate is 1 - slo.', 'Divide, then round to remove floating-point noise.'],
-    explanation:
-      'Burn rate normalises error rates across services with different SLOs. A rate of 14.4 sustained for one hour spends 2% of a 30-day budget, which is why it is a common paging threshold.',
   }),
   fnEx({
     slug: 'alert-decision',
@@ -275,225 +133,6 @@ Patterns** matter: redundancy is the only way to be more available than your par
     hints: ['Write a helper `over(fraction, threshold)`.', 'The long window proves it is sustained; the short window proves it is still happening.'],
     explanation:
       'Requiring both a long and a short window filters out brief blips (long window not high) and alerts that keep firing after recovery (short window back to normal). This is how mature teams keep pages rare enough that people still respond to them.',
-  }),
-  fnEx({
-    slug: 'merge-outages',
-    title: 'Merge overlapping outage intervals',
-    skills: [SD, 'observability'],
-    prompt: code`
-      Alerts from different monitors overlap. Export \`mergeOutages(intervals)\`: \`intervals\` is an array of \`[start, end]\`
-      minute offsets in any order. Return the merged intervals sorted by start; intervals that overlap OR touch (\`next.start <= current.end\`) merge.
-      Do not mutate the input.
-    `,
-    fn: 'mergeOutages',
-    cases: [
-      { args: [[[50, 60], [10, 30], [25, 40], [60, 65]]], expect: [[10, 40], [50, 65]] },
-      { args: [[[0, 100], [10, 20]]], expect: [[0, 100]] },
-      { args: [[[5, 6], [1, 2]]], expect: [[1, 2], [5, 6]] },
-      { args: [[]], expect: [] },
-    ],
-    starter: code`
-      export function mergeOutages(intervals) {
-        // your code here
-        return intervals;
-      }
-    `,
-    solution: code`
-      export function mergeOutages(intervals) {
-        const sorted = intervals.map(([s, e]) => [s, e]).sort((a, b) => a[0] - b[0]);
-        const out = [];
-        for (const [s, e] of sorted) {
-          const last = out[out.length - 1];
-          if (last && s <= last[1]) last[1] = Math.max(last[1], e);
-          else out.push([s, e]);
-        }
-        return out;
-      }
-    `,
-    hints: ['Copy each pair before sorting so the caller\'s arrays stay untouched.', 'Extend the last merged interval with Math.max, since a contained interval must not shrink it.'],
-    explanation:
-      'Interval merging is the step that turns a pile of alerts into a defensible downtime number. The `Math.max` handles fully contained intervals such as [10, 20] inside [0, 100].',
-  }),
-  fnEx({
-    slug: 'composite-availability',
-    title: 'Availability of a dependency graph',
-    skills: [SD, 'reliability'],
-    prompt: code`
-      Export \`availability(node)\` where a node is a number (a component's availability, e.g. 0.999),
-      \`{ serial: [nodes] }\` (all must be up: multiply), or \`{ parallel: [nodes] }\` (redundant: up if ANY is up, \`1 - product of (1 - a)\`).
-      Nodes nest. Round the final result to 6 decimals with \`Math.round(x * 1e6) / 1e6\` (round only once, at the top level).
-    `,
-    fn: 'availability',
-    cases: [
-      { args: [0.999], expect: 0.999 },
-      { args: [{ serial: [0.999, 0.999] }], expect: 0.998001 },
-      { args: [{ parallel: [0.99, 0.99] }], expect: 0.9999 },
-      { args: [{ serial: [0.9995, { parallel: [0.99, 0.99] }, 0.999] }], expect: 0.998401 },
-      { args: [{ serial: [] }], expect: 1 },
-    ],
-    starter: code`
-      export function availability(node) {
-        // your code here
-      }
-    `,
-    solution: code`
-      function raw(node) {
-        if (typeof node === 'number') return node;
-        if (node.serial) return node.serial.reduce((p, n) => p * raw(n), 1);
-        return 1 - node.parallel.reduce((p, n) => p * (1 - raw(n)), 1);
-      }
-      export function availability(node) {
-        return Math.round(raw(node) * 1e6) / 1e6;
-      }
-    `,
-    hints: ['Write an unrounded recursive helper, then round once in the exported function.', 'Parallel: multiply the failure probabilities, then subtract from 1.'],
-    explanation:
-      'This recursive evaluation is how a design doc justifies its availability target: hard dependencies multiply down, redundancy multiplies failure probabilities down. It also shows why rounding belongs only at the edge, since rounding inside the recursion accumulates error.',
-  }),
-  fnEx({
-    slug: 'capacity-plan',
-    title: 'Capacity review: how many instances?',
-    skills: [SD, 'capacity-estimation'],
-    prompt: code`
-      Export \`instancesNeeded({ peakQps, perInstanceQps, headroomPct, spares })\`:
-      enough instances to serve \`peakQps\` increased by \`headroomPct\` percent, plus \`spares\` (N+1 so losing an instance does not overload the rest).
-      Use integer arithmetic to avoid floating-point surprises: \`Math.ceil(peakQps * (100 + headroomPct) / (100 * perInstanceQps)) + spares\`.
-    `,
-    fn: 'instancesNeeded',
-    cases: [
-      { args: [{ peakQps: 1000, perInstanceQps: 250, headroomPct: 0, spares: 0 }], expect: 4 },
-      { args: [{ peakQps: 1000, perInstanceQps: 250, headroomPct: 30, spares: 1 }], expect: 7 },
-      { args: [{ peakQps: 1200, perInstanceQps: 400, headroomPct: 50, spares: 1 }], expect: 6 },
-      { args: [{ peakQps: 1, perInstanceQps: 500, headroomPct: 100, spares: 2 }], expect: 3 },
-    ],
-    starter: code`
-      export function instancesNeeded({ peakQps, perInstanceQps, headroomPct, spares }) {
-        // your code here
-      }
-    `,
-    solution: code`
-      export function instancesNeeded({ peakQps, perInstanceQps, headroomPct, spares }) {
-        return Math.ceil((peakQps * (100 + headroomPct)) / (100 * perInstanceQps)) + spares;
-      }
-    `,
-    hints: ['Scale the peak by (100 + headroomPct) / 100 before dividing by per-instance throughput.', 'Round UP: half an instance is a whole instance.'],
-    explanation:
-      'Sizing for the peak plus headroom plus a spare is the core of a capacity review. Average load hides the moment that matters, and N+1 means a single instance failure (or a rolling deploy) does not push the rest past their limit.',
-  }),
-  fnEx({
-    slug: 'days-until-full',
-    title: 'Capacity review: when does the disk fill?',
-    skills: [SD, 'capacity-estimation'],
-    prompt: code`
-      Export \`daysUntilFull(capacityGb, usedGb, dailyGrowthGb, alertAtPct)\`. Return \`{ full, alert }\`:
-      - \`full\`: whole days until used storage reaches capacity: \`Math.floor((capacityGb - usedGb) / dailyGrowthGb)\`
-      - \`alert\`: whole days until usage reaches \`alertAtPct\` percent of capacity, same formula with the threshold \`capacityGb * alertAtPct / 100\`; 0 if already past it
-      - when \`dailyGrowthGb <= 0\`, both are \`null\` (never fills at this rate)
-    `,
-    fn: 'daysUntilFull',
-    cases: [
-      { args: [1000, 400, 10, 80], expect: { full: 60, alert: 40 } },
-      { args: [500, 450, 20, 80], expect: { full: 2, alert: 0 } },
-      { args: [100, 10, 0, 90], expect: { full: null, alert: null } },
-      { args: [2000, 100, 7, 50], expect: { full: 271, alert: 128 } },
-    ],
-    starter: code`
-      export function daysUntilFull(capacityGb, usedGb, dailyGrowthGb, alertAtPct) {
-        // your code here
-      }
-    `,
-    solution: code`
-      export function daysUntilFull(capacityGb, usedGb, dailyGrowthGb, alertAtPct) {
-        if (dailyGrowthGb <= 0) return { full: null, alert: null };
-        const days = (limit) => Math.max(0, Math.floor((limit - usedGb) / dailyGrowthGb));
-        return { full: days(capacityGb), alert: days((capacityGb * alertAtPct) / 100) };
-      }
-    `,
-    hints: ['Write one helper for "days until usage reaches a limit".', 'Clamp at 0 for a threshold already passed.'],
-    explanation:
-      'A capacity review answers "when do we need to act?", not just "are we fine today?". The alert threshold gives the team lead time (for example, to add a partition or archive old rows) before the disk-full incident.',
-  }),
-  fnEx({
-    slug: 'incident-timeline',
-    title: 'Postmortem timeline metrics',
-    skills: [SD, 'observability'],
-    prompt: code`
-      Export \`timelineMetrics(events)\`. Events are \`{ at: 'HH:MM', type }\` in ANY order (same day), with exactly one each of
-      types \`'start'\`, \`'detected'\`, \`'mitigated'\`, \`'resolved'\`, plus any number of \`'note'\` events to ignore.
-      Return minutes measured from \`start\`: \`{ toDetect, toMitigate, toResolve }\`, and \`userImpactMin\` = minutes from start to mitigated.
-    `,
-    fn: 'timelineMetrics',
-    cases: [
-      {
-        args: [[{ at: '10:20', type: 'mitigated' }, { at: '10:00', type: 'start' }, { at: '10:07', type: 'detected' }, { at: '11:45', type: 'resolved' }, { at: '10:10', type: 'note' }]],
-        expect: { toDetect: 7, toMitigate: 20, toResolve: 105, userImpactMin: 20 },
-      },
-      {
-        args: [[{ at: '23:10', type: 'start' }, { at: '23:59', type: 'resolved' }, { at: '23:15', type: 'detected' }, { at: '23:30', type: 'mitigated' }]],
-        expect: { toDetect: 5, toMitigate: 20, toResolve: 49, userImpactMin: 20 },
-      },
-      {
-        args: [[{ at: '09:05', type: 'detected' }, { at: '09:05', type: 'start' }, { at: '09:05', type: 'mitigated' }, { at: '09:06', type: 'resolved' }]],
-        expect: { toDetect: 0, toMitigate: 0, toResolve: 1, userImpactMin: 0 },
-      },
-    ],
-    starter: code`
-      export function timelineMetrics(events) {
-        // your code here
-      }
-    `,
-    solution: code`
-      export function timelineMetrics(events) {
-        const minutes = (hhmm) => {
-          const [h, m] = hhmm.split(':').map(Number);
-          return h * 60 + m;
-        };
-        const at = {};
-        for (const e of events) if (e.type !== 'note') at[e.type] = minutes(e.at);
-        const toMitigate = at.mitigated - at.start;
-        return { toDetect: at.detected - at.start, toMitigate, toResolve: at.resolved - at.start, userImpactMin: toMitigate };
-      }
-    `,
-    hints: ['Convert HH:MM to minutes since midnight.', 'Index the events by type, skipping notes, then subtract.'],
-    explanation:
-      'Time to detect, to mitigate, and to resolve are the numbers a postmortem tracks across incidents. A long time-to-detect points at observability work (better alerts); a long gap between mitigation and resolution is usually fine, because users stopped hurting at mitigation.',
-  }),
-  testAuthoring({
-    slug: 'test-budget-remaining',
-    title: 'Write tests for an error-budget calculator',
-    skills: [SD, 'testing'],
-    prompt: code`
-      A dashboard shows how much error budget remains. The contract of \`remaining(slo, total, bad)\`:
-      - allowed = (1 - slo) * total bad requests; the result is \`(allowed - bad) / allowed\`, a fraction of the budget left.
-      - It may go NEGATIVE when the budget is overspent (the dashboard must show how badly); it must not clamp at 0.
-      - With \`total === 0\` (no traffic yet) it returns 1.
-      - Results are floating point, so compare with a tolerance (for example \`Math.abs(got - want) < 1e-9\`), not exact equality:
-        two correct implementations may differ in the last bits.
-    `,
-    solution: code`
-      import assert from 'node:assert/strict';
-
-      export function verify(candidate) {
-        const near = (got, want) => assert.ok(Math.abs(got - want) < 1e-9, 'expected ' + want + ', got ' + got);
-        near(candidate(0.999, 100000, 0), 1);
-        near(candidate(0.999, 100000, 50), 0.5);
-        near(candidate(0.99, 1000, 10), 0);
-        near(candidate(0.999, 100000, 300), -2);
-        near(candidate(0.9, 50, 1), 0.8);
-        assert.equal(candidate(0.999, 0, 0), 1);
-      }
-    `,
-    candidates: [
-      ['accepts a correct implementation', '(slo, total, bad) => { if (total === 0) return 1; const allowed = (1 - slo) * total; return (allowed - bad) / allowed; }', true],
-      ['accepts an equivalent implementation with different rounding', '(slo, total, bad) => total === 0 ? 1 : 1 - bad / ((1 - slo) * total)', true],
-      ['rejects clamping an overspent budget at zero', '(slo, total, bad) => { if (total === 0) return 1; const a = (1 - slo) * total; return Math.max(0, (a - bad) / a); }', false],
-      ['rejects using slo instead of 1 - slo', '(slo, total, bad) => { if (total === 0) return 1; const a = slo * total; return (a - bad) / a; }', false],
-      ['rejects NaN for an empty window', '(slo, total, bad) => { const a = (1 - slo) * total; return (a - bad) / a; }', false],
-      ['rejects ignoring bad requests', '(slo, total, bad) => 1', false],
-    ],
-    hints: ['Include an overspent case so clamping is caught, and the empty window.', 'Compare with a tolerance; 1 - 0.999 is not exactly 0.001.'],
-    explanation:
-      'Budget numbers drive release decisions, so their calculator deserves real tests. The suite accepts two correct implementations that differ in floating-point details (which is why tolerance matters) and rejects the realistic defects: clamping, inverted SLO, and division by zero on a quiet day.',
   }),
   writtenEx({
     slug: 'postmortem-slo',
@@ -606,6 +245,8 @@ Patterns** matter: redundancy is the only way to be more available than your par
         expect: { availability: 0.9975, budgetUsed: 2.5, breached: true, worstDay: 0 },
       },
       { args: [[{ total: 0, bad: 0 }], 0.99], expect: { availability: 1, budgetUsed: 0, breached: false, worstDay: null } },
+      { args: [[{ total: 1, bad: 1 }, { total: 100, bad: 1 }], 0.99], expect: { availability: 0.9802, budgetUsed: 1.9802, breached: true, worstDay: 0 } },
+      { args: [[{ total: 10, bad: 5 }], 0.5], expect: { availability: 0.5, budgetUsed: 1, breached: false, worstDay: 0 } },
       {
         args: [[{ total: 0, bad: 0 }, { total: 500, bad: 5 }, { total: 1000, bad: 10 }], 0.99],
         expect: { availability: 0.99, budgetUsed: 1, breached: false, worstDay: 1 },
@@ -678,6 +319,10 @@ Patterns** matter: redundancy is the only way to be more available than your par
         args: [[{ start: 0, end: 1440 }, { start: 600, end: 700 }], { slo: 0.95, days: 1 }],
         expect: { outages: [[0, 1440]], downtime: 1440, longest: 1440, availability: 0, budget: 72, budgetUsed: 20, breached: true },
       },
+      {
+        args: [[{ start: 0, end: 720 }, { start: 900, end: 900 }], { slo: 0.5, days: 1 }],
+        expect: { outages: [[0, 720]], downtime: 720, longest: 720, availability: 0.5, budget: 720, budgetUsed: 1, breached: false },
+      },
     ],
     starter: code`
       export function sloReport(incidents, { slo, days }) {
@@ -715,7 +360,7 @@ Patterns** matter: redundancy is the only way to be more available than your par
     `,
     hints: [
       'Clip with Math.max(0, start) and Math.min(window, end), then drop pairs where end <= start.',
-      'Reuse the sort-and-extend merge from `merge-outages`.',
+      'Sort by start, then extend the last merged interval while the next one starts before (or exactly at) its end.',
       'Keep the unrounded budget for budgetUsed and breached; round only for display.',
     ],
     explanation:

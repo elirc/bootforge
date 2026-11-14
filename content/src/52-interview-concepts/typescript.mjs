@@ -61,7 +61,7 @@ TypeScript is erased when compiled. A \`User\` type annotation on \`await res.js
   quiz({
     slug: 'quiz-runtime-check', title: 'What does the annotation check?',
     prompt: '```ts\ntype User = { id: number; email: string };\nconst user: User = await res.json();\n```\n\nThe server actually sends `{ "id": "7" }`. What happens?',
-    options: ['Nothing at runtime; `user.id` is the string "7" and `user.email` is undefined', 'TypeScript throws a TypeError when the line runs', 'The compiler rejects the code', 'The id is converted to the number 7'],
+    options: ['Nothing; `user.id` is "7" and `user.email` is undefined', 'TypeScript throws a TypeError when the assignment runs', 'The compiler rejects the code, since the shape is unknown', 'The id is converted to the number 7 by the type annotation'],
     answer: 0,
     hints: ['Where do TypeScript types exist?'],
     explanation: 'Types are erased at compile time, and `res.json()` returns `any`, so the annotation is accepted and checks nothing. Validate untrusted data at runtime with a type guard or schema before trusting its type.',
@@ -86,13 +86,13 @@ TypeScript is erased when compiled. A \`User\` type annotation on \`await res.js
     steps: [
       { text: 'Start untyped: `function pick(obj, keys)`. The result type is unknown and typos in key names compile fine. We need the object\'s type, so add a type parameter: `pick<T>(obj: T, ...)`.',
         question: 'How should `keys` be typed so only real property names are allowed?',
-        options: ['`keys: string[]`', '`keys: K[]` with `K extends keyof T`', '`keys: T[]`'], answer: 1 },
+        options: ['`keys: string[]`, any property names', '`keys: K[]` with `K extends keyof T`', '`keys: (keyof any)[]` for flexibility'], answer: 1 },
       { text: '`keyof T` is the union of `T`\'s property names. A second type parameter `K extends keyof T` captures **which** keys this call uses, such as `"id" | "name"`.',
         question: 'What should the return type be?',
         options: ['`T`', '`Partial<T>`', '`Pick<T, K>`'], answer: 2 },
       { text: '`Pick<T, K>` is exactly "T with only the keys in K". `Partial<T>` would allow every key and make them optional, losing precision.',
         question: 'A key in `keys` is not actually present on the runtime object. What should the function do?',
-        options: ['Skip it', 'Set it to `null`', 'Throw an error'], answer: 0 },
+        options: ['Skip the missing key entirely', 'Set it to `null`', 'Throw an error'], answer: 0 },
       { text: 'Final version:\n\n```ts\nfunction pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Pick<T, K> {\n  const out = {} as Pick<T, K>;\n  for (const key of keys) {\n    if (key in obj) out[key] = obj[key];\n  }\n  return out;\n}\n```\n\nSkipping absent keys matters for optional properties: the result should not gain an `undefined` value the input never had.' },
     ],
     hints: ['Each step tightens one part of the signature.'],
@@ -349,7 +349,7 @@ function area(s: Shape): number {
   quiz({
     slug: 'quiz-narrow-null', title: 'Narrowing with typeof',
     prompt: '```ts\nfunction size(x: string[] | null | string) {\n  if (typeof x === "object") return x.length;\n  return x.length;\n}\n```\n\nWhat is wrong with this function?',
-    options: ['`typeof null` is "object", so `x` may be null in the first branch and `x.length` throws', 'Strings have no `length` property', '`typeof` cannot narrow union types', 'Nothing; it handles every case'],
+    options: ['`typeof null` is "object", so `x.length` can throw on null', 'Strings have no `length` property in a typeof branch', '`typeof` cannot narrow a union type that also includes null', 'Nothing; every member of the union is handled'],
     answer: 0,
     hints: ['List what `typeof` returns for each member of the union.'],
     explanation: 'Both arrays and `null` report `"object"`, so the first branch still includes `null` and strict TypeScript flags `x.length` as possibly null. Check `x === null` first, or use `Array.isArray(x)`.',

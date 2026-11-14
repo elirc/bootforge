@@ -1,0 +1,105 @@
+{
+  "id": "inventory-api",
+  "title": "Inventory API",
+  "summary": "Build a multi-location inventory API in your own editor: an append-only stock ledger, reservations that expire, atomic transfers, CSV import with idempotency keys, an indexed low-stock report, keyset pagination, tests graded against hidden bugs, and a one-page design doc.",
+  "prerequisites": ["express-api", "sql-data", "http-rest"],
+  "unlockAfter": ["fullstack-crud"],
+  "steps": [
+    {
+      "id": "schema",
+      "title": "Products, locations and migrations",
+      "xp": 50,
+      "lessons": ["/lesson/sql-data/mutations-and-modeling/constraints-and-integrity", "/lesson/data-access/transactions-lifecycle/migrations-seeding", "/lesson/sql-advanced/schema-integrity/schema-integrity"],
+      "skills": ["schema-design", "schema-migrations", "data-integrity"],
+      "keyIdeas": ["project-task-api/persistence/invariants-as-constraints", "data-access/transactions-lifecycle/migrations-append-only", "sql-advanced/schema-integrity/constraints-encode-rules"]
+    },
+    {
+      "id": "catalog",
+      "title": "Catalog endpoints",
+      "xp": 50,
+      "lessons": ["/lesson/express-api/handlers/crud-handlers", "/lesson/api-design/error-contracts/error-envelopes", "/lesson/api-design/validation-contracts/schema-validation"],
+      "skills": ["crud-validation", "error-contracts", "http-semantics"],
+      "keyIdeas": ["project-task-api/handlers/house-status-codes", "project-task-api/domain-model/validate-once-all-errors", "system-design-crud/concurrency/atomic-updates-over-read-modify-write"]
+    },
+    {
+      "id": "ledger",
+      "title": "An append-only stock ledger",
+      "xp": 80,
+      "lessons": ["/lesson/crud-updates/change-history/field-audit", "/lesson/sql-advanced/window-functions/window-aggregates", "/lesson/sql-advanced/transactions-upserts/transactions"],
+      "skills": ["audit-trail", "sql-transactions", "data-integrity", "sql-aggregation"],
+      "keyIdeas": ["sql-advanced/schema-integrity/normalize-then-denormalize-deliberately", "distributed-data/isolation-locking/anomaly-to-fix", "design-mock-loops/billing/immutable-invoices"]
+    },
+    {
+      "id": "reservations",
+      "title": "Reservations that expire",
+      "xp": 90,
+      "lessons": ["/lesson/system-design-crud/concurrency/races-atomic", "/lesson/system-design-crud/concurrency/versions-double-submit", "/lesson/data-access/transactions-lifecycle/cross-repo-transactions"],
+      "skills": ["sql-transactions", "idempotency", "timestamps", "consistency"],
+      "keyIdeas": ["system-design-crud/concurrency/atomic-updates-over-read-modify-write", "system-design-crud/concurrency/double-submit", "design-mock-loops/fresh-prompts/contention-hotspot"]
+    },
+    {
+      "id": "transfers",
+      "title": "Atomic transfers between locations",
+      "xp": 70,
+      "lessons": ["/lesson/distributed-data/isolation-locking/locks-deadlocks", "/lesson/system-design-crud/concurrency/races-atomic", "/lesson/read-node/crud-api/transactions"],
+      "skills": ["sql-transactions", "db-locking", "data-integrity"],
+      "keyIdeas": ["distributed-data/isolation-locking/lock-ordering", "data-access/transactions-lifecycle/use-case-owns-transaction", "sql-advanced/transactions-upserts/short-atomic-transactions", "fullstack-crud/data-layer/transactions-and-versions"]
+    },
+    {
+      "id": "csv-import",
+      "title": "CSV import with per-row errors and an idempotency key",
+      "xp": 80,
+      "lessons": ["/lesson/crud-lists/bulk-actions/bulk-endpoint", "/lesson/files-streams/transforms/csv-parsing", "/lesson/api-design/evolution-robustness/idempotency-etags"],
+      "skills": ["idempotency", "text-parsing", "request-validation"],
+      "keyIdeas": ["files-streams/transforms/csv-needs-a-parser", "crud-lists/bulk-actions/honest-partial-failure", "read-node/crud-ops/idempotency-key-storage", "design-mock-loops/bulk-io/upsert-by-natural-key", "fullstack-crud/api-patterns/etags-and-idempotency-keys"]
+    },
+    {
+      "id": "low-stock",
+      "title": "A low-stock report on an index",
+      "xp": 70,
+      "lessons": ["/lesson/sql-advanced/aggregation/group-having", "/lesson/sql-advanced/schema-integrity/indexes", "/lesson/system-design-crud/lists-search/search-reporting"],
+      "skills": ["sql-aggregation", "sql-subqueries", "scalability"],
+      "keyIdeas": ["sql-advanced/schema-integrity/index-for-the-query", "interview-concepts/databases/index-matches-query", "sql-advanced/subqueries-ctes/correlated-subquery-cost"]
+    },
+    {
+      "id": "pagination",
+      "title": "Cursor-paginated lists",
+      "xp": 70,
+      "lessons": ["/lesson/api-design/pagination-filtering/cursor-pagination", "/lesson/system-design-crud/lists-search/keyset-counts", "/lesson/fullstack-crud/api-patterns/pagination"],
+      "skills": ["pagination"],
+      "keyIdeas": ["project-task-api/lists-tests/list-contract", "api-design/pagination-filtering/stable-sort-tiebreaker", "react-patterns/server-state/merge-pages-by-id"]
+    },
+    {
+      "id": "tests",
+      "title": "Write the tests (graded against hidden bugs)",
+      "xp": 90,
+      "lessons": ["/lesson/testing-quality/test-design/boundaries", "/lesson/testing-quality/testable-design/injected-dependencies", "/lesson/testing-quality/quality-judgment/reviewing-suites"],
+      "skills": ["testing", "test-design", "edge-cases"],
+      "keyIdeas": ["project-task-api/lists-tests/test-over-http-fresh-db", "testing-quality/test-writing/suites-judged-by-bugs-caught", "testing-quality/testable-design/inject-time-and-randomness"]
+    },
+    {
+      "id": "alerts-outbox",
+      "title": "Low-stock alerts via an outbox and a worker",
+      "xp": 90,
+      "lessons": ["/lesson/background-jobs/outbox-observability/transactional-outbox", "/lesson/background-jobs/queues-workers/worker-loop", "/lesson/background-jobs/retries-failures/backoff", "/lesson/background-jobs/retries-failures/dead-letters", "/lesson/api-integrations/errors-retries/timeouts-retries"],
+      "skills": ["background-jobs", "outbox", "backoff-retry", "job-queues", "idempotency", "reliability"],
+      "keyIdeas": ["background-jobs/outbox-observability/outbox-same-transaction", "background-jobs/queues-workers/atomic-claim", "background-jobs/queues-workers/leases-mean-twice", "background-jobs/retries-failures/retry-transient-with-jitter", "background-jobs/retries-failures/dead-letter-replayable", "background-jobs/outbox-observability/watch-oldest-age", "background-jobs/outbox-observability/relay-is-at-least-once", "api-integrations/errors-retries/every-call-has-a-timeout", "api-integrations/errors-retries/classify-before-retry", "api-integrations/errors-retries/idempotency-key-per-operation", "system-design-crud/side-effects/outbox-for-side-effects"]
+    },
+    {
+      "id": "supplier-webhooks",
+      "title": "Receive supplier webhooks",
+      "xp": 80,
+      "lessons": ["/lesson/api-integrations/webhooks/signatures", "/lesson/api-integrations/webhooks/replay-processing", "/lesson/background-jobs/retries-failures/idempotent-handlers"],
+      "skills": ["webhook-security", "idempotency", "reliability"],
+      "keyIdeas": ["api-integrations/webhooks/verify-raw-body-hmac", "api-integrations/webhooks/dedupe-ack-fast-process-later", "background-jobs/retries-failures/idempotent-handlers", "auth-flows/mfa-totp/totp-window-no-reuse", "system-design-crud/side-effects/sign-webhooks"]
+    },
+    {
+      "id": "design-doc",
+      "title": "A one-page design doc and a README",
+      "xp": 50,
+      "lessons": ["/lesson/architecture-decisions/adrs/writing-adrs", "/lesson/api-design/error-contracts/choosing-status-codes"],
+      "skills": ["architecture-decisions", "system-design"],
+      "keyIdeas": ["architecture-decisions/adrs/adr-shape", "design-leveling/project-deep-dive/architecture-story-shape", "design-leveling/tradeoffs/tradeoff-sentence"]
+    }
+  ]
+}

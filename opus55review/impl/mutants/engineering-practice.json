@@ -1,0 +1,177 @@
+{
+ "course": "engineering-practice",
+ "generatedAt": "2026-11-14T01:54:23.875Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 213,
+ "mutable": 37,
+ "mutants": 165,
+ "killed": 154,
+ "survived": 11,
+ "exercisesWithSurvivors": 7,
+ "byClass": {
+  "mutate-input": {
+   "generated": 9,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 7,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 43,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 26,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 30,
+   "survived": 4
+  },
+  "off-by-one": {
+   "generated": 18,
+   "survived": 2
+  },
+  "guard-order": {
+   "generated": 9,
+   "survived": 4
+  },
+  "no-transaction": {
+   "generated": 6,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 3,
+   "survived": 1
+  },
+  "sql-drop-condition": {
+   "generated": 2,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 2,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 2,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 4,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 4,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "engineering-practice/practice/debugging/invoice-total": [
+   {
+    "class": "guard-order",
+    "description": "guard `!Array.isArray(lines)` and guard `!rates || !isInt(rates.discountBps, 0, 1` swapped",
+    "line": 4,
+    "diff": "  export function totalInvoice(lines, rates) {\n-   if (!Array.isArray(lines)) throw new Error('lines must be an array');\n-   if (!rates || !isInt(rates.discountBps, 0, 10000) || !isInt(rates.taxBps, 0, 10000)) throw new Error('invalid rates');\n+   if (!rates || !isInt(rates.discountBps, 0, 10000) || !isInt(rates.taxBps, 0, 10000)) throw new Error('invalid rates');\n+   if (!Array.isArray(lines)) throw new Error('lines must be an array');\n    let subtotal = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "engineering-practice/practice/debugging/notification-digest": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.id > b.id`",
+    "line": 10,
+    "diff": "    }\n-   mine.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));\n+   mine.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id >= b.id ? 1 : 0));\n    return mine.slice(0, limit);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 10,
+    "diff": "    }\n-   mine.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));\n+   mine.sort((a, b) => a.at - b.at || (a.id <= b.id ? -1 : a.id > b.id ? 1 : 0));\n    return mine.slice(0, limit);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "engineering-practice/practice/debugging/upload-metadata": [
+   {
+    "class": "guard-order",
+    "description": "guard `!Object.hasOwn(TYPES, ext)` and guard `typeof meta.mime !== 'string' || meta.mi` swapped",
+    "line": 10,
+    "diff": "    const ext = name.slice(dot + 1).toLowerCase();\n-   if (!Object.hasOwn(TYPES, ext)) throw new Error('unsupported type');\n-   if (typeof meta.mime !== 'string' || meta.mime.trim().toLowerCase() !== TYPES[ext]) throw new Error('mime mismatch');\n+   if (typeof meta.mime !== 'string' || meta.mime.trim().toLowerCase() !== TYPES[ext]) throw new Error('mime mismatch');\n+   if (!Object.hasOwn(TYPES, ext)) throw new Error('unsupported type');\n    if (!Number.isSafeInteger(meta.size) || meta.size < 1 || meta.size > 5000000) throw new Error('invalid size');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof meta.mime !== 'string' || meta.mi` and guard `!Number.isSafeInteger(meta.size) || meta` swapped",
+    "line": 11,
+    "diff": "    if (!Object.hasOwn(TYPES, ext)) throw new Error('unsupported type');\n-   if (typeof meta.mime !== 'string' || meta.mime.trim().toLowerCase() !== TYPES[ext]) throw new Error('mime mismatch');\n-   if (!Number.isSafeInteger(meta.size) || meta.size < 1 || meta.size > 5000000) throw new Error('invalid size');\n+   if (!Number.isSafeInteger(meta.size) || meta.size < 1 || meta.size > 5000000) throw new Error('invalid size');\n+   if (typeof meta.mime !== 'string' || meta.mime.trim().toLowerCase() !== TYPES[ext]) throw new Error('mime mismatch');\n    return { name, ext, mime: TYPES[ext], size: meta.size };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `dot <= 0`",
+    "line": 8,
+    "diff": "    const dot = name.lastIndexOf('.');\n-   if (dot <= 0) throw new Error('missing extension');\n+   if (dot < 0) throw new Error('missing extension');\n    const ext = name.slice(dot + 1).toLowerCase();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "engineering-practice/practice/migrations/money-to-cents": [
+   {
+    "class": "sql-compare-flip",
+    "description": "SQL `> → >=`",
+    "line": 6,
+    "diff": "    try {\n-     const bad = db.prepare('SELECT id FROM invoices WHERE abs(amount * 100 - round(amount * 100)) > 0.000001 LIMIT 1').get();\n+     const bad = db.prepare('SELECT id FROM invoices WHERE abs(amount * 100 - round(amount * 100)) >= 0.000001 LIMIT 1').get();\n      if (bad) throw new Error('invoice ' + bad.id + ' has a sub-cent amount');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no seed row sits exactly on the boundary value."
+   },
+   {
+    "class": "off-by-one",
+    "description": "SQL `LIMIT 1 → 2`",
+    "line": 6,
+    "diff": "    try {\n-     const bad = db.prepare('SELECT id FROM invoices WHERE abs(amount * 100 - round(amount * 100)) > 0.000001 LIMIT 1').get();\n+     const bad = db.prepare('SELECT id FROM invoices WHERE abs(amount * 100 - round(amount * 100)) > 0.000001 LIMIT 2').get();\n      if (bad) throw new Error('invoice ' + bad.id + ' has a sub-cent amount');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed data has no row past the limit."
+   }
+  ],
+  "engineering-practice/practice/migrations/normalized-email": [
+   {
+    "class": "off-by-one",
+    "description": "SQL `LIMIT 1 → 2`",
+    "line": 6,
+    "diff": "    try {\n-     const duplicate = db.prepare('SELECT lower(trim(email)) AS normalized FROM users GROUP BY lower(trim(email)) HAVING COUNT(*) > 1 LIMIT 1').get();\n+     const duplicate = db.prepare('SELECT lower(trim(email)) AS normalized FROM users GROUP BY lower(trim(email)) HAVING COUNT(*) > 1 LIMIT 2').get();\n      if (duplicate) throw new Error('duplicate normalized email');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed data has no row past the limit."
+   }
+  ],
+  "engineering-practice/practice/migrations/notification-prefs-table": [
+   {
+    "class": "guard-order",
+    "description": "guard `!Object.hasOwn(DEFAULTS, key)` and guard `typeof value !== 'boolean'` swapped",
+    "line": 10,
+    "diff": "    for (const [key, value] of Object.entries(raw)) {\n-     if (!Object.hasOwn(DEFAULTS, key)) throw new Error('user ' + user.id + ': unknown channel ' + key);\n-     if (typeof value !== 'boolean') throw new Error('user ' + user.id + ': ' + key + ' must be boolean');\n+     if (typeof value !== 'boolean') throw new Error('user ' + user.id + ': ' + key + ' must be boolean');\n+     if (!Object.hasOwn(DEFAULTS, key)) throw new Error('user ' + user.id + ': unknown channel ' + key);\n      merged[key] = value;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "engineering-practice/practice/systems-view/alert-decision": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `fraction >= threshold * (1 - slo) - 1e-12`",
+    "line": 2,
+    "diff": "  export function alertDecision({ h1, m5, h6, m30 }, slo) {\n-   const over = (fraction, threshold) => fraction >= threshold * (1 - slo) - 1e-12;\n+   const over = (fraction, threshold) => fraction > threshold * (1 - slo) - 1e-12;\n    if (over(h1, 14.4) && over(m5, 14.4)) return 'page';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 57
+}

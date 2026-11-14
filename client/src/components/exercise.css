@@ -166,3 +166,20 @@
   .ex-panel .md td code { white-space: nowrap; }
   .ex-panel .submission-history summary { overflow-wrap: anywhere; }
 }
+
+/* ---- e1-engine (wave 15): re-coding, confidence, surprise, help ladder ---- */
+.ex-panel .recode-banner { margin: 8px 0 10px; padding: 10px 14px; border: 1px solid var(--accent); border-left-width: 3px; border-radius: var(--radius); background: rgba(88, 166, 255, 0.08); font-size: 0.9rem; }
+[data-theme='light'] .ex-panel .recode-banner { background: rgba(9, 105, 218, 0.08); }
+.ex-panel .review-mode-note { margin: 4px 0 8px; }
+.ex-panel .ex-lesson-link { margin-left: auto; }
+.ex-panel .confidence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; width: 100%; }
+.ex-panel .surprised { margin-top: 10px; }
+.ex-panel .surprised-text { margin-top: 6px; }
+.ex-panel .review-next { margin: 6px 0 0; }
+.ex-panel .hint-case mark { background: rgba(210, 153, 34, 0.25); color: inherit; padding: 0 2px; border-radius: 3px; }
+.ex-panel .hint-case dl { margin: 6px 0; }
+.ex-panel .hint-parsons { margin: 6px 0; }
+@media (max-width: 700px) {
+  .ex-panel .ex-lesson-link { margin-left: 0; }
+  .ex-panel .confidence .chip { min-height: 38px; }
+}

@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. API tests run over real HTTP against a fresh database per test and assert status, body and side effects. [Testing the API](/lesson/project-task-api/lists-tests/api-tests)
+2. Shrink a failure to the smallest input and code that still fail; the minimal repro becomes the regression test. [Minimal reproductions](/lesson/debugging-craft/debugging-loop/minimal-repro)
+3. Repositories are tested against a real database (in-memory SQLite or a test Postgres), not mocks of the driver. [A repository over real SQLite](/lesson/data-access/repositories/repository-basics)
+
 ## Goal
 
 So far the checks told you whether the app works. From here on that is your job. You write an
@@ -38,7 +46,8 @@ Create one or more files in `test/` whose names end in `.test.js`. `npm test` (w
   await new Promise((resolve) => server.close(resolve));
   ```
 
-- Give every `fetch` a time limit with `signal: AbortSignal.timeout(5000)`, so a handler that never
+- Give every `fetch` a time limit, such as `signal: AbortSignal.timeout(20_000)` (generous, because the
+  check runs twelve copies of your suite at once), so a handler that never
   answers fails the test instead of hanging it.
 
 Write a small helper that does the setup and teardown and gives the test a function to call the API,
@@ -50,7 +59,7 @@ arrange, act, assert.
 Write at least 6 tests. Among them, cover these four behaviours; each one corresponds to a broken
 implementation your suite has to fail on:
 
-- A blank title is rejected with a 400 (the broken app accepts it).
+- A blank title is rejected with a 422 (the broken app accepts it).
 - A `PATCH` with an old version is a 409 and does not overwrite the newer data (the broken app lets
   the last write win).
 - One user cannot read another user's task (the broken app shows everyone's tasks).
@@ -58,6 +67,14 @@ implementation your suite has to fail on:
 
 Good tests assert on what the client can observe: status codes and response bodies. A test that
 passes whatever the server does (no assertions, or only `assert.ok(response)`) will not catch anything.
+
+### The bugs nobody tells you about
+
+The check also runs your suite against six more broken copies that this page does not describe.
+They do not decide the step: you pass once the four bugs above are caught. But the check prints a
+score, such as "Your suite catches 7 of 10 bugs", and names the area of each one you missed. A real
+suite is judged by the bugs nobody listed in advance, so treat the score as the actual grade and
+think about what else the earlier steps promised: every rule in steps 3 to 8 is a test you could write.
 
 ## Acceptance criteria
 
@@ -69,7 +86,8 @@ passes whatever the server does (no assertions, or only `assert.ok(response)`) w
 - [ ] Your tests fail when one user can read another user's task
 - [ ] Your tests fail when a deleted task still shows up in `GET /tasks`
 
-This check takes longer than the others (about 10 seconds), because it runs your suite six times.
+This check takes longer than the others (10 to 20 seconds), because it runs your suite twelve times,
+four at a time.
 
 ## If you are stuck
 

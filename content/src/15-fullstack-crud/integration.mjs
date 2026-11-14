@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 import { sqlTodoRepo, listMineHandler } from './capstone-alternates.mjs';
 
 const tokenOf = (payload) => Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -19,9 +20,11 @@ const validationLesson = lesson(
   'validation-pipeline',
   'Validation & Sanitization',
   `
-## The 400 factory
+## The 422 factory
 
 Every request body is a stranger. A **validation pipeline** turns strangers into trusted values in two steps: **sanitize** (trim strings, coerce the number-ish), then **validate** against a declarative spec, collecting *every* problem into a field-keyed error object the client can render next to its form inputs.
+
+The status follows the house rule ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)): a body that was read but breaks the spec is a **422** carrying every field error; **400** is only for a request that cannot be read at all (malformed JSON, a body that is not an object, a query value that does not parse).
 
 ### The spec format for this lesson
 
@@ -66,7 +69,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
       prompt: 'Why must "field is absent" be tested with `value === undefined` rather than `!value`?',
       options: [
         '`!value` is also true for 0, `""`, false, and null',
-        '`undefined` is faster to compare',
+        '`=== undefined` is faster, because it skips the truthiness conversion',
         '`!value` throws on undefined',
         'JSON bodies never contain falsy values, so both checks behave the same',
       ],
@@ -153,6 +156,8 @@ The ordering is a contract: absence is checked first (an absent optional field s
             { args: [-1, { min: 0, max: 5 }], expect: ['must be >= 0'] },
             { args: [9, { min: 0, max: 5 }], expect: ['must be <= 5'] },
             { args: [9, {}], expect: [] },
+            { args: [0, { min: 0, max: 5 }], expect: [] },
+            { args: [5, { min: 0, max: 5 }], expect: [] },
           ],
           sol: code`
             export function checkRange(value, { min, max }) {
@@ -241,6 +246,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
           },
         },
         { args: [{ title: 'x', extra: 'ignored' }, TODO_SPEC], expect: { ok: true } },
+        { args: [{ title: 'x', priority: 5 }, TODO_SPEC], expect: { ok: true } },
         {
           args: [{ slug: 'Bad Slug', n: -2 }, { slug: { type: 'string', pattern: '^[a-z-]+$' }, n: { type: 'number', min: 0, max: 1 } }],
           expect: { ok: false, errors: { slug: ['invalid format'], n: ['must be >= 0'] } },
@@ -348,6 +354,14 @@ The ordering is a contract: absence is checked first (an absent optional field s
           args: [{}, TODO_SPEC],
           expect: { ok: false, errors: { title: ['required'] } },
         },
+        {
+          args: [{ title: 'x', priority: ' 9 ' }, TODO_SPEC],
+          expect: { ok: false, errors: { priority: ['must be <= 5'] } },
+        },
+        {
+          args: [{ title: 'x', priority: '5' }, TODO_SPEC],
+          expect: { ok: true, value: { title: 'x', priority: 5 } },
+        },
       ],
       difficulty: 2,
       starter: 'export function cleanAndValidate(body, spec) {\n  // your code here\n}\n',
@@ -411,7 +425,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
       prompt: "The pipeline is sanitize → validate, in that order. What breaks if you validate first?",
       options: [
         "Honest input like '  3 ' fails a check its trimmed value would pass",
-        'Nothing — the two steps are independent',
+        'Nothing: the two steps are independent, so their order never changes a result',
         'Validation runs twice per field, so every error message appears in duplicate',
         'Sanitize would throw on invalid input',
       ],
@@ -494,7 +508,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
         },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           title: p.title,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}. Never mutate the input.`,
@@ -509,14 +523,14 @@ The ordering is a contract: absence is checked first (an absent optional field s
     ),
     codeEx({
       slug: 'validation-middleware-challenge',
-      title: 'Challenge: the 400 middleware',
+      title: 'Challenge: the 422 middleware',
       prompt: code`
         Express-style convention: handlers are \`(req, res)\`; tests build a fake \`res\`: \`{ statusCode: 200, body: undefined, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; } }\`.
 
         Export \`withValidation(spec, handler)\` returning a handler \`(req, res)\` that:
         1. Sanitizes \`req.body\` by the previous rules (spec'd present fields only; trim strings; clean string→number coercion for \`type: 'number'\`).
         2. Validates the sanitized body (same ordered rules and messages as \`validate\`).
-        3. On failure: \`res.status(400).json({ errors })\` and never call \`handler\`.
+        3. On failure: \`res.status(422).json({ errors })\` (the body was read; its fields break rules) and never call \`handler\`.
         4. On success: set \`req.body\` to the sanitized object and call \`handler(req, res)\`.
       `,
       difficulty: 3,
@@ -573,7 +587,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             const clean = sanitize(req.body, spec);
             const result = validate(clean, spec);
             if (!result.ok) {
-              res.status(400).json({ errors: result.errors });
+              res.status(422).json({ errors: result.errors });
               return;
             }
             req.body = clean;
@@ -596,7 +610,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             'assert.equal(res.statusCode, 201);',
         },
         {
-          name: 'invalid body: 400 with field-keyed errors, handler never runs',
+          name: 'invalid body: 422 with field-keyed errors, handler never runs',
           code:
             "const spec = { title: { required: true, type: 'string' }, priority: { type: 'number', min: 0, max: 5 } };\n" +
             'let called = false;\n' +
@@ -605,7 +619,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             'const res = mkRes();\n' +
             'wrapped({ body: { priority: 9 } }, res);\n' +
             'assert.equal(called, false);\n' +
-            'assert.equal(res.statusCode, 400);\n' +
+            'assert.equal(res.statusCode, 422);\n' +
             "assert.deepStrictEqual(res.body, { errors: { title: ['required'], priority: ['must be <= 5'] } });",
         },
         {
@@ -616,8 +630,21 @@ The ordering is a contract: absence is checked first (an absent optional field s
             MK_RES +
             'const res = mkRes();\n' +
             "wrapped({ body: { priority: 'abc' } }, res);\n" +
-            'assert.equal(res.statusCode, 400);\n' +
+            'assert.equal(res.statusCode, 422);\n' +
             "assert.deepStrictEqual(res.body, { errors: { priority: ['expected number'] } });",
+        },
+        {
+          name: 'min and max are inclusive',
+          code:
+            "const spec = { priority: { type: 'number', min: 0, max: 5 } };\n" +
+            'const seen = [];\n' +
+            'const wrapped = mod.withValidation(spec, (req) => { seen.push(req.body.priority); });\n' +
+            MK_RES +
+            "for (const priority of ['0', '5']) wrapped({ body: { priority } }, mkRes());\n" +
+            'assert.deepStrictEqual(seen, [0, 5]);\n' +
+            'const res = mkRes();\n' +
+            "wrapped({ body: { priority: '-1' } }, res);\n" +
+            "assert.deepStrictEqual([res.statusCode, res.body], [422, { errors: { priority: ['must be >= 0'] } }]);",
         },
       ],
       hints: [
@@ -679,7 +706,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       prompt: 'Why do services in this course return `{ ok: false, error }` for "todo not found" instead of throwing an exception?',
       options: [
         'Not-found is an expected outcome the call site must handle',
-        'Exceptions are not allowed in Node services',
+        'Node services cannot throw, because an uncaught exception stops the process',
         'Throwing is slower, and performance dominates the design',
         'Results and exceptions are interchangeable; this is pure style',
       ],
@@ -694,7 +721,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
         'Determinism: tests can assert exact ids and timestamps',
         'Faster execution, since Date.now() is slow',
         'Nothing — tests could monkey-patch the globals instead, which is equivalent and equally safe',
-        'It lets the service create ids without a database',
+        'It lets the service create unique ids without ever touching a database',
       ],
       answer: 0,
       explanation:
@@ -787,13 +814,13 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       title: 'Domain code → HTTP status',
       prompt: code`
         Export \`statusForError(code)\` mapping the service vocabulary to HTTP:
-        \`'NOT_FOUND'\` → 404, \`'CONFLICT'\` → 409, \`'VALIDATION'\` → 400, \`'UNAUTHORIZED'\` → 401, anything else → 500.
+        \`'NOT_FOUND'\` → 404, \`'CONFLICT'\` → 409, \`'VALIDATION'\` → 422, \`'UNAUTHORIZED'\` → 401, anything else → 500.
       `,
       fn: 'statusForError',
       cases: [
         { args: ['NOT_FOUND'], expect: 404 },
         { args: ['CONFLICT'], expect: 409 },
-        { args: ['VALIDATION'], expect: 400 },
+        { args: ['VALIDATION'], expect: 422 },
         { args: ['UNAUTHORIZED'], expect: 401 },
         { args: ['DATABASE_ON_FIRE'], expect: 500 },
       ],
@@ -803,7 +830,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
         const STATUS = {
           NOT_FOUND: 404,
           CONFLICT: 409,
-          VALIDATION: 400,
+          VALIDATION: 422,
           UNAUTHORIZED: 401,
         };
 
@@ -823,7 +850,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
 
         Export \`sendResult(res, result, successStatus = 200)\`:
         - ok result → \`res.status(successStatus).json(result.value)\`
-        - error result → \`res.status(statusForError(result.error.code)).json({ error: result.error })\` using the mapping from the previous exercise (404/409/400/401, else 500).
+        - error result → \`res.status(statusForError(result.error.code)).json({ error: result.error })\` using the mapping from the previous exercise (404/409/422/401, else 500).
       `,
       difficulty: 2,
       starter: code`
@@ -835,7 +862,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
         const STATUS = {
           NOT_FOUND: 404,
           CONFLICT: 409,
-          VALIDATION: 400,
+          VALIDATION: 422,
           UNAUTHORIZED: 401,
         };
 
@@ -1140,7 +1167,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
         Express-style convention: fake \`res\` as before (\`status(c)\` chains, \`json(b)\` records).
         Export \`makeCreateTodoHandler(service)\` returning a handler \`(req, res)\` that:
         1. Calls \`service.create(req.body.title)\`.
-        2. Sends the Result exactly like \`sendResult\` with success status **201** (ok → \`res.status(201).json(value)\`; error → status from the code map NOT_FOUND 404 / CONFLICT 409 / VALIDATION 400 / UNAUTHORIZED 401 / else 500, body \`{ error }\`).
+        2. Sends the Result exactly like \`sendResult\` with success status **201** (ok → \`res.status(201).json(value)\`; error → status from the code map NOT_FOUND 404 / CONFLICT 409 / VALIDATION 422 / UNAUTHORIZED 401 / else 500, body \`{ error }\`).
       `,
       difficulty: 3,
       starter: code`
@@ -1154,7 +1181,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
         const STATUS = {
           NOT_FOUND: 404,
           CONFLICT: 409,
-          VALIDATION: 400,
+          VALIDATION: 422,
           UNAUTHORIZED: 401,
         };
 
@@ -1183,14 +1210,14 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
             "assert.deepStrictEqual(res.body, { id: 'id-1', title: 'Ship it', done: false, createdAt: 7 });",
         },
         {
-          name: 'validation failure: 400',
+          name: 'validation failure: 422',
           code:
             "const service = { create: () => ({ ok: false, error: { code: 'VALIDATION', message: 'title is required' } }) };\n" +
             'const handler = mod.makeCreateTodoHandler(service);\n' +
             MK_RES +
             'const res = mkRes();\n' +
             'handler({ body: {} }, res);\n' +
-            'assert.equal(res.statusCode, 400);\n' +
+            'assert.equal(res.statusCode, 422);\n' +
             "assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'title is required' } });",
         },
         {
@@ -1270,7 +1297,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
       options: [
         'Rollback is dropping the failed op from `pending`',
         'Projection is faster, since reading a stored array copies it on every render',
-        'Stored arrays cannot be rendered by UI frameworks',
+        'UI frameworks cannot render an array that is stored in component state',
         'It avoids keeping serverItems in memory',
       ],
       answer: 0,
@@ -1381,7 +1408,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
         },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           title: p.title,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}. Pure: never mutate the inputs.`,
@@ -1394,7 +1421,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'project-state',
       title: 'project: what the user sees',
       prompt: code`
@@ -1742,7 +1769,7 @@ const capstoneLesson = lesson(
   `
 ## Everything, wired together
 
-This final lesson builds a working (simulated) todos API out of the course's parts: route matching → auth middleware → validation → service rules → repository → response envelope. The convention throughout:
+This lesson wires the course's parts into one todos API: route matching → auth middleware → validation → service rules → repository → response envelope. It is a **rehearsal**: requests and responses here are plain objects, so you can run it in the browser. The real assembly is the task-api project in your own editor (linked at the end of this lesson), with Express, SQLite and tests checked by \`bf check\`. The convention in these drills:
 
 - Requests are plain objects: \`{ method, path, params, query, body, headers }\`.
 - Tests build a fake \`res\` recorder: \`{ statusCode: 200, body: undefined, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; } }\`.
@@ -1782,12 +1809,12 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       options: [
         'So unauthenticated callers cost no further work and learn nothing',
         'Auth sets the session cookie, which the body parser needs to read the body',
-        'The order never matters as long as all three run',
-        'Because 401 is numerically greater than 400',
+        'The order never matters, as long as all three checks run before the service',
+        'Because 401 is numerically lower than 422',
       ],
       answer: 0,
       explanation:
-        'Order is both economics and security: rejecting at the door costs one header parse, and an anonymous caller must not be able to probe which bodies validate or which ids exist (a 400-before-401 would leak exactly that). Generally: cheapest and most security-critical checks first.',
+        'Order is both economics and security: rejecting at the door costs one header parse, and an anonymous caller must not be able to probe which bodies validate or which ids exist (a 422-before-401 would leak exactly that). Generally: cheapest and most security-critical checks first.',
     }),
     quiz({
       slug: 'quiz-status-codes',
@@ -2073,7 +2100,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       prompt: code`
         Fake-res convention as usual. Export \`makeCreateHandler({ repo, now, idGen, nowMs })\` returning a handler \`(req, res)\` for \`POST /todos\` that runs the full stack in order:
         1. **Auth**: \`req.headers.authorization\` must be \`'Bearer <token>'\` with token = base64url JSON \`{ sub: string, exp: number }\` and \`exp > nowMs\`. Failures → 401 with \`{ error: 'missing token' | 'invalid token' | 'token expired' }\` (same rules as the auth lesson).
-        2. **Validate**: \`req.body.title\` must be a string that is non-blank after trim → else 400 \`{ errors: { title: ['required'] } }\`.
+        2. **Validate**: \`req.body.title\` must be a string that is non-blank after trim → else 422 \`{ errors: { title: ['required'] } }\`.
         3. **Create**: \`{ id: idGen(), title: trimmed, done: false, createdAt: now(), ownerId: payload.sub }\`, insert via \`repo.insert\`, respond **201** with the todo.
       `,
       difficulty: 3,
@@ -2117,7 +2144,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             }
             const title = req.body?.title;
             if (typeof title !== 'string' || title.trim() === '') {
-              res.status(400).json({ errors: { title: ['required'] } });
+              res.status(422).json({ errors: { title: ['required'] } });
               return;
             }
             const todo = {
@@ -2175,7 +2202,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             "assert.deepStrictEqual(res.body, { error: 'token expired' });",
         },
         {
-          name: 'authenticated but blank title: 400 with field errors',
+          name: 'authenticated but blank title: 422 with field errors',
           code:
             'const repo = { insert: () => {} };\n' +
             "const handler = mod.makeCreateHandler({ repo, now: () => 0, idGen: () => 'x', nowMs: 10 });\n" +
@@ -2183,8 +2210,22 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             MK_RES +
             'const res = mkRes();\n' +
             "handler({ headers: { authorization: 'Bearer ' + token }, body: { title: '   ' } }, res);\n" +
-            'assert.equal(res.statusCode, 400);\n' +
+            'assert.equal(res.statusCode, 422);\n' +
             "assert.deepStrictEqual(res.body, { errors: { title: ['required'] } });",
+        },
+        {
+          name: 'auth edges: a bare "Bearer ", exp equal to now, and a token whose payload is null',
+          code:
+            'const repo = { insert: () => {} };\n' +
+            "const handler = mod.makeCreateHandler({ repo, now: () => 0, idGen: () => 'x', nowMs: 1000 });\n" +
+            MK_RES +
+            "const run = (authorization, res) => handler({ headers: { authorization }, body: { title: 'ok' } }, res);\n" +
+            "const at = (p) => 'Bearer ' + Buffer.from(JSON.stringify(p)).toString('base64url');\n" +
+            "for (const [authorization, error] of [['Bearer ', 'missing token'], [at({ sub: 'u1', exp: 1000 }), 'token expired'], [at(null), 'invalid token']]) {\n" +
+            '  const res = mkRes();\n' +
+            '  run(authorization, res);\n' +
+            "  assert.deepStrictEqual([res.statusCode, res.body], [401, { error }], 'authorization ' + JSON.stringify(authorization));\n" +
+            '}',
         },
       ],
       hints: [
@@ -2200,7 +2241,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       title: 'Challenge: makeApi() — in-memory todos',
       prompt: code`
         Fake-res convention as usual. Export \`makeApi()\` returning \`{ handle(req, res) }\` with in-memory state in the closure and these routes (match on \`req.method\` and \`req.path\`; the \`:id\` segment is numeric — convert with \`Number(...)\`):
-        - \`POST /todos\` — body \`{ title }\`; missing/non-string/blank-after-trim → 400 \`{ error: 'title is required' }\`; else create \`{ id, title: trimmed, done: false }\` (ids 1, 2, 3, ... in creation order, never reused) → 201 with the todo.
+        - \`POST /todos\` — body \`{ title }\`; missing/non-string/blank-after-trim → 422 \`{ error: 'title is required' }\`; else create \`{ id, title: trimmed, done: false }\` (ids 1, 2, 3, ... in creation order, never reused) → 201 with the todo.
         - \`GET /todos\` — 200 with the array of all todos (creation order).
         - \`GET /todos/:id\` — 200 with the todo, or 404 \`{ error: 'not found' }\`.
         - \`PATCH /todos/:id\` — merge \`body.title\` (string) and/or \`body.done\` (boolean) if present; ignore other fields; 200 with the updated todo, or 404.
@@ -2233,7 +2274,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
               if (method === 'POST' && path === '/todos') {
                 const title = req.body?.title;
                 if (typeof title !== 'string' || title.trim() === '') {
-                  res.status(400).json({ error: 'title is required' });
+                  res.status(422).json({ error: 'title is required' });
                   return;
                 }
                 const todo = { id: nextId++, title: title.trim(), done: false };
@@ -2332,13 +2373,13 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             "assert.equal(res.body.id, 2, 'deleted ids must never be reused');",
         },
         {
-          name: 'blank title 400; unknown routes 404',
+          name: 'blank title 422; unknown routes 404',
           code:
             'const api = mod.makeApi();\n' +
             MK_RES +
             'let res = mkRes();\n' +
             "api.handle({ method: 'POST', path: '/todos', body: { title: '  ' }, headers: {}, query: {}, params: {} }, res);\n" +
-            'assert.equal(res.statusCode, 400);\n' +
+            'assert.equal(res.statusCode, 422);\n' +
             "assert.deepStrictEqual(res.body, { error: 'title is required' });\n" +
             'res = mkRes();\n' +
             "api.handle({ method: 'GET', path: '/users', body: null, headers: {}, query: {}, params: {} }, res);\n" +
@@ -2361,7 +2402,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       title: 'Challenge: SQL-backed makeApi(db)',
       prompt: code`
         Fake-res convention as usual. Export \`makeApi(db)\` — same routes and status codes as the in-memory version, but backed by the table \`todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)\` (already created by the test; \`done\` is 0/1 in responses):
-        - \`POST /todos\` — blank/missing title → 400 \`{ error: 'title is required' }\`; else INSERT (trimmed title), 201 with \`{ id, title, done: 0 }\` (id from \`Number(info.lastInsertRowid)\`).
+        - \`POST /todos\` — blank/missing title → 422 \`{ error: 'title is required' }\`; else INSERT (trimmed title), 201 with \`{ id, title, done: 0 }\` (id from \`Number(info.lastInsertRowid)\`).
         - \`GET /todos\` — 200, all rows ordered by id, each spread into a plain object.
         - \`GET /todos/:id\` — 200 with the row or 404 \`{ error: 'not found' }\`.
         - \`PATCH /todos/:id\` — \`body.title\` (string) and/or \`body.done\` (0 or 1 number) if present; 200 with the updated row, or 404.
@@ -2395,7 +2436,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
               if (method === 'POST' && path === '/todos') {
                 const title = req.body?.title;
                 if (typeof title !== 'string' || title.trim() === '') {
-                  res.status(400).json({ error: 'title is required' });
+                  res.status(422).json({ error: 'title is required' });
                   return;
                 }
                 const info = db.prepare('INSERT INTO todos (title) VALUES (?)').run(title.trim());
@@ -2508,10 +2549,24 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             MK_RES +
             'let res = mkRes();\n' +
             "api.handle({ method: 'POST', path: '/todos', body: {}, headers: {}, query: {}, params: {} }, res);\n" +
-            'assert.equal(res.statusCode, 400);\n' +
+            'assert.equal(res.statusCode, 422);\n' +
             'res = mkRes();\n' +
             "api.handle({ method: 'GET', path: '/nope', body: null, headers: {}, query: {}, params: {} }, res);\n" +
             'assert.equal(res.statusCode, 404);',
+        },
+        {
+          name: 'GET /todos lists in id order even when SQLite scans backwards',
+          code:
+            "const { DatabaseSync } = await import('node:sqlite');\n" +
+            "const db = new DatabaseSync(':memory:');\n" +
+            "db.exec('CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);');\n" +
+            'const api = mod.makeApi(db);\n' +
+            MK_RES +
+            "for (const title of ['a', 'b', 'c']) api.handle({ method: 'POST', path: '/todos', body: { title }, headers: {}, query: {}, params: {} }, mkRes());\n" +
+            "db.exec('PRAGMA reverse_unordered_selects = ON;');\n" +
+            'const res = mkRes();\n' +
+            "api.handle({ method: 'GET', path: '/todos', body: null, headers: {}, query: {}, params: {} }, res);\n" +
+            "assert.deepStrictEqual(res.body.map((t) => t.id), [1, 2, 3], 'GET /todos must say ORDER BY id');",
         },
       ],
       hints: [
@@ -2674,6 +2729,32 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             'const res = mkRes();\n' +
             "api.handle({ method: 'POST', path: '/todos', headers: {}, query: {}, body: {}, params: {} }, res);\n" +
             'assert.equal(res.statusCode, 404);',
+        },
+        {
+          name: 'auth edges: a bare "Bearer ", exp equal to now, and a token whose payload is null',
+          code:
+            "const api = mod.makeApi({ todos: [{ id: 1, title: 'a', done: false }], nowMs: 1000 });\n" +
+            MK_RES +
+            "const run = (authorization, res) => api.handle({ method: 'GET', path: '/todos', headers: { authorization }, query: {}, body: null, params: {} }, res);\n" +
+            "const at = (p) => 'Bearer ' + Buffer.from(JSON.stringify(p)).toString('base64url');\n" +
+            "for (const [authorization, error] of [['Bearer ', 'missing token'], [at({ sub: 'u1', exp: 1000 }), 'token expired'], [at(null), 'invalid token']]) {\n" +
+            '  const res = mkRes();\n' +
+            '  run(authorization, res);\n' +
+            "  assert.deepStrictEqual([res.statusCode, res.body], [401, { error }], 'authorization ' + JSON.stringify(authorization));\n" +
+            '}',
+        },
+        {
+          name: 'page 0 falls back to page 1',
+          code:
+            'const todos = [];\n' +
+            "for (let i = 1; i <= 5; i++) todos.push({ id: i, title: 't' + i, done: false });\n" +
+            'const api = mod.makeApi({ todos, nowMs: 0 });\n' +
+            "const token = Buffer.from(JSON.stringify({ sub: 'u1', exp: 99 })).toString('base64url');\n" +
+            MK_RES +
+            'const res = mkRes();\n' +
+            "api.handle({ method: 'GET', path: '/todos', headers: { authorization: 'Bearer ' + token }, query: { page: '0', limit: '2' }, body: null, params: {} }, res);\n" +
+            'assert.deepStrictEqual(res.body.data.map((t) => t.id), [1, 2]);\n' +
+            'assert.deepStrictEqual(res.body.meta, { page: 1, totalPages: 3, total: 5 });',
         },
       ],
       hints: [

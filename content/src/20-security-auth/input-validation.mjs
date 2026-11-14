@@ -515,8 +515,9 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
         Return \`<a href="HREF">TEXT</a>\` with no extra whitespace, where:
 
         - HREF is the url only when it starts with \`http://\` or \`https://\` (scheme compared case-insensitively) or is a
-          site-relative path starting with a single \`/\` (not \`//\`). Any other url, such as \`javascript:\`, \`data:\`,
-          \`//evil.example\` or one with leading spaces, becomes \`#\`.
+          site-relative path starting with a single \`/\` (not \`//\`). Any url containing a backslash or a control character
+          (codes 0–31 and 127; browsers strip tab and newline, so \`/<tab>/evil.example\` acts like \`//evil.example\`)
+          becomes \`#\`, and so does any other url, such as \`javascript:\`, \`data:\`, \`//evil.example\` or one with leading spaces.
         - Both HREF and TEXT are escaped with the five-entity HTML escaper (\`&\` first, then \`<\`, \`>\`, \`"\`, \`'\`), because
           escaping matters inside an attribute too.
       `,
@@ -531,6 +532,8 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
         { args: [{ url: ' JavaScript:alert(1)', text: 'x' }], expect: '<a href="#">x</a>' },
         { args: [{ url: '/settings', text: "Tom's page" }], expect: '<a href="/settings">Tom&#39;s page</a>' },
         { args: [{ url: '//evil.example', text: 'x' }], expect: '<a href="#">x</a>' },
+        { args: [{ url: '/\t/evil.example', text: 'x' }], expect: '<a href="#">x</a>' },
+        { args: [{ url: '/\\evil.example', text: 'x' }], expect: '<a href="#">x</a>' },
         { args: [{ url: 'HTTPS://EXAMPLE.COM', text: 'x' }], expect: '<a href="HTTPS://EXAMPLE.COM">x</a>' },
       ],
       starter: code`
@@ -553,6 +556,7 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
         }
 
         function safeHref(url) {
+          if (/[\\x00-\\x1f\\x7f\\\\]/.test(url)) return '#';
           const lower = url.toLowerCase();
           if (lower.startsWith('https://') || lower.startsWith('http://')) return url;
           if (url.startsWith('/') && !url.startsWith('//')) return url;

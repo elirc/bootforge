@@ -6,14 +6,14 @@ import './onboarding.css';
 
 const LEVELS: { id: ProfileInput['level']; title: string; help: string }[] = [
   { id: 'new', title: 'New to JavaScript', help: 'Start at the beginning and take every lesson.' },
-  { id: 'working', title: 'I write JS/TS at work', help: 'Skip what you know with a quick skill check per course.' },
+  { id: 'working', title: 'I write JS/TS at work', help: 'Skip what you know with a 15-minute placement check per course.' },
   { id: 'senior', title: 'Senior, filling gaps', help: 'Test out fast and go straight to the gaps.' },
 ];
 
 const TIMES: { id: ProfileInput['minutes']; title: string; help: string }[] = [
-  { id: 10, title: '10 minutes', help: 'Daily goal 20 XP' },
-  { id: 20, title: '20 minutes', help: 'Daily goal 50 XP' },
-  { id: 40, title: '40 minutes', help: 'Daily goal 100 XP' },
+  { id: 10, title: '10 minutes', help: 'Sessions of about 10 min · goal 20 XP' },
+  { id: 20, title: '20 minutes', help: 'Sessions of about 20 min · goal 50 XP' },
+  { id: 40, title: '40 minutes', help: 'Sessions of about 40 min · goal 100 XP' },
 ];
 
 /**
@@ -102,7 +102,7 @@ export function ProfileForm({ current, onSaved, submitLabel = 'Save', children }
 export function Onboarding({ onSaved, onSkip }: { onSaved: (profile: Profile) => void; onSkip: () => void }) {
   return <section className="onboarding surface-card" aria-labelledby="onboarding-title">
     <h2 id="onboarding-title">Set up your path</h2>
-    <p className="muted">Three quick questions so Today can suggest the right next lesson. You can change them later in Settings.</p>
+    <p className="muted">Three quick questions so Today can size your daily session and suggest the right next lesson. You can change them later in Settings.</p>
     <ProfileForm onSaved={onSaved} submitLabel="Save and start">
       <button type="button" className="btn ghost onboarding-skip" onClick={onSkip}>Skip for now</button>
     </ProfileForm>

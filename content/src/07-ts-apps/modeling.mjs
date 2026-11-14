@@ -1,4 +1,7 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { tsVariant, NO_ESCAPE, openWith } from './_core.mjs';
+import { withCore } from './explain.mjs';
+import schemaFirstLesson from './schema-first.mjs';
 
 // ---------- Lesson: discriminated-unions ----------
 
@@ -47,10 +50,10 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       slug: 'quiz-discriminant',
       prompt: 'What makes a field usable as a discriminant in a union?',
       options: [
-        'It must be named `kind`',
-        'Each union member gives it a different literal type (e.g. `kind: "square"` vs `kind: "rect"`)',
-        'It must be a number',
-        'It must be optional',
+        "It must be named `kind`, which the compiler treats specially",
+        "Each member gives it a different literal type, like `\"square\"` and `\"rect\"`",
+        "It must be a number, so members can be compared by size",
+        "It must be optional, so a member can leave it out",
       ],
       answer: 1,
       explanation:
@@ -61,10 +64,10 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       prompt:
         'Inside this code, why does `result.value` compile in the first branch but error in the second?\n```ts\nif (result.ok) {\n  use(result.value);\n} else {\n  use(result.value); // error\n}\n```',
       options: [
-        'TypeScript narrows the union by the `ok` check: the true branch is `{ ok: true; value: T }`, the false branch has no `value`',
-        'The else branch runs before value is assigned',
-        '`value` is private in the error member',
-        'It is a TypeScript bug',
+        "The `ok` check narrows the union; only the true branch has `value`",
+        "The else branch runs before `value` has been assigned by the API call",
+        "`value` is private in the error member, so only the success branch sees it",
+        "TypeScript cannot follow `if` statements, so the second access is a false alarm",
       ],
       answer: 0,
       explanation:
@@ -74,10 +77,10 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       slug: 'quiz-exhaustive',
       prompt: 'You add a new member `{ kind: "circle"; radius: number }` to `Shape`. What does the `never` trick in a switch buy you?\n```ts\ndefault: {\n  const unreachable: never = shape;\n  return unreachable;\n}\n```',
       options: [
-        'It silently ignores unknown shapes',
-        'Every switch missing the new `circle` case becomes a compile error, pointing you at the code to update',
-        'It throws at runtime for circles',
-        'Nothing — `never` is only documentation',
+        "It silently ignores unknown shapes so old code keeps working",
+        "Every switch missing a `circle` case stops compiling, pointing at the code",
+        "It throws at runtime when a circle reaches the `default` branch, nothing more",
+        "Nothing: `never` is documentation, and the compiler ignores it",
       ],
       answer: 1,
       explanation:
@@ -114,24 +117,33 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
         {
           slug: 'area',
           fn: 'area',
-          desc: "computes the area of `{ kind: 'square'; size }` (size²), `{ kind: 'rect'; width; height }` (width × height), or `{ kind: 'triangle'; base; height }` (base × height ÷ 2). Switch on `shape.kind`",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: "Export a type `Shape`, a union of `{ kind: 'square'; size: number }`, `{ kind: 'rect'; width: number; height: number }` and `{ kind: 'triangle'; base: number; height: number }`, and `area(shape)`: size² for a square, width × height for a rect, base × height ÷ 2 for a triangle. Switch on `shape.kind`, ideally ending with an exhaustive `never` check. The starter has no types: a square with a `width` must not compile. No `any`, no `as`.",
+          typeTests: `
+// test: Shape is the union of the three members
+const shape: Expect<Equal<mod.Shape, { kind: 'square'; size: number } | { kind: 'rect'; width: number; height: number } | { kind: 'triangle'; base: number; height: number }>> = true;
+// test: area takes a Shape and returns a number
+const params: Expect<Equal<Parameters<typeof mod.area>, [shape: mod.Shape]>> = true;
+const result: Expect<Equal<ReturnType<typeof mod.area>, number>> = true;
+// test: a square has no width
+// @ts-expect-error
+mod.area({ kind: 'square', width: 3 });
+`,
           cases: [
             { args: [{ kind: 'square', size: 3 }], expect: 9 },
             { args: [{ kind: 'rect', width: 2, height: 5 }], expect: 10 },
             { args: [{ kind: 'triangle', base: 6, height: 4 }], expect: 12 },
           ],
           starter: code`
-            type Shape =
-              | { kind: 'square'; size: number }
-              | { kind: 'rect'; width: number; height: number }
-              | { kind: 'triangle'; base: number; height: number };
+            export type Shape = unknown; // a union of three members, told apart by kind
 
-            export function area(shape: Shape): number {
+            export function area(shape) {
               // switch on shape.kind
             }
           `,
           sol: code`
-            type Shape =
+            export type Shape =
               | { kind: 'square'; size: number }
               | { kind: 'rect'; width: number; height: number }
               | { kind: 'triangle'; base: number; height: number };
@@ -144,10 +156,14 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
                   return shape.width * shape.height;
                 case 'triangle':
                   return (shape.base * shape.height) / 2;
+                default: {
+                  const unreachable: never = shape;
+                  return unreachable;
+                }
               }
             }
           `,
-          hint: 'One case per kind; each case may use only that member’s fields.',
+          hints: ['Each member is an object type with its own literal `kind`; join them with `|`.', 'One case per kind; each case may use only that member’s fields. In `default`, assign `shape` to a `never` variable.'],
           why: 'Each case body sees a narrowed shape: `shape.size` only exists in the square branch. The compiler verifies you used the right fields per kind — write `shape.width` under `case "square"` and it refuses, which is exactly the bug class this pattern eliminates.',
         },
         {
@@ -230,6 +246,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
         },
         {
           slug: 'scale-shape',
+          pure: true,
           fn: 'scaleShape',
           desc: 'returns a NEW shape of the same kind with every dimension multiplied by `factor` (square: size; rect: width and height; triangle: base and height). Do not mutate the input',
           cases: [
@@ -268,20 +285,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           why: 'A union-in, union-out transformer: each branch constructs a new literal of the same member type, so the output is still a valid Shape and the input is untouched. Returning `Shape` (not the narrowed member) keeps the function composable with everything else that accepts shapes.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     ...variants(
       [
@@ -647,20 +651,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           why: 'maxBy compared a property; this compares a *computed* value, so the union switch runs inside the comparison. The tie case (square 4 vs rect 4) pins first-wins via strict `>` — the same deliberate tie-break rule as maxBy, now across different union members.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     fnEx({
       slug: 'total-area',
@@ -716,18 +707,30 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       slug: 'map-result',
       title: 'mapResult',
       language: 'ts',
+      tier: 'core',
+      forbid: NO_ESCAPE,
       prompt:
-        'Export `mapResult<T, U>(result: Result<T>, fn: (value: T) => U): Result<U>` where `type Result<T> = { ok: true; value: T } | { ok: false; error: string }`. On success, apply `fn` to the value and wrap it back up; on failure, pass the error member through **unchanged** (same object is fine) without calling `fn`.',
+        'The starter types `Result<T>` as optional-field soup. Replace it with a generic union discriminated by `ok`: `{ ok: true; value: T }` or `{ ok: false; error: string }`. Then export `mapResult(result, fn)`: on success, apply `fn` to the value and wrap it back up; on failure, pass the error member through **unchanged** (same object is fine) without calling `fn`. Type it so `fn` receives the success type and the result carries `fn`’s return type. No `any`, no `as`.',
       difficulty: 2,
       starter: code`
-        type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+        export type Result<T> = { ok: boolean; value?: T; error?: string }; // replace with a discriminated union
 
-        export function mapResult<T, U>(result: Result<T>, fn: (value: T) => U): Result<U> {
+        export function mapResult(result, fn) {
           // your code here
         }
       `,
+      typeTests: code`
+        // test: Result is a union discriminated by ok
+        const shape: Expect<Equal<mod.Result<number>, { ok: true; value: number } | { ok: false; error: string }>> = true;
+        // test: mapResult carries the callback's return type
+        const mapped = mod.mapResult({ ok: true, value: 2 }, (n) => 'n' + n);
+        const mappedType: Expect<Equal<typeof mapped, mod.Result<string>>> = true;
+        // test: the callback receives the success value type
+        // @ts-expect-error
+        mod.mapResult({ ok: true, value: 2 }, (s: string) => s.length);
+      `,
       solution: code`
-        type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+        export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
         export function mapResult<T, U>(result: Result<T>, fn: (value: T) => U): Result<U> {
           if (result.ok) {
@@ -743,6 +746,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
         { name: 'does not call fn on error', code: "let called = false; mod.mapResult({ ok: false, error: 'x' }, () => { called = true; return 1; }); assert.equal(called, false);" },
       ],
       hints: [
+        'Two type parameters: `mapResult<T, U>(result: Result<T>, fn: (value: T) => U): Result<U>`.',
         'Narrow with if (result.ok) — the error branch needs no work at all.',
         'The error member contains no T, so it is already a valid Result<U>.',
       ],
@@ -863,10 +867,10 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       slug: 'quiz-reducer-pure',
       prompt: 'Why must a reducer return a NEW state object instead of mutating the one it received?',
       options: [
-        'Mutation is slower',
-        'Consumers detect change by reference (oldState !== newState); mutation also destroys history for undo/debugging',
-        'TypeScript forbids mutation',
-        'Objects cannot be mutated once passed to a function',
+        "Mutation is slower, because copying lets the engine optimize the object",
+        "Consumers detect change by reference, and mutation also erases the history",
+        "TypeScript rejects assignments to a reducer’s parameters at compile time",
+        "Objects passed to a function are frozen, so mutating them throws",
       ],
       answer: 1,
       explanation:
@@ -876,10 +880,10 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       slug: 'quiz-invalid-transition',
       prompt: 'A RESOLVE action arrives while the state is `{ status: "idle" }` (no fetch in flight). What does a well-behaved reducer do?',
       options: [
-        'Throw an exception',
-        'Transition to success anyway — data is data',
-        'Return the state unchanged — invalid transitions are ignored by design',
-        'Reset to loading',
+        "Throw an exception, so the out-of-order event is noticed in the logs",
+        "Transition to success anyway, since data is data",
+        "Return the state unchanged: invalid transitions are ignored",
+        "Reset to loading and wait for another RESOLVE to arrive",
       ],
       answer: 2,
       explanation:
@@ -889,10 +893,10 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       slug: 'quiz-boolean-soup',
       prompt: 'What is the argument for `status: "idle" | "loading" | "success" | "error"` over three booleans (`isLoading`, `hasData`, `hasError`)?',
       options: [
-        'Strings are faster than booleans',
-        'Three booleans allow 8 combinations but only ~4 are meaningful — the union makes the impossible states unrepresentable',
-        'Booleans cannot be stored in state',
-        'There is no difference',
+        "Strings compare faster than booleans in a `switch`",
+        "Three booleans allow 8 combinations, and the union allows only the real ones",
+        "Booleans cannot be stored in reducer state, which must be serializable strings",
+        "There is no real difference; a single union field is only easier to read in logs",
       ],
       answer: 1,
       explanation:
@@ -928,6 +932,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       [
         {
           slug: 'counter-reducer',
+          pure: true,
           fn: 'counterReducer',
           desc: "handles `{ type: 'INC' }` (+1), `{ type: 'DEC' }` (−1), `{ type: 'ADD'; amount }` (+amount), and `{ type: 'RESET' }` (count back to 0) over state `{ count: number }`, always returning a new object",
           cases: [
@@ -1044,26 +1049,34 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
         {
           slug: 'can-transition',
           fn: 'canTransition',
-          desc: "checks order-lifecycle legality. Legal moves: pending → paid or cancelled; paid → shipped or refunded; shipped → delivered. Nothing moves out of delivered, cancelled, or refunded. Signature: `canTransition(from: Status, to: Status): boolean` with `type Status = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled' | 'refunded'`",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: "Order lifecycle: legal moves are pending → paid or cancelled; paid → shipped or refunded; shipped → delivered; nothing moves out of delivered, cancelled or refunded. Export a type `Status` (the six statuses as a literal union), a table `TRANSITIONS` typed `Record<Status, readonly Status[]>` that lists the legal next statuses of each one, and `canTransition(from, to)` that answers from the table. The starter has no types: an unknown status must not compile, and neither may a table that leaves a status out. No `any`, no `as`.",
           cases: [
             { args: ['pending', 'paid'], expect: true },
             { args: ['pending', 'shipped'], expect: false },
             { args: ['paid', 'refunded'], expect: true },
+            { args: ['paid', 'shipped'], expect: true },
             { args: ['shipped', 'delivered'], expect: true },
+            { args: ['shipped', 'refunded'], expect: false },
             { args: ['delivered', 'pending'], expect: false },
             { args: ['cancelled', 'paid'], expect: false },
           ],
           starter: code`
-            type Status = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+            export type Status = string; // narrow this to the six statuses
 
-            export function canTransition(from: Status, to: Status): boolean {
-              // hint: a Record<Status, Status[]> of allowed targets
+            export const TRANSITIONS = {
+              // one entry per status: its legal next statuses
+            };
+
+            export function canTransition(from, to) {
+              // answer from the table
             }
           `,
           sol: code`
-            type Status = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+            export type Status = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
 
-            const allowed: Record<Status, Status[]> = {
+            export const TRANSITIONS: Record<Status, readonly Status[]> = {
               pending: ['paid', 'cancelled'],
               paid: ['shipped', 'refunded'],
               shipped: ['delivered'],
@@ -1073,16 +1086,49 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
             };
 
             export function canTransition(from: Status, to: Status): boolean {
-              return allowed[from].includes(to);
+              return TRANSITIONS[from].includes(to);
             }
           `,
-          hint: 'Encode the rules as data: a record mapping each status to its legal successors.',
-          why: 'A transition *table* beats nested ifs: the rules read like the spec, terminal states are visibly empty arrays, and `Record<Status, Status[]>` forces an entry for every status — forget one and the compiler complains. Order lifecycles exactly like this guard every e-commerce backend.',
+          typeTests: `
+// test: Status is the union of the six statuses
+const status: Expect<Equal<mod.Status, 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled' | 'refunded'>> = true;
+// test: the table has a row for every status
+const keys: Expect<Equal<keyof typeof mod.TRANSITIONS, mod.Status>> = true;
+const table: Record<mod.Status, readonly mod.Status[]> = mod.TRANSITIONS;
+// test: canTransition takes two statuses and returns a boolean
+const params: Expect<Equal<Parameters<typeof mod.canTransition>, [from: mod.Status, to: mod.Status]>> = true;
+const result: Expect<Equal<ReturnType<typeof mod.canTransition>, boolean>> = true;
+// test: an unknown status is rejected
+// @ts-expect-error
+mod.canTransition('pending', 'teleported');
+`,
+          hints: ['The union first: `export type Status = "pending" | "paid" | ...`.', 'Encode the rules as data: `Record<Status, readonly Status[]>`, then `TRANSITIONS[from].includes(to)`.'],
+          why: 'A transition *table* beats nested ifs: the rules read like the spec, terminal states are visibly empty arrays, and `Record<Status, …>` forces an entry for every status, so adding `disputed` later fails to compile until its moves are written down. The literal union rejects typos at every call. Order lifecycles exactly like this guard every e-commerce backend.',
         },
         {
           slug: 'fetch-reducer',
           fn: 'fetchReducer',
-          desc: "implements the fetch lifecycle from the lesson. States: `{ status: 'idle' }`, `{ status: 'loading' }`, `{ status: 'success'; data: string }`, `{ status: 'error'; message: string }`. Actions: `FETCH` (legal from idle or error → loading), `RESOLVE { data }` (only from loading → success), `REJECT { message }` (only from loading → error). Illegal transitions return the state unchanged",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: "Export the types `FetchState` (`{ status: 'idle' }`, `{ status: 'loading' }`, `{ status: 'success'; data: string }` or `{ status: 'error'; message: string }`) and `FetchAction` (`{ type: 'FETCH' }`, `{ type: 'RESOLVE'; data: string }` or `{ type: 'REJECT'; message: string }`), and the reducer `fetchReducer(state, action)`. Legal moves: FETCH from idle or error → loading; RESOLVE only from loading → success; REJECT only from loading → error. An illegal action returns the same state object. The starter has no types: a success state without `data` must not compile. No `any`, no `as`.",
+          typeTests: `
+// test: FetchState is the four-member union
+const state: Expect<Equal<mod.FetchState, { status: 'idle' } | { status: 'loading' } | { status: 'success'; data: string } | { status: 'error'; message: string }>> = true;
+// test: FetchAction is the three-member union
+const action: Expect<Equal<mod.FetchAction, { type: 'FETCH' } | { type: 'RESOLVE'; data: string } | { type: 'REJECT'; message: string }>> = true;
+// test: the reducer maps (FetchState, FetchAction) to FetchState
+const params: Expect<Equal<Parameters<typeof mod.fetchReducer>, [state: mod.FetchState, action: mod.FetchAction]>> = true;
+const result: Expect<Equal<ReturnType<typeof mod.fetchReducer>, mod.FetchState>> = true;
+// test: a success state without data is impossible
+// @ts-expect-error
+const empty: mod.FetchState = { status: 'success' };
+// test: RESOLVE must carry its data
+// @ts-expect-error
+mod.fetchReducer({ status: 'loading' }, { type: 'RESOLVE' });
+`,
+          extraTests: [
+            { name: 'an illegal action returns the same state object', code: "const s = { status: 'idle' }; assert.equal(mod.fetchReducer(s, { type: 'RESOLVE', data: 'late' }), s);" },
+          ],
           cases: [
             { args: [{ status: 'idle' }, { type: 'FETCH' }], expect: { status: 'loading' } },
             { args: [{ status: 'loading' }, { type: 'RESOLVE', data: 'rows' }], expect: { status: 'success', data: 'rows' } },
@@ -1092,27 +1138,20 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
             { args: [{ status: 'success', data: 'old' }, { type: 'REJECT', message: 'y' }], expect: { status: 'success', data: 'old' } },
           ],
           starter: code`
-            type FetchState =
-              | { status: 'idle' }
-              | { status: 'loading' }
-              | { status: 'success'; data: string }
-              | { status: 'error'; message: string };
-            type FetchAction =
-              | { type: 'FETCH' }
-              | { type: 'RESOLVE'; data: string }
-              | { type: 'REJECT'; message: string };
+            export type FetchState = unknown; // four members, told apart by status
+            export type FetchAction = unknown; // three members, told apart by type
 
-            export function fetchReducer(state: FetchState, action: FetchAction): FetchState {
+            export function fetchReducer(state, action) {
               // guard every transition on the CURRENT status
             }
           `,
           sol: code`
-            type FetchState =
+            export type FetchState =
               | { status: 'idle' }
               | { status: 'loading' }
               | { status: 'success'; data: string }
               | { status: 'error'; message: string };
-            type FetchAction =
+            export type FetchAction =
               | { type: 'FETCH' }
               | { type: 'RESOLVE'; data: string }
               | { type: 'REJECT'; message: string };
@@ -1128,7 +1167,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
-          hint: 'Each case: check the current status, return either the new state object or `state`.',
+          hints: ['Two unions: the state discriminated by `status`, the action by `type`.', 'Each case: check the current status, return either the new state object or `state`.'],
           why: 'Both unions pull their weight here: the action narrows to expose its payload, and the state guard encodes which transitions exist. The late-RESOLVE test is the one that matters in production — responses from cancelled or stale requests arrive constantly, and this reducer shrugs them off by construction.',
         },
         {
@@ -1141,6 +1180,8 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
             { args: [{ step: 1, maxStep: 3 }, { type: 'BACK' }], expect: { step: 1, maxStep: 3 } },
             { args: [{ step: 2, maxStep: 3 }, { type: 'JUMP', to: 3 }], expect: { step: 3, maxStep: 3 } },
             { args: [{ step: 2, maxStep: 3 }, { type: 'JUMP', to: 9 }], expect: { step: 2, maxStep: 3 } },
+            { args: [{ step: 3, maxStep: 3 }, { type: 'JUMP', to: 1 }], expect: { step: 1, maxStep: 3 } },
+            { args: [{ step: 2, maxStep: 3 }, { type: 'JUMP', to: 0 }], expect: { step: 2, maxStep: 3 } },
           ],
           starter: code`
             type WizardState = { step: number; maxStep: number };
@@ -1355,20 +1396,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
           why: 'Time is the classic impurity, and this reducer shows the fix: the clock lives OUTSIDE (something dispatches TICK with a delta), while the reducer itself stays pure and testable. The guard on TICK means a timer that keeps firing after STOP — a real and common leak — cannot corrupt the elapsed time.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a reducer \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant({ noun: 'a reducer' })
     ),
     ...variants(
       [
@@ -1512,6 +1540,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
             { args: [{ values: { email: 'a@x.io' }, required: ['email', 'name'], submitted: false }], expect: false },
             { args: [{ values: { email: 'a@x.io' }, required: ['email'], submitted: true }], expect: false },
             { args: [{ values: {}, required: [], submitted: false }], expect: true },
+            { args: [{ values: { initial: 'A' }, required: ['initial'], submitted: false }], expect: true },
           ],
           starter: code`
             type FormView = { values: Record<string, string>; required: string[]; submitted: boolean };
@@ -1535,20 +1564,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
           why: 'canSubmit is a *selector* — state goes in, a derived fact comes out, nothing is stored. Deriving instead of storing an `isValid` flag means the answer can never go stale when a field changes. The trim check reuses the isNonEmptyString rule; the empty required list returning true is every() being vacuously honest.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     codeEx({
       slug: 'form-reducer-challenge',
@@ -1622,6 +1638,10 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
           code: "const s0 = { values: { a: '1' }, touched: ['a'], submitted: false }; const s1 = mod.formReducer(s0, { type: 'SUBMIT' }); assert.deepStrictEqual(s1, { values: { a: '1' }, touched: ['a'], submitted: true });",
         },
         {
+          name: 'never mutates or reuses the input state',
+          code: "const s0 = Object.freeze({ values: Object.freeze({ a: '1' }), touched: Object.freeze(['a']), submitted: false }); const s1 = mod.formReducer(s0, { type: 'SET_FIELD', field: 'a', value: '2' }); assert.notStrictEqual(s1.touched, s0.touched, 'touched must be a new array'); assert.deepStrictEqual(s0, { values: { a: '1' }, touched: ['a'], submitted: false }); const s2 = mod.formReducer(s0, { type: 'SUBMIT' }); assert.notStrictEqual(s2, s0, 'SUBMIT returns a new state object'); assert.equal(s0.submitted, false);",
+        },
+        {
           name: 'RESET restores the empty form',
           code: "const s1 = mod.formReducer({ values: { a: '1' }, touched: ['a'], submitted: true }, { type: 'RESET' }); assert.deepStrictEqual(s1, { values: {}, touched: [], submitted: false });",
         },
@@ -1649,7 +1669,7 @@ const runtimeValidationLesson = lesson(
   `
 ## Types stop at the compiler; JSON doesn't care
 
-Every type you have written so far is erased before the code runs. The JSON arriving from a request body, a file, or a third-party API has *whatever shape it has* — \`as User\` is a promise, not a check. The bridge between untyped input and typed code is a **runtime validator**:
+Every type you have written so far is erased before the code runs. JSON read from a file, from \`localStorage\` or from another program has *whatever shape it has*, and so will the request bodies of the HTTP courses later on. \`as User\` is a promise, not a check. The bridge between untyped input and typed code is a **runtime validator**, written with the narrowing you know from \`unknown\` in TypeScript Basics:
 
 \`\`\`ts
 type User = { id: number; name: string };
@@ -1657,13 +1677,13 @@ type User = { id: number; name: string };
 function isUser(obj: unknown): obj is User {
   return (
     typeof obj === 'object' && obj !== null &&
-    typeof (obj as Record<string, unknown>).id === 'number' &&
-    typeof (obj as Record<string, unknown>).name === 'string'
+    'id' in obj && typeof obj.id === 'number' &&
+    'name' in obj && typeof obj.name === 'string'
   );
 }
 \`\`\`
 
-Line by line: the parameter is \`unknown\` — the honest type for "we have no idea". The object check must come first (and must exclude \`null\`, which is \`typeof 'object'\`!). Each field check is a plain \`typeof\` comparison. The magic is the return type \`obj is User\`: when this returns true, the compiler narrows \`obj\` to \`User\` at the call site. **You wrote the proof; the compiler enforces its use.**
+Line by line: the parameter is \`unknown\` — the honest type for "we have no idea". The object check must come first (and must exclude \`null\`, which is \`typeof 'object'\`!). \`'id' in obj\` makes \`obj.id\` readable (as \`unknown\`), and the \`typeof\` check narrows it; no cast anywhere. The magic is the return type \`obj is User\`: when this returns true, the compiler narrows \`obj\` to \`User\` at the call site. **You wrote the proof; the compiler enforces its use.**
 
 For richer feedback than true/false, return a result union instead:
 
@@ -1671,7 +1691,7 @@ For richer feedback than true/false, return a result union instead:
 function parseUser(obj: unknown): { ok: true; value: User } | { ok: false; error: string }
 \`\`\`
 
-This is exactly what libraries like zod do — schemas, guards, and parse results. Hand-rolling small validators teaches you what those libraries automate.
+This is exactly what libraries like zod do — schemas, guards, and parse results. Hand-rolling small validators teaches you what those libraries automate; the next lesson removes the last weakness, the type and the guard written twice. (This course stops at type guards for single values. The full request-validation pipeline, with error responses, belongs to Full-stack CRUD.)
 
 ### Common mistakes
 
@@ -1680,27 +1700,56 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
 - Checking only the fields you remember — a validator is a *contract*, keep it next to the type.
 `,
   [
+    codeEx({
+      slug: 'read-count-field',
+      title: 'Read a count from parsed JSON',
+      language: 'ts',
+      forbid: NO_ESCAPE,
+      prompt:
+        "Recall from TypeScript Basics: data you did not create is `unknown` until a check proves its shape. Export `readCount(body)` taking a value parsed from JSON. Return `body.count` when the body is a non-null object whose `count` is a whole number of 0 or more; otherwise return `null`. The starter has no types: type the parameter so callers can pass anything, and the result as `number | null`. No `any`, no `as`.",
+      starter: 'export function readCount(body) {\n  // your code here\n}\n',
+      solution: code`
+        export function readCount(body: unknown): number | null {
+          if (typeof body !== 'object' || body === null || !('count' in body)) return null;
+          const count = body.count;
+          return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : null;
+        }
+      `,
+      typeTests: code`
+        // test: takes unknown and returns number | null
+        const params: Expect<Equal<Parameters<typeof mod.readCount>, [body: unknown]>> = true;
+        const result: Expect<Equal<ReturnType<typeof mod.readCount>, number | null>> = true;
+      `,
+      tests: [
+        { name: 'reads a valid count', code: "assert.equal(typeof mod.readCount, 'function', 'export readCount'); assert.equal(mod.readCount(JSON.parse('{\"count\":3}')), 3); assert.equal(mod.readCount({ count: 0 }), 0);" },
+        { name: 'rejects a count that is not a whole number of 0 or more', code: "assert.equal(mod.readCount({ count: '3' }), null); assert.equal(mod.readCount({ count: 2.5 }), null); assert.equal(mod.readCount({ count: -1 }), null);" },
+        { name: 'rejects bodies that are not objects or lack the field', code: "assert.equal(mod.readCount(null), null); assert.equal(mod.readCount(7), null); assert.equal(mod.readCount({}), null); assert.equal(mod.readCount([3]), null);" },
+      ],
+      hints: ['Object and not null first, then `"count" in body`; after that `body.count` is readable as `unknown`.', 'Narrow the field with `typeof` and `Number.isInteger` before returning it.'],
+      explanation:
+        'This is the `unknown` habit from TypeScript Basics applied to a single field: every claim about the value is a check that runs, so no cast is needed and `any` never enters. A type guard, the subject of this lesson, packages exactly these checks so a whole object can be narrowed at once.',
+    }),
     quiz({
       slug: 'quiz-why-runtime',
-      prompt: 'Your endpoint declares `body: User` and the client sends `{ "id": "42" }` (a string id). What happens without runtime validation?',
+      prompt: 'A function declares `saveUser(user: User)` and is called with `JSON.parse(text)`, where the text is `{ "id": "42" }` (a string id). What happens without runtime validation?',
       options: [
-        'TypeScript throws a TypeError at the boundary',
-        'Nothing at the boundary — the string flows in as if it were a number and fails later (or worse, never visibly)',
-        'JSON.parse rejects it',
-        'The compiler refuses to build the client',
+        "TypeScript throws a TypeError at the call, because the id is a string",
+        "Nothing at the call: the string flows on as if it were a number",
+        "`JSON.parse` rejects it, because the text does not match `User`",
+        "The compiler refuses to build, because `JSON.parse` returns `User`",
       ],
       answer: 1,
       explanation:
-        'Type annotations are erased at compile time; at runtime `body` is whatever arrived. The string "42" happily travels until something does arithmetic (`"42" + 1 === "421"`) or hits the database. Validating at the boundary converts "weird data deep in the system" into "400 Bad Request with a clear message".',
+        'Type annotations are erased at compile time; at runtime `user` is whatever `JSON.parse` produced. The string "42" happily travels until something does arithmetic (`"42" + 1 === "421"`) or reaches storage. Validating where the data enters turns "weird data deep in the system" into one clear error at the edge (in the HTTP courses, a 400 response).',
     }),
     quiz({
       slug: 'quiz-guard-syntax',
       prompt: 'What does the return type `obj is User` (instead of `boolean`) change?',
       options: [
-        'The function returns a User instead of a boolean',
-        'After `if (isUser(x))`, the compiler narrows `x` to `User` inside the branch',
-        'It makes the check recursive',
-        'It throws when obj is not a User',
+        "The function returns the `User` object instead of a boolean",
+        "After `if (isUser(x))`, the compiler narrows `x` to `User` in the branch",
+        "It makes the check run again for every nested object",
+        "It throws a TypeError automatically when `obj` is not a `User`",
       ],
       answer: 1,
       explanation:
@@ -1710,10 +1759,10 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
       slug: 'quiz-null-object',
       prompt: 'Why must `isUser` check `obj !== null` in addition to `typeof obj === "object"`?',
       options: [
-        'Style preference',
-        "Because `typeof null === 'object'` — without the check, `(null).id` would throw",
-        'Because null is a valid User',
-        'Because JSON cannot contain null',
+        "Style preference: `typeof obj === \"object\"` already rejects `null` on its own",
+        "Because `typeof null` is `\"object\"`, so reading `.id` from it would throw",
+        "Because `null` is a valid `User` and must be allowed through",
+        "Because JSON cannot contain `null`, so its presence signals a broken parser",
       ],
       answer: 1,
       explanation:
@@ -1754,6 +1803,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           desc: "returns `true` only for strings with at least one non-whitespace character. Signature: `isNonEmptyString(v: unknown): v is string`",
           cases: [
             { args: ['hello'], expect: true },
+            { args: ['a'], expect: true },
             { args: ['   '], expect: false },
             { args: [''], expect: false },
             { args: [42], expect: false },
@@ -1770,6 +1820,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           desc: "returns `true` only for integers greater than 0 (reject floats, NaN, Infinity, strings). Signature: `isPositiveInt(v: unknown): v is number`",
           cases: [
             { args: [5], expect: true },
+            { args: [1], expect: true },
             { args: [0], expect: false },
             { args: [-3], expect: false },
             { args: [2.5], expect: false },
@@ -1799,7 +1850,19 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
         {
           slug: 'is-user',
           fn: 'isUser',
-          desc: "validates `{ id: number; name: string; email: string }`: object, non-null, correct typeof for all three fields. Extra fields are allowed. Signature: `isUser(obj: unknown): obj is User`",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: "Export a type `User` (`{ id: number; name: string; email: string }`) and a type guard `isUser(obj)` that returns true only for a non-null object whose three fields have the right `typeof`; extra fields are allowed. The starter has no types: the parameter must accept anything, and a true result must let the caller read `obj.name` with no cast. Narrow with `typeof`, `!== null` and `in`. No `any`, no `as`.",
+          typeTests: `
+// test: User is the record type
+const user: Expect<Equal<mod.User, { id: number; name: string; email: string }>> = true;
+// test: isUser accepts unknown input
+const params: Expect<Equal<Parameters<typeof mod.isUser>, [obj: unknown]>> = true;
+// test: a true result narrows the value to User
+function greet(input: unknown): string {
+  return mod.isUser(input) ? input.name.toUpperCase() : 'stranger';
+}
+`,
           cases: [
             { args: [{ id: 1, name: 'Ada', email: 'a@x.io' }], expect: true },
             { args: [{ id: '1', name: 'Ada', email: 'a@x.io' }], expect: false },
@@ -1808,27 +1871,26 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
             { args: [{ id: 1, name: 'Ada', email: 'a@x.io', role: 'admin' }], expect: true },
           ],
           starter: code`
-            type User = { id: number; name: string; email: string };
+            export type User = unknown; // id, name and email
 
-            export function isUser(obj: unknown): obj is User {
-              // object check (null!), then one typeof per field
+            export function isUser(obj) {
+              // object check (null!), then \`in\` plus typeof for each field
             }
           `,
           sol: code`
-            type User = { id: number; name: string; email: string };
+            export type User = { id: number; name: string; email: string };
 
             export function isUser(obj: unknown): obj is User {
               if (typeof obj !== 'object' || obj === null) return false;
-              const rec = obj as Record<string, unknown>;
               return (
-                typeof rec.id === 'number' &&
-                typeof rec.name === 'string' &&
-                typeof rec.email === 'string'
+                'id' in obj && typeof obj.id === 'number' &&
+                'name' in obj && typeof obj.name === 'string' &&
+                'email' in obj && typeof obj.email === 'string'
               );
             }
           `,
-          hint: 'Guard-clause the non-object cases first, then cast ONCE to Record<string, unknown> and check fields.',
-          why: 'The single local cast to `Record<string, unknown>` is the accepted idiom: it grants property *access* while every *value* stays unknown and must be typeof-checked. A missing field reads as undefined and fails its typeof — absence and wrong-type are rejected by the same line.',
+          hints: ['The return type is a predicate: `obj is User`, with `obj: unknown`.', 'Guard the non-object cases first; then `"id" in obj && typeof obj.id === "number"` for each field.'],
+          why: 'After the null-safe object check, `"id" in obj` makes `obj.id` readable as `unknown` and `typeof` narrows it, so every claim is backed by a check that runs; no cast is needed. A missing field fails its `in` check and a wrong type fails its `typeof`. The `obj is User` predicate carries the proof to the caller.',
         },
         {
           slug: 'is-product',
@@ -1871,6 +1933,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           desc: "does a pragmatic email shape check: a string containing exactly one `@`, with a non-empty part before it, and a part after it that contains a `.`. (Real email validation is famously impossible by regex — this is the useful 95%.) Signature: `isEmailish(v: unknown): v is string`",
           cases: [
             { args: ['ada@example.com'], expect: true },
+            { args: ['a@x.io'], expect: true },
             { args: ['ada@example'], expect: false },
             { args: ['@example.com'], expect: false },
             { args: ['a@@x.io'], expect: false },
@@ -1910,6 +1973,8 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           desc: "checks for a YYYY-MM-DD date string: exactly that shape (regex `/^\\d{4}-\\d{2}-\\d{2}$/`), with month 01–12 and day 01–31. `'2026-01-15'` → `true`; `'2026-13-01'`, `'20260115'`, `42` → `false`. Signature: `isIsoDateString(v: unknown): v is string`",
           cases: [
             { args: ['2026-01-15'], expect: true },
+            { args: ['2026-01-01'], expect: true },
+            { args: ['2026-01-00'], expect: false },
             { args: ['2026-13-01'], expect: false },
             { args: ['2026-01-32'], expect: false },
             { args: ['20260115'], expect: false },
@@ -1929,56 +1994,57 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           why: 'Layered validation mirrors how parsers think: cheap structural checks first (typeof, regex), semantic checks second (ranges). A full calendar check (no Feb 30) would use the Date object — but even this 80% version catches the transposed-field bugs (day 32, month 13) that plague date handling.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a type guard \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant({ noun: 'a type guard' })
     ),
     ...variants(
       [
         {
           slug: 'parse-user',
           fn: 'parseUser',
-          desc: "validates like isUser but reports WHAT failed: return `{ ok: true, value }` for a valid `{ id: number; name: string }`, else `{ ok: false, error }` with error `'not an object'`, `'invalid id'`, or `'invalid name'` — first failure wins, checked in that order",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: "Validate like isUser, but report WHAT failed. Export the types `User` (`{ id: number; name: string }`) and `ParseResult` (`{ ok: true; value: User }` or `{ ok: false; error: string }`), and `parseUser(obj)`: return `{ ok: true, value }` with a CLEAN `{ id, name }` (extra fields dropped), else `{ ok: false, error }` with `'not an object'`, `'invalid id'` or `'invalid name'`, checked in that order (first failure wins). The starter has no types: callers must not be able to read `value` before checking `ok`. No `any`, no `as`.",
           cases: [
             { args: [{ id: 1, name: 'Ada' }], expect: { ok: true, value: { id: 1, name: 'Ada' } } },
+            { args: [{ id: 2, name: 'Bo', role: 'admin' }], expect: { ok: true, value: { id: 2, name: 'Bo' } } },
             { args: [null], expect: { ok: false, error: 'not an object' } },
             { args: [{ id: 'x', name: 'Ada' }], expect: { ok: false, error: 'invalid id' } },
             { args: [{ id: 1, name: 7 }], expect: { ok: false, error: 'invalid name' } },
+            { args: [{ id: 'x', name: 7 }], expect: { ok: false, error: 'invalid id' } },
           ],
           starter: code`
-            type User = { id: number; name: string };
-            type ParseResult = { ok: true; value: User } | { ok: false; error: string };
+            export type User = unknown; // id and name
+            export type ParseResult = unknown; // a union discriminated by ok
 
-            export function parseUser(obj: unknown): ParseResult {
+            export function parseUser(obj) {
               // your code here
             }
           `,
           sol: code`
-            type User = { id: number; name: string };
-            type ParseResult = { ok: true; value: User } | { ok: false; error: string };
+            export type User = { id: number; name: string };
+            export type ParseResult = { ok: true; value: User } | { ok: false; error: string };
 
             export function parseUser(obj: unknown): ParseResult {
               if (typeof obj !== 'object' || obj === null) {
                 return { ok: false, error: 'not an object' };
               }
-              const rec = obj as Record<string, unknown>;
-              if (typeof rec.id !== 'number') return { ok: false, error: 'invalid id' };
-              if (typeof rec.name !== 'string') return { ok: false, error: 'invalid name' };
-              return { ok: true, value: { id: rec.id, name: rec.name } };
+              if (!('id' in obj) || typeof obj.id !== 'number') return { ok: false, error: 'invalid id' };
+              if (!('name' in obj) || typeof obj.name !== 'string') return { ok: false, error: 'invalid name' };
+              return { ok: true, value: { id: obj.id, name: obj.name } };
             }
           `,
-          hint: 'Guard clauses in the specified order, each returning its own error; success constructs a CLEAN object.',
+          typeTests: `
+// test: ParseResult is a union discriminated by ok
+const shape: Expect<Equal<mod.ParseResult, { ok: true; value: { id: number; name: string } } | { ok: false; error: string }>> = true;
+// test: parseUser takes unknown and returns ParseResult
+const params: Expect<Equal<Parameters<typeof mod.parseUser>, [obj: unknown]>> = true;
+const result: Expect<Equal<ReturnType<typeof mod.parseUser>, mod.ParseResult>> = true;
+// test: the value is only readable after checking ok
+const parsed = mod.parseUser({ id: 1, name: 'Ada' });
+// @ts-expect-error
+parsed.value;
+`,
+          hints: ['`ParseResult` is two object types joined with `|`, with `ok: true` and `ok: false` as literals.', 'Guard clauses in the specified order, each returning its own error (`!("id" in obj) || typeof obj.id !== "number"`); success constructs a CLEAN object.'],
           why: 'parse beats is when callers need to answer "why was this rejected?" — a 400 response with "invalid id" saves hours over a bare false. Building the success value as a fresh `{ id, name }` (instead of returning the input) also strips unknown extra fields: parse, don’t validate, as the slogan goes.',
         },
         {
@@ -2127,6 +2193,8 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           desc: "parses a TCP port from a string: the string must be entirely digits (regex `/^\\d+$/`) AND the number must be 1–65535. Return `{ ok: true, value }`, or `{ ok: false, error: 'not an integer' }` for non-digit strings, or `{ ok: false, error: 'out of range' }` for 0 or > 65535",
           cases: [
             { args: ['8080'], expect: { ok: true, value: 8080 } },
+            { args: ['1'], expect: { ok: true, value: 1 } },
+            { args: ['65535'], expect: { ok: true, value: 65535 } },
             { args: ['0'], expect: { ok: false, error: 'out of range' } },
             { args: ['65536'], expect: { ok: false, error: 'out of range' } },
             { args: ['80a'], expect: { ok: false, error: 'not an integer' } },
@@ -2157,20 +2225,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           why: 'Distinguishing "not a number at all" from "a number, but not a legal port" is the difference between a user fixing a typo and a user hunting a config convention. The 1–65535 range is a real-world domain constraint — the kind of knowledge that belongs IN the parser, once, not sprinkled across callers. You will reuse exactly this in the Node course’s env parsing.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     codeEx({
       slug: 'is-array-of',
@@ -2262,6 +2317,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
         { name: 'out-of-range fontSize reported', code: "assert.deepStrictEqual(mod.parseSettings({ fontSize: 99 }), { ok: false, errors: ['fontSize: invalid'] });" },
         { name: 'multiple errors collected in field order', code: "assert.deepStrictEqual(mod.parseSettings({ theme: 1, fontSize: 'big', autosave: 'yes' }), { ok: false, errors: ['theme: invalid', 'fontSize: invalid', 'autosave: invalid'] });" },
         { name: 'partial valid input mixes override and defaults', code: "assert.deepStrictEqual(mod.parseSettings({ fontSize: 8 }), { ok: true, value: { theme: 'light', fontSize: 8, autosave: true } });" },
+        { name: 'the largest fontSize (32) is accepted', code: "assert.deepStrictEqual(mod.parseSettings({ fontSize: 32 }), { ok: true, value: { theme: 'light', fontSize: 32, autosave: true } });" },
       ],
       hints: [
         'Per field: hasOwn? → validate (collect error or accept); absent → default. Keep a mutable local per field.',
@@ -2282,7 +2338,7 @@ const apiTypesLesson = lesson(
   `
 ## The three shapes of the same data
 
-In a real backend one "user" exists in at least three shapes: the **database row** (\`snake_case\`, internal fields like \`password_hash\`), the **API DTO** (\`camelCase\`, safe fields only — DTO = Data Transfer Object), and sometimes a **request body** coming the other way. Keeping them as *separate types with explicit mappers* is what stops a password hash from leaking into a JSON response:
+In a real backend one "user" exists in at least three shapes: the **database row** (the plain object a database driver hands back, in \`snake_case\`, with internal fields like \`password_hash\`; you will query real rows in the SQL course), the **API DTO** (\`camelCase\`, safe fields only — DTO = Data Transfer Object), and sometimes a **request body** coming the other way. Keeping them as *separate types with explicit mappers* is what stops a password hash from leaking into a JSON response:
 
 \`\`\`ts
 type UserRow = { user_id: number; full_name: string; password_hash: string; created_at: string };
@@ -2293,7 +2349,7 @@ function toUserDto(row: UserRow): UserDto {
 }
 \`\`\`
 
-Line by line: the mapper *constructs* the DTO — it never spreads the row, so new row columns (added by a future migration) stay private by default. Renames happen in exactly one place. The return type means forgetting a field is a compile error.
+Line by line: the mapper *constructs* the DTO — it never spreads the row, so new row columns (added by a future migration) stay private by default. Renames happen in exactly one place. The return type means forgetting a field is a compile error. Note what it does **not** catch: \`return row\` also compiles, because a row has every field a \`UserDto\` needs and structural typing allows extras. The compiler checks that the DTO is complete, never that secrets are absent, so the explicit mapper is the only guard. (Arrays & Objects built these mappers in plain JavaScript; here the types make the two shapes explicit.)
 
 Case conversion is the mechanical half of this work:
 
@@ -2315,10 +2371,10 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
       slug: 'quiz-dto',
       prompt: 'Why map a database row to a DTO instead of returning the row from the API directly?',
       options: [
-        'JSON cannot serialize snake_case keys',
-        'Explicit mapping controls exactly which fields leave the system (no password_hash leaks) and decouples the API shape from the schema',
-        'DTOs are faster to serialize',
-        'ORMs require it',
+        "JSON cannot serialize snake_case keys, so rows must be renamed first",
+        "Only listed fields leave, and the API no longer mirrors the table",
+        "DTOs serialize faster, because they hold fewer and smaller fields",
+        "Database drivers refuse to return rows that leave the server unmapped",
       ],
       answer: 1,
       explanation:
@@ -2328,10 +2384,10 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
       slug: 'quiz-spread-leak',
       prompt: 'What is wrong with `function toDto(row) { return { ...row, id: row.user_id }; }`?',
       options: [
-        'Spread is not allowed on rows',
-        'Every current AND future row column is copied into the response — add `password_hash` to the table and it ships to clients automatically',
-        'It mutates the row',
-        'Nothing — this is the recommended pattern',
+        "Spread is not allowed on database rows, which are frozen objects",
+        "Every current and future column ships, `password_hash` included",
+        "It mutates `row`, because spread writes `id` into the original object",
+        "Nothing: this is the recommended pattern for renaming a single field",
       ],
       answer: 1,
       explanation:
@@ -2341,10 +2397,10 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
       slug: 'quiz-case-boundary',
       prompt: 'Your database uses snake_case and your frontend camelCase. Where should the conversion happen?',
       options: [
-        'Nowhere — mix freely',
-        'At one chosen boundary (e.g. the row→DTO mappers), exactly once, consistently',
-        'In every function that touches data, defensively',
-        'In the frontend, per component',
+        "Nowhere: mix the two conventions freely, since JSON and JavaScript accept either",
+        "At one chosen boundary, such as the row-to-DTO mappers, exactly once",
+        "In every function that touches the data, defensively, so no layer is ever surprised",
+        "In the frontend, inside each component that displays the data",
       ],
       answer: 1,
       explanation:
@@ -2506,27 +2562,26 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           why: 'The fourth and final converter completes the toolkit: snake↔camel for the API/DB axis, kebab↔camel for the CSS/JS axis. All four are the same two regexes with different separators — recognizing that collapses what looks like four utilities into one idea.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     ...variants(
       [
         {
           slug: 'to-user-dto',
           fn: 'toUserDto',
-          desc: "maps a `UserRow` (`{ user_id, full_name, email, password_hash, created_at }`) to a `UserDto` (`{ id, name, email, createdAt }`) — renamed fields, NO password_hash, constructed explicitly (no spread)",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: "Export two types, `UserRow` (`{ user_id: number; full_name: string; email: string; password_hash: string; created_at: string }`) and `UserDto` (`{ id: number; name: string; email: string; createdAt: string }`), and `toUserDto(row)`, which maps one to the other: renamed fields, NO password_hash, constructed field by field (no spread). The starter has no types; remember that `return row` would compile, so the mapper is what keeps the hash in. No `any`, no `as`.",
+          typeTests: `
+// test: UserDto holds exactly the public fields
+const dto: Expect<Equal<mod.UserDto, { id: number; name: string; email: string; createdAt: string }>> = true;
+// test: toUserDto maps a UserRow to a UserDto
+const params: Expect<Equal<Parameters<typeof mod.toUserDto>, [row: mod.UserRow]>> = true;
+const result: Expect<Equal<ReturnType<typeof mod.toUserDto>, mod.UserDto>> = true;
+// test: the DTO type has no password_hash
+// @ts-expect-error
+const leak: mod.UserDto['password_hash'] = 'x';
+`,
           cases: [
             {
               args: [{ user_id: 1, full_name: 'Ada', email: 'a@x.io', password_hash: 'zz', created_at: '2026-01-01' }],
@@ -2538,16 +2593,16 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
             },
           ],
           starter: code`
-            type UserRow = { user_id: number; full_name: string; email: string; password_hash: string; created_at: string };
-            type UserDto = { id: number; name: string; email: string; createdAt: string };
+            export type UserRow = unknown; // the five database columns
+            export type UserDto = unknown; // the four public fields
 
-            export function toUserDto(row: UserRow): UserDto {
+            export function toUserDto(row) {
               // construct explicitly — no spread
             }
           `,
           sol: code`
-            type UserRow = { user_id: number; full_name: string; email: string; password_hash: string; created_at: string };
-            type UserDto = { id: number; name: string; email: string; createdAt: string };
+            export type UserRow = { user_id: number; full_name: string; email: string; password_hash: string; created_at: string };
+            export type UserDto = { id: number; name: string; email: string; createdAt: string };
 
             export function toUserDto(row: UserRow): UserDto {
               return {
@@ -2558,7 +2613,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               };
             }
           `,
-          hint: 'Four explicit assignments; password_hash simply never appears.',
+          hints: ['Two object types, then `toUserDto(row: UserRow): UserDto`.', 'Four explicit assignments; password_hash simply never appears.'],
           why: 'The archetypal mapper: rename (user_id → id), pass through (email), convert convention (created_at → createdAt), and omit the secret — all by construction. The declared return type is the safety net: drop a field and the compiler, not a client, tells you.',
         },
         {
@@ -2777,20 +2832,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           why: 'This is `pick` wearing a security hat: an allowlist over a request body is what stops a client from PATCHing `role: "admin"` onto their own account (a mass-assignment vulnerability — the Rails world learned it the hard way). The `email: null` case matters: null is a legitimate "clear this field" patch and must survive, which is why the check is hasOwn, not truthiness.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     codeEx({
       slug: 'deep-keys-to-camel-challenge',
@@ -2844,8 +2886,9 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
 );
 
 export default module_('modeling', 'Modeling Data', [
-  discriminatedUnionsLesson,
-  typeSafeStateLesson,
-  runtimeValidationLesson,
-  apiTypesLesson,
+  withCore(discriminatedUnionsLesson),
+  withCore(typeSafeStateLesson),
+  withCore(openWith(runtimeValidationLesson, { 'read-count-field': 'ts-basics/unions-narrowing/unknown-not-any' })),
+  withCore(schemaFirstLesson),
+  withCore(openWith(apiTypesLesson, { 'map-rows': 'arrays-objects/data-shaping/rows-to-dto' })),
 ]);

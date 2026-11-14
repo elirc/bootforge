@@ -1,0 +1,288 @@
+{
+  "course": "web-a11y-html",
+  "modules": {
+    "semantic-structure": [
+      {
+        "id": "web-a11y-html/semantic-structure/landmarks-headings",
+        "idea": "Use landmarks (header, nav, main) and one logical heading outline per page.",
+        "why": "Screen-reader users navigate by landmarks and headings.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/semantic-structure/landmarks-headings"
+        ],
+        "exercises": [
+          "web-a11y-html/semantic-structure/landmarks-headings/audit-landmarks",
+          "web-a11y-html/semantic-structure/landmarks-headings/quiz-nav-role",
+          "web-a11y-html/semantic-structure/landmarks-headings/output-outline",
+          "web-a11y-html/semantic-structure/landmarks-headings/heading-levels",
+          "web-a11y-html/semantic-structure/landmarks-headings/find-landmarks",
+          "web-a11y-html/semantic-structure/landmarks-headings/heading-skips",
+          "web-a11y-html/semantic-structure/landmarks-headings/outline-lines",
+          "web-a11y-html/semantic-structure/landmarks-headings/audit-headings-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "landmark|heading|<main|<nav"
+      },
+      {
+        "id": "web-a11y-html/semantic-structure/buttons-act-links-go",
+        "idea": "Buttons perform actions, links navigate; never a clickable div.",
+        "why": "Div buttons are not focusable or announced.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/semantic-structure/lists-tables-controls"
+        ],
+        "exercises": [
+          "web-a11y-html/semantic-structure/lists-tables-controls/invalid-list-children",
+          "web-a11y-html/semantic-structure/lists-tables-controls/quiz-delete-control",
+          "web-a11y-html/semantic-structure/lists-tables-controls/output-list-children",
+          "web-a11y-html/semantic-structure/lists-tables-controls/choose-control",
+          "web-a11y-html/semantic-structure/lists-tables-controls/fix-clickable-divs",
+          "web-a11y-html/semantic-structure/lists-tables-controls/quiz-view-profile"
+        ],
+        "laterCourses": [
+          "dom-browser/events/keyboard-focus"
+        ],
+        "sig": "<button|button vs link|clickable div"
+      },
+      {
+        "id": "web-a11y-html/semantic-structure/tables-for-data",
+        "idea": "Data tables use th with scope and a caption.",
+        "why": "Admin tables are unreadable without headers.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "web-a11y-html/semantic-structure/lists-tables-controls"
+        ],
+        "exercises": [
+          "web-a11y-html/semantic-structure/lists-tables-controls/simple-table",
+          "web-a11y-html/semantic-structure/lists-tables-controls/data-table-challenge",
+          "web-a11y-html/semantic-structure/lists-tables-controls/quiz-th-scope"
+        ],
+        "laterCourses": [],
+        "sig": "<th\\b|table header|scope="
+      }
+    ],
+    "escaping": [
+      {
+        "id": "web-a11y-html/escaping/url-scheme-allowlist",
+        "idea": "Allowlist URL schemes (http, https, mailto) before rendering user links; javascript: URLs execute.",
+        "why": "Stored XSS through profile links.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/escaping/urls-templates"
+        ],
+        "exercises": [
+          "web-a11y-html/escaping/urls-templates/url-scheme",
+          "web-a11y-html/escaping/urls-templates/render-comment-card",
+          "web-a11y-html/escaping/urls-templates/quiz-escaping-not-enough",
+          "web-a11y-html/escaping/urls-templates/output-url-protocol",
+          "web-a11y-html/escaping/urls-templates/is-safe-url",
+          "web-a11y-html/escaping/urls-templates/sanitize-attrs",
+          "web-a11y-html/escaping/urls-templates/render-link",
+          "web-a11y-html/escaping/urls-templates/render-template-challenge"
+        ],
+        "laterCourses": [
+          "dom-browser/rendering/escaping-contexts"
+        ],
+        "sig": "javascript:|scheme"
+      },
+      {
+        "id": "web-a11y-html/escaping/safe-templating",
+        "idea": "Templates escape by default; raw insertion is an explicit, reviewed exception.",
+        "why": "One raw insertion is enough for XSS.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "web-a11y-html/escaping/urls-templates"
+        ],
+        "exercises": [
+          "web-a11y-html/escaping/urls-templates/html-tagged-template",
+          "web-a11y-html/escaping/urls-templates/render-template-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "templat\\w*.{0,30}escap|escap\\w*.{0,30}templat|raw HTML"
+      }
+    ],
+    "forms": [
+      {
+        "id": "web-a11y-html/forms/label-everything",
+        "idea": "Every input has a programmatic label; groups use fieldset and legend.",
+        "why": "Unlabelled inputs are unusable with assistive tech.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/forms/labels-groups"
+        ],
+        "exercises": [
+          "web-a11y-html/forms/labels-groups/label-map",
+          "web-a11y-html/forms/labels-groups/accessible-name",
+          "web-a11y-html/forms/labels-groups/quiz-placeholder-label",
+          "web-a11y-html/forms/labels-groups/output-label-map",
+          "web-a11y-html/forms/labels-groups/field-tree",
+          "web-a11y-html/forms/labels-groups/radio-group",
+          "web-a11y-html/forms/labels-groups/unique-ids",
+          "web-a11y-html/forms/labels-groups/ungrouped-radios"
+        ],
+        "laterCourses": [
+          "forms-ux/form-markup/labels-groups"
+        ],
+        "sig": "<label|aria-label|fieldset"
+      },
+      {
+        "id": "web-a11y-html/forms/wire-errors",
+        "idea": "Wire errors with aria-invalid and aria-describedby.",
+        "why": "Errors not announced are errors not seen.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/forms/validation-schema"
+        ],
+        "exercises": [
+          "web-a11y-html/forms/validation-schema/audit-describedby",
+          "web-a11y-html/forms/validation-schema/quiz-aria-invalid-when",
+          "web-a11y-html/forms/validation-schema/output-describedby",
+          "web-a11y-html/forms/validation-schema/control-attrs",
+          "web-a11y-html/forms/validation-schema/build-form-challenge",
+          "web-a11y-html/forms/validation-schema/quiz-describedby-multiple"
+        ],
+        "laterCourses": [
+          "forms-ux/error-ux/accessible-errors"
+        ],
+        "sig": "aria-invalid|aria-describedby"
+      },
+      {
+        "id": "web-a11y-html/forms/schema-built-forms",
+        "idea": "Generate forms from a schema so labels, types and rules stay in step.",
+        "why": "Admin CRUD forms multiply fast.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "web-a11y-html/forms/validation-schema"
+        ],
+        "exercises": [
+          "web-a11y-html/forms/validation-schema/build-form-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "schema.built|form (from|built from) (a )?schema"
+      }
+    ],
+    "aria-keyboard": [
+      {
+        "id": "web-a11y-html/aria-keyboard/native-first",
+        "idea": "The first rule of ARIA: use a native element if one exists; ARIA changes semantics, not behaviour.",
+        "why": "Bad ARIA is worse than none.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "web-a11y-html/aria-keyboard/aria-states"
+        ],
+        "exercises": [
+          "web-a11y-html/aria-keyboard/aria-states/redundant-roles",
+          "web-a11y-html/aria-keyboard/aria-states/quiz-first-rule",
+          "web-a11y-html/aria-keyboard/aria-states/quiz-div-button"
+        ],
+        "laterCourses": [],
+        "sig": "first rule of ARIA|native (element|button)"
+      },
+      {
+        "id": "web-a11y-html/aria-keyboard/keyboard-operable",
+        "idea": "Everything works by keyboard with a visible focus; manage focus after dialogs and route changes.",
+        "why": "Keyboard traps and lost focus are top audit findings.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/aria-keyboard/keyboard-live-regions"
+        ],
+        "exercises": [
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/grid-nav",
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/quiz-positive-tabindex",
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/output-next-index",
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/roving-tabindex",
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/tab-order",
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/quiz-roving"
+        ],
+        "laterCourses": [
+          "dom-browser/events/keyboard-focus"
+        ],
+        "sig": "keyboard"
+      },
+      {
+        "id": "web-a11y-html/aria-keyboard/live-regions",
+        "idea": "Announce async status (saved, error) with a polite live region.",
+        "why": "Silent async updates are invisible to screen-reader users.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "web-a11y-html/aria-keyboard/keyboard-live-regions"
+        ],
+        "exercises": [
+          "web-a11y-html/aria-keyboard/keyboard-live-regions/quiz-live-polite"
+        ],
+        "laterCourses": [
+          "forms-ux/form-markup/aria-states-live"
+        ],
+        "sig": "aria-live|live region"
+      }
+    ],
+    "auditing": [
+      {
+        "id": "web-a11y-html/auditing/automate-plus-manual",
+        "idea": "Automated checks catch only part of the problems; test with keyboard and a screen reader too.",
+        "why": "A green linter is not an accessible app.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "web-a11y-html/auditing/mini-linters"
+        ],
+        "exercises": [
+          "web-a11y-html/auditing/mini-linters/lint-page-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "a11y (audit|lint)|accessibility (audit|lint|check)"
+      },
+      {
+        "id": "web-a11y-html/auditing/contrast-ratio",
+        "idea": "Body text needs a 4.5:1 contrast ratio (3:1 for large text).",
+        "why": "Low contrast is the most common a11y failure.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/auditing/contrast-reports"
+        ],
+        "exercises": [
+          "web-a11y-html/auditing/contrast-reports/palette-report",
+          "web-a11y-html/auditing/contrast-reports/quiz-aa-thresholds",
+          "web-a11y-html/auditing/contrast-reports/contrast-ratio",
+          "web-a11y-html/auditing/contrast-reports/audit-page-capstone",
+          "web-a11y-html/auditing/contrast-reports/quiz-order-independent",
+          "web-a11y-html/auditing/contrast-reports/quiz-large-text"
+        ],
+        "laterCourses": [],
+        "sig": "contrast"
+      },
+      {
+        "id": "web-a11y-html/auditing/report-actionably",
+        "idea": "An audit report names the element, the rule and the fix.",
+        "why": "Vague reports are ignored.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "web-a11y-html/auditing/contrast-reports",
+          "web-a11y-html/auditing/mini-linters"
+        ],
+        "exercises": [
+          "web-a11y-html/auditing/mini-linters/element-paths",
+          "web-a11y-html/auditing/mini-linters/tw-missing-alt",
+          "web-a11y-html/auditing/contrast-reports/palette-report",
+          "web-a11y-html/auditing/contrast-reports/format-report",
+          "web-a11y-html/auditing/mini-linters/quiz-link-text"
+        ],
+        "laterCourses": [],
+        "sig": "audit report"
+      }
+    ]
+  }
+}

@@ -37,32 +37,32 @@ export function applyMeta(spec, { tags, reviews }) {
 // lessonId → { conceptSkill: [slugs] } (an exercise may appear under at most two skills)
 export const tags = {
   'elements-and-jsx': {
-    'react-rendering': ['quiz-jsx-compiles', 'implement-h', 'make-badge', 'make-card', 'make-labeled-input', 'make-button', 'classed-element', 'make-pair-list', 'compile-nav', 'compile-mixed-children', 'compile-computed', 'challenge-h-flat'],
+    'react-rendering': ['quiz-jsx-compiles', 'implement-h', 'make-card', 'make-labeled-input', 'compile-mixed-children', 'compile-computed', 'challenge-h-flat'],
   },
   'components-and-props': {
-    'react-rendering': ['quiz-props-readonly', 'quiz-purity', 'badge-component', 'badge-default-color', 'greeting-conditional', 'avatar-size', 'user-card-nested', 'link-button', 'progress-bar', 'dynamic-heading', 'pill-tone', 'challenge-member-row'],
+    'react-rendering': ['quiz-props-readonly', 'quiz-purity', 'badge-default-color', 'greeting-conditional', 'user-card-nested', 'progress-bar', 'dynamic-heading', 'challenge-member-row'],
   },
   'composition-and-children': {
-    'react-rendering': ['quiz-children-prop', 'card-with-children', 'container', 'list-wraps-items', 'panel-slots', 'two-column', 'modal-three-slots', 'repeat-component', 'component-as-prop', 'challenge-page-composition'],
+    'react-rendering': ['quiz-children-prop', 'list-wraps-items', 'panel-slots', 'modal-three-slots', 'repeat-component', 'component-as-prop', 'challenge-page-composition'],
   },
   'conditional-rendering': {
-    'react-rendering': ['quiz-zero-and', 'quiz-return-null', 'status-ternary', 'maybe-badge', 'logged-in-gate', 'loading-state', 'safe-count-line', 'visibility-gate', 'plural-label', 'empty-tag', 'challenge-notification-bell'],
+    'react-rendering': ['quiz-zero-and', 'quiz-return-null', 'maybe-badge', 'logged-in-gate', 'loading-state', 'safe-count-line', 'plural-label', 'empty-tag', 'challenge-notification-bell'],
   },
   'rendering-lists': {
-    'react-rendering': ['quiz-index-key', 'quiz-key-rules', 'render-names', 'render-users', 'render-options', 'active-users-only', 'sorted-by-price', 'top-n', 'render-rows', 'render-tags', 'dedupe-tags', 'numbered-items', 'empty-state-list', 'nested-categories', 'checklist-classes', 'avatar-overflow', 'search-filter-render', 'settings-entries', 'two-columns-split', 'challenge-leaderboard'],
-    'data-transformation': ['active-users-only', 'sorted-by-price', 'top-n', 'dedupe-tags', 'search-filter-render', 'challenge-leaderboard'],
+    'react-rendering': ['quiz-index-key', 'quiz-key-rules', 'render-users', 'active-users-only', 'top-n', 'dedupe-tags', 'empty-state-list', 'nested-categories', 'avatar-overflow', 'search-filter-render', 'challenge-leaderboard'],
+    'data-transformation': ['active-users-only', 'top-n', 'dedupe-tags', 'search-filter-render', 'challenge-leaderboard'],
   },
   'state-thinking': {
-    'data-transformation': ['cart-total', 'cart-count', 'remaining-todos', 'filtered-todos', 'selected-item', 'page-slice', 'status-counts', 'search-items', 'order-summary', 'visible-sorted', 'challenge-view-model'],
+    'data-transformation': ['cart-total', 'remaining-todos', 'filtered-todos', 'selected-item', 'page-slice', 'status-counts', 'search-items', 'order-summary', 'visible-sorted', 'challenge-view-model'],
     pagination: ['page-slice'],
   },
   'events-and-updates': {
-    immutability: ['quiz-why-not-push', 'quiz-shallow-spread', 'add-todo', 'toggle-todo', 'remove-todo', 'rename-todo', 'clear-completed', 'toggle-all', 'update-field', 'add-to-cart', 'change-qty', 'move-up', 'mark-all-read', 'append-capped', 'merge-settings', 'dismiss-by-id', 'undoable-set', 'challenge-todos-reducer'],
+    immutability: ['quiz-why-not-push', 'quiz-shallow-spread', 'add-todo', 'toggle-todo', 'remove-todo', 'toggle-all', 'add-to-cart', 'change-qty', 'move-up', 'merge-settings', 'undoable-set', 'challenge-todos-reducer'],
     reducers: ['challenge-todos-reducer'],
   },
   'controlled-forms-logic': {
-    immutability: ['update-field', 'toggle-checkbox', 'touch-field', 'update-nested-field', 'touch-all'],
-    'crud-validation': ['quiz-errors-derived', 'required-error', 'email-error', 'min-length-error', 'match-error', 'password-error', 'validate-login', 'visible-errors', 'challenge-signup-logic'],
+    immutability: ['update-field', 'update-nested-field', 'touch-all'],
+    'crud-validation': ['quiz-errors-derived', 'email-error', 'match-error', 'validate-login', 'visible-errors', 'challenge-signup-logic'],
   },
 };
 

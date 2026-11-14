@@ -4,7 +4,7 @@ import { createTask, errorResponse, status, validationError, withApp } from './_
 
 const post = (api, json) => api('POST', '/tasks', { json });
 
-test('a missing, blank or non-text title is a 400 validation_failed that names the field', () => withApp(async ({ api }) => {
+test('a missing, blank or non-text title is a 422 validation_failed that names the field', () => withApp(async ({ api }) => {
   validationError(await post(api, {}), ['title']);
   validationError(await post(api, { title: '   ' }), ['title']);
   validationError(await post(api, { title: 42 }), ['title']);
@@ -54,7 +54,7 @@ test('nothing is stored when validation fails', () => withApp(async ({ api, db }
 }));
 
 test('a body that is not a JSON object is a 400', () => withApp(async ({ api }) => {
-  validationError(await api('POST', '/tasks', { json: ['Write report'] }), []);
+  validationError(await api('POST', '/tasks', { json: ['Write report'] }), [], 400);
   const broken = await api('POST', '/tasks', { body: '{"title": "Write rep', headers: { 'content-type': 'application/json' } });
   errorResponse(broken, 400, 'invalid_json');
 }));

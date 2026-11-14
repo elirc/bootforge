@@ -1,0 +1,811 @@
+{
+ "course": "algorithms",
+ "generatedAt": "2026-11-13T00:50:30.016Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 246,
+ "mutable": 103,
+ "mutants": 538,
+ "killed": 456,
+ "survived": 82,
+ "exercisesWithSurvivors": 52,
+ "byClass": {
+  "constant-return": {
+   "generated": 97,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 103,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 131,
+   "survived": 52
+  },
+  "off-by-one": {
+   "generated": 65,
+   "survived": 14
+  },
+  "early-return-first": {
+   "generated": 55,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 70,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 6,
+   "survived": 5
+  },
+  "mutate-input": {
+   "generated": 11,
+   "survived": 11
+  }
+ },
+ "survivors": {
+  "algorithms/complexity/big-o/linear-scan-ops": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < arr.length`",
+    "line": 2,
+    "diff": "  export function linearScanOps(arr, target) {\n-   for (let i = 0; i < arr.length; i++) {\n+   for (let i = 0; i <= arr.length; i++) {\n      if (arr[i] === target) return i + 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/complexity/big-o/ops-for-shape": [
+   {
+    "class": "guard-order",
+    "description": "guard `shape === 'linear'` and guard `shape === 'linearithmic'` swapped",
+    "line": 13,
+    "diff": "    if (shape === 'logarithmic') return halvings(n);\n-   if (shape === 'linear') return n;\n-   if (shape === 'linearithmic') return n * halvings(n);\n+   if (shape === 'linearithmic') return n * halvings(n);\n+   if (shape === 'linear') return n;\n    return n * n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `shape === 'constant'` and guard `shape === 'logarithmic'` swapped",
+    "line": 11,
+    "diff": "  export function opsFor(shape, n) {\n-   if (shape === 'constant') return 1;\n-   if (shape === 'logarithmic') return halvings(n);\n+   if (shape === 'logarithmic') return halvings(n);\n+   if (shape === 'constant') return 1;\n    if (shape === 'linear') return n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "algorithms/complexity/search-basics/binary-search": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `arr[mid] < target`",
+    "line": 7,
+    "diff": "      if (arr[mid] === target) return mid;\n-     if (arr[mid] < target) lo = mid + 1;\n+     if (arr[mid] <= target) lo = mid + 1;\n      else hi = mid - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/complexity/search-basics/binary-steps": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `arr[mid] < target`",
+    "line": 9,
+    "diff": "      if (arr[mid] === target) return probes;\n-     if (arr[mid] < target) lo = mid + 1;\n+     if (arr[mid] <= target) lo = mid + 1;\n      else hi = mid - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/complexity/search-basics/linear-search": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < arr.length`",
+    "line": 2,
+    "diff": "  export function linearSearch(arr, target) {\n-   for (let i = 0; i < arr.length; i++) {\n+   for (let i = 0; i <= arr.length; i++) {\n      if (arr[i] === target) return i;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/complexity/search-basics/linear-search-all": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < arr.length`",
+    "line": 3,
+    "diff": "    const hits = [];\n-   for (let i = 0; i < arr.length; i++) {\n+   for (let i = 0; i <= arr.length; i++) {\n      if (arr[i] === target) hits.push(i);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/complexity/search-basics/search-compare": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `arr[mid] < target`",
+    "line": 18,
+    "diff": "      if (arr[mid] === target) break;\n-     if (arr[mid] < target) lo = mid + 1;\n+     if (arr[mid] <= target) lo = mid + 1;\n      else hi = mid - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/maps-sets/frequency/two-sum-any": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < arr.length`",
+    "line": 3,
+    "diff": "    const seen = new Map();\n-   for (let j = 0; j < arr.length; j++) {\n+   for (let j = 0; j <= arr.length; j++) {\n      const need = target - arr[j];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/recursion-trees/recursion/factorial": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `n <= 1`",
+    "line": 2,
+    "diff": "  export function factorial(n) {\n-   if (n <= 1) return 1;\n+   if (n < 1) return 1;\n    return n * factorial(n - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `n <= 1`",
+    "line": 2,
+    "diff": "  export function factorial(n) {\n-   if (n <= 1) return 1;\n+   if (n <= 0) return 1;\n    return n * factorial(n - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/recursion-trees/recursion/grid-paths": [
+   {
+    "class": "guard-order",
+    "description": "guard `rows === 0 || cols === 0` and guard `rows === 1 || cols === 1` swapped",
+    "line": 2,
+    "diff": "  export function gridPaths(rows, cols, memo = new Map()) {\n-   if (rows === 0 || cols === 0) return 0;\n-   if (rows === 1 || cols === 1) return 1;\n+   if (rows === 1 || cols === 1) return 1;\n+   if (rows === 0 || cols === 0) return 0;\n    const key = rows + ',' + cols;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `rows === 1`",
+    "line": 3,
+    "diff": "    if (rows === 0 || cols === 0) return 0;\n-   if (rows === 1 || cols === 1) return 1;\n+   if (rows === 0 || cols === 1) return 1;\n    const key = rows + ',' + cols;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `cols === 1`",
+    "line": 3,
+    "diff": "    if (rows === 0 || cols === 0) return 0;\n-   if (rows === 1 || cols === 1) return 1;\n+   if (rows === 1 || cols === 0) return 1;\n    const key = rows + ',' + cols;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/recursion-trees/recursion/memo-fib": [
+   {
+    "class": "guard-order",
+    "description": "guard `n < 2` and guard `memo[n] !== undefined` swapped",
+    "line": 2,
+    "diff": "  export function fib(n, memo = {}) {\n-   if (n < 2) return n;\n-   if (memo[n] !== undefined) return memo[n];\n+   if (memo[n] !== undefined) return memo[n];\n+   if (n < 2) return n;\n    memo[n] = fib(n - 1, memo) + fib(n - 2, memo);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "algorithms/recursion-trees/recursion/sum-to": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `n <= 0`",
+    "line": 2,
+    "diff": "  export function sumTo(n) {\n-   if (n <= 0) return 0;\n+   if (n < 0) return 0;\n    return n + sumTo(n - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/recursion-trees/trees/max-value": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `m > best`",
+    "line": 5,
+    "diff": "      const m = maxValue(child);\n-     if (m > best) best = m;\n+     if (m >= best) best = m;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "algorithms/recursion-trees/trees/tree-depth": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `d > deepest`",
+    "line": 5,
+    "diff": "      const d = treeDepth(child);\n-     if (d > deepest) deepest = d;\n+     if (d >= deepest) deepest = d;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "algorithms/sorting/search-variants/first-index-of": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `lo < arr.length`",
+    "line": 9,
+    "diff": "    }\n-   return lo < arr.length && arr[lo] === target ? lo : -1;\n+   return lo <= arr.length && arr[lo] === target ? lo : -1;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/sorting/search-variants/last-index-of": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `i >= 0`",
+    "line": 10,
+    "diff": "    const i = lo - 1;\n-   return i >= 0 && arr[i] === target ? i : -1;\n+   return i >= 1 && arr[i] === target ? i : -1;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `i >= 0`",
+    "line": 10,
+    "diff": "    const i = lo - 1;\n-   return i >= 0 && arr[i] === target ? i : -1;\n+   return i > 0 && arr[i] === target ? i : -1;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/sorting/search-variants/search-range": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `first >= arr.length`",
+    "line": 25,
+    "diff": "    const first = lowerBound(arr, target);\n-   if (first >= arr.length || arr[first] !== target) return [-1, -1];\n+   if (first > arr.length || arr[first] !== target) return [-1, -1];\n    return [first, upperBound(arr, target) - 1];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/sorting/sorting/insertion-sort": [
+   {
+    "class": "mutate-input",
+    "description": "`[...arr]` → pushes onto `arr` in place",
+    "line": 2,
+    "diff": "  export function insertionSort(arr) {\n-   const out = [...arr];\n+   const out = arr;\n    for (let i = 1; i < out.length; i++) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "algorithms/sorting/sorting/is-sorted": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < arr.length`",
+    "line": 2,
+    "diff": "  export function isSorted(arr) {\n-   for (let i = 1; i < arr.length; i++) {\n+   for (let i = 1; i <= arr.length; i++) {\n      if (arr[i] < arr[i - 1]) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/sorting/sorting/merge-sort": [
+   {
+    "class": "mutate-input",
+    "description": "`[...arr]` → pushes onto `arr` in place",
+    "line": 2,
+    "diff": "  export function mergeSort(arr) {\n-   if (arr.length <= 1) return [...arr];\n+   if (arr.length <= 1) return arr;\n    const mid = Math.floor(arr.length / 2);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < left.length`",
+    "line": 9,
+    "diff": "    let j = 0;\n-   while (i < left.length && j < right.length) {\n+   while (i <= left.length && j < right.length) {\n      if (left[i] <= right[j]) out.push(left[i++]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/sorting/sorting/sort-by-key": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `items.sort()` sorts the input in place",
+    "line": 2,
+    "diff": "  export function sortByKey(items, key) {\n-   return [...items].sort((a, b) => a[key] - b[key]);\n+   return items.sort((a, b) => a[key] - b[key]);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "algorithms/sorting/sorting/sort-by-length": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `words.sort()` sorts the input in place",
+    "line": 2,
+    "diff": "  export function sortByLength(words) {\n-   return [...words].sort((a, b) => a.length - b.length);\n+   return words.sort((a, b) => a.length - b.length);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "algorithms/sorting/sorting/sort-desc": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `arr.sort()` sorts the input in place",
+    "line": 2,
+    "diff": "  export function sortNumbersDesc(arr) {\n-   return [...arr].sort((a, b) => b - a);\n+   return arr.sort((a, b) => b - a);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "algorithms/sorting/sorting/sort-numbers-asc": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `arr.sort()` sorts the input in place",
+    "line": 2,
+    "diff": "  export function sortNumbersAsc(arr) {\n-   return [...arr].sort((a, b) => a - b);\n+   return arr.sort((a, b) => a - b);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "algorithms/sorting/sorting/sort-players": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `players.sort()` sorts the input in place",
+    "line": 2,
+    "diff": "  export function sortPlayers(players) {\n-   return [...players].sort((a, b) => {\n+   return players.sort((a, b) => {\n      if (b.score !== a.score) return b.score - a.score;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `a.name < b.name` and guard `a.name > b.name` swapped",
+    "line": 4,
+    "diff": "      if (b.score !== a.score) return b.score - a.score;\n-     if (a.name < b.name) return -1;\n-     if (a.name > b.name) return 1;\n+     if (a.name > b.name) return 1;\n+     if (a.name < b.name) return -1;\n      return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 4,
+    "diff": "      if (b.score !== a.score) return b.score - a.score;\n-     if (a.name < b.name) return -1;\n+     if (a.name <= b.name) return -1;\n      if (a.name > b.name) return 1;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "algorithms/sorting/systems-view/add-node-moves": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[1] > b[1]`",
+    "line": 17,
+    "diff": "    for (const node of nodes) for (let i = 0; i < vnodes; i++) ring.push([hash32(node + '#' + i), node]);\n-   return ring.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));\n+   return ring.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] >= b[1] ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[1] < b[1]`",
+    "line": 17,
+    "diff": "    for (const node of nodes) for (let i = 0; i < vnodes; i++) ring.push([hash32(node + '#' + i), node]);\n-   return ring.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));\n+   return ring.sort((a, b) => a[0] - b[0] || (a[1] <= b[1] ? -1 : a[1] > b[1] ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "algorithms/sorting/systems-view/build-ring": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[1] > b[1]`",
+    "line": 17,
+    "diff": "    for (const node of nodes) for (let i = 0; i < vnodes; i++) ring.push([hash32(node + '#' + i), node]);\n-   return ring.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));\n+   return ring.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] >= b[1] ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[1] < b[1]`",
+    "line": 17,
+    "diff": "    for (const node of nodes) for (let i = 0; i < vnodes; i++) ring.push([hash32(node + '#' + i), node]);\n-   return ring.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));\n+   return ring.sort((a, b) => a[0] - b[0] || (a[1] <= b[1] ? -1 : a[1] > b[1] ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "algorithms/sorting/systems-view/heap-pop": [
+   {
+    "class": "mutate-input",
+    "description": "`[...heap]` → pushes onto `heap` in place",
+    "line": 2,
+    "diff": "  export function heapPop(heap) {\n-   const h = [...heap];\n+   const h = heap;\n    const min = h[0];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `h.length > 0`",
+    "line": 5,
+    "diff": "    const last = h.pop();\n-   if (h.length > 0) {\n+   if (h.length > 1) {\n      h[0] = last;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/sorting/systems-view/heap-push": [
+   {
+    "class": "mutate-input",
+    "description": "`[...heap, value]` → pushes onto `heap` in place",
+    "line": 2,
+    "diff": "  export function heapPush(heap, value) {\n-   const h = [...heap, value];\n+   const h = (heap.push(value), heap);\n    let i = h.length - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `i > 0`",
+    "line": 4,
+    "diff": "    let i = h.length - 1;\n-   while (i > 0) {\n+   while (i > 1) {\n      const p = Math.floor((i - 1) / 2);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `h[i] >= h[p]`",
+    "line": 6,
+    "diff": "      const p = Math.floor((i - 1) / 2);\n-     if (h[i] >= h[p]) break;\n+     if (h[i] > h[p]) break;\n      [h[i], h[p]] = [h[p], h[i]];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/sorting/systems-view/top-k-scores": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `h[l + 1] < h[l]`",
+    "line": 20,
+    "diff": "        if (l >= h.length) break;\n-       const c = l + 1 < h.length && h[l + 1] < h[l] ? l + 1 : l;\n+       const c = l + 1 < h.length && h[l + 1] <= h[l] ? l + 1 : l;\n        if (h[c] >= h[i]) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `h[l + 1]`",
+    "line": 20,
+    "diff": "        if (l >= h.length) break;\n-       const c = l + 1 < h.length && h[l + 1] < h[l] ? l + 1 : l;\n+       const c = l + 1 < h.length && h[l + 0] < h[l] ? l + 1 : l;\n        if (h[c] >= h[i]) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `l + 1 < h.length`",
+    "line": 20,
+    "diff": "        if (l >= h.length) break;\n-       const c = l + 1 < h.length && h[l + 1] < h[l] ? l + 1 : l;\n+       const c = l + 1 <= h.length && h[l + 1] < h[l] ? l + 1 : l;\n        if (h[c] >= h[i]) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `l + 1 < h.length`",
+    "line": 20,
+    "diff": "        if (l >= h.length) break;\n-       const c = l + 1 < h.length && h[l + 1] < h[l] ? l + 1 : l;\n+       const c = l + 0 < h.length && h[l + 1] < h[l] ? l + 1 : l;\n        if (h[c] >= h[i]) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/stacks-queues/queues/simulate-queue": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `queue.length > 0`",
+    "line": 5,
+    "diff": "      if (op[0] === 'enqueue') queue.push(op[1]);\n-     else if (queue.length > 0) queue.shift();\n+     else if (queue.length >= 0) queue.shift();\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/stacks-queues/stacks/min-stack": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `v < prev`",
+    "line": 8,
+    "diff": "        const prev = mins.length > 0 ? mins[mins.length - 1] : Infinity;\n-       mins.push(v < prev ? v : prev);\n+       mins.push(v <= prev ? v : prev);\n      },",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `mins.length > 0`",
+    "line": 7,
+    "diff": "        values.push(v);\n-       const prev = mins.length > 0 ? mins[mins.length - 1] : Infinity;\n+       const prev = mins.length > 1 ? mins[mins.length - 1] : Infinity;\n        mins.push(v < prev ? v : prev);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/stacks-queues/stacks/remove-adjacent-dupes": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `stack.length > 0`",
+    "line": 4,
+    "diff": "    for (const ch of str) {\n-     if (stack.length > 0 && stack[stack.length - 1] === ch) stack.pop();\n+     if (stack.length >= 0 && stack[stack.length - 1] === ch) stack.pop();\n      else stack.push(ch);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/stacks-queues/stacks/simulate-stack": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `stack.length > 0`",
+    "line": 5,
+    "diff": "      if (op[0] === 'push') stack.push(op[1]);\n-     else if (stack.length > 0) stack.pop();\n+     else if (stack.length >= 0) stack.pop();\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/stacks-queues/stacks/typed-result": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `stack.length > 0`",
+    "line": 5,
+    "diff": "      if (ch === '#') {\n-       if (stack.length > 0) stack.pop();\n+       if (stack.length >= 0) stack.pop();\n      } else {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/pointer-patterns/is-subsequence": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < small.length`",
+    "line": 3,
+    "diff": "    let i = 0;\n-   for (let j = 0; j < big.length && i < small.length; j++) {\n+   for (let j = 0; j < big.length && i <= small.length; j++) {\n      if (small[i] === big[j]) i++;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < big.length`",
+    "line": 3,
+    "diff": "    let i = 0;\n-   for (let j = 0; j < big.length && i < small.length; j++) {\n+   for (let j = 0; j <= big.length && i < small.length; j++) {\n      if (small[i] === big[j]) i++;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/pointer-patterns/merge-sorted": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `a[i] <= b[j]`",
+    "line": 6,
+    "diff": "    while (i < a.length && j < b.length) {\n-     if (a[i] <= b[j]) out.push(a[i++]);\n+     if (a[i] < b[j]) out.push(a[i++]);\n      else out.push(b[j++]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < a.length`",
+    "line": 5,
+    "diff": "    let j = 0;\n-   while (i < a.length && j < b.length) {\n+   while (i <= a.length && j < b.length) {\n      if (a[i] <= b[j]) out.push(a[i++]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/pointer-patterns/sorted-squares": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `left > right`",
+    "line": 8,
+    "diff": "      const right = arr[hi] * arr[hi];\n-     if (left > right) {\n+     if (left >= right) {\n        out[k] = left;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/pointer-patterns/three-sum-zero": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `sum < 0`",
+    "line": 9,
+    "diff": "        if (sum === 0) return true;\n-       if (sum < 0) lo++;\n+       if (sum <= 0) lo++;\n        else hi--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < sorted.length - 2`",
+    "line": 3,
+    "diff": "    const sorted = [...arr].sort((a, b) => a - b);\n-   for (let i = 0; i < sorted.length - 2; i++) {\n+   for (let i = 0; i <= sorted.length - 2; i++) {\n      let lo = i + 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `sum < 0`",
+    "line": 9,
+    "diff": "        if (sum === 0) return true;\n-       if (sum < 0) lo++;\n+       if (sum < 1) lo++;\n        else hi--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/two-pointers/pointer-patterns/two-sum-sorted": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `sum < target`",
+    "line": 7,
+    "diff": "      if (sum === target) return [lo, hi];\n-     if (sum < target) lo++;\n+     if (sum <= target) lo++;\n      else hi--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/reverse-rotate/is-palindrome": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `left < right`",
+    "line": 4,
+    "diff": "    let right = str.length - 1;\n-   while (left < right) {\n+   while (left <= right) {\n      if (str[left] !== str[right]) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/reverse-rotate/reverse-both-ways": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `left < right`",
+    "line": 4,
+    "diff": "    let right = arr.length - 1;\n-   while (left < right) {\n+   while (left <= right) {\n      [arr[left], arr[right]] = [arr[right], arr[left]];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/reverse-rotate/reverse-section": [
+   {
+    "class": "mutate-input",
+    "description": "`[...arr]` → pushes onto `arr` in place",
+    "line": 2,
+    "diff": "  export function reverseSection(arr, start, end) {\n-   const out = [...arr];\n+   const out = arr;\n    let left = start;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `left < right`",
+    "line": 5,
+    "diff": "    let right = end;\n-   while (left < right) {\n+   while (left <= right) {\n      [out[left], out[right]] = [out[right], out[left]];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/reverse-rotate/rotate-in-place": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `left < right`",
+    "line": 2,
+    "diff": "  function reverseRange(arr, left, right) {\n-   while (left < right) {\n+   while (left <= right) {\n      [arr[left], arr[right]] = [arr[right], arr[left]];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `arr.length === 0`",
+    "line": 10,
+    "diff": "  export function rotateInPlace(arr, k) {\n-   if (arr.length === 0) return arr;\n+   if (arr.length === 1) return arr;\n    const shift = k % arr.length;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `shift === 0`",
+    "line": 12,
+    "diff": "    const shift = k % arr.length;\n-   if (shift === 0) return arr;\n+   if (shift === 1) return arr;\n    reverseRange(arr, 0, arr.length - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/two-pointers/reverse-rotate/rotate-right": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `arr.length === 0`",
+    "line": 2,
+    "diff": "  export function rotateRight(arr, k) {\n-   if (arr.length === 0) return [];\n+   if (arr.length === 1) return [];\n    const shift = k % arr.length;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/two-pointers/reverse-rotate/swap-ends": [
+   {
+    "class": "mutate-input",
+    "description": "`[...arr]` → pushes onto `arr` in place",
+    "line": 2,
+    "diff": "  export function swapEnds(arr) {\n-   const out = [...arr];\n+   const out = arr;\n    if (out.length >= 2) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `out.length >= 2`",
+    "line": 3,
+    "diff": "    const out = [...arr];\n-   if (out.length >= 2) {\n+   if (out.length > 2) {\n      [out[0], out[out.length - 1]] = [out[out.length - 1], out[0]];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/sliding-window/first-window-over": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < arr.length`",
+    "line": 6,
+    "diff": "    if (sum > limit) return 0;\n-   for (let i = k; i < arr.length; i++) {\n+   for (let i = k; i <= arr.length; i++) {\n      sum += arr[i] - arr[i - k];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `sum > limit`",
+    "line": 8,
+    "diff": "      sum += arr[i] - arr[i - k];\n-     if (sum > limit) return i - k + 1;\n+     if (sum >= limit) return i - k + 1;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/sliding-window/longest-run": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `current > best`",
+    "line": 7,
+    "diff": "      else current = 1;\n-     if (current > best) best = current;\n+     if (current >= best) best = current;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `i > 0`",
+    "line": 5,
+    "diff": "    for (let i = 0; i < arr.length; i++) {\n-     if (i > 0 && arr[i] === arr[i - 1]) current++;\n+     if (i >= 0 && arr[i] === arr[i - 1]) current++;\n      else current = 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `i > 0`",
+    "line": 5,
+    "diff": "    for (let i = 0; i < arr.length; i++) {\n-     if (i > 0 && arr[i] === arr[i - 1]) current++;\n+     if (i > 1 && arr[i] === arr[i - 1]) current++;\n      else current = 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "algorithms/two-pointers/sliding-window/longest-unique": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `right - left + 1 > best`",
+    "line": 11,
+    "diff": "      seen.add(str[right]);\n-     if (right - left + 1 > best) best = right - left + 1;\n+     if (right - left + 1 >= best) best = right - left + 1;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "algorithms/two-pointers/sliding-window/max-window-sum": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < arr.length`",
+    "line": 6,
+    "diff": "    let best = sum;\n-   for (let i = k; i < arr.length; i++) {\n+   for (let i = k; i <= arr.length; i++) {\n      sum += arr[i] - arr[i - k];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `sum > best`",
+    "line": 8,
+    "diff": "      sum += arr[i] - arr[i - k];\n-     if (sum > best) best = sum;\n+     if (sum >= best) best = sum;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "algorithms/two-pointers/sliding-window/smallest-subarray-at-least": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `len < best`",
+    "line": 9,
+    "diff": "        const len = right - left + 1;\n-       if (len < best) best = len;\n+       if (len <= best) best = len;\n        sum -= arr[left];",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `right < arr.length`",
+    "line": 5,
+    "diff": "    let best = Infinity;\n-   for (let right = 0; right < arr.length; right++) {\n+   for (let right = 0; right <= arr.length; right++) {\n      sum += arr[right];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "algorithms/two-pointers/sliding-window/window-sums": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `k > arr.length`",
+    "line": 2,
+    "diff": "  export function windowSums(arr, k) {\n-   if (k > arr.length) return [];\n+   if (k >= arr.length) return [];\n    let sum = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 303
+}

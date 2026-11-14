@@ -22,13 +22,13 @@ function parseLinkRef(header) {
 const rateLimits = lesson('rate-limits', 'Handling 429 and Retry-After', `
 ## Living inside someone else's limits
 
-Every serious API limits how fast you can call it: 100 requests per second, 10,000 per day, 5 concurrent uploads. When you go over, you get **429 Too Many Requests**. A well-behaved client does three things:
+Every serious API limits how fast you can call it: 100 requests per second, 10,000 per day, 5 concurrent uploads. Go over and you get **429 Too Many Requests**.
 
-1. **Reads the limit headers** on every response, so it knows how close it is.
-2. **Honors \`Retry-After\`** on a 429 (and on 503). The value is either a number of **seconds** (\`Retry-After: 30\`) or an **HTTP date** (\`Retry-After: Wed, 21 Oct 2026 07:28:00 GMT\`).
-3. **Paces itself** so it rarely hits the limit at all.
+**Retrieve from course 9:** a 429 (or 503) is transient, and its \`Retry-After\` header, in seconds or as an HTTP date, overrides your own backoff ([A fetch client](/lesson/http-rest/client-and-browser/fetch-client)). The first items check that. Reacting to 429s is the minimum; this lesson is about a client that **rarely gets them**.
 
-Common limit headers (names vary by provider):
+### Read the limit headers
+
+Providers tell you how close you are on every response (names vary):
 
 | header | meaning |
 |---|---|
@@ -37,28 +37,21 @@ Common limit headers (names vary by provider):
 | \`x-ratelimit-reset\` | when the window resets, often **epoch seconds** |
 | \`ratelimit-reset\` | the newer IETF style: **seconds from now** |
 
-Read the provider's docs: one provider's "reset" is a timestamp and another's is a duration.
+Read the provider's docs: one provider's "reset" is a timestamp and another's is a duration. When \`remaining\` reaches 0, wait until the reset instead of spending a request to learn the same thing from a 429.
 
-### Worked example: honoring Retry-After
+### Pace yourself
 
-\`\`\`js
-function retryAfterMs(value, nowMs) {
-  if (value == null || String(value).trim() === '') return null;
-  const text = String(value).trim();
-  if (/^[0-9]+$/.test(text)) return Number(text) * 1000;   // seconds
-  const at = Date.parse(text);                              // HTTP date
-  return Number.isNaN(at) ? null : Math.max(0, at - nowMs);
-}
-retryAfterMs('120', 0);   // 120000
-\`\`\`
+A client-side **token bucket** (capacity = burst size, refill rate = the published limit, a little below it) or a **throttle** (a minimum interval between starts) spreads calls out before the provider has to push back.
 
-The function handles both forms, converts **seconds to milliseconds**, and never returns a negative wait when a date is already in the past. Returning \`null\` for junk lets the caller fall back to its own backoff.
+### The limit is per key, not per process
+
+The provider counts requests per **API key**. Four API servers and two workers sharing one key share one limit: if each paces itself to the full 100/s, together they send 600/s. Coordinate: give each process a fixed share, keep the bucket in a shared store (a Redis counter), or route all calls for that provider through one queue (course 40) whose concurrency is the limit. Daily quotas are the same problem over a longer window.
 
 ### Common mistakes
 
 - Treating \`Retry-After: 30\` as 30 milliseconds and retrying immediately (and getting banned for it).
-- Retrying a 429 in a tight loop with no wait.
 - Ignoring \`remaining: 0\` and sending the next request anyway.
+- Pacing each process to the full limit when several processes share the key.
 - Pacing with a fixed sleep after each call, which wastes time when calls are slow and is too fast when they are quick.
 `, [
   quiz({
@@ -107,7 +100,11 @@ The function handles both forms, converts **seconds to milliseconds**, and never
       { text: '1760000042 has 10 digits and is close to the current time in seconds, so it is an **epoch-seconds** timestamp. Convert it: `1760000042 * 1000 = 1_760_000_042_000` ms.',
         question: 'How long should the client wait before the next call?', options: ['42 000 ms', '42 ms', '1 760 000 042 000 ms'], answer: 0 },
       { text: 'The wait is `resetAt - now = 42 000` ms. Waiting **before** sending avoids a guaranteed 429.',
-        question: 'What should happen if the computed wait were negative?', options: ['Clamp it to 0 and send now', 'Wait the absolute value', 'Throw an error'], answer: 0 },
+        question: 'What should happen if the computed wait were negative?', options: [
+          "Clamp it to 0 and send now",
+          "Wait the absolute value of the difference",
+          "Throw an error",
+        ], answer: 0 },
       { text: 'A negative wait means the window already reset (or the clocks differ a little), so send immediately. A client that reads these headers proactively rarely sees a 429 at all.' },
     ],
     hints: ['Compare the reset value with the current time in seconds.'],
@@ -550,10 +547,10 @@ for await (const customer of paginate(getPage)) {
     slug: 'quiz-offset-drift',
     prompt: 'You page through a provider\'s `/orders?page=N` (newest first) while new orders keep arriving. What can go wrong?',
     options: [
-      'New orders push older ones onto later pages, so you see some orders twice and can miss others',
-      'Nothing; page numbers are stable',
-      'The provider returns 429 for every page after the first',
-      'Pages come back in random order',
+      "Inserts shift older orders to later pages, so some repeat and some are missed",
+      "Nothing: page numbers stay stable because the provider caches every page for you",
+      "The provider answers 429 for every page after the first, so the export stops",
+      "Pages come back in random order",
     ],
     answer: 0,
     hints: ['What happens to page 2 when a new order is inserted at the top of page 1?'],
@@ -573,7 +570,11 @@ for await (const customer of paginate(getPage)) {
       { text: 'The loop starts with `cursor = null`, so the first request asks for the beginning.',
         question: 'Which cursor is sent for the second request?', options: ['`"B"`', '`null`', '`"D"`'], answer: 0 },
       { text: 'Page 1 returned `[A, B]` and `next_cursor: "B"`, so the second call sends `"B"` (meaning "after B") and gets `[C, D]`.',
-        question: 'What does `items` hold after page 2?', options: ['`[A, B, C, D]`', '`[C, D]`', '`[A, B]`'], answer: 0 },
+        question: 'What does `items` hold after page 2?', options: [
+          "`[A, B, C, D]`",
+          "`[C, D]`, the last page only",
+          "`[A, B]`",
+        ], answer: 0 },
       { text: 'Items accumulate across pages. Page 3 is requested with `"D"` and returns `[E]` with `has_more: false`.',
         question: 'What happens next?', options: ['The loop returns `[A, B, C, D, E]`', 'It requests a page with cursor `"E"`', 'It throws'], answer: 0 },
       { text: '`has_more: false` ends the loop, and the function returns all five customers after three requests. Had the provider kept saying `has_more: true` forever, the `maxPages` guard would throw instead of looping.' },

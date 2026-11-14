@@ -2,6 +2,11 @@
 // compiler (strict) through typeTests, plus run-time tests for behaviour. Appended to the end of the
 // types-as-docs module by the course file, after the existing lessons.
 import { lesson, quiz, matchEx, typeEx, code } from '../_lib.mjs';
+import { withRules } from '../_ts.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
+
+// D-13: the prompts rule out any, as casts (as const is allowed), ! and @ts- comments; the grader now enforces it.
+const FORBID = ['any', 'as', 'non-null', 'ts-ignore'];
 
 const RULES =
   'Change the code so it compiles under `strict`. Do not use `any`, `as` casts, `!` non-null assertions or `@ts-` comments, and do not change the exported types: the type tests pin them, and the run-time tests check the behaviour.';
@@ -88,7 +93,7 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     `,
     options: [
       'The union needs a `side?: number` field added to its circle member',
-      'The code has not proved which member `s` is, and circles have no `side`',
+      'Nothing proved which member `s` is, and circles have no `side`',
       'The property is misspelled, and the square member names this field differently',
       'TypeScript cannot read fields of a union until it is cast to one member',
     ],
@@ -112,7 +117,7 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     explanation:
       'Each code names a different gap. "Possibly undefined" is a missing branch. "Not assignable to Status" usually comes from a literal widened to `string` where it was declared. An index into `{}` means the empty object was never given a type. A property missing on `T` means the generic promised nothing about `T`. An `async` function always returns a Promise, so its declared type must be one.',
   }),
-  typeEx({
+  withRules(typeEx({
     slug: 'fix-possibly-undefined',
     title: 'Fix: \'product\' is possibly \'undefined\'',
     language: 'ts',
@@ -177,8 +182,8 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     ],
     explanation:
       'TS18048 is the compiler pointing at a real run-time case: a discontinued product makes `find` return `undefined`, and `product.price` would throw a `TypeError` far from the cause. A check that throws a named error handles the case and narrows `product` for the next line. Writing `product!.price` would compile and keep the crash.',
-  }),
-  typeEx({
+  }), { forbid: FORBID }),
+  withRules(typeEx({
     slug: 'fix-widened-literal',
     title: 'Fix: Type \'string\' is not assignable to type \'Status\'',
     language: 'ts',
@@ -252,8 +257,8 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     ],
     explanation:
       'A `const` object\'s properties are mutable, so TypeScript widens `\'open\'` to `string` when it infers the object\'s type. The mismatch only surfaces when the object meets `Ticket` on line 7, three lines from the cause. Annotating the declaration (or using `satisfies`) keeps `status` as `Status` from the start, and the error disappears where it was reported.',
-  }),
-  typeEx({
+  }), { forbid: FORBID }),
+  withRules(typeEx({
     slug: 'fix-untyped-accumulator',
     title: 'Fix: implicit any when indexing {}',
     language: 'ts',
@@ -315,8 +320,8 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     ],
     explanation:
       'Without a type argument, `reduce` infers the accumulator from its second argument, and the type of `{}` is an object with no known keys, so indexing it with a string is implicitly `any`. Passing the type argument tells `reduce` what the accumulator is from the start, which types both the callback and the return value. `{} as Record<string, number>` also compiles, but it is a cast where a type argument says the same thing without overriding the checker.',
-  }),
-  typeEx({
+  }), { forbid: FORBID }),
+  withRules(typeEx({
     slug: 'fix-narrow-result',
     title: 'Fix: Property \'error\' does not exist on type \'Result\'',
     language: 'ts',
@@ -393,8 +398,8 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     ],
     explanation:
       'A property is readable on a union only if every member has it; `ok` is the one shared field, and its literal types `true`/`false` let the compiler pick the member. Testing `r.error` was also a run-time bug: a failure with an empty message is falsy and would have been reported as `got undefined`. `\'error\' in r` would narrow too, but the discriminant states the intent and survives a later member that also has an `error` field.',
-  }),
-  typeEx({
+  }), { forbid: FORBID }),
+  withRules(typeEx({
     slug: 'fix-optional-options',
     title: 'Fix: \'opts.retries\' is possibly \'undefined\'',
     language: 'ts',
@@ -470,8 +475,8 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     ],
     explanation:
       'At run time `i < undefined` is false and `undefined * 2` is `NaN`, so the starter would return no delays when `retries` is missing and `[NaN, ...]` when only `baseMs` is. The compiler error is that bug found early. Reading each option once with `??` gives a `number`, keeps a deliberate 0, and puts the defaults in one visible place.',
-  }),
-  typeEx({
+  }), { forbid: FORBID }),
+  withRules(typeEx({
     slug: 'fix-unconstrained-generic',
     title: 'Fix: Property \'id\' does not exist on type \'T\'',
     language: 'ts',
@@ -533,8 +538,8 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     ],
     explanation:
       'An unconstrained `T` promises nothing, so `item.id` is not allowed. `T extends { id: string }` states the one thing the function needs, and the caller keeps their full type: the map holds `{ id, title, done }`, not just `{ id }`. Replacing `T` with `{ id: string }` would also compile, but every caller would get back a map of bare `{ id }` objects and lose their fields.',
-  }),
-  typeEx({
+  }), { forbid: FORBID }),
+  withRules(typeEx({
     slug: 'fix-async-return-type',
     title: 'Fix: async function with a non-Promise return type',
     language: 'ts',
@@ -588,5 +593,6 @@ export default lesson('compiler-errors', 'Fix the Type Error: Reading Compiler M
     hints: ['The message suggests the fix: what does an `async` function always return?'],
     explanation:
       'An `async` function always returns a Promise, whatever its body returns, so its declared type must be `Promise<...>`. The type test shows why that matters to callers: with the right type, using the result as a string without `await` is a compile error instead of a `[object Promise]` on screen.',
-  }),
+  }), { forbid: FORBID }),
+  EXPLAIN_BACKS['types-as-docs/compiler-errors'],
 ]);

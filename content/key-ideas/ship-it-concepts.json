@@ -1,0 +1,571 @@
+{
+  "course": "ship-it-concepts",
+  "modules": {
+    "git-model": [
+      {
+        "id": "ship-it-concepts/git-model/snapshots-and-refs",
+        "idea": "A commit is a snapshot with parent pointers; branches and HEAD are movable refs, so committed work is almost never lost (the reflog remembers).",
+        "why": "Removes git fear: you can experiment and recover.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/git-model/snapshots-and-refs"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-model/snapshots-and-refs/range-commits",
+          "ship-it-concepts/git-model/snapshots-and-refs/quiz-commit-contents",
+          "ship-it-concepts/git-model/snapshots-and-refs/spot-head-moved",
+          "ship-it-concepts/git-model/snapshots-and-refs/quiz-merge-parents",
+          "ship-it-concepts/git-model/snapshots-and-refs/output-first-parent",
+          "ship-it-concepts/git-model/snapshots-and-refs/worked-commit-moves-branch",
+          "ship-it-concepts/git-model/snapshots-and-refs/orphaned-commits",
+          "ship-it-concepts/git-model/snapshots-and-refs/explain-commits-and-refs"
+        ],
+        "laterCourses": [
+          "project:ship-it/reflog-rescue",
+          "project:ship-it/merge-conflict"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-model/focused-commits",
+        "idea": "Stage deliberately to make small commits that each do one thing, with a subject that says what and a body that says why.",
+        "why": "Reviewable history is what makes bisect and revert work later.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/git-model/focused-commits"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-model/focused-commits/lint-message",
+          "ship-it-concepts/git-model/focused-commits/review-messy-commit",
+          "ship-it-concepts/git-model/focused-commits/quiz-good-subject",
+          "ship-it-concepts/git-model/focused-commits/quiz-split-the-work",
+          "ship-it-concepts/git-model/focused-commits/spot-status-unstaged",
+          "ship-it-concepts/git-model/focused-commits/worked-add-commit",
+          "ship-it-concepts/git-model/focused-commits/explain-focused-commits"
+        ],
+        "laterCourses": [
+          "project:ship-it/commit-hygiene",
+          "read-codebase/refactor-review"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-model/reset-modes-and-reflog",
+        "idea": "reset --soft, --mixed and --hard differ in what they touch (ref, index, working tree); after a bad reset, the reflog recovers the commit.",
+        "why": "The most common \"I lost my work\" moment.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "ship-it-concepts/git-model/reset-and-reflog"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-model/reset-and-reflog/recoverable-commits",
+          "ship-it-concepts/git-model/reset-and-reflog/branch-lost-commits",
+          "ship-it-concepts/git-model/reset-and-reflog/quiz-tilde-caret",
+          "ship-it-concepts/git-model/reset-and-reflog/output-reset-modes",
+          "ship-it-concepts/git-model/reset-and-reflog/spot-tilde-index",
+          "ship-it-concepts/git-model/reset-and-reflog/quiz-undo-pushed-commit",
+          "ship-it-concepts/git-model/reset-and-reflog/explain-reset-modes"
+        ],
+        "laterCourses": [
+          "project:ship-it/reflog-rescue"
+        ]
+      }
+    ],
+    "git-history": [
+      {
+        "id": "ship-it-concepts/git-history/merge-vs-rebase",
+        "idea": "Merge keeps history as it happened; rebase replays commits as new ones, so never rebase commits others already have.",
+        "why": "Force-pushed shared branches destroy teammates' work.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/git-history/rebase-and-fixup"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-history/rebase-and-fixup/unsafe-to-rewrite",
+          "ship-it-concepts/git-history/rebase-and-fixup/quiz-new-ids",
+          "ship-it-concepts/git-history/rebase-and-fixup/quiz-rebase-or-merge",
+          "ship-it-concepts/git-history/rebase-and-fixup/worked-rebase",
+          "ship-it-concepts/git-history/rebase-and-fixup/quiz-fixup-vs-squash",
+          "ship-it-concepts/git-history/rebase-and-fixup/worked-autosquash",
+          "ship-it-concepts/git-history/rebase-and-fixup/spot-autosquash-prefix",
+          "ship-it-concepts/git-history/rebase-and-fixup/explain-merge-vs-rebase"
+        ],
+        "laterCourses": [
+          "project:ship-it/rebase-fixup",
+          "project:ship-it/merge-conflict"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-history/resolve-by-intent",
+        "idea": "A conflict means both sides changed the same lines since the merge base; resolve by understanding both intents, then rerun the tests.",
+        "why": "Mechanical \"take mine\" resolutions silently drop teammates' fixes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/git-history/merge-and-conflicts"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-history/merge-and-conflicts/merge-line",
+          "ship-it-concepts/git-history/merge-and-conflicts/find-markers",
+          "ship-it-concepts/git-history/merge-and-conflicts/quiz-conflict-sections",
+          "ship-it-concepts/git-history/merge-and-conflicts/quiz-resolve-by-intent",
+          "ship-it-concepts/git-history/merge-and-conflicts/worked-aligned-merge",
+          "ship-it-concepts/git-history/merge-and-conflicts/spot-both-order",
+          "ship-it-concepts/git-history/merge-and-conflicts/quiz-fast-forward",
+          "ship-it-concepts/git-history/merge-and-conflicts/explain-resolve-by-intent"
+        ],
+        "laterCourses": [
+          "project:ship-it/merge-conflict"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-history/bisect-needs-small-commits",
+        "idea": "Bisect finds the first bad commit in about log2(n) steps, given a reliable test and small commits.",
+        "why": "The fastest way to find a regression in an unfamiliar codebase.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/git-history/bisect"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-history/bisect/classify-exit",
+          "ship-it-concepts/git-history/bisect/estimate-bisect-time",
+          "ship-it-concepts/git-history/bisect/quiz-bisect-steps",
+          "ship-it-concepts/git-history/bisect/quiz-bisect-flaky",
+          "ship-it-concepts/git-history/bisect/spot-bisect-forever",
+          "ship-it-concepts/git-history/bisect/output-bisect-trace",
+          "ship-it-concepts/git-history/bisect/max-bisect-steps",
+          "ship-it-concepts/git-history/bisect/explain-bisect"
+        ],
+        "laterCourses": [
+          "debugging-craft/logging-bisection",
+          "project:ship-it/bisect"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-history/small-prs-with-context",
+        "idea": "Small pull requests with a description of why, how to test and the risk get reviewed quickly and well.",
+        "why": "Review latency is a team's main delivery bottleneck.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/git-history/pull-requests"
+        ],
+        "exercises": [
+          "ship-it-concepts/git-history/pull-requests/pr-blockers",
+          "ship-it-concepts/git-history/pull-requests/quiz-pr-description",
+          "ship-it-concepts/git-history/pull-requests/spot-stale-approval",
+          "ship-it-concepts/git-history/pull-requests/quiz-fetch",
+          "ship-it-concepts/git-history/pull-requests/worked-rejected-push",
+          "ship-it-concepts/git-history/pull-requests/explain-small-prs"
+        ],
+        "laterCourses": [
+          "read-codebase/refactor-review",
+          "new:ai-assisted-dev"
+        ]
+      }
+    ],
+    "packages-deps": [
+      {
+        "id": "ship-it-concepts/packages-deps/semver-ranges-and-bumps",
+        "idea": "^ allows minor and patch updates, ~ only patch, and a 0.x caret is narrower; choose the release bump from what the change breaks for callers.",
+        "why": "Wrong ranges cause surprise upgrades; wrong bumps break consumers.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ship-it-concepts/packages-deps/semver"
+        ],
+        "exercises": [
+          "ship-it-concepts/packages-deps/semver/bump-for",
+          "ship-it-concepts/packages-deps/semver/quiz-caret-zero",
+          "ship-it-concepts/packages-deps/semver/spot-caret-zero",
+          "ship-it-concepts/packages-deps/semver/quiz-bump-renamed-field",
+          "ship-it-concepts/packages-deps/semver/quiz-bump-optional-param",
+          "ship-it-concepts/packages-deps/semver/worked-caret-expand",
+          "ship-it-concepts/packages-deps/semver/out-string-sort",
+          "ship-it-concepts/packages-deps/semver/next-version",
+          "ship-it-concepts/packages-deps/semver/explain-semver"
+        ],
+        "laterCourses": [
+          "project:ship-it/release"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/packages-deps/lockfile-and-npm-ci",
+        "idea": "Commit the lockfile and install with npm ci in CI and Docker, so every install is the same tree.",
+        "why": "\"Works on my machine\" dependency drift.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/packages-deps/lockfiles"
+        ],
+        "exercises": [
+          "ship-it-concepts/packages-deps/lockfiles/lock-in-sync",
+          "ship-it-concepts/packages-deps/lockfiles/quiz-ci-vs-install",
+          "ship-it-concepts/packages-deps/lockfiles/worked-lock-review",
+          "ship-it-concepts/packages-deps/lockfiles/quiz-why-nested",
+          "ship-it-concepts/packages-deps/lockfiles/worked-resolve-by-hand",
+          "ship-it-concepts/packages-deps/lockfiles/explain-lockfile-npm-ci"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow",
+          "project:ship-it/dockerfile"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/packages-deps/deps-vs-devdeps",
+        "idea": "Runtime packages go in dependencies and build or test tools in devDependencies, so production installs can omit dev.",
+        "why": "Smaller, safer images and fewer prod vulns.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/packages-deps/package-json"
+        ],
+        "exercises": [
+          "ship-it-concepts/packages-deps/package-json/production-deps",
+          "ship-it-concepts/packages-deps/package-json/review-package-json",
+          "ship-it-concepts/packages-deps/package-json/quiz-test-runner-section",
+          "ship-it-concepts/packages-deps/package-json/spot-jest-in-deps",
+          "ship-it-concepts/packages-deps/package-json/quiz-runtime-in-devdeps",
+          "ship-it-concepts/packages-deps/package-json/worked-omit-dev",
+          "ship-it-concepts/packages-deps/package-json/explain-deps-vs-devdeps"
+        ],
+        "laterCourses": [
+          "project:ship-it/package-config"
+        ]
+      }
+    ],
+    "config-scripts": [
+      {
+        "id": "ship-it-concepts/config-scripts/strict-config-fail-fast",
+        "idea": "Config comes from the environment, parsed strictly and validated at startup, failing fast and listing every problem at once (Boolean(\"false\") is true).",
+        "why": "Misread env vars cause the most embarrassing prod incidents.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/config-scripts/strict-config"
+        ],
+        "exercises": [
+          "ship-it-concepts/config-scripts/strict-config/parse-config",
+          "ship-it-concepts/config-scripts/strict-config/review-config-module",
+          "ship-it-concepts/config-scripts/strict-config/quiz-what-is-config",
+          "ship-it-concepts/config-scripts/strict-config/spot-boolean-env",
+          "ship-it-concepts/config-scripts/strict-config/quiz-precedence",
+          "ship-it-concepts/config-scripts/strict-config/output-string-flags",
+          "ship-it-concepts/config-scripts/strict-config/worked-config-startup",
+          "ship-it-concepts/config-scripts/strict-config/explain-strict-config"
+        ],
+        "laterCourses": [
+          "project:ship-it/package-config",
+          "api-integrations/client-design"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/config-scripts/build-once-promote",
+        "idea": "Build one artifact and promote it unchanged through environments; only config differs.",
+        "why": "Rebuilding per environment ships untested bits.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/config-scripts/build-once-promote"
+        ],
+        "exercises": [
+          "ship-it-concepts/config-scripts/build-once-promote/find-baked-config",
+          "ship-it-concepts/config-scripts/build-once-promote/quiz-rebuild-for-prod",
+          "ship-it-concepts/config-scripts/build-once-promote/quiz-fix-config-not-artifact",
+          "ship-it-concepts/config-scripts/build-once-promote/spot-latest-tag",
+          "ship-it-concepts/config-scripts/build-once-promote/worked-artifact-digest",
+          "ship-it-concepts/config-scripts/build-once-promote/output-digest-order",
+          "ship-it-concepts/config-scripts/build-once-promote/promotion-check",
+          "ship-it-concepts/config-scripts/build-once-promote/explain-build-once"
+        ],
+        "laterCourses": [
+          "project:ship-it/release",
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/config-scripts/scripts-are-the-interface",
+        "idea": "npm scripts are the project's command interface (dev, test, start, build), and pre/post hooks run implicitly.",
+        "why": "New teammates and CI run the same commands.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/config-scripts/npm-scripts"
+        ],
+        "exercises": [
+          "ship-it-concepts/config-scripts/npm-scripts/script-plan",
+          "ship-it-concepts/config-scripts/npm-scripts/quiz-pre-post",
+          "ship-it-concepts/config-scripts/npm-scripts/quiz-scripts-for-newcomers",
+          "ship-it-concepts/config-scripts/npm-scripts/spot-windows-env",
+          "ship-it-concepts/config-scripts/npm-scripts/worked-test-args",
+          "ship-it-concepts/config-scripts/npm-scripts/explain-scripts-interface"
+        ],
+        "laterCourses": [
+          "project:ship-it/package-config"
+        ]
+      }
+    ],
+    "modules-quality": [
+      {
+        "id": "ship-it-concepts/modules-quality/which-module-format",
+        "idea": "A file's module format comes from its extension and the nearest package.json \"type\"; ESM can import CommonJS, while CommonJS needs dynamic import() for ESM.",
+        "why": "ERR_REQUIRE_ESM and default-export confusion cost hours.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/modules-quality/module-formats"
+        ],
+        "exercises": [
+          "ship-it-concepts/modules-quality/module-formats/module-format",
+          "ship-it-concepts/modules-quality/module-formats/import-outcome",
+          "ship-it-concepts/modules-quality/module-formats/quiz-js-default",
+          "ship-it-concepts/modules-quality/module-formats/spot-dirname-esm",
+          "ship-it-concepts/modules-quality/module-formats/spot-esm-extension",
+          "ship-it-concepts/modules-quality/module-formats/worked-format-detect",
+          "ship-it-concepts/modules-quality/module-formats/out-interop-default",
+          "ship-it-concepts/modules-quality/module-formats/explain-module-format"
+        ],
+        "laterCourses": [
+          "read-node"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/modules-quality/format-and-lint-in-ci",
+        "idea": "Formatters end style debates, linters catch bug patterns, and both run in CI so review time goes to behaviour.",
+        "why": "Style nits are review waste.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/modules-quality/lint-and-format"
+        ],
+        "exercises": [
+          "ship-it-concepts/modules-quality/lint-and-format/eslint-flat-config",
+          "ship-it-concepts/modules-quality/lint-and-format/review-lint-change",
+          "ship-it-concepts/modules-quality/lint-and-format/quiz-linter-vs-formatter",
+          "ship-it-concepts/modules-quality/lint-and-format/quiz-lint-in-ci",
+          "ship-it-concepts/modules-quality/lint-and-format/spot-eqeqeq-includes",
+          "ship-it-concepts/modules-quality/lint-and-format/worked-rule-run",
+          "ship-it-concepts/modules-quality/lint-and-format/explain-lint-in-ci"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow",
+          "read-codebase/refactor-review"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/modules-quality/workspaces-one-lockfile",
+        "idea": "Monorepo workspaces share one lockfile and link local packages, so a change to a shared package is tested with its dependents.",
+        "why": "Monorepos are common in 2026 full-stack teams.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/modules-quality/workspaces"
+        ],
+        "exercises": [
+          "ship-it-concepts/modules-quality/workspaces/affected-packages",
+          "ship-it-concepts/modules-quality/workspaces/quiz-workspaces",
+          "ship-it-concepts/modules-quality/workspaces/worked-affected",
+          "ship-it-concepts/modules-quality/workspaces/spot-prefix-affected",
+          "ship-it-concepts/modules-quality/workspaces/out-waves",
+          "ship-it-concepts/modules-quality/workspaces/explain-workspaces"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow"
+        ]
+      }
+    ],
+    "containers-ci": [
+      {
+        "id": "ship-it-concepts/containers-ci/layer-order-for-cache",
+        "idea": "Order Dockerfile layers from least to most often changed: package files, npm ci, then source, so code edits reuse the dependency layer.",
+        "why": "Slow CI builds are mostly a layer-order problem.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/containers-ci/dockerfile-layers"
+        ],
+        "exercises": [
+          "ship-it-concepts/containers-ci/dockerfile-layers/wasted-rebuilds",
+          "ship-it-concepts/containers-ci/dockerfile-layers/estimate-cache-savings",
+          "ship-it-concepts/containers-ci/dockerfile-layers/quiz-which-steps-rebuild",
+          "ship-it-concepts/containers-ci/dockerfile-layers/spot-copy-before-install",
+          "ship-it-concepts/containers-ci/dockerfile-layers/quiz-first-miss",
+          "ship-it-concepts/containers-ci/dockerfile-layers/worked-reorder-dockerfile",
+          "ship-it-concepts/containers-ci/dockerfile-layers/parsons-node-dockerfile",
+          "ship-it-concepts/containers-ci/dockerfile-layers/explain-layer-order"
+        ],
+        "laterCourses": [
+          "project:ship-it/dockerfile"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/containers-ci/well-behaved-container",
+        "idea": "Containers run as non-root, use exec-form CMD so SIGTERM reaches node, carry no baked-in secrets, and exclude junk with .dockerignore.",
+        "why": "Each item maps to a real incident or security finding.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/containers-ci/well-behaved-images"
+        ],
+        "exercises": [
+          "ship-it-concepts/containers-ci/well-behaved-images/fix-dockerfile",
+          "ship-it-concepts/containers-ci/well-behaved-images/review-dockerfile",
+          "ship-it-concepts/containers-ci/well-behaved-images/quiz-shell-form-cmd",
+          "ship-it-concepts/containers-ci/well-behaved-images/spot-env-secret",
+          "ship-it-concepts/containers-ci/well-behaved-images/quiz-multi-stage",
+          "ship-it-concepts/containers-ci/well-behaved-images/worked-multi-stage",
+          "ship-it-concepts/containers-ci/well-behaved-images/explain-well-behaved-container"
+        ],
+        "laterCourses": [
+          "project:ship-it/dockerfile"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/containers-ci/ci-as-dag",
+        "idea": "CI is a dependency graph: fast checks first, independent jobs in parallel, deploy only after tests on the same commit, actions pinned and tokens least-privilege.",
+        "why": "Pipelines are both a speed and a supply-chain risk.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/containers-ci/ci-pipelines"
+        ],
+        "exercises": [
+          "ship-it-concepts/containers-ci/ci-pipelines/critical-path",
+          "ship-it-concepts/containers-ci/ci-pipelines/review-ci-workflow",
+          "ship-it-concepts/containers-ci/ci-pipelines/quiz-pipeline-wall-time",
+          "ship-it-concepts/containers-ci/ci-pipelines/spot-missing-need",
+          "ship-it-concepts/containers-ci/ci-pipelines/spot-cache-key-manifest",
+          "ship-it-concepts/containers-ci/ci-pipelines/worked-faster-pipeline",
+          "ship-it-concepts/containers-ci/ci-pipelines/quiz-flaky-test",
+          "ship-it-concepts/containers-ci/ci-pipelines/explain-ci-dag"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow"
+        ]
+      }
+    ],
+    "deploys-ops": [
+      {
+        "id": "ship-it-concepts/deploys-ops/liveness-vs-readiness",
+        "idea": "Liveness means \"restart me\", readiness means \"send me traffic\"; readiness may check dependencies, liveness must not.",
+        "why": "A liveness check on the database restarts the whole fleet during a DB blip.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/deploys-ops/health-checks"
+        ],
+        "exercises": [
+          "ship-it-concepts/deploys-ops/health-checks/readiness",
+          "ship-it-concepts/deploys-ops/health-checks/aggregate-health",
+          "ship-it-concepts/deploys-ops/health-checks/quiz-liveness-db",
+          "ship-it-concepts/deploys-ops/health-checks/spot-liveness-deps",
+          "ship-it-concepts/deploys-ops/health-checks/quiz-noncritical-down",
+          "ship-it-concepts/deploys-ops/health-checks/worked-health-endpoint",
+          "ship-it-concepts/deploys-ops/health-checks/output-hysteresis",
+          "ship-it-concepts/deploys-ops/health-checks/explain-liveness-readiness"
+        ],
+        "laterCourses": [
+          "project:ship-it/ops-endpoints",
+          "production-architecture/fault-isolation"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/graceful-shutdown",
+        "idea": "In a container, SIGTERM must reach node (exec-form CMD), readiness fails first, requests drain before resources close, and the grace period ends in SIGKILL.",
+        "why": "Every deploy is a shutdown; a container that mishandles it drops requests every time.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "ship-it-concepts/deploys-ops/graceful-shutdown"
+        ],
+        "exercises": [
+          "ship-it-concepts/deploys-ops/graceful-shutdown/spot-close-db-first",
+          "ship-it-concepts/deploys-ops/graceful-shutdown/shutdown-timeline",
+          "ship-it-concepts/deploys-ops/graceful-shutdown/quiz-readiness-first",
+          "ship-it-concepts/deploys-ops/graceful-shutdown/output-shutdown-timeline",
+          "ship-it-concepts/deploys-ops/graceful-shutdown/parsons-graceful-shutdown",
+          "ship-it-concepts/deploys-ops/graceful-shutdown/explain-shutdown-in-container"
+        ],
+        "laterCourses": [
+          "project:ship-it/ops-endpoints",
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/rollout-blast-radius",
+        "idea": "Rolling, blue-green and canary deploys trade cost against blast radius; a canary needs comparison metrics and an automatic rollback.",
+        "why": "Rollout choice is a staple senior interview follow-up.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/deploys-ops/rollouts"
+        ],
+        "exercises": [
+          "ship-it-concepts/deploys-ops/rollouts/canary-verdict",
+          "ship-it-concepts/deploys-ops/rollouts/estimate-canary-blast",
+          "ship-it-concepts/deploys-ops/rollouts/quiz-blue-green-rollback",
+          "ship-it-concepts/deploys-ops/rollouts/quiz-canary-or-blue-green",
+          "ship-it-concepts/deploys-ops/rollouts/spot-terminate-first",
+          "ship-it-concepts/deploys-ops/rollouts/worked-canary-decision",
+          "ship-it-concepts/deploys-ops/rollouts/output-rolling-steps",
+          "ship-it-concepts/deploys-ops/rollouts/explain-rollout-blast-radius"
+        ],
+        "laterCourses": [
+          "design-follow-ups/change",
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/flags-decouple-release",
+        "idea": "Feature flags decouple deploy from release; percentage rollouts hash a stable user id; flags are removed after launch.",
+        "why": "Flags are how teams ship daily without big-bang releases.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ship-it-concepts/deploys-ops/feature-flags"
+        ],
+        "exercises": [
+          "ship-it-concepts/deploys-ops/feature-flags/stable-bucket",
+          "ship-it-concepts/deploys-ops/feature-flags/quiz-deploy-vs-release",
+          "ship-it-concepts/deploys-ops/feature-flags/spot-random-rollout",
+          "ship-it-concepts/deploys-ops/feature-flags/output-sticky-buckets",
+          "ship-it-concepts/deploys-ops/feature-flags/spot-bucket-user-only",
+          "ship-it-concepts/deploys-ops/feature-flags/worked-flag-evaluation",
+          "ship-it-concepts/deploys-ops/feature-flags/stale-flags",
+          "ship-it-concepts/deploys-ops/feature-flags/explain-flags-decouple"
+        ],
+        "laterCourses": [
+          "design-mock-loops/flag-service",
+          "design-follow-ups/change"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/json-logs-with-request-ids",
+        "idea": "Log JSON lines with a request id, level and deploy marker, so an incident can be tied to a change and followed across services.",
+        "why": "Free-text logs cannot be queried at 3am.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "ship-it-concepts/deploys-ops/logs-incidents"
+        ],
+        "exercises": [
+          "ship-it-concepts/deploys-ops/logs-incidents/deploy-impact",
+          "ship-it-concepts/deploys-ops/logs-incidents/branch-slow-after-deploy",
+          "ship-it-concepts/deploys-ops/logs-incidents/quiz-mitigate-first",
+          "ship-it-concepts/deploys-ops/logs-incidents/spot-4xx-errors",
+          "ship-it-concepts/deploys-ops/logs-incidents/worked-bad-deploy",
+          "ship-it-concepts/deploys-ops/logs-incidents/error-rate-by-version",
+          "ship-it-concepts/deploys-ops/logs-incidents/explain-logs-for-incidents"
+        ],
+        "laterCourses": [
+          "project:ship-it/ops-endpoints",
+          "debugging-craft/logging-bisection",
+          "design-follow-ups/operability"
+        ]
+      }
+    ]
+  }
+}

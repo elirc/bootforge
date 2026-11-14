@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, matchEx, stepsEx, flashcard, code } from '../_lib.mjs';
 import { spotFix, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { finishLesson } from './finish.mjs';
 
 const C = 'read-js';
 const M = 'trace-state';
@@ -31,6 +32,8 @@ const SUMMARY = code`
 
 const accumulatorsMd = `
 ## Read the accumulator, not the loop
+
+> **Recap** from [Loops](/lesson/js-fundamentals/control-flow/loops): a single pass with an accumulator builds a total, a count or a group as it walks the list. This lesson reads longer, real accumulator loops and finds the bugs at their start, their update and their last item.
 
 Most business logic you will read is a loop (or a \`reduce\`) that walks a list and **builds something up**: a total, a map of groups, a list of errors, a string. The loop syntax is the least interesting part. The fastest way to understand the code is to answer three questions, in this order:
 
@@ -115,7 +118,17 @@ const accumulators = lesson('accumulators', 'Reading Accumulator Loops', accumul
     trace: {
       title: 'applyEvents(events)',
       probes: { 14: ['i', 'e.type', 'e.sku', 'e.qty', 'stock'], 23: ['stock', 'errors'] },
-      notes: { 14: 'Read `current` from the table, then decide which branch applies.', 23: 'Two accumulators come out: `stock` and `errors`.' },
+      notes: {
+        14: [
+          'Event #0 adds 5 pens to an empty table, so `current` is 0 and `pen` becomes 5.',
+          'Event #1 adds 2 ink: a new key, so `ink` becomes 2.',
+          'Event #2 removes 3 pens: `current` is 5, enough, so `pen` drops to 2.',
+          'Event #3 removes a pad that was never added: `current` is 0, so the remove fails into `errors` and no `pad` key is created.',
+          'Event #4 adds 0 ink, so `ink` stays at 2.',
+          'Event #5 removes 2 ink: exactly enough (`2 >= 2`), so `ink` becomes 0, a key with a falsy value.',
+        ],
+        23: 'Two accumulators come out: `stock` and `errors`.',
+      },
     },
     hints: ['The accumulators are `stock` and `errors`. Track them in a two-column table.', 'Removing `pad` fails: it was never added, so `current` is 0. A failed remove never creates a key.', 'The last line keeps only keys whose value is truthy, and `0` is falsy.'],
     explanation: '`pen` goes 5 → 2. `ink` goes 2 → 2 (adding 0) → 0. `pad` is never added, so its remove fails with `current` 0, and the `else` branch writes an error instead of a key. The final filter drops `ink` because `stock.ink` is `0`, which is falsy. That is easy to miss when you skim, and a common source of "missing" rows in real reports.',
@@ -241,7 +254,7 @@ const accumulators = lesson('accumulators', 'Reading Accumulator Loops', accumul
       const sum = carts.reduce((acc, c) => acc + c.total);
       console.log(sum);
     `, probes: { 3: ['sum'] } },
-    options: ['15', '[object Object]73', 'NaN', '573'],
+    options: ['15', '[object Object]73', 'TypeError: Reduce of empty array with no initial value', '573'],
     answer: '[object Object]73',
     hints: ['With no initial value, `acc` starts as the first element, and the callback starts at the second.'],
     explanation: 'With no second argument, `reduce` uses `carts[0]` (an object) as the starting `acc`. `{...} + 7` converts the object to the string `"[object Object]"` and concatenates, giving `"[object Object]7"`, then `"[object Object]73"`. Always pass the initial value (`0`, `{}`, `[]`). It also stops an empty array from throwing.',
@@ -317,6 +330,7 @@ const accumulators = lesson('accumulators', 'Reading Accumulator Loops', accumul
     explanation: 'The accumulators are the function\'s real output; everything else feeds or filters them.',
   }),
 ]);
+await finishLesson(accumulators, 'trace-state/accumulators', { retrieves: { 'match-accumulator-roles': 'js-fundamentals/control-flow/single-pass-accumulators' } });
 
 // ---------------------------------------------------------------- lesson 2
 const ALIAS = code`
@@ -338,6 +352,8 @@ const ALIAS = code`
 
 const referencesMd = `
 ## Two names, one object
+
+> **Recap** from [Destructuring & spread](/lesson/arrays-objects/objects/destructuring-and-spread) and [Immutability patterns](/lesson/arrays-objects/data-shaping/immutability-patterns): a spread copies one level only, and an immutable update copies each object on the path to the change and reuses the rest. This lesson reads real code for the places where a "copy" still shares, or a write lands on someone else's object.
 
 When you read \`const x = y\` where \`y\` holds an object or array, **no copy happens**. \`x\` and \`y\` are two names for one thing. Mutations through either name (\`x.push\`, \`x.count++\`, \`x.sort()\`, \`Object.assign(x, …)\`) are visible through both. Many "impossible" bugs in real code come from one function mutating an object that something else is still holding:
 
@@ -600,5 +616,6 @@ const references = lesson('references', 'References, Aliasing & Mutation', refer
     explanation: 'Each symptom has the same shape: two holders, one object. When a value changes "by itself", list everyone who holds a reference to it.',
   }),
 ]);
+await finishLesson(references, 'trace-state/references', { retrieves: { 'quiz-clone-vs-spread': 'arrays-objects/data-shaping/immutable-update-recipes', 'trace-shallow-settings': 'arrays-objects/objects/shallow-copy-trap' } });
 
 export default module_(M, 'Tracing State Through Real Code', [accumulators, references]);

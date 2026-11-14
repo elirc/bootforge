@@ -1,4 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { tsVariant, NO_ESCAPE, openWith } from './_core.mjs';
+import { withCore } from './explain.mjs';
 
 // ---------- Lesson: generic-functions ----------
 
@@ -43,10 +45,10 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
       slug: 'quiz-type-param',
       prompt: 'In `function identity<T>(value: T): T`, what is `T`?',
       options: [
-        'A runtime variable holding the value',
-        'A type placeholder filled in (usually by inference) at each call site',
-        'A special TypeScript class that wraps any value',
-        'An alias for `any`',
+        "A runtime variable that holds the argument’s value",
+        "A type placeholder, filled in (usually by inference) at each call",
+        "An alias for `unknown` that the compiler narrows inside the body",
+        "A generic class that wraps the value so it can be any type",
       ],
       answer: 1,
       explanation:
@@ -64,10 +66,10 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
       slug: 'quiz-vs-any',
       prompt: 'What does `function first(arr: any[]): any` lose compared to `function first<T>(arr: T[]): T | null`?',
       options: [
-        'It runs slower at runtime',
-        'The link between input element type and return type — callers get back an unchecked `any`',
-        'It cannot accept arrays of objects',
-        'Nothing; they are equivalent',
+        "Speed: `any` adds runtime type checks the generic version skips",
+        "The link between element type and result: callers get an unchecked `any`",
+        "Support for arrays of objects, which need a type parameter before they can be indexed",
+        "Nothing at all: both versions are checked the same way at every call",
       ],
       answer: 1,
       explanation:
@@ -139,12 +141,26 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           slug: 'first-or-null',
           title: 'firstOrNull',
           fn: 'firstOrNull',
-          desc: 'returns the first element of an array, or `null` for an empty array: `firstOrNull<T>(arr: T[]): T | null`',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          difficulty: 2,
+          prompt: 'Export `firstOrNull(arr)`, which returns the first element of an array, or `null` for an empty array. The starter has no types: write a signature with a type parameter so the caller keeps the element type (`firstOrNull([7, 8])` is a `number | null`, `firstOrNull(["a"])` a `string | null`). No `any`, no `as`.',
           cases: [{ args: [[7, 8]], expect: 7 }, { args: [[]], expect: null }, { args: [[0]], expect: 0 }, { args: [['only']], expect: 'only' }],
-          starter: 'export function firstOrNull<T>(arr: T[]): T | null {\n  // your code here\n}\n',
+          starter: 'export function firstOrNull(arr) {\n  // your code here\n}\n',
+          typeTests: `
+// test: a number array gives number | null
+const n = mod.firstOrNull([7, 8]);
+const nType: Expect<Equal<typeof n, number | null>> = true;
+// test: a string array gives string | null
+const s = mod.firstOrNull(['a', 'b']);
+const sType: Expect<Equal<typeof s, string | null>> = true;
+// test: callers must handle null before arithmetic
+// @ts-expect-error
+const doubled: number = mod.firstOrNull([1]) * 2;
+`,
           sol: 'export function firstOrNull<T>(arr: T[]): T | null {\n  return arr.length ? arr[0] : null;\n}',
-          hint: 'Check arr.length before indexing. Why is checking the length safer than checking arr[0] for truthiness?',
-          why: 'The length check matters: testing `arr[0]` for truthiness would wrongly return null for `[0]` or `[""]`. The return type `T | null` forces callers to handle the empty case — honest typing.',
+          hints: ['Declare `<T>` and use it twice: the parameter is a `T[]` and the result a `T | null`.', 'Check arr.length before indexing. Why is checking the length safer than checking arr[0] for truthiness?'],
+          why: 'The type parameter appears twice, linking the array to the result, so `firstOrNull([7, 8])` is a `number | null` and the caller keeps checking. The length check matters: testing `arr[0]` for truthiness would wrongly return null for `[0]` or `[""]`. The `| null` forces callers to handle the empty case.',
         },
         {
           slug: 'last-or-null',
@@ -158,25 +174,13 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           why: 'Same shape as firstOrNull with the index flipped. On an empty array `arr[-1]` would be `undefined`, not an error — the explicit guard turns that silent hole into a typed, intentional `null`.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.title,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 1,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant({ difficulty: 1 })
     ),
     ...variants(
       [
         {
           slug: 'first-n',
+          pure: true,
           fn: 'firstN',
           desc: 'returns a new array with the first `n` elements: `firstN<T>(arr: T[], n: number): T[]`. If `n` exceeds the length, return a copy of the whole array',
           cases: [{ args: [[1, 2, 3, 4], 2], expect: [1, 2] }, { args: [['a'], 5], expect: ['a'] }, { args: [[1, 2], 0], expect: [] }],
@@ -197,6 +201,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
         },
         {
           slug: 'reverse-copy',
+          pure: true,
           fn: 'reverseCopy',
           desc: 'returns a reversed **copy** of the array without mutating the original: `reverseCopy<T>(arr: T[]): T[]`',
           cases: [{ args: [[1, 2, 3]], expect: [3, 2, 1] }, { args: [[]], expect: [] }, { args: [['a', 'b']], expect: ['b', 'a'] }],
@@ -278,6 +283,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
         },
         {
           slug: 'tail',
+          pure: true,
           fn: 'tail',
           desc: 'returns a new array with everything EXCEPT the first element (empty in, empty out): `tail([1, 2, 3])` → `[2, 3]`. Signature: `tail<T>(arr: T[]): T[]`',
           cases: [{ args: [[1, 2, 3]], expect: [2, 3] }, { args: [[]], expect: [] }, { args: [['only']], expect: [] }],
@@ -356,20 +362,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           why: 'The signature tells the story: `T[][]` in, `T[]` out — exactly one level removed, which is why the parameter type is nested arrays rather than a vague any[]. The built-in `arr.flat()` does the same; writing it once by hand makes the depth parameter of flat make sense.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     codeEx({
       slug: 'map-array',
@@ -405,10 +398,23 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
       slug: 'filter-array',
       title: 'filterArray',
       language: 'ts',
+      tier: 'core',
+      forbid: NO_ESCAPE,
       prompt:
-        'Export `filterArray<T>(arr: T[], pred: (item: T) => boolean): T[]` — your own `filter` built with a plain loop (do not call `.filter`). Keep the elements for which `pred` returns `true`, in order.',
+        'Export `filterArray(arr, pred)`: your own `filter` built with a plain loop (do not call `.filter`). Keep the elements for which `pred` returns `true`, in order. The starter has no types: type it so the element type flows from the array into the callback and out to the result (`filterArray(["a", "abc"], (s) => s.length > 1)` is a `string[]`, and `s` needs no annotation). No `any`, no `as`.',
       difficulty: 2,
-      starter: 'export function filterArray<T>(arr: T[], pred: (item: T) => boolean): T[] {\n  // your code here (no .filter)\n}\n',
+      starter: 'export function filterArray(arr, pred) {\n  // your code here (no .filter)\n}\n',
+      typeTests: code`
+        // test: the result keeps the element type
+        const evens = mod.filterArray([1, 2, 3, 4], (n) => n % 2 === 0);
+        const evensType: Expect<Equal<typeof evens, number[]>> = true;
+        // test: the callback parameter is typed from the array
+        const long = mod.filterArray(['a', 'abc'], (s) => s.length > 1);
+        const longType: Expect<Equal<typeof long, string[]>> = true;
+        // test: a callback for another element type is rejected
+        // @ts-expect-error
+        mod.filterArray([1, 2], (s: string) => s.length > 0);
+      `,
       solution: code`
         export function filterArray<T>(arr: T[], pred: (item: T) => boolean): T[] {
           const out: T[] = [];
@@ -423,7 +429,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
         { name: 'keeps long strings', code: "assert.deepStrictEqual(mod.filterArray(['a', 'abc', 'ab'], (s) => s.length > 1), ['abc', 'ab']);" },
         { name: 'none match', code: 'assert.deepStrictEqual(mod.filterArray([1, 2], () => false), []);' },
       ],
-      hints: ['Loop, test, push only when the predicate says true.'],
+      hints: ['One type parameter: `arr: T[]`, `pred: (item: T) => boolean`, result `T[]`.', 'Loop, test, push only when the predicate says true.'],
       explanation:
         'Unlike map, filter never changes the element type — one `T` covers input and output. The predicate type `(item: T) => boolean` is a first-class description of "a yes/no question about a T", which is why the compiler can check the callback you pass against the array you pass.',
     }),
@@ -507,10 +513,10 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
       prompt:
         'This fails to compile:\n```ts\nfunction len<T>(x: T): number {\n  return x.length; // error\n}\n```\nWhat is the idiomatic fix?',
       options: [
-        'Change `T` to `any`',
-        'Constrain it: `function len<T extends { length: number }>(x: T): number`',
-        'Cast: `return (x as string).length`',
-        'Add a runtime `if` check',
+        "Change `T` to `any` so the property access is allowed",
+        "Constrain it: `function len<T extends { length: number }>(x: T): number`",
+        "Cast inside the body: `return (x as unknown as { length: number }).length`",
+        "Give the type parameter a default: `function len<T = string>(x: T): number`",
       ],
       answer: 1,
       explanation:
@@ -533,10 +539,10 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
       slug: 'quiz-k-extends-keyof',
       prompt: 'In `getProp<T, K extends keyof T>(obj: T, key: K): T[K]`, what does the constraint buy you over `key: string`?',
       options: [
-        'The function runs faster',
-        'Misspelled keys become compile-time errors, and the return type is the actual type of that property',
-        'It allows symbol keys',
-        'Nothing — they behave identically',
+        "The function runs faster, because the key is resolved at compile time",
+        "Misspelled keys fail to compile, and the result has that property’s type",
+        "It also accepts symbol and number keys, which a plain `string` parameter cannot",
+        "Nothing: both versions reject unknown keys when the code is compiled",
       ],
       answer: 1,
       explanation:
@@ -562,19 +568,33 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
         {
           slug: 'get-prop',
           fn: 'getProp',
-          desc: 'returns the value stored at `key` in `obj`. Signature: `getProp<T, K extends keyof T>(obj: T, key: K): T[K]`',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: 'Export `getProp(obj, key)` returning the value stored at `key` in `obj`. The starter has no types: write a generic signature so `key` must be one of the object’s real keys and the result has that property’s type (`getProp(user, "id")` is a `number`, `getProp(user, "nmae")` does not compile). No `any`, no `as`.',
+          typeTests: `
+// test: the result has the type of that property
+const user = { id: 1, name: 'Ada' };
+const id = mod.getProp(user, 'id');
+const idType: Expect<Equal<typeof id, number>> = true;
+const name = mod.getProp(user, 'name');
+const nameType: Expect<Equal<typeof name, string>> = true;
+// test: a key the object does not have is rejected
+// @ts-expect-error
+mod.getProp(user, 'nmae');
+`,
           cases: [
             { args: [{ id: 1, name: 'Ada' }, 'name'], expect: 'Ada' },
             { args: [{ id: 1, name: 'Ada' }, 'id'], expect: 1 },
             { args: [{ ok: false }, 'ok'], expect: false },
           ],
-          starter: 'export function getProp<T, K extends keyof T>(obj: T, key: K): T[K] {\n  // your code here\n}\n',
+          starter: 'export function getProp(obj, key) {\n  // your code here\n}\n',
           sol: 'export function getProp<T, K extends keyof T>(obj: T, key: K): T[K] {\n  return obj[key];\n}',
-          hint: 'The body is one bracket access — the signature is the exercise.',
+          hints: ['Two type parameters: the object `T`, and a key `K` constrained with `extends keyof T`.', 'The return type is the indexed access `T[K]`; the body is one bracket access.'],
           why: 'The constraint `K extends keyof T` makes `obj[key]` type-safe: the compiler knows the key exists, and `T[K]` gives back the exact property type instead of a lossy union or `any`.',
         },
         {
           slug: 'set-prop',
+          pure: true,
           fn: 'setProp',
           desc: 'returns a **new** object with `key` replaced by `value`, leaving the original untouched. Signature: `setProp<T, K extends keyof T>(obj: T, key: K, value: T[K]): T`',
           cases: [
@@ -616,11 +636,12 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
         {
           slug: 'min-by',
           fn: 'minBy',
-          desc: 'returns the item whose numeric property `key` is smallest, or `null` for an empty array. Signature: `minBy<T, K extends keyof T>(items: T[], key: K): T | null`',
+          desc: 'returns the item whose numeric property `key` is smallest (the first one wins on ties), or `null` for an empty array. Signature: `minBy<T, K extends keyof T>(items: T[], key: K): T | null`',
           cases: [
             { args: [[{ name: 'a', price: 3 }, { name: 'b', price: 1 }, { name: 'c', price: 2 }], 'price'], expect: { name: 'b', price: 1 } },
             { args: [[], 'price'], expect: null },
             { args: [[{ v: 5 }], 'v'], expect: { v: 5 } },
+            { args: [[{ name: 'first', price: 1 }, { name: 'second', price: 1 }], 'price'], expect: { name: 'first', price: 1 } },
           ],
           starter: 'export function minBy<T, K extends keyof T>(items: T[], key: K): T | null {\n  // your code here\n}\n',
           sol: code`
@@ -662,24 +683,37 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
         {
           slug: 'sum-by',
           fn: 'sumBy',
-          desc: 'sums a numeric property across the array: `sumBy([{ qty: 2 }, { qty: 3 }], "qty")` → `5` (0 for an empty array). Signature: `sumBy<T, K extends keyof T>(items: T[], key: K): number`',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt: 'Export `sumBy(items, key)` that sums a numeric property across the array: `sumBy([{ qty: 2 }, { qty: 3 }], "qty")` → `5` (0 for an empty array). The starter has no types: constrain the signature so `key` must name a property whose values are numbers. Then `total += item[key]` compiles without a cast, and `sumBy(rows, "sku")` on a string column does not compile. No `any`, no `as`.',
+          typeTests: `
+// test: sums a numeric property and returns a number
+const total = mod.sumBy([{ qty: 2, sku: 'a' }, { qty: 3, sku: 'b' }], 'qty');
+const totalType: Expect<Equal<typeof total, number>> = true;
+// test: a column of strings is rejected
+// @ts-expect-error
+mod.sumBy([{ qty: 2, sku: 'a' }], 'sku');
+// test: a key the items do not have is rejected
+// @ts-expect-error
+mod.sumBy([{ qty: 2 }], 'price');
+`,
           cases: [
             { args: [[{ qty: 2 }, { qty: 3 }], 'qty'], expect: 5 },
             { args: [[], 'qty'], expect: 0 },
             { args: [[{ a: 1, b: 10 }, { a: 2, b: 20 }], 'b'], expect: 30 },
           ],
-          starter: 'export function sumBy<T, K extends keyof T>(items: T[], key: K): number {\n  // your code here\n}\n',
+          starter: 'export function sumBy(items, key) {\n  // your code here\n}\n',
           sol: code`
-            export function sumBy<T, K extends keyof T>(items: T[], key: K): number {
+            export function sumBy<K extends PropertyKey, T extends Record<K, number>>(items: T[], key: K): number {
               let total = 0;
               for (const item of items) {
-                total += item[key] as number;
+                total += item[key];
               }
               return total;
             }
           `,
-          hint: 'Accumulate item[key] into a running total starting at 0.',
-          why: 'Starting the accumulator at 0 makes the empty-array answer fall out for free. The `as number` cast is an honest limitation: `T[K]` is not provably a number without fancier constraints — a spot where pragmatic TypeScript accepts one local cast to keep the call sites clean.',
+          hints: ['Constrain the items rather than the key: `<K extends PropertyKey, T extends Record<K, number>>`.', 'Accumulate item[key] into a running total starting at 0.'],
+          why: 'With `K extends keyof T` alone, `item[key]` could be any property type and you would need a cast. `T extends Record<K, number>` says "every item has a number at `key`", so the addition type-checks and a string column is rejected at the call. Starting the total at 0 makes the empty array free.',
         },
         {
           slug: 'unique-by',
@@ -708,20 +742,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           why: 'A `Set` gives O(1) membership checks, so deduping stays O(n). Iterating in order and skipping already-seen keys implements first-wins naturally — the common dedupe rule for API results where the first row is the freshest.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     ...variants(
       [
@@ -751,6 +772,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
         },
         {
           slug: 'sort-by',
+          pure: true,
           fn: 'sortBy',
           desc: 'returns a copy of the array sorted ascending by the numeric property `key` (do not mutate the input). Signature: `sortBy<T, K extends keyof T>(items: T[], key: K): T[]`',
           cases: [
@@ -786,11 +808,15 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
         },
         {
           slug: 'rename-key',
+          pure: true,
           fn: 'renameKey',
           desc: 'returns a new object where property `from` has been renamed to `to`, other properties preserved: `renameKey({ user_name: "Ada", id: 1 }, "user_name", "userName")` → `{ userName: "Ada", id: 1 }`. Signature: `renameKey(obj: Record<string, unknown>, from: string, to: string): Record<string, unknown>` (return the object unchanged — as a copy — if `from` is absent)',
           cases: [
             { args: [{ user_name: 'Ada', id: 1 }, 'user_name', 'userName'], expect: { userName: 'Ada', id: 1 } },
             { args: [{ id: 1 }, 'missing', 'x'], expect: { id: 1 } },
+          ],
+          extraTests: [
+            { name: 'returns a copy even when the key is absent', code: "const obj = { id: 1 }; const got = mod.renameKey(obj, 'missing', 'x'); assert.notStrictEqual(got, obj, 'return a new object, not the input'); assert.deepStrictEqual(obj, { id: 1 });" },
           ],
           starter: 'export function renameKey(obj: Record<string, unknown>, from: string, to: string): Record<string, unknown> {\n  // your code here\n}\n',
           sol: code`
@@ -858,6 +884,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
         },
         {
           slug: 'top-n',
+          pure: true,
           fn: 'topN',
           desc: 'returns the `n` items with the LARGEST numeric `key` values, sorted descending, without mutating the input: `topN([{ s: 1 }, { s: 5 }, { s: 3 }], "s", 2)` → `[{ s: 5 }, { s: 3 }]`. Signature: `topN<T, K extends keyof T>(items: T[], key: K, n: number): T[]`',
           cases: [
@@ -877,20 +904,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           why: 'Descending order means flipping the comparator to `b - a` — the single character pair that distinguishes leaderboards from losers. Chaining copy → sort → slice keeps it pure; slice clamps n, so asking for more than exists just returns everything. This is the "top 10" query of every dashboard, minus the SQL.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     fnEx({
       slug: 'find-by',
@@ -1004,10 +1018,10 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
       slug: 'quiz-closure-privacy',
       prompt: 'In `createStack<T>()` above, why can no caller corrupt the `items` array directly?',
       options: [
-        'TypeScript marks it `private`',
-        '`items` is a closure variable — it is only reachable through the returned methods',
-        'It is frozen with Object.freeze',
-        'They can: `s.items` works fine',
+        "TypeScript marks the variable `private`, so outside access fails to compile",
+        "`items` is a closure variable, reachable only through the returned methods",
+        "`Object.freeze` is applied to the returned object, so it cannot change",
+        "They can: `s.items` reads it, because returned objects expose locals",
       ],
       answer: 1,
       explanation:
@@ -1017,14 +1031,14 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
       slug: 'quiz-explicit-type-arg',
       prompt: 'Why is the type argument written explicitly in `createStack<number>()` when `identity(42)` needed none?',
       options: [
-        'Factories always require explicit type arguments',
-        'There is no value argument to infer `T` from, so you must state it (or the compiler falls back to `unknown`)',
-        'Numbers cannot be inferred',
-        'It is only a style preference; `createStack()` is identical',
+        "Factories always require explicit type arguments, even when one could be inferred",
+        "There is no argument to infer `T` from, so without it `T` would be `unknown`",
+        "Numbers are never inferred; only strings and objects are",
+        "Only style: `createStack()` with no type argument behaves identically",
       ],
       answer: 1,
       explanation:
-        'Inference reads types from arguments. `identity(42)` has an argument; `createStack()` has none, so without `<number>` the element type would be `unknown` and every push would complain. Explicit type arguments fill the gap inference cannot.',
+        'Inference reads types from arguments. `identity(42)` has an argument; `createStack()` has none, so without `<number>` the element type would be `unknown`: anything could be pushed, and every value read back would need narrowing. Explicit type arguments fill the gap inference cannot.',
     }),
     outputEx({
       slug: 'output-stack-queue',
@@ -1106,13 +1120,26 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
       slug: 'create-queue',
       title: 'createQueue',
       language: 'ts',
+      tier: 'core',
+      forbid: NO_ESCAPE,
       prompt:
-        'Export `createQueue<T>()` returning: `enqueue(item: T): void` (add to the back), `dequeue(): T | null` (remove and return the front, `null` when empty), `front(): T | null` (look without removing), `size(): number`. FIFO order; private closure state.',
+        'Export `createQueue()`, a factory for a FIFO queue whose element type the caller picks: `createQueue<number>()`. It returns `enqueue(item)` (add to the back), `dequeue()` (remove and return the front, `null` when empty), `front()` (look without removing, `null` when empty) and `size()`. Keep the array private in the closure. The starter has no types: add the type parameter and type every method, so a number queue rejects strings. No `any`, no `as`.',
       difficulty: 2,
       starter: code`
-        export function createQueue<T>() {
+        export function createQueue() {
           // your code here
         }
+      `,
+      typeTests: code`
+        // test: the element type is a type parameter
+        const q = mod.createQueue<number>();
+        q.enqueue(1);
+        const head: Expect<Equal<ReturnType<typeof q.dequeue>, number | null>> = true;
+        const peek: Expect<Equal<ReturnType<typeof q.front>, number | null>> = true;
+        const count: Expect<Equal<ReturnType<typeof q.size>, number>> = true;
+        // test: a number queue rejects strings
+        // @ts-expect-error
+        q.enqueue('two');
       `,
       solution: code`
         export function createQueue<T>() {
@@ -1122,7 +1149,8 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               items.push(item);
             },
             dequeue(): T | null {
-              return items.length ? (items.shift() as T) : null;
+              const head = items.shift();
+              return head === undefined ? null : head;
             },
             front(): T | null {
               return items.length ? items[0] : null;
@@ -1138,8 +1166,9 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
         { name: 'front peeks without removing', code: 'const q = mod.createQueue(); q.enqueue(5); assert.equal(q.front(), 5); assert.equal(q.size(), 1);' },
         { name: 'empty queue returns null', code: 'const q = mod.createQueue(); assert.equal(q.dequeue(), null); assert.equal(q.front(), null);' },
         { name: 'size tracks both operations', code: 'const q = mod.createQueue(); q.enqueue(1); q.enqueue(2); q.dequeue(); assert.equal(q.size(), 1);' },
+        { name: 'no items property leaks', code: 'const q = mod.createQueue(); q.enqueue(1); assert.equal(q.items, undefined, "the backing array must be private");' },
       ],
-      hints: ['push adds to the back; shift removes from the front — that pair IS a queue.'],
+      hints: ['`function createQueue<T>()`, then `const items: T[] = []` inside, and `T` in every method signature.', 'push adds to the back; shift removes from the front — that pair IS a queue. `shift()` returns `T | undefined`: turn undefined into null.'],
       explanation:
         'Same closure pattern as the stack with one change: removal happens at the opposite end (`shift` instead of `pop`), flipping LIFO into FIFO. For course-sized data `shift` is fine; a production queue would use an index or ring buffer because `shift` is O(n). The typed API means a `createQueue<number>()` cannot be fed strings.',
     }),
@@ -1406,6 +1435,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
         },
         {
           slug: 'rotate-queue',
+          pure: true,
           fn: 'rotate',
           desc: 'rotates an array left by `n` positions using queue operations (remove from the front, add to the back), without mutating the input. `rotate([1, 2, 3, 4], 1)` → `[2, 3, 4, 1]`. `n` may exceed the length (wrap with modulo); an empty array returns empty. Signature: `rotate<T>(arr: T[], n: number): T[]`',
           cases: [
@@ -1413,6 +1443,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
             { args: [[1, 2, 3, 4], 5], expect: [2, 3, 4, 1] },
             { args: [[1, 2], 0], expect: [1, 2] },
             { args: [[], 3], expect: [] },
+            { args: [[9], 4], expect: [9] },
           ],
           starter: 'export function rotate<T>(arr: T[], n: number): T[] {\n  // copy, then shift-and-push n times (mod length)\n}\n',
           sol: code`
@@ -1582,20 +1613,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
           why: 'The circle is a queue biting its own tail: "skip" is shift-then-push (the person survives, rejoining at the back), "eliminate" is a shift with no push. The k=1 case is a nice sanity check — everyone at the front dies in order, so the last-numbered person survives. A famous puzzle, solved by choosing the right structure instead of clever math.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     codeEx({
       slug: 'min-stack-challenge',
@@ -1672,6 +1690,16 @@ Line by line: \`Partial\` rewrites each property as optional (\`id?: number; ...
 
 ### The runtime halves
 
+The everyday use is deriving the DTOs of one entity from its main type, so they change together:
+
+\`\`\`ts
+type Task = { id: number; title: string; done: boolean };
+type NewTask = Omit<Task, 'id'>;      // the create body: the server picks the id
+type TaskPatch = Partial<NewTask>;   // the update body: any subset of the fields
+\`\`\`
+
+Add a field to \`Task\` and both bodies gain it; a hand-written copy would silently fall behind.
+
 The types describe shapes; this lesson also builds the matching *runtime* functions — \`pick(obj, keys)\`, \`omit(obj, keys)\`, \`fillDefaults(partial, defaults)\` — because a type cannot copy an object for you. Knowing both halves, and which half does what, is the real skill.
 
 ### Common mistakes
@@ -1697,12 +1725,12 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       slug: 'quiz-pick-omit',
       prompt: "With `type User = { id: number; name: string; email: string }`, which two types are identical?",
       options: [
+        "`Pick<User, 'email'>` and `Omit<User, 'id' | 'name' | 'email'>`",
+        "`Partial<User>` and `Pick<User, 'id' | 'name' | 'email'>`",
         "`Pick<User, 'id' | 'name'>` and `Omit<User, 'email'>`",
-        "`Pick<User, 'id'>` and `Omit<User, 'id'>`",
-        "`Pick<User, 'email'>` and `Partial<User>`",
-        'None — Pick and Omit can never coincide',
+        "None: `Pick` and `Omit` never produce the same type",
       ],
-      answer: 0,
+      answer: 2,
       explanation:
         'Picking id and name keeps exactly what omitting email keeps — they describe the same two-property shape from opposite directions. Prefer whichever names the *intent*: Omit for "all but the secret field", Pick for "just these columns".',
     }),
@@ -1710,10 +1738,10 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       slug: 'quiz-record',
       prompt: 'What does `Record<string, number>` describe?',
       options: [
-        'A tuple of a string and a number',
-        'An object with any string keys where every value is a number',
-        'An array of `{ key, value }` entries',
-        'A Map instance',
+        "A tuple of exactly one string followed by one number",
+        "An object with any string keys where every value is a number",
+        "An array of `{ key: string; value: number }` entry objects",
+        "A `Map<string, number>`, which is what `new Map()` returns at runtime",
       ],
       answer: 1,
       explanation:
@@ -1723,10 +1751,10 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       slug: 'quiz-readonly',
       prompt: 'After `const u: Readonly<{ n: number }> = { n: 1 }`, what does `u.n = 2` do?',
       options: [
-        'Throws a TypeError at runtime',
-        'Fails to compile; but the same line in plain JS at runtime would succeed',
-        'Silently does nothing',
-        'Works — Readonly only affects methods',
+        "Throws a TypeError at runtime, like assigning to a frozen object",
+        "Fails to compile; the emitted JavaScript would still allow it",
+        "Silently does nothing at runtime, because the property is read-only",
+        "Works: `Readonly` only stops methods from changing the object",
       ],
       answer: 1,
       explanation:
@@ -1744,10 +1772,10 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       slug: 'quiz-shallow',
       prompt: 'Is `Partial<{ server: { port: number } }>` allowed to be `{ server: {} }`?',
       options: [
-        'Yes — Partial recurses into nested objects',
-        'No — Partial is shallow: `server` may be absent, but if present it needs a full `{ port: number }`',
-        'Yes, but only with strictNullChecks off',
-        'No — Partial rejects nested objects entirely',
+        "Yes: `Partial` applies to nested objects, so `port` is optional",
+        "No: `Partial` is shallow, so a present `server` still needs `port`",
+        "Yes, but only when `strictNullChecks` is turned off",
+        "No: `Partial` rejects every nested object in the type",
       ],
       answer: 1,
       explanation:
@@ -1775,10 +1803,65 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       explanation:
         'The new object gets only id and name, so the JSON shows exactly those, `"email" in preview` is false, and the source object still has its email. The return type `Pick<T, K>` is the compile-time mirror of what the loop does at runtime.',
     }),
+    codeEx({
+      slug: 'task-dto-types',
+      title: 'Derive the create and patch types',
+      language: 'ts',
+      tier: 'core',
+      forbid: NO_ESCAPE,
+      prompt:
+        'The starter declares `Task`. Export two types derived from it with utility types, without retyping any field: `NewTask` (what a client sends to create a task: everything except the server-owned `id`) and `TaskPatch` (an update: any subset of the `NewTask` fields). Then export `applyPatch(task, patch)` returning a NEW task with the patch applied and the original `id` kept, even if a patch from JSON carries one. Type its parameters and result. No `any`, no `as`.',
+      difficulty: 2,
+      starter: code`
+        export type Task = { id: number; title: string; done: boolean; priority: 'low' | 'high' };
+
+        export type NewTask = unknown; // derive it from Task
+        export type TaskPatch = unknown; // derive it from NewTask
+
+        export function applyPatch(task, patch) {
+          // your code here
+        }
+      `,
+      solution: code`
+        export type Task = { id: number; title: string; done: boolean; priority: 'low' | 'high' };
+
+        export type NewTask = Omit<Task, 'id'>;
+        export type TaskPatch = Partial<NewTask>;
+
+        export function applyPatch(task: Task, patch: TaskPatch): Task {
+          return { ...task, ...patch, id: task.id };
+        }
+      `,
+      typeTests: code`
+        // test: NewTask is Task without the id
+        const create: Expect<Equal<mod.NewTask, { title: string; done: boolean; priority: 'low' | 'high' }>> = true;
+        // test: TaskPatch makes every NewTask field optional
+        const patch: Expect<Equal<mod.TaskPatch, { title?: string; done?: boolean; priority?: 'low' | 'high' }>> = true;
+        // test: applyPatch takes a Task and a TaskPatch and returns a Task
+        const params: Expect<Equal<Parameters<typeof mod.applyPatch>, [task: mod.Task, patch: mod.TaskPatch]>> = true;
+        const result: Expect<Equal<ReturnType<typeof mod.applyPatch>, mod.Task>> = true;
+        // test: a typed patch cannot set the id
+        // @ts-expect-error
+        mod.applyPatch({ id: 1, title: 'a', done: false, priority: 'low' }, { id: 2 });
+      `,
+      tests: [
+        { name: 'applies one field and keeps the rest', code: "assert.equal(typeof mod.applyPatch, 'function', 'export applyPatch'); assert.deepStrictEqual(mod.applyPatch({ id: 1, title: 'Write', done: false, priority: 'low' }, { done: true }), { id: 1, title: 'Write', done: true, priority: 'low' });" },
+        { name: 'applies several fields', code: "assert.deepStrictEqual(mod.applyPatch({ id: 2, title: 'a', done: false, priority: 'low' }, { title: 'b', priority: 'high' }), { id: 2, title: 'b', done: false, priority: 'high' });" },
+        { name: 'an id smuggled in from JSON is ignored', code: "assert.deepStrictEqual(mod.applyPatch({ id: 3, title: 'a', done: false, priority: 'low' }, JSON.parse('{\"id\":99,\"done\":true}')), { id: 3, title: 'a', done: true, priority: 'low' });" },
+        { name: 'returns a new object and leaves the input alone', code: "const task = Object.freeze({ id: 4, title: 'a', done: false, priority: 'low' }); const got = mod.applyPatch(task, {}); assert.notStrictEqual(got, task); assert.deepStrictEqual(got, { id: 4, title: 'a', done: false, priority: 'low' });" },
+      ],
+      hints: [
+        '`Omit<Task, "id">` removes one key; `Partial<...>` makes every key optional.',
+        'Spread the task, then the patch, then put `id: task.id` last so nothing overrides it.',
+      ],
+      explanation:
+        'The create and patch bodies are views of one entity, so they are derived from `Task` instead of retyped: add `dueDate` to `Task` and both follow. The types only work at compile time, so `applyPatch` still writes `id: task.id` last, because a patch parsed from JSON can carry any key.',
+    }),
     ...variants(
       [
         {
           slug: 'impl-pick',
+          pure: true,
           fn: 'pick',
           desc: 'copies only the listed keys into a new object — the runtime half of `Pick`. Keys not present on the object are skipped. Signature: `pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Pick<T, K>`',
           cases: [
@@ -1803,6 +1886,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
         },
         {
           slug: 'impl-omit',
+          pure: true,
           fn: 'omit',
           desc: 'copies every property EXCEPT the listed keys into a new object — the runtime half of `Omit`. Signature: `omit<T extends object>(obj: T, keys: string[]): Partial<T>`',
           cases: [
@@ -1829,15 +1913,31 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
         {
           slug: 'fill-defaults',
           fn: 'fillDefaults',
-          desc: 'merges a partial options object over a defaults object, returning a complete new object — the runtime companion of `Partial`: `fillDefaults({ port: 3000 }, { port: 80, host: "localhost" })` → `{ port: 3000, host: "localhost" }`. Signature: `fillDefaults<T extends object>(partial: Partial<T>, defaults: T): T`',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          pure: true,
+          prompt: 'Export `fillDefaults(partial, defaults)`, which merges a partial options object over a complete defaults object and returns a new, complete object (the inputs stay untouched): `fillDefaults({ port: 3000 }, { port: 80, host: "localhost" })` → `{ port: 3000, host: "localhost" }`. The starter has no types: write a generic signature with `Partial` so an override must use the defaults’ keys and value types, and the result has the defaults’ full type. No `any`, no `as`.',
+          typeTests: `
+// test: the result has the full type of the defaults
+type Opts = { port: number; host: string };
+const defaults: Opts = { port: 80, host: 'localhost' };
+const opts = mod.fillDefaults({ port: 3000 }, defaults);
+const optsType: Expect<Equal<typeof opts, Opts>> = true;
+// test: an override with the wrong value type is rejected
+// @ts-expect-error
+mod.fillDefaults({ port: '3000' }, defaults);
+// test: a misspelled option is rejected
+// @ts-expect-error
+mod.fillDefaults({ prot: 3000 }, defaults);
+`,
           cases: [
             { args: [{ port: 3000 }, { port: 80, host: 'localhost' }], expect: { port: 3000, host: 'localhost' } },
             { args: [{}, { retries: 3 }], expect: { retries: 3 } },
             { args: [{ a: 2, b: 2 }, { a: 1, b: 1 }], expect: { a: 2, b: 2 } },
           ],
-          starter: 'export function fillDefaults<T extends object>(partial: Partial<T>, defaults: T): T {\n  // your code here\n}\n',
+          starter: 'export function fillDefaults(partial, defaults) {\n  // your code here\n}\n',
           sol: 'export function fillDefaults<T extends object>(partial: Partial<T>, defaults: T): T {\n  return { ...defaults, ...partial };\n}',
-          hint: 'Object spread: later spreads win. Which one must come second?',
+          hints: ['One type parameter for the options type: `partial: Partial<T>`, `defaults: T`, result `T`.', 'Object spread: later spreads win. Which one must come second?'],
           why: 'Spread order encodes precedence: defaults first, caller overrides second. The signature tells the whole story — a Partial<T> plus a full T yields a full T — and the compiler would catch swapping the arguments because the return would no longer be provably complete.',
         },
         {
@@ -2011,20 +2111,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
           why: 'This is the runtime question behind the `Required<T>` type: "is this Partial actually complete?" `every` on an empty list is true — zero requirements are trivially satisfied — which is why the third case passes. Pair it with fillDefaults: after defaults are applied, hasAllKeys should always say yes.',
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          language: 'ts',
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
+      tsVariant()
     ),
     codeEx({
       slug: 'map-values',
@@ -2103,7 +2190,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
         { name: 'handles many rows', code: "assert.deepStrictEqual(mod.projectRows([{ a: 1 }, { a: 2 }], { out: 'a' }), [{ out: 1 }, { out: 2 }]);" },
         { name: 'skips missing source keys entirely', code: "const r = mod.projectRows([{ a: 1 }], { out: 'a', gone: 'zzz' }); assert.deepStrictEqual(r, [{ out: 1 }]); assert.equal('gone' in r[0], false);" },
         { name: 'empty mapping → empty objects', code: 'assert.deepStrictEqual(mod.projectRows([{ a: 1 }], {}), [{}]);' },
-        { name: 'does not mutate input rows', code: "const rows = [{ a: 1, b: 2 }]; mod.projectRows(rows, { x: 'a' }); assert.deepStrictEqual(rows, [{ a: 1, b: 2 }]);" },
+        { name: 'does not mutate input rows', code: "const rows = Object.freeze([Object.freeze({ a: 1, b: 2 })]); mod.projectRows(rows, { x: 'a' }); assert.deepStrictEqual(rows, [{ a: 1, b: 2 }]);" },
       ],
       hints: [
         'Outer map over rows; inner loop over Object.keys(mapping).',
@@ -2117,8 +2204,8 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
 );
 
 export default module_('generics', 'Generics', [
-  genericFunctionsLesson,
-  genericConstraintsLesson,
-  genericDataStructuresLesson,
-  utilityTypesLesson,
+  withCore(genericFunctionsLesson),
+  withCore(genericConstraintsLesson),
+  withCore(openWith(genericDataStructuresLesson, { 'quiz-closure-privacy': 'functions-deep/higher-order/closure-per-instance-state' })),
+  withCore(utilityTypesLesson),
 ]);

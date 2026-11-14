@@ -97,7 +97,12 @@ Walk through it. \`decoder.write(chunk)\` turns bytes into text but **holds back
   quiz({
     slug: 'quiz-flush',
     prompt: 'When does a Transform\'s `flush(callback)` run?',
-    options: ['Once, after the last chunk was transformed and before the readable side ends', 'After every chunk', 'Whenever the highWaterMark is reached', 'Only when the stream errors'],
+    options: [
+      "Once, after the last chunk, before the readable side ends",
+      "After every chunk, so each transform call can emit leftovers",
+      "Whenever the highWaterMark is reached on the writable side",
+      "Only when the stream errors",
+    ],
     answer: 0,
     hints: ['It is the last chance to emit buffered data.'],
     explanation: '`flush` runs once when the writable side has ended and every chunk has gone through `transform`. It is where you emit anything you were holding back, such as a final partial line.',
@@ -136,7 +141,11 @@ Walk through it. \`decoder.write(chunk)\` turns bytes into text but **holds back
       { text: '`red` is pushed and `partial = "gr"`. Chunk 2: `"gr" + "een\\nblu"` is `"green\\nblu"`, which splits into `["green", "blu"]`.',
         question: 'After chunk 3 (`"e"`) is processed by transform, what has been pushed in total?', options: ['"red", "green"', '"red", "green", "blue"', '"red", "green", "e"'], answer: 0 },
       { text: 'Chunk 3: `"blu" + "e"` is `"blue"`, and splitting a string with no newline gives `["blue"]`. It is popped back into `partial`, so nothing new is pushed.',
-        question: 'What makes "blue" come out?', options: ['flush pushes the non-empty partial', 'The next transform call', 'Nothing; it is lost'], answer: 0 },
+        question: 'What makes "blue" come out?', options: [
+          "flush pushes the non-empty partial",
+          "The next transform call emits it later",
+          "Nothing; it is lost",
+        ], answer: 0 },
       { text: '`flush` runs after the last chunk and pushes `"blue"`. The output is `red`, `green`, `blue`. If the input had ended with `"\\n"`, `partial` would be `""` and flush would push nothing.' },
     ],
     hints: ['The last piece of every split is held back.'],
@@ -596,7 +605,12 @@ The tricky part is the quote inside quotes: you cannot decide what it means unti
   quiz({
     slug: 'quiz-split-commas',
     prompt: 'How many fields does `"Smith, Jr.",42,"a ""quoted"" word"` contain under CSV rules?',
-    options: ['3', '4', '5', '6'],
+    options: [
+      "3",
+      "4: the comma inside the quotes splits the name",
+      "5: one field per comma plus one per quote pair",
+      "6",
+    ],
     answer: 0,
     hints: ['Commas inside quotes do not separate fields.'],
     explanation: 'The first field is the quoted `Smith, Jr.`, the second is `42`, and the third is `a "quoted" word`. A naive `split(",")` would return 4 pieces with stray quotes.',
@@ -658,11 +672,23 @@ The tricky part is the quote inside quotes: you cannot decide what it means unti
     prompt: 'A streaming CSV parser receives the row `"x""y",z` in two chunks: `"x"` and `"y",z`. Follow its state.',
     steps: [
       { text: 'Chunk 1 is the three characters `"`, `x`, `"`. The first quote is at the start of a field, so the parser enters quotes. `x` is added to the field. Then another quote arrives while inside quotes.',
-        question: 'What should the parser do with that quote?', options: ['Remember it as a possible closing quote and wait for the next character', 'Close the field immediately', 'Add a quote to the field'], answer: 0 },
+        question: 'What should the parser do with that quote?', options: [
+          "Remember it as a possible closing quote and wait",
+          "Close the field immediately and start the next one",
+          "Add a quote character to the field right away",
+        ], answer: 0 },
       { text: 'It sets `pendingQuote = true`. The chunk ends here. Because the state lives in an object, nothing is lost. Chunk 2 starts with `"`.',
-        question: 'What does the next quote mean?', options: ['It was an escaped quote: add one `"` to the field and stay inside quotes', 'The field ended and a new quoted field starts', 'It is a syntax error'], answer: 0 },
+        question: 'What does the next quote mean?', options: [
+          "An escaped quote: add one `\"` and stay inside quotes",
+          "The field ended, and a new quoted field starts right here",
+          "It is a syntax error in the CSV",
+        ], answer: 0 },
       { text: 'Two quotes in a row inside a quoted field is an escaped quote, so the field becomes `x"`. Then `y` is added, giving `x"y`. Then `"` arrives inside quotes: pending again.',
-        question: 'The next character is a comma. What happens?', options: ['The pending quote closed the field; the comma ends the field `x"y`', 'The comma is added to the field', 'The comma is ignored'], answer: 0 },
+        question: 'The next character is a comma. What happens?', options: [
+          "The pending quote closed the field; the comma ends `x\"y`",
+          "The comma is added to the field, because it is still quoted",
+          "The comma is ignored",
+        ], answer: 0 },
       { text: 'A pending quote followed by anything other than a quote means the quoted field ended. The parser leaves quote mode and handles the comma normally: the row so far is `[\'x"y\']`. Then `z` starts the next field, and the end of input finishes the row as `[\'x"y\', "z"]`.' },
     ],
     hints: ['A quote inside quotes needs one character of lookahead.'],

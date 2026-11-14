@@ -3,7 +3,7 @@
  "order": 52,
  "track": "interview",
  "title": "Web Concepts Interview Drill",
- "description": "Rapid recall, explanation, and classic implement-it questions for web developer interviews, across JavaScript and the event loop, TypeScript, HTTP and REST, SQL and databases, React and the browser, and security and performance. Build curry, memoize, deepEqual, Promise.all, a concurrency pool, debounce, an LRU cache, a typed event emitter, a token bucket, a DataLoader, a hook runtime, and a JWT verifier, then practice saying \"explain it to an interviewer\" answers against a rubric. Code runs in plain Node: SQL uses real in-memory SQLite (node:sqlite), while timers, clocks, DOM nodes, events, and React hooks are small deterministic simulations, not a real browser or React.",
+ "description": "Rapid recall, explanation, and classic implement-it questions for web developer interviews, across JavaScript and the event loop, TypeScript, HTTP and REST, SQL and databases, React and the browser, and security and performance. Build curry, memoize, deepEqual, Promise.all, a concurrency pool, debounce, an LRU cache, a typed event emitter, a token bucket, a DataLoader, a hook runtime, and a JWT verifier, then answer the classic \"explain it\" questions as timed speaking drills: 60 seconds out loud, then a self-check against a three-point rubric. Event loop, narrowing, status codes, indexes, transactions, effects and sessions are retrieved from the courses that teach them, so this course is practice under interview pressure, not a second explanation. Code runs in plain Node: SQL uses real in-memory SQLite (node:sqlite), while timers, clocks, DOM nodes, events, and React hooks are small deterministic simulations, not a real browser or React.",
  "modules": [
   {
    "id": "js-async",
@@ -139,9 +139,9 @@
          "text": "First, clarify. How many arguments does `fn` need? We can read `fn.length`, the number of declared parameters. For `add3 = (a, b, c) => a + b + c`, that is 3.",
          "question": "What should the curried function do when it has received fewer than 3 arguments so far?",
          "options": [
-          "Call `fn` with what it has",
-          "Return a new function that waits for more arguments",
-          "Throw an error"
+          "Call `fn` now with the arguments it has so far",
+          "Return a function that waits for the rest",
+          "Throw an error about the missing arguments"
          ],
          "answerIndex": 1
         },
@@ -149,9 +149,9 @@
          "text": "It returns another function that remembers the arguments collected so far. That memory is a closure. Each call adds its arguments to the collected list.",
          "question": "When should it finally call `fn`?",
          "options": [
-          "When the collected count is at least `fn.length`",
-          "After exactly three calls",
-          "When it is called with no arguments"
+          "When the count reaches `fn.length`",
+          "After exactly three calls, whatever the arity",
+          "When it is finally called with no arguments"
          ],
          "answerIndex": 0
         },
@@ -159,9 +159,9 @@
          "text": "Compare the number of collected arguments with `fn.length`. Counting arguments, not calls, is what makes `(1, 2)(3)` work as well as `(1)(2)(3)`.",
          "question": "Which structure fits best?",
          "options": [
-          "A loop that runs `fn.length` times",
-          "A recursive helper that takes the collected arguments",
-          "A global array of arguments"
+          "A loop that runs `fn.length` times, collecting each argument",
+          "A recursive helper that carries the collected arguments",
+          "A module-level array that stores every argument"
          ],
          "answerIndex": 1
         },
@@ -213,7 +213,8 @@
         "interview-concepts/js-async",
         "closures",
         "higher-order-functions"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/js-async/core-js/memoize",
@@ -256,44 +257,6 @@
         "interview-concepts/js-async",
         "memoization",
         "closures"
-       ]
-      },
-      {
-       "id": "interview-concepts/js-async/core-js/flatten-depth",
-       "type": "code",
-       "title": "flatten to a depth",
-       "prompt": "Export `flatten(arr, depth = Infinity)`, which flattens nested arrays up to `depth` levels and returns a new array. Do not use `Array.prototype.flat` (the tests disable it). `depth` of 0 returns a shallow copy.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function flatten(arr, depth = Infinity) {\n  // your code here\n}\n",
-       "solution": "export function flatten(arr, depth = Infinity) {\n  const out = [];\n  for (const item of arr) {\n    if (Array.isArray(item) && depth > 0) out.push(...flatten(item, depth - 1));\n    else out.push(item);\n  }\n  return out;\n}",
-       "tests": [
-        {
-         "name": "fully flattens by default",
-         "code": "assert.equal(typeof mod.flatten, 'function', 'export a function named flatten');\nconst realFlat = Array.prototype.flat; const noFlat = (f) => { Array.prototype.flat = () => { throw new Error('do not use .flat'); }; try { return f(); } finally { Array.prototype.flat = realFlat; } };\nassert.deepStrictEqual(noFlat(() => mod.flatten([1, [2, [3, [4]], 5]])), [1, 2, 3, 4, 5]);"
-        },
-        {
-         "name": "respects depth",
-         "code": "assert.equal(typeof mod.flatten, 'function', 'export a function named flatten');\nconst realFlat = Array.prototype.flat; const noFlat = (f) => { Array.prototype.flat = () => { throw new Error('do not use .flat'); }; try { return f(); } finally { Array.prototype.flat = realFlat; } };\nassert.deepStrictEqual(noFlat(() => mod.flatten([1, [2, [3, [4]]]], 1)), [1, 2, [3, [4]]]); assert.deepStrictEqual(noFlat(() => mod.flatten([1, [2, [3, [4]]]], 2)), [1, 2, 3, [4]]);"
-        },
-        {
-         "name": "depth 0 is a shallow copy",
-         "code": "assert.equal(typeof mod.flatten, 'function', 'export a function named flatten');\nconst realFlat = Array.prototype.flat; const noFlat = (f) => { Array.prototype.flat = () => { throw new Error('do not use .flat'); }; try { return f(); } finally { Array.prototype.flat = realFlat; } };\nconst input = [1, [2]]; const out = noFlat(() => mod.flatten(input, 0)); assert.deepStrictEqual(out, [1, [2]]); assert.notStrictEqual(out, input);"
-        },
-        {
-         "name": "keeps non-array values, including objects",
-         "code": "assert.equal(typeof mod.flatten, 'function', 'export a function named flatten');\nconst realFlat = Array.prototype.flat; const noFlat = (f) => { Array.prototype.flat = () => { throw new Error('do not use .flat'); }; try { return f(); } finally { Array.prototype.flat = realFlat; } };\nassert.deepStrictEqual(noFlat(() => mod.flatten([[{ a: 1 }], 'xy', [[null]]])), [{ a: 1 }, 'xy', null]);"
-        }
-       ],
-       "hints": [
-        "Recurse on array items with `depth - 1`.",
-        "Stop recursing when `depth` reaches 0 and push the item as-is."
-       ],
-       "explanation": "Each recursive call peels one level and lowers the depth budget, so the recursion stops exactly where the caller asked. `Infinity - 1` is still `Infinity`, which makes the default \"flatten everything\" fall out for free.",
-       "skills": [
-        "interview-concepts/js-async",
-        "recursion"
        ]
       },
       {
@@ -506,39 +469,87 @@
         "recursion",
         "data-transformation"
        ],
-       "reviewOf": "interview-concepts/js-async/core-js/deep-equal"
+       "reviewOf": "interview-concepts/js-async/core-js/deep-equal",
+       "tier": "core"
+      },
+      {
+       "id": "interview-concepts/js-async/core-js/trace-memo-cache",
+       "title": "Trace: what the closure remembers",
+       "prompt": "Read the code and work out the value of each variable at each checkpoint. Type values as JavaScript literals: `3`, `\"done\"`, `[1, 2]`, `{ id: 1 }`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Each probe records the state just before its line runs.",
+        "The cache lives in the closure returned by memoize, shared by every call to square."
+       ],
+       "explanation": "The first call computes 9 and stores it; the second computes 16. The third call finds 3 in the closure's cache, so `calls` stays at 2. That private, persistent cache is the \"real use\" of a closure interviewers ask for.\n\n**The recorded values**\n\n1. Before line 13: `a` = `9`, `calls` = `1`\n2. Before line 15: `c` = `9`, `calls` = `2`\n\nStep through the whole run:\n\n~~~viz\n{\"kind\":\"trace\",\"title\":\"Step through the run\",\"lang\":\"js\",\"code\":\"function memoize(fn) {\\n  const cache = new Map();\\n  return (n) => {\\n    if (cache.has(n)) return cache.get(n);\\n    const value = fn(n);\\n    cache.set(n, value);\\n    return value;\\n  };\\n}\\nlet calls = 0;\\nconst square = memoize((n) => { calls++; return n * n; });\\nconst a = square(3);\\nconst b = square(4);\\nconst c = square(3);\\nconsole.log(a + b + c, calls);\",\"steps\":[{\"line\":13,\"vars\":[[\"a\",\"9\"],[\"calls\",\"1\"]],\"stack\":[\"(top level)\"],\"out\":0},{\"line\":15,\"vars\":[[\"c\",\"9\"],[\"calls\",\"2\"]],\"stack\":[\"(top level)\"],\"out\":0},{\"line\":null,\"vars\":[],\"stack\":[],\"out\":1,\"note\":\"The program has finished.\"}],\"output\":[\"34 2\"]}\n~~~\n",
+       "tier": "core",
+       "type": "trace",
+       "code": "function memoize(fn) {\n  const cache = new Map();\n  return (n) => {\n    if (cache.has(n)) return cache.get(n);\n    const value = fn(n);\n    cache.set(n, value);\n    return value;\n  };\n}\nlet calls = 0;\nconst square = memoize((n) => { calls++; return n * n; });\nconst a = square(3);\nconst b = square(4);\nconst c = square(3);\nconsole.log(a + b + c, calls);",
+       "lang": "js",
+       "checkpoints": [
+        {
+         "line": 13,
+         "visit": 1,
+         "vars": [
+          {
+           "name": "a",
+           "value": "9"
+          },
+          {
+           "name": "calls",
+           "value": "1"
+          }
+         ]
+        },
+        {
+         "line": 15,
+         "visit": 1,
+         "vars": [
+          {
+           "name": "c",
+           "value": "9"
+          },
+          {
+           "name": "calls",
+           "value": "2"
+          }
+         ]
+        }
+       ],
+       "skills": [
+        "interview-concepts/js-async",
+        "closures"
+       ]
       },
       {
        "id": "interview-concepts/js-async/core-js/explain-closures",
        "type": "written",
-       "title": "Explain closures to an interviewer",
-       "prompt": "An interviewer asks: \"What is a closure, and where have you actually used one?\" Write the answer you would give out loud: a definition, a short code example, and one real use plus one pitfall.",
-       "solution": "A closure is a function bundled with the variables of the scope where it was created, so it can keep reading and updating them after that outer function has returned.\n\nExample:\n\nfunction makeCounter() {\n  let count = 0;\n  return () => ++count;\n}\nconst next = makeCounter();\nnext(); // 1\nnext(); // 2\n\nEach call to makeCounter creates a new scope, so separate counters do not share state.\n\nReal use: memoize keeps its cache in a closure so only the memoized function can see it; debounce keeps its pending timer id in a closure; React hooks and event handlers close over props and state.\n\nPitfall: stale closures. A callback created once keeps the values from when it was created, for example a setInterval in a React effect that always sees the first render's count. Another classic is var in a loop, where every closure shares one variable.",
+       "title": "Say it in 60 seconds: closures",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"What is a closure, and where have you actually used one?\"",
+       "solution": "A closure is a function that keeps access to the variables of the scope it was created in, even after that scope has returned. I use it for private state: memoize keeps its cache in one and debounce its timer id. The pitfall is a stale closure, such as an interval in an effect that keeps seeing the first render's state.",
        "rubric": [
         {
          "id": "definition",
-         "label": "Defines a closure as a function plus access to the variables of the scope it was created in, still usable after the outer function returns."
-        },
-        {
-         "id": "example",
-         "label": "Gives a small working code example such as a counter factory."
+         "label": "Defines a closure as a function that keeps its creating scope's variables alive."
         },
         {
          "id": "real-use",
-         "label": "Names a real use (private state, memoize cache, debounce timer, event handlers or hooks)."
+         "label": "Names a real use (memoize cache, debounce timer, a counter, hooks)."
         },
         {
-         "id": "pitfall",
-         "label": "Names a concrete pitfall such as stale closures or a shared var in a loop."
+         "id": "why-pitfall",
+         "label": "Says why it matters: a stale closure keeps old values (an effect or a var loop)."
         }
        ],
-       "starter": "Definition:\n\nExample:\n\nReal use:\n\nPitfall:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Use the define, show, apply structure from the lesson."
        ],
-       "explanation": "Interviewers grade this answer on precision and evidence. A definition alone sounds memorized; an example plus a real use and a pitfall shows you have debugged closures in practice.",
+       "explanation": "Interviewers grade this answer on precision and evidence. A definition alone sounds memorized; an example plus a real use and a pitfall shows you have debugged closures in practice.\n\n**A fuller two-minute answer**\n\nA closure is a function bundled with the variables of the scope where it was created, so it can keep reading and updating them after that outer function has returned.\n\nExample:\n\nfunction makeCounter() {\n  let count = 0;\n  return () => ++count;\n}\nconst next = makeCounter();\nnext(); // 1\nnext(); // 2\n\nEach call to makeCounter creates a new scope, so separate counters do not share state.\n\nReal use: memoize keeps its cache in a closure so only the memoized function can see it; debounce keeps its pending timer id in a closure; React hooks and event handlers close over props and state.\n\nPitfall: stale closures. A callback created once keeps the values from when it was created, for example a setInterval in a React effect that always sees the first render's count. Another classic is var in a loop, where every closure shares one variable.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/js-async"
        ]
@@ -548,8 +559,28 @@
     {
      "id": "async",
      "title": "Async, Promises & the Event Loop",
-     "explanation": "\n## The event loop in one picture\n\nJavaScript runs your code on **one thread**. When something asynchronous finishes (a timer, a network response, a resolved promise), its callback waits in a queue until the current code has finished. There are two queues that matter in interviews:\n\n- the **microtask queue**: promise callbacks (`.then`, `await` continuations, `queueMicrotask`);\n- the **task (macrotask) queue**: `setTimeout`, `setInterval`, I/O callbacks.\n\nAfter each task, the engine drains **all** microtasks before taking the next task. That rule explains almost every \"what order does this print?\" question.\n\n### Worked example\n\n```js\nconsole.log('A');\nsetTimeout(() => console.log('B'), 0);\nPromise.resolve().then(() => console.log('C'));\nconsole.log('D');\n```\n\n1. `A` prints: synchronous code runs first.\n2. The timer callback is queued as a task, even with 0 ms.\n3. The `.then` callback is queued as a microtask.\n4. `D` prints: still synchronous.\n5. The script (the current task) ends. Microtasks drain first: `C`.\n6. Then the next task: `B`. Output: **A D C B**.\n\n### Implement-it classics\n\nInterviews then ask you to build the tools you use every day: `Promise.all`, `Promise.allSettled`, `debounce`, `throttle`, and a **concurrency pool** that runs at most N tasks at once. The patterns repeat:\n\n- **Preserve order by index**, not by finish time: `results[i] = value`.\n- **Count what is left** to know when you are done; handle the empty input up front.\n- For timing utilities, keep the timer id or last-run time in a **closure**. In this course the tests pass fake timers or a fake clock, so time is deterministic. In real code you would use the global `setTimeout` and `Date.now`.\n\n### Common mistakes\n\n- Thinking `setTimeout(fn, 0)` runs \"immediately\". It runs after the current code and all microtasks.\n- Pushing results as promises settle, which scrambles their order.\n- Forgetting that `await` inside a `for` loop runs requests one at a time, while `map` plus `Promise.all` runs them in parallel.\n- Mixing up debounce (wait for quiet, run once at the end) and throttle (run at most once per interval).\n",
+     "explanation": "\n## The event loop in one picture\n\nThe event loop itself is taught in [Async: the event loop](/lesson/async-js/foundations/the-event-loop): synchronous code runs to completion, then every queued microtask, then the next timer or I/O callback. Here you practise predicting and explaining it under interview pressure.\n\nJavaScript runs your code on **one thread**. When something asynchronous finishes (a timer, a network response, a resolved promise), its callback waits in a queue until the current code has finished. There are two queues that matter in interviews:\n\n- the **microtask queue**: promise callbacks (`.then`, `await` continuations, `queueMicrotask`);\n- the **task (macrotask) queue**: `setTimeout`, `setInterval`, I/O callbacks.\n\nAfter each task, the engine drains **all** microtasks before taking the next task. That rule explains almost every \"what order does this print?\" question.\n\n### Worked example\n\n```js\nconsole.log('A');\nsetTimeout(() => console.log('B'), 0);\nPromise.resolve().then(() => console.log('C'));\nconsole.log('D');\n```\n\n1. `A` prints: synchronous code runs first.\n2. The timer callback is queued as a task, even with 0 ms.\n3. The `.then` callback is queued as a microtask.\n4. `D` prints: still synchronous.\n5. The script (the current task) ends. Microtasks drain first: `C`.\n6. Then the next task: `B`. Output: **A D C B**.\n\n### Implement-it classics\n\nInterviews then ask you to build the tools you use every day: `Promise.all`, `Promise.allSettled`, `debounce`, `throttle`, and a **concurrency pool** that runs at most N tasks at once. The patterns repeat:\n\n- **Preserve order by index**, not by finish time: `results[i] = value`.\n- **Count what is left** to know when you are done; handle the empty input up front.\n- For timing utilities, keep the timer id or last-run time in a **closure**. In this course the tests pass fake timers or a fake clock, so time is deterministic. In real code you would use the global `setTimeout` and `Date.now`.\n\n### Common mistakes\n\n- Thinking `setTimeout(fn, 0)` runs \"immediately\". It runs after the current code and all microtasks.\n- Pushing results as promises settle, which scrambles their order.\n- Forgetting that `await` inside a `for` loop runs requests one at a time, while `map` plus `Promise.all` runs them in parallel.\n- Mixing up debounce (wait for quiet, run once at the end) and throttle (run at most once per interval).\n",
      "exercises": [
+      {
+       "id": "interview-concepts/js-async/async/output-retrieve-loop-order",
+       "type": "output",
+       "title": "Retrieve: Microtasks before timers",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const log = [];\nsetTimeout(() => { log.push('timer'); console.log(log.join(' ')); }, 0);\nPromise.resolve().then(() => log.push('then 1')).then(() => log.push('then 2'));\nqueueMicrotask(() => log.push('micro'));\nlog.push('sync');",
+       "expected": "sync then 1 micro then 2 timer",
+       "hints": [
+        "Every microtask, including ones queued by other microtasks, runs before the timer."
+       ],
+       "explanation": "The synchronous push runs first. Then the microtask queue drains completely: `then 1`, `micro`, and `then 2` (queued when `then 1` finished). The 0 ms timer runs last and prints the whole log.",
+       "skills": [
+        "interview-concepts/js-async",
+        "async"
+       ],
+       "retrieves": "async-js/foundations/event-loop-order",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/js-async/async/card-micro-vs-macro",
        "title": "Microtasks vs tasks",
@@ -605,10 +636,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "About 500 ms, because each request starts after the previous one finishes",
-        "About 100 ms, because the requests run in parallel",
-        "About 0 ms, because await does not block",
-        "It depends on the order of the ids"
+        "About 500 ms: each request waits for the one before",
+        "About 100 ms, because the five requests run in parallel",
+        "About 0 ms, because await never blocks the thread",
+        "It depends on the order the ids arrive in"
        ],
        "answerIndex": 0,
        "hints": [
@@ -690,7 +721,8 @@
        "skills": [
         "interview-concepts/js-async",
         "async-control-flow"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/js-async/async/debounce",
@@ -872,6 +904,10 @@
         {
          "name": "empty input",
          "code": "assert.equal(typeof mod.mapLimit, 'function', 'export a function named mapLimit');\n\nconst later = (ms, value, fail) => new Promise((res, rej) => setTimeout(() => (fail ? rej(new Error(value)) : res(value)), ms));\n\nassert.deepStrictEqual(await mod.mapLimit([], 4, () => later(1)), []);"
+        },
+        {
+         "name": "calls the worker exactly once per item",
+         "code": "assert.equal(typeof mod.mapLimit, 'function', 'export a function named mapLimit');\nlet calls = 0;\nconst out = await mod.mapLimit([1, 2, 3], 2, async (n, i) => { calls++; return n + i; });\nassert.equal(calls, 3, 'one worker call per item, no extra call past the end');\nassert.deepStrictEqual(out, [1, 3, 5]);"
         }
        ],
        "hints": [
@@ -919,39 +955,37 @@
         "async-control-flow",
         "error-handling"
        ],
-       "reviewOf": "interview-concepts/js-async/async/map-limit"
+       "reviewOf": "interview-concepts/js-async/async/map-limit",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/js-async/async/explain-event-loop",
        "type": "written",
-       "title": "Explain the event loop to an interviewer",
-       "prompt": "An interviewer shows this snippet and asks you to predict the output **and explain why**:\n\n```js\nsetTimeout(() => console.log(\"timeout\"), 0);\nPromise.resolve().then(() => console.log(\"promise\"));\nconsole.log(\"sync\");\n```\n\nWrite your spoken answer, including how the event loop decides the order.",
-       "solution": "Output: sync, promise, timeout.\n\nWhy: JavaScript runs one piece of code at a time on a single thread. The whole script is one task, so \"sync\" prints first. setTimeout schedules its callback as a task (macrotask), even with 0 ms. The .then callback is a microtask. When the current task finishes, the event loop drains all microtasks before taking the next task, so \"promise\" prints before \"timeout\".\n\nWhy it matters: a long chain of microtasks can delay timers and rendering, and setTimeout(0) is not \"run now\", only \"run after the current work and its microtasks\".",
+       "title": "Say it in 60 seconds: the event loop",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> The interviewer shows `setTimeout(() => log(\"timeout\"), 0); Promise.resolve().then(() => log(\"promise\")); log(\"sync\");` and asks for the output and why.",
+       "solution": "It logs sync, promise, timeout. Synchronous code runs to completion first. Then the engine drains the whole microtask queue (promise callbacks), and only then takes the next macrotask, such as a timer, even one with a 0 ms delay. That is why a long chain of microtasks can starve timers and rendering.",
        "rubric": [
         {
          "id": "output",
-         "label": "Gives the correct order: sync, promise, timeout."
+         "label": "Gives the order: sync, promise, timeout."
         },
         {
          "id": "queues",
-         "label": "Distinguishes the microtask queue (promise callbacks) from the task queue (timers)."
+         "label": "Explains sync first, then every microtask, then one macrotask (timer)."
         },
         {
-         "id": "drain-rule",
-         "label": "States that all microtasks run after the current task and before the next task."
-        },
-        {
-         "id": "consequence",
-         "label": "Mentions a practical consequence, such as setTimeout(0) not being immediate or microtasks starving rendering."
+         "id": "why-consequence",
+         "label": "Says why it matters: microtasks can starve timers or rendering; 0 ms is not \"now\"."
         }
        ],
-       "starter": "Output:\n\nWhy:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Name the two queues and the rule that orders them."
        ],
-       "explanation": "The prediction is easy to memorize; the explanation is what earns credit. Naming both queues and the drain rule shows you can predict any variant, not just this one.",
+       "explanation": "The prediction is easy to memorize; the explanation is what earns credit. Naming both queues and the drain rule shows you can predict any variant, not just this one.\n\n**A fuller two-minute answer**\n\nOutput: sync, promise, timeout.\n\nWhy: JavaScript runs one piece of code at a time on a single thread. The whole script is one task, so \"sync\" prints first. setTimeout schedules its callback as a task (macrotask), even with 0 ms. The .then callback is a microtask. When the current task finishes, the event loop drains all microtasks before taking the next task, so \"promise\" prints before \"timeout\".\n\nWhy it matters: a long chain of microtasks can delay timers and rendering, and setTimeout(0) is not \"run now\", only \"run after the current work and its microtasks\".",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/js-async"
        ]
@@ -1005,10 +1039,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing at runtime; `user.id` is the string \"7\" and `user.email` is undefined",
-        "TypeScript throws a TypeError when the line runs",
-        "The compiler rejects the code",
-        "The id is converted to the number 7"
+        "Nothing; `user.id` is \"7\" and `user.email` is undefined",
+        "TypeScript throws a TypeError when the assignment runs",
+        "The compiler rejects the code, since the shape is unknown",
+        "The id is converted to the number 7 by the type annotation"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1077,9 +1111,9 @@
          "text": "Start untyped: `function pick(obj, keys)`. The result type is unknown and typos in key names compile fine. We need the object's type, so add a type parameter: `pick<T>(obj: T, ...)`.",
          "question": "How should `keys` be typed so only real property names are allowed?",
          "options": [
-          "`keys: string[]`",
+          "`keys: string[]`, any property names",
           "`keys: K[]` with `K extends keyof T`",
-          "`keys: T[]`"
+          "`keys: (keyof any)[]` for flexibility"
          ],
          "answerIndex": 1
         },
@@ -1097,7 +1131,7 @@
          "text": "`Pick<T, K>` is exactly \"T with only the keys in K\". `Partial<T>` would allow every key and make them optional, losing precision.",
          "question": "A key in `keys` is not actually present on the runtime object. What should the function do?",
          "options": [
-          "Skip it",
+          "Skip the missing key entirely",
           "Set it to `null`",
           "Throw an error"
          ],
@@ -1175,6 +1209,10 @@
           ]
          ],
          "code": "\n      assert.equal(typeof mod.pick, 'function', 'export a function named pick');\n      const got = mod.pick(...[{\"a\":null,\"b\":false},[\"a\",\"b\"]]);\n      assert.deepStrictEqual(got, {\"a\":null,\"b\":false});\n    "
+        },
+        {
+         "name": "pick leaves a frozen input unchanged",
+         "code": "assert.equal(typeof mod.pick, 'function', 'export a function named pick');\nconst src = Object.freeze({ id: 1, name: 'Ada', role: 'admin' });\nconst got = mod.pick(src, ['id', 'name']);\nassert.deepStrictEqual(got, { id: 1, name: 'Ada' });\nassert.notStrictEqual(got, src);"
         }
        ],
        "hints": [
@@ -1184,7 +1222,8 @@
        "skills": [
         "interview-concepts/typescript",
         "generics"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/typescript/ts-types/bucket-by",
@@ -1442,39 +1481,37 @@
         "type-narrowing",
         "crud-validation"
        ],
-       "reviewOf": "interview-concepts/typescript/ts-types/schema"
+       "reviewOf": "interview-concepts/typescript/ts-types/schema",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/typescript/ts-types/explain-any-unknown-never",
        "type": "written",
-       "title": "Explain any, unknown, and never",
-       "prompt": "An interviewer asks: \"Explain `any`, `unknown`, and `never`, and give a place you would use each one (or avoid it).\" Write your spoken answer.",
-       "solution": "any turns type checking off for that value. You can call anything on it and assign it anywhere, so mistakes reach runtime. I avoid it, except briefly while migrating JavaScript, and I treat it as debt.\n\nunknown also accepts every value, but you cannot use it until you narrow it with typeof, instanceof, in, a type guard, or a schema. It is the right type for JSON.parse results, API responses, and caught errors (catch (err: unknown)).\n\nnever is the type with no values. A function that always throws returns never, and in a discriminated-union switch the default branch receives never once every case is handled. Assigning the value to a never variable there gives a compile error when someone adds a new case and forgets to handle it: an exhaustiveness check.",
+       "title": "Say it in 60 seconds: any, unknown, and never",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"Explain `any`, `unknown` and `never`, and where you would use or avoid each.\"",
+       "solution": "`any` switches type checking off, so I avoid it. `unknown` means \"could be anything, check before use\", so I give it to JSON and network data and narrow it with a guard. `never` is the type with no values: the result of a function that always throws, or the leftover in an exhaustive switch, where it turns a missed case into a compile error.",
        "rubric": [
         {
-         "id": "any",
-         "label": "Explains that any disables checking and should be avoided or treated as temporary."
-        },
-        {
-         "id": "unknown",
-         "label": "Explains that unknown accepts everything but requires narrowing before use, with an example such as API data or caught errors."
+         "id": "any-unknown",
+         "label": "Contrasts `any` (checks off) with `unknown` (must narrow before use)."
         },
         {
          "id": "never",
-         "label": "Explains never as the empty type, for functions that never return and for exhaustiveness checks."
+         "label": "Explains `never` (no values: throws, exhaustive checks)."
         },
         {
-         "id": "contrast",
-         "label": "Contrasts any and unknown directly (both accept anything; only unknown forces a check)."
+         "id": "why-unknown",
+         "label": "Says why: `unknown` for untrusted data keeps the compiler checking, `any` spreads silently."
         }
        ],
-       "starter": "any:\n\nunknown:\n\nnever:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Think \"top type that is unsafe\", \"top type that is safe\", and \"bottom type\"."
        ],
-       "explanation": "This question checks whether you use TypeScript to catch bugs. The strongest answers tie each type to a concrete situation: unknown at trust boundaries and never for exhaustive switches.",
+       "explanation": "This question checks whether you use TypeScript to catch bugs. The strongest answers tie each type to a concrete situation: unknown at trust boundaries and never for exhaustive switches.\n\n**A fuller two-minute answer**\n\nany turns type checking off for that value. You can call anything on it and assign it anywhere, so mistakes reach runtime. I avoid it, except briefly while migrating JavaScript, and I treat it as debt.\n\nunknown also accepts every value, but you cannot use it until you narrow it with typeof, instanceof, in, a type guard, or a schema. It is the right type for JSON.parse results, API responses, and caught errors (catch (err: unknown)).\n\nnever is the type with no values. A function that always throws returns never, and in a discriminated-union switch the default branch receives never once every case is handled. Assigning the value to a never variable there gives a compile error when someone adds a new case and forgets to handle it: an exhaustiveness check.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/typescript"
        ]
@@ -1484,8 +1521,33 @@
     {
      "id": "ts-narrowing",
      "title": "Narrowing, Unions & Typed APIs",
-     "explanation": "\n## Making illegal states unrepresentable\n\nThe most valuable TypeScript pattern in real code, and a favorite interview topic, is the **discriminated union**: a union of object types that share one literal field (the *discriminant*), such as `kind` or `status`. Checking that field narrows the value to one member, and the compiler can prove every case is handled.\n\n### Worked example\n\n```ts\ntype Shape =\n  | { kind: 'circle'; radius: number }\n  | { kind: 'rect'; width: number; height: number };\n\nfunction assertNever(x: never): never {\n  throw new Error('Unhandled shape: ' + JSON.stringify(x));\n}\n\nfunction area(s: Shape): number {\n  switch (s.kind) {\n    case 'circle': return Math.PI * s.radius ** 2; // s is the circle member here\n    case 'rect': return s.width * s.height;        // s is the rect member here\n    default: return assertNever(s);                // s is never: all cases handled\n  }\n}\n```\n\n- Inside each `case`, TypeScript narrows `s`, so `s.radius` is only allowed in the circle branch.\n- In `default`, nothing is left, so `s` has type `never`. If someone adds `{ kind: 'triangle' }` to `Shape`, the call to `assertNever(s)` stops compiling until the new case is handled.\n- At runtime, `assertNever` throws if bad data slips through anyway.\n\n### Other narrowing tools\n\n- `typeof x === 'string'` for primitives; remember `typeof null === 'object'`.\n- `x instanceof Date` for class instances.\n- `'email' in x` to check for a property.\n- **Result types** such as `{ ok: true; value: T } | { ok: false; error: string }` replace thrown errors for expected failures, and callers must check `ok` before reading `value`.\n- **Typed event maps** such as `{ login: { userId: string } }` let an emitter type each event's payload: `emit('login', { userId })` is checked against the map.\n\n### Common mistakes\n\n- Using optional fields (`radius?: number; width?: number`) instead of a union, which allows impossible combinations.\n- A `default` branch that quietly returns `0`, hiding unhandled cases forever.\n- Narrowing with `typeof x === 'object'` and forgetting `null`.\n- Reading `result.value` without checking `result.ok` first.\n",
+     "explanation": "\n## Making illegal states unrepresentable\n\nNarrowing is taught in [TypeScript: narrowing](/lesson/ts-basics/unions-narrowing/narrowing): check `typeof`, `in`, equality or a discriminant before using member-specific properties, and the compiler tracks each branch. This lesson is about explaining it and using it in typed APIs.\n\nThe most valuable TypeScript pattern in real code, and a favorite interview topic, is the **discriminated union**: a union of object types that share one literal field (the *discriminant*), such as `kind` or `status`. Checking that field narrows the value to one member, and the compiler can prove every case is handled.\n\n### Worked example\n\n```ts\ntype Shape =\n  | { kind: 'circle'; radius: number }\n  | { kind: 'rect'; width: number; height: number };\n\nfunction assertNever(x: never): never {\n  throw new Error('Unhandled shape: ' + JSON.stringify(x));\n}\n\nfunction area(s: Shape): number {\n  switch (s.kind) {\n    case 'circle': return Math.PI * s.radius ** 2; // s is the circle member here\n    case 'rect': return s.width * s.height;        // s is the rect member here\n    default: return assertNever(s);                // s is never: all cases handled\n  }\n}\n```\n\n- Inside each `case`, TypeScript narrows `s`, so `s.radius` is only allowed in the circle branch.\n- In `default`, nothing is left, so `s` has type `never`. If someone adds `{ kind: 'triangle' }` to `Shape`, the call to `assertNever(s)` stops compiling until the new case is handled.\n- At runtime, `assertNever` throws if bad data slips through anyway.\n\n### Other narrowing tools\n\n- `typeof x === 'string'` for primitives; remember `typeof null === 'object'`.\n- `x instanceof Date` for class instances.\n- `'email' in x` to check for a property.\n- **Result types** such as `{ ok: true; value: T } | { ok: false; error: string }` replace thrown errors for expected failures, and callers must check `ok` before reading `value`.\n- **Typed event maps** such as `{ login: { userId: string } }` let an emitter type each event's payload: `emit('login', { userId })` is checked against the map.\n\n### Common mistakes\n\n- Using optional fields (`radius?: number; width?: number`) instead of a union, which allows impossible combinations.\n- A `default` branch that quietly returns `0`, hiding unhandled cases forever.\n- Narrowing with `typeof x === 'object'` and forgetting `null`.\n- Reading `result.value` without checking `result.ok` first.\n",
      "exercises": [
+      {
+       "id": "interview-concepts/typescript/ts-narrowing/quiz-retrieve-narrow",
+       "type": "quiz",
+       "title": "Retrieve: Which branch is safe?",
+       "prompt": "`function label(v: string | number)` must return `v.toUpperCase()` for strings and `v.toFixed(2)` for numbers. Which body compiles under `strict`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`return v.toUpperCase() ?? v.toFixed(2);`",
+        "`return typeof v === \"string\" ? v.toUpperCase() : v.toFixed(2);`",
+        "`return (v as string).toUpperCase() || v.toFixed(2);`",
+        "`return v.length ? v.toUpperCase() : v.toFixed(2);`"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Which check does the compiler understand as narrowing?"
+       ],
+       "explanation": "Only the `typeof` check narrows: in the true branch `v` is `string`, in the false branch `number`. Calling a string method on `string | number` is an error, `as` hides the problem instead of checking it, and `v.length` does not exist on `number`.",
+       "skills": [
+        "interview-concepts/typescript",
+        "typescript"
+       ],
+       "retrieves": "ts-basics/unions-narrowing/narrow-before-use",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/typescript/ts-narrowing/card-discriminated-union",
        "title": "Discriminated unions",
@@ -1522,10 +1584,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`typeof null` is \"object\", so `x` may be null in the first branch and `x.length` throws",
-        "Strings have no `length` property",
-        "`typeof` cannot narrow union types",
-        "Nothing; it handles every case"
+        "`typeof null` is \"object\", so `x.length` can throw on null",
+        "Strings have no `length` property in a typeof branch",
+        "`typeof` cannot narrow a union type that also includes null",
+        "Nothing; every member of the union is handled"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1606,7 +1668,8 @@
        "skills": [
         "interview-concepts/typescript",
         "discriminated-unions"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/typescript/ts-narrowing/safe-parse-int",
@@ -1725,6 +1788,10 @@
         {
          "name": "rejects bad host and debug",
          "code": "assert.equal(typeof mod.parseConfig, 'function', 'export a function named parseConfig');\n\nassert.throws(() => mod.parseConfig({ port: 80, host: 5 }), { message: 'host must be a string' }); assert.throws(() => mod.parseConfig({ port: 80, debug: 'true' }), { message: 'debug must be a boolean' });"
+        },
+        {
+         "name": "port 65535 is the largest valid port, and the input is not modified",
+         "code": "assert.equal(typeof mod.parseConfig, 'function', 'export a function named parseConfig');\nconst input = Object.freeze({ port: 65535, host: 'h', debug: true });\nassert.deepStrictEqual(mod.parseConfig(input), { port: 65535, host: 'h', debug: true });\nassert.throws(() => mod.parseConfig({ port: 65536 }), { name: 'TypeError' });"
         }
        ],
        "hints": [
@@ -1843,39 +1910,59 @@
         "interview-concepts/typescript",
         "event-driven"
        ],
-       "reviewOf": "interview-concepts/typescript/ts-narrowing/typed-emitter"
+       "reviewOf": "interview-concepts/typescript/ts-narrowing/typed-emitter",
+       "tier": "core"
+      },
+      {
+       "id": "interview-concepts/typescript/ts-narrowing/compile-wrong-member",
+       "type": "quiz",
+       "title": "Will it compile? A missed narrowing",
+       "prompt": "Does this compile under strict TypeScript? If not, what is the first error?\n\n```ts\ntype Shape = { kind: 'circle'; r: number } | { kind: 'square'; side: number };\nexport function area(s: Shape): number {\n  if (s.kind === 'circle') return Math.PI * s.r ** 2;\n  return s.r * s.r;\n}\n```",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "It compiles without errors.",
+        "Error on line 4: property 'r' does not exist on the square member.",
+        "Error on line 2: the function lacks an ending return statement.",
+        "Error on line 3: 'number | undefined' is not assignable to 'number'."
+       ],
+       "answerIndex": 1,
+       "hints": [],
+       "explanation": "After `if (s.kind === \"circle\") return …`, the compiler knows the rest of the function only sees the square member, which has `side`, not `r`. The discriminant check narrows both branches; the fix is `s.side * s.side`.\n\nThe compiler (TypeScript, strict) reports:\n\n```text\nline 4: TS2339 Property 'r' does not exist on type '{ kind: \"square\"; side: number; }'.\nline 4: TS2339 Property 'r' does not exist on type '{ kind: \"square\"; side: number; }'.\n```",
+       "skills": [
+        "interview-concepts/typescript",
+        "typescript"
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/typescript/ts-narrowing/explain-unions",
        "type": "written",
-       "title": "Explain discriminated unions",
-       "prompt": "An interviewer asks: \"How would you type the state of a data request (loading, success with data, error with a message) in TypeScript, and why?\" Write your spoken answer with a type and a short usage example.",
-       "solution": "Type:\n\ntype RequestState<T> =\n  | { status: \"idle\" }\n  | { status: \"loading\" }\n  | { status: \"success\"; data: T }\n  | { status: \"error\"; message: string };\n\nUsage:\n\nswitch (state.status) {\n  case \"success\": return render(state.data);\n  case \"error\": return showError(state.message);\n  case \"loading\": return spinner();\n  case \"idle\": return null;\n  default: return assertNever(state);\n}\n\nWhy: with separate optional fields (isLoading, data?, error?) you can represent impossible states such as loading with an error and stale data at once. A discriminated union allows exactly one state at a time. TypeScript narrows on status, so data is only accessible in the success branch, and an assertNever default makes the compiler flag any switch that forgets a new status.",
+       "title": "Say it in 60 seconds: discriminated unions",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"How would you type the state of a data request (loading, success with data, error with a message), and why?\"",
+       "solution": "A discriminated union: { status: \"loading\" } | { status: \"success\"; data: T } | { status: \"error\"; message: string }. Checking status narrows the type, so data only exists in the success branch. Unlike separate isLoading, data and error fields, impossible combinations cannot be written, and a switch with a never check flags a new state I forgot.",
        "rubric": [
         {
-         "id": "union-type",
-         "label": "Writes a union of object types sharing a literal status (or kind) field, with data only on success and message only on error."
+         "id": "union",
+         "label": "Writes a union with a shared `status` discriminant and the data on the right member."
         },
         {
          "id": "narrowing",
-         "label": "Shows that checking the discriminant narrows the type so data and message are only reachable in the right branch."
+         "label": "Says that checking the discriminant narrows the type in each branch."
         },
         {
-         "id": "impossible-states",
-         "label": "Explains why this beats several optional flags or fields (impossible combinations become unrepresentable)."
-        },
-        {
-         "id": "exhaustive",
-         "label": "Mentions an exhaustiveness check such as assertNever or never in the default branch."
+         "id": "why-impossible",
+         "label": "Says why: impossible states (data and error together) cannot be represented."
         }
        ],
-       "starter": "Type:\n\nUsage:\n\nWhy this is better:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Compare it with `{ loading: boolean; data?: T; error?: string }`."
        ],
-       "explanation": "This is the most practical TypeScript design question. Interviewers look for the contrast with boolean flags and for the compiler-enforced exhaustiveness that makes the pattern worth using.",
+       "explanation": "This is the most practical TypeScript design question. Interviewers look for the contrast with boolean flags and for the compiler-enforced exhaustiveness that makes the pattern worth using.\n\n**A fuller two-minute answer**\n\nType:\n\ntype RequestState<T> =\n  | { status: \"idle\" }\n  | { status: \"loading\" }\n  | { status: \"success\"; data: T }\n  | { status: \"error\"; message: string };\n\nUsage:\n\nswitch (state.status) {\n  case \"success\": return render(state.data);\n  case \"error\": return showError(state.message);\n  case \"loading\": return spinner();\n  case \"idle\": return null;\n  default: return assertNever(state);\n}\n\nWhy: with separate optional fields (isLoading, data?, error?) you can represent impossible states such as loading with an error and stale data at once. A discriminated union allows exactly one state at a time. TypeScript narrows on status, so data is only accessible in the success branch, and an assertNever default makes the compiler flag any switch that forgets a new status.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/typescript"
        ]
@@ -1929,10 +2016,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Store it, but revalidate with the server before each reuse",
-        "Never store it anywhere",
+        "Store it, but revalidate before each reuse",
+        "Never store it anywhere, not even in memory",
         "Reuse it freely for up to 24 hours",
-        "Store it only in a shared proxy cache"
+        "Store it only in a shared proxy cache, not the browser"
        ],
        "answerIndex": 0,
        "hints": [
@@ -2006,9 +2093,9 @@
          "text": "The server answers `GET /api/profile` with `200`, `ETag: \"v7\"`, and `Cache-Control: max-age=60`. The browser stores the response.",
          "question": "30 seconds later the page requests the profile again. What happens?",
          "options": [
-          "The browser reuses its copy without contacting the server",
-          "The browser sends If-None-Match: \"v7\"",
-          "The browser re-downloads the full profile"
+          "It reuses its copy without contacting the server",
+          "It sends If-None-Match: \"v7\" to check first",
+          "It re-downloads the full profile, since time has passed"
          ],
          "answerIndex": 0
         },
@@ -2018,7 +2105,7 @@
          "options": [
           "Nothing; it keeps using the copy forever",
           "GET /api/profile with If-None-Match: \"v7\"",
-          "DELETE /api/profile"
+          "DELETE /api/profile so the next GET is fresh"
          ],
          "answerIndex": 1
         },
@@ -2026,9 +2113,9 @@
          "text": "The copy is now **stale**, but it has a validator, so the browser makes a conditional request with `If-None-Match: \"v7\"`.",
          "question": "The profile has not changed on the server. What does it reply?",
          "options": [
-          "200 with the full body",
+          "200 with the full body again",
           "304 Not Modified with no body",
-          "404 Not Found"
+          "412 Precondition Failed, no body"
          ],
          "answerIndex": 1
         },
@@ -2110,7 +2197,8 @@
        "skills": [
         "interview-concepts/http-apis",
         "http-semantics"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/http-apis/http-semantics/parse-cookie-header",
@@ -2171,6 +2259,13 @@
           null
          ],
          "code": "\n      assert.equal(typeof mod.parseCookieHeader, 'function', 'export a function named parseCookieHeader');\n      const got = mod.parseCookieHeader(...[null]);\n      assert.deepStrictEqual(got, {});\n    "
+        },
+        {
+         "name": "parseCookieHeader(\"a=\\\"\\\"\") → {\"a\":\"\"}",
+         "input": [
+          "a=\"\""
+         ],
+         "code": "assert.equal(typeof mod.parseCookieHeader, 'function', 'export a function named parseCookieHeader');\nassert.deepStrictEqual(mod.parseCookieHeader(...[\"a=\\\"\\\"\"]), {\"a\":\"\"});"
         }
        ],
        "hints": [
@@ -2203,84 +2298,6 @@
        "skills": [
         "interview-concepts/http-apis",
         "debugging",
-        "http-semantics"
-       ]
-      },
-      {
-       "id": "interview-concepts/http-apis/http-semantics/match-route",
-       "type": "code",
-       "title": "Match a route pattern",
-       "prompt": "Export `matchRoute(pattern, path)`. Patterns look like `\"/users/:id/posts/:postId\"`. Return an object of URL-decoded params when the path matches, or `null` when it does not. Ignore a trailing slash on either side. Literal segments must match exactly (case-sensitive), and the segment counts must be equal. Ignore any query string in `path`.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function matchRoute(pattern, path) {\n  // your code here\n}\n",
-       "solution": "export function matchRoute(pattern, path) {\n  const parts = (s) => s.split('/').filter(Boolean);\n  const p = parts(pattern);\n  const s = parts(path.split('?')[0]);\n  if (p.length !== s.length) return null;\n  const params = {};\n  for (let i = 0; i < p.length; i++) {\n    if (p[i].startsWith(':')) params[p[i].slice(1)] = decodeURIComponent(s[i]);\n    else if (p[i] !== s[i]) return null;\n  }\n  return params;\n}",
-       "tests": [
-        {
-         "name": "matchRoute(\"/users/:id\", \"/users/42\") → {\"id\":\"42\"}",
-         "input": [
-          "/users/:id",
-          "/users/42"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/users/:id\",\"/users/42\"]);\n      assert.deepStrictEqual(got, {\"id\":\"42\"});\n    "
-        },
-        {
-         "name": "matchRoute(\"/users/:id/posts/:postId\", \"/users/7/posts/abc/\") → {\"id\":\"7\",\"postId\":\"abc\"}",
-         "input": [
-          "/users/:id/posts/:postId",
-          "/users/7/posts/abc/"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/users/:id/posts/:postId\",\"/users/7/posts/abc/\"]);\n      assert.deepStrictEqual(got, {\"id\":\"7\",\"postId\":\"abc\"});\n    "
-        },
-        {
-         "name": "matchRoute(\"/files/:name\", \"/files/my%20notes.txt\") → {\"name\":\"my notes.txt\"}",
-         "input": [
-          "/files/:name",
-          "/files/my%20notes.txt"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/files/:name\",\"/files/my%20notes.txt\"]);\n      assert.deepStrictEqual(got, {\"name\":\"my notes.txt\"});\n    "
-        },
-        {
-         "name": "matchRoute(\"/users/:id\", \"/users/42/posts\") → null",
-         "input": [
-          "/users/:id",
-          "/users/42/posts"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/users/:id\",\"/users/42/posts\"]);\n      assert.deepStrictEqual(got, null);\n    "
-        },
-        {
-         "name": "matchRoute(\"/users/:id\", \"/Users/42\") → null",
-         "input": [
-          "/users/:id",
-          "/Users/42"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/users/:id\",\"/Users/42\"]);\n      assert.deepStrictEqual(got, null);\n    "
-        },
-        {
-         "name": "matchRoute(\"/search\", \"/search?q=x\") → {}",
-         "input": [
-          "/search",
-          "/search?q=x"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/search\",\"/search?q=x\"]);\n      assert.deepStrictEqual(got, {});\n    "
-        },
-        {
-         "name": "matchRoute(\"/\", \"/\") → {}",
-         "input": [
-          "/",
-          "/"
-         ],
-         "code": "\n      assert.equal(typeof mod.matchRoute, 'function', 'export a function named matchRoute');\n      const got = mod.matchRoute(...[\"/\",\"/\"]);\n      assert.deepStrictEqual(got, {});\n    "
-        }
-       ],
-       "hints": [
-        "Split both into non-empty segments first.",
-        "Compare segment by segment; a `:name` segment captures instead of comparing."
-       ],
-       "explanation": "Splitting into non-empty segments handles trailing slashes in one step, and comparing counts first rejects longer and shorter paths cheaply. Decoding only the captured values mirrors routers such as Express, which match on the raw path and hand you decoded params.",
-       "skills": [
-        "interview-concepts/http-apis",
         "http-semantics"
        ]
       },
@@ -2318,6 +2335,10 @@
         {
          "name": "missing header means stale",
          "code": "assert.equal(typeof mod.cacheStatus, 'function', 'export a function named cacheStatus');\n\nassert.equal(mod.cacheStatus({}, 0), 'refetch'); assert.equal(mod.cacheStatus({ etag: '\"x\"' }, 0), 'revalidate');"
+        },
+        {
+         "name": "no-store wins over no-cache",
+         "code": "assert.equal(typeof mod.cacheStatus, 'function', 'export a function named cacheStatus');\nassert.equal(mod.cacheStatus({ 'cache-control': 'no-cache, no-store' }, 0), 'no-store');"
         }
        ],
        "hints": [
@@ -2410,54 +2431,106 @@
         "http-semantics",
         "caching"
        ],
-       "reviewOf": "interview-concepts/http-apis/http-semantics/cache-status"
+       "reviewOf": "interview-concepts/http-apis/http-semantics/cache-status",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/http-apis/http-semantics/explain-url-enter",
        "type": "written",
-       "title": "What happens when you press Enter?",
-       "prompt": "The classic: \"What happens, step by step, between typing `https://shop.example.com/cart` into the address bar and seeing the page?\" Write the answer you would give in about two minutes. Cover the network and the browser.",
-       "solution": "1. The browser parses the URL and checks its caches (HTTP cache, service worker) and HSTS list.\n2. DNS: it resolves shop.example.com to an IP address, using browser, OS, and resolver caches before asking DNS servers.\n3. It opens a TCP connection to port 443 (or reuses one; HTTP/3 uses QUIC over UDP) and performs a TLS handshake: the server presents a certificate for shop.example.com, the browser verifies it, and they agree on keys.\n4. It sends GET /cart with headers such as Host, Cookie (the session), Accept, and Accept-Encoding.\n5. The request may pass a CDN or load balancer to an application server, which authenticates the session, queries the database for the cart, and renders HTML or returns a shell.\n6. The response comes back with a status (200), headers (Content-Type, Cache-Control, Set-Cookie), and a compressed body.\n7. The browser parses HTML into the DOM, fetches CSS, JavaScript, and images (often in parallel), builds the CSSOM, runs scripts, computes layout, and paints. Then JavaScript may fetch more data and hydrate the page.\n\nTrade-offs I would mention: caching and CDNs skip steps, keep-alive avoids repeated handshakes, and render-blocking CSS or JS delays the first paint.",
+       "title": "Say it in 60 seconds: What happens when you press Enter?",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"What happens between typing `https://shop.example.com/cart` and seeing the page?\" Give the 60-second version.",
+       "solution": "The browser resolves the host with DNS, opens a TCP connection and a TLS handshake, and sends GET /cart with its cookies. The server routes it, maybe hits a cache or database, and returns HTML. The browser parses it, fetches CSS, scripts and images, builds the render tree and paints. Each step is a place to look when the page is slow.",
        "rubric": [
         {
-         "id": "dns",
-         "label": "Includes DNS resolution of the hostname, mentioning caching."
+         "id": "network",
+         "label": "Covers DNS, TCP and TLS, then the HTTP request with cookies."
         },
         {
-         "id": "tcp-tls",
-         "label": "Includes the connection and TLS handshake, including certificate verification."
+         "id": "server-render",
+         "label": "Covers the server response and the browser parsing, fetching subresources and painting."
         },
         {
-         "id": "http",
-         "label": "Describes the HTTP request (method, path, Host, cookies) and the response (status, headers, body)."
-        },
-        {
-         "id": "server",
-         "label": "Mentions server-side handling such as a load balancer or CDN, the app server, and data lookup."
-        },
-        {
-         "id": "rendering",
-         "label": "Describes browser rendering: parse HTML to DOM, load CSS and JS, layout, paint."
+         "id": "why-debug",
+         "label": "Says why the order matters: each step is where latency or failure can hide."
         }
        ],
-       "starter": "1. \n2. \n3. \n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Go in order: name to address, connection, request, server, response, rendering."
        ],
-       "explanation": "There is no single right depth. Strong answers stay in order, name each layer, and offer to go deeper on one (TLS, rendering, or caching) instead of rambling through all of them.",
+       "explanation": "There is no single right depth. Strong answers stay in order, name each layer, and offer to go deeper on one (TLS, rendering, or caching) instead of rambling through all of them.\n\n**A fuller two-minute answer**\n\n1. The browser parses the URL and checks its caches (HTTP cache, service worker) and HSTS list.\n2. DNS: it resolves shop.example.com to an IP address, using browser, OS, and resolver caches before asking DNS servers.\n3. It opens a TCP connection to port 443 (or reuses one; HTTP/3 uses QUIC over UDP) and performs a TLS handshake: the server presents a certificate for shop.example.com, the browser verifies it, and they agree on keys.\n4. It sends GET /cart with headers such as Host, Cookie (the session), Accept, and Accept-Encoding.\n5. The request may pass a CDN or load balancer to an application server, which authenticates the session, queries the database for the cart, and renders HTML or returns a shell.\n6. The response comes back with a status (200), headers (Content-Type, Cache-Control, Set-Cookie), and a compressed body.\n7. The browser parses HTML into the DOM, fetches CSS, JavaScript, and images (often in parallel), builds the CSSOM, runs scripts, computes layout, and paints. Then JavaScript may fetch more data and hydrate the page.\n\nTrade-offs I would mention: caching and CDNs skip steps, keep-alive avoids repeated handshakes, and render-blocking CSS or JS delays the first paint.",
        "xp": 20,
+       "tier": "extra",
        "skills": [
         "interview-concepts/http-apis"
        ]
+      },
+      {
+       "id": "interview-concepts/http-apis/http-semantics/explain-caching-60",
+       "type": "written",
+       "title": "Say it in 60 seconds: HTTP caching",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"How does HTTP caching work for an API response, and what would you never cache publicly?\"",
+       "solution": "Cache-Control sets the rules: max-age says how long a copy is fresh, no-cache means store it but revalidate first. With an ETag the client revalidates with If-None-Match and gets a 304 with no body when nothing changed, saving bandwidth but not the round trip. User data is private or no-store, or a shared cache serves it to someone else.",
+       "rubric": [
+        {
+         "id": "cache-control",
+         "label": "Explains Cache-Control freshness (max-age) and no-cache as \"revalidate first\"."
+        },
+        {
+         "id": "etag-304",
+         "label": "Explains ETag with If-None-Match and the 304 response."
+        },
+        {
+         "id": "why-private",
+         "label": "Says why user data is private or no-store: a shared cache would serve it to other users."
+        }
+       ],
+       "starter": "Points I made:\n- \n- \n- \n",
+       "difficulty": 2,
+       "hints": [
+        "What does the browser send the second time it asks for the same URL?"
+       ],
+       "explanation": "Caching questions test whether you know which machine stores the copy and who else can read it. The 304 saves the body, not the request, and the private/public decision is a security decision as much as a performance one.",
+       "xp": 20,
+       "skills": [
+        "interview-concepts/http-apis",
+        "http-caching"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "api-design",
      "title": "REST & API Design",
-     "explanation": "\n## Designing APIs other people can rely on\n\nAPI design questions check whether you think about **clients**: how they find resources, how they recover from errors, and what happens when the network fails halfway. The core ideas fit on one page.\n\n- **Resources are nouns, methods are verbs**: `GET /orders`, `POST /orders`, `GET /orders/42`, `PATCH /orders/42`, `DELETE /orders/42`. Nested routes show ownership: `GET /users/7/orders`.\n- **PUT replaces, PATCH modifies.** A JSON Merge Patch body such as `{ \"email\": \"new@x.io\", \"nickname\": null }` changes the email and *removes* the nickname.\n- **Pagination**: offset (`?page=3`) is simple but drifts when rows are inserted; cursor (`?after=<opaque>`) is stable and fast on large tables.\n- **Errors** use proper status codes plus one consistent body shape, such as `{ \"error\": { \"code\", \"message\", \"details\" } }`.\n- **Retries need idempotency.** Clients retry on timeouts, so a `POST` that creates a payment needs an `Idempotency-Key` header to avoid double charges.\n- **Rate limits** protect the service: return `429` with `Retry-After`.\n\n### Worked example: a cursor page\n\n```text\nGET /orders?limit=2\n-> { \"items\": [{ \"id\": 1 }, { \"id\": 2 }], \"nextCursor\": \"Mg\" }\n\nGET /orders?limit=2&after=Mg\n-> { \"items\": [{ \"id\": 3 }, { \"id\": 4 }], \"nextCursor\": \"NA\" }\n```\n\n1. The server sorts by a unique, stable key (`id`) and returns `limit` items.\n2. `nextCursor` encodes \"after id 2\". It is base64url text, so clients treat it as **opaque** and never build it themselves.\n3. The next request continues strictly after that id. A new order inserted at the top does not shift this page, unlike `?page=2`.\n4. When there are no more items, `nextCursor` is `null`.\n\n### Common mistakes\n\n- Verbs in URLs (`POST /createOrder`) instead of methods on resources.\n- Treating PATCH as PUT and wiping fields the client did not send.\n- Exposing database offsets or raw ids in cursors that clients then parse and depend on.\n- Retrying non-idempotent requests blindly.\n- Rate limiting without telling the client when to come back.\n",
+     "explanation": "\n## Designing APIs other people can rely on\n\nStatus codes are taught in [HTTP: status codes](/lesson/http-rest/http/status-codes): pick them by scenario (201 with Location, 204, 400 or 422, 401 or 403, 404, 409, 429). Here you defend those choices in an API design answer.\n\nAPI design questions check whether you think about **clients**: how they find resources, how they recover from errors, and what happens when the network fails halfway. The core ideas fit on one page.\n\n- **Resources are nouns, methods are verbs**: `GET /orders`, `POST /orders`, `GET /orders/42`, `PATCH /orders/42`, `DELETE /orders/42`. Nested routes show ownership: `GET /users/7/orders`.\n- **PUT replaces, PATCH modifies.** A JSON Merge Patch body such as `{ \"email\": \"new@x.io\", \"nickname\": null }` changes the email and *removes* the nickname.\n- **Pagination**: offset (`?page=3`) is simple but drifts when rows are inserted; cursor (`?after=<opaque>`) is stable and fast on large tables.\n- **Errors** use proper status codes plus one consistent body shape, such as `{ \"error\": { \"code\", \"message\", \"details\" } }`.\n- **Retries need idempotency.** Clients retry on timeouts, so a `POST` that creates a payment needs an `Idempotency-Key` header to avoid double charges.\n- **Rate limits** protect the service: return `429` with `Retry-After`.\n\n### Worked example: a cursor page\n\n```text\nGET /orders?limit=2\n-> { \"items\": [{ \"id\": 1 }, { \"id\": 2 }], \"nextCursor\": \"Mg\" }\n\nGET /orders?limit=2&after=Mg\n-> { \"items\": [{ \"id\": 3 }, { \"id\": 4 }], \"nextCursor\": \"NA\" }\n```\n\n1. The server sorts by a unique, stable key (`id`) and returns `limit` items.\n2. `nextCursor` encodes \"after id 2\". It is base64url text, so clients treat it as **opaque** and never build it themselves.\n3. The next request continues strictly after that id. A new order inserted at the top does not shift this page, unlike `?page=2`.\n4. When there are no more items, `nextCursor` is `null`.\n\n### Common mistakes\n\n- Verbs in URLs (`POST /createOrder`) instead of methods on resources.\n- Treating PATCH as PUT and wiping fields the client did not send.\n- Exposing database offsets or raw ids in cursors that clients then parse and depend on.\n- Retrying non-idempotent requests blindly.\n- Rate limiting without telling the client when to come back.\n",
      "exercises": [
+      {
+       "id": "interview-concepts/http-apis/api-design/quiz-retrieve-status",
+       "type": "quiz",
+       "title": "Retrieve: Name the status",
+       "prompt": "In a design interview you describe `PATCH /tasks/:id` with optimistic locking. The client sends a stale `version`. Which status do you name, and why?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "400 Bad Request, because the version in the body is wrong",
+        "409 Conflict: the update clashes with the current state",
+        "404 Not Found, so the client refetches the task",
+        "500 Internal Server Error, since the write did not happen"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "The request is well formed; it conflicts with what is stored now."
+       ],
+       "explanation": "The body is valid; it was built on an old version. 409 tells the client to refetch and retry or merge. 400 says \"your request is malformed\", 404 says the task does not exist, and a 500 would page someone for an expected race.",
+       "skills": [
+        "interview-concepts/http-apis",
+        "http-semantics"
+       ],
+       "retrieves": "http-rest/http/status-by-scenario",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/http-apis/api-design/card-put-patch",
        "title": "PUT vs PATCH",
@@ -2494,10 +2567,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The client sends an Idempotency-Key header; the server stores the first result for that key and returns it for retries",
-        "Switch the endpoint to GET so it becomes idempotent",
-        "Shorten the timeout so retries happen sooner",
-        "Return 500 for the second request"
+        "Send an Idempotency-Key; the server replays the first result",
+        "Switch the endpoint to GET so that retries become idempotent",
+        "Shorten the timeout so the retry happens before the charge",
+        "Return 500 for the second request so the client stops"
        ],
        "answerIndex": 0,
        "hints": [
@@ -2567,7 +2640,7 @@
          "question": "`prefs` in the patch is an object. What happens to `prefs` in the target?",
          "options": [
           "It is replaced wholesale by the patch object",
-          "The patch is applied to it recursively",
+          "The patch is applied to it recursively, key by key",
           "It is deleted"
          ],
          "answerIndex": 1
@@ -2701,6 +2774,21 @@
           {}
          ],
          "code": "\n      assert.equal(typeof mod.applyMergePatch, 'function', 'export a function named applyMergePatch');\n      const got = mod.applyMergePatch(...[{\"a\":1,\"b\":2},{}]);\n      assert.deepStrictEqual(got, {\"a\":1,\"b\":2});\n    "
+        },
+        {
+         "name": "applyMergePatch leaves its (frozen) input unchanged",
+         "input": [
+          {
+           "a": 1,
+           "b": {
+            "c": 2
+           }
+          },
+          {
+           "a": 3
+          }
+         ],
+         "code": "assert.equal(typeof mod.applyMergePatch, 'function', 'export a function named applyMergePatch');\nconst deepFreeze = (v) => { if (v && typeof v === \"object\") { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };\nconst args = deepFreeze([{\"a\":1,\"b\":{\"c\":2}},{\"a\":3}]);\nlet got;\nassert.doesNotThrow(() => { got = mod.applyMergePatch(...args); }, 'do not modify the input: work on a copy');\nassert.deepStrictEqual(got, {\"a\":3,\"b\":{\"c\":2}});"
         }
        ],
        "hints": [
@@ -2712,7 +2800,8 @@
         "interview-concepts/http-apis",
         "immutability",
         "recursion"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/http-apis/api-design/cursor-page",
@@ -2870,6 +2959,23 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.paginate, 'function', 'export a function named paginate');\n      const got = mod.paginate(...[[{\"id\":1}],{\"after\":\"OQ\"}]);\n      assert.deepStrictEqual(got, {\"items\":[],\"nextCursor\":null});\n    "
+        },
+        {
+         "name": "paginate([{\"id\":1},{\"id\":2}], {\"limit\":2}) → {\"items\":[{\"id\":1},{\"id\":2}],\"nextCursor\":null}",
+         "input": [
+          [
+           {
+            "id": 1
+           },
+           {
+            "id": 2
+           }
+          ],
+          {
+           "limit": 2
+          }
+         ],
+         "code": "assert.equal(typeof mod.paginate, 'function', 'export a function named paginate');\nassert.deepStrictEqual(mod.paginate(...[[{\"id\":1},{\"id\":2}],{\"limit\":2}]), {\"items\":[{\"id\":1},{\"id\":2}],\"nextCursor\":null});"
         }
        ],
        "hints": [
@@ -2880,40 +2986,6 @@
        "skills": [
         "interview-concepts/http-apis",
         "pagination"
-       ]
-      },
-      {
-       "id": "interview-concepts/http-apis/api-design/fill-status-text",
-       "title": "Pick the status code",
-       "prompt": "Fill in the status code number for each situation.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Created, No Content, Unprocessable, Too Many Requests."
-       ],
-       "explanation": "201 tells the client a resource now exists (add a Location header). 204 is success with no body. 422 marks well-formed but invalid input (many APIs use 400 for all validation errors, which is also acceptable). 429 signals rate limiting and should include Retry-After.",
-       "type": "fill",
-       "template": "A POST created a new order: ___\nA DELETE succeeded and there is nothing to return: ___\nThe JSON body is valid but quantity is negative: ___\nThe client sent too many requests this minute: ___",
-       "blanks": [
-        [
-         "201"
-        ],
-        [
-         "204"
-        ],
-        [
-         "422",
-         "400"
-        ],
-        [
-         "429"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "interview-concepts/http-apis",
-        "http-semantics",
-        "error-contracts"
        ]
       },
       {
@@ -3055,39 +3127,78 @@
         "interview-concepts/http-apis",
         "rate-limiting"
        ],
-       "reviewOf": "interview-concepts/http-apis/api-design/token-bucket"
+       "reviewOf": "interview-concepts/http-apis/api-design/token-bucket",
+       "tier": "core"
+      },
+      {
+       "id": "interview-concepts/http-apis/api-design/review-order-retry",
+       "title": "Review: \"make order creation retry-safe\"",
+       "prompt": "A teammate says this PR makes `POST /orders` safe for clients to retry. Flag every problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Read the new lines in order: what happens on the second request with the same key?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 5 · Bug.** The key is stored but never checked before `create`, so a retry still creates a second order. Look the key up first and replay the stored response.\n- **Line 6 · Security.** A user's order is now cacheable by shared caches for five minutes. Responses with user data are `private` or `no-store`.\n- **Line 7 · Bug.** A create is still a 201 with a Location header; the PR dropped both.\n\nIdempotency means \"same key, same result, one side effect\": check the key before the write, store the response with it, and replay it. Caching and status codes are part of the API contract too, and this PR quietly broke both.",
+       "tier": "core",
+       "type": "review",
+       "code": " app.post('/orders', async (req, res) => {\n+  const key = req.get('Idempotency-Key');\n   const order = await orders.create(req.user.id, req.body);\n-  res.status(201).location('/orders/' + order.id).json(order);\n+  if (key) seen.set(key, order);\n+  res.set('Cache-Control', 'public, max-age=300');\n+  res.status(200).json(order);\n });",
+       "lang": "js",
+       "diff": true,
+       "issues": [
+        {
+         "from": 5,
+         "to": 5,
+         "category": "bug",
+         "note": "The key is stored but never checked before `create`, so a retry still creates a second order. Look the key up first and replay the stored response."
+        },
+        {
+         "from": 6,
+         "to": 6,
+         "category": "security",
+         "note": "A user's order is now cacheable by shared caches for five minutes. Responses with user data are `private` or `no-store`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "A create is still a 201 with a Location header; the PR dropped both."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "interview-concepts/http-apis",
+        "http-semantics"
+       ]
       },
       {
        "id": "interview-concepts/http-apis/api-design/explain-rest-graphql",
        "type": "written",
-       "title": "REST or GraphQL?",
-       "prompt": "An interviewer asks: \"When would you choose GraphQL over REST for a new product API, and what would worry you about it?\" Write your spoken answer, with at least two points on each side.",
-       "solution": "Choose GraphQL when many different clients (web, iOS, partner apps) need different slices of the same connected data, and over-fetching or many round trips hurt, for example a mobile screen that needs a user, their last orders, and each order's items in one request. The typed schema also gives strong tooling and a single evolving contract without versioned URLs.\n\nPrefer REST when the API is resource-shaped and public, when HTTP caching matters (GET URLs cache naturally at CDNs and browsers), when you want simple per-endpoint rate limits and monitoring, or when the team is small and the clients are few.\n\nWorries: N+1 queries in resolvers (fix with DataLoader-style batching), expensive or deeply nested queries from clients (need depth and complexity limits, or persisted queries), harder caching because everything is POST /graphql, authorization that must be enforced per field rather than per route, and error handling that returns 200 with an errors array.",
+       "title": "Say it in 60 seconds: REST or GraphQL?",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"When would you choose GraphQL over REST for a new product API, and what would worry you?\"",
+       "solution": "GraphQL fits many clients that need different slices of nested data, since each asks for exactly its fields in one request. REST is simpler to cache over HTTP, to rate limit and to monitor per endpoint. What worries me with GraphQL is N+1 resolvers, expensive queries that need depth or cost limits, and losing simple HTTP caching.",
        "rubric": [
         {
-         "id": "graphql-strengths",
-         "label": "Gives concrete GraphQL strengths such as client-chosen fields, fewer round trips, or a typed schema."
+         "id": "graphql-fit",
+         "label": "Gives a fit for GraphQL (many clients, nested data, fewer round trips)."
         },
         {
-         "id": "rest-strengths",
-         "label": "Gives concrete REST strengths such as HTTP caching, simplicity, or per-endpoint limits and monitoring."
+         "id": "rest-fit",
+         "label": "Gives a strength of REST (HTTP caching, simplicity, per-endpoint limits)."
         },
         {
-         "id": "risks",
-         "label": "Names at least two GraphQL risks: N+1 resolvers, query cost limits, caching, or field-level authorization."
-        },
-        {
-         "id": "context",
-         "label": "Ties the decision to context (clients, team, data shape) instead of declaring one universally better."
+         "id": "why-risks",
+         "label": "Names the risks and why: N+1 resolvers, query cost, lost caching."
         }
        ],
-       "starter": "Choose GraphQL when:\n\nPrefer REST when:\n\nWhat worries me:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Think about who the clients are and how the data is shaped."
        ],
-       "explanation": "Interviewers are not looking for a winner. They want trade-offs tied to a situation and evidence that you know the operational costs of each choice.",
+       "explanation": "Interviewers are not looking for a winner. They want trade-offs tied to a situation and evidence that you know the operational costs of each choice.\n\n**A fuller two-minute answer**\n\nChoose GraphQL when many different clients (web, iOS, partner apps) need different slices of the same connected data, and over-fetching or many round trips hurt, for example a mobile screen that needs a user, their last orders, and each order's items in one request. The typed schema also gives strong tooling and a single evolving contract without versioned URLs.\n\nPrefer REST when the API is resource-shaped and public, when HTTP caching matters (GET URLs cache naturally at CDNs and browsers), when you want simple per-endpoint rate limits and monitoring, or when the team is small and the clients are few.\n\nWorries: N+1 queries in resolvers (fix with DataLoader-style batching), expensive or deeply nested queries from clients (need depth and complexity limits, or persisted queries), harder caching because everything is POST /graphql, authorization that must be enforced per field rather than per route, and error handling that returns 200 with an errors array.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/http-apis"
        ]
@@ -3103,8 +3214,33 @@
     {
      "id": "sql-queries",
      "title": "SQL Query Questions",
-     "explanation": "\n## The SQL questions that keep coming back\n\nInterview SQL is a small, predictable set of patterns. If you can write these without hesitating, you can handle most screens:\n\n- **Self-joins**: compare rows of the same table (employees vs their managers).\n- **Anti-joins**: find rows with *no* match (customers who never ordered) with `LEFT JOIN ... WHERE right.id IS NULL` or `NOT EXISTS`.\n- **Aggregation**: `GROUP BY` with `COUNT`, `SUM`, `AVG`, and `HAVING` to filter groups.\n- **Nth highest / top N per group**: subqueries, or window functions such as `DENSE_RANK() OVER (PARTITION BY ... ORDER BY ...)`.\n- **NULL logic**: `NULL = NULL` is not true, so use `IS NULL`.\n\n### Logical order of a SELECT\n\n`FROM/JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. This explains why `WHERE` cannot use an aggregate (groups do not exist yet) and why `ORDER BY` can use a column alias.\n\n### Worked example: employees who earn more than their manager\n\n```sql\nSELECT e.name AS employee, m.name AS manager\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.salary > m.salary\nORDER BY e.name;\n```\n\n1. The table appears twice with different aliases: `e` for the employee row, `m` for the manager row.\n2. The join condition links each employee to the row of their manager. Employees with no manager drop out, because an inner join needs a match.\n3. `WHERE` compares the two salaries on the joined row.\n4. Always add `ORDER BY` when the order matters. Without it, SQL makes no promise about row order.\n\n### Common mistakes\n\n- `COUNT(*)` after a `LEFT JOIN`: it counts the NULL-filled row too, so an empty department shows 1. Count a column from the right table instead: `COUNT(e.id)`.\n- Filtering an aggregate in `WHERE` instead of `HAVING`.\n- Writing `= NULL` instead of `IS NULL`.\n- \"Second highest\" with `ORDER BY salary DESC LIMIT 1 OFFSET 1` but no `DISTINCT`: ties at the top return the highest salary again.\n",
+     "explanation": "\n## The SQL questions that keep coming back\n\nIndexes are taught in [SQL: indexes and plans](/lesson/sql-data/mutations-and-modeling/indexes-and-plans): equality columns first, then the sort or range column, confirmed with EXPLAIN QUERY PLAN. Interview SQL questions often end with \"and how would you make it fast?\".\n\nInterview SQL is a small, predictable set of patterns. If you can write these without hesitating, you can handle most screens:\n\n- **Self-joins**: compare rows of the same table (employees vs their managers).\n- **Anti-joins**: find rows with *no* match (customers who never ordered) with `LEFT JOIN ... WHERE right.id IS NULL` or `NOT EXISTS`.\n- **Aggregation**: `GROUP BY` with `COUNT`, `SUM`, `AVG`, and `HAVING` to filter groups.\n- **Nth highest / top N per group**: subqueries, or window functions such as `DENSE_RANK() OVER (PARTITION BY ... ORDER BY ...)`.\n- **NULL logic**: `NULL = NULL` is not true, so use `IS NULL`.\n\n### Logical order of a SELECT\n\n`FROM/JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. This explains why `WHERE` cannot use an aggregate (groups do not exist yet) and why `ORDER BY` can use a column alias.\n\n### Worked example: employees who earn more than their manager\n\n```sql\nSELECT e.name AS employee, m.name AS manager\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.salary > m.salary\nORDER BY e.name;\n```\n\n1. The table appears twice with different aliases: `e` for the employee row, `m` for the manager row.\n2. The join condition links each employee to the row of their manager. Employees with no manager drop out, because an inner join needs a match.\n3. `WHERE` compares the two salaries on the joined row.\n4. Always add `ORDER BY` when the order matters. Without it, SQL makes no promise about row order.\n\n### Common mistakes\n\n- `COUNT(*)` after a `LEFT JOIN`: it counts the NULL-filled row too, so an empty department shows 1. Count a column from the right table instead: `COUNT(e.id)`.\n- Filtering an aggregate in `WHERE` instead of `HAVING`.\n- Writing `= NULL` instead of `IS NULL`.\n- \"Second highest\" with `ORDER BY salary DESC LIMIT 1 OFFSET 1` but no `DISTINCT`: ties at the top return the highest salary again.\n",
      "exercises": [
+      {
+       "id": "interview-concepts/databases/sql-queries/quiz-retrieve-index",
+       "type": "quiz",
+       "title": "Retrieve: Index for the query",
+       "prompt": "The query is `SELECT * FROM orders WHERE status = ? ORDER BY created_at DESC LIMIT 50`. Which index lets SQLite answer it without a full scan or a temporary sort?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Two separate indexes, one on status and one on created_at",
+        "(status, created_at): equality first, then the sort column",
+        "(created_at, status), so the newest rows are found first",
+        "An index on id, since every lookup goes through the key"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Equality columns lead, then the column you order by."
+       ],
+       "explanation": "With `(status, created_at)` the rows for one status sit together, already ordered by time, so the database reads the newest 50 and stops; EXPLAIN QUERY PLAN shows a SEARCH with no temp B-tree. Separate indexes usually mean one is used and the sort still happens; `(created_at, status)` scans time first.",
+       "skills": [
+        "interview-concepts/databases",
+        "indexing"
+       ],
+       "retrieves": "sql-data/mutations-and-modeling/index-for-the-query",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/databases/sql-queries/card-where-having",
        "title": "WHERE vs HAVING",
@@ -3222,7 +3358,8 @@
        "skills": [
         "interview-concepts/databases",
         "sql-aggregation"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/databases/sql-queries/more-than-manager",
@@ -3242,6 +3379,10 @@
         {
          "name": "still correct after more rows are added",
          "code": "assert.equal(typeof mod.QUERY, 'string', 'export a string named QUERY');\nconst { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(\"\\nCREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), manager_id INTEGER REFERENCES employees(id), salary INTEGER NOT NULL);\\nCREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), total INTEGER NOT NULL, placed_on TEXT NOT NULL);\\n\"); db.exec(\"\\nINSERT INTO departments VALUES (1, 'Engineering'), (2, 'Sales'), (3, 'Support'), (4, 'Legal');\\nINSERT INTO employees VALUES\\n  (1, 'Ana', 1, NULL, 9000), (2, 'Ben', 1, 1, 7000), (3, 'Cai', 1, 1, 9500),\\n  (4, 'Dee', 2, NULL, 6000), (5, 'Eli', 2, 4, 6500), (6, 'Fay', 2, 4, 4000),\\n  (7, 'Gus', 3, NULL, 4500), (8, 'Hal', 3, 7, 4500), (9, 'Ivy', NULL, NULL, 5000);\\nINSERT INTO customers VALUES (1, 'Acme'), (2, 'Globex'), (3, 'Initech'), (4, 'Umbrella');\\nINSERT INTO orders VALUES\\n  (1, 1, 120, '2026-01-03'), (2, 1, 80, '2026-01-10'), (3, 2, 200, '2026-01-05'),\\n  (4, 1, 50, '2026-02-01'), (5, 3, 300, '2026-02-14'), (6, 2, 40, '2026-03-02');\\n\"); db.exec(\"INSERT INTO employees VALUES (21, 'Jo', 3, 7, 5000), (22, 'Abe', 3, 21, 4900);\");\nconst rows = db.prepare(mod.QUERY).all().map((r) => ({ ...r }));\nassert.deepStrictEqual(rows, [{\"employee\":\"Cai\",\"manager\":\"Ana\"},{\"employee\":\"Eli\",\"manager\":\"Dee\"},{\"employee\":\"Jo\",\"manager\":\"Gus\"}]);"
+        },
+        {
+         "name": "orders by name, not by insertion order",
+         "code": "assert.equal(typeof mod.QUERY, 'string', 'export a string named QUERY');\nconst { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(\"\\nCREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), manager_id INTEGER REFERENCES employees(id), salary INTEGER NOT NULL);\\nCREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), total INTEGER NOT NULL, placed_on TEXT NOT NULL);\\n\"); db.exec(\"\\nINSERT INTO departments VALUES (1, 'Engineering'), (2, 'Sales'), (3, 'Support'), (4, 'Legal');\\nINSERT INTO employees VALUES\\n  (1, 'Ana', 1, NULL, 9000), (2, 'Ben', 1, 1, 7000), (3, 'Cai', 1, 1, 9500),\\n  (4, 'Dee', 2, NULL, 6000), (5, 'Eli', 2, 4, 6500), (6, 'Fay', 2, 4, 4000),\\n  (7, 'Gus', 3, NULL, 4500), (8, 'Hal', 3, 7, 4500), (9, 'Ivy', NULL, NULL, 5000);\\nINSERT INTO customers VALUES (1, 'Acme'), (2, 'Globex'), (3, 'Initech'), (4, 'Umbrella');\\nINSERT INTO orders VALUES\\n  (1, 1, 120, '2026-01-03'), (2, 1, 80, '2026-01-10'), (3, 2, 200, '2026-01-05'),\\n  (4, 1, 50, '2026-02-01'), (5, 3, 300, '2026-02-14'), (6, 2, 40, '2026-03-02');\\n\"); db.exec(\"INSERT INTO employees VALUES (21, 'Jo', 3, 7, 5000), (23, 'Aaron', 1, 3, 9900);\");\nconst rows = db.prepare(mod.QUERY).all().map((r) => ({ ...r }));\nassert.deepStrictEqual(rows, [{\"employee\":\"Aaron\",\"manager\":\"Cai\"},{\"employee\":\"Cai\",\"manager\":\"Ana\"},{\"employee\":\"Eli\",\"manager\":\"Dee\"},{\"employee\":\"Jo\",\"manager\":\"Gus\"}]);"
         }
        ],
        "hints": [
@@ -3303,7 +3444,7 @@
          "options": [
           "PARTITION BY customer_id",
           "GROUP BY customer_id",
-          "ORDER BY customer_id"
+          "GROUP BY customer_id, placed_on"
          ],
          "answerIndex": 0
         },
@@ -3311,9 +3452,9 @@
          "text": "`PARTITION BY customer_id` splits rows into one window per customer, without collapsing them.",
          "question": "What makes the sum *running* (cumulative) instead of the customer's grand total on every row?",
          "options": [
-          "Adding DISTINCT",
+          "Adding DISTINCT to the SELECT list",
           "Adding ORDER BY placed_on inside OVER",
-          "Adding LIMIT 1"
+          "Adding ORDER BY placed_on at the end of the query"
          ],
          "answerIndex": 1
         },
@@ -3407,6 +3548,10 @@
         {
          "name": "still correct after more rows are added",
          "code": "assert.equal(typeof mod.QUERY, 'string', 'export a string named QUERY');\nconst { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(\"\\nCREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), manager_id INTEGER REFERENCES employees(id), salary INTEGER NOT NULL);\\nCREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), total INTEGER NOT NULL, placed_on TEXT NOT NULL);\\n\"); db.exec(\"\\nINSERT INTO departments VALUES (1, 'Engineering'), (2, 'Sales'), (3, 'Support'), (4, 'Legal');\\nINSERT INTO employees VALUES\\n  (1, 'Ana', 1, NULL, 9000), (2, 'Ben', 1, 1, 7000), (3, 'Cai', 1, 1, 9500),\\n  (4, 'Dee', 2, NULL, 6000), (5, 'Eli', 2, 4, 6500), (6, 'Fay', 2, 4, 4000),\\n  (7, 'Gus', 3, NULL, 4500), (8, 'Hal', 3, 7, 4500), (9, 'Ivy', NULL, NULL, 5000);\\nINSERT INTO customers VALUES (1, 'Acme'), (2, 'Globex'), (3, 'Initech'), (4, 'Umbrella');\\nINSERT INTO orders VALUES\\n  (1, 1, 120, '2026-01-03'), (2, 1, 80, '2026-01-10'), (3, 2, 200, '2026-01-05'),\\n  (4, 1, 50, '2026-02-01'), (5, 3, 300, '2026-02-14'), (6, 2, 40, '2026-03-02');\\n\"); db.exec(\"INSERT INTO employees VALUES (24, 'Kim', 3, 7, 4000), (25, 'Lou', 3, 7, 3000), (26, 'Max', 1, 1, 9500);\");\nconst rows = db.prepare(mod.QUERY).all().map((r) => ({ ...r }));\nassert.deepStrictEqual(rows, [{\"department\":\"Engineering\",\"employee\":\"Cai\",\"salary\":9500,\"rnk\":1},{\"department\":\"Engineering\",\"employee\":\"Max\",\"salary\":9500,\"rnk\":1},{\"department\":\"Engineering\",\"employee\":\"Ana\",\"salary\":9000,\"rnk\":2},{\"department\":\"Sales\",\"employee\":\"Eli\",\"salary\":6500,\"rnk\":1},{\"department\":\"Sales\",\"employee\":\"Dee\",\"salary\":6000,\"rnk\":2},{\"department\":\"Support\",\"employee\":\"Gus\",\"salary\":4500,\"rnk\":1},{\"department\":\"Support\",\"employee\":\"Hal\",\"salary\":4500,\"rnk\":1},{\"department\":\"Support\",\"employee\":\"Kim\",\"salary\":4000,\"rnk\":2}]);"
+        },
+        {
+         "name": "ties are ordered by name, not by insertion order",
+         "code": "assert.equal(typeof mod.QUERY, 'string', 'export a string named QUERY');\nconst { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(\"\\nCREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), manager_id INTEGER REFERENCES employees(id), salary INTEGER NOT NULL);\\nCREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), total INTEGER NOT NULL, placed_on TEXT NOT NULL);\\n\"); db.exec(\"\\nINSERT INTO departments VALUES (1, 'Engineering'), (2, 'Sales'), (3, 'Support'), (4, 'Legal');\\nINSERT INTO employees VALUES\\n  (1, 'Ana', 1, NULL, 9000), (2, 'Ben', 1, 1, 7000), (3, 'Cai', 1, 1, 9500),\\n  (4, 'Dee', 2, NULL, 6000), (5, 'Eli', 2, 4, 6500), (6, 'Fay', 2, 4, 4000),\\n  (7, 'Gus', 3, NULL, 4500), (8, 'Hal', 3, 7, 4500), (9, 'Ivy', NULL, NULL, 5000);\\nINSERT INTO customers VALUES (1, 'Acme'), (2, 'Globex'), (3, 'Initech'), (4, 'Umbrella');\\nINSERT INTO orders VALUES\\n  (1, 1, 120, '2026-01-03'), (2, 1, 80, '2026-01-10'), (3, 2, 200, '2026-01-05'),\\n  (4, 1, 50, '2026-02-01'), (5, 3, 300, '2026-02-14'), (6, 2, 40, '2026-03-02');\\n\"); db.exec(\"INSERT INTO employees VALUES (27, 'Abe', 2, 4, 6500), (28, 'Bea', 3, 7, 4000);\");\nconst rows = db.prepare(mod.QUERY).all().map((r) => ({ ...r }));\nassert.deepStrictEqual(rows, [{\"department\":\"Engineering\",\"employee\":\"Cai\",\"salary\":9500,\"rnk\":1},{\"department\":\"Engineering\",\"employee\":\"Ana\",\"salary\":9000,\"rnk\":2},{\"department\":\"Sales\",\"employee\":\"Abe\",\"salary\":6500,\"rnk\":1},{\"department\":\"Sales\",\"employee\":\"Eli\",\"salary\":6500,\"rnk\":1},{\"department\":\"Sales\",\"employee\":\"Dee\",\"salary\":6000,\"rnk\":2},{\"department\":\"Support\",\"employee\":\"Gus\",\"salary\":4500,\"rnk\":1},{\"department\":\"Support\",\"employee\":\"Hal\",\"salary\":4500,\"rnk\":1},{\"department\":\"Support\",\"employee\":\"Bea\",\"salary\":4000,\"rnk\":2}]);"
         }
        ],
        "hints": [
@@ -3450,39 +3595,37 @@
         "interview-concepts/databases",
         "sql-aggregation"
        ],
-       "reviewOf": "interview-concepts/databases/sql-queries/top-two-per-dept"
+       "reviewOf": "interview-concepts/databases/sql-queries/top-two-per-dept",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/databases/sql-queries/explain-select-order",
        "type": "written",
-       "title": "Explain how a SELECT is evaluated",
-       "prompt": "An interviewer asks: \"Why can I use a column alias in `ORDER BY` but not in `WHERE`? Walk me through how SQL evaluates a query.\" Write your spoken answer.",
-       "solution": "Logically, SQL evaluates a query in this order: FROM and JOINs build the combined rows, WHERE filters individual rows, GROUP BY forms groups, HAVING filters groups, SELECT computes the output columns and aliases, then ORDER BY sorts and LIMIT/OFFSET cuts.\n\nAn alias is created in SELECT, so it does not exist yet when WHERE runs, but it does exist by the time ORDER BY runs. (Some databases, including SQLite, are lenient here, but the portable rule is to repeat the expression in WHERE.)\n\nAggregates such as SUM need groups, which only exist after GROUP BY, so a filter on an aggregate goes in HAVING. The optimizer can execute the physical plan in any order it likes (using indexes, pushing filters down), but the results must match this logical order.",
+       "title": "Say it in 60 seconds: how a SELECT is evaluated",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"Why can I use a column alias in ORDER BY but not in WHERE?\"",
+       "solution": "SQL evaluates a query logically as FROM and JOIN, then WHERE, GROUP BY, HAVING, SELECT, and finally ORDER BY and LIMIT. An alias is created in SELECT, so WHERE runs before it exists, while ORDER BY runs after. The same order explains why aggregates filter in HAVING, not WHERE. The planner may reorder the work, not the logic.",
        "rubric": [
         {
          "id": "order",
-         "label": "Lists the logical order: FROM/JOIN, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT."
+         "label": "States the logical order (FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY)."
         },
         {
          "id": "alias",
-         "label": "Explains that aliases are defined in SELECT, after WHERE but before ORDER BY."
+         "label": "Explains that aliases exist only after SELECT, so ORDER BY can see them and WHERE cannot."
         },
         {
-         "id": "having",
-         "label": "Explains that aggregate filters belong in HAVING because groups exist only after GROUP BY."
-        },
-        {
-         "id": "logical-vs-physical",
-         "label": "Notes that this is the logical order and the optimizer may physically execute differently."
+         "id": "why-having",
+         "label": "Uses the same order to explain HAVING for aggregates."
         }
        ],
-       "starter": "Logical order:\n\nWhy aliases work in ORDER BY:\n\nWhy aggregates need HAVING:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Start from where the rows come from and end with how many are returned."
        ],
-       "explanation": "Knowing the logical order lets you answer a whole family of \"why does this error?\" questions from first principles, which is exactly what the interviewer is probing.",
+       "explanation": "Knowing the logical order lets you answer a whole family of \"why does this error?\" questions from first principles, which is exactly what the interviewer is probing.\n\n**A fuller two-minute answer**\n\nLogically, SQL evaluates a query in this order: FROM and JOINs build the combined rows, WHERE filters individual rows, GROUP BY forms groups, HAVING filters groups, SELECT computes the output columns and aliases, then ORDER BY sorts and LIMIT/OFFSET cuts.\n\nAn alias is created in SELECT, so it does not exist yet when WHERE runs, but it does exist by the time ORDER BY runs. (Some databases, including SQLite, are lenient here, but the portable rule is to repeat the expression in WHERE.)\n\nAggregates such as SUM need groups, which only exist after GROUP BY, so a filter on an aggregate goes in HAVING. The optimizer can execute the physical plan in any order it likes (using indexes, pushing filters down), but the results must match this logical order.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/databases"
        ]
@@ -3492,8 +3635,58 @@
     {
      "id": "db-concepts",
      "title": "Indexes, Transactions & Access Patterns",
-     "explanation": "\n## Beyond writing queries\n\nSenior and back-end interviews move past syntax to **how databases behave**: why a query is slow, what a transaction guarantees, and how application code accidentally hammers the database.\n\n### Indexes\n\nAn index is a sorted structure (usually a B-tree) that lets the database find rows without scanning the whole table. It speeds up reads that filter, join, or sort on the indexed columns, and costs extra storage plus slower writes, since every insert must update it. Rules worth saying out loud:\n\n- A **composite index** on `(last_name, first_name)` helps queries on `last_name`, or on both, but not on `first_name` alone (the leftmost-prefix rule).\n- Wrapping the column in a function, as in `WHERE lower(email) = ?`, prevents using a plain index on `email`.\n- `LIKE '%term'` with a leading wildcard cannot use a normal index.\n- Use `EXPLAIN` (`EXPLAIN QUERY PLAN` in SQLite) to check instead of guessing: `SEARCH ... USING INDEX` is good, `SCAN table` on a big table is a red flag.\n\n### Transactions and ACID\n\n**Atomicity** (all or nothing), **Consistency** (constraints hold), **Isolation** (concurrent transactions do not see each other's partial work, to a configurable degree), **Durability** (committed means it survives a crash).\n\n### Worked example: a money transfer\n\n```js\ndb.exec('BEGIN');\ntry {\n  db.prepare('UPDATE accounts SET balance = balance - ? WHERE id = ?').run(cents, from);\n  db.prepare('UPDATE accounts SET balance = balance + ? WHERE id = ?').run(cents, to);\n  db.exec('COMMIT');\n} catch (err) {\n  db.exec('ROLLBACK');\n  throw err;\n}\n```\n\n1. `BEGIN` starts a transaction. Nothing is permanent yet.\n2. If the credit fails (say a CHECK constraint), the debit already ran but is not committed.\n3. The `catch` rolls back both updates and rethrows so the caller knows.\n4. Without the transaction, a crash between the two updates would destroy money.\n\n### The N+1 problem\n\nLoading 50 posts and then running one query per post for its author is 1 + 50 queries. The fixes: a JOIN, a single `WHERE id IN (...)` query, or a **batching loader** (the DataLoader pattern) that collects keys requested in the same tick and fetches them in one go.\n\n### Common mistakes\n\n- Adding an index for every column \"just in case\", which slows every write.\n- Catching an error inside a transaction and forgetting to roll back.\n- Spotting N+1 only in production because each query is fast on its own.\n",
+     "explanation": "\n## Beyond writing queries\n\nTransactions are taught in [SQL: transactions](/lesson/sql-advanced/transactions-upserts/transactions) and versioned updates in [Full-stack: transactions and consistency](/lesson/fullstack-crud/data-layer/transactions-and-consistency): keep transactions short, and catch lost updates with a version column. Here you explain them as an interviewer expects.\n\nSenior and back-end interviews move past syntax to **how databases behave**: why a query is slow, what a transaction guarantees, and how application code accidentally hammers the database.\n\n### Indexes\n\nAn index is a sorted structure (usually a B-tree) that lets the database find rows without scanning the whole table. It speeds up reads that filter, join, or sort on the indexed columns, and costs extra storage plus slower writes, since every insert must update it. Rules worth saying out loud:\n\n- A **composite index** on `(last_name, first_name)` helps queries on `last_name`, or on both, but not on `first_name` alone (the leftmost-prefix rule).\n- Wrapping the column in a function, as in `WHERE lower(email) = ?`, prevents using a plain index on `email`.\n- `LIKE '%term'` with a leading wildcard cannot use a normal index.\n- Use `EXPLAIN` (`EXPLAIN QUERY PLAN` in SQLite) to check instead of guessing: `SEARCH ... USING INDEX` is good, `SCAN table` on a big table is a red flag.\n\n### Transactions and ACID\n\n**Atomicity** (all or nothing), **Consistency** (constraints hold), **Isolation** (concurrent transactions do not see each other's partial work, to a configurable degree), **Durability** (committed means it survives a crash).\n\n### Worked example: a money transfer\n\n```js\ndb.exec('BEGIN');\ntry {\n  db.prepare('UPDATE accounts SET balance = balance - ? WHERE id = ?').run(cents, from);\n  db.prepare('UPDATE accounts SET balance = balance + ? WHERE id = ?').run(cents, to);\n  db.exec('COMMIT');\n} catch (err) {\n  db.exec('ROLLBACK');\n  throw err;\n}\n```\n\n1. `BEGIN` starts a transaction. Nothing is permanent yet.\n2. If the credit fails (say a CHECK constraint), the debit already ran but is not committed.\n3. The `catch` rolls back both updates and rethrows so the caller knows.\n4. Without the transaction, a crash between the two updates would destroy money.\n\n### The N+1 problem\n\nLoading 50 posts and then running one query per post for its author is 1 + 50 queries. The fixes: a JOIN, a single `WHERE id IN (...)` query, or a **batching loader** (the DataLoader pattern) that collects keys requested in the same tick and fetches them in one go.\n\n### Common mistakes\n\n- Adding an index for every column \"just in case\", which slows every write.\n- Catching an error inside a transaction and forgetting to roll back.\n- Spotting N+1 only in production because each query is fast on its own.\n",
      "exercises": [
+      {
+       "id": "interview-concepts/databases/db-concepts/quiz-retrieve-short-tx",
+       "type": "quiz",
+       "title": "Retrieve: What belongs inside the transaction?",
+       "prompt": "A checkout handler opens a transaction, inserts the order, **calls the payment provider over HTTP**, then marks the order paid and commits. What do you say in review?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Fine: the transaction makes the HTTP call atomic too",
+        "Move the HTTP call out: never wait on the network while holding the transaction",
+        "Add a retry around the commit in case the provider is slow",
+        "Raise the isolation level so other requests wait for it"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Can a database rollback undo a charge at the payment provider?"
+       ],
+       "explanation": "A rollback cannot undo the provider's charge, and holding locks while waiting on the network blocks other writers. Keep the transaction to the database writes, and model the payment as its own step (for example a pending order, then a confirmed one).",
+       "skills": [
+        "interview-concepts/databases",
+        "transactions"
+       ],
+       "retrieves": "sql-advanced/transactions-upserts/short-atomic-transactions",
+       "tier": "extra"
+      },
+      {
+       "id": "interview-concepts/databases/db-concepts/quiz-retrieve-version",
+       "type": "quiz",
+       "title": "Retrieve: Two tabs, one task",
+       "prompt": "Two tabs load task 7 at version 3 and both save. The update is `UPDATE tasks SET title = ?, version = version + 1 WHERE id = ? AND version = ?`. What happens to the second save?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "It overwrites the first save, because it ran last",
+        "It changes 0 rows, so the API answers 409 and the tab reloads",
+        "It waits until the first transaction commits, then succeeds",
+        "It throws a SQL error, because the version column is unique"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "After the first save, which version does the row have?"
+       ],
+       "explanation": "The first save moves the row to version 4, so the second `WHERE version = 3` matches nothing. Zero changed rows is the signal for a lost update: answer 409 and let the client refetch, instead of silently overwriting.",
+       "skills": [
+        "interview-concepts/databases",
+        "transactions"
+       ],
+       "retrieves": "fullstack-crud/data-layer/transactions-and-versions",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/databases/db-concepts/card-acid",
        "title": "ACID",
@@ -3604,6 +3797,10 @@
         {
          "name": "a failed credit rolls back the debit",
          "code": "assert.equal(typeof mod.transfer, 'function', 'export a function named transfer');\nconst { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\ndb.exec(\"CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0 AND balance <= 100000)); INSERT INTO accounts VALUES (1, 'ada', 500), (2, 'bo', 100), (3, 'cy', 99990);\");\nconst bal = (id) => db.prepare('SELECT balance FROM accounts WHERE id = ?').get(id).balance;\nassert.throws(() => mod.transfer(db, 1, 3, 50)); assert.equal(bal(1), 500); assert.equal(bal(3), 99990); mod.transfer(db, 1, 2, 1); assert.equal(bal(1), 499);"
+        },
+        {
+         "name": "a missing sender is \"account not found\", and the exact balance can be sent",
+         "code": "assert.equal(typeof mod.transfer, 'function', 'export a function named transfer');\nconst { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\ndb.exec(\"CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0 AND balance <= 100000)); INSERT INTO accounts VALUES (1, 'ada', 500), (2, 'bo', 100), (3, 'cy', 99990);\");\nconst bal = (id) => db.prepare('SELECT balance FROM accounts WHERE id = ?').get(id).balance;\nassert.throws(() => mod.transfer(db, 99, 1, 10), { message: 'account not found' }); mod.transfer(db, 2, 1, 100); assert.equal(bal(2), 0); assert.equal(bal(1), 600);"
         }
        ],
        "hints": [
@@ -3616,7 +3813,8 @@
         "interview-concepts/databases",
         "sql-transactions",
         "error-handling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/databases/db-concepts/uses-index",
@@ -3677,7 +3875,7 @@
          "options": [
           "1",
           "51",
-          "2"
+          "50"
          ],
          "answerIndex": 1
         },
@@ -3685,9 +3883,9 @@
          "text": "One query for posts plus one per post for its author: **51 queries**, the classic N+1. Each is fast, which is why it hides in development, but the round trips add up. The code looks like `for (const post of posts) post.author = await getUser(post.authorId)`.",
          "question": "Which change cuts the author lookups to a single query?",
          "options": [
-          "Add an index on users.id",
-          "Collect the author ids and run one WHERE id IN (...) query",
-          "Cache each user for 5 seconds"
+          "Add an index on users.id to speed up each lookup",
+          "Collect the ids and run one WHERE id IN (...)",
+          "Cache each user in memory for five seconds"
          ],
          "answerIndex": 1
         },
@@ -3695,9 +3893,9 @@
          "text": "Collect the distinct ids, fetch them in one `SELECT * FROM users WHERE id IN (3, 8, ...)`, and attach authors from a `Map`. A JOIN works too. The page now runs 2 queries no matter how many posts it shows.",
          "question": "In a GraphQL server, each resolver asks for one author on its own. How can you still batch?",
          "options": [
-          "A DataLoader that collects keys requested in the same tick and fetches them together",
-          "Run resolvers one at a time",
-          "Disable the author field"
+          "A DataLoader that batches keys from one tick",
+          "Run the resolvers one at a time, in a fixed order",
+          "Disable the author field on list queries"
          ],
          "answerIndex": 0
         },
@@ -3793,40 +3991,6 @@
        ]
       },
       {
-       "id": "interview-concepts/databases/db-concepts/parsons-with-transaction",
-       "title": "A reusable transaction helper",
-       "prompt": "Arrange the lines into `withTransaction(db, work)`, which runs `work()` inside a transaction, commits and returns its result on success, and rolls back and rethrows on failure.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "COMMIT only after the work succeeded.",
-        "Swallowing the error would hide the failure from the caller."
-       ],
-       "explanation": "`BEGIN` happens before the `try` so the `catch` only ever rolls back a transaction that started. `COMMIT` comes after the work, and the error path rolls back and rethrows. The distractor would swallow the error and return `null`, so callers would believe the work succeeded.",
-       "type": "parsons",
-       "lines": [
-        "function withTransaction(db, work) {",
-        "  db.exec(\"BEGIN\");",
-        "  try {",
-        "    const result = work();",
-        "    db.exec(\"COMMIT\");",
-        "    return result;",
-        "  } catch (err) {",
-        "    db.exec(\"ROLLBACK\");",
-        "    throw err;",
-        "  }",
-        "}"
-       ],
-       "distractors": [
-        "    return null;"
-       ],
-       "skills": [
-        "interview-concepts/databases",
-        "sql-transactions",
-        "error-handling"
-       ]
-      },
-      {
        "id": "interview-concepts/databases/db-concepts/batch-loader",
        "type": "code",
        "title": "Challenge: a DataLoader-style batch loader",
@@ -3904,43 +4068,72 @@
         "async-control-flow",
         "caching"
        ],
-       "reviewOf": "interview-concepts/databases/db-concepts/batch-loader"
+       "reviewOf": "interview-concepts/databases/db-concepts/batch-loader",
+       "tier": "core"
+      },
+      {
+       "id": "interview-concepts/databases/db-concepts/review-orders-query",
+       "title": "Review: the orders list query",
+       "prompt": "This repository function is slow in production and a security scanner flagged it. Flag every problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "How many queries run for 500 orders?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** String-built SQL: `status` comes from the request, so this is SQL injection. Use a `?` placeholder.\n- **Line 4 · Performance.** One query per order: N+1. Join customers in the first query, or load all customer ids with one `WHERE id IN (...)`.\n\nBoth are classic interview findings: injection from concatenated SQL, and N+1 queries hidden in a loop. The fixes are a placeholder and one JOIN (or one batched IN query), which turns 501 round trips into 1.",
+       "tier": "core",
+       "type": "review",
+       "code": "export function listOrdersWithCustomers(db, status) {\n  const orders = db.prepare(\"SELECT * FROM orders WHERE status = '\" + status + \"' ORDER BY id\").all();\n  for (const o of orders) {\n    o.customer = db.prepare('SELECT name FROM customers WHERE id = ?').get(o.customer_id);\n  }\n  return orders;\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "String-built SQL: `status` comes from the request, so this is SQL injection. Use a `?` placeholder."
+        },
+        {
+         "from": 4,
+         "to": 4,
+         "category": "performance",
+         "note": "One query per order: N+1. Join customers in the first query, or load all customer ids with one `WHERE id IN (...)`."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "interview-concepts/databases",
+        "sql"
+       ]
       },
       {
        "id": "interview-concepts/databases/db-concepts/explain-slow-query",
        "type": "written",
-       "title": "Investigate a slow query",
-       "prompt": "An interviewer says: \"Our orders page went from 200 ms to 4 seconds after the table grew to 20 million rows. The query is `SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20`. How would you investigate and fix it?\" Write your spoken answer.",
-       "solution": "First I would reproduce it with the real parameters and look at the plan with EXPLAIN (EXPLAIN ANALYZE in Postgres) rather than guess, and check whether the slowness is the query itself or something around it (N+1 calls, connection pool waits, network).\n\nLikely cause: no suitable index, so the database scans all 20 million rows, or uses an index on customer_id but then sorts all of that customer's orders to find the newest 20.\n\nFix: a composite index on (customer_id, created_at DESC). It finds the customer's rows and returns them already in order, so LIMIT 20 can stop after 20 index entries. I would also select only the needed columns instead of *, which may allow a covering index, and consider cursor pagination for later pages instead of large OFFSETs.\n\nTrade-offs: the index costs storage and slows inserts slightly; on a big production table I would build it concurrently or online to avoid locking writes.\n\nVerify: EXPLAIN again to see an index search with no sort step, compare timings, and watch p95 latency after deploying.",
+       "title": "Say it in 60 seconds: Investigate a slow query",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"Our orders page went from 200 ms to 4 s at 20 million rows. The query is `SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20`. What do you do?\"",
+       "solution": "First measure: run EXPLAIN on the real query and confirm it scans and sorts. The fix is a composite index on (customer_id, created_at), so the database reads the 20 newest rows of one customer in order and stops. It costs some write time and storage. Then I re-run EXPLAIN and check the page timing against the 200 ms baseline.",
        "rubric": [
         {
-         "id": "measure-first",
-         "label": "Starts by measuring: reproduces the query and reads the EXPLAIN plan instead of guessing."
+         "id": "measure",
+         "label": "Measures first (EXPLAIN, timings) before changing anything."
         },
         {
-         "id": "cause",
-         "label": "Identifies a missing or unsuitable index (full scan, or a sort of all matching rows) as the likely cause."
+         "id": "index",
+         "label": "Proposes the composite index (customer_id, created_at) matching WHERE then ORDER BY."
         },
         {
-         "id": "composite-index",
-         "label": "Proposes a composite index on (customer_id, created_at) and explains why the column order matters for the ORDER BY and LIMIT."
-        },
-        {
-         "id": "tradeoffs",
-         "label": "Mentions a cost or rollout concern such as write overhead, storage, or building the index without locking."
-        },
-        {
-         "id": "verify",
-         "label": "Explains how to confirm the fix (plan shows an index search without a sort, latency metrics)."
+         "id": "why-verify",
+         "label": "Names the trade-off (write cost) and verifies the fix with the same measurement."
         }
        ],
-       "starter": "First I would:\n\nLikely cause:\n\nFix:\n\nHow I would verify:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Measure, explain the cause, fix, verify."
        ],
-       "explanation": "This question rewards process. Interviewers want to hear that you would look at the plan first, and that you understand why a composite index in the right column order removes both the scan and the sort.",
+       "explanation": "This question rewards process. Interviewers want to hear that you would look at the plan first, and that you understand why a composite index in the right column order removes both the scan and the sort.\n\n**A fuller two-minute answer**\n\nFirst I would reproduce it with the real parameters and look at the plan with EXPLAIN (EXPLAIN ANALYZE in Postgres) rather than guess, and check whether the slowness is the query itself or something around it (N+1 calls, connection pool waits, network).\n\nLikely cause: no suitable index, so the database scans all 20 million rows, or uses an index on customer_id but then sorts all of that customer's orders to find the newest 20.\n\nFix: a composite index on (customer_id, created_at DESC). It finds the customer's rows and returns them already in order, so LIMIT 20 can stop after 20 index entries. I would also select only the needed columns instead of *, which may allow a covering index, and consider cursor pagination for later pages instead of large OFFSETs.\n\nTrade-offs: the index costs storage and slows inserts slightly; on a big production table I would build it concurrently or online to avoid locking writes.\n\nVerify: EXPLAIN again to see an index search with no sort step, compare timings, and watch p95 latency after deploying.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/databases"
        ]
@@ -3956,8 +4149,33 @@
     {
      "id": "react-core",
      "title": "React Under the Hood",
-     "explanation": "\n## What React interviews actually probe\n\nReact questions split into two kinds. **Usage** questions (\"when do you use `useMemo`?\") and **mechanism** questions (\"what does a key do?\", \"why can't hooks be called conditionally?\", \"what is reconciliation?\"). Mechanism questions separate candidates, and the best way to answer them is to know how a tiny version would work. This lesson builds those tiny versions in plain JavaScript: element trees rendered to strings, a keyed diff, shallow comparison, and a hook runtime. They are simulations that model React's rules, not React itself.\n\n### Rendering and reconciliation\n\nA component returns a tree of plain objects (elements). On each render, React compares the new tree with the previous one and applies the smallest set of DOM changes. Two shortcuts keep this fast:\n\n1. Different element types (`div` vs `span`) mean \"replace the whole subtree\".\n2. In lists, **keys** identify children across renders, so React can move, keep, or remove the right ones.\n\n### Worked example: why hooks rely on call order\n\n```js\nfunction Profile({ showBio }) {\n  const [name, setName] = useState('Ada');   // hook slot 0\n  if (showBio) {\n    const [bio] = useState('');              // slot 1, sometimes\n  }\n  const [age] = useState(36);                // slot 1 or 2!\n}\n```\n\n- React stores hook state in an array per component instance and hands out slots by **call order**. It never sees variable names.\n- On a render where `showBio` is true, `age` lives in slot 2. If `showBio` flips to false, `age` reads slot 1, which holds the bio string.\n- That is why the rule is \"call hooks at the top level, in the same order every render\". React detects a changed hook count and throws.\n\n### State updates are snapshots\n\n`setCount(count + 1)` uses the `count` from *this render*. Calling it twice in one handler still adds 1. Use the updater form, `setCount((c) => c + 1)`, when the next value depends on the previous one.\n\n### Common mistakes\n\n- Using array indexes as keys for lists that can be reordered or filtered: state sticks to the wrong rows.\n- Mutating state (`items.push(x); setItems(items)`): the reference did not change, so React skips the update.\n- Missing effect dependencies, which leaves stale values in closures.\n- Wrapping everything in `useMemo` and `memo`. Comparison has a cost, and it only pays off when renders are actually expensive.\n",
+     "explanation": "\n## What React interviews actually probe\n\nEffects are taught in [React: thinking in effects](/lesson/react-state/effects-and-data/effects-thinking): an effect synchronizes with something outside React; work caused by an event belongs in the handler, and derived values in render. Interviewers check this with \"where would you put this code?\".\n\nReact questions split into two kinds. **Usage** questions (\"when do you use `useMemo`?\") and **mechanism** questions (\"what does a key do?\", \"why can't hooks be called conditionally?\", \"what is reconciliation?\"). Mechanism questions separate candidates, and the best way to answer them is to know how a tiny version would work. This lesson builds those tiny versions in plain JavaScript: element trees rendered to strings, a keyed diff, shallow comparison, and a hook runtime. They are simulations that model React's rules, not React itself.\n\n### Rendering and reconciliation\n\nA component returns a tree of plain objects (elements). On each render, React compares the new tree with the previous one and applies the smallest set of DOM changes. Two shortcuts keep this fast:\n\n1. Different element types (`div` vs `span`) mean \"replace the whole subtree\".\n2. In lists, **keys** identify children across renders, so React can move, keep, or remove the right ones.\n\n### Worked example: why hooks rely on call order\n\n```js\nfunction Profile({ showBio }) {\n  const [name, setName] = useState('Ada');   // hook slot 0\n  if (showBio) {\n    const [bio] = useState('');              // slot 1, sometimes\n  }\n  const [age] = useState(36);                // slot 1 or 2!\n}\n```\n\n- React stores hook state in an array per component instance and hands out slots by **call order**. It never sees variable names.\n- On a render where `showBio` is true, `age` lives in slot 2. If `showBio` flips to false, `age` reads slot 1, which holds the bio string.\n- That is why the rule is \"call hooks at the top level, in the same order every render\". React detects a changed hook count and throws.\n\n### State updates are snapshots\n\n`setCount(count + 1)` uses the `count` from *this render*. Calling it twice in one handler still adds 1. Use the updater form, `setCount((c) => c + 1)`, when the next value depends on the previous one.\n\n### Common mistakes\n\n- Using array indexes as keys for lists that can be reordered or filtered: state sticks to the wrong rows.\n- Mutating state (`items.push(x); setItems(items)`): the reference did not change, so React skips the update.\n- Missing effect dependencies, which leaves stale values in closures.\n- Wrapping everything in `useMemo` and `memo`. Comparison has a cost, and it only pays off when renders are actually expensive.\n",
      "exercises": [
+      {
+       "id": "interview-concepts/react-browser/react-core/quiz-retrieve-effect",
+       "type": "quiz",
+       "title": "Retrieve: Effect or not?",
+       "prompt": "Which of these belongs in a `useEffect`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Computing a filtered list from props and the search box",
+        "Subscribing to a WebSocket while the component is shown",
+        "Sending the form when the user clicks \"Save\"",
+        "Resetting the form fields right after a successful save"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "An effect connects the component to something outside React."
+       ],
+       "explanation": "A WebSocket subscription is an external system the component must stay in sync with, with a cleanup on unmount. Filtering is derived during render; sending and resetting are caused by a click, so they live in the event handler.",
+       "skills": [
+        "interview-concepts/react-browser",
+        "react-hooks"
+       ],
+       "retrieves": "react-state/effects-and-data/effects-sync-external",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/react-browser/react-core/card-keys",
        "title": "What keys do",
@@ -4159,7 +4377,8 @@
        "skills": [
         "interview-concepts/react-browser",
         "react-rendering"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/react-browser/react-core/worked-index-keys",
@@ -4197,9 +4416,9 @@
          "text": "Row key 1 kept its state (`checked: true`), but it now renders **Bread**. The check mark jumped to the wrong item, a real and confusing bug.",
          "question": "What key fixes it?",
          "options": [
-          "key={Math.random()}",
+          "key={Math.random()}, new on every render",
           "key={t.id}, a stable id from the data",
-          "No key at all"
+          "No key, so React falls back to the index"
          ],
          "answerIndex": 1
         },
@@ -4397,43 +4616,84 @@
         "interview-concepts/react-browser",
         "react-rendering"
        ],
-       "reviewOf": "interview-concepts/react-browser/react-core/hook-runtime"
+       "reviewOf": "interview-concepts/react-browser/react-core/hook-runtime",
+       "tier": "core"
+      },
+      {
+       "id": "interview-concepts/react-browser/react-core/review-search-results",
+       "title": "Review: a search results component",
+       "prompt": "Review this component before it ships. Flag every problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Check each hook's dependencies, then look for state that could be computed instead of stored."
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 6 · Bug.** The effect reads `query` but lists no dependencies, so new searches never fetch. Depend on `[query]` (and ignore stale responses).\n- **Line 8 · Performance.** Derived state in an effect: an extra render after every result change. Compute `results.length` during render.\n- **Line 10 · Bug.** Sorting state in place mutates it during render. Sort a copy (`toSorted`) or sort when the data arrives.\n- **Line 11 · Bug.** Index keys attach row state to the wrong item when the order changes. Use the result id.\n\nThese are the four React questions interviewers probe most: effect dependencies, derived state, immutable state, and keys. Each one is quiet in a demo and wrong with real data.",
+       "tier": "core",
+       "type": "review",
+       "code": "function SearchResults({ query }) {\n  const [results, setResults] = useState([]);\n  const [count, setCount] = useState(0);\n  useEffect(() => {\n    fetch('/api/search?q=' + encodeURIComponent(query)).then((r) => r.json()).then(setResults);\n  }, []);\n  useEffect(() => {\n    setCount(results.length);\n  }, [results]);\n  results.sort((a, b) => a.rank - b.rank);\n  return <ul>{results.map((r, i) => <li key={i}>{r.title} ({count})</li>)}</ul>;\n}",
+       "lang": "jsx",
+       "diff": false,
+       "issues": [
+        {
+         "from": 6,
+         "to": 6,
+         "category": "bug",
+         "note": "The effect reads `query` but lists no dependencies, so new searches never fetch. Depend on `[query]` (and ignore stale responses)."
+        },
+        {
+         "from": 8,
+         "to": 8,
+         "category": "performance",
+         "note": "Derived state in an effect: an extra render after every result change. Compute `results.length` during render."
+        },
+        {
+         "from": 10,
+         "to": 10,
+         "category": "bug",
+         "note": "Sorting state in place mutates it during render. Sort a copy (`toSorted`) or sort when the data arrives."
+        },
+        {
+         "from": 11,
+         "to": 11,
+         "category": "bug",
+         "note": "Index keys attach row state to the wrong item when the order changes. Use the result id."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "interview-concepts/react-browser",
+        "react-hooks"
+       ]
       },
       {
        "id": "interview-concepts/react-browser/react-core/explain-reconciliation",
        "type": "written",
-       "title": "Explain the virtual DOM and reconciliation",
-       "prompt": "An interviewer asks: \"What is the virtual DOM, what does React do when state changes, and where do keys fit in?\" Write your spoken answer.",
-       "solution": "The \"virtual DOM\" is the tree of plain JavaScript objects that components return, describing what the UI should look like. It is cheap to create compared with real DOM nodes.\n\nWhen state changes, React re-runs the component (and by default its children) to produce a new element tree, then reconciles: it compares the new tree with the previous one and computes the minimal DOM operations, then commits them in one batch. Two heuristics make this fast: if the element type changes (div to span, or ComponentA to ComponentB), React throws away that subtree and builds a new one; and within lists, keys say which child is which.\n\nKeys must be stable and unique among siblings, usually an id from the data. With stable keys React can move, keep, or remove the right children and their state. Index keys break when the list is reordered or filtered, because state follows the position.\n\nPerformance: re-rendering is not the same as touching the DOM; most re-renders produce no DOM changes. When renders are expensive, React.memo with stable props (useMemo/useCallback) can skip subtrees, and long lists can be virtualized.",
+       "title": "Say it in 60 seconds: the virtual DOM and reconciliation",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"What does React do when state changes, and where do keys fit in?\"",
+       "solution": "A state change re-runs the component, which returns a new element tree. React compares it with the previous one: a different element type replaces the subtree, the same type updates its props. In lists, keys tell React which item is which, so a stable id keeps each row's state and DOM node, while an index key can attach state to the wrong row.",
        "rubric": [
         {
-         "id": "virtual-dom",
-         "label": "Describes the virtual DOM as plain objects (elements) returned by components, not real DOM nodes."
-        },
-        {
-         "id": "reconcile",
-         "label": "Explains that a state change re-renders to a new tree, which React diffs against the old one before committing minimal DOM updates."
-        },
-        {
-         "id": "heuristics",
-         "label": "Mentions at least one diffing heuristic: type changes replace the subtree, or keys match list children."
+         "id": "render-diff",
+         "label": "Describes re-render, then diffing the new tree against the old one."
         },
         {
          "id": "keys",
-         "label": "Explains why keys must be stable (state follows keys; index keys break on reorder)."
+         "label": "Explains keys as item identity in lists."
         },
         {
-         "id": "perf",
-         "label": "Distinguishes re-rendering from DOM updates, or names a real optimization such as memo or virtualization."
+         "id": "why-stable",
+         "label": "Says why stable keys matter: index keys move state and DOM to the wrong item."
         }
        ],
-       "starter": "Virtual DOM:\n\nWhen state changes:\n\nKeys:\n\nPerformance notes:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Describe objects, diff, commit, then keys."
        ],
-       "explanation": "Strong answers avoid the myth that the virtual DOM is \"faster than the DOM\". Its value is a simple programming model plus a diff that keeps DOM work small, with keys as the developer's contribution to that diff.",
+       "explanation": "Strong answers avoid the myth that the virtual DOM is \"faster than the DOM\". Its value is a simple programming model plus a diff that keeps DOM work small, with keys as the developer's contribution to that diff.\n\n**A fuller two-minute answer**\n\nThe \"virtual DOM\" is the tree of plain JavaScript objects that components return, describing what the UI should look like. It is cheap to create compared with real DOM nodes.\n\nWhen state changes, React re-runs the component (and by default its children) to produce a new element tree, then reconciles: it compares the new tree with the previous one and computes the minimal DOM operations, then commits them in one batch. Two heuristics make this fast: if the element type changes (div to span, or ComponentA to ComponentB), React throws away that subtree and builds a new one; and within lists, keys say which child is which.\n\nKeys must be stable and unique among siblings, usually an id from the data. With stable keys React can move, keep, or remove the right children and their state. Index keys break when the list is reordered or filtered, because state follows the position.\n\nPerformance: re-rendering is not the same as touching the DOM; most re-renders produce no DOM changes. When renders are expensive, React.memo with stable props (useMemo/useCallback) can skip subtrees, and long lists can be virtualized.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/react-browser"
        ]
@@ -4565,92 +4825,8 @@
         "interview-concepts/react-browser",
         "dom-events",
         "recursion"
-       ]
-      },
-      {
-       "id": "interview-concepts/react-browser/browser/visible-range",
-       "type": "code",
-       "title": "Which rows should a virtual list render?",
-       "prompt": "Export `visibleRange({ scrollTop, rowHeight, viewportHeight, total, overscan = 0 })` returning `{ start, end }` (end exclusive) for a list of fixed-height rows. `start` is the first row that is at least partly visible minus `overscan`; `end` is one past the last partly visible row plus `overscan`. Clamp both to `0..total`.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function visibleRange({ scrollTop, rowHeight, viewportHeight, total, overscan = 0 }) {\n  // your code here\n}\n",
-       "solution": "export function visibleRange({ scrollTop, rowHeight, viewportHeight, total, overscan = 0 }) {\n  const first = Math.floor(scrollTop / rowHeight);\n  const last = Math.ceil((scrollTop + viewportHeight) / rowHeight);\n  return {\n    start: Math.max(0, first - overscan),\n    end: Math.min(total, last + overscan),\n  };\n}",
-       "tests": [
-        {
-         "name": "visibleRange({\"scrollTop\":0,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000}) → {\"start\":0,\"end\":5}",
-         "input": [
-          {
-           "scrollTop": 0,
-           "rowHeight": 20,
-           "viewportHeight": 100,
-           "total": 1000
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.visibleRange, 'function', 'export a function named visibleRange');\n      const got = mod.visibleRange(...[{\"scrollTop\":0,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000}]);\n      assert.deepStrictEqual(got, {\"start\":0,\"end\":5});\n    "
-        },
-        {
-         "name": "visibleRange({\"scrollTop\":30,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000}) → {\"start\":1,\"end\":7}",
-         "input": [
-          {
-           "scrollTop": 30,
-           "rowHeight": 20,
-           "viewportHeight": 100,
-           "total": 1000
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.visibleRange, 'function', 'export a function named visibleRange');\n      const got = mod.visibleRange(...[{\"scrollTop\":30,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000}]);\n      assert.deepStrictEqual(got, {\"start\":1,\"end\":7});\n    "
-        },
-        {
-         "name": "visibleRange({\"scrollTop\":400,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000,\"overscan\":3}) → {\"start\":17,\"end\":28}",
-         "input": [
-          {
-           "scrollTop": 400,
-           "rowHeight": 20,
-           "viewportHeight": 100,
-           "total": 1000,
-           "overscan": 3
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.visibleRange, 'function', 'export a function named visibleRange');\n      const got = mod.visibleRange(...[{\"scrollTop\":400,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000,\"overscan\":3}]);\n      assert.deepStrictEqual(got, {\"start\":17,\"end\":28});\n    "
-        },
-        {
-         "name": "visibleRange({\"scrollTop\":19900,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000,\"overscan\":5}) → {\"start\":990,\"end\":1000}",
-         "input": [
-          {
-           "scrollTop": 19900,
-           "rowHeight": 20,
-           "viewportHeight": 100,
-           "total": 1000,
-           "overscan": 5
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.visibleRange, 'function', 'export a function named visibleRange');\n      const got = mod.visibleRange(...[{\"scrollTop\":19900,\"rowHeight\":20,\"viewportHeight\":100,\"total\":1000,\"overscan\":5}]);\n      assert.deepStrictEqual(got, {\"start\":990,\"end\":1000});\n    "
-        },
-        {
-         "name": "visibleRange({\"scrollTop\":0,\"rowHeight\":50,\"viewportHeight\":400,\"total\":3,\"overscan\":2}) → {\"start\":0,\"end\":3}",
-         "input": [
-          {
-           "scrollTop": 0,
-           "rowHeight": 50,
-           "viewportHeight": 400,
-           "total": 3,
-           "overscan": 2
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.visibleRange, 'function', 'export a function named visibleRange');\n      const got = mod.visibleRange(...[{\"scrollTop\":0,\"rowHeight\":50,\"viewportHeight\":400,\"total\":3,\"overscan\":2}]);\n      assert.deepStrictEqual(got, {\"start\":0,\"end\":3});\n    "
-        }
        ],
-       "hints": [
-        "The first visible row is `floor(scrollTop / rowHeight)`.",
-        "The bottom edge is `scrollTop + viewportHeight`; round it up to find the end."
-       ],
-       "explanation": "Virtualization renders only the rows in view plus a small overscan buffer, so a list of 100,000 items costs the same as a list of 20. A spacer element sized `total * rowHeight` keeps the scrollbar honest. Overscan hides blank flashes while the user scrolls fast.",
-       "skills": [
-        "interview-concepts/react-browser",
-        "dom-events"
-       ]
+       "tier": "core"
       },
       {
        "id": "interview-concepts/react-browser/browser/propagation-path",
@@ -4815,43 +4991,37 @@
         "interview-concepts/react-browser",
         "dom-events"
        ],
-       "reviewOf": "interview-concepts/react-browser/browser/dispatch-event"
+       "reviewOf": "interview-concepts/react-browser/browser/dispatch-event",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/react-browser/browser/explain-long-list",
        "type": "written",
-       "title": "Make a slow list fast",
-       "prompt": "An interviewer says: \"A page renders a table of 20,000 rows, and scrolling and typing in its filter box are sluggish. How would you diagnose and fix it?\" Write your spoken answer.",
-       "solution": "Diagnose: record a profile in the browser's Performance panel (and the React Profiler if it is React) while scrolling and typing. I would look for long tasks, time spent in scripting vs layout vs paint, and how many components re-render on each keystroke.\n\nFixes, roughly in order of impact:\n1. Virtualize the list: render only the rows in the viewport plus a small overscan, with spacers to keep the scrollbar right. That turns 20,000 DOM rows into about 30.\n2. Keep typing responsive: debounce the filter or mark the filtering as low priority (useDeferredValue or startTransition in React), and memoize the filtered result so it is recomputed only when the query or data changes.\n3. Avoid unnecessary row re-renders: stable keys, memoized row components, and stable callback props.\n4. Avoid layout thrashing: do not read layout values like offsetHeight inside loops that also write styles; use fixed row heights where possible.\n5. If filtering itself is slow, move it to a Web Worker or the server with pagination.\n\nTrade-offs: virtualization breaks the browser's find-in-page and needs care for accessibility and variable row heights; debouncing adds a small delay to results.",
+       "title": "Say it in 60 seconds: Make a slow list fast",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"A table of 20,000 rows makes scrolling and typing in its filter sluggish. How do you diagnose and fix it?\"",
+       "solution": "First profile with the browser and React profilers to see whether rendering, layout or the filter itself is slow. The usual fix is virtualization: render only the visible rows. Then keep the input responsive by deferring the filtering (useDeferredValue or a debounce) and memoizing rows. I would confirm with the same profile.",
        "rubric": [
         {
          "id": "profile",
-         "label": "Starts by profiling (Performance panel or React Profiler) to find whether time goes to scripting, layout, or re-renders."
+         "label": "Profiles first to find where the time goes."
         },
         {
          "id": "virtualize",
-         "label": "Proposes virtualization: render only visible rows plus overscan."
+         "label": "Proposes rendering only the visible rows (virtualization)."
         },
         {
-         "id": "input",
-         "label": "Keeps input responsive with debouncing, deferred or transition updates, or memoized filtering."
-        },
-        {
-         "id": "rerenders",
-         "label": "Mentions avoiding unnecessary re-renders or layout thrashing (stable keys, memoized rows, batched DOM reads and writes)."
-        },
-        {
-         "id": "tradeoffs",
-         "label": "Names a trade-off such as find-in-page, accessibility, variable heights, or added input delay."
+         "id": "why-input",
+         "label": "Keeps typing responsive (defer or debounce the filter) and says why: input should not wait for 20,000 rows."
         }
        ],
-       "starter": "Diagnose:\n\nFixes:\n\nTrade-offs:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Measure first, then reduce the amount of DOM, then reduce the work per keystroke."
        ],
-       "explanation": "Interviewers want a measured approach rather than a list of tricks. Virtualization is usually the biggest win, and naming its downsides shows you have actually shipped it.",
+       "explanation": "Interviewers want a measured approach rather than a list of tricks. Virtualization is usually the biggest win, and naming its downsides shows you have actually shipped it.\n\n**A fuller two-minute answer**\n\nDiagnose: record a profile in the browser's Performance panel (and the React Profiler if it is React) while scrolling and typing. I would look for long tasks, time spent in scripting vs layout vs paint, and how many components re-render on each keystroke.\n\nFixes, roughly in order of impact:\n1. Virtualize the list: render only the rows in the viewport plus a small overscan, with spacers to keep the scrollbar right. That turns 20,000 DOM rows into about 30.\n2. Keep typing responsive: debounce the filter or mark the filtering as low priority (useDeferredValue or startTransition in React), and memoize the filtered result so it is recomputed only when the query or data changes.\n3. Avoid unnecessary row re-renders: stable keys, memoized row components, and stable callback props.\n4. Avoid layout thrashing: do not read layout values like offsetHeight inside loops that also write styles; use fixed row heights where possible.\n5. If filtering itself is slow, move it to a Web Worker or the server with pagination.\n\nTrade-offs: virtualization breaks the browser's find-in-page and needs care for accessibility and variable row heights; debouncing adds a small delay to results.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/react-browser"
        ]
@@ -4867,8 +5037,33 @@
     {
      "id": "security",
      "title": "Web Security Essentials",
-     "explanation": "\n## Security questions every web developer gets\n\nYou do not need to be a security specialist to pass these questions, but you must know the common attacks, the standard defense for each, and **why** the defense works. The big four:\n\n| attack | what happens | standard defense |\n|---|---|---|\n| **XSS** | attacker-controlled text runs as script in your page | escape output by context, a Content Security Policy, avoid raw HTML |\n| **CSRF** | another site makes the victim's browser send an authenticated request | `SameSite` cookies, CSRF tokens, checking `Origin` |\n| **SQL injection** | input changes the structure of a query | parameterized queries, allowlists for identifiers |\n| **Open redirect** | your login page forwards users to an attacker's site | allow only relative paths or known hosts |\n\nAdd to that: hash passwords with a slow, salted algorithm (bcrypt, scrypt, argon2), never encrypt them; verify signatures with constant-time comparison; and keep secrets out of client code.\n\n### Worked example: escaping at the boundary\n\n```js\nconst escape = (s) => String(s)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\n\nconst comment = '<img src=x onerror=\"stealCookies()\">';\nel.innerHTML = '<p>' + escape(comment) + '</p>';\n// <p>&lt;img src=x onerror=&quot;stealCookies()&quot;&gt;</p>\n```\n\n1. `&` is replaced first, otherwise the `&` in `&lt;` would be escaped again.\n2. After escaping, the browser shows the comment as text. The `<img>` tag never exists, so its `onerror` never runs.\n3. Escape where data **enters HTML**, not when it enters your database: the same text may later go into JSON, a URL, or a CSV, which need different encodings.\n4. Even better, use APIs that never parse HTML (`textContent`) or a framework that escapes by default.\n\n### Common mistakes\n\n- \"We validate input, so we are safe from XSS.\" Validation helps, but output encoding is the real defense.\n- Building SQL with string concatenation, even for \"trusted\" values like a sort column.\n- Comparing secrets with `===`, which can leak timing information.\n- Accepting a JWT's `alg` header at face value, including `\"none\"`.\n- Storing passwords with fast hashes like SHA-256, or encrypted so that they can be decrypted.\n",
+     "explanation": "\n## Security questions every web developer gets\n\nSessions are taught in [Auth: the session store](/lesson/auth-flows/sessions-cookies/session-store): issue a new random session id at login and on privilege changes, and store only its hash. Here you name them as defences in an interview answer.\n\nYou do not need to be a security specialist to pass these questions, but you must know the common attacks, the standard defense for each, and **why** the defense works. The big four:\n\n| attack | what happens | standard defense |\n|---|---|---|\n| **XSS** | attacker-controlled text runs as script in your page | escape output by context, a Content Security Policy, avoid raw HTML |\n| **CSRF** | another site makes the victim's browser send an authenticated request | `SameSite` cookies, CSRF tokens, checking `Origin` |\n| **SQL injection** | input changes the structure of a query | parameterized queries, allowlists for identifiers |\n| **Open redirect** | your login page forwards users to an attacker's site | allow only relative paths or known hosts |\n\nAdd to that: hash passwords with a slow, salted algorithm (bcrypt, scrypt, argon2), never encrypt them; verify signatures with constant-time comparison; and keep secrets out of client code.\n\n### Worked example: escaping at the boundary\n\n```js\nconst escape = (s) => String(s)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\n\nconst comment = '<img src=x onerror=\"stealCookies()\">';\nel.innerHTML = '<p>' + escape(comment) + '</p>';\n// <p>&lt;img src=x onerror=&quot;stealCookies()&quot;&gt;</p>\n```\n\n1. `&` is replaced first, otherwise the `&` in `&lt;` would be escaped again.\n2. After escaping, the browser shows the comment as text. The `<img>` tag never exists, so its `onerror` never runs.\n3. Escape where data **enters HTML**, not when it enters your database: the same text may later go into JSON, a URL, or a CSV, which need different encodings.\n4. Even better, use APIs that never parse HTML (`textContent`) or a framework that escapes by default.\n\n### Common mistakes\n\n- \"We validate input, so we are safe from XSS.\" Validation helps, but output encoding is the real defense.\n- Building SQL with string concatenation, even for \"trusted\" values like a sort column.\n- Comparing secrets with `===`, which can leak timing information.\n- Accepting a JWT's `alg` header at face value, including `\"none\"`.\n- Storing passwords with fast hashes like SHA-256, or encrypted so that they can be decrypted.\n",
      "exercises": [
+      {
+       "id": "interview-concepts/security-perf/security/quiz-retrieve-session",
+       "type": "quiz",
+       "title": "Retrieve: What changes at login?",
+       "prompt": "An attacker plants a known session id in a victim's browser before they log in. Which server behaviour stops the attacker from using it afterwards?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Setting the session cookie HttpOnly so scripts cannot read it",
+        "Issuing a new session id at login",
+        "Encrypting the session id with AES before storing it",
+        "Extending the session expiry each time the user is active"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "The attacker already knows the id; it does not need to be read."
+       ],
+       "explanation": "This is session fixation: the attacker knows the id in advance. Rotating the id at login makes the planted one worthless. HttpOnly stops script reads, which this attack does not need; storing a hash protects a leaked database, and longer expiry makes things worse.",
+       "skills": [
+        "interview-concepts/security-perf",
+        "sessions"
+       ],
+       "retrieves": "auth-flows/sessions-cookies/rotate-and-hash-session-ids",
+       "tier": "extra"
+      },
       {
        "id": "interview-concepts/security-perf/security/card-xss-types",
        "title": "Kinds of XSS",
@@ -4905,10 +5100,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A slow, salted password hash such as bcrypt, scrypt, or argon2",
+        "A slow, salted hash: bcrypt, scrypt or argon2",
         "AES encryption with a key stored in the environment",
-        "SHA-256 of the password",
-        "Base64 encoding"
+        "SHA-256 of the password with a site-wide pepper",
+        "Base64 encoding, so the value is not readable"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4977,9 +5172,9 @@
          "text": "Ada logs in to `bank.example`. The server sets `Cookie: session=abc` (without `SameSite`). Later, in another tab, she opens `evil.example`, which contains a hidden form that auto-submits `POST https://bank.example/transfer` with `to=mallory&amount=500`.",
          "question": "Does the browser attach Ada's bank session cookie to that POST?",
          "options": [
-          "Yes, cookies go to bank.example regardless of which site started the request",
-          "No, browsers never send cookies across tabs",
-          "Only if Ada clicks the form"
+          "Yes: the cookie goes with any request to bank.example",
+          "No: browsers never send cookies across different tabs",
+          "Only if Ada clicks the hidden form herself"
          ],
          "answerIndex": 0
         },
@@ -4988,8 +5183,8 @@
          "question": "Which defense stops this most simply in modern browsers?",
          "options": [
           "Make the session cookie SameSite=Lax",
-          "Use HTTPS",
-          "Make the cookie HttpOnly"
+          "Serve every page over HTTPS only",
+          "Make the session cookie HttpOnly too"
          ],
          "answerIndex": 0
         },
@@ -4997,9 +5192,9 @@
          "text": "`SameSite=Lax` keeps the cookie off cross-site POSTs, so the forged request arrives unauthenticated. `HttpOnly` stops JavaScript reading the cookie (an XSS defense), and HTTPS stops eavesdropping, but neither stops the browser from sending it.",
          "question": "What extra defense also works for older browsers and non-cookie edge cases?",
          "options": [
-          "A per-session CSRF token the server checks on every state-changing request",
-          "Renaming the cookie",
-          "Longer session expiry"
+          "A per-session CSRF token checked on every write",
+          "Renaming the cookie so attackers cannot guess it",
+          "A shorter session expiry, so stolen cookies age out"
          ],
          "answerIndex": 0
         },
@@ -5049,18 +5244,19 @@
        "skills": [
         "interview-concepts/security-perf",
         "injection-defense"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "interview-concepts/security-perf/security/safe-redirect",
        "type": "code",
        "title": "Block open redirects",
-       "prompt": "Export `isSafeRedirect(target, allowedHosts)`. Return `true` only for: a relative path that starts with a single `/` (not `//` and not `/\\`) and contains no backslashes; or an absolute `https:` URL whose hostname is exactly one of `allowedHosts`. Reject anything with leading or trailing whitespace, any other scheme (`javascript:`, `http:`, `data:`), and anything that does not parse.",
+       "prompt": "Export `isSafeRedirect(target, allowedHosts)`. Return `true` only for: a relative path that starts with a single `/` (not `//` and not `/\\`) and contains no backslashes; or an absolute `https:` URL whose hostname is exactly one of `allowedHosts`. Reject anything with leading or trailing whitespace, any control character (codes 0–31 and 127) anywhere, any other scheme (`javascript:`, `http:`, `data:`), and anything that does not parse.",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
        "starter": "export function isSafeRedirect(target, allowedHosts) {\n  // your code here\n}\n",
-       "solution": "export function isSafeRedirect(target, allowedHosts) {\n  if (typeof target !== 'string' || target !== target.trim() || target === '') return false;\n  if (target.startsWith('/')) return !target.startsWith('//') && !target.includes('\\\\');\n  let url;\n  try { url = new URL(target); } catch { return false; }\n  return url.protocol === 'https:' && allowedHosts.includes(url.hostname);\n}",
+       "solution": "export function isSafeRedirect(target, allowedHosts) {\n  if (typeof target !== 'string' || target !== target.trim() || target === '') return false;\n  if (/[\\x00-\\x1f\\x7f]/.test(target)) return false;\n  if (target.startsWith('/')) return !target.startsWith('//') && !target.includes('\\\\');\n  let url;\n  try { url = new URL(target); } catch { return false; }\n  return url.protocol === 'https:' && allowedHosts.includes(url.hostname);\n}",
        "tests": [
         {
          "name": "isSafeRedirect(\"/dashboard?tab=2\", [\"shop.example\"]) → true",
@@ -5101,6 +5297,16 @@
           ]
          ],
          "code": "\n      assert.equal(typeof mod.isSafeRedirect, 'function', 'export a function named isSafeRedirect');\n      const got = mod.isSafeRedirect(...[\"/\\\\evil.example\",[\"shop.example\"]]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isSafeRedirect(\"/\\t/evil.example\", [\"shop.example\"]) → false",
+         "input": [
+          "/\t/evil.example",
+          [
+           "shop.example"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.isSafeRedirect, 'function', 'export a function named isSafeRedirect');\n      const got = mod.isSafeRedirect(...[\"/\\t/evil.example\",[\"shop.example\"]]);\n      assert.deepStrictEqual(got, false);\n    "
         },
         {
          "name": "isSafeRedirect(\"https://shop.example.evil.example/\", [\"shop.example\"]) → false",
@@ -5157,7 +5363,7 @@
         "Handle relative paths first: one leading slash, no backslashes.",
         "For absolute URLs, parse with `new URL` and compare `hostname` exactly."
        ],
-       "explanation": "Browsers treat `//host` and `/\\host` as links to another site, so \"starts with a slash\" alone is not enough. Exact hostname comparison stops look-alikes such as `shop.example.evil.example`, which a `startsWith` or `includes` check would allow. Open redirects matter because they make phishing links look trustworthy.",
+       "explanation": "Browsers treat `//host` and `/\\host` as links to another site, and they strip tab and newline before parsing, so `/<tab>/host` is one too: \"starts with a slash\" alone is not enough. Exact hostname comparison stops look-alikes such as `shop.example.evil.example`, which a `startsWith` or `includes` check would allow. Open redirects matter because they make phishing links look trustworthy.",
        "skills": [
         "interview-concepts/security-perf",
         "crud-validation",
@@ -5302,43 +5508,37 @@
         "interview-concepts/security-perf",
         "tokens"
        ],
-       "reviewOf": "interview-concepts/security-perf/security/jwt"
+       "reviewOf": "interview-concepts/security-perf/security/jwt",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/security-perf/security/explain-xss-csrf",
        "type": "written",
-       "title": "Explain XSS vs CSRF",
-       "prompt": "An interviewer asks: \"What is the difference between XSS and CSRF, and how do you defend against each?\" Write your spoken answer.",
-       "solution": "XSS (cross-site scripting) is when attacker-controlled content runs as JavaScript inside my site's pages, for example a comment containing an img tag with an onerror handler that the page inserts with innerHTML. Because the script runs on my origin, it can do anything the user can: read the DOM, call my APIs with the user's cookies, steal tokens in localStorage. Defenses: escape output for the context (HTML, attribute, URL, JS), prefer textContent and frameworks that escape by default, sanitize when HTML is truly needed, add a Content Security Policy, and use HttpOnly cookies so script cannot read the session.\n\nCSRF (cross-site request forgery) is when another site makes the user's browser send a request to my site, and the browser automatically attaches my cookies, so the request looks authenticated. The attacker cannot read the response; they just cause a state change, such as a transfer. Defenses: SameSite=Lax or Strict cookies, CSRF tokens on state-changing requests, checking the Origin header, and never changing state on GET.\n\nKey difference: XSS runs the attacker's code inside my origin; CSRF abuses the browser's automatic credentials from outside it. If I have XSS, CSRF tokens do not help, because the injected script can read the token.",
+       "title": "Say it in 60 seconds: XSS vs CSRF",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"What is the difference between XSS and CSRF, and how do you defend against each?\"",
+       "solution": "XSS runs an attacker's script inside my page, so it can do anything the user can; I escape output by context and add a CSP. CSRF makes the user's browser send a request with their cookies from another site, without reading the answer; I use SameSite cookies and a CSRF token on state-changing requests. XSS defeats CSRF tokens, so fix XSS first.",
        "rubric": [
         {
          "id": "xss",
-         "label": "Defines XSS as untrusted content executing as script in the site's own origin, with an example."
-        },
-        {
-         "id": "xss-defense",
-         "label": "Gives XSS defenses: contextual output escaping or safe APIs, plus CSP or HttpOnly as defense in depth."
+         "label": "Explains XSS (attacker script in my origin) and its defence (escaping, CSP)."
         },
         {
          "id": "csrf",
-         "label": "Defines CSRF as another site causing the browser to send an authenticated request using automatic cookies."
+         "label": "Explains CSRF (forged request with the user's cookies) and its defence (SameSite, token)."
         },
         {
-         "id": "csrf-defense",
-         "label": "Gives CSRF defenses: SameSite cookies, CSRF tokens, Origin checks, no state changes on GET."
-        },
-        {
-         "id": "contrast",
-         "label": "States the core difference (code inside the origin vs forged requests from outside) or that XSS defeats CSRF tokens."
+         "id": "why-contrast",
+         "label": "States the key contrast and why it matters: XSS can read and defeat CSRF defences."
         }
        ],
-       "starter": "XSS:\n\nCSRF:\n\nKey difference:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Where does the attacker's code run in each case?"
        ],
-       "explanation": "Candidates often blur the two. The crisp distinction, inside the origin versus borrowing credentials from outside, plus the observation that XSS defeats CSRF defenses, is what makes this answer stand out.",
+       "explanation": "Candidates often blur the two. The crisp distinction, inside the origin versus borrowing credentials from outside, plus the observation that XSS defeats CSRF defenses, is what makes this answer stand out.\n\n**A fuller two-minute answer**\n\nXSS (cross-site scripting) is when attacker-controlled content runs as JavaScript inside my site's pages, for example a comment containing an img tag with an onerror handler that the page inserts with innerHTML. Because the script runs on my origin, it can do anything the user can: read the DOM, call my APIs with the user's cookies, steal tokens in localStorage. Defenses: escape output for the context (HTML, attribute, URL, JS), prefer textContent and frameworks that escape by default, sanitize when HTML is truly needed, add a Content Security Policy, and use HttpOnly cookies so script cannot read the session.\n\nCSRF (cross-site request forgery) is when another site makes the user's browser send a request to my site, and the browser automatically attaches my cookies, so the request looks authenticated. The attacker cannot read the response; they just cause a state change, such as a transfer. Defenses: SameSite=Lax or Strict cookies, CSRF tokens on state-changing requests, checking the Origin header, and never changing state on GET.\n\nKey difference: XSS runs the attacker's code inside my origin; CSRF abuses the browser's automatic credentials from outside it. If I have XSS, CSRF tokens do not help, because the injected script can read the token.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/security-perf"
        ]
@@ -5386,10 +5586,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Serve a properly sized, compressed image in the initial HTML, with a preload or high fetch priority",
-        "Add more event listeners to the page",
-        "Minify the CSS of the footer",
-        "Increase the cache lifetime of the analytics script"
+        "A right-sized, compressed hero image, preloaded in the HTML",
+        "Add more event listeners so the page reacts sooner",
+        "Minify the CSS of the footer to shrink the stylesheet",
+        "Raise the cache lifetime of the third-party analytics script"
        ],
        "answerIndex": 0,
        "hints": [
@@ -5479,7 +5679,8 @@
         "interview-concepts/security-perf",
         "caching"
        ],
-       "reviewOf": "interview-concepts/security-perf/performance/ttl-lru"
+       "reviewOf": "interview-concepts/security-perf/performance/ttl-lru",
+       "tier": "core"
       },
       {
        "id": "interview-concepts/security-perf/performance/parsons-lru-get",
@@ -5590,6 +5791,17 @@
           ]
          ],
          "code": "\n      assert.equal(typeof mod.latencySummary, 'function', 'export a function named latencySummary');\n      const got = mod.latencySummary(...[[9,1,8,2,7,3]]);\n      assert.deepStrictEqual(got, {\"p50\":3,\"p95\":9,\"p99\":9,\"max\":9});\n    "
+        },
+        {
+         "name": "latencySummary leaves its (frozen) input unchanged",
+         "input": [
+          [
+           30,
+           10,
+           20
+          ]
+         ],
+         "code": "assert.equal(typeof mod.latencySummary, 'function', 'export a function named latencySummary');\nconst deepFreeze = (v) => { if (v && typeof v === \"object\") { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };\nconst args = deepFreeze([[30,10,20]]);\nlet got;\nassert.doesNotThrow(() => { got = mod.latencySummary(...args); }, 'do not modify the input: work on a copy');\nassert.deepStrictEqual(got, {\"p50\":20,\"p95\":30,\"p99\":30,\"max\":30});"
         }
        ],
        "hints": [
@@ -5600,46 +5812,8 @@
        "skills": [
         "interview-concepts/security-perf",
         "observability"
-       ]
-      },
-      {
-       "id": "interview-concepts/security-perf/performance/memoize-ttl",
-       "type": "code",
-       "title": "Memoize with an expiry",
-       "prompt": "Export `memoizeWithTtl(fn, ttlMs, now)`. Cache results keyed by `JSON.stringify(args)`. A cached entry is reused while `now() - storedAt < ttlMs`; after that, call `fn` again and store the fresh result. If `fn` throws, cache nothing and let the error propagate.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function memoizeWithTtl(fn, ttlMs, now) {\n  // your code here\n}\n",
-       "solution": "export function memoizeWithTtl(fn, ttlMs, now) {\n  const cache = new Map();\n  return (...args) => {\n    const key = JSON.stringify(args);\n    const hit = cache.get(key);\n    if (hit && now() - hit.storedAt < ttlMs) return hit.value;\n    const value = fn(...args);\n    cache.set(key, { value, storedAt: now() });\n    return value;\n  };\n}",
-       "tests": [
-        {
-         "name": "reuses results within the TTL",
-         "code": "assert.equal(typeof mod.memoizeWithTtl, 'function', 'export a function named memoizeWithTtl');\nlet t = 0; const now = () => t;\nlet calls = 0; const f = mod.memoizeWithTtl((x) => { calls++; return x * 2; }, 1000, now); f(2); t = 999; assert.equal(f(2), 4); assert.equal(calls, 1);"
-        },
-        {
-         "name": "refetches after the TTL",
-         "code": "assert.equal(typeof mod.memoizeWithTtl, 'function', 'export a function named memoizeWithTtl');\nlet t = 0; const now = () => t;\nlet calls = 0; const f = mod.memoizeWithTtl((x) => ++calls, 1000, now); f('a'); t = 1000; assert.equal(f('a'), 2); t = 1500; assert.equal(f('a'), 2); t = 2000; assert.equal(f('a'), 3);"
-        },
-        {
-         "name": "keys on all arguments",
-         "code": "assert.equal(typeof mod.memoizeWithTtl, 'function', 'export a function named memoizeWithTtl');\nlet t = 0; const now = () => t;\nlet calls = 0; const f = mod.memoizeWithTtl((a, b) => { calls++; return a + b; }, 100, now); f(1, 2); f(1, 3); f(1, 2); assert.equal(calls, 2);"
-        },
-        {
-         "name": "errors are not cached",
-         "code": "assert.equal(typeof mod.memoizeWithTtl, 'function', 'export a function named memoizeWithTtl');\nlet t = 0; const now = () => t;\nlet calls = 0; const f = mod.memoizeWithTtl(() => { calls++; if (calls === 1) throw new Error('flaky'); return 'ok'; }, 100, now); assert.throws(() => f(), /flaky/); assert.equal(f(), 'ok'); assert.equal(f(), 'ok'); assert.equal(calls, 2);"
-        }
        ],
-       "hints": [
-        "Store `{ value, storedAt }` per key.",
-        "Only write to the cache after `fn` returns successfully."
-       ],
-       "explanation": "A TTL bounds how stale a cached answer can get, which is the usual trade-off for data like exchange rates or feature flags. Not caching errors matters: caching a transient failure would keep serving it for the whole TTL. Injecting `now` keeps the behavior testable without waiting for real time.",
-       "skills": [
-        "interview-concepts/security-perf",
-        "memoization",
-        "caching"
-       ]
+       "tier": "core"
       },
       {
        "id": "interview-concepts/security-perf/performance/plan-slices",
@@ -5773,6 +5947,10 @@
         {
          "name": "the default onEvict is optional",
          "code": "assert.equal(typeof mod.createCache, 'function', 'export a function named createCache');\nlet t = 0; const now = () => t; const log = []; const onEvict = (k, v, why) => log.push([k, v, why]);\nconst c = mod.createCache({ capacity: 1, ttlMs: 10, now }); c.set('a', 1); c.set('b', 2); assert.equal(c.get('a'), undefined); assert.equal(c.get('b'), 2);"
+        },
+        {
+         "name": "size drops an entry exactly at its expiry time",
+         "code": "assert.equal(typeof mod.createCache, 'function', 'export a function named createCache');\nlet t = 0; const now = () => t; const log = []; const onEvict = (k, v, why) => log.push([k, v, why]);\nconst c = mod.createCache({ capacity: 5, ttlMs: 100, now, onEvict }); c.set('a', 1); t = 100; assert.equal(c.size(), 0); assert.deepStrictEqual(log, [['a', 1, 'expired']]);"
         }
        ],
        "hints": [
@@ -5787,40 +5965,52 @@
        ]
       },
       {
+       "id": "interview-concepts/security-perf/performance/est-sequential-widgets",
+       "title": "Estimate: twelve widgets in a row",
+       "prompt": "A dashboard has 12 widgets. Each loads with its own API call that takes about **150 ms**, and the page code `await`s them **one after another**. Estimate how long until every widget has its data, in milliseconds.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**Reference estimate:** about 1,800 ms.\n\n**How to get there**\n\n- The calls are sequential, so their times add up\n- 12 × 150 ms = 1,800 ms\n\n**What does this number decide?** The calls are independent, so `Promise.all` brings it to about 150–200 ms: fix the waterfall before adding a cache or a bigger server.",
+       "tier": "core",
+       "type": "estimate",
+       "unit": "ms",
+       "answer": 1800,
+       "chain": "- The calls are sequential, so their times add up\n- 12 × 150 ms = 1,800 ms",
+       "decides": "The calls are independent, so `Promise.all` brings it to about 150–200 ms: fix the waterfall before adding a cache or a bigger server.",
+       "skills": [
+        "interview-concepts/security-perf",
+        "performance"
+       ]
+      },
+      {
        "id": "interview-concepts/security-perf/performance/explain-slow-page",
        "type": "written",
-       "title": "The page is slow: where do you start?",
-       "prompt": "An interviewer asks: \"Users say the dashboard is slow. Walk me through how you would find and fix the problem.\" Write your spoken answer covering how you measure, where you look, and how you confirm a fix.",
-       "solution": "Clarify and measure: slow how, for whom? Initial load, a specific interaction, or everything; all users or one region or device? I would look at real-user data first (Core Web Vitals: LCP, INP, CLS, plus API latency percentiles by endpoint), then reproduce with the browser Performance panel and network tab, throttled to a mid-range phone.\n\nWhere I would look, by layer:\n- Network: large bundles or images, many sequential requests (waterfalls), missing compression or caching, no CDN.\n- Server and API: slow endpoints at p95, traced down to database queries (missing indexes, N+1) or slow downstream calls.\n- Main thread: long tasks from heavy JavaScript, expensive re-renders, layout thrashing.\n- Rendering: huge DOM lists, layout shifts from images without dimensions.\n\nFixes I would expect to match the evidence: code splitting and lazy loading, image optimization, caching headers, parallelizing requests, adding indexes or batching queries, caching hot data, memoizing or virtualizing in the UI.\n\nConfirming: compare before and after on the same measurements, watch p75/p95 in real-user monitoring after release, and add a performance budget or alert so it does not regress.",
+       "title": "Say it in 60 seconds: The page is slow: where do you start?",
+       "prompt": "**Timed speaking drill.** Start a 60-second timer and answer the question below **out loud**, as you would to an interviewer. When the time is up, write down the points you actually made (one line each), then tick the rubric honestly. Say it again tomorrow without notes.\n\n> \"Users say the dashboard is slow. Walk me through how you find and fix it.\"",
+       "solution": "I ask which action is slow and for whom, then measure: Core Web Vitals, the network waterfall and server timings. Then I look layer by layer: large bundles or images, sequential API calls, slow queries (EXPLAIN), missing caching. I fix the biggest measured cost first and confirm the improvement with the same measurement.",
        "rubric": [
         {
-         "id": "clarify",
-         "label": "Clarifies what \"slow\" means (load vs interaction, which users or devices) before fixing anything."
-        },
-        {
-         "id": "measure",
-         "label": "Measures with real tools or data: RUM or Web Vitals, Performance panel, network waterfall, API percentiles."
+         "id": "clarify-measure",
+         "label": "Clarifies the symptom and measures before guessing."
         },
         {
          "id": "layers",
-         "label": "Considers several layers: network, server or database, main-thread JavaScript, and rendering."
+         "label": "Checks the layers: front end, network round trips, server and database."
         },
         {
-         "id": "targeted-fixes",
-         "label": "Proposes fixes tied to specific findings rather than a generic list."
-        },
-        {
-         "id": "verify",
-         "label": "Explains how to confirm the improvement and prevent regressions (before/after metrics, budgets, alerts)."
+         "id": "why-biggest",
+         "label": "Fixes the largest measured cost first and says why: optimizing a guess wastes the effort."
         }
        ],
-       "starter": "Clarify and measure:\n\nWhere I would look:\n\nFixes I would expect:\n\nConfirming:\n",
+       "starter": "Points I made:\n- \n- \n- \n",
        "difficulty": 2,
        "hints": [
         "Clarify, measure, locate the layer, fix, verify."
        ],
-       "explanation": "This is the performance question in its purest form. Interviewers listen for a disciplined loop: define the problem, measure, find the bottleneck layer, fix that, and prove it, not a recital of optimizations.",
+       "explanation": "This is the performance question in its purest form. Interviewers listen for a disciplined loop: define the problem, measure, find the bottleneck layer, fix that, and prove it, not a recital of optimizations.\n\n**A fuller two-minute answer**\n\nClarify and measure: slow how, for whom? Initial load, a specific interaction, or everything; all users or one region or device? I would look at real-user data first (Core Web Vitals: LCP, INP, CLS, plus API latency percentiles by endpoint), then reproduce with the browser Performance panel and network tab, throttled to a mid-range phone.\n\nWhere I would look, by layer:\n- Network: large bundles or images, many sequential requests (waterfalls), missing compression or caching, no CDN.\n- Server and API: slow endpoints at p95, traced down to database queries (missing indexes, N+1) or slow downstream calls.\n- Main thread: long tasks from heavy JavaScript, expensive re-renders, layout thrashing.\n- Rendering: huge DOM lists, layout shifts from images without dimensions.\n\nFixes I would expect to match the evidence: code splitting and lazy loading, image optimization, caching headers, parallelizing requests, adding indexes or batching queries, caching hot data, memoizing or virtualizing in the UI.\n\nConfirming: compare before and after on the same measurements, watch p75/p95 in real-user monitoring after release, and add a performance budget or alert so it does not regress.",
        "xp": 20,
+       "tier": "core",
        "skills": [
         "interview-concepts/security-perf"
        ]
@@ -6011,6 +6201,12 @@
        ],
        "distractors": [
         "    if (!result) {"
+       ],
+       "groups": [
+        [
+         2,
+         3
+        ]
        ],
        "skills": [
         "interview-concepts/practice-lab",
@@ -6247,37 +6443,6 @@
        ]
       },
       {
-       "id": "interview-concepts/practice-lab/fill-in/fill-http-terms",
-       "title": "HTTP vocabulary",
-       "prompt": "Fill in each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Safe, stale, and the 401 vs 403 distinction."
-       ],
-       "explanation": "Safe methods have no side effects, so caches and prefetchers may send them freely. Stale is not the same as useless: a stale copy with an ETag can be revalidated cheaply. 401 means \"who are you?\"; 403 means \"I know who you are, and no\".",
-       "type": "fill",
-       "template": "GET, HEAD and OPTIONS are ___ methods because they do not change server state.\nA cached response older than its max-age is ___, but it can be revalidated.\nA 401 response means the client is not ___.",
-       "blanks": [
-        [
-         "safe"
-        ],
-        [
-         "stale"
-        ],
-        [
-         "authenticated",
-         "authorized",
-         "logged in"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "interview-concepts/practice-lab",
-        "http-semantics"
-       ]
-      },
-      {
        "id": "interview-concepts/practice-lab/fill-in/fill-parameterized",
        "title": "Parameterize the query",
        "prompt": "Complete the code so the search term can never change the structure of the SQL.",
@@ -6329,32 +6494,6 @@
         "interview-concepts/practice-lab",
         "react-rendering",
         "closures"
-       ]
-      },
-      {
-       "id": "interview-concepts/practice-lab/fill-in/fill-cookie-attributes",
-       "title": "A safe session cookie",
-       "prompt": "Fill in the cookie attribute names.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "One hides the cookie from scripts; one limits cross-site sending."
-       ],
-       "explanation": "`HttpOnly` keeps the session away from `document.cookie`, so XSS cannot read it. `Secure` restricts it to HTTPS. `SameSite=Lax` keeps it off cross-site POSTs, the main CSRF defense in modern browsers.",
-       "type": "fill",
-       "template": "Set-Cookie: sid=abc123; ___; Secure; ___=Lax; Path=/",
-       "blanks": [
-        [
-         "HttpOnly"
-        ],
-        [
-         "SameSite"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "interview-concepts/practice-lab",
-        "authentication"
        ]
       },
       {
@@ -6750,8 +6889,8 @@
          "question": "What should the recursive helper take besides the current object?",
          "options": [
           "The key prefix built so far",
-          "The original root object",
-          "The depth limit"
+          "The original root object, for lookups",
+          "The depth limit for nested objects"
          ],
          "answerIndex": 0
         },
@@ -6759,9 +6898,9 @@
          "text": "The helper needs the **prefix**, such as `\"b.d\"`, so it can build full keys. For each entry, the new key is `prefix ? prefix + \".\" + key : key`.",
          "question": "For a value that is a plain object (not an array, not null), what does the helper do?",
          "options": [
-          "Stores it as is",
-          "Recurses into it with the new key as the prefix",
-          "Converts it to JSON"
+          "Stores the nested object as is under the key",
+          "Recurses with the new key as the prefix",
+          "Converts it to a JSON string first"
          ],
          "answerIndex": 1
         },
@@ -6810,9 +6949,9 @@
          "text": "A comment has its own id, so it can be addressed directly: `PATCH /comments/{id}` and `DELETE /comments/{id}`. Never change state with GET.",
          "question": "A popular post has 40,000 comments. How should the list be paginated?",
          "options": [
-          "Return them all",
-          "Cursor pagination: ?limit=20&after=<cursor>, newest first",
-          "Offset pagination with ?page=2000"
+          "Return them all and let the client page through them",
+          "Cursor pages: ?limit=20&after=<cursor>, newest first",
+          "Offset pagination with ?page=2000&perPage=20"
          ],
          "answerIndex": 1
         },
@@ -6820,9 +6959,9 @@
          "text": "Use cursor pagination ordered by `(created_at, id)`, returning `{ items, nextCursor }`. New comments arriving at the top will not cause duplicates, and deep pages stay fast.",
          "question": "A user tries to edit someone else's comment. What should the server return?",
          "options": [
-          "403 Forbidden",
-          "404 Not Found or 403, depending on whether existence should be hidden",
-          "200 with no change"
+          "403 Forbidden, because the user is signed in",
+          "404, or 403 if existence need not be hidden",
+          "200 with the comment left unchanged"
          ],
          "answerIndex": 1
         },
@@ -6854,7 +6993,7 @@
          "options": [
           "WHERE COUNT(*) > 1",
           "HAVING COUNT(*) > 1",
-          "LIMIT 1"
+          "QUALIFY COUNT(*) OVER () > 1"
          ],
          "answerIndex": 1
         },
@@ -6863,7 +7002,7 @@
          "question": "Which rows should the DELETE remove?",
          "options": [
           "Rows whose id is not the minimum id for their email",
-          "Rows whose email appears more than once",
+          "Every row whose email appears more than once in the table",
           "The row with the largest id overall"
          ],
          "answerIndex": 0
@@ -6872,9 +7011,9 @@
          "text": "Delete every row that is not the keeper for its email:\n\n```sql\nDELETE FROM users\nWHERE id NOT IN (SELECT MIN(id) FROM users GROUP BY email);\n```\n\nThe subquery lists one keeper id per email.",
          "question": "How do you stop the bug from creating duplicates again?",
          "options": [
-          "Add a UNIQUE constraint (or unique index) on email",
-          "Run the cleanup every night",
-          "Check for duplicates in the front end"
+          "A UNIQUE index on email",
+          "Run the cleanup job again every night",
+          "Check for duplicates in the sign-up form"
          ],
          "answerIndex": 0
         },
@@ -6904,9 +7043,9 @@
          "text": "The page origin is `https://app.example` and the target is `https://api.example`. The hosts differ, so this is a **cross-origin** request and CORS rules apply.",
          "question": "Will the browser send the POST immediately?",
          "options": [
-          "Yes, POST is always simple",
-          "No, it first sends an OPTIONS preflight because of the JSON content type and Authorization header",
-          "No, cross-origin POSTs are always blocked"
+          "Yes: POST is a simple method, so it is sent directly",
+          "No: the JSON type and Authorization header trigger a preflight",
+          "No: browsers block every cross-origin POST, with or without CORS"
          ],
          "answerIndex": 1
         },
@@ -6914,9 +7053,9 @@
          "text": "The `application/json` content type and the `Authorization` header make this a non-simple request, so the browser sends a preflight:\n\n```text\nOPTIONS /orders\nOrigin: https://app.example\nAccess-Control-Request-Method: POST\nAccess-Control-Request-Headers: authorization, content-type\n```",
          "question": "Which response lets the real request proceed?",
          "options": [
-          "204 with Access-Control-Allow-Origin: https://app.example, Allow-Methods including POST, and Allow-Headers including authorization and content-type",
-          "200 with an empty body and no special headers",
-          "401 Unauthorized"
+          "204 allowing the origin, POST and both headers",
+          "200 with an empty body and no CORS headers at all",
+          "401 Unauthorized, because the preflight carries no token"
          ],
          "answerIndex": 0
         },
@@ -6924,9 +7063,9 @@
          "text": "The server must explicitly allow the origin, method, and headers. It may add `Access-Control-Max-Age` so the browser caches the permission. Then the browser sends the real POST with an `Origin` header.",
          "question": "The POST succeeds on the server, but its response lacks `Access-Control-Allow-Origin`. What happens?",
          "options": [
-          "The page receives the response normally",
-          "The browser blocks the page from reading the response, even though the server processed it",
-          "The browser retries the request"
+          "The page receives the response as normal",
+          "The page cannot read it, though the server ran it",
+          "The browser retries the request with credentials"
          ],
          "answerIndex": 1
         },

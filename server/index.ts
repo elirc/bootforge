@@ -12,19 +12,25 @@ import {
   lessonLocation,
   lessonNeighbors,
   searchContent,
+  getDeepDive,
 } from './content.ts';
 import { recordReveal, recordHint, allProgress, stats, saveResume, setBookmark, isBookmarked, exerciseState, addProjectEvidence, DAILY_GOALS, setDailyGoal, getNote, saveNote, allNotes, NOTE_MAX_CHARS, getProfile, setProfile, clearProfile, PROFILE_GOALS, PROFILE_LEVELS, knownLessons, setLessonKnown, backupDatabase, listBackups, exportData, importData, seenBadges, rememberBadges, setOnboardingPending } from './db.ts';
 import { today, nextAfter, courseCore, lessonEntry, lessonOfExercise, lessonProgress, allLessons, progressMap } from './path.ts';
+import { dailySession, finishSession, weeklyReview, finishWeekly, drillCounts, appendNote } from './path.ts';
 import { registerProjects } from './projects.ts';
 import { registerEngineRoutes } from './engine-routes.ts';
-import { learningOverview, skillCatalog, completeSubmission, scheduleReview, deferReview, gradeWritten, tagMissReason, MISS_REASONS } from './learning.ts';
+import { registerMock } from './mock.ts'; // m-mock: /api/mock
+import { registerItemStats } from './analytics.ts'; // v-grader: /api/item-stats
+import { learningOverview, skillCatalog, completeSubmission, scheduleReview, deferReview, gradeWritten, tagMissReason, MISS_REASONS, cleanupReviews } from './learning.ts';
+import { registerEngineV2Routes, ideaDrillRoute } from './learning-routes.ts';
+import { runGradeOptions } from './ideas.ts'; // k4: grade requests during a generated-set run
 import { activityStats, achievements, practiceSet } from './insights.ts';
 // @ts-ignore - plain JS module shared with tooling
 import { gradeCode, normalizeOutput, runSnippet } from './grade-core.mjs';
 // @ts-ignore - plain JS module shared with tooling
 import { INTERACTIVE_TYPES, gradeInteractive, optionOrder, solutionText, stepsToAuthored, stripCodeTicks } from './interactive-core.mjs';
 import { trackFor } from '../shared/tracks.ts';
-import type { Exercise, GradeResult, InteractiveExercise, MissReason, PracticeMode } from '../shared/types.ts';
+import type { Course, Exercise, GradeResult, InteractiveExercise, MissReason, PracticeMode } from '../shared/types.ts';
 
 /** Skill-check probes: a failed probe measures what the learner hasn't studied yet, so it schedules no review. */
 const isProbe = (req: express.Request) => req.body?.context === 'check';
@@ -52,7 +58,10 @@ const summaryOf = (course: { summary?: string; description: string }) => course.
  * badges earned), so the client can celebrate without extra requests.
  */
 function recordGrade(ex: Exercise, answer: string, out: GradeResult, req: express.Request): GradeResult {
-  const options = { probe: isProbe(req) };
+  // e1-engine: 'review' context (blank-editor review/redo) and the Sure/Not sure tap travel with every grade request.
+  // k4: `origin: 'run:<id>'` of an open checkpoint/review/warm-up run is stored on the submission (runGradeOptions).
+  const options = runGradeOptions(ex.id, req.body?.origin, out.pass, { probe: isProbe(req), context: req.body?.context === 'review' ? 'review' as const : undefined,
+    confidence: req.body?.confidence === 'sure' || req.body?.confidence === 'unsure' ? req.body.confidence as 'sure' | 'unsure' : undefined });
   // A miss causes no moments: skip the before/after bookkeeping entirely.
   if (!out.pass) return completeSubmission(ex, answer, out, undefined, options);
   const before = stats();
@@ -113,10 +122,20 @@ app.get('/api/courses', (_req, res) => {
       types: [...new Set(exercises.map((ex) => ex.type))],
       total,
       solved,
+      archived: archiveInfo(c),
     };
   });
   res.json(list);
 });
+
+/** Archive details for a course, with the replacement courses' titles; null for courses on the path. */
+function archiveInfo(course: Course) {
+  if (!course.archived) return null;
+  return {
+    reason: course.archived.reason, date: course.archived.date ?? null,
+    replacedBy: course.archived.replacedBy.flatMap((id) => { const c = getCourse(id); return c ? [{ id: c.id, title: c.title }] : []; }),
+  };
+}
 
 app.get('/api/courses/:courseId', (req, res) => {
   const course = getCourse(req.params.courseId);
@@ -135,6 +154,7 @@ app.get('/api/courses/:courseId', (req, res) => {
     coreTotal: core.coreTotal,
     coreSolved: core.coreSolved,
     minutesLeft: core.minutesLeft,
+    archived: archiveInfo(course),
     modules: course.modules.map((m) => ({
       id: m.id,
       title: m.title,
@@ -167,6 +187,8 @@ app.get('/api/lessons/:courseId/:moduleId/:lessonId', (req, res) => {
       title: found.lesson.title,
       goal: found.lesson.goal ?? null,
       explanation: found.lesson.explanation,
+      // Optional in-depth notes behind the lesson's "Go deeper" button (content/deep/<course>.json).
+      deep: getDeepDive(courseId, moduleId, lessonId),
       exercises: found.lesson.exercises.map((ex) => ({
         ...toPublic(ex),
         status: progress.get(ex.id)?.status ?? 'new',
@@ -376,6 +398,36 @@ app.get('/api/practice', (req, res) => {
 
 app.get('/api/today', (_req, res) => res.json(today()));
 
+// e2-daily (wave 15): the daily session, its recap, the weekly review, and drills over studied lessons.
+app.get('/api/session', (_req, res) => res.json(dailySession()));
+const noteInput = (body: unknown) => {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const text = typeof b.text === 'string' ? b.text.slice(0, 2000) : undefined;
+  const pick = (key: string) => (typeof b[key] === 'string' ? b[key] as string : undefined);
+  return { text, courseId: pick('courseId'), moduleId: pick('moduleId'), lessonId: pick('lessonId') };
+};
+app.post('/api/session/done', (req, res) => res.json(finishSession(noteInput(req.body))));
+app.post('/api/lesson-reflection', (req, res) => {
+  const { text, courseId, moduleId, lessonId } = noteInput(req.body);
+  if (!text?.trim() || !courseId || !moduleId || !lessonId) return res.status(400).json({ error: 'A lesson and a reflection are required.' });
+  res.json({ ok: appendNote(courseId, moduleId, lessonId, 'Reflection', text) });
+});
+app.get('/api/weekly', (_req, res) => res.json(weeklyReview()));
+app.post('/api/weekly/done', (req, res) => res.json(finishWeekly(noteInput(req.body))));
+app.get('/api/drill', ideaDrillRoute); // k2: ?ideas=<id,id> drills key ideas; otherwise passes on to the next line
+app.get('/api/drill', (req, res) => {
+  const { courseId, difficulty, type, count, skill, lesson } = req.query as Record<string, string | undefined>;
+  if (difficulty && !['1', '2', '3'].includes(difficulty)) return res.status(400).json({ error: 'difficulty must be 1, 2, or 3' });
+  if (type && !EXERCISE_TYPES.includes(type)) return res.status(400).json({ error: `type must be one of ${EXERCISE_TYPES.join(', ')}` });
+  if (courseId && !getCourse(courseId)) return res.status(404).json({ error: 'course not found' });
+  if (skill && !skillCatalog().has(skill)) return res.status(404).json({ error: 'skill not found' });
+  res.json(practiceSet({ mode: 'drill', courseId, difficulty: difficulty ? Number(difficulty) : undefined, type, skill, lesson, count: count ? Number(count) || 10 : 10 }));
+});
+app.get('/api/drill/counts', (req, res) => {
+  const courseId = typeof req.query.courseId === 'string' && getCourse(req.query.courseId) ? req.query.courseId : undefined;
+  res.json(drillCounts(courseId));
+});
+
 app.get('/api/profile', (_req, res) => res.json({ profile: getProfile() }));
 
 app.post('/api/profile', (req, res) => {
@@ -418,6 +470,9 @@ app.post('/api/import', (req, res, next) => {
 
 registerProjects(app);
 registerEngineRoutes(app);
+registerMock(app);
+registerEngineV2Routes(app);
+registerItemStats(app); // v-grader: GET /api/item-stats
 
 // ---- Daily goal ----
 app.post('/api/daily-goal', (req, res) => {
@@ -506,5 +561,8 @@ const onListen = () => {
   console.log(`BootForge server on http://localhost:${PORT}`);
   try { const file = backupDatabase(); if (file) console.log(`[backup] wrote ${file}`); }
   catch (error) { console.warn('[backup] failed:', error); }
+  // After the backup, so the pre-cleanup state is kept: drop reviews that point into never-studied lessons.
+  try { const { removed, retargeted } = cleanupReviews(); if (removed || retargeted) console.log(`[reviews] cleaned up: ${removed} removed, ${retargeted} re-targeted`); }
+  catch (error) { console.warn('[reviews] cleanup failed:', error); }
 };
 if (HOST) app.listen(PORT, HOST, onListen); else app.listen(PORT, onListen);

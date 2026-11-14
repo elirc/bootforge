@@ -61,5 +61,22 @@ export function fnv1a(str) {
   return h;
 }
 
+/**
+ * Add frozen-input tests to a built code exercise whose prompt promises not to mutate its inputs: each argument
+ * list is deep-frozen, so a write into an input throws in the learner's strict-mode module.
+ */
+export function withFrozen(ex, fnName, refFn, argLists) {
+  const tests = argLists.map((args, i) => ({
+    name: `${fnName} leaves its inputs unchanged (frozen inputs${argLists.length > 1 ? ', case ' + (i + 1) : ''})`,
+    code: `
+      const deepFreeze = (o) => { if (o && typeof o === 'object') { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
+      const args = deepFreeze(${JSON.stringify(args)});
+      const got = mod.${fnName}(...args);
+      assert.deepStrictEqual(got, ${JSON.stringify(refFn(...structuredClone(args)))});
+    `,
+  }));
+  return { ...ex, tests: [...ex.tests, ...tests] };
+}
+
 export const round1 = (x) => Math.round(x * 10) / 10;
 export const round2 = (x) => Math.round(x * 100) / 100;

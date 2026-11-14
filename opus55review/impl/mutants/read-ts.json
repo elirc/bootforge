@@ -1,0 +1,54 @@
+{
+ "course": "read-ts",
+ "generatedAt": "2026-11-14T16:28:24.687Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 79,
+ "mutable": 13,
+ "mutants": 50,
+ "killed": 50,
+ "survived": 0,
+ "exercisesWithSurvivors": 0,
+ "byClass": {
+  "mutate-input": {
+   "generated": 2,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 7,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 2,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 4,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 15,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 12,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 4,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 3,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {},
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 62
+}

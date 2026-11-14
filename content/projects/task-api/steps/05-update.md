@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. In a PATCH body, an absent field means keep, null means clear, and a value means set; test presence with Object.hasOwn or `in`, never truthiness. [Absent, null, and a Value](/lesson/crud-updates/patch-semantics/absent-null-value)
+2. Validate both the patch (known fields, types) and the merged record (cross-field rules), and reject unknown fields. [Absent, null, and a Value](/lesson/crud-updates/patch-semantics/absent-null-value)
+3. Updates carry the version the client read and fail with 409 when it is stale, which prevents lost updates. [Update & Delete Handlers](/lesson/project-task-api/handlers/update-delete)
+
 ## Goal
 
 Let clients change a task, and make sure two people editing the same task cannot silently overwrite
@@ -18,7 +26,7 @@ reload and try again.
 
 The body is `{ "version": <number>, ...fields }`.
 
-- `version` is required and must be a whole number, otherwise 400 `validation_failed` naming `version`.
+- `version` is required and must be a whole number, otherwise 422 `validation_failed` naming `version`.
 - The client may change `title`, `description`, `priority`, `dueDate`, `tags` and `status`. Each field
   follows the same rules as on create; `status` must be `todo`, `doing` or `done`.
 - **Only fields that are present change.** A field that is absent keeps its value. `"dueDate": null`
@@ -51,13 +59,13 @@ Build the `SET` list from the fields that are present. The column names must com
 ## Acceptance criteria
 
 - [ ] PATCH changes only the fields it sends, bumps `version`, sets `updatedAt`, and the change is stored
-- [ ] A missing or non-integer `version` is a 400 naming `version`
+- [ ] A missing or non-integer `version` is a 422 naming `version`
 - [ ] An old version is a 409 `version_conflict` with `details.currentVersion`, and the task is unchanged
 - [ ] A version higher than the current one is also a conflict
 - [ ] After a conflict, a retry with the current version succeeds and keeps the other edit
 - [ ] `completedAt` is set when the task becomes done, kept while it stays done, cleared when it leaves done
 - [ ] `"dueDate": null` clears the date; a new `tags` list replaces the old one and is cleaned up
-- [ ] Invalid fields are a 400 and change nothing
+- [ ] Invalid fields are a 422 and change nothing
 - [ ] `id`, `ownerId`, `createdAt` and `completedAt` in the body are ignored
 - [ ] PATCH on an unknown task is a 404 `not_found`
 

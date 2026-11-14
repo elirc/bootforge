@@ -12,7 +12,7 @@
     {
      "id": "scoped-children",
      "title": "Scoping Children to Parents",
-     "explanation": "\n## The URL makes a promise\n\n`GET /projects/1/tasks/102` promises \"task 102 **of project 1**\". The handler has to check the whole chain, not just that task 102 exists:\n\n1. the task belongs to project 1, and\n2. project 1 belongs to the caller's organisation.\n\nIf either link fails, answer **404**, exactly as if the task did not exist. A 403 would confirm that task 102 is real, and a 200 would serve task 102 from project 2 under project 1's URL, or worse, from another tenant.\n\n### Worked example: one query checks the chain\n\n```sql\nSELECT t.id, t.title, t.project_id\nFROM tasks t\nJOIN projects p ON p.id = t.project_id\nWHERE t.id = ? AND t.project_id = ? AND p.org_id = ?\n```\n\nLine by line: the JOIN brings in the parent so its `org_id` can be checked. `t.project_id = ?` binds the task to the project in the URL. `p.org_id = ?` comes from the **authenticated session**, never from the request. A single query means there is no window between \"check\" and \"load\" in which the task could move.\n\n### Moving a child to another parent\n\n`PATCH /tasks/102 { \"projectId\": 4 }` is not a plain field edit. The caller must be allowed to write to **both** the source and the destination parent, the destination must accept children (an archived project should not), and the task usually needs a new `position` at the end of the destination list. Do it in one transaction. (*System Design for CRUD Apps* has a tenant-checked repository move; here the move also re-positions the task and enforces a destination rule.)\n\n### Common mistakes\n\n- Loading the child by id alone and ignoring the parent in the URL.\n- Taking the organisation id from the body or query string.\n- Answering 403 for \"exists but not yours\", which leaks existence.\n- Moving a child without checking access to the destination parent.\n",
+     "explanation": "\n## The URL makes a promise\n\n`GET /projects/1/tasks/102` promises \"task 102 **of project 1**\". The handler has to check the whole chain, not just that task 102 exists:\n\n1. the task belongs to project 1, and\n2. project 1 belongs to the caller's organisation.\n\nIf either link fails, answer **404**, exactly as if the task did not exist. A 403 would confirm that task 102 is real, and a 200 would serve task 102 from project 2 under project 1's URL, or worse, from another tenant. (This is the \"missing or not yours\" row of the [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions).)\n\n### Worked example: one query checks the chain\n\n```sql\nSELECT t.id, t.title, t.project_id\nFROM tasks t\nJOIN projects p ON p.id = t.project_id\nWHERE t.id = ? AND t.project_id = ? AND p.org_id = ?\n```\n\nLine by line: the JOIN brings in the parent so its `org_id` can be checked. `t.project_id = ?` binds the task to the project in the URL. `p.org_id = ?` comes from the **authenticated session**, never from the request. A single query means there is no window between \"check\" and \"load\" in which the task could move.\n\n### Moving a child to another parent\n\n`PATCH /tasks/102 { \"projectId\": 4 }` is not a plain field edit. The caller must be allowed to write to **both** the source and the destination parent, the destination must accept children (an archived project should not), and the task usually needs a new `position` at the end of the destination list. Do it in one transaction. (*System Design for CRUD Apps* has a tenant-checked repository move; here the move also re-positions the task and enforces a destination rule.)\n\n### Many-to-many children: replace the set as a diff\n\nA post's tags (or a task's labels) are links in a join table, `post_tags(post_id, tag_id)`, with a composite primary key so a link exists once. When the editor saves the tag field, do not delete every link and insert them again. Compute the difference (`add` = wanted but not linked, `remove` = linked but not wanted) and apply it in one transaction: `DELETE FROM post_tags WHERE post_id = ? AND tag_id NOT IN (?, ...)`, then `INSERT OR IGNORE` for each wanted tag. Unchanged links are never touched, and readers never see the post without its tags.\n\n### Common mistakes\n\n- Loading the child by id alone and ignoring the parent in the URL.\n- Taking the organisation id from the body or query string.\n- Answering 403 for \"exists but not yours\", which leaks existence.\n- Moving a child without checking access to the destination parent.\n",
      "exercises": [
       {
        "id": "crud-relations/parent-child/scoped-children/quiz-parent-mismatch",
@@ -214,8 +214,8 @@
        "difficulty": 2,
        "xp": 20,
        "language": "js",
-       "starter": "// comments/service.js: comments live under a task, tasks under a project, projects under an organisation.\n// Every function walks the whole chain: a comment reached through the wrong parent is a 404.\n// 'db' holds Maps of id -> row (projects, tasks, comments) and a nextCommentId counter.\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\nconst invalid = (fields) => ({ status: 400, body: { error: { code: 'validation_failed', fields } } });\n\nfunction loadTask(db, user, projectId, taskId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return null;\n  const task = db.tasks.get(taskId);\n  if (!task || task.projectId !== projectId) return null;\n  return task;\n}\n\nfunction loadComment(db, user, projectId, taskId, commentId) {\n  if (!loadTask(db, user, projectId, taskId)) return null;\n  const comment = db.comments.get(commentId);\n  if (!comment || comment.taskId !== taskId) return null;\n  return comment;\n}\n\nfunction checkText(body) {\n  const text = typeof body?.text === 'string' ? body.text.trim() : '';\n  if (text === '') return { error: 'is required' };\n  if (text.length > 2000) return { error: 'must be at most 2000 characters' };\n  return { text };\n}\n\nexport function toResponse(comment) {\n  return {\n    id: comment.id,\n    taskId: comment.taskId,\n    authorId: comment.authorId,\n    text: comment.text,\n    createdAt: comment.createdAt,\n    editedAt: comment.editedAt,\n  };\n}\n\n// POST /projects/:projectId/tasks/:taskId/comments\nexport function createComment(db, user, projectId, taskId, body, now) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const comment = { id: db.nextCommentId++, taskId, authorId: user.id, text: checked.text, createdAt: now, editedAt: null };\n  db.comments.set(comment.id, comment);\n  return { status: 201, body: toResponse(comment) };\n}\n\n// GET /projects/:projectId/tasks/:taskId/comments?authorId=   (oldest first)\nexport function listComments(db, user, projectId, taskId, query = {}) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  let authorId = null;\n  if (query.authorId !== undefined) {\n    authorId = Number(query.authorId);\n    if (!Number.isInteger(authorId) || authorId <= 0) return invalid({ authorId: 'must be a positive integer' });\n  }\n  const items = [...db.comments.values()]\n    .filter((comment) => comment.taskId === taskId)\n    .filter((comment) => authorId === null || comment.authorId === authorId)\n    .sort((a, b) => a.id - b.id)\n    .map(toResponse);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// PATCH /projects/:projectId/tasks/:taskId/comments/:commentId   (only the author may edit)\nexport function updateComment(db, user, projectId, taskId, commentId, body, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.authorId !== user.id) return { status: 403, body: { error: { code: 'not_author' } } };\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const next = { ...comment, text: checked.text, editedAt: now };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
-       "solution": "// comments/service.js: comments live under a task, tasks under a project, projects under an organisation.\n// Every function walks the whole chain: a comment reached through the wrong parent is a 404.\n// 'db' holds Maps of id -> row (projects, tasks, comments) and a nextCommentId counter.\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\nconst invalid = (fields) => ({ status: 400, body: { error: { code: 'validation_failed', fields } } });\n\nfunction loadTask(db, user, projectId, taskId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return null;\n  const task = db.tasks.get(taskId);\n  if (!task || task.projectId !== projectId) return null;\n  return task;\n}\n\nfunction loadComment(db, user, projectId, taskId, commentId) {\n  if (!loadTask(db, user, projectId, taskId)) return null;\n  const comment = db.comments.get(commentId);\n  if (!comment || comment.taskId !== taskId) return null;\n  return comment;\n}\n\nfunction checkText(body) {\n  const text = typeof body?.text === 'string' ? body.text.trim() : '';\n  if (text === '') return { error: 'is required' };\n  if (text.length > 2000) return { error: 'must be at most 2000 characters' };\n  return { text };\n}\n\nexport function toResponse(comment) {\n  return {\n    id: comment.id,\n    taskId: comment.taskId,\n    authorId: comment.authorId,\n    text: comment.text,\n    createdAt: comment.createdAt,\n    editedAt: comment.editedAt,\n    resolvedAt: comment.resolvedAt,\n    resolvedBy: comment.resolvedBy,\n  };\n}\n\n// POST /projects/:projectId/tasks/:taskId/comments\nexport function createComment(db, user, projectId, taskId, body, now) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const comment = { id: db.nextCommentId++, taskId, authorId: user.id, text: checked.text, createdAt: now, editedAt: null, resolvedAt: null, resolvedBy: null };\n  db.comments.set(comment.id, comment);\n  return { status: 201, body: toResponse(comment) };\n}\n\n// GET /projects/:projectId/tasks/:taskId/comments?authorId=   (oldest first)\nexport function listComments(db, user, projectId, taskId, query = {}) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  let authorId = null;\n  if (query.authorId !== undefined) {\n    authorId = Number(query.authorId);\n    if (!Number.isInteger(authorId) || authorId <= 0) return invalid({ authorId: 'must be a positive integer' });\n  }\n  let resolved = null;\n  if (query.resolved !== undefined) {\n    if (query.resolved !== 'true' && query.resolved !== 'false') return invalid({ resolved: 'must be true or false' });\n    resolved = query.resolved === 'true';\n  }\n  const items = [...db.comments.values()]\n    .filter((comment) => comment.taskId === taskId)\n    .filter((comment) => authorId === null || comment.authorId === authorId)\n    .filter((comment) => resolved === null || (comment.resolvedAt !== null) === resolved)\n    .sort((a, b) => a.id - b.id)\n    .map(toResponse);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// PATCH /projects/:projectId/tasks/:taskId/comments/:commentId   (only the author may edit)\nexport function updateComment(db, user, projectId, taskId, commentId, body, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.authorId !== user.id) return { status: 403, body: { error: { code: 'not_author' } } };\n  if (comment.resolvedAt !== null) return { status: 409, body: { error: { code: 'comment_resolved' } } };\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const next = { ...comment, text: checked.text, editedAt: now };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n// POST /projects/:projectId/tasks/:taskId/comments/:commentId/resolve\nexport function resolveComment(db, user, projectId, taskId, commentId, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.resolvedAt !== null) return { status: 200, body: toResponse(comment) };\n  const next = { ...comment, resolvedAt: now, resolvedBy: user.id };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
+       "starter": "// comments/service.js: comments live under a task, tasks under a project, projects under an organisation.\n// Every function walks the whole chain: a comment reached through the wrong parent is a 404.\n// 'db' holds Maps of id -> row (projects, tasks, comments) and a nextCommentId counter.\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\n// House conventions: a body field that breaks a rule is 422; a query value that cannot be read is 400.\nconst invalid = (fields) => ({ status: 422, body: { error: { code: 'validation_failed', fields } } });\nconst badQuery = (fields) => ({ status: 400, body: { error: { code: 'validation_failed', fields } } });\n\nfunction loadTask(db, user, projectId, taskId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return null;\n  const task = db.tasks.get(taskId);\n  if (!task || task.projectId !== projectId) return null;\n  return task;\n}\n\nfunction loadComment(db, user, projectId, taskId, commentId) {\n  if (!loadTask(db, user, projectId, taskId)) return null;\n  const comment = db.comments.get(commentId);\n  if (!comment || comment.taskId !== taskId) return null;\n  return comment;\n}\n\nfunction checkText(body) {\n  const text = typeof body?.text === 'string' ? body.text.trim() : '';\n  if (text === '') return { error: 'is required' };\n  if (text.length > 2000) return { error: 'must be at most 2000 characters' };\n  return { text };\n}\n\nexport function toResponse(comment) {\n  return {\n    id: comment.id,\n    taskId: comment.taskId,\n    authorId: comment.authorId,\n    text: comment.text,\n    createdAt: comment.createdAt,\n    editedAt: comment.editedAt,\n  };\n}\n\n// POST /projects/:projectId/tasks/:taskId/comments\nexport function createComment(db, user, projectId, taskId, body, now) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const comment = { id: db.nextCommentId++, taskId, authorId: user.id, text: checked.text, createdAt: now, editedAt: null };\n  db.comments.set(comment.id, comment);\n  return { status: 201, body: toResponse(comment) };\n}\n\n// GET /projects/:projectId/tasks/:taskId/comments?authorId=   (oldest first)\nexport function listComments(db, user, projectId, taskId, query = {}) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  let authorId = null;\n  if (query.authorId !== undefined) {\n    authorId = Number(query.authorId);\n    if (!Number.isInteger(authorId) || authorId <= 0) return badQuery({ authorId: 'must be a positive integer' });\n  }\n  const items = [...db.comments.values()]\n    .filter((comment) => comment.taskId === taskId)\n    .filter((comment) => authorId === null || comment.authorId === authorId)\n    .sort((a, b) => a.id - b.id)\n    .map(toResponse);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// PATCH /projects/:projectId/tasks/:taskId/comments/:commentId   (only the author may edit)\nexport function updateComment(db, user, projectId, taskId, commentId, body, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.authorId !== user.id) return { status: 403, body: { error: { code: 'not_author' } } };\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const next = { ...comment, text: checked.text, editedAt: now };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
+       "solution": "// comments/service.js: comments live under a task, tasks under a project, projects under an organisation.\n// Every function walks the whole chain: a comment reached through the wrong parent is a 404.\n// 'db' holds Maps of id -> row (projects, tasks, comments) and a nextCommentId counter.\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\n// House conventions: a body field that breaks a rule is 422; a query value that cannot be read is 400.\nconst invalid = (fields) => ({ status: 422, body: { error: { code: 'validation_failed', fields } } });\nconst badQuery = (fields) => ({ status: 400, body: { error: { code: 'validation_failed', fields } } });\n\nfunction loadTask(db, user, projectId, taskId) {\n  const project = db.projects.get(projectId);\n  if (!project || project.orgId !== user.orgId) return null;\n  const task = db.tasks.get(taskId);\n  if (!task || task.projectId !== projectId) return null;\n  return task;\n}\n\nfunction loadComment(db, user, projectId, taskId, commentId) {\n  if (!loadTask(db, user, projectId, taskId)) return null;\n  const comment = db.comments.get(commentId);\n  if (!comment || comment.taskId !== taskId) return null;\n  return comment;\n}\n\nfunction checkText(body) {\n  const text = typeof body?.text === 'string' ? body.text.trim() : '';\n  if (text === '') return { error: 'is required' };\n  if (text.length > 2000) return { error: 'must be at most 2000 characters' };\n  return { text };\n}\n\nexport function toResponse(comment) {\n  return {\n    id: comment.id,\n    taskId: comment.taskId,\n    authorId: comment.authorId,\n    text: comment.text,\n    createdAt: comment.createdAt,\n    editedAt: comment.editedAt,\n    resolvedAt: comment.resolvedAt,\n    resolvedBy: comment.resolvedBy,\n  };\n}\n\n// POST /projects/:projectId/tasks/:taskId/comments\nexport function createComment(db, user, projectId, taskId, body, now) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const comment = { id: db.nextCommentId++, taskId, authorId: user.id, text: checked.text, createdAt: now, editedAt: null, resolvedAt: null, resolvedBy: null };\n  db.comments.set(comment.id, comment);\n  return { status: 201, body: toResponse(comment) };\n}\n\n// GET /projects/:projectId/tasks/:taskId/comments?authorId=   (oldest first)\nexport function listComments(db, user, projectId, taskId, query = {}) {\n  if (!loadTask(db, user, projectId, taskId)) return notFound;\n  let authorId = null;\n  if (query.authorId !== undefined) {\n    authorId = Number(query.authorId);\n    if (!Number.isInteger(authorId) || authorId <= 0) return badQuery({ authorId: 'must be a positive integer' });\n  }\n  let resolved = null;\n  if (query.resolved !== undefined) {\n    if (query.resolved !== 'true' && query.resolved !== 'false') return badQuery({ resolved: 'must be true or false' });\n    resolved = query.resolved === 'true';\n  }\n  const items = [...db.comments.values()]\n    .filter((comment) => comment.taskId === taskId)\n    .filter((comment) => authorId === null || comment.authorId === authorId)\n    .filter((comment) => resolved === null || (comment.resolvedAt !== null) === resolved)\n    .sort((a, b) => a.id - b.id)\n    .map(toResponse);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// PATCH /projects/:projectId/tasks/:taskId/comments/:commentId   (only the author may edit)\nexport function updateComment(db, user, projectId, taskId, commentId, body, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.authorId !== user.id) return { status: 403, body: { error: { code: 'not_author' } } };\n  if (comment.resolvedAt !== null) return { status: 409, body: { error: { code: 'comment_resolved' } } };\n  const checked = checkText(body);\n  if (checked.error) return invalid({ text: checked.error });\n  const next = { ...comment, text: checked.text, editedAt: now };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n// POST /projects/:projectId/tasks/:taskId/comments/:commentId/resolve\nexport function resolveComment(db, user, projectId, taskId, commentId, now) {\n  const comment = loadComment(db, user, projectId, taskId, commentId);\n  if (!comment) return notFound;\n  if (comment.resolvedAt !== null) return { status: 200, body: toResponse(comment) };\n  const next = { ...comment, resolvedAt: now, resolvedBy: user.id };\n  db.comments.set(commentId, next);\n  return { status: 200, body: toResponse(next) };\n}\n",
        "tests": [
         {
          "name": "new: a new comment is unresolved and the response says so",
@@ -247,11 +247,11 @@
         },
         {
          "name": "existing: create validates the text and checks the chain",
-         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const fields = (r) => r.body.error.fields; assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, { text: '   ' }, T1)), { text: 'is required' }); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, {}, T1)), { text: 'is required' }); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, { text: 'x'.repeat(2001) }, T1)), { text: 'must be at most 2000 characters' }); assert.deepStrictEqual(mod.createComment(db, ana, 2, 10, { text: 'x' }, T1), NOT_FOUND); assert.deepStrictEqual(mod.createComment(db, ana, 3, 30, { text: 'x' }, T1), NOT_FOUND); assert.equal(db.comments.size, 0); const ok = mod.createComment(db, bo, 1, 10, { text: 'ok' }, T1); assert.equal(ok.status, 201); assert.equal(ok.body.authorId, 2); assert.equal(ok.body.taskId, 10);"
+         "code": "assert.equal(typeof mod.createComment, 'function', 'export a function named createComment'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const fields = (r) => r.body.error.fields; assert.equal(mod.createComment(db, ana, 1, 10, { text: '   ' }, T1).status, 422); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, { text: '   ' }, T1)), { text: 'is required' }); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, {}, T1)), { text: 'is required' }); assert.deepStrictEqual(fields(mod.createComment(db, ana, 1, 10, { text: 'x'.repeat(2001) }, T1)), { text: 'must be at most 2000 characters' }); assert.equal(mod.createComment(db, ana, 1, 11, { text: 'y'.repeat(2000) }, T1).status, 201); db.comments.clear(); assert.deepStrictEqual(mod.createComment(db, ana, 2, 10, { text: 'x' }, T1), NOT_FOUND); assert.deepStrictEqual(mod.createComment(db, ana, 3, 30, { text: 'x' }, T1), NOT_FOUND); assert.equal(db.comments.size, 0); const ok = mod.createComment(db, bo, 1, 10, { text: 'ok' }, T1); assert.equal(ok.status, 201); assert.equal(ok.body.authorId, 2); assert.equal(ok.body.taskId, 10);"
         },
         {
          "name": "existing: the list is scoped to the task, oldest first, with the author filter",
-         "code": "assert.equal(typeof mod.listComments, 'function', 'export a function named listComments'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const a = add(ana, 10, 'a'); const b = add(bo, 10, 'b'); add(ana, 11, 'c'); const d = add(ana, 10, 'd'); assert.deepStrictEqual(listIds({}), [a.id, b.id, d.id]); assert.deepStrictEqual(listIds({ authorId: '2' }), [b.id]); assert.equal(mod.listComments(db, ana, 1, 10, { authorId: '1' }).body.total, 2); assert.deepStrictEqual(mod.listComments(db, ana, 1, 10, { authorId: 'x' }).body.error.fields, { authorId: 'must be a positive integer' }); assert.deepStrictEqual(mod.listComments(db, ana, 2, 10), NOT_FOUND); assert.deepStrictEqual(mod.listComments(db, eve, 1, 10), NOT_FOUND); assert.deepStrictEqual(mod.listComments(db, ana, 2, 20).body, { items: [], total: 0 });"
+         "code": "assert.equal(typeof mod.listComments, 'function', 'export a function named listComments'); const db = { projects: new Map([[1, { id: 1, orgId: 1 }], [2, { id: 2, orgId: 1 }], [3, { id: 3, orgId: 2 }]]), tasks: new Map([[10, { id: 10, projectId: 1 }], [11, { id: 11, projectId: 1 }], [20, { id: 20, projectId: 2 }], [30, { id: 30, projectId: 3 }]]), comments: new Map(), nextCommentId: 1 }; const ana = { id: 1, orgId: 1 }; const bo = { id: 2, orgId: 1 }; const eve = { id: 9, orgId: 2 }; const T1 = '2026-05-01T09:00:00Z'; const T2 = '2026-05-02T09:00:00Z'; const T3 = '2026-05-03T09:00:00Z'; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; const add = (user, taskId, text) => mod.createComment(db, user, db.tasks.get(taskId).projectId, taskId, { text }, T1).body; const listIds = (query) => mod.listComments(db, ana, 1, 10, query).body.items.map((c) => c.id); const a = add(ana, 10, 'a'); const b = add(bo, 10, 'b'); add(ana, 11, 'c'); const d = add(ana, 10, 'd'); assert.deepStrictEqual(listIds({}), [a.id, b.id, d.id]); assert.deepStrictEqual(listIds({ authorId: '2' }), [b.id]); assert.equal(mod.listComments(db, ana, 1, 10, { authorId: '1' }).body.total, 2); assert.deepStrictEqual(mod.listComments(db, ana, 1, 10, { authorId: 'x' }).body.error.fields, { authorId: 'must be a positive integer' }); assert.equal(mod.listComments(db, ana, 1, 10, { authorId: '0' }).status, 400); assert.deepStrictEqual(mod.listComments(db, ana, 2, 10), NOT_FOUND); assert.deepStrictEqual(mod.listComments(db, eve, 1, 10), NOT_FOUND); assert.deepStrictEqual(mod.listComments(db, ana, 2, 20).body, { items: [], total: 0 });"
         },
         {
          "name": "existing: only the author edits, through the right parents",
@@ -263,12 +263,448 @@
         "`resolveComment` loads through `loadComment`, so every wrong-parent case is already a 404. Return early when the comment is resolved already, otherwise store a spread copy with the two new values. In `listComments`, parse `query.resolved` the way `authorId` is parsed: validate, then turn it into `true`, `false` or `null`.",
         "Shape of the key lines: `.filter((comment) => resolved === null || (comment.resolvedAt !== null) === resolved)` in the list, and in `updateComment`, directly after the author check, `if (comment.resolvedAt !== null) return { status: 409, body: { error: { code: 'comment_resolved' } } };`."
        ],
-       "explanation": "The two fields are added where a comment is created and where it is serialised, the new operation reuses `loadComment` so it inherits the whole parent-chain check, and the list parses the query value before it filters. Returning early for an already resolved comment keeps the first resolver and makes a retried request harmless. The order in `updateComment` is 404, then 403, then 409, then 400, so a non-author learns nothing new about the comment. The most common wrong approach looks the comment up by id alone inside `resolveComment`: the happy path works, and any user can then resolve a comment in another organisation by guessing its id.",
+       "explanation": "The two fields are added where a comment is created and where it is serialised, the new operation reuses `loadComment` so it inherits the whole parent-chain check, and the list parses the query value before it filters. Returning early for an already resolved comment keeps the first resolver and makes a retried request harmless. The order in `updateComment` is 404, then 403, then 409, then 422, so a non-author learns nothing new about the comment. The most common wrong approach looks the comment up by id alone inside `resolveComment`: the happy path works, and any user can then resolve a comment in another organisation by guessing its id.",
        "format": "ticket",
        "skills": [
         "crud-relations/parent-child",
         "authorization",
         "crud-validation"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/diff-tags",
+       "type": "code",
+       "title": "Diff two tag lists",
+       "prompt": "Export `diffTags(current, next)` returning `{ add, remove }`: the tags in `next` that are not in `current`, and the tags in `current` that are not in `next`. Sort both arrays alphabetically and ignore duplicates. Do not modify the inputs (the tests freeze them).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function diffTags(current, next) {\n  // your code here\n}\n",
+       "solution": "export function diffTags(current, next) {\n  const cur = new Set(current);\n  const nxt = new Set(next);\n  return {\n    add: [...nxt].filter((tag) => !cur.has(tag)).sort(),\n    remove: [...cur].filter((tag) => !nxt.has(tag)).sort(),\n  };\n}",
+       "tests": [
+        {
+         "name": "diffTags([\"js\",\"node\",\"web\"], [\"sqlite\",\"node\"]) → {\"add\":[\"sqlite\"],\"remove\":[\"js\",\"web\"]} (inputs frozen)",
+         "input": [
+          [
+           "js",
+           "node",
+           "web"
+          ],
+          [
+           "sqlite",
+           "node"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.diffTags, 'function', 'export a function named diffTags');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[\"js\",\"node\",\"web\"],[\"sqlite\",\"node\"]]);\n      let got;\n      try { got = mod.diffTags(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('diffTags must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"add\":[\"sqlite\"],\"remove\":[\"js\",\"web\"]});\n    "
+        },
+        {
+         "name": "diffTags([], [\"b\",\"a\",\"b\"]) → {\"add\":[\"a\",\"b\"],\"remove\":[]} (inputs frozen)",
+         "input": [
+          [],
+          [
+           "b",
+           "a",
+           "b"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.diffTags, 'function', 'export a function named diffTags');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[],[\"b\",\"a\",\"b\"]]);\n      let got;\n      try { got = mod.diffTags(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('diffTags must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"add\":[\"a\",\"b\"],\"remove\":[]});\n    "
+        },
+        {
+         "name": "diffTags([\"x\"], [\"x\"]) → {\"add\":[],\"remove\":[]} (inputs frozen)",
+         "input": [
+          [
+           "x"
+          ],
+          [
+           "x"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.diffTags, 'function', 'export a function named diffTags');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[\"x\"],[\"x\"]]);\n      let got;\n      try { got = mod.diffTags(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('diffTags must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"add\":[],\"remove\":[]});\n    "
+        },
+        {
+         "name": "diffTags([\"z\",\"y\"], []) → {\"add\":[],\"remove\":[\"y\",\"z\"]} (inputs frozen)",
+         "input": [
+          [
+           "z",
+           "y"
+          ],
+          []
+         ],
+         "code": "\n      assert.equal(typeof mod.diffTags, 'function', 'export a function named diffTags');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[\"z\",\"y\"],[]]);\n      let got;\n      try { got = mod.diffTags(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('diffTags must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"add\":[],\"remove\":[\"y\",\"z\"]});\n    "
+        }
+       ],
+       "hints": [
+        "Two sets, two filters.",
+        "Spread a `Set` into an array before `filter` and `sort`, so the inputs stay untouched."
+       ],
+       "explanation": "Sets make each membership test cheap and drop duplicates for free. The diff is what the transaction applies: only `add` is inserted and only `remove` is deleted, so unchanged links are left alone.",
+       "skills": [
+        "crud-relations/parent-child",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/set-post-tags",
+       "type": "code",
+       "title": "Replace a post's tags as a diff (real SQLite)",
+       "prompt": "Export `setPostTags(db, postId, names)` for `posts(id, title)`, `tags(id, name UNIQUE)` and `post_tags(post_id, tag_id)` (composite primary key). `names` are already normalised and may repeat.\n\n- Missing post → `null`, and nothing is written.\n- Otherwise, in ONE transaction: create missing tags (`INSERT OR IGNORE`), delete this post's links to tags that are not wanted, and link every wanted tag (`INSERT OR IGNORE`). Links that stay must not be deleted and re-inserted.\n- Return the unique names, sorted. On an error, roll back and rethrow.\n\nUse placeholders for every value, one `?` per id in a `NOT IN` list.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function setPostTags(db, postId, names) {\n  // your code here\n}\n",
+       "solution": "export function setPostTags(db, postId, names) {\n  if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) return null;\n  const wanted = [...new Set(names)];\n  db.exec('BEGIN');\n  try {\n    const ids = wanted.map((name) => {\n      db.prepare('INSERT OR IGNORE INTO tags(name) VALUES (?)').run(name);\n      return db.prepare('SELECT id FROM tags WHERE name = ?').get(name).id;\n    });\n    const keep = ids.length ? ' AND tag_id NOT IN (' + ids.map(() => '?').join(', ') + ')' : '';\n    db.prepare('DELETE FROM post_tags WHERE post_id = ?' + keep).run(postId, ...ids);\n    const link = db.prepare('INSERT OR IGNORE INTO post_tags(post_id, tag_id) VALUES (?, ?)');\n    for (const id of ids) link.run(postId, id);\n    db.exec('COMMIT');\n  } catch (error) {\n    db.exec('ROLLBACK');\n    throw error;\n  }\n  return wanted.sort();\n}",
+       "tests": [
+        {
+         "name": "links new tags and drops unwanted ones",
+         "code": "assert.equal(typeof mod.setPostTags, 'function', 'export a function named setPostTags'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE posts(id INTEGER PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(post_id, tag_id)); INSERT INTO posts VALUES (1,'Intro'),(2,'Deep dive'); INSERT INTO tags VALUES (1,'js'),(2,'node'),(3,'web'); INSERT INTO post_tags VALUES (1,1),(1,2),(1,3),(2,1);\"); const names = (p) => db.prepare('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name').all(p).map((r) => r.name); assert.deepStrictEqual(mod.setPostTags(db, 1, ['node', 'sqlite', 'node']), ['node', 'sqlite']); assert.deepStrictEqual(names(1), ['node', 'sqlite']); assert.deepStrictEqual(names(2), ['js'], 'other posts keep their links'); assert.equal(db.prepare(\"SELECT COUNT(*) AS n FROM tags WHERE name = 'js'\").get().n, 1, 'tags themselves are not deleted');"
+        },
+        {
+         "name": "a link that stays is not deleted and re-inserted",
+         "code": "assert.equal(typeof mod.setPostTags, 'function', 'export a function named setPostTags'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE posts(id INTEGER PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(post_id, tag_id)); INSERT INTO posts VALUES (1,'Intro'),(2,'Deep dive'); INSERT INTO tags VALUES (1,'js'),(2,'node'),(3,'web'); INSERT INTO post_tags VALUES (1,1),(1,2),(1,3),(2,1);\"); const names = (p) => db.prepare('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name').all(p).map((r) => r.name); const rowid = () => db.prepare('SELECT rowid AS r FROM post_tags WHERE post_id = 1 AND tag_id = 2').get().r; const before = rowid(); mod.setPostTags(db, 1, ['node', 'web']); assert.equal(rowid(), before, 'the node link must be left alone'); assert.deepStrictEqual(names(1), ['node', 'web']);"
+        },
+        {
+         "name": "an empty list clears the links; a missing post is null",
+         "code": "assert.equal(typeof mod.setPostTags, 'function', 'export a function named setPostTags'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE posts(id INTEGER PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(post_id, tag_id)); INSERT INTO posts VALUES (1,'Intro'),(2,'Deep dive'); INSERT INTO tags VALUES (1,'js'),(2,'node'),(3,'web'); INSERT INTO post_tags VALUES (1,1),(1,2),(1,3),(2,1);\"); const names = (p) => db.prepare('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name').all(p).map((r) => r.name); assert.deepStrictEqual(mod.setPostTags(db, 1, []), []); assert.deepStrictEqual(names(1), []); assert.equal(mod.setPostTags(db, 42, ['x']), null); assert.equal(db.prepare(\"SELECT COUNT(*) AS n FROM tags WHERE name = 'x'\").get().n, 0);"
+        },
+        {
+         "name": "a failure rolls back every change",
+         "code": "assert.equal(typeof mod.setPostTags, 'function', 'export a function named setPostTags'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE posts(id INTEGER PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(post_id, tag_id)); INSERT INTO posts VALUES (1,'Intro'),(2,'Deep dive'); INSERT INTO tags VALUES (1,'js'),(2,'node'),(3,'web'); INSERT INTO post_tags VALUES (1,1),(1,2),(1,3),(2,1);\"); const names = (p) => db.prepare('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name').all(p).map((r) => r.name); db.exec(\"CREATE TRIGGER boom BEFORE INSERT ON post_tags WHEN (SELECT name FROM tags WHERE id = NEW.tag_id) = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END;\"); assert.throws(() => mod.setPostTags(db, 1, ['node', 'boom']), /boom/); assert.deepStrictEqual(names(1), ['js', 'node', 'web']); assert.equal(db.prepare(\"SELECT COUNT(*) AS n FROM tags WHERE name = 'boom'\").get().n, 0); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.setPostTags, 'function', 'export a function named setPostTags'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE posts(id INTEGER PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE post_tags(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(post_id, tag_id)); INSERT INTO posts VALUES (1,'Intro'),(2,'Deep dive'); INSERT INTO tags VALUES (1,'js'),(2,'node'),(3,'web'); INSERT INTO post_tags VALUES (1,1),(1,2),(1,3),(2,1);\"); const names = (p) => db.prepare('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name').all(p).map((r) => r.name); const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.setPostTags(db, 2, [\"it's\", 'node']); assert.ok(sqls.every((s) => !/it's|node|\\b2\\b/.test(s)), 'use placeholders: ' + sqls.join(' | ')); assert.deepStrictEqual(names(2), [\"it's\", 'node']);"
+        }
+       ],
+       "hints": [
+        "De-duplicate with a `Set`, check the post, then open the transaction.",
+        "Resolve every wanted name to an id first (`INSERT OR IGNORE`, then `SELECT id`). The DELETE then keeps exactly those ids with `NOT IN (?, ...)`; with no wanted tags it has no `NOT IN` part.",
+        "`INSERT OR IGNORE` on the link table skips links that already exist, which is what leaves unchanged links alone."
+       ],
+       "explanation": "Replacing a set as a diff touches only what changed: stale links are deleted, new ones inserted, and the rest keep their rows (and anything that hangs off them, such as a created-at). One transaction makes the change atomic, so a failure leaves the old tags in place and readers never see an empty list. One placeholder per id keeps the `NOT IN` list parameterised however many tags there are.",
+       "skills": [
+        "crud-relations/parent-child",
+        "sql-transactions",
+        "schema-design"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/scoped-children/explain-scoped-children",
+       "type": "written",
+       "title": "Explain: children through their parents",
+       "prompt": "In 2–3 sentences, explain how `GET /projects/1/tasks/102` decides whether to return the task, and what it answers when a link of the chain fails.",
+       "solution": "It loads the task with one query that joins the parent and checks the whole chain: task 102 belongs to project 1, and project 1 belongs to the caller's organisation from the session. If any link fails it answers 404, exactly like a missing task, because a 403 or a task served from another parent would confirm or leak the record.",
+       "rubric": [
+        {
+         "id": "whole-chain",
+         "label": "One query checks the whole chain: child in that parent, parent in the caller's organisation (from the session)."
+        },
+        {
+         "id": "why-404",
+         "label": "Any broken link is a 404 like a missing record, because another answer leaks that the id exists."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which two links does the URL promise?"
+       ],
+       "explanation": "The URL names every parent, and every parent is part of the authorization. Checking the chain in one query leaves no gap between check and load.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "multi-tenancy",
+     "title": "Multi-Tenant Data Across Relationships",
+     "explanation": "\n## Retrieve first: the tenant-scoped repository\n\n*System Design for CRUD Apps* put `tenant_id` on every row and built one repository per request, bound to the tenant from the session, so route code cannot forget the filter ([Tenant scoping in the repository layer](/lesson/system-design-crud/multi-tenancy/tenant-scoping)). This lesson follows that rule through the relationships of this course, and into the reads that do not go through a repository.\n\n## Links stay inside one tenant\n\nParents and children are scoped through each other (the previous lesson). Many-to-many links need the same care: a task of tenant 10 must never carry a label of tenant 20, even though both ids exist. Give the join table its own `tenant_id`, and create a link only when **both** ends belong to the caller's tenant, checked in the write itself:\n\n```sql\nINSERT OR IGNORE INTO task_labels(task_id, label_id, tenant_id)\nSELECT t.id, l.id, t.tenant_id\nFROM tasks t JOIN labels l ON l.tenant_id = t.tenant_id\nWHERE t.id = ? AND l.id = ? AND t.tenant_id = ?\n```\n\nLine by line: the `SELECT` finds a row only when the task and the label exist **and** share the caller's tenant, so a foreign label produces nothing to insert. The API answers that case with the same 404 as a missing label ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)). Moves between parents work the same way: both the source and the destination must be in the tenant.\n\n## Unique per tenant\n\nTwo customers may both have a project called \"Website\". Uniqueness is a rule **inside** a tenant: `CREATE UNIQUE INDEX ... ON projects(tenant_id, lower(name))`. A global `UNIQUE(name)` blocks the second customer and, through its error, tells them that another tenant has one.\n\n## Where filters go missing\n\nSingle-record endpoints usually go through the repository and are right. Leaks come from the reads that do not: **reports, exports, admin jobs and caches**. A dashboard query joins three tables and filters one; a CSV export is written in a hurry; a cache key has the date but not the tenant. Child tables carry their own `tenant_id` precisely so that a report can filter the table it counts.\n\n## A second guard in the database: row-level security\n\nPostgreSQL can enforce the rule itself. `ALTER TABLE projects ENABLE ROW LEVEL SECURITY` and `CREATE POLICY tenant_isolation ON projects USING (tenant_id = current_setting('app.tenant_id')::int)` make every query see only the rows of the tenant the app set for the transaction (`SET LOCAL app.tenant_id = '10'`). A forgotten `WHERE` in a report then returns nothing instead of every customer's rows. RLS is a backstop, not a replacement: the application still scopes its queries, and its database role must not bypass the policies. (SQLite has no RLS, so the exercises scope in SQL.)\n\n### Common mistakes\n\n- A join table without `tenant_id`, or a link created after checking only one of its ends.\n- Global unique constraints on names, slugs or emails that are unique only inside a tenant.\n- A report or export that filters the parent table but not the child table it counts.\n- Cache keys, file paths and search indexes without the tenant id.\n",
+     "exercises": [
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/quiz-tenant-from-session",
+       "type": "quiz",
+       "title": "Retrieve: Where the tenant id comes from",
+       "prompt": "A request arrives with the header `X-Tenant-Id: 20`, but the signed-in user is a member of tenant 10 only. Which tenant do the queries use?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Tenant 10, from the session after its membership check",
+        "Tenant 20, because the request header names it explicitly",
+        "Both, merging their rows into one response",
+        "Neither: answer 400, because the header and the session disagree"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Which of the two values can the client change freely?"
+       ],
+       "explanation": "The tenant comes from the authenticated session, where the server checked the membership. A header is input the client controls; trusting it lets anyone read any tenant by changing a number.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization"
+       ],
+       "retrieves": "system-design-crud/multi-tenancy/tenant-scoped-repository",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/tenant-repo",
+       "type": "code",
+       "title": "Retrieve: A tenant-bound repository with a report (real SQLite)",
+       "prompt": "Export `repoFor(db, tenantId)` for `projects(id, tenant_id, name)` and `tasks(id, tenant_id, project_id, status)`. Return an object whose methods only ever see `tenantId`'s rows:\n\n- `getProject(id)` → `{ id, name }` or `null`;\n- `renameProject(id, name)` → `true` when a row of this tenant was renamed, else `false` (and nothing changes);\n- `statusCounts()` → `[{ status, n }]` for this tenant's tasks, ordered by status: the report filters `tasks` by its own `tenant_id`.\n\nEvery statement filters by `tenant_id` with a bound parameter (one query per method call).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function repoFor(db, tenantId) {\n  // your code here\n}\n",
+       "solution": "export function repoFor(db, tenantId) {\n  return {\n    getProject(id) {\n      const row = db.prepare('SELECT id, name FROM projects WHERE id = ? AND tenant_id = ?').get(id, tenantId);\n      return row ? { id: row.id, name: row.name } : null;\n    },\n    renameProject(id, name) {\n      return db.prepare('UPDATE projects SET name = ? WHERE id = ? AND tenant_id = ?').run(name, id, tenantId).changes === 1;\n    },\n    statusCounts() {\n      return db.prepare('SELECT status, COUNT(*) AS n FROM tasks WHERE tenant_id = ? GROUP BY status ORDER BY status').all(tenantId).map((r) => ({ status: r.status, n: r.n }));\n    },\n  };\n}",
+       "tests": [
+        {
+         "name": "reads and renames only the tenant's projects",
+         "code": "assert.equal(typeof mod.repoFor, 'function', 'export a function named repoFor'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), status TEXT NOT NULL); INSERT INTO projects VALUES (1,10,'Website'),(2,10,'Mobile'),(3,20,'Website'),(4,20,'Billing'); INSERT INTO tasks VALUES (100,10,1,'open'),(101,10,1,'done'),(102,10,2,'open'),(103,20,3,'open'),(104,20,3,'open'),(105,20,4,'done');\"); const a = mod.repoFor(db, 10); assert.deepStrictEqual(a.getProject(2), { id: 2, name: 'Mobile' }); assert.equal(a.getProject(3), null); assert.equal(mod.repoFor(db, 20).getProject(1), null); assert.equal(a.renameProject(1, 'Site'), true); assert.equal(a.renameProject(3, 'Hacked'), false); assert.equal(db.prepare('SELECT name FROM projects WHERE id = 3').get().name, 'Website');"
+        },
+        {
+         "name": "the report counts only the tenant's tasks",
+         "code": "assert.equal(typeof mod.repoFor, 'function', 'export a function named repoFor'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), status TEXT NOT NULL); INSERT INTO projects VALUES (1,10,'Website'),(2,10,'Mobile'),(3,20,'Website'),(4,20,'Billing'); INSERT INTO tasks VALUES (100,10,1,'open'),(101,10,1,'done'),(102,10,2,'open'),(103,20,3,'open'),(104,20,3,'open'),(105,20,4,'done');\"); assert.deepStrictEqual(mod.repoFor(db, 10).statusCounts(), [{ status: 'done', n: 1 }, { status: 'open', n: 2 }]); db.exec(\"INSERT INTO tasks VALUES (106,20,3,'open')\"); assert.deepStrictEqual(mod.repoFor(db, 10).statusCounts(), [{ status: 'done', n: 1 }, { status: 'open', n: 2 }]); assert.deepStrictEqual(mod.repoFor(db, 20).statusCounts(), [{ status: 'done', n: 1 }, { status: 'open', n: 3 }]); assert.deepStrictEqual(mod.repoFor(db, 30).statusCounts(), []);"
+        },
+        {
+         "name": "every statement binds the tenant id",
+         "code": "assert.equal(typeof mod.repoFor, 'function', 'export a function named repoFor'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE projects(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), status TEXT NOT NULL); INSERT INTO projects VALUES (1,10,'Website'),(2,10,'Mobile'),(3,20,'Website'),(4,20,'Billing'); INSERT INTO tasks VALUES (100,10,1,'open'),(101,10,1,'done'),(102,10,2,'open'),(103,20,3,'open'),(104,20,3,'open'),(105,20,4,'done');\"); const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; const a = mod.repoFor(db, 10); a.getProject(2); a.renameProject(2, 'App'); a.statusCounts(); assert.equal(sqls.length, 3, 'one query per method call'); assert.ok(sqls.every((s) => /tenant_id\\s*=\\s*\\?/i.test(s)), 'every statement filters tenant_id = ?: ' + sqls.join(' | ')); assert.ok(sqls.every((s) => !/\\b10\\b/.test(s)), 'bind the tenant id, do not paste it');"
+        }
+       ],
+       "hints": [
+        "Capture `tenantId` in the closure and add `tenant_id = ?` to every statement.",
+        "`run(...).changes` tells `renameProject` whether a row of this tenant matched."
+       ],
+       "explanation": "*System Design for CRUD Apps* built this repository; the report is the new piece. Because `tasks` carries its own `tenant_id`, the count filters the table it counts and cannot depend on remembering a join.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "architecture"
+       ],
+       "retrieves": "system-design-crud/multi-tenancy/tenant-scoped-repository",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/retrieve-scope-the-write",
+       "type": "quiz",
+       "title": "Retrieve: The write that forgot its scope",
+       "prompt": "A handler checks `repo.getProject(id)` (tenant-scoped), then runs `db.prepare('UPDATE projects SET name = ? WHERE id = ?').run(name, id)`. What is wrong?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The UPDATE is not scoped itself; it is safe only while that check stays",
+        "Nothing: the earlier read already proved the project belongs to the tenant",
+        "The UPDATE should use string concatenation so the id is checked by the database",
+        "The read should come after the write, so the response shows the new name"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What happens when the next developer reuses this UPDATE elsewhere?"
+       ],
+       "explanation": "Every statement carries its own scope: `WHERE id = ? AND tenant_id = ?`, bound from the session. A separate check is one refactor away from being skipped, and a write scoped by id alone is the classic IDOR. Concatenation is never the answer.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization"
+       ],
+       "retrieves": "fullstack-crud/data-layer/owner-scoped-sql",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/quiz-cross-tenant-link",
+       "type": "quiz",
+       "title": "A label from another tenant",
+       "prompt": "`POST /tasks/100/labels { \"labelId\": 7 }` arrives from a user of tenant 10. Task 100 belongs to tenant 10; label 7 exists but belongs to tenant 20. What should happen?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "404 for the label, and nothing is linked",
+        "The link is created, since both ids exist",
+        "403, because the label belongs to another tenant",
+        "The label is copied into tenant 10, then linked"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "For tenant 10, does label 7 exist?"
+       ],
+       "explanation": "Inside tenant 10, label 7 does not exist, so the answer is the same 404 as for a missing label and no link is written. A 403 confirms the id exists elsewhere, linking it mixes two customers' data, and copying it invents data the user never created.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/link-label",
+       "type": "code",
+       "title": "Link two rows only inside one tenant (real SQLite)",
+       "prompt": "Export `labelTask(db, tenantId, taskId, labelId)` for `tasks(id, tenant_id, title)`, `labels(id, tenant_id, name)` and `task_labels(task_id, label_id, tenant_id)` (primary key `(task_id, label_id)`). Return:\n\n- `'not_found'` when the task or the label is not in `tenantId` (missing or another tenant's), and write nothing;\n- `'linked'` when a new link was created, stored with the tenant id;\n- `'unchanged'` when the link already existed.\n\nCheck both ends in the write itself: an `INSERT OR IGNORE ... SELECT` that joins the task and the label on their tenant. Use placeholders for every value.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function labelTask(db, tenantId, taskId, labelId) {\n  // your code here\n}\n",
+       "solution": "export function labelTask(db, tenantId, taskId, labelId) {\n  const info = db.prepare(\n    'INSERT OR IGNORE INTO task_labels(task_id, label_id, tenant_id) ' +\n    'SELECT t.id, l.id, t.tenant_id FROM tasks t JOIN labels l ON l.tenant_id = t.tenant_id ' +\n    'WHERE t.id = ? AND l.id = ? AND t.tenant_id = ?'\n  ).run(taskId, labelId, tenantId);\n  if (info.changes === 1) return 'linked';\n  const both = db.prepare('SELECT 1 FROM tasks t JOIN labels l ON l.tenant_id = t.tenant_id WHERE t.id = ? AND l.id = ? AND t.tenant_id = ?').get(taskId, labelId, tenantId);\n  return both ? 'unchanged' : 'not_found';\n}",
+       "tests": [
+        {
+         "name": "links inside the tenant, once",
+         "code": "assert.equal(typeof mod.labelTask, 'function', 'export a function named labelTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, title TEXT NOT NULL); CREATE TABLE labels(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE task_labels(task_id INTEGER NOT NULL REFERENCES tasks(id), label_id INTEGER NOT NULL REFERENCES labels(id), tenant_id INTEGER NOT NULL, PRIMARY KEY(task_id, label_id)); INSERT INTO tasks VALUES (100,10,'Login'),(101,10,'Signup'),(200,20,'Invoice'); INSERT INTO labels VALUES (1,10,'bug'),(2,10,'ux'),(7,20,'urgent');\"); const links = () => db.prepare('SELECT task_id, label_id, tenant_id FROM task_labels ORDER BY task_id, label_id').all().map((r) => [r.task_id, r.label_id, r.tenant_id]); assert.equal(mod.labelTask(db, 10, 100, 1), 'linked'); assert.equal(mod.labelTask(db, 10, 100, 1), 'unchanged'); assert.equal(mod.labelTask(db, 10, 101, 2), 'linked'); assert.deepStrictEqual(links(), [[100, 1, 10], [101, 2, 10]]);"
+        },
+        {
+         "name": "another tenant's label or task is not found",
+         "code": "assert.equal(typeof mod.labelTask, 'function', 'export a function named labelTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, title TEXT NOT NULL); CREATE TABLE labels(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE task_labels(task_id INTEGER NOT NULL REFERENCES tasks(id), label_id INTEGER NOT NULL REFERENCES labels(id), tenant_id INTEGER NOT NULL, PRIMARY KEY(task_id, label_id)); INSERT INTO tasks VALUES (100,10,'Login'),(101,10,'Signup'),(200,20,'Invoice'); INSERT INTO labels VALUES (1,10,'bug'),(2,10,'ux'),(7,20,'urgent');\"); const links = () => db.prepare('SELECT task_id, label_id, tenant_id FROM task_labels ORDER BY task_id, label_id').all().map((r) => [r.task_id, r.label_id, r.tenant_id]); assert.equal(mod.labelTask(db, 10, 100, 7), 'not_found'); assert.equal(mod.labelTask(db, 10, 200, 1), 'not_found'); assert.equal(mod.labelTask(db, 20, 100, 7), 'not_found'); assert.equal(mod.labelTask(db, 10, 100, 99), 'not_found'); assert.deepStrictEqual(links(), []);"
+        },
+        {
+         "name": "the tenant check is part of the write",
+         "code": "assert.equal(typeof mod.labelTask, 'function', 'export a function named labelTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, title TEXT NOT NULL); CREATE TABLE labels(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE task_labels(task_id INTEGER NOT NULL REFERENCES tasks(id), label_id INTEGER NOT NULL REFERENCES labels(id), tenant_id INTEGER NOT NULL, PRIMARY KEY(task_id, label_id)); INSERT INTO tasks VALUES (100,10,'Login'),(101,10,'Signup'),(200,20,'Invoice'); INSERT INTO labels VALUES (1,10,'bug'),(2,10,'ux'),(7,20,'urgent');\"); const links = () => db.prepare('SELECT task_id, label_id, tenant_id FROM task_labels ORDER BY task_id, label_id').all().map((r) => [r.task_id, r.label_id, r.tenant_id]); const orig = db.prepare.bind(db); let fired = false; db.prepare = (sql) => { if (/^\\s*INSERT/i.test(sql) && !fired) { fired = true; orig('UPDATE labels SET tenant_id = 20 WHERE id = 2').run(); } return orig(sql); }; assert.equal(mod.labelTask(db, 10, 100, 2), 'not_found'); assert.deepStrictEqual(links(), [], 'a label that moved to another tenant before the write must not be linked');"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.labelTask, 'function', 'export a function named labelTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, title TEXT NOT NULL); CREATE TABLE labels(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL); CREATE TABLE task_labels(task_id INTEGER NOT NULL REFERENCES tasks(id), label_id INTEGER NOT NULL REFERENCES labels(id), tenant_id INTEGER NOT NULL, PRIMARY KEY(task_id, label_id)); INSERT INTO tasks VALUES (100,10,'Login'),(101,10,'Signup'),(200,20,'Invoice'); INSERT INTO labels VALUES (1,10,'bug'),(2,10,'ux'),(7,20,'urgent');\"); const links = () => db.prepare('SELECT task_id, label_id, tenant_id FROM task_labels ORDER BY task_id, label_id').all().map((r) => [r.task_id, r.label_id, r.tenant_id]); const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.labelTask(db, 10, 101, 2); mod.labelTask(db, 10, 101, 7); assert.ok(sqls.every((s) => !/\\b(10|101|7)\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));"
+        }
+       ],
+       "hints": [
+        "`INSERT ... SELECT` inserts whatever rows the `SELECT` returns, so a `SELECT` that finds nothing inserts nothing.",
+        "Join `tasks` and `labels` on `tenant_id` and filter by the task id, the label id and the caller's tenant; store `t.tenant_id` in the link.",
+        "With zero changes, run the same check as a plain `SELECT` to tell an existing link (`unchanged`) from a foreign or missing row (`not_found`)."
+       ],
+       "explanation": "Putting the tenant check inside the `INSERT ... SELECT` makes \"both ends are mine\" and \"create the link\" one atomic statement: there is no gap in which either row could change tenant, and a foreign id simply finds nothing. Storing `tenant_id` on the link lets every later query of the join table filter it directly. The HTTP layer maps `not_found` to the same 404 as a missing id.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "schema-design"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/tenant-unique-names",
+       "type": "code",
+       "title": "Unique per tenant, not globally (real SQLite)",
+       "prompt": "Export `createProjects(db)` that creates `projects(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL)` so that the **database** refuses two projects of the same tenant whose names differ only in letter case (`Website` and `website`), while different tenants may use the same name.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function createProjects(db) {\n  // your code here\n}\n",
+       "solution": "export function createProjects(db) {\n  db.exec(`\n    CREATE TABLE projects(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL);\n    CREATE UNIQUE INDEX projects_name_per_tenant ON projects(tenant_id, lower(name));\n  `);\n}",
+       "tests": [
+        {
+         "name": "the same name in two tenants is fine",
+         "code": "assert.equal(typeof mod.createProjects, 'function', 'export a function named createProjects'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createProjects(db); const add = (id, tenant, name) => db.prepare('INSERT INTO projects VALUES (?, ?, ?)').run(id, tenant, name); add(1, 10, 'Website'); add(2, 20, 'Website'); add(3, 10, 'Mobile'); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM projects').get().n, 3);"
+        },
+        {
+         "name": "a duplicate inside one tenant is refused, whatever the case",
+         "code": "assert.equal(typeof mod.createProjects, 'function', 'export a function named createProjects'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createProjects(db); const add = (id, tenant, name) => db.prepare('INSERT INTO projects VALUES (?, ?, ?)').run(id, tenant, name); add(1, 10, 'Website'); assert.throws(() => add(2, 10, 'Website'), /UNIQUE/i); assert.throws(() => add(3, 10, 'WEBSITE'), /UNIQUE/i); add(4, 20, 'website');"
+        },
+        {
+         "name": "renames are checked too",
+         "code": "assert.equal(typeof mod.createProjects, 'function', 'export a function named createProjects'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createProjects(db); const add = (id, tenant, name) => db.prepare('INSERT INTO projects VALUES (?, ?, ?)').run(id, tenant, name); add(1, 10, 'Website'); add(2, 10, 'Mobile'); assert.throws(() => db.prepare(\"UPDATE projects SET name = 'website' WHERE id = 2\").run(), /UNIQUE/i); assert.equal(db.prepare('SELECT name FROM projects WHERE id = 2').get().name, 'Mobile');"
+        }
+       ],
+       "hints": [
+        "A unique index can cover an expression: `lower(name)`.",
+        "Put `tenant_id` first in the index, so uniqueness is checked inside each tenant."
+       ],
+       "explanation": "An expression index on `(tenant_id, lower(name))` encodes the real rule, unique inside a tenant and ignoring case, where every write path has to obey it. A global `UNIQUE(name)` would block a second customer's \"Website\" and, through the error, reveal that another tenant has one.",
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/review-tenant-report",
+       "title": "Review: the overdue report",
+       "prompt": "This PR adds the dashboard card \"Overdue tasks by project\". Every table has `tenant_id`; `cache` is shared by all requests on the server. Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 3 · Security.** The cache key has no tenant, so the first tenant to load the dashboard fills the cache for everyone. Put the tenant in the key: `'overdue:' + tenantId + ':' + today`.\n- **Line 7 · Security.** The report has no tenant filter at all (`tenantId` is never used), so it counts every customer's tasks. Add `t.tenant_id = ?` and bind `tenantId`.\n- **Line 8 · Bug.** Grouping by name merges different projects that share a name (two tenants' \"Website\" today, two renamed projects tomorrow). Group by `p.id, p.name`.\n\nReports are where tenant filters go missing: they join several tables, run outside the usual repository methods, and are often cached. The fix moves the query into the tenant-bound repository, so the filter and the cache key cannot be forgotten.",
+       "tier": "core",
+       "type": "review",
+       "code": "// reports/overdue.js: the \"overdue by project\" dashboard card.\nexport function overdueReport(db, cache, tenantId, today) {\n  const key = 'overdue:' + today;\n  if (cache.has(key)) return cache.get(key);\n  const rows = db.prepare(\n    'SELECT p.id, p.name, COUNT(*) AS overdue FROM tasks t JOIN projects p ON p.id = t.project_id ' +\n    'WHERE t.done = 0 AND t.due_date < ? ' +\n    'GROUP BY p.name ORDER BY overdue DESC, p.id'\n  ).all(today);\n  cache.set(key, rows);\n  return rows;\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 3,
+         "to": 3,
+         "category": "security",
+         "note": "The cache key has no tenant, so the first tenant to load the dashboard fills the cache for everyone. Put the tenant in the key: `'overdue:' + tenantId + ':' + today`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "security",
+         "note": "The report has no tenant filter at all (`tenantId` is never used), so it counts every customer's tasks. Add `t.tenant_id = ?` and bind `tenantId`."
+        },
+        {
+         "from": 8,
+         "to": 8,
+         "category": "bug",
+         "note": "Grouping by name merges different projects that share a name (two tenants' \"Website\" today, two renamed projects tomorrow). Group by `p.id, p.name`."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "code-reading"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/quiz-row-level-security",
+       "type": "quiz",
+       "title": "What row-level security adds",
+       "prompt": "The app already scopes every query in its repository. What does enabling PostgreSQL row-level security with a `tenant_id = current_setting('app.tenant_id')` policy add?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "A forgotten WHERE fails closed: no rows instead of all tenants' rows",
+        "The tenant_id columns can be dropped, since the policy knows the tenant",
+        "Each tenant's rows are encrypted with that tenant's own key",
+        "Queries run faster, because each policy works like an index"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "RLS is a second guard behind the application's own filter."
+       ],
+       "explanation": "The policy filters every query by the tenant the app set for the transaction, so a missing filter in a report fails closed. It needs the `tenant_id` column, does not encrypt anything, and adds a predicate rather than speed. The app still scopes its queries, and its database role must not bypass RLS.",
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "architecture"
+       ]
+      },
+      {
+       "id": "crud-relations/parent-child/multi-tenancy/explain-multi-tenancy",
+       "type": "written",
+       "title": "Explain: tenants across relationships",
+       "prompt": "In 2–3 sentences, explain how tenant isolation extends beyond the repository: to links between rows, to unique names, and to reports and caches.",
+       "solution": "Every table, join tables included, carries tenant_id, and a link is written only when both ends are in the caller's tenant, checked inside the INSERT. Names are unique per tenant, not globally. Reports, exports and cache keys filter by tenant too, because they bypass the repository, and Postgres RLS can back this up.",
+       "rubric": [
+        {
+         "id": "links",
+         "label": "tenant_id on join tables; a link only when both ends are in the tenant, checked in the write."
+        },
+        {
+         "id": "unique",
+         "label": "Uniqueness per tenant (an index on tenant_id plus the name), never global."
+        },
+        {
+         "id": "reports-why",
+         "label": "Why reports and caches: they bypass the repository, so that is where filters go missing (RLS as a backstop)."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Links, names, and the reads that skip the repository."
+       ],
+       "explanation": "The repository makes ordinary endpoints safe; relationships, constraints and side reads are where multi-tenant leaks still happen.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/parent-child",
+        "authorization",
+        "architecture"
        ],
        "tier": "core"
       }
@@ -277,7 +713,7 @@
     {
      "id": "delete-policies",
      "title": "Delete Policies and Impact",
-     "explanation": "\n## Every relationship needs a delete rule\n\nWhen a parent row is deleted, each relationship that points at it needs a decision:\n\n| rule | effect | typical use |\n|---|---|---|\n| `ON DELETE CASCADE` | children are deleted too | parts that cannot exist alone: invoice lines, comments of a task |\n| `ON DELETE RESTRICT` | the delete fails while children exist | records with legal or financial meaning: invoices of a customer |\n| `ON DELETE SET NULL` | the reference is cleared | optional links: a task's assignee |\n\nWith no `ON DELETE` clause, the default is `NO ACTION`, which also blocks the delete (SQLite checks it at the end of the statement rather than immediately, which only matters with deferred constraints). Write `RESTRICT` anyway when blocking is the intent, so a reader knows it was a decision. *SQL & Data Modeling* and *Advanced SQL & Data Modeling* introduced these clauses; this lesson is about choosing them per relationship, planning a delete across the whole graph, and previewing its impact.\n\nPut the rule **in the schema** with a foreign key, not only in application code, so every path (scripts, admin tools, a forgotten endpoint) obeys it. In SQLite, foreign keys are enforced only after `PRAGMA foreign_keys = ON` on each connection.\n\n### Worked example\n\n```sql\nCREATE TABLE invoices(\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT\n);\nCREATE TABLE invoice_lines(\n  id INTEGER PRIMARY KEY,\n  invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE\n);\n```\n\nLine by line: deleting a customer who still has invoices raises a constraint error, which the API turns into `409 { code: 'has_dependents' }`. Deleting an invoice removes its lines in the same statement.\n\n### Tell the user what will happen\n\nA cascade can remove much more than one row. Before a destructive delete, show an **impact preview**: \"Deleting *Website* also deletes 12 tasks and 30 comments.\" Compute it from the same relationships, by walking the cascade edges and counting rows.\n\n### Common mistakes\n\n- CASCADE on relationships with business meaning, so one click silently deletes invoices or payments.\n- Relying on app code for the rule while scripts and admin tools bypass it.\n- Forgetting that SQLite ignores foreign keys unless the pragma is on.\n- No preview before a large cascade.\n",
+     "explanation": "\n## Every relationship needs a delete rule\n\nWhen a parent row is deleted, each relationship that points at it needs a decision:\n\n| rule | effect | typical use |\n|---|---|---|\n| `ON DELETE CASCADE` | children are deleted too | parts that cannot exist alone: invoice lines, comments of a task |\n| `ON DELETE RESTRICT` | the delete fails while children exist | records with legal or financial meaning: invoices of a customer |\n| `ON DELETE SET NULL` | the reference is cleared | optional links: a task's assignee |\n\nWith no `ON DELETE` clause, the default is `NO ACTION`, which also blocks the delete (SQLite checks it at the end of the statement rather than immediately, which only matters with deferred constraints). Write `RESTRICT` anyway when blocking is the intent, so a reader knows it was a decision. *SQL & Data Modeling* and *Advanced SQL & Data Modeling* introduced these clauses; this lesson is about choosing them per relationship, planning a delete across the whole graph, and previewing its impact.\n\nPut the rule **in the schema** with a foreign key, not only in application code, so every path (scripts, admin tools, a forgotten endpoint) obeys it. In SQLite, foreign keys are enforced only after `PRAGMA foreign_keys = ON` on each connection.\n\n### Worked example\n\n```sql\nCREATE TABLE invoices(\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT\n);\nCREATE TABLE invoice_lines(\n  id INTEGER PRIMARY KEY,\n  invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE\n);\n```\n\nLine by line: deleting a customer who still has invoices raises a constraint error, which the API turns into `409 { code: 'has_dependents' }` (a delete blocked by children is a state conflict in the [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)). Deleting an invoice removes its lines in the same statement.\n\n### Tell the user what will happen\n\nA cascade can remove much more than one row. Before a destructive delete, show an **impact preview**: \"Deleting *Website* also deletes 12 tasks and 30 comments.\" Compute it from the same relationships, by walking the cascade edges and counting rows.\n\n### Common mistakes\n\n- CASCADE on relationships with business meaning, so one click silently deletes invoices or payments.\n- Relying on app code for the rule while scripts and admin tools bypass it.\n- Forgetting that SQLite ignores foreign keys unless the pragma is on.\n- No preview before a large cascade.\n",
      "exercises": [
       {
        "id": "crud-relations/parent-child/delete-policies/quiz-customer-invoices",
@@ -655,6 +1091,39 @@
         "schema-design"
        ],
        "tier": "core"
+      },
+      {
+       "id": "crud-relations/parent-child/delete-policies/explain-delete-policies",
+       "type": "written",
+       "title": "Explain: a delete rule per relationship",
+       "prompt": "In 2–3 sentences, explain how you choose the `ON DELETE` rule for each relationship, where the rule lives, and what the user sees before a large delete.",
+       "solution": "Each relationship gets its rule from the domain: CASCADE for parts that cannot exist alone, RESTRICT for records with legal or financial meaning, SET NULL for optional links. The rule lives in the schema so every write path obeys it, and before a destructive delete an impact preview walks the cascade edges and counts the rows.",
+       "rubric": [
+        {
+         "id": "rule-per-edge",
+         "label": "CASCADE for parts, RESTRICT for meaningful records, SET NULL for optional links, chosen per relationship."
+        },
+        {
+         "id": "schema-why",
+         "label": "In the schema (foreign keys on), because scripts and admin tools bypass application code."
+        },
+        {
+         "id": "preview",
+         "label": "An impact preview with counts before a large or cascading delete."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Can the child exist alone, and does anyone need it later?"
+       ],
+       "explanation": "Delete rules encode what is \"part of\" a record versus \"related to\" it. Putting them in the schema and previewing their effect prevents both orphans and catastrophic cascades.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/parent-child",
+        "schema-design"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -667,8 +1136,33 @@
     {
      "id": "tree-paths",
      "title": "Hierarchies with Materialized Paths",
-     "explanation": "\n## Folders, categories, org charts\n\nHierarchies show up in every CRUD app: product categories, folders, an org chart, nested project groups. The simplest storage is an **adjacency list**: each row has a `parent_id`. Writes are trivial, but \"everything under Kitchen\" or \"the breadcrumbs for Chef knives\" needs a recursive query (`WITH RECURSIVE`, practised in *Advanced SQL & Data Modeling*).\n\nA **materialized path** stores each node's full ancestry in a column as well:\n\n| id | name | parent_id | path |\n|---|---|---|---|\n| 1 | Home | NULL | `/1/` |\n| 4 | Kitchen | 1 | `/1/4/` |\n| 9 | Knives | 4 | `/1/4/9/` |\n| 40 | Garden | 1 | `/1/40/` |\n\nNow the whole subtree is `WHERE path LIKE '/1/4/%'` (a prefix query; see the index note below), breadcrumbs are the ids in the path, and depth is the number of segments. The cost is on **moves**: moving a node rewrites the path of every descendant.\n\n### Worked example: moving a subtree\n\nMove *Knives* (`/1/4/9/`) under *Garden* (`/1/40/`). The new path is the destination path plus the node id: `/1/40/9/`. Every descendant keeps its own suffix: `/1/4/9/12/` becomes `/1/40/9/12/`.\n\n```sql\nUPDATE categories SET path = '/1/40/9/' || substr(path, length('/1/4/9/') + 1)\nWHERE path LIKE '/1/4/9/%';\n```\n\nLine by line: `substr` keeps everything after the old prefix, and `||` glues the new prefix on. The `LIKE` matches the node itself and all descendants.\n\n**Index note.** In SQLite, `LIKE` is case-insensitive by default, so it cannot use an ordinary (binary) index on `path` and scans the table instead. For an indexed prefix lookup on a large table, write `path GLOB '/1/4/*'` or the range `path >= '/1/4/' AND path < '/1/40'` (the upper bound is the prefix with its last character incremented: `/` becomes `0`). The exercises use `LIKE` because it reads clearly and the tables are small. PostgreSQL has the same issue unless the index uses `text_pattern_ops` or a C collation.\n\n### Two traps\n\n- **The trailing slash.** `LIKE '/1/4%'` also matches `/1/40/...`, so Garden would be dragged along. The paths end with `/` precisely so that a prefix match stops at a boundary.\n- **Cycles.** Moving Kitchen *under Knives* (its own descendant) would create a loop. Reject a move when the destination's path starts with the node's path.\n\n### Common mistakes\n\n- Prefix matching without the trailing separator.\n- Updating `parent_id` but not the paths (or the reverse) outside one transaction.\n- Allowing a node to move under itself or a descendant.\n- Using `LIKE` with a value that contains `%` or `_` from user input. Paths here are built from integer ids only.\n",
+     "explanation": "\n## Folders, categories, org charts\n\nHierarchies show up in every CRUD app: product categories, folders, an org chart, nested project groups. The simplest storage is an **adjacency list**: each row has a `parent_id`. Writes are trivial, but \"everything under Kitchen\" or \"the breadcrumbs for Chef knives\" needs a recursive query (`WITH RECURSIVE`, practised in *Advanced SQL & Data Modeling*).\n\nA **materialized path** stores each node's full ancestry in a column as well:\n\n| id | name | parent_id | path |\n|---|---|---|---|\n| 1 | Home | NULL | `/1/` |\n| 4 | Kitchen | 1 | `/1/4/` |\n| 9 | Knives | 4 | `/1/4/9/` |\n| 40 | Garden | 1 | `/1/40/` |\n\nNow the whole subtree is `WHERE path LIKE '/1/4/%'` (a prefix query; see the index note below), breadcrumbs are the ids in the path, and depth is the number of segments. The cost is on **moves**: moving a node rewrites the path of every descendant.\n\n### Worked example: moving a subtree\n\nMove *Knives* (`/1/4/9/`) under *Garden* (`/1/40/`). The new path is the destination path plus the node id: `/1/40/9/`. Every descendant keeps its own suffix: `/1/4/9/12/` becomes `/1/40/9/12/`.\n\n```sql\nUPDATE categories SET path = '/1/40/9/' || substr(path, length('/1/4/9/') + 1)\nWHERE path LIKE '/1/4/9/%';\n```\n\nLine by line: `substr` keeps everything after the old prefix, and `||` glues the new prefix on. The `LIKE` matches the node itself and all descendants.\n\n**Index note.** In SQLite, `LIKE` is case-insensitive by default, so it cannot use an ordinary (binary) index on `path` and scans the table instead. For an indexed prefix lookup on a large table, write `path GLOB '/1/4/*'` or the range `path >= '/1/4/' AND path < '/1/40'` (the upper bound is the prefix with its last character incremented: `/` becomes `0`). The exercises use `LIKE` because it reads clearly and the tables are small. PostgreSQL has the same issue unless the index uses `text_pattern_ops` or a C collation.\n\n### Two traps\n\n- **The trailing slash.** `LIKE '/1/4%'` also matches `/1/40/...`, so Garden would be dragged along. The paths end with `/` precisely so that a prefix match stops at a boundary.\n- **Cycles.** Moving Kitchen *under Knives* (its own descendant) would create a loop. Reject a move when the destination's path starts with the node's path; the API answers **409** `cycle`, a conflict with the current tree ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)).\n\n### Threaded comments are trees too\n\nA comment thread has the same shape. Each comment stores `path = parent.path + id + '/'` (a top-level comment is `/<id>/`), so one query loads a whole thread, the indentation depth is the number of segments minus one, and deleting a comment with its replies is a prefix delete. One catch: plain string order is not thread order, because `'/1/10/'` sorts before `'/1/4/'`. Compare the segments as numbers, or zero-pad ids when you build the path (`/000001/000004/`).\n\n### Deleting a node with children\n\nDeleting a category is a delete across a whole subtree, so the delete rules from *Parents, Children & Deletes* apply to every level: products that reference any category in the subtree should block the delete (or be moved first), and the confirmation shows how many subcategories and products are affected.\n\n### Common mistakes\n\n- Prefix matching without the trailing separator.\n- Updating `parent_id` but not the paths (or the reverse) outside one transaction.\n- Allowing a node to move under itself or a descendant.\n- Using `LIKE` with a value that contains `%` or `_` from user input. Paths here are built from integer ids only.\n",
      "exercises": [
+      {
+       "id": "crud-relations/hierarchies/tree-paths/retrieve-delete-subtree",
+       "type": "quiz",
+       "title": "Retrieve: Deleting a category with a subtree",
+       "prompt": "An admin deletes the category *Kitchen*. It has 6 subcategories, and 120 products reference categories in that subtree. What should happen?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Refuse while products reference the subtree, and show the counts first",
+        "CASCADE through the path: delete the subtree and its 120 products together",
+        "SET NULL on the products and delete only the Kitchen row itself",
+        "Delete the Kitchen row and let a nightly job repair the orphaned children"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Can a product exist without a category, and would anyone miss it?"
+       ],
+       "explanation": "Products have business meaning, so the relation is RESTRICT: the delete is blocked (409 `has_dependents`) and the preview says why. Cascading destroys catalogue data with one click, SET NULL leaves 120 uncategorised products, and deleting one node of a path tree leaves descendants whose paths point at nothing.",
+       "skills": [
+        "crud-relations/hierarchies",
+        "schema-design"
+       ],
+       "retrieves": "crud-relations/parent-child/delete-policy-per-relation",
+       "tier": "extra"
+      },
       {
        "id": "crud-relations/hierarchies/tree-paths/quiz-trailing-slash",
        "type": "quiz",
@@ -751,8 +1245,7 @@
        "skills": [
         "crud-relations/hierarchies",
         "data-transformation"
-       ],
-       "tier": "core"
+       ]
       },
       {
        "id": "crud-relations/hierarchies/tree-paths/can-move",
@@ -1466,6 +1959,189 @@
         "design-patterns"
        ],
        "tier": "core"
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/thread-view",
+       "type": "code",
+       "title": "Render a comment thread from paths",
+       "prompt": "Export `threadView(comments)`. Each comment is `{ id, path, text }` with a path such as `'/1/4/'` (comment 4 replies to comment 1), in any order. Return `[{ id, depth, text }]` in **thread order**: every comment directly after its parent's earlier replies, siblings by id. Compare paths segment by segment **as numbers** (`/1/10/` comes after `/1/4/`); a path that is a prefix of another comes first. `depth` is the number of segments minus one. Do not modify the input (the tests freeze it).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function threadView(comments) {\n  // your code here\n}\n",
+       "solution": "const ids = (path) => path.split('/').filter(Boolean).map(Number);\n\nfunction compare(a, b) {\n  const x = ids(a.path);\n  const y = ids(b.path);\n  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];\n  return x.length - y.length;\n}\n\nexport function threadView(comments) {\n  return [...comments].sort(compare).map((c) => ({ id: c.id, depth: ids(c.path).length - 1, text: c.text }));\n}",
+       "tests": [
+        {
+         "name": "threadView([{\"id\":4,\"path\":\"/1/4/\",\"text\":\"reply\"},{\"id\":1,\"path\":\"/1/\",\"text\":\"root\"},{\"id\":2,\"path\":\"/2/\",\"text\":\"second\"}]) → [{\"id\":1,\"depth\":0,\"text\":\"root\"},{\"id\":4,\"depth\":1,\"text\":\"reply\"},{\"id\":2,\"depth\":0,\"text\":\"second\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 4,
+            "path": "/1/4/",
+            "text": "reply"
+           },
+           {
+            "id": 1,
+            "path": "/1/",
+            "text": "root"
+           },
+           {
+            "id": 2,
+            "path": "/2/",
+            "text": "second"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.threadView, 'function', 'export a function named threadView');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":4,\"path\":\"/1/4/\",\"text\":\"reply\"},{\"id\":1,\"path\":\"/1/\",\"text\":\"root\"},{\"id\":2,\"path\":\"/2/\",\"text\":\"second\"}]]);\n      let got;\n      try { got = mod.threadView(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('threadView must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"depth\":0,\"text\":\"root\"},{\"id\":4,\"depth\":1,\"text\":\"reply\"},{\"id\":2,\"depth\":0,\"text\":\"second\"}]);\n    "
+        },
+        {
+         "name": "threadView([{\"id\":10,\"path\":\"/1/10/\",\"text\":\"later\"},{\"id\":4,\"path\":\"/1/4/\",\"text\":\"earlier\"},{\"id\":1,\"path\":\"/1/\",\"text\":\"root\"}]) → [{\"id\":1,\"depth\":0,\"text\":\"root\"},{\"id\":4,\"depth\":1,\"text\":\"earlier\"},{\"id\":10,\"depth\":1,\"text\":\"later\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 10,
+            "path": "/1/10/",
+            "text": "later"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/",
+            "text": "earlier"
+           },
+           {
+            "id": 1,
+            "path": "/1/",
+            "text": "root"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.threadView, 'function', 'export a function named threadView');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":10,\"path\":\"/1/10/\",\"text\":\"later\"},{\"id\":4,\"path\":\"/1/4/\",\"text\":\"earlier\"},{\"id\":1,\"path\":\"/1/\",\"text\":\"root\"}]]);\n      let got;\n      try { got = mod.threadView(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('threadView must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"depth\":0,\"text\":\"root\"},{\"id\":4,\"depth\":1,\"text\":\"earlier\"},{\"id\":10,\"depth\":1,\"text\":\"later\"}]);\n    "
+        },
+        {
+         "name": "threadView([{\"id\":7,\"path\":\"/1/4/7/\",\"text\":\"deep\"},{\"id\":9,\"path\":\"/1/9/\",\"text\":\"b\"},{\"id\":4,\"path\":\"/1/4/\",\"text\":\"a\"},{\"id\":1,\"path\":\"/1/\",\"text\":\"root\"},{\"id\":12,\"path\":\"/12/\",\"text\":\"z\"},{\"id\":3,\"path\":\"/3/\",\"text\":\"y\"}]) → [{\"id\":1,\"depth\":0,\"text\":\"root\"},{\"id\":4,\"depth\":1,\"text\":\"a\"},{\"id\":7,\"depth\":2,\"text\":\"deep\"},{\"id\":9,\"depth\":1,\"text\":\"b\"},{\"id\":3,\"depth\":0,\"text\":\"y\"},{\"id\":12,\"depth\":0,\"text\":\"z\"}] (inputs frozen)",
+         "input": [
+          [
+           {
+            "id": 7,
+            "path": "/1/4/7/",
+            "text": "deep"
+           },
+           {
+            "id": 9,
+            "path": "/1/9/",
+            "text": "b"
+           },
+           {
+            "id": 4,
+            "path": "/1/4/",
+            "text": "a"
+           },
+           {
+            "id": 1,
+            "path": "/1/",
+            "text": "root"
+           },
+           {
+            "id": 12,
+            "path": "/12/",
+            "text": "z"
+           },
+           {
+            "id": 3,
+            "path": "/3/",
+            "text": "y"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.threadView, 'function', 'export a function named threadView');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"id\":7,\"path\":\"/1/4/7/\",\"text\":\"deep\"},{\"id\":9,\"path\":\"/1/9/\",\"text\":\"b\"},{\"id\":4,\"path\":\"/1/4/\",\"text\":\"a\"},{\"id\":1,\"path\":\"/1/\",\"text\":\"root\"},{\"id\":12,\"path\":\"/12/\",\"text\":\"z\"},{\"id\":3,\"path\":\"/3/\",\"text\":\"y\"}]]);\n      let got;\n      try { got = mod.threadView(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('threadView must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [{\"id\":1,\"depth\":0,\"text\":\"root\"},{\"id\":4,\"depth\":1,\"text\":\"a\"},{\"id\":7,\"depth\":2,\"text\":\"deep\"},{\"id\":9,\"depth\":1,\"text\":\"b\"},{\"id\":3,\"depth\":0,\"text\":\"y\"},{\"id\":12,\"depth\":0,\"text\":\"z\"}]);\n    "
+        },
+        {
+         "name": "threadView([]) → [] (inputs frozen)",
+         "input": [
+          []
+         ],
+         "code": "\n      assert.equal(typeof mod.threadView, 'function', 'export a function named threadView');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[]]);\n      let got;\n      try { got = mod.threadView(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('threadView must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        }
+       ],
+       "hints": [
+        "Turn each path into an array of numbers once, then compare the arrays element by element.",
+        "Copy before sorting (`[...comments].sort(...)`), because `sort` works in place.",
+        "When one path is a prefix of the other, the shorter one (the parent) comes first: compare the lengths last."
+       ],
+       "explanation": "Sorting by path segments gives depth-first thread order, which is exactly how threads are read: each comment, then its replies, then the next sibling. Comparing segments as numbers fixes the string-order trap (`/1/10/` before `/1/4/`), and the depth comes for free from the path.",
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/review-move-category",
+       "title": "Review: moving a category",
+       "prompt": "This PR adds `PATCH /categories/:id { parentId }` on top of materialized paths (`/1/4/9/`, slash-terminated, `path` UNIQUE). Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 4 · Bug.** Nothing checks that both categories exist or that the destination is outside the node's subtree: moving Kitchen under Knives creates a cycle. Return not_found / cycle (409) before writing.\n- **Line 5 · Bug.** `parent_id` and the paths are written by two statements with no transaction, so a failure (or a reader) in between sees a half-moved tree. Do the reads and both writes inside `BEGIN IMMEDIATE` ... `COMMIT`.\n- **Line 7 · Bug.** Dropping the trailing slash makes the pattern `/1/4%`, which also matches `/1/40/...`, so Garden is dragged along. Keep the separator: `node.path + '%'`.\n\nThe fixed version is the challenge `move-category`: read both paths inside the transaction, refuse missing nodes and cycles, then update `parent_id` and every path under the slash-terminated prefix, and commit.",
+       "tier": "core",
+       "type": "review",
+       "code": "export function moveCategory(db, id, newParentId) {\n  const node = db.prepare('SELECT path FROM categories WHERE id = ?').get(id);\n  const dest = db.prepare('SELECT path FROM categories WHERE id = ?').get(newParentId);\n  const nextPath = dest.path + id + '/';\n  db.prepare('UPDATE categories SET parent_id = ? WHERE id = ?').run(newParentId, id);\n  db.prepare('UPDATE categories SET path = ? || substr(path, ?) WHERE path LIKE ?')\n    .run(nextPath, node.path.length + 1, node.path.slice(0, -1) + '%');\n  return nextPath;\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 4,
+         "to": 4,
+         "category": "bug",
+         "note": "Nothing checks that both categories exist or that the destination is outside the node's subtree: moving Kitchen under Knives creates a cycle. Return not_found / cycle (409) before writing."
+        },
+        {
+         "from": 5,
+         "to": 5,
+         "category": "bug",
+         "note": "`parent_id` and the paths are written by two statements with no transaction, so a failure (or a reader) in between sees a half-moved tree. Do the reads and both writes inside `BEGIN IMMEDIATE` ... `COMMIT`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "Dropping the trailing slash makes the pattern `/1/4%`, which also matches `/1/40/...`, so Garden is dragged along. Keep the separator: `node.path + '%'`."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-integrity",
+        "code-reading"
+       ]
+      },
+      {
+       "id": "crud-relations/hierarchies/tree-paths/explain-tree-paths",
+       "type": "written",
+       "title": "Explain: materialized paths",
+       "prompt": "In 2–3 sentences, explain what a materialized path makes cheap, what a move must do, and which move it must refuse.",
+       "solution": "Each node stores its full ancestry as a slash-terminated path, so a subtree is one prefix match and breadcrumbs come straight from the path. A move rewrites the path of the node and every descendant in one transaction, and it is refused when the destination lies inside the node's own subtree, because that would create a cycle.",
+       "rubric": [
+        {
+         "id": "prefix",
+         "label": "Subtrees by prefix (with the trailing separator) and breadcrumbs from the path."
+        },
+        {
+         "id": "move-why",
+         "label": "A move rewrites every descendant's path in one transaction and refuses a destination inside its own subtree (a cycle)."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What do reads gain, and what do moves pay?"
+       ],
+       "explanation": "Materialized paths trade cheap reads for more work on moves, which fits trees that are read constantly and moved rarely: categories, folders, comment threads.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/hierarchies",
+        "data-integrity"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -1478,7 +2154,7 @@
     {
      "id": "positions",
      "title": "Manual Ordering with Positions",
-     "explanation": "\n## \"Let me drag it where I want\"\n\nChecklists, kanban columns, playlist items and form fields all have a **user-chosen order**. The data model needs a sortable column, and the API needs a way to move one item.\n\n### Dense integer positions\n\nStore `position` 1, 2, 3, ... Moving item C from position 3 to position 1 shifts everything in between down by one:\n\n```\nbefore: A1 B2 C3 D4        move C to index 0\nafter:  C1 A2 B3 D4        changes: C→1, A→2, B→3   (D untouched)\n```\n\nOnly the items between the old and new index change. Still, every move writes several rows, and two concurrent moves in the same list can interleave badly.\n\n### Gapped positions\n\nStore positions with gaps (1000, 2000, 3000). Moving C between A and B is then one write: `position = (1000 + 2000) / 2 = 1500`. When two neighbours are adjacent (1500 and 1501, no integer between them), **renumber** the list once (1000, 2000, ...) and continue. Renumbering is rare, so most moves touch a single row.\n\n### Move relative to neighbours, not to an index\n\n`PATCH /items/7 { \"position\": 3 }` means \"index 3 in the list *I* saw\". If someone added an item meanwhile, index 3 is somewhere else. A sturdier API names a neighbour: `POST /items/7/move { \"beforeId\": 12 }` (or `afterId`). The server computes the position from the current neighbours, so the item lands where the user dropped it.\n\n### Worked example: the minimal updates for a dense move\n\n```js\nmoveUpdates([{ id: 'A', position: 1 }, { id: 'B', position: 2 }, { id: 'C', position: 3 }, { id: 'D', position: 4 }], 'C', 0);\n// [{ id: 'C', position: 1 }, { id: 'A', position: 2 }, { id: 'B', position: 3 }]\n```\n\nLine by line: remove C, insert it at index 0, then compare each item's new 1-based index with its old position, keeping only the ones that changed. D keeps position 4, so it is not written.\n\n### Common mistakes\n\n- Sending a target index from a stale list.\n- Shifting the wrong range (off by one at either end), which produces duplicate positions.\n- Renumbering on every move \"to be safe\": every move then writes the whole list.\n- Sorting by position without a tie-breaker, so equal positions display in random order.\n",
+     "explanation": "\n## \"Let me drag it where I want\"\n\nChecklists, kanban columns, playlist items and form fields all have a **user-chosen order**. The data model needs a sortable column, and the API needs a way to move one item.\n\n### Dense integer positions\n\nStore `position` 1, 2, 3, ... Moving item C from position 3 to position 1 shifts everything in between down by one:\n\n```\nbefore: A1 B2 C3 D4        move C to index 0\nafter:  C1 A2 B3 D4        changes: C→1, A→2, B→3   (D untouched)\n```\n\nOnly the items between the old and new index change. Still, every move writes several rows, and two concurrent moves in the same list can interleave badly.\n\n### Gapped positions\n\nStore positions with gaps (1000, 2000, 3000). Moving C between A and B is then one write: `position = (1000 + 2000) / 2 = 1500`. When two neighbours are adjacent (1500 and 1501, no integer between them), **renumber** the list once (1000, 2000, ...) and continue. Renumbering is rare, so most moves touch a single row.\n\n### Move relative to neighbours, not to an index\n\n`PATCH /items/7 { \"position\": 3 }` means \"index 3 in the list *I* saw\". If someone added an item meanwhile, index 3 is somewhere else. A sturdier API names a neighbour: `POST /items/7/move { \"beforeId\": 12 }` (or `afterId`). The server computes the position from the current neighbours, so the item lands where the user dropped it. A neighbour that is not in the same list (or not the caller's) is a 404, like any record that is missing or not yours ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)).\n\n### Worked example: the minimal updates for a dense move\n\n```js\nmoveUpdates([{ id: 'A', position: 1 }, { id: 'B', position: 2 }, { id: 'C', position: 3 }, { id: 'D', position: 4 }], 'C', 0);\n// [{ id: 'C', position: 1 }, { id: 'A', position: 2 }, { id: 'B', position: 3 }]\n```\n\nLine by line: remove C, insert it at index 0, then compare each item's new 1-based index with its old position, keeping only the ones that changed. D keeps position 4, so it is not written.\n\n### Common mistakes\n\n- Sending a target index from a stale list.\n- Shifting the wrong range (off by one at either end), which produces duplicate positions.\n- Renumbering on every move \"to be safe\": every move then writes the whole list.\n- Sorting by position without a tie-breaker, so equal positions display in random order.\n",
      "exercises": [
       {
        "id": "crud-relations/ordering/positions/quiz-neighbour-move",
@@ -1819,7 +2495,7 @@
         },
         {
          "name": "renumbers when there is no room",
-         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); assert.deepStrictEqual(mod.moveBefore(db, 2, 12, 11), { ok: true, position: 1500 }); assert.deepStrictEqual(order(2), [10, 12, 11]); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1000 }, { id: 11, position: 2000 }, { id: 12, position: 1500 }]); db.exec('BEGIN'); db.exec('ROLLBACK');"
+         "code": "assert.equal(typeof mod.moveBefore, 'function', 'export a function named moveBefore'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE items(id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, position INTEGER NOT NULL); INSERT INTO items VALUES (1,1,1000),(2,1,2000),(3,1,3000),(10,2,1),(11,2,2),(12,2,3),(20,3,5);\"); const order = (list) => db.prepare('SELECT id FROM items WHERE list_id = ? ORDER BY position, id').all(list).map((r) => r.id); db.exec('PRAGMA reverse_unordered_selects = ON'); assert.deepStrictEqual(mod.moveBefore(db, 2, 12, 11), { ok: true, position: 1500 }); assert.deepStrictEqual(order(2), [10, 12, 11]); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1000 }, { id: 11, position: 2000 }, { id: 12, position: 1500 }]); db.exec('BEGIN'); db.exec('ROLLBACK');"
         },
         {
          "name": "a failed renumber rolls back",
@@ -1967,14 +2643,69 @@
         "data-transformation"
        ],
        "tier": "core"
+      },
+      {
+       "id": "crud-relations/ordering/positions/explain-gapped-positions",
+       "type": "written",
+       "title": "Explain: gapped positions and neighbour moves",
+       "prompt": "In 2–3 sentences, explain why positions are stored with gaps, when the list is renumbered, and why a move names a neighbour instead of an index.",
+       "solution": "With gaps (1000, 2000, ...), moving an item between two neighbours is one write at their midpoint, and the list is renumbered only when no integer is left between them. The client names a neighbour (beforeId) instead of an index, because an index from a stale list points somewhere else after other users' changes.",
+       "rubric": [
+        {
+         "id": "gaps",
+         "label": "Gaps make a move one write at the midpoint; renumber only when the neighbours are adjacent."
+        },
+        {
+         "id": "neighbour-why",
+         "label": "A neighbour id survives concurrent inserts and removals; an index from a stale list does not."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Count the writes per move, then think about a stale client list."
+       ],
+       "explanation": "Gapped positions keep the common move cheap; neighbour-relative moves keep it correct while other people edit the same list.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation",
+        "consistency"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "rank-keys",
      "title": "Fractional Rank Keys",
-     "explanation": "\n## Never renumber again (almost)\n\nGapped integers eventually run out of room. **Fractional rank keys** remove the limit: each item stores a string `rank`, the list is sorted by plain string comparison, and inserting between two items means finding a string strictly between their ranks. There is always one, so a move is always exactly one write.\n\nUse the digits `0-9a-z` (base 36), compared as plain strings (`'9' < 'a'` in JavaScript and in SQL with a binary collation). Rule: a key never ends in `0`, so there is always room before it.\n\n### Worked example\n\n```js\nkeyBetween(null, null);   // 'i'   (the middle digit)\nkeyBetween('i', null);    // 'r'   (between 'i' and the end)\nkeyBetween('i', 'r');     // 'm'\nkeyBetween('i', 'j');     // 'ii'  ('i' and 'j' are adjacent digits, so go one level deeper)\n```\n\nLine by line: when the two keys have room between their first differing digits, take the middle digit. When the digits are adjacent (`i`, `j`), keep `i` and continue as if the upper bound were \"infinity\": any key starting with `i` and longer than `i` sorts between `i` and `j`.\n\n### The catches\n\n- **Ties.** Two clients inserting between the same pair at the same moment compute the **same key**. Sort by `rank, id` so the order is still deterministic, and have the server notice the duplicate and nudge one of them.\n- **Growth.** Repeatedly inserting at the same spot makes keys longer (`ii`, `iii`, ...). A background job can **rebalance** a list (reassign short, evenly spread keys) when its longest key passes a limit.\n- **Collation.** Compare with a binary (byte-wise) collation. A locale-aware comparison can sort digits and letters differently from the algorithm.\n\n### Common mistakes\n\n- Swapping the arguments (`keyBetween(next, prev)`).\n- Computing ranks from a stale client list without letting the server validate them.\n- Case-insensitive or locale-aware string sorting of ranks.\n- Treating rank keys as a security boundary. They are display order, not permissions.\n",
+     "explanation": "\n## Retrieve first: gaps run out\n\nThe previous lesson stored positions with gaps and renumbered the list when two neighbours had no integer left between them ([Manual Ordering with Positions](/lesson/crud-relations/ordering/positions)). That renumber is rare, but it rewrites the whole list inside a move.\n\n## Never renumber again (almost)\n\nGapped integers eventually run out of room. **Fractional rank keys** remove the limit: each item stores a string `rank`, the list is sorted by plain string comparison, and inserting between two items means finding a string strictly between their ranks. There is always one, so a move is always exactly one write.\n\nUse the digits `0-9a-z` (base 36), compared as plain strings (`'9' < 'a'` in JavaScript and in SQL with a binary collation). Rule: a key never ends in `0`, so there is always room before it.\n\n### Worked example\n\n```js\nkeyBetween(null, null);   // 'i'   (the middle digit)\nkeyBetween('i', null);    // 'r'   (between 'i' and the end)\nkeyBetween('i', 'r');     // 'm'\nkeyBetween('i', 'j');     // 'ii'  ('i' and 'j' are adjacent digits, so go one level deeper)\n```\n\nLine by line: when the two keys have room between their first differing digits, take the middle digit. When the digits are adjacent (`i`, `j`), keep `i` and continue as if the upper bound were \"infinity\": any key starting with `i` and longer than `i` sorts between `i` and `j`.\n\n### The catches\n\n- **Ties.** Two clients inserting between the same pair at the same moment compute the **same key**. Sort by `rank, id` so the order is still deterministic, and have the server notice the duplicate and nudge one of them.\n- **Growth.** Repeatedly inserting at the same spot makes keys longer (`ii`, `iii`, ...). A background job can **rebalance** a list (reassign short, evenly spread keys) when its longest key passes a limit.\n- **Collation.** Compare with a binary (byte-wise) collation. A locale-aware comparison can sort digits and letters differently from the algorithm.\n\n### Common mistakes\n\n- Swapping the arguments (`keyBetween(next, prev)`).\n- Computing ranks from a stale client list without letting the server validate them.\n- Case-insensitive or locale-aware string sorting of ranks.\n- Treating rank keys as a security boundary. They are display order, not permissions.\n",
      "exercises": [
+      {
+       "id": "crud-relations/ordering/rank-keys/retrieve-no-room",
+       "type": "quiz",
+       "title": "Retrieve: No integer left",
+       "prompt": "A list uses gapped integer positions. A card is dropped between neighbours at positions `1500` and `1501`. What does `moveBefore` do?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Renumbers the list first, then takes the midpoint",
+        "Stores 1500.5, since positions may hold a fractional value",
+        "Gives the card position 1500 as well and sorts ties by id",
+        "Rejects the move with a 409, because the list has no room left"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Positions are integers, and the midpoint must be strictly between."
+       ],
+       "explanation": "With no integer strictly between the neighbours, the list is renumbered inside the same transaction and the midpoint recomputed. Fractions break the integer column, a shared position only hides the problem behind the tie-breaker, and rejecting a valid move is a bug. Rank keys, below, remove the renumber entirely.",
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation"
+       ],
+       "retrieves": "crud-relations/ordering/gapped-positions",
+       "tier": "extra"
+      },
       {
        "id": "crud-relations/ordering/rank-keys/quiz-rank-ties",
        "type": "quiz",
@@ -2114,6 +2845,14 @@
          "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"abcdef\",5]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, false);\n    "
         },
         {
+         "name": "isValidRank(\"abcde\", 5) → true (inputs frozen)",
+         "input": [
+          "abcde",
+          5
+         ],
+         "code": "\n      assert.equal(typeof mod.isValidRank, 'function', 'export a function named isValidRank');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"abcde\",5]);\n      let got;\n      try { got = mod.isValidRank(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('isValidRank must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
          "name": "isValidRank(7, 32) → false (inputs frozen)",
          "input": [
           7,
@@ -2132,7 +2871,8 @@
         "crud-relations/ordering",
         "crud-validation"
        ],
-       "reviewOf": "crud-relations/ordering/rank-keys/key-between"
+       "reviewOf": "crud-relations/ordering/rank-keys/key-between",
+       "tier": "core"
       },
       {
        "id": "crud-relations/ordering/rank-keys/sort-by-rank",
@@ -2326,6 +3066,82 @@
         "crud-relations/ordering",
         "consistency"
        ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/review-move-card",
+       "title": "Review: a kanban move endpoint",
+       "prompt": "This PR adds `POST /cards/:id/move { afterId, beforeId }` on top of rank keys (`keyBetween(a, b)` is correct and expects `a < b`). Cards belong to columns, columns to boards, and `boardId` is the board the caller is working in (already checked). Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** Neighbours (and the moved card, in the UPDATE) are looked up by id alone, so ids from another board are accepted and another board's card can be moved. Scope every lookup and the write to `boardId` and to the card's column.\n- **Line 3 · Bug.** A neighbour that does not exist (or was moved away) makes `.rank` throw, so the request is a 500. Treat a missing neighbour as 404, or re-resolve it from the current column.\n- **Line 5 · Bug.** The bounds are swapped: `keyBetween` expects the lower key first, so the card lands outside the gap. Call `keyBetween(prev, next)`.\n- **Line 7 · Bug.** Two clients can compute the same rank, so sort by `rank, id` to keep the order deterministic.\n\nNeighbour-relative moves are only as safe as their lookups: scope them, handle a missing neighbour, pass the bounds in order, and break ties by id.",
+       "tier": "core",
+       "type": "review",
+       "code": "export function moveCard(db, boardId, cardId, { afterId, beforeId }) {\n  const rankOf = (id) => db.prepare('SELECT rank FROM cards WHERE id = ?').get(id);\n  const prev = afterId ? rankOf(afterId).rank : null;\n  const next = beforeId ? rankOf(beforeId).rank : null;\n  const rank = keyBetween(next, prev);\n  db.prepare('UPDATE cards SET rank = ? WHERE id = ?').run(rank, cardId);\n  return db.prepare('SELECT id, rank FROM cards WHERE column_id = (SELECT column_id FROM cards WHERE id = ?) ORDER BY rank').all(cardId);\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "Neighbours (and the moved card, in the UPDATE) are looked up by id alone, so ids from another board are accepted and another board's card can be moved. Scope every lookup and the write to `boardId` and to the card's column."
+        },
+        {
+         "from": 3,
+         "to": 3,
+         "category": "bug",
+         "note": "A neighbour that does not exist (or was moved away) makes `.rank` throw, so the request is a 500. Treat a missing neighbour as 404, or re-resolve it from the current column."
+        },
+        {
+         "from": 5,
+         "to": 5,
+         "category": "bug",
+         "note": "The bounds are swapped: `keyBetween` expects the lower key first, so the card lands outside the gap. Call `keyBetween(prev, next)`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "Two clients can compute the same rank, so sort by `rank, id` to keep the order deterministic."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-relations/ordering",
+        "authorization",
+        "code-reading"
+       ]
+      },
+      {
+       "id": "crud-relations/ordering/rank-keys/explain-rank-keys",
+       "type": "written",
+       "title": "Explain: fractional rank keys",
+       "prompt": "In 2–3 sentences, explain why fractional rank keys never need a renumber, and what keeps the order stable when two clients compute the same key.",
+       "solution": "Each item stores a string rank, and a key strictly between two neighbours always exists, so every move is one write and nothing is renumbered. Two clients can compute the same key from the same neighbours, so lists sort by rank and then id with a byte-wise comparison, and the server computes or validates ranks itself.",
+       "rubric": [
+        {
+         "id": "always-room",
+         "label": "There is always a key between two keys, so a move is exactly one write (keys can grow; rebalance rarely)."
+        },
+        {
+         "id": "ties-why",
+         "label": "Sort by rank then id (binary collation), because the same neighbours yield the same key; the server owns the ranks."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Why is there always room, and when do two keys collide?"
+       ],
+       "explanation": "Rank keys trade a rare rebalance for one-write moves forever; the tie-breaker and server-side computation keep concurrent drops deterministic.",
+       "xp": 20,
+       "skills": [
+        "crud-relations/ordering",
+        "data-transformation",
+        "consistency"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -2589,37 +3405,6 @@
        "skills": [
         "crud-relations/practice-lab",
         "schema-design"
-       ]
-      },
-      {
-       "id": "crud-relations/practice-lab/fill-in/fill-lab-statuses",
-       "title": "Relationship error codes",
-       "prompt": "Fill in the status codes.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Not found, conflict with existing data, invalid move."
-       ],
-       "explanation": "A mismatched parent is a missing resource (404). Dependents that block a delete conflict with current state (409). A cyclic move is commonly 409 or 422; pick one and document it.",
-       "type": "fill",
-       "template": "Task exists but under another project in the URL: ___\nDelete blocked by a RESTRICT foreign key: ___\nMove would make a category its own ancestor: ___",
-       "blanks": [
-        [
-         "404"
-        ],
-        [
-         "409"
-        ],
-        [
-         "409",
-         "422",
-         "400"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "crud-relations/practice-lab",
-        "http-semantics"
        ]
       }
      ]

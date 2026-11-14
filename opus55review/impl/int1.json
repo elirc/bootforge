@@ -1,0 +1,51 @@
+{
+  "_doc": "int1 (phase-3 integration): lead decisions merged last by tools/merge-impl.mjs. Edit this file (not course-meta.json or archive.json) to override a merged value, then re-run the script.",
+  "meta": {
+    "courses": {
+      "testing-quality": { "prerequisites": ["engineering-practice"] },
+      "system-design-interview": { "prerequisites": ["system-design-fundamentals", "system-design-crud"] }
+    }
+  },
+  "archive": {
+    "project-blog": {
+      "reason": "A simulated project whose markdown renderer and RSS feed are far from day-to-day CRUD work. Safe rendering, moderation and roles are covered in Web Security & Auth (auth-flows) and the CRUD craft track; real projects now run through the bf CLI on the Projects page.",
+      "replacedBy": ["auth-flows", "crud-updates", "project-task-api"]
+    }
+  },
+  "prerequisiteMap": {
+    "_doc": "Archived prerequisites replaced in every course-meta entry (c17a: courses 56-62 listed system-design-interview).",
+    "system-design-interview": "design-leveling"
+  },
+  "projectLessons": {
+    "_doc": "Lesson links appended to project steps ('<project>/<step>': [links]). c18's task-api projects-ordering link is xc1's task now (task-api is xc1's); int1 had already added it to project.json before the hand-over."
+  },
+  "laterCourses": {
+    "_doc": "Per idea: entries to replace (value = new entry) or drop (value = null), and entries to add (key '+'). Applied idempotently to content/key-ideas/<course>.json.",
+    "node-core/runtime/validated-env-config": { "deployment-ops/config-environments/twelve-factor-config": "ship-it-concepts/config-scripts/strict-config" },
+    "node-core/workbench/git-snapshots-pointers": { "git-workflow": "ship-it-concepts/git-model" },
+    "node-core/node-patterns/graceful-shutdown": { "deployment-ops/health-deploys/health-checks": "ship-it-concepts/deploys-ops/graceful-shutdown" },
+    "performance-caching/http-caching/cache-control-for-user-data": { "deployment-ops": "ship-it-concepts" },
+    "alias:system-design-fundamentals/async-queues/idempotent-consumers": { "+": ["system-design-fundamentals/async-queues/delivery-outbox"] },
+    "alias:system-design-fundamentals/async-queues/transactional-outbox": { "+": ["system-design-fundamentals/async-queues/delivery-outbox", "system-design-crud/side-effects/webhooks-jobs"] }
+  },
+  "laterCoursesMap": {
+    "_doc": "laterCourses entries into archived courses, re-pointed at the live lesson that took the material over (null = drop: no live successor). Applied to every live key-ideas file.",
+    "system-design-case-studies/chat-notifications/ordering-presence": "design-mock-loops/fresh-prompts/presence",
+    "system-design-case-studies/payments-ledger/double-entry": "design-mock-loops/commerce-cases/ledger",
+    "system-design-case-studies": "design-mock-loops/platform-cases/shortener",
+    "system-design-crud-cases/booking-reservations/holds-and-races": "design-mock-loops/commerce-cases/bookings",
+    "system-design-crud-cases/booking-reservations/availability-overlap": "design-mock-loops/commerce-cases/bookings",
+    "system-design-crud-cases/ecommerce-orders/order-lifecycle": "design-mock-loops/commerce-cases/orders",
+    "system-design-crud-cases/admin-reporting/aggregates-summaries": null,
+    "system-design-crud-cases/admin-reporting/exports-slow-queries": null,
+    "security-auth/input-validation/allowlist-validation": "auth-flows/untrusted-input/allowlist-validation",
+    "security-auth/hashing-crypto/sha256-digests": null,
+    "security-auth/hashing-crypto/hmac-and-salts": "auth-flows/account-tokens/email-verification",
+    "realtime-events/emitters/emitter-basics": "background-jobs/live-updates/sse-streams",
+    "client-state/derived/selectors": "react-patterns/state-kinds/selectors",
+    "client-state/server-cache/invalidation": "react-patterns/server-state/query-cache",
+    "client-state/state-kinds/normalized-state": "react-patterns/state-kinds/normalized-state",
+    "project-expenses": null,
+    "architecture-evolution/live-data/resharding": "production-architecture/live-data/resharding"
+  }
+}

@@ -1,8 +1,9 @@
-import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { retrieve, lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // ---------- Lesson: warmup bridge (re-tests arrays-objects and js-fundamentals functions) ----------
 
-export default lesson(
+const warmupLesson = lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -82,7 +83,7 @@ Walk through it: \`reduce\` starts with \`{}\` and calls the arrow once per item
       explanation:
         "The override gives `copy` its own `theme`, so `base.theme` stays `'light'`. But spread is shallow: `copy.tags` is the very same array as `base.tags`, so the push shows up in both. That is why nested updates need their own spread, e.g. `{ ...base, tags: [...base.tags, 'b'] }`.",
     }),
-    fnEx({
+    pureFnEx({
       slug: 'active-names',
       title: 'filter, map, sort',
       prompt:
@@ -204,3 +205,23 @@ Walk through it: \`reduce\` starts with \`{}\` and calls the arrow once per item
     }),
   ]
 );
+
+// Every warm-up item retrieves a key idea of an earlier course (owner rule, opus55review/r2/rv-reinforce-a.md 4.8).
+// The core items keep their place in the warm-up core; the rest are optional.
+const RETRIEVES = {
+  'quiz-which-leaves-input': 'arrays-objects/arrays/mutating-vs-copying',
+  'output-count-by-reduce': 'arrays-objects/arrays/reduce-with-initial',
+  'output-shallow-spread': 'arrays-objects/objects/shallow-copy-trap',
+  'active-names': 'arrays-objects/arrays/small-pipelines',
+  'index-by-email': 'arrays-objects/data-shaping/index-by-id',
+  'rename-todo': 'arrays-objects/data-shaping/immutable-update-recipes',
+  'totals-by-category': 'arrays-objects/objects/entries-round-trip'
+};
+const CORE = new Set(['quiz-which-leaves-input','active-names','totals-by-category']);
+export default {
+  ...warmupLesson,
+  exercises: warmupLesson.exercises.map((ex) => {
+    if (!RETRIEVES[ex.id]) throw new Error(`warm-up item ${ex.id} has no key idea to retrieve`);
+    return retrieve(RETRIEVES[ex.id], CORE.has(ex.id) ? { ...ex, tier: 'core' } : ex);
+  }),
+};

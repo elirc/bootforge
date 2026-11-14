@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested, ASYNC_KIT } from './_kit.mjs';
+import { drill, tested, ASYNC_KIT, withItems } from './_kit.mjs';
+import { ASYNC, SERVER } from './_real.mjs';
 
 const C = 'forms-ux/async-validation';
 
@@ -51,10 +52,10 @@ An async field has more states than valid or invalid: \`invalid\` (a sync rule f
     slug: 'quiz-out-of-order',
     prompt: 'A user types `ada`, then `adam`. The check for `adam` returns "available" first; the check for `ada` returns "taken" a moment later. What should the field show?',
     options: [
-      '"adam is available", because adam is the latest request',
-      '"taken", because that response arrived last',
-      'Both messages',
-      'Nothing until the user types again',
+      '"adam is available", from the latest request',
+      '"taken", because that response arrived last of the two',
+      'Both messages, one under the other, in arrival order',
+      'Nothing at all until the user types another character',
     ],
     answer: 0,
     hints: ['Which value is in the input right now?'],
@@ -81,14 +82,14 @@ An async field has more states than valid or invalid: \`invalid\` (a sync rule f
     skills: ['async-control-flow'],
   }),
   stepsEx({
-    slug: 'worked-latest-wins',
+    slug: 'worked-latest-wins', tier: 'core',
     title: 'Tickets for requests',
     prompt: 'Using the ticket pattern (`const id = ++latest` before awaiting, `if (id !== latest) return` after), trace: type `ada` (request A), then `adam` (request B). B resolves first, then A.',
     steps: [
       { text: 'Request A takes ticket 1, so `latest = 1`. Request B takes ticket 2, so `latest = 2`. Both are in flight.',
         question: 'B resolves first. Is its answer shown?', options: ['Yes, because 2 === latest', 'No, because A started first', 'Only if A failed'], answer: 0 },
       { text: 'B\'s ticket (2) equals `latest` (2), so "adam: available" is shown.',
-        question: 'Now A resolves with "taken". What happens?', options: ['It is dropped, because 1 !== 2', 'It replaces the message', 'It throws an error'], answer: 0 },
+        question: 'Now A resolves with "taken". What happens?', options: ['It is dropped, because 1 !== 2', 'It replaces the message, since it came last', 'It throws an error'], answer: 0 },
       { text: 'A\'s ticket is stale, so its answer is ignored. The field keeps "adam: available".',
         question: 'The user deletes the "m" (request C for `ada`). What is latest now, and which answers can be shown?', options: ['latest = 3; only C\'s answer', 'latest = 1; A\'s old answer', 'latest = 2; B\'s answer stays'], answer: 0 },
       { text: 'C takes ticket 3. Only C\'s answer can be shown, even though A already checked the same value earlier. A cache keyed by value could answer C instantly, which is the next improvement.' },
@@ -118,6 +119,7 @@ An async field has more states than valid or invalid: \`invalid\` (a sync rule f
     tests: [
       ['too short, no API call', `assert.equal(await mod.checkUsername('ad', api), 'Use at least 3 characters'); assert.deepStrictEqual(calls, []);`],
       ['bad characters, no API call', `assert.equal(await mod.checkUsername('Ada!', api), 'Use lowercase letters, numbers, and _ only'); assert.deepStrictEqual(calls, []);`],
+      ['short and badly formed: the length message wins', `assert.equal(await mod.checkUsername('A!', api), 'Use at least 3 characters'); assert.deepStrictEqual(calls, []);`],
       ['taken', `assert.equal(await mod.checkUsername('ada', api), 'That username is taken'); assert.deepStrictEqual(calls, ['ada']);`],
       ['available', `assert.equal(await mod.checkUsername('ada_99', api), null);`],
     ],
@@ -264,6 +266,9 @@ await assert.rejects(c('x'), /blip/); assert.equal(await c('x'), 'fine'); assert
     cases: [
       [[{ value: 'a!', syncError: 'Too short' }], { status: 'invalid', message: 'Too short' }],
       [[{ value: '' }], { status: 'idle', message: null }],
+      [[{ value: '', pending: true }], { status: 'idle', message: null }],
+      [[{ value: 'ada', pending: true, inFlight: true }], { status: 'pending', message: null }],
+      [[{ value: 'ada', inFlight: true, resultFor: 'ad' }], { status: 'checking', message: 'Checking…' }],
       [[{ value: 'ada', inFlight: true }], { status: 'checking', message: 'Checking…' }],
       [[{ value: 'adam', result: 'taken', resultFor: 'ada' }], { status: 'pending', message: null }],
       [[{ value: 'ada', result: 'taken', resultFor: 'ada' }], { status: 'taken', message: 'That username is taken' }],
@@ -323,6 +328,7 @@ assert.deepStrictEqual(await r, { ok: false, reason: 'network' }); assert.equal(
       '}',
     ],
     distractors: ['  const id = latest;'],
+    groups: [[1, 2]],
     hints: ['The ticket must be taken before the await, and checked after it.'],
     explanation: 'Each call increments `latest` and keeps its own `id` before awaiting. After the await, a mismatch means a newer call has started, so the stale answer is dropped. The distractor reads `latest` without incrementing it, so every call shares a ticket and nothing is ever detected as stale.',
     skills: ['async-control-flow'],
@@ -513,7 +519,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
     prompt: 'The server rejects a long signup form with "This email is already registered". What should happen to the other fields the user filled in?',
     options: [
       'Keep every value; show the error on the email field',
-      'Clear the form so the user starts fresh',
+      'Clear the form so the user can start fresh with a clean slate',
       'Clear only the password fields and reset the rest',
       'Redirect to a generic error page',
     ],
@@ -522,16 +528,16 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
     explanation: 'The user should only have to fix the one problem. Keeping values and attaching the message to the email field lets them correct it and resubmit. Some apps clear password fields for security, but that should be a deliberate, explained choice, not the default.',
   }),
   stepsEx({
-    slug: 'worked-map-problem',
+    slug: 'worked-map-problem', tier: 'core',
     title: 'From a 422 body to field errors',
     prompt: 'The form has fields `email`, `items.0.qty`, `items.1.qty`, and `coupon`. The server answers 422 with pointers `/email`, `/items/1/qty`, and `/coupon_code`.',
     steps: [
       { text: 'Start by converting pointers to dotted paths. A JSON Pointer is a list of `/`-separated tokens.',
         question: 'What does `/items/1/qty` become?', options: ['`items.1.qty`', '`items[1].qty`', '`/items.1.qty`'], answer: 0 },
       { text: '`/email` becomes `email` and `/items/1/qty` becomes `items.1.qty`. Both are fields the form knows.',
-        question: 'What about `coupon_code`, which is not a form field name?', options: ['Show it as a form-level error', 'Drop it silently', 'Attach it to the first field'], answer: 0 },
+        question: 'What about `coupon_code`, which is not a form field name?', options: ['Show it as a form-level error', 'Drop it silently, since no field matches', 'Attach it to the first field'], answer: 0 },
       { text: 'Unknown paths become form-level errors, shown in the summary, so the user still learns the coupon expired. (A better fix is aligning names, but the fallback guarantees nothing is lost.)',
-        question: 'The user now edits the email. What happens to the email server error?', options: ['It is removed, because it described the old value', 'It stays until the next submit', 'All server errors are removed'], answer: 0 },
+        question: 'The user now edits the email. What happens to the email server error?', options: ['It is removed: it described the old value', 'It stays visible until the next submit attempt', 'All server errors are removed'], answer: 0 },
       { text: 'Editing a field clears only that field\'s server error. The quantity and coupon messages stay until those fields change or the next submit returns a fresh answer.' },
     ],
     hints: ['Every server message must land somewhere visible.'],
@@ -623,6 +629,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
       [[429, {}, { 'retry-after': '30' }], { kind: 'rate-limited', retryAfter: 30 }],
       [[503, {}, {}], { kind: 'server', message: 'Something went wrong on our side. Your answers are kept; please try again.' }],
       [[404, {}, {}], { kind: 'unexpected', status: 404 }],
+      [[500, {}, {}], { kind: 'server', message: 'Something went wrong on our side. Your answers are kept; please try again.' }],
     ],
     hints: ['Check specific statuses first, then the 5xx range.'],
     why: 'Each kind needs different UI: field errors, a sign-in prompt, a conflict review, a countdown, or a retry button. Classifying once keeps that decision out of components, and every message reassures the user that their answers are kept.',
@@ -867,4 +874,4 @@ assert.deepStrictEqual(r, { ok: false, sent: false, fieldErrors: {}, formErrors:
   }),
 ]);
 
-export default module_('async-validation', 'Async & Server Validation', [asyncChecks, serverErrors]);
+export default module_('async-validation', 'Async & Server Validation', [withItems(asyncChecks, ASYNC), withItems(serverErrors, SERVER)]);

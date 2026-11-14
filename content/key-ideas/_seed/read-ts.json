@@ -1,0 +1,265 @@
+{
+  "course": "read-ts",
+  "modules": {
+    "types-as-docs": [
+      {
+        "id": "read-ts/types-as-docs/signatures-tell-capability",
+        "idea": "A signature says what code may do: a union return must be handled, a generic constraint limits inputs, and a Promise means await.",
+        "why": "Reading signatures first is the fastest way into typed code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-ts/types-as-docs/signatures"
+        ],
+        "exercises": [
+          "read-ts/types-as-docs/signatures/fix-missing-action-case",
+          "read-ts/types-as-docs/signatures/trace-discount-kinds",
+          "read-ts/types-as-docs/signatures/match-utility-types",
+          "read-ts/types-as-docs/signatures/walk-generic-groupby"
+        ],
+        "laterCourses": [
+          "interview-concepts/typescript"
+        ]
+      },
+      {
+        "id": "read-ts/types-as-docs/where-types-lie",
+        "idea": "Types lie wherever `as`, `!`, `any` or an unchecked JSON.parse or response.json() is used; runtime data must be validated there.",
+        "why": "Most production TypeError crashes in TS apps come through these holes.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/types-as-docs/type-lies"
+        ],
+        "exercises": [
+          "read-ts/types-as-docs/type-lies/trace-json-as",
+          "read-ts/types-as-docs/type-lies/spot-mass-assignment",
+          "read-ts/types-as-docs/type-lies/quiz-record-missing-key",
+          "read-ts/types-as-docs/type-lies/match-type-lies",
+          "read-ts/types-as-docs/type-lies/fix-parse-order",
+          "read-ts/types-as-docs/type-lies/spot-non-null-find"
+        ],
+        "laterCourses": [
+          "read-ts/typed-apps",
+          "api-integrations/mapping-environments",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-ts/types-as-docs/read-compiler-errors",
+        "idea": "Read a compiler error from its last line (\"Type X is not assignable to Y\") back to the first, and fix the type at its source rather than casting.",
+        "why": "Casting to silence errors moves the bug to runtime.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "read-ts/types-as-docs/compiler-errors"
+        ],
+        "exercises": [
+          "read-ts/types-as-docs/compiler-errors/fix-possibly-undefined",
+          "read-ts/types-as-docs/compiler-errors/fix-narrow-result",
+          "read-ts/types-as-docs/compiler-errors/quiz-union-property-error",
+          "read-ts/types-as-docs/compiler-errors/fix-widened-literal",
+          "read-ts/types-as-docs/compiler-errors/fix-untyped-accumulator",
+          "read-ts/types-as-docs/compiler-errors/fix-optional-options"
+        ],
+        "laterCourses": [
+          "new:ai-assisted-dev",
+          "read-ts/typed-apps"
+        ]
+      }
+    ],
+    "typed-crud": [
+      {
+        "id": "read-ts/typed-crud/patch-types-are-not-partial",
+        "idea": "Partial<T> cannot tell absent from null; a typed PATCH needs an explicit patch type, and mappers keep DTO and domain types apart.",
+        "why": "Retrieves crud-updates' absent/null rule at the type level.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/typed-crud/mappers"
+        ],
+        "exercises": [
+          "read-ts/typed-crud/mappers/spot-new-date-null",
+          "read-ts/typed-crud/mappers/spot-string-zero",
+          "read-ts/typed-crud/mappers/quiz-roundtrip",
+          "read-ts/typed-crud/mappers/match-empty-values",
+          "read-ts/typed-crud/mappers/fix-audit-diff",
+          "read-ts/typed-crud/mappers/spot-patch-undefined"
+        ],
+        "laterCourses": [
+          "crud-updates/patch-semantics"
+        ]
+      },
+      {
+        "id": "read-ts/typed-crud/one-schema-two-types",
+        "idea": "A validation schema infers the static type, so runtime checks and types cannot drift.",
+        "why": "Hand-written types beside hand-written validators diverge.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-ts/typed-crud/validators"
+        ],
+        "exercises": [
+          "read-ts/typed-crud/validators/fix-array-validator",
+          "read-ts/typed-crud/validators/spot-int-decimal",
+          "read-ts/typed-crud/validators/trace-schema-results",
+          "read-ts/typed-crud/validators/quiz-optional-null",
+          "read-ts/typed-crud/validators/spot-trim-before-length",
+          "read-ts/typed-crud/validators/spot-error-path"
+        ],
+        "laterCourses": [
+          "auth-flows/untrusted-input"
+        ]
+      },
+      {
+        "id": "read-ts/typed-crud/typed-errors-in-services",
+        "idea": "Service layers return typed results or throw typed errors that handlers map to statuses in one place, and they authorize before acting.",
+        "why": "Keeps status mapping consistent.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/typed-crud/services"
+        ],
+        "exercises": [
+          "read-ts/typed-crud/services/walk-guard-order",
+          "read-ts/typed-crud/services/spot-tenant-scope",
+          "read-ts/typed-crud/services/spot-member-edit",
+          "read-ts/typed-crud/services/quiz-service-matrix",
+          "read-ts/typed-crud/services/spot-mutate-found",
+          "read-ts/typed-crud/services/spot-forbidden-401"
+        ],
+        "laterCourses": [
+          "project-task-api/handlers"
+        ]
+      }
+    ],
+    "typed-cache": [
+      {
+        "id": "read-ts/typed-cache/typed-query-keys",
+        "idea": "Typed query keys tie each key to its data type, so a wrong key or a stale entry type is a compile error.",
+        "why": "Retrieves react-patterns' query-key rule.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/typed-cache/query-cache"
+        ],
+        "exercises": [
+          "read-ts/typed-cache/query-cache/spot-key-too-short",
+          "read-ts/typed-cache/query-cache/spot-ttl-inverted",
+          "read-ts/typed-cache/query-cache/spot-exact-key-kept",
+          "read-ts/typed-cache/query-cache/quiz-invalidate-counts",
+          "read-ts/typed-cache/query-cache/spot-falsy-hit",
+          "read-ts/typed-cache/query-cache/quiz-cache-inflight"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state"
+        ]
+      },
+      {
+        "id": "read-ts/typed-cache/entries-carry-status",
+        "idea": "A cache entry carries status (loading, success, error) and a timestamp, not just data, so the UI can render every state.",
+        "why": "Data-only caches cannot show errors or staleness.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-ts/typed-cache/query-cache"
+        ],
+        "exercises": [
+          "read-ts/typed-cache/query-cache/spot-key-too-short",
+          "read-ts/typed-cache/query-cache/spot-ttl-inverted",
+          "read-ts/typed-cache/query-cache/spot-exact-key-kept",
+          "read-ts/typed-cache/query-cache/quiz-invalidate-counts",
+          "read-ts/typed-cache/query-cache/spot-falsy-hit",
+          "read-ts/typed-cache/query-cache/quiz-cache-inflight"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states"
+        ]
+      },
+      {
+        "id": "read-ts/typed-cache/tuple-keys-as-const",
+        "idea": "Tuple keys declared `as const` keep each key part typed, so prefix invalidation is checked by the compiler.",
+        "why": "Stringly-typed keys drift.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/typed-cache/query-cache"
+        ],
+        "exercises": [
+          "read-ts/typed-cache/query-cache/spot-key-too-short",
+          "read-ts/typed-cache/query-cache/spot-ttl-inverted",
+          "read-ts/typed-cache/query-cache/spot-exact-key-kept",
+          "read-ts/typed-cache/query-cache/quiz-invalidate-counts",
+          "read-ts/typed-cache/query-cache/spot-falsy-hit",
+          "read-ts/typed-cache/query-cache/quiz-cache-inflight"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state"
+        ]
+      }
+    ],
+    "typed-apps": [
+      {
+        "id": "read-ts/typed-apps/exhaustive-unions",
+        "idea": "Model states as a discriminated union and switch exhaustively with a `never` check, so a new state is a compile error everywhere it matters.",
+        "why": "Prevents forgotten states in UI and workflows.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-ts/typed-apps/typed-state"
+        ],
+        "exercises": [
+          "read-ts/typed-apps/typed-state/fix-typed-bus-off",
+          "read-ts/typed-apps/typed-state/trace-retry-machine",
+          "read-ts/typed-apps/typed-state/spot-late-response",
+          "read-ts/typed-apps/typed-state/quiz-result-chain",
+          "read-ts/typed-apps/typed-state/walk-generic-store",
+          "read-ts/typed-apps/typed-state/match-state-smells"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states"
+        ]
+      },
+      {
+        "id": "read-ts/typed-apps/client-trusts-response",
+        "idea": "A typed API client is only as safe as its response parsing; an unchecked `as T` on response.json() hides contract drift.",
+        "why": "Retrieves the where-types-lie idea in a full client.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/typed-apps/client-hunt"
+        ],
+        "exercises": [
+          "read-ts/typed-apps/client-hunt/spot-undefined-query",
+          "read-ts/typed-apps/client-hunt/spot-retry-4xx",
+          "read-ts/typed-apps/client-hunt/spot-zero-assignee",
+          "read-ts/typed-apps/client-hunt/quiz-client-contract",
+          "read-ts/typed-apps/client-hunt/fix-network-throw"
+        ],
+        "laterCourses": [
+          "api-integrations/mapping-environments",
+          "project:task-web/list"
+        ]
+      },
+      {
+        "id": "read-ts/typed-apps/results-force-handling",
+        "idea": "A Result union (ok or error) forces callers to handle failure, where a thrown error can be forgotten.",
+        "why": "Typed errors at boundaries.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-ts/typed-apps/typed-state"
+        ],
+        "exercises": [
+          "read-ts/typed-apps/typed-state/trace-retry-machine",
+          "read-ts/typed-apps/typed-state/spot-late-response",
+          "read-ts/typed-apps/typed-state/quiz-result-chain",
+          "read-ts/typed-apps/typed-state/walk-generic-store",
+          "read-ts/typed-apps/typed-state/match-state-smells"
+        ],
+        "laterCourses": [
+          "read-ts/typed-crud"
+        ]
+      }
+    ]
+  }
+}

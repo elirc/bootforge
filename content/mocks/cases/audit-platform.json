@@ -1,0 +1,378 @@
+{
+  "id": "audit-platform",
+  "order": 5,
+  "title": "Audit log platform",
+  "summary": "A complete, searchable, tamper-evident audit log of every action in a workspace, exportable to customer SIEMs.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "audit-platform",
+    "lesson": "audit-answer",
+    "exercise": "design-mock-loops/audit-platform/audit-answer/written-audit-mock"
+  },
+  "prompt": "Enterprise customers need a complete audit log of every action in their workspace: who did what, when, from where, searchable in-app for a year, exportable to their SIEM, and provably complete.",
+  "hidden": [
+    {
+      "id": "complete",
+      "text": "Completeness: no mutation without an audit event, including background jobs and admin tools."
+    },
+    {
+      "id": "append-only",
+      "text": "Append-only and tamper-evident."
+    },
+    {
+      "id": "tenant-search",
+      "text": "Tenant-scoped search by actor, resource and time, fast for the last 90 days."
+    },
+    {
+      "id": "retention",
+      "text": "Retention per plan (plus legal hold, course 58); streaming export to customer SIEMs."
+    }
+  ],
+  "numbers": "30k events per second at peak, with a daily average of about 40% of peak; about 1 KB per event; a year kept in-app by default; queries over the last 90 days answer in under 2 s.",
+  "clarify": [
+    {
+      "id": "provably",
+      "q": "Does \"provably complete\" mean every mutation, including background jobs and admin scripts, must have an event?",
+      "a": "Yes. Auditors ask about the job that bulk-edited records at 2am and the support script someone ran. If anything can change data without an event, the log is not complete.",
+      "reveals": [
+        "complete"
+      ]
+    },
+    {
+      "id": "tamper",
+      "q": "Who must not be able to change the log, and what do auditors need to see?",
+      "a": "Nobody edits or deletes events, including our own engineers. Customers want to be able to show their auditors that the log was not altered after the fact.",
+      "reveals": [
+        "append-only"
+      ]
+    },
+    {
+      "id": "search",
+      "q": "What will customers search for in the app, and how fast must it be?",
+      "a": "By actor, resource and time range, always inside their own workspace. Queries over the last 90 days must come back in under 2 seconds.",
+      "reveals": [
+        "tenant-search"
+      ]
+    },
+    {
+      "id": "keep",
+      "q": "How long do events have to be kept, and can that differ per customer?",
+      "a": "A year in-app by default; it depends on the plan, and some customers put legal holds on their data so nothing may be deleted until the hold is lifted.",
+      "reveals": [
+        "retention"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "What event volume and size are we designing for?",
+      "numbers": true,
+      "a": "30k events per second at peak, with a daily average of about 40% of peak; about 1 KB per event; a year kept in-app by default; queries over the last 90 days answer in under 2 s."
+    },
+    {
+      "id": "siem",
+      "q": "How do customers want to get events into their SIEM?",
+      "a": "Streaming, close to real time. Their SIEMs have outages too, and they expect nothing to be lost when that happens."
+    },
+    {
+      "id": "pii",
+      "q": "Do events contain personal data?",
+      "a": "They identify the actor, and some include IP addresses. Our privacy team will ask about erasure requests later."
+    },
+    {
+      "id": "layout",
+      "q": "Should the audit page use a table or a timeline layout?",
+      "a": "The designers will decide. Not a design question.",
+      "noise": true
+    },
+    {
+      "id": "dates",
+      "q": "Which date format do customers prefer in the UI?",
+      "a": "The user's locale. It does not change the system.",
+      "noise": true
+    },
+    {
+      "id": "oncall",
+      "q": "How many engineers will be on call for the audit service?",
+      "a": "The platform rotation covers it. Assume normal on-call.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "audit-gdpr",
+      "structure": "correctness",
+      "idea": "production-architecture/data-lifecycle/erasure-and-crypto-shredding",
+      "ask": "A former employee of a customer invokes their right to erasure. Your log is append-only and its Merkle roots are already in the customer's SIEM. What do you do?",
+      "lookFor": [
+        "Stores pseudonymous actor ids in events and personal data in a separate mapping",
+        "Erases the mapping (or shreds its key) instead of editing events",
+        "Explains why published roots stay valid when no hashed byte changes",
+        "Names free-text and IP fields as the trap and enforces a typed schema",
+        "Separates the legal decision (customer as controller) from the mechanism"
+      ],
+      "model": "Separate identity from events. If events store only a pseudonymous actor id and the mapping to name and email lives in a separate identity table, erasure deletes that mapping row, or destroys a per-person key (crypto-shredding). Every event, leaf hash and published root stays byte-for-byte the same, so the log stays provably complete; it just says \"actor p_81f2 did X\". The trap is free text: names or emails copied into descriptions are inside the hashes, so from day one the schema is typed and PII-free, enforced at the outbox, and IPs live on the identity side. Whether retention outranks erasure is the customer's legal call; we provide the mechanism and audit the erasure itself."
+    },
+    {
+      "id": "audit-siem-down",
+      "structure": "failure",
+      "idea": "design-follow-ups/failure/recovery-causes-outages",
+      "ask": "A customer's SIEM is down for 3 days. What happens, and what happens when it comes back?",
+      "lookFor": [
+        "That tenant's export cursor pauses; nothing is dropped",
+        "Other tenants' exports are unaffected (per-tenant cursors)",
+        "Retries with backoff and an alert to the customer",
+        "Catch-up drain time and a rate cap so the recovered SIEM is not flooded",
+        "At-least-once delivery with event ids so the SIEM can dedupe"
+      ],
+      "model": "Each tenant has its own cursor into the audit stream, so a dead SIEM pauses only that tenant's export; events keep landing in our store. The exporter retries with backoff and tells the customer's admins after an hour. When the SIEM returns, three days of events (maybe tens of millions) drain from the cursor at a capped rate so we do not knock the recovered SIEM over; at 2,000 events a second that is a few hours. Delivery is at-least-once with event ids, so overlapping batches are deduped on their side."
+    },
+    {
+      "id": "audit-support",
+      "structure": "change",
+      "idea": "security-architecture/governance/least-privilege-humans",
+      "ask": "Enterprise customers ask: when your support engineers look at our workspace, how do we know? Extend the platform and tell me how you would roll it out.",
+      "lookFor": [
+        "Support actions become events in the customer's own stream, including reads",
+        "Each event records the justification (ticket or approval id) and the exact resource",
+        "The same outbox, reconciliation and digests as product events",
+        "All support access goes through one access service, so there is no side door",
+        "Rolled out dark first, then to a pilot group of customers with notice"
+      ],
+      "model": "Every support action against customer data produces an event in the customer's own stream, with actor type vendor-support, the engineer's pseudonymous id, the ticket that justified it and the exact resource and action, including reads. The support tool writes it through the same outbox, in the same transaction as the access grant, so reconciliation and Merkle digests cover it. To keep it complete, support reaches customer data only through an access service that refuses requests without an active grant. I would ship it dark, verify every support session produced events for two weeks, then enable it for a pilot group of enterprise customers with notice."
+    },
+    {
+      "id": "audit-10x",
+      "structure": "scale",
+      "idea": "design-follow-ups/scale/first-thing-to-saturate",
+      "ask": "Event volume grows 10x to 300k per second. What hits a wall first?",
+      "lookFor": [
+        "Recomputes daily volume and storage at 10x",
+        "Names the first wall (relay/stream throughput or the hot partition write rate)",
+        "The cheapest lever: more stream partitions keyed by tenant, batch writes",
+        "What not to do yet, and the trigger metric"
+      ],
+      "model": "At 300k events per second and 1 KB, that is up to 26 TB a day if sustained, about ten times the storage cost, so the hot window and the tiering policy matter first financially. The first technical wall is the write path into the current month's partition and the stream behind it: more stream partitions keyed by tenant and batched inserts push it back cheaply. Merkle roots per partition-hour still work because each batch is hashed independently. I would not move to a different store yet; the trigger would be 90-day query latency over 2 seconds after tiering."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "audit-completeness",
+      "say": "Skip the storage details. Go deeper on completeness: how do you prove no mutation is missing an audit event?",
+      "lookFor": [
+        "The event is written in the same transaction as the mutation (an outbox row)",
+        "Gateway-only auditing misses jobs, migrations and scripts",
+        "A reconciliation compares the database change stream with the audit stream",
+        "Alerts on gaps in both directions (missing and orphaned events)"
+      ],
+      "model": "Each service writes the audit event as an outbox row in the same database transaction as the mutation, so the change and its event commit or vanish together, including in background jobs and admin tools that use the same code path. Auditing at the gateway would miss jobs, migrations and scripts. Proof comes from reconciliation: a job compares the database change stream (CDC) with the audit stream every hour by transaction id and alerts on mutations without events and events without mutations. Completeness is then a measured property, not a promise."
+    },
+    {
+      "id": "audit-tamper",
+      "say": "Let us skip ahead. Go deeper on tamper evidence: how would a customer prove one event was not altered?",
+      "lookFor": [
+        "Merkle roots per partition-hour, not one global hash chain",
+        "Roots published externally (and to the customer)",
+        "An inclusion proof of about 20 hashes for one event",
+        "Tamper-evident, not tamper-proof"
+      ],
+      "model": "One global hash chain at 30k events per second would serialize every write, so instead each partition-hour gets a Merkle tree over its events, and its root is stored in a digest table and published outside our control, for example in the customer's SIEM. To prove one event is unaltered we hand over the event and its inclusion proof, about 20 sibling hashes, which the customer hashes up to the published root. Any edit or deletion changes the root. That makes the log tamper-evident; it cannot stop an insider with database access, but it can always expose one."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Who, what, when and from where for every action, a year of in-app search, SIEM export, and provable completeness; hidden: every write path (jobs, scripts, admin tools) must be covered, the log is append-only and tamper-evident, search is always tenant-scoped, and retention follows the plan with legal holds."
+    },
+    {
+      "title": "Numbers",
+      "text": "30k events per second at 1 KB is up to 2.6 TB a day, about 1 TB at a realistic average, so roughly 90 TB hot and 380 TB a year: a separate system on cheap partitioned storage."
+    },
+    {
+      "title": "Write path",
+      "text": "Each service writes the audit event as an outbox row in the same transaction as the mutation, with actor, action, resource, IP and request id; a relay ships outbox rows to a stream keyed by tenant. A reconciliation job compares the database change stream with the audit stream every hour and alerts on missing or orphaned transactions."
+    },
+    {
+      "title": "Storage and query",
+      "text": "Consumers append to a store partitioned by month and indexed by (tenant, at) and (tenant, actor, at); queries name a tenant and time range, prune to one or two partitions and page with a keyset cursor. Months older than 90 days move to a cold tier searched asynchronously."
+    },
+    {
+      "title": "Tamper evidence",
+      "text": "Every partition-hour gets a Merkle root over its events, stored in a digest table and anchored externally (and optionally sent to the customer's SIEM), so any edit or deletion changes a published root, and one event is provable with about 20 hashes."
+    },
+    {
+      "title": "Export",
+      "text": "Each tenant has a cursor into its stream; delivery is at-least-once with event ids, and one tenant's down SIEM only stalls its own cursor."
+    },
+    {
+      "title": "Retention",
+      "text": "Drop whole expired partitions, skipping tenants under legal hold (course 58)."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "The Merkle digests and the SIEM-down scenario."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden",
+      "level": "mid",
+      "label": "Surfaces completeness across all write paths, append-only storage, tenant-scoped search, and retention with holds."
+    },
+    {
+      "id": "mid-outbox",
+      "level": "mid",
+      "label": "Writes the audit event in the same transaction as the mutation (outbox) and ships it asynchronously.",
+      "idea": "design-mock-loops/audit-platform/audit-in-the-same-transaction"
+    },
+    {
+      "id": "mid-partitions",
+      "level": "mid",
+      "label": "Partitions by time with a tenant index and prunes queries to the requested range.",
+      "idea": "design-mock-loops/audit-platform/partition-by-time"
+    },
+    {
+      "id": "mid-export",
+      "level": "mid",
+      "label": "Exports per tenant with a cursor and at-least-once delivery with event ids."
+    },
+    {
+      "id": "senior-reconcile",
+      "level": "senior",
+      "label": "Proves completeness by reconciling the database change stream against the audit stream.",
+      "idea": "design-mock-loops/audit-platform/audit-in-the-same-transaction"
+    },
+    {
+      "id": "senior-merkle",
+      "level": "senior",
+      "label": "Uses Merkle roots per batch (not one global chain) and publishes them externally.",
+      "idea": "design-mock-loops/audit-platform/tamper-evident-append-only"
+    },
+    {
+      "id": "senior-tiering",
+      "level": "senior",
+      "label": "Sizes storage and splits hot and cold tiers so the 2 s target covers only the hot window.",
+      "idea": "design-mock-loops/audit-platform/partition-by-time"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "services call the audit API",
+      "senior": "the event is written in the mutation's transaction, plus a CDC-vs-audit reconciliation"
+    },
+    {
+      "mid": "store events in a big table",
+      "senior": "monthly partitions with a (tenant, time) index; queries prune by time"
+    },
+    {
+      "mid": "make it tamper-proof",
+      "senior": "tamper-*evident* via published Merkle roots per partition-hour"
+    },
+    {
+      "mid": "keep a year of logs",
+      "senior": "retention by dropping whole partitions; holds and erasure per course 58"
+    }
+  ],
+  "mistakes": [
+    "Auditing at the HTTP gateway only, which misses background jobs, migrations and admin scripts.",
+    "Writing the audit event after commit, so crashes lose events and rollbacks leave false ones.",
+    "One global hash chain at 30k events per second.",
+    "Deleting old events row by row instead of dropping partitions."
+  ],
+  "contrast": {
+    "mid": "Requirements: who did what, when and from where for every action, a year of search, SIEM export and provable completeness. Every write path, including jobs and admin tools, must produce an event; the log is append-only; search is always within one tenant; retention follows the plan with legal holds.\n\nWrite path: each service writes the audit event as an outbox row in the same transaction as the change, and a relay ships it to a stream.\n\nStorage: consumers append events to a table partitioned by month with an index on (tenant, time); queries always give a tenant and a time range, so they only touch a partition or two.\n\nExport: each tenant has a cursor into the stream and we deliver at least once with event ids.\n\nTamper-proofing: we hash-chain the events so changes can be detected. Retention: old partitions are dropped unless a hold applies.",
+    "deltas": [
+      {
+        "id": "reconcile",
+        "senior": true,
+        "idea": "design-mock-loops/audit-platform/audit-in-the-same-transaction",
+        "text": "Proves completeness by reconciling the database change stream against the audit stream.",
+        "why": "The mid answer relies on the outbox alone; the senior answer measures whether anything slipped past it."
+      },
+      {
+        "id": "merkle",
+        "senior": true,
+        "idea": "design-mock-loops/audit-platform/tamper-evident-append-only",
+        "text": "Uses Merkle roots per batch, published externally, instead of one global chain.",
+        "why": "A single hash chain at 30k events per second is a serial bottleneck; the senior answer sees that."
+      },
+      {
+        "id": "tiering",
+        "senior": true,
+        "idea": "design-mock-loops/audit-platform/partition-by-time",
+        "text": "Sizes storage and splits hot and cold tiers so the 2-second target covers only the hot window.",
+        "why": "Only the senior answer does the terabytes-per-day arithmetic."
+      },
+      {
+        "id": "outbox",
+        "senior": false,
+        "idea": "distributed-data/cdc-derived/no-dual-writes",
+        "text": "Writes the audit event in the same transaction as the mutation.",
+        "why": "Both answers use the outbox; it is part of the Mid bar."
+      },
+      {
+        "id": "partitions",
+        "senior": false,
+        "idea": "design-mock-loops/audit-platform/partition-by-time",
+        "text": "Partitions by month with a (tenant, time) index and prunes queries to the requested range.",
+        "why": "Both answers have it."
+      },
+      {
+        "id": "cursor",
+        "senior": false,
+        "idea": "background-jobs/outbox-observability/relay-is-at-least-once",
+        "text": "Exports per tenant from a cursor with at-least-once delivery.",
+        "why": "Both answers have it."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "queue"
+      },
+      "label": "A stream carries audit events away from the services"
+    },
+    {
+      "rule": "before",
+      "from": {
+        "kind": "service"
+      },
+      "first": {
+        "kind": "db"
+      },
+      "then": {
+        "kind": "queue"
+      },
+      "label": "Services write the database (outbox) before anything is published"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "third-party"
+      },
+      "label": "Customer SIEMs appear as third parties"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "distributed-data/cdc-derived/derived-is-rebuildable",
+    "production-architecture/data-lifecycle/erasure-and-crypto-shredding",
+    "design-follow-ups/failure/recovery-causes-outages",
+    "security-architecture/governance/least-privilege-humans",
+    "design-follow-ups/scale/first-thing-to-saturate",
+    "design-mock-loops/audit-platform/audit-in-the-same-transaction",
+    "design-mock-loops/audit-platform/tamper-evident-append-only",
+    "design-mock-loops/audit-platform/partition-by-time",
+    "distributed-data/cdc-derived/no-dual-writes",
+    "background-jobs/outbox-observability/relay-is-at-least-once",
+    "distributed-data/event-sourcing-workflows/event-sourcing-rarely",
+    "production-architecture/backups-dr/dr-tier-by-cost",
+    "production-architecture/data-lifecycle/retention-by-class",
+    "security-architecture/threat-modeling/stride-in-five-minutes",
+    "security-architecture/governance/shrink-compliance-scope"
+  ]
+}

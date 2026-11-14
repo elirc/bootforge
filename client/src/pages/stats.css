@@ -164,3 +164,32 @@
   .progress-page .skills-metrics { grid-template-columns: 1fr; }
   .progress-page .skills-metrics .surface-card { flex-direction: row; align-items: baseline; gap: 10px; }
 }
+
+/* ---- e1-engine (wave 15): growth, calibration, review forecast, legacy badges ---- */
+.growth-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.growth-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.growth-card.reached { border-color: var(--green); }
+.growth-outcomes { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 3px; }
+.growth-card.reached .growth-outcomes li { overflow-wrap: anywhere; }
+.growth-next summary { cursor: pointer; }
+.growth-next .growth-outcomes { margin-top: 4px; padding-left: 14px; list-style: disc; }
+.calibration-card strong { font-size: 1.4rem; }
+.forecast { margin: 10px 0 14px; }
+.forecast-title { margin: 0 0 8px; font-size: 1rem; }
+.forecast-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.forecast-day { display: grid; grid-template-columns: 72px 1fr auto; gap: 8px; align-items: center; }
+.forecast-bar { display: flex; height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
+.forecast-reviews { background: var(--accent); }
+.forecast-cards { background: var(--gold); }
+.forecast-count { min-width: 64px; text-align: right; }
+.review-mode-tag { display: inline-block; padding: 0 6px; margin-right: 4px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.72rem; }
+.badge-category.legacy .badge-card { opacity: 0.75; }
+@media (max-width: 520px) {
+  .forecast-day { grid-template-columns: 56px 1fr auto; }
+  .forecast-count { min-width: 0; }
+}
+
+/* k3: the module cards fold away when the Skills tab shows key skills. */
+.module-cards-fold { margin-top: 18px; }
+.module-cards-fold > summary { list-style: none; display: inline-flex; align-items: center; margin-bottom: 8px; }
+.module-cards-fold > summary::-webkit-details-marker { display: none; }

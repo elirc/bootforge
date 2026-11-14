@@ -37,13 +37,51 @@ fs.writeFileSync(path.join(build, 'later.json'), JSON.stringify({
     { id: 'updates', title: 'Updates', explanation: 'Immutable updates.', exercises: [laterA, laterB] },
   ] }],
 }));
+// Wave-15 engine fixture with explicit tiers: a code lesson, a lesson without code, and a practice-lab Recall Deck.
+const E = (lesson, slug, extra = {}) => {
+  const item = { ...ex(slug), id: `eng/basics/${lesson}/${slug}`, prompt: `Engine fixture ${lesson} ${slug}.`, hints: ['Think about it.'], ...extra };
+  // Code-only fields stay off the other formats, as in real content.
+  if (item.type !== 'code') for (const key of ['solution', 'tests', 'language', 'starter']) if (!(key in extra)) delete item[key];
+  return item;
+};
+const quiz = (lesson, slug, extra = {}) => E(lesson, slug, { type: 'quiz', options: ['a', 'b', 'c'], answerIndex: 0, difficulty: 2, xp: 15, ...extra });
+const sum = E('loops', 'sum', { tier: 'core', difficulty: 2, xp: 20, starter: 'export function sum(/* ... */) {\n  // your code here\n}',
+  solution: "import { strict } from 'node:assert';\n\nconst ZERO = 0;\n\nexport function sum(list) {\n  let total = ZERO;\n  for (const n of list) total += n;\n  return total;\n}\n" });
+const sumTwin = E('loops', 'sum-twin', { tier: 'extra', reviewOf: sum.id, solution: 'export function total(list) {\n  return list.reduce((a, b) => a + b, 0);\n}' });
+const q1 = quiz('loops', 'q1', { tier: 'core' });
+const q2 = quiz('loops', 'q2', { tier: 'extra' });
+const predict = E('loops', 'predict', { tier: 'core', type: 'output', code: 'console.log(1)', expected: '1', difficulty: 2, xp: 20 });
+const sumParsons = E('loops', 'sum-parsons', { tier: 'extra', type: 'parsons', lines: ['a', 'b'], reviewOf: sum.id, difficulty: 2, xp: 20 });
+const walk = E('loops', 'walk', { tier: 'extra', type: 'steps', steps: [{ text: 'Look.', question: 'Which?', options: ['x', 'y', 'z'], answerIndex: 0 }], difficulty: 2, xp: 20 });
+const more = E('loops', 'more', { tier: 'extra', solution: 'export const more = (a) => a + 1;' });
+const w1 = quiz('words', 'w1', { tier: 'core' });
+const w2 = quiz('words', 'w2', { tier: 'extra' });
+const card = (slug) => ({ ...E('recall', slug, { type: 'flashcard', back: 'The back.', difficulty: 1, xp: 5 }), id: `eng/practice-lab/recall/${slug}` });
+const c1 = card('c1'), c2 = card('c2');
+fs.writeFileSync(path.join(build, 'eng.json'), JSON.stringify({
+  id: 'eng', order: 3, title: 'Engine Course', description: 'Engine fixture', modules: [
+    { id: 'basics', title: 'Basics', lessons: [
+      { id: 'loops', title: 'Loops', explanation: 'Loops.', exercises: [sum, sumTwin, q1, q2, predict, sumParsons, walk, more] },
+      { id: 'words', title: 'Words', explanation: 'Words.', exercises: [w1, w2] },
+    ] },
+    { id: 'practice-lab', title: 'Practice Lab', lessons: [{ id: 'recall', title: 'Recall Deck', explanation: 'Cards.', exercises: [c1, c2] }] },
+  ],
+}));
+
+// A database from before wave 15: old progress/submissions schema and per-lesson review rows, upgraded in place.
 const oldDb = new DatabaseSync(path.join(scratch, 'progress.db'));
 oldDb.exec(`CREATE TABLE progress (exercise_id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'attempted', attempts INTEGER NOT NULL DEFAULT 0, solved_at TEXT);
   INSERT INTO progress VALUES ('test/core/second/legacy', 'solved', 7, '2026-01-01T00:00:00.000Z');
-  INSERT INTO progress VALUES ('historically-revealed', 'revealed', 2, NULL);`);
+  INSERT INTO progress VALUES ('historically-revealed', 'revealed', 2, NULL);
+  INSERT INTO progress VALUES ('test/core/first/prediction', 'solved', 1, '2026-01-02T00:00:00.000Z');
+  CREATE TABLE submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, exercise_id TEXT NOT NULL, submitted_at TEXT NOT NULL, answer TEXT NOT NULL, pass INTEGER NOT NULL, assisted INTEGER NOT NULL, result_json TEXT NOT NULL);
+  INSERT INTO submissions (exercise_id, submitted_at, answer, pass, assisted, result_json) VALUES ('test/core/first/prediction', '2026-01-02T00:00:00.000Z', '4', 1, 0, '{"pass":true}');
+  CREATE TABLE reviews (skill_id TEXT PRIMARY KEY, source_exercise_id TEXT NOT NULL, exercise_id TEXT NOT NULL, due_at TEXT NOT NULL, reason TEXT NOT NULL, interval_days INTEGER NOT NULL DEFAULT 1);
+  INSERT INTO reviews VALUES ('test/core/first', 'test/core/first/original', 'test/core/first/variant', '2026-10-05T00:00:00.000Z', 'old lesson review', 7);
+  INSERT INTO reviews VALUES ('immutability', 'test/core/first/original', 'test/core/first/fallback', '2026-10-03T00:00:00.000Z', 'old concept review', 3);`);
 oldDb.close();
 
-let database, content, learning, insights;
+let database, content, learning, insights, scheduler;
 const originalDataEnv = process.env.BOOTFORGE_DATA;
 const originalContentEnv = process.env.BOOTFORGE_CONTENT;
 beforeAll(async () => {
@@ -53,6 +91,7 @@ beforeAll(async () => {
   content = await import('../server/content.ts');
   learning = await import('../server/learning.ts');
   insights = await import('../server/insights.ts');
+  scheduler = await import('../server/scheduler.ts');
   content.loadContent();
   // Transforming and loading the server modules can take well over vitest's
   // default 10s hook timeout on Windows, especially under concurrent load.
@@ -67,11 +106,47 @@ afterAll(() => {
   fs.rmSync(scratch, { recursive: true, force: true });
 });
 
+describe('upgrading a pre-wave-15 database in place', () => {
+  it('moves per-lesson review rows into per-item schedules and keeps the old rows', () => {
+    // Both old rows had the same source exercise: one item, earliest due date, longest interval, that row's served exercise.
+    expect(database.getReviewItem(original.id)).toMatchObject({ serve_id: fallback.id, due_at: '2026-10-03T00:00:00.000Z', interval_days: 7, step: 1, retired_at: null });
+    expect(database.allReviewItems()).toHaveLength(1);
+    expect(database.db.prepare('SELECT COUNT(*) AS n FROM reviews').get().n).toBe(2);
+    // Compatibility view used by older callers.
+    expect(database.allReviews()[0]).toMatchObject({ skill_id: original.id, source_exercise_id: original.id, exercise_id: fallback.id });
+    // Running the migration again (without force) changes nothing.
+    expect(database.migrateLegacyReviews()).toBe(0);
+  });
+
+  it('backfills first-try, adds the new columns, and keeps every existing row', () => {
+    expect(database.allProgress().find((row) => row.exercise_id === prediction.id)).toMatchObject({ status: 'solved', first_try: 1 });
+    expect(database.allProgress().find((row) => row.exercise_id === 'test/core/second/legacy')).toMatchObject({ attempts: 7, first_try: null });
+    // Help on an unsolved item before the upgrade still counts as pending help.
+    expect(database.allProgress().find((row) => row.exercise_id === 'historically-revealed').help_at).toBe('2000-01-01T00:00:00.000Z');
+    const columns = (table) => database.db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name);
+    expect(columns('submissions')).toEqual(expect.arrayContaining(['confidence', 'verified', 'review', 'miss_reason', 'context']));
+    expect(columns('review_log')).toEqual(expect.arrayContaining(['rating', 'mode', 'age_days']));
+    expect(database.engineV2At()).toMatch(/^\d{4}-/);
+  });
+
+  it('exports the new tables and rebuilds item schedules from an old export', () => {
+    const doc = database.exportData();
+    expect(Object.keys(doc.tables)).toEqual(expect.arrayContaining(['review_items', 'remediation', 'reviews']));
+    // mock_sessions is created by another module; absent here, so it is simply skipped.
+    expect(doc.tables).not.toHaveProperty('mock_sessions');
+    const old = { ...doc, tables: { ...doc.tables } };
+    delete old.tables.review_items;
+    database.db.exec('DELETE FROM review_items');
+    database.importData(old);
+    expect(database.getReviewItem(original.id)).toMatchObject({ serve_id: fallback.id });
+  });
+});
+
 describe('durable learning progress', () => {
   beforeEach(() => {
     database.db.exec(`DELETE FROM progress WHERE exercise_id NOT IN ('test/core/second/legacy', 'historically-revealed');
       DELETE FROM submissions; DELETE FROM reviews; DELETE FROM xp_events; DELETE FROM bookmarks;
-      DELETE FROM learning_state; DELETE FROM project_evidence; DELETE FROM review_log;`);
+      DELETE FROM learning_state; DELETE FROM project_evidence; DELETE FROM review_log; DELETE FROM review_items; DELETE FROM remediation;`);
   });
 
   it('migrates old progress conservatively and preserves assistance and attempt counts', () => {
@@ -105,23 +180,6 @@ describe('durable learning progress', () => {
     expect(later).toMatchObject({ xpAwarded: 0, mastery: 'independent' });
     expect(database.exerciseState(original.id)).toMatchObject({ attempts: 2, hintsUsed: 1 });
     expect(database.exerciseState(original.id).submissions[0].assisted).toBe(true);
-  });
-
-  it('schedules a different prompt and only advances on the selected review submission', () => {
-    const now = new Date('2026-10-01T00:00:00.000Z');
-    learning.scheduleReview(original, false, false, now);
-    expect(learning.learningOverview(now).reviews).toHaveLength(0);
-    const due = learning.learningOverview(new Date('2026-10-02T00:00:01.000Z')).reviews;
-    expect(due[0]).toMatchObject({ exerciseId: variant.id, sourceExerciseId: original.id });
-    learning.scheduleReview(original, true, false, now);
-    expect(database.allReviews()[0].exercise_id).toBe(variant.id);
-    learning.scheduleReview(variant, false, false, new Date('2026-10-02T00:00:00.000Z'));
-    expect(database.allReviews()[0]).toMatchObject({ exercise_id: variant.id, due_at: '2026-10-03T00:00:00.000Z' });
-    learning.scheduleReview(variant, true, false, new Date('2026-10-03T00:00:00.000Z'));
-    expect(database.allReviews()[0].exercise_id).not.toBe(variant.id);
-    expect(database.allReviews()[0].due_at).toBe('2026-10-06T00:00:00.000Z');
-    expect(learning.deferReview('test/core/first', new Date('2026-10-08T00:00:00.000Z'))).toBe(true);
-    expect(database.allReviews()[0].due_at).toBe('2026-10-09T00:00:00.000Z');
   });
 
   it('keeps project demonstrations explicitly self-reported and separate from exercise mastery', () => {
@@ -165,21 +223,55 @@ describe('durable learning progress', () => {
     const at = (i) => new Date(base + i * 60000);
     const failures = [0, 1, 2].map((i) => learning.completeSubmission(fallback, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(i)));
     learning.tagMissReason(failures[0].submissionId, 'concept');
-    // The test/core module and the immutability concept see exactly the same three misses: list one, the concept.
-    let weak = learning.weakSkills();
+    // During the learner's first day nothing ranks as weak: corrected first attempts are learning.
+    expect(learning.weakSkills()).toEqual([]);
+    const later = new Date(Date.now() + 2 * 86400000);
+    // One exercise missed three times is a hard exercise, not a weak skill (RE-14: 2+ missed of 3+ tried).
+    expect(learning.weakSkills(5, later)).toEqual([]);
+    // The immutability concept now has misses on two of three exercises tried; test/core and later/state do not.
+    learning.completeSubmission(laterA, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(3));
+    learning.completeSubmission(laterB, laterB.solution, { pass: true, xpAwarded: 0, results: [] }, at(4));
+    let weak = learning.weakSkills(5, later);
     expect(weak).toHaveLength(1);
-    expect(weak[0]).toMatchObject({ id: 'immutability', kind: 'concept', attempts: 3, failed: 3, conceptGaps: 1, score: 1 });
+    expect(weak[0]).toMatchObject({ id: 'immutability', kind: 'concept', attempts: 5, failed: 4, conceptGaps: 1, score: 0.8 });
     // A later independent pass halves the weight of the misses it resolved.
-    learning.completeSubmission(fallback, fallback.solution, { pass: true, xpAwarded: 0, results: [] }, at(3));
-    weak = learning.weakSkills();
+    learning.completeSubmission(fallback, fallback.solution, { pass: true, xpAwarded: 0, results: [] }, at(5));
+    weak = learning.weakSkills(5, later);
     expect(weak).toHaveLength(1);
-    expect(weak[0]).toMatchObject({ id: 'immutability', attempts: 4, failed: 3, score: 0.38 });
-    // Misses on a module-only exercise make the module a distinct weakness again.
-    for (const i of [4, 5, 6]) learning.completeSubmission(original, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(i));
-    weak = learning.weakSkills();
+    expect(weak[0]).toMatchObject({ id: 'immutability', attempts: 6, failed: 4, score: 0.42 });
+    // Misses on module-only exercises make the module a distinct weakness.
+    for (const i of [6, 7, 8]) learning.completeSubmission(original, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(i));
+    learning.completeSubmission(variant, 'wrong', { pass: false, xpAwarded: 0, results: [] }, at(9));
+    weak = learning.weakSkills(5, later);
     expect(weak.map((skill) => skill.id)).toEqual(['test/core', 'immutability']);
     expect(weak.every((skill) => skill.score <= 1)).toBe(true);
-    expect(weak[0]).toMatchObject({ attempts: 7, failed: 6, score: 0.64 });
+    expect(weak[0]).toMatchObject({ attempts: 8, failed: 7, score: 0.69 });
+  });
+
+  it('does not turn self-rated passes into weak skills', () => {
+    // Self-rated passes (written rubric, flashcards) count as attempts, not misses, even though mastery records them as assisted.
+    for (let i = 0; i < 4; i++) database.saveSubmission(written.id, 'answer', { pass: true, xpAwarded: 0, results: [], selfAssessed: true }, 10);
+    expect(database.exerciseState(written.id).submissions[0].assisted).toBe(true);
+    const later = new Date(Date.now() + 2 * 86400000);
+    expect(learning.weakSkills(5, later).map((skill) => skill.id)).not.toContain('operations');
+    // The same assisted passes on a verified format do rank as a weakness.
+    // (Across exercises: a weak skill needs misses on two of at least three exercises tried.)
+    for (let i = 0; i < 3; i++) { database.recordHint(fallback.id, 1); database.saveSubmission(fallback.id, 'x', { pass: true, xpAwarded: 0, results: [] }, 10); }
+    database.recordHint(laterA.id, 1); database.saveSubmission(laterA.id, 'x', { pass: true, xpAwarded: 0, results: [] }, 10);
+    database.saveSubmission(laterB.id, 'x', { pass: true, xpAwarded: 0, results: [] }, 10);
+    expect(learning.weakSkills(5, later).map((skill) => skill.id)).toContain('immutability');
+  });
+
+  it('grades written answers at the Mid bar and reports Senior items as optional', () => {
+    const tiered = { ...written, solution: 'x'.repeat(1000), rubric: [{ id: 'm1', label: 'Mid bar: names the outbox' }, { id: 'm2', label: 'Mid bar: sizes the queue' }, { id: 's1', label: 'Senior bar: plans the backfill' }] };
+    const answer = 'An outbox row is written in the same transaction as the order. '.repeat(5);
+    // 30% of the model answer: 300 characters of the learner's own text.
+    expect(learning.gradeWritten(tiered, 'asdf qwer zxcv '.repeat(6), ['m1', 'm2', 's1']).pass).toBe(false);
+    expect(learning.gradeWritten(tiered, answer, ['m1']).pass).toBe(false);
+    const mid = learning.gradeWritten(tiered, answer, ['m1', 'm2']);
+    expect(mid.pass).toBe(true);
+    expect(mid.results.at(-1)).toMatchObject({ name: 'Senior bar (optional): 0 of 1 covered', pass: true });
+    expect(content.toPublic(tiered)).toMatchObject({ minChars: 300 });
   });
 
   it('persists resume and bookmarks, provides neighboring lessons, and searches public material only', () => {
@@ -200,24 +292,23 @@ describe('durable learning progress', () => {
     expect(learning.learningOverview().bookmarks).toHaveLength(0);
   });
 
-  it('reviews per lesson and interleaves concept reviews only from current or earlier courses', () => {
+  it('never keeps a review of a lesson the learner has not studied, and re-targets served exercises', () => {
     const now = new Date('2026-10-01T00:00:00.000Z');
-    learning.scheduleReview(fallback, false, false, now);
-    // The only earlier-or-same-course immutability exercise is the source itself, so no concept review.
-    expect(database.allReviews().map((review) => review.skill_id)).toEqual(['test/core/first']);
-    learning.scheduleReview(laterA, false, false, now);
-    const concept = database.allReviews().find((review) => review.skill_id === 'immutability');
-    expect(concept).toMatchObject({ source_exercise_id: laterA.id, exercise_id: fallback.id });
-    const overview = learning.learningOverview();
-    expect(overview.skills.find((skill) => skill.id === 'immutability')).toMatchObject({ kind: 'concept', total: 3 });
-    expect(overview.skills.some((skill) => skill.id === 'test/core/first')).toBe(false);
+    // Old scheduling could point a review into an unstudied lesson; the cleanup re-targets or removes it.
+    database.saveSubmission(laterA.id, 'x', { pass: false, xpAwarded: 0, results: [] }, 10);
+    database.saveReview({ skill_id: laterA.id, source_exercise_id: laterA.id, exercise_id: fallback.id, due_at: now.toISOString(), interval_days: 7, reason: 'old' });
+    database.saveReview({ skill_id: 'test/core/second/legacy', source_exercise_id: 'test/core/second/legacy', exercise_id: 'test/core/second/legacy', due_at: now.toISOString(), interval_days: 7, reason: 'old' });
+    expect(learning.cleanupReviews()).toEqual({ removed: 1, retargeted: 1 });
+    expect(database.allReviewItems()).toHaveLength(1);
+    expect(database.getReviewItem(laterA.id)).toMatchObject({ serve_id: laterA.id });
+    expect(learning.cleanupReviews()).toEqual({ removed: 0, retargeted: 0 });
   });
 
   it('awards review XP once when a due review is cleared independently', () => {
     learning.completeSubmission(original, 'wrong', { pass: false, xpAwarded: 0, results: [] }, new Date('2026-10-01T00:00:00.000Z'));
-    expect(database.allReviews()[0]).toMatchObject({ skill_id: 'test/core/first', exercise_id: variant.id });
-    const cleared = learning.completeSubmission(variant, variant.solution, { pass: true, xpAwarded: 0, results: [] }, new Date('2026-10-03T00:00:00.000Z'));
-    expect(cleared).toMatchObject({ pass: true, reviewCleared: true, reviewXp: learning.REVIEW_XP, xpAwarded: 10 + learning.REVIEW_XP });
+    expect(database.getReviewItem(original.id)).toMatchObject({ due_at: '2026-10-02T00:00:00.000Z', last_rating: 1 });
+    const cleared = learning.completeSubmission(original, original.solution, { pass: true, xpAwarded: 0, results: [] }, new Date('2026-10-03T00:00:00.000Z'), { context: 'review' });
+    expect(cleared).toMatchObject({ pass: true, reviewCleared: true, reviewXp: learning.REVIEW_XP, xpAwarded: 10 + learning.REVIEW_XP, reviewRating: 3 });
     expect(database.reviewsCleared()).toBe(1);
     expect(insights.achievements().find((badge) => badge.id === 'review-1')).toMatchObject({ earned: true });
   });
@@ -228,12 +319,18 @@ describe('durable learning progress', () => {
     expect(learning.tagMissReason(999999, 'concept')).toMatchObject({ status: 404 });
     expect(database.allReviews()[0].reason).toMatch(/concept gap/);
     expect(database.exerciseState(original.id).submissions[0].missReason).toBe('concept');
-    expect(learning.weakSkills()[0]).toMatchObject({ id: 'test/core', attempts: 3, failed: 3, conceptGaps: 1 });
+    // RE-14: one exercise missed three times ranks nothing; a second missed exercise of three tried does.
+    expect(learning.weakSkills(5, new Date(Date.now() + 2 * 86400000))).toEqual([]);
+    learning.completeSubmission(variant, 'wrong', { pass: false, xpAwarded: 0, results: [] });
+    learning.completeSubmission(prediction, '4', { pass: true, xpAwarded: 0, results: [] });
+    expect(learning.weakSkills(5, new Date(Date.now() + 2 * 86400000))[0]).toMatchObject({ id: 'test/core', attempts: 5, failed: 4, conceptGaps: 1 });
   });
 
   it('builds a daily review from due reviews first, then stale solved work', () => {
     database.db.prepare("INSERT INTO progress (exercise_id, status, attempts, solved_at, mastery) VALUES (?, 'solved', 1, '2026-01-01T00:00:00.000Z', 'independent')").run(laterB.id);
-    learning.scheduleReview(original, false, false, new Date('2026-01-01T00:00:00.000Z'));
+    // The twin is a core item: it may serve the review only once it is solved (never spoil a lesson's first pass).
+    database.db.prepare("INSERT INTO progress (exercise_id, status, attempts, solved_at, mastery) VALUES (?, 'solved', 1, '2026-01-01T00:00:00.000Z', 'independent')").run(variant.id);
+    database.saveReview({ skill_id: original.id, source_exercise_id: original.id, exercise_id: variant.id, due_at: '2026-01-02T00:00:00.000Z', interval_days: 1, reason: 'due' });
     const daily = insights.practiceSet({ mode: 'daily', count: 10 }, () => 0);
     expect(daily.items[0]).toMatchObject({ reason: 'review', exercise: { id: variant.id } });
     expect(daily.items.filter((item) => item.reason === 'refresh').map((item) => item.exercise.id)).toEqual(expect.arrayContaining([laterB.id]));
@@ -331,10 +428,21 @@ describe('learning API contracts', () => {
     expect(activity.totals.solved).toBeGreaterThanOrEqual(2); // written + prediction passed above
     expect(activity.totals.assisted).toBeGreaterThanOrEqual(1); // the written response is self-assessed
     expect(activity.days.at(-1).solves).toBeGreaterThanOrEqual(2);
-    expect(activity.courses).toMatchObject([{ id: 'test', total: 6 }, { id: 'later', total: 2 }]);
+    expect(activity.courses).toMatchObject([{ id: 'test', total: 6 }, { id: 'later', total: 2 }, { id: 'eng', total: 12 }]);
+    // Growth lists only courses with lesson progress; calibration and project evidence ride along.
+    expect(activity.growth.map((row) => row.courseId)).toEqual(['test']);
+    expect(activity.calibration).toMatchObject({ sure: { total: 0 }, unsure: { total: 0 } });
+    expect(Array.isArray(activity.evidence)).toBe(true);
     const badges = await (await fetch(`${base}/api/achievements`)).json();
     expect(badges.find((badge) => badge.id === 'first-solve')).toMatchObject({ earned: true });
-    expect(badges.find((badge) => badge.id === 'independent-25')).toMatchObject({ earned: false, independentOnly: true });
+    // Volume badges are gone unless earned before (then shown as legacy); skill milestones replace them.
+    expect(badges.find((badge) => badge.id === 'independent-25')).toBeUndefined();
+    expect(badges.find((badge) => badge.id === 'mastered-1')).toMatchObject({ category: 'mastery' });
+    const queue = await (await fetch(`${base}/api/reviews/queue`)).json();
+    expect(queue).toMatchObject({ reviews: expect.any(Array), cards: expect.any(Array), redo: expect.any(Array) });
+    expect(queue.forecast).toHaveLength(14);
+    expect((await post('/api/explain-miss', { exerciseId: prediction.id })).status).toBe(404);
+    expect((await fetch(`${base}/api/lesson-mastery/test/core/first`)).status).toBe(200);
     expect((await fetch(`${base}/api/practice?mode=bogus`)).status).toBe(400);
     expect((await fetch(`${base}/api/practice?courseId=missing`)).status).toBe(404);
     expect((await fetch(`${base}/api/practice?mode=check`)).status).toBe(400);
@@ -342,8 +450,8 @@ describe('learning API contracts', () => {
     expect(check.items.length).toBeGreaterThan(0);
     // A failed skill-check probe must not schedule a review; the same miss outside a check does.
     const apiDb = new DatabaseSync(path.join(scratch, 'api', 'progress.db'));
-    const reviewCount = () => apiDb.prepare('SELECT COUNT(*) AS n FROM reviews').get().n;
-    apiDb.exec('DELETE FROM reviews');
+    const reviewCount = () => apiDb.prepare('SELECT COUNT(*) AS n FROM review_items').get().n;
+    apiDb.exec('DELETE FROM review_items');
     const gradeOutput = (context) => fetch(`${base}/api/grade-output`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ exerciseId: 'test/core/first/prediction', answer: 'nope', ...(context ? { context } : {}) }) });
     expect((await gradeOutput('check')).status).toBe(200);
     expect(reviewCount()).toBe(0);
@@ -429,5 +537,210 @@ describe('streaks', () => {
     expect(database.streaks(['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-10-13'], today)).toEqual({ streak: 0, bestStreak: 4 });
     expect(database.streaks(['2026-10-31', '2026-11-01'], new Date(2026, 10, 1, 23))).toEqual({ streak: 2, bestStreak: 2 });
     expect(database.streaks([], today)).toEqual({ streak: 0, bestStreak: 0 });
+  });
+});
+
+describe('wave-15 engine: scheduler, re-coding, confidence, mastery, XP', () => {
+  const T0 = new Date('2026-10-01T09:00:00.000Z');
+  const at = (days) => new Date(T0.getTime() + days * 86400000);
+  const pass = { pass: true, xpAwarded: 0, results: [] };
+  const fail = { pass: false, xpAwarded: 0, results: [{ name: 'works', pass: false, input: 'sum([1, 2])', expected: '3', actual: '0' }] };
+  beforeEach(() => {
+    database.db.exec(`DELETE FROM progress WHERE exercise_id LIKE 'eng/%'; DELETE FROM submissions; DELETE FROM review_items; DELETE FROM review_log;
+      DELETE FROM remediation; DELETE FROM xp_events; DELETE FROM lesson_status;`);
+  });
+
+  it('FSRS memory model: Good grows stability, Again shrinks it, and intervals are not capped at 30 days', () => {
+    const { learn, review, nextState, initialState, intervalFor, ratingFor, cardRating, GOOD, AGAIN, HARD, EASY } = scheduler;
+    const first = initialState(GOOD);
+    expect(first.stability).toBeCloseTo(3.71, 1);
+    expect(nextState(first, GOOD, 4).stability).toBeGreaterThan(first.stability * 2);
+    expect(nextState(first, AGAIN, 4).stability).toBeLessThan(first.stability);
+    expect(intervalFor(100)).toBeCloseTo(100, 0);
+    // A card rated Good again and again: 4, then well past 30 days, then retired after two long-interval passes.
+    let outcome = learn('card', GOOD);
+    expect(outcome.dueInDays).toBe(4);
+    const intervals = [];
+    while (!outcome.retired && intervals.length < 10) {
+      const elapsed = outcome.dueInDays;
+      outcome = review('card', outcome.state, GOOD, elapsed);
+      intervals.push(outcome.dueInDays);
+    }
+    expect(Math.max(...intervals)).toBeGreaterThan(30);
+    expect(outcome.retired).toBe(true);
+    expect(learn('card', EASY).dueInDays).toBeGreaterThan(learn('card', HARD).dueInDays);
+    expect(ratingFor({ pass: false, assisted: false, firstTry: true })).toBe(AGAIN);
+    expect(ratingFor({ pass: true, assisted: true, firstTry: true })).toBe(AGAIN);
+    expect(ratingFor({ pass: true, assisted: false, firstTry: false })).toBe(HARD);
+    expect(ratingFor({ pass: true, assisted: false, firstTry: true, confidence: 'unsure' })).toBe(HARD);
+    expect(ratingFor({ pass: true, assisted: false, firstTry: true, confidence: 'sure' })).toBe(GOOD);
+    expect(cardRating('"easy"')).toBe(EASY);
+    expect(cardRating('again')).toBe(AGAIN);
+  });
+
+  it('re-codes a core code item from a blank editor on day 1, 7 and 30, then by FSRS until it retires', () => {
+    const first = learning.completeSubmission(sum, sum.solution, pass, T0);
+    expect(first).toMatchObject({ pass: true, firstTry: true, mastery: 'independent', xpAwarded: 20 });
+    expect(database.getReviewItem(sum.id)).toMatchObject({ serve_id: sum.id, step: 0, due_at: at(1).toISOString() });
+    expect(learning.dueReviews(at(0.5))).toHaveLength(0);
+    const [due] = learning.dueReviews(at(1));
+    expect(due).toMatchObject({ mode: 'recode', exerciseId: sum.id, itemId: sum.id, lessonTitle: 'Loops', exerciseType: 'code' });
+    expect(due.starter).toContain('export function sum(/* ... */) {');
+    expect(due.starter).not.toContain('total');
+    // Re-solving it in the lesson (pre-filled) is practice, not the review.
+    learning.completeSubmission(sum, sum.solution, pass, at(1));
+    expect(database.getReviewItem(sum.id).step).toBe(0);
+    // From the blank editor it counts: next rung in 6 days, served as its reviewOf twin.
+    const day1 = learning.completeSubmission(sum, sum.solution, pass, at(1), { context: 'review' });
+    expect(day1).toMatchObject({ reviewCleared: true, reviewXp: learning.REVIEW_XP, reviewRating: 3 });
+    expect(database.getReviewItem(sum.id)).toMatchObject({ step: 1, serve_id: sumTwin.id, due_at: at(7).toISOString() });
+    expect(learning.dueReviews(at(7))[0]).toMatchObject({ mode: 'alternate', exerciseId: sumTwin.id, itemId: sum.id });
+    // The twin answers it without a review context (it was never pre-filled); it opens no schedule of its own.
+    learning.completeSubmission(sumTwin, sumTwin.solution, pass, at(7));
+    expect(database.getReviewItem(sum.id)).toMatchObject({ step: 2, due_at: at(30).toISOString() });
+    expect(database.getReviewItem(sumTwin.id)).toBeUndefined();
+    learning.completeSubmission(sum, sum.solution, pass, at(30), { context: 'review' });
+    const after30 = database.getReviewItem(sum.id);
+    expect(after30).toMatchObject({ step: 3, long_passes: 1, retired_at: null });
+    const next = (new Date(after30.due_at).getTime() - at(30).getTime()) / 86400000;
+    expect(next).toBeGreaterThan(30);
+    // The 30-day re-code is on record for the "Long Memory" badge and the course milestone.
+    expect(database.db.prepare('SELECT age_days, mode FROM review_log ORDER BY id DESC LIMIT 1').get()).toMatchObject({ mode: 'recode' });
+    expect(database.db.prepare('SELECT MAX(age_days) AS a FROM review_log').get().a).toBeGreaterThanOrEqual(28);
+    expect(insights.achievements().find((badge) => badge.id === 'review-30d')).toMatchObject({ earned: true });
+    // A second long-interval pass retires it; a later miss in practice brings it back.
+    learning.completeSubmission(sum, sum.solution, pass, new Date(after30.due_at), { context: 'review' });
+    expect(database.getReviewItem(sum.id).retired_at).not.toBeNull();
+    expect(learning.dueReviews(at(400))).toHaveLength(0);
+    learning.completeSubmission(sum, 'wrong', fail, at(401));
+    expect(database.getReviewItem(sum.id)).toMatchObject({ retired_at: null, due_at: at(402).toISOString() });
+  });
+
+  it('gives quick formats one next-day check in a code lesson (with a sibling), and FSRS checks elsewhere', () => {
+    learning.completeSubmission(q1, '0', pass, T0);
+    expect(database.getReviewItem(q1.id)).toMatchObject({ serve_id: q2.id, due_at: at(1).toISOString() });
+    expect(learning.dueReviews(at(1)).find((item) => item.itemId === q1.id)).toMatchObject({ mode: 'check', exerciseId: q2.id });
+    learning.completeSubmission(q2, '0', pass, at(1));
+    expect(database.getReviewItem(q1.id).retired_at).not.toBeNull();
+    // Words has no code: its quiz keeps coming back at growing intervals.
+    learning.completeSubmission(w1, '0', pass, T0);
+    learning.completeSubmission(w2, '0', pass, at(1));
+    const w = database.getReviewItem(w1.id);
+    expect(w.retired_at).toBeNull();
+    expect(w.interval_days).toBeGreaterThan(1);
+  });
+
+  it('records confidence; a confident miss comes back sooner and explains itself (which counts as help)', () => {
+    const missed = learning.completeSubmission(q1, '1', { pass: false, xpAwarded: 0, results: [] }, T0, { confidence: 'sure' });
+    expect(missed).toMatchObject({ pass: false, confidentMiss: true, confidence: 'sure' });
+    expect(database.db.prepare('SELECT confidence FROM submissions WHERE id = ?').get(missed.submissionId).confidence).toBe('sure');
+    expect(database.getReviewItem(q1.id).due_at).toBe(at(0.25).toISOString());
+    expect(learning.explainMiss(q1.id)).toMatchObject({ explanation: q1.explanation });
+    const passed = learning.completeSubmission(q1, '0', pass, T0);
+    expect(passed).toMatchObject({ mastery: 'assisted', firstTry: false });
+    // Calibration: one sure answer, wrong.
+    expect(insights.activityStats().calibration).toMatchObject({ sure: { total: 1, passed: 0 }, surprises: 1 });
+    // No explanation without a confident miss.
+    expect(learning.explainMiss(w1.id)).toBeNull();
+  });
+
+  it('counts first-try / after-retries / assisted, gates mastery, and queues a blank-editor redo for the next day', () => {
+    learning.completeSubmission(sum, sum.solution, pass, T0);
+    learning.completeSubmission(predict, '2', { pass: false, xpAwarded: 0, results: [] }, T0);
+    learning.completeSubmission(predict, '1', pass, T0);
+    database.recordHint(q1.id, 1);
+    const last = learning.completeSubmission(q1, '0', pass, T0);
+    expect(last.lessonSummary).toMatchObject({ lessonKey: 'eng/basics/loops', coreTotal: 3, firstTry: 1, afterRetries: 1, assisted: 1, toRedo: 1, complete: true, mastered: false });
+    // The hinted item waits in the redo queue for the next local day, and is not also listed as a review.
+    const tomorrow = new Date(Date.now() + 86400000 + 1000);
+    expect(learning.redoQueue(new Date())).toHaveLength(0);
+    expect(learning.redoQueue(tomorrow)).toMatchObject([{ kind: 'redo', exerciseId: q1.id, blank: true, lessonTitle: 'Loops' }]);
+    expect(learning.dueReviews(tomorrow).some((item) => item.itemId === q1.id)).toBe(false);
+    // Re-opening it in the lesson does not upgrade it; a redo from a blank editor without help does.
+    learning.completeSubmission(q1, '0', pass, tomorrow);
+    expect(learning.lessonMastery('eng/basics/loops').mastered).toBe(false);
+    const redo = learning.completeSubmission(q1, '0', pass, tomorrow, { context: 'review' });
+    expect(redo.mastery).toBe('independent');
+    expect(learning.lessonMastery('eng/basics/loops')).toMatchObject({ mastered: true, toRedo: 0 });
+    expect(learning.redoQueue(new Date(Date.now() + 2 * 86400000))).toHaveLength(0);
+    expect(insights.achievements().find((badge) => badge.id === 'mastered-1')).toMatchObject({ earned: true });
+  });
+
+  it('pays XP for verified effort: code at least twice a quick item, less after wrong tries, cards once', () => {
+    expect(learning.effortXp(sum)).toBe(20);
+    expect(learning.effortXp(q1)).toBe(10);
+    expect(learning.effortXp(q1, 1)).toBe(5);
+    expect(learning.effortXp(q1, 3)).toBe(2);
+    expect(learning.effortXp(predict)).toBe(10);
+    expect(learning.effortXp(c1)).toBe(2);
+    learning.completeSubmission(w1, '1', { pass: false, xpAwarded: 0, results: [] }, T0);
+    expect(learning.completeSubmission(w1, '0', pass, T0).xpAwarded).toBe(5);
+    expect(learning.completeSubmission(c1, '"good"', { ...pass, selfAssessed: true }, T0).xpAwarded).toBe(2);
+    expect(learning.completeSubmission(c1, '"good"', { ...pass, selfAssessed: true }, T0).xpAwarded).toBe(0);
+  });
+
+  it('schedules flashcards per card from the rating, and opens a course Recall Deck once its lessons are done', () => {
+    const easy = learning.completeSubmission(c1, '"easy"', { ...pass, selfAssessed: true }, T0);
+    expect(easy.mastery).toBe('assisted');
+    const again = learning.completeSubmission(c2, '"again"', { pass: false, xpAwarded: 0, selfAssessed: true, results: [] }, T0);
+    const days = (id) => (new Date(database.getReviewItem(id).due_at).getTime() - T0.getTime()) / 86400000;
+    expect(days(c1.id)).toBeGreaterThan(10);
+    expect(days(c2.id)).toBe(1);
+    expect(again.confidentMiss).toBeUndefined();
+    expect(learning.cardsDue(at(1)).filter((item) => item.reason !== 'New card in your deck').map((item) => item.exerciseId)).toEqual([c2.id]);
+    expect(learning.dueReviews(at(1)).some((item) => item.mode === 'card')).toBe(false);
+    // Rating the due card answers it (no review XP for a self-rated card).
+    const rated = learning.completeSubmission(c2, '"good"', { ...pass, selfAssessed: true }, at(1));
+    expect(rated).toMatchObject({ reviewCleared: true, reviewRating: 3 });
+    expect(rated.reviewXp).toBeUndefined();
+    // New cards: none until the course's core lessons are complete; then the deck offers them.
+    database.db.exec("DELETE FROM review_items WHERE exercise_id LIKE 'eng/practice-lab/%'");
+    expect(learning.cardsDue(at(3))).toHaveLength(0);
+    for (const item of [sum, q1, predict, w1]) learning.completeSubmission(item, 'x', pass, at(2));
+    expect(learning.cardsDue(at(3)).filter((item) => item.reason === 'New card in your deck').map((item) => item.exerciseId)).toEqual([c1.id, c2.id]);
+    const forecast = learning.reviewForecast(14, at(2));
+    expect(forecast).toHaveLength(14);
+    expect(forecast[1].reviews).toBeGreaterThan(0);
+  });
+
+  it('queues remediation from miss tags: a worked example and extra code after two concept gaps, Parsons after a syntax slip', () => {
+    const a = learning.completeSubmission(sum, 'x', fail, T0);
+    const b = learning.completeSubmission(predict, 'x', { pass: false, xpAwarded: 0, results: [] }, T0);
+    learning.tagMissReason(a.submissionId, 'concept', T0);
+    expect(learning.redoQueue(at(1))).toHaveLength(0);
+    learning.tagMissReason(b.submissionId, 'concept', T0);
+    learning.tagMissReason(a.submissionId, 'syntax', T0);
+    const queued = learning.redoQueue(at(1)).map((item) => [item.kind, item.exerciseId]);
+    expect(queued).toEqual(expect.arrayContaining([['remediation', walk.id], ['remediation', more.id], ['remediation', sumParsons.id]]));
+    expect(learning.redoQueue(T0)).toHaveLength(0);
+    learning.completeSubmission(walk, '[0]', pass, at(1));
+    expect(learning.redoQueue(at(2)).map((item) => item.exerciseId)).not.toContain(walk.id);
+  });
+
+  it('builds the blank-editor starter from imports and signatures only', () => {
+    const blank = learning.recodeStarter({ ...sum, starter: '' });
+    expect(blank).toContain("import { strict } from 'node:assert';");
+    expect(blank).toContain('export function sum(list) {');
+    expect(blank).not.toMatch(/total|ZERO/);
+    expect(learning.recodeStarter(more)).toBe('export const more = (a) => {\n  // your code here\n};\n');
+    const ts = { ...sum, starter: '', language: 'ts', solution: 'export interface Item { id: number }\n\nexport function byId(items: Item[], id: number): Item | undefined {\n  return items.find((item) => item.id === id);\n}\n' };
+    expect(learning.recodeStarter(ts)).toBe('export interface Item { id: number }\n\nexport function byId(items: Item[], id: number): Item | undefined {\n  // your code here\n}\n');
+    // Fix-the-code exercises restart from their original (buggy) starter.
+    const debug = { ...sum, format: 'debugging', starter: 'export function sum(list) {\n  return 0;\n}' };
+    expect(learning.recodeStarter(debug)).toBe(debug.starter);
+    const component = { ...sum, starter: '', solution: 'export default function Counter() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{n}</button>;\n}\n' };
+    expect(learning.recodeStarter(component)).toBe('export default function Counter() {\n  // your code here\n}\n');
+  });
+
+  it('counts a streak day only for verified work since the switch, and keeps older days', () => {
+    database.db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('engineV2At', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify('2026-06-01T00:00:00.000Z'));
+    const insert = database.db.prepare('INSERT INTO submissions (exercise_id, submitted_at, answer, pass, assisted, result_json, verified) VALUES (?, ?, ?, 1, 1, ?, ?)');
+    insert.run(c1.id, '2026-05-10T12:00:00.000Z', '"good"', '{}', 0); // before the switch: a card still counts
+    insert.run(c1.id, '2026-07-10T12:00:00.000Z', '"good"', '{}', 0); // after: a lone card does not
+    insert.run(q1.id, '2026-07-11T12:00:00.000Z', '0', '{}', 1); // after: a verified pass does
+    const days = database.streakDays();
+    expect(days).toContain(database.localDay('2026-05-10T12:00:00.000Z'));
+    expect(days).not.toContain(database.localDay('2026-07-10T12:00:00.000Z'));
+    expect(days).toContain(database.localDay('2026-07-11T12:00:00.000Z'));
   });
 });

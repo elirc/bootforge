@@ -1,0 +1,275 @@
+{
+  "course": "crud-updates",
+  "modules": {
+    "patch-semantics": [
+      {
+        "id": "crud-updates/patch-semantics/absent-null-value",
+        "idea": "In a PATCH body, an absent field means keep, null means clear, and a value means set; test presence with Object.hasOwn or `in`, never truthiness.",
+        "why": "Truthiness checks make \"clear this field\" and \"set to 0\" impossible.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/patch-semantics/absent-null-value"
+        ],
+        "exercises": [
+          "crud-updates/patch-semantics/absent-null-value/field-intent",
+          "crud-updates/patch-semantics/absent-null-value/ticket-add-priority",
+          "crud-updates/patch-semantics/absent-null-value/quiz-null-means-clear",
+          "crud-updates/patch-semantics/absent-null-value/spot-truthy-patch",
+          "crud-updates/patch-semantics/absent-null-value/validate-patch",
+          "crud-updates/patch-semantics/absent-null-value/apply-field-patch"
+        ],
+        "laterCourses": [
+          "project:task-api/update",
+          "read-ts/typed-crud",
+          "project-task-api/domain-model"
+        ]
+      },
+      {
+        "id": "crud-updates/patch-semantics/send-minimal-patches",
+        "idea": "Clients send only the fields the user changed (a diff against the loaded original), so concurrent edits to other fields survive.",
+        "why": "Full-object PUTs from forms silently revert teammates' edits.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/patch-semantics/minimal-patches"
+        ],
+        "exercises": [
+          "crud-updates/patch-semantics/minimal-patches/normalize-form",
+          "crud-updates/patch-semantics/minimal-patches/diff-patch",
+          "crud-updates/patch-semantics/minimal-patches/quiz-why-minimal",
+          "crud-updates/patch-semantics/minimal-patches/spot-array-compare",
+          "crud-updates/patch-semantics/minimal-patches/nested-patch",
+          "crud-updates/patch-semantics/minimal-patches/worked-save-flow"
+        ],
+        "laterCourses": [
+          "read-react/crud-ui",
+          "project:task-web/edit"
+        ]
+      },
+      {
+        "id": "crud-updates/patch-semantics/validate-the-merged-result",
+        "idea": "Validate both the patch (known fields, types) and the merged record (cross-field rules), and reject unknown fields.",
+        "why": "A valid patch can still produce an invalid record (end before start).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/patch-semantics/absent-null-value",
+          "crud-updates/patch-semantics/minimal-patches"
+        ],
+        "exercises": [
+          "crud-updates/patch-semantics/absent-null-value/field-intent",
+          "crud-updates/patch-semantics/absent-null-value/ticket-add-priority",
+          "crud-updates/patch-semantics/minimal-patches/normalize-form",
+          "crud-updates/patch-semantics/absent-null-value/spot-truthy-patch",
+          "crud-updates/patch-semantics/absent-null-value/validate-patch",
+          "crud-updates/patch-semantics/absent-null-value/apply-field-patch"
+        ],
+        "laterCourses": [
+          "project:task-api/validation",
+          "auth-flows/untrusted-input"
+        ]
+      }
+    ],
+    "field-control": [
+      {
+        "id": "crud-updates/field-control/explicit-field-masks",
+        "idea": "Each endpoint declares a mask of writable fields; read-only fields (id, owner, createdAt) are rejected, per the house convention, never silently written.",
+        "why": "The structural fix for mass assignment.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/field-control/field-masks"
+        ],
+        "exercises": [
+          "crud-updates/field-control/field-masks/parse-mask",
+          "crud-updates/field-control/field-masks/mask-from-patch",
+          "crud-updates/field-control/field-masks/quiz-mask-absent",
+          "crud-updates/field-control/field-masks/spot-shallow-mask",
+          "crud-updates/field-control/field-masks/validate-mask",
+          "crud-updates/field-control/field-masks/apply-mask"
+        ],
+        "laterCourses": [
+          "auth-flows/untrusted-input",
+          "read-ts/typed-crud"
+        ]
+      },
+      {
+        "id": "crud-updates/field-control/policy-by-role-and-state",
+        "idea": "Which fields are editable depends on role and record state (a submitted invoice locks its amounts), decided by one policy function.",
+        "why": "Per-state locks are a common business rule that is often enforced only in the UI.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/field-control/field-policies"
+        ],
+        "exercises": [
+          "crud-updates/field-control/field-policies/writable-fields",
+          "crud-updates/field-control/field-policies/forbidden-fields",
+          "crud-updates/field-control/field-policies/spot-state-after-patch",
+          "crud-updates/field-control/field-policies/editable-view",
+          "crud-updates/field-control/field-policies/policy-patch-handler",
+          "crud-updates/field-control/field-policies/review-invoice-patch"
+        ],
+        "laterCourses": [
+          "security-architecture/authorization",
+          "design-mock-loops/approvals"
+        ]
+      },
+      {
+        "id": "crud-updates/field-control/server-enforces-ui-hints",
+        "idea": "The UI may hide or disable fields, but the server enforces the same policy; a hidden input is not protection.",
+        "why": "Disabled inputs can still be submitted.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "crud-updates/field-control/field-policies"
+        ],
+        "exercises": [
+          "crud-updates/field-control/field-policies/writable-fields",
+          "crud-updates/field-control/field-policies/forbidden-fields",
+          "crud-updates/field-control/field-policies/editable-view",
+          "crud-updates/field-control/field-policies/policy-patch-handler",
+          "crud-updates/field-control/field-policies/worked-policy-ui"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization"
+        ]
+      }
+    ],
+    "json-patch": [
+      {
+        "id": "crud-updates/json-patch/json-patch-atomic",
+        "idea": "Apply a JSON Patch document all-or-nothing, using `test` operations as preconditions.",
+        "why": "Partial application leaves records half-edited.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/json-patch/json-patch-ops"
+        ],
+        "exercises": [
+          "crud-updates/json-patch/json-patch-ops/test-value",
+          "crud-updates/json-patch/json-patch-ops/quiz-test-op",
+          "crud-updates/json-patch/json-patch-ops/apply-patch-doc",
+          "crud-updates/json-patch/json-patch-ops/output-index-shift",
+          "crud-updates/json-patch/json-patch-ops/card-patch-atomic",
+          "crud-updates/json-patch/json-patch-ops/parsons-guarded-assign"
+        ],
+        "laterCourses": [
+          "auth-flows/untrusted-input"
+        ]
+      },
+      {
+        "id": "crud-updates/json-patch/action-endpoints-for-transitions",
+        "idea": "Use action endpoints (POST /invoices/1/send) for transitions with rules and side effects instead of PATCHing a status field.",
+        "why": "Status PATCHes skip the side effects and rules (blog publish, order cancel).",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "crud-updates/json-patch/action-endpoints",
+          "project-blog/posts/workflow"
+        ],
+        "exercises": [
+          "crud-updates/json-patch/action-endpoints/allowed-actions",
+          "crud-updates/json-patch/action-endpoints/ticket-action-table",
+          "project-blog/posts/workflow/next-status",
+          "crud-updates/json-patch/action-endpoints/quiz-wrong-state",
+          "project-blog/posts/workflow/quiz-status-column",
+          "project-blog/posts/workflow/spot-transition-check"
+        ],
+        "laterCourses": [
+          "project-task-api/domain-model",
+          "background-jobs/foundations",
+          "design-mock-loops/approvals"
+        ]
+      },
+      {
+        "id": "crud-updates/json-patch/merge-patch-or-json-patch",
+        "idea": "Merge Patch (a partial object) suits forms, JSON Patch (operations) suits arrays and precise edits; pick one per endpoint and document it.",
+        "why": "Mixing them confuses clients.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "crud-updates/json-patch/json-patch-ops"
+        ],
+        "exercises": [
+          "crud-updates/json-patch/json-patch-ops/test-value",
+          "crud-updates/json-patch/json-patch-ops/apply-op-object",
+          "crud-updates/json-patch/json-patch-ops/quiz-test-op",
+          "crud-updates/json-patch/json-patch-ops/apply-op-array",
+          "crud-updates/json-patch/json-patch-ops/apply-patch-doc",
+          "crud-updates/json-patch/json-patch-ops/output-index-shift"
+        ],
+        "laterCourses": [
+          "interview-concepts/http-apis"
+        ]
+      }
+    ],
+    "change-history": [
+      {
+        "id": "crud-updates/change-history/field-audit-same-transaction",
+        "idea": "Record who changed which field from what to what, in the same transaction as the update.",
+        "why": "Support, compliance and \"who broke this record?\" all need it.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/change-history/field-audit"
+        ],
+        "exercises": [
+          "crud-updates/change-history/field-audit/audit-entries",
+          "crud-updates/change-history/field-audit/ticket-audit-phantom-changes",
+          "crud-updates/change-history/field-audit/quiz-why-field-level",
+          "crud-updates/change-history/field-audit/spot-redact-one-side",
+          "crud-updates/change-history/field-audit/update-with-audit",
+          "crud-updates/change-history/field-audit/output-key-order"
+        ],
+        "laterCourses": [
+          "design-mock-loops/audit-platform",
+          "project:inventory-api/ledger"
+        ]
+      },
+      {
+        "id": "crud-updates/change-history/revert-is-a-new-change",
+        "idea": "Show a record as of a time by replaying history, and revert by writing a new change (never deleting history) after checking for later edits.",
+        "why": "Destructive reverts lose later work and the audit trail.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/change-history/as-of-and-revert"
+        ],
+        "exercises": [
+          "crud-updates/change-history/as-of-and-revert/ticket-review-revert",
+          "crud-updates/change-history/as-of-and-revert/quiz-revert-is-new",
+          "crud-updates/change-history/as-of-and-revert/spot-oldest-first",
+          "crud-updates/change-history/as-of-and-revert/revert-entry",
+          "crud-updates/change-history/as-of-and-revert/revert-event",
+          "crud-updates/change-history/as-of-and-revert/design-crm-history"
+        ],
+        "laterCourses": [
+          "distributed-data/event-sourcing-workflows",
+          "design-mock-loops/bulk-io"
+        ]
+      },
+      {
+        "id": "crud-updates/change-history/attributable-history",
+        "idea": "History rows are append-only and record the actor and source (user, job, admin), so every change is attributable.",
+        "why": "Unattributed changes cannot be investigated.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "crud-updates/change-history/field-audit"
+        ],
+        "exercises": [
+          "crud-updates/change-history/field-audit/audit-entries",
+          "crud-updates/change-history/field-audit/ticket-audit-phantom-changes",
+          "crud-updates/change-history/field-audit/quiz-why-field-level",
+          "crud-updates/change-history/field-audit/update-with-audit",
+          "crud-updates/change-history/field-audit/output-key-order"
+        ],
+        "laterCourses": [
+          "security-architecture/governance"
+        ]
+      }
+    ]
+  }
+}

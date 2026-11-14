@@ -1,0 +1,185 @@
+{
+ "course": "interview-concepts",
+ "generatedAt": "2026-11-14T16:11:15.463Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 194,
+ "mutable": 56,
+ "mutants": 245,
+ "killed": 232,
+ "survived": 13,
+ "exercisesWithSurvivors": 7,
+ "byClass": {
+  "compare-flip": {
+   "generated": 28,
+   "survived": 2
+  },
+  "early-return-first": {
+   "generated": 18,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 55,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 19,
+   "survived": 11
+  },
+  "equality-flip": {
+   "generated": 76,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 15,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 20,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 2,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 3,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 4,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 4,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "interview-concepts/databases/db-concepts/detect-n-plus-one": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.query < b.query`",
+    "line": 15,
+    "diff": "      .map(([query, count]) => ({ query, count }))\n-     .sort((a, b) => b.count - a.count || (a.query < b.query ? -1 : a.query > b.query ? 1 : 0));\n+     .sort((a, b) => b.count - a.count || (a.query <= b.query ? -1 : a.query > b.query ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.query > b.query`",
+    "line": 15,
+    "diff": "      .map(([query, count]) => ({ query, count }))\n-     .sort((a, b) => b.count - a.count || (a.query < b.query ? -1 : a.query > b.query ? 1 : 0));\n+     .sort((a, b) => b.count - a.count || (a.query < b.query ? -1 : a.query >= b.query ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "interview-concepts/js-async/core-js/deep-equal": [
+   {
+    "class": "guard-order",
+    "description": "guard `Array.isArray(a) !== Array.isArray(b)` and guard `seen.get(a)?.has(b)` swapped",
+    "line": 6,
+    "diff": "    if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();\n-   if (Array.isArray(a) !== Array.isArray(b)) return false;\n-   if (seen.get(a)?.has(b)) return true;\n+   if (seen.get(a)?.has(b)) return true;\n+   if (Array.isArray(a) !== Array.isArray(b)) return false;\n    if (!seen.has(a)) seen.set(a, new Set());",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof a !== 'object' || typeof b !== 'o` and guard `a instanceof Date || b instanceof Date` swapped",
+    "line": 4,
+    "diff": "    if (typeof a === 'number' && typeof b === 'number') return Number.isNaN(a) && Number.isNaN(b);\n-   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;\n-   if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();\n+   if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();\n+   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;\n    if (Array.isArray(a) !== Array.isArray(b)) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "interview-concepts/react-browser/react-core/render-to-string": [
+   {
+    "class": "guard-order",
+    "description": "guard `name === 'children' || /^on[A-Z]/.test(n` and guard `value === false || value === null || val` swapped",
+    "line": 12,
+    "diff": "    for (const [name, value] of Object.entries(props)) {\n-     if (name === 'children' || /^on[A-Z]/.test(name)) continue;\n-     if (value === false || value === null || value === undefined) continue;\n+     if (value === false || value === null || value === undefined) continue;\n+     if (name === 'children' || /^on[A-Z]/.test(name)) continue;\n      const attr = name === 'className' ? 'class' : name;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `node === null || node === undefined || t` and guard `typeof node === 'string' || typeof node ` swapped",
+    "line": 5,
+    "diff": "  export function renderToString(node) {\n-   if (node === null || node === undefined || typeof node === 'boolean') return '';\n-   if (typeof node === 'string' || typeof node === 'number') return escape(node);\n+   if (typeof node === 'string' || typeof node === 'number') return escape(node);\n+   if (node === null || node === undefined || typeof node === 'boolean') return '';\n    if (Array.isArray(node)) return node.map(renderToString).join('');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof node === 'string' || typeof node ` and guard `Array.isArray(node)` swapped",
+    "line": 6,
+    "diff": "    if (node === null || node === undefined || typeof node === 'boolean') return '';\n-   if (typeof node === 'string' || typeof node === 'number') return escape(node);\n-   if (Array.isArray(node)) return node.map(renderToString).join('');\n+   if (Array.isArray(node)) return node.map(renderToString).join('');\n+   if (typeof node === 'string' || typeof node === 'number') return escape(node);\n    const { type, props = {} } = node;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "interview-concepts/security-perf/security/html-tag": [
+   {
+    "class": "guard-order",
+    "description": "guard `v instanceof Raw` and guard `Array.isArray(v)` swapped",
+    "line": 8,
+    "diff": "    if (v === null || v === undefined) return '';\n-   if (v instanceof Raw) return v.markup;\n-   if (Array.isArray(v)) return v.map(render).join('');\n+   if (Array.isArray(v)) return v.map(render).join('');\n+   if (v instanceof Raw) return v.markup;\n    return escape(v);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v === null || v === undefined` and guard `v instanceof Raw` swapped",
+    "line": 7,
+    "diff": "  const render = (v) => {\n-   if (v === null || v === undefined) return '';\n-   if (v instanceof Raw) return v.markup;\n+   if (v instanceof Raw) return v.markup;\n+   if (v === null || v === undefined) return '';\n    if (Array.isArray(v)) return v.map(render).join('');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "interview-concepts/security-perf/security/jwt": [
+   {
+    "class": "guard-order",
+    "description": "guard `expected.length !== actual.length || !ti` and guard `payload.exp !== undefined && payload.exp` swapped",
+    "line": 29,
+    "diff": "    const actual = Buffer.from(parts[2]);\n-   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new Error('bad signature');\n-   if (payload.exp !== undefined && payload.exp <= nowSec) throw new Error('token expired');\n+   if (payload.exp !== undefined && payload.exp <= nowSec) throw new Error('token expired');\n+   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new Error('bad signature');\n    if (payload.nbf !== undefined && payload.nbf > nowSec) throw new Error('token not yet valid');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "interview-concepts/security-perf/security/safe-redirect": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof target !== 'string' || target !==` and guard `/[\\x00-\\x1f\\x7f]/.test(target)` swapped",
+    "line": 2,
+    "diff": "  export function isSafeRedirect(target, allowedHosts) {\n-   if (typeof target !== 'string' || target !== target.trim() || target === '') return false;\n-   if (/[\\x00-\\x1f\\x7f]/.test(target)) return false;\n+   if (/[\\x00-\\x1f\\x7f]/.test(target)) return false;\n+   if (typeof target !== 'string' || target !== target.trim() || target === '') return false;\n    if (target.startsWith('/')) return !target.startsWith('//') && !target.includes('\\\\');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "interview-concepts/typescript/ts-types/is-user": [
+   {
+    "class": "guard-order",
+    "description": "guard `!Number.isInteger(v.id)` and guard `typeof v.email !== 'string' || !v.email.` swapped",
+    "line": 6,
+    "diff": "    const v = value as Record<string, unknown>;\n-   if (!Number.isInteger(v.id)) return false;\n-   if (typeof v.email !== 'string' || !v.email.includes('@')) return false;\n+   if (typeof v.email !== 'string' || !v.email.includes('@')) return false;\n+   if (!Number.isInteger(v.id)) return false;\n    if (v.roles !== undefined && !(Array.isArray(v.roles) && v.roles.every((r) => typeof r === 'string'))) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof v.email !== 'string' || !v.email.` and guard `v.roles !== undefined && !(Array.isArray` swapped",
+    "line": 7,
+    "diff": "    if (!Number.isInteger(v.id)) return false;\n-   if (typeof v.email !== 'string' || !v.email.includes('@')) return false;\n-   if (v.roles !== undefined && !(Array.isArray(v.roles) && v.roles.every((r) => typeof r === 'string'))) return false;\n+   if (v.roles !== undefined && !(Array.isArray(v.roles) && v.roles.every((r) => typeof r === 'string'))) return false;\n+   if (typeof v.email !== 'string' || !v.email.includes('@')) return false;\n    return true;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 58
+}

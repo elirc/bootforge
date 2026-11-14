@@ -43,10 +43,10 @@ Card: *What are the only two things a middleware may do?*
   flashcard({ slug: 'card-factory', front: 'Why build handlers with a factory such as `makeUserHandlers(store)`?', back: 'The store is **injected**. Tests pass a `Map`, production passes a database, and the handlers close over whichever one they got.', explanation: 'Dependency injection through closures keeps handlers testable and makes them stateless at the process level.', skills: ['closures'] }),
   flashcard({ slug: 'card-params-vs-query', front: 'For `GET /users/42?fields=name` matched against `/users/:id`, what are `req.params` and `req.query`?', back: '`req.params` is `{ id: "42" }` (from the path pattern). `req.query` is `{ fields: "name" }` (from the query string). Both hold **strings**.', explanation: '`req.params.id === 42` is never true. Parse or compare to `"42"`.', skills: ['crud-validation'] }),
   flashcard({ slug: 'card-input-ritual', front: 'What ritual should every params or query value go through?', back: 'Read, parse, validate, default or clamp, and only then use it.', explanation: 'A missing query value is `undefined` and a present one is a string, so skipping any step lets bad input reach your logic.', skills: ['crud-validation'] }),
-  flashcard({ slug: 'card-crud-statuses', front: 'What statuses do the five CRUD handlers send?', back: 'create: **201** (or 400 on invalid input). get and update: **200**, or **404** if missing. delete: **204**, or **404** if missing. list: **200**.', explanation: 'Every handler that takes an id needs its 404 branch, even if your tests only use existing ids.', skills: [HTTP] }),
+  flashcard({ slug: 'card-crud-statuses', front: 'What statuses do the five CRUD handlers send?', back: 'create: **201**, or **422** when a field breaks a rule (400 only for a body that cannot be read). get and update: **200**, or **404** if missing. delete: **204**, or **404** if missing. list: **200**.', explanation: 'Every handler that takes an id needs its 404 branch, even if your tests only use existing ids.', skills: [HTTP] }),
   flashcard({ slug: 'card-next-id', front: 'Why generate ids with "max + 1" instead of `store.size + 1`?', back: 'After creating 1, 2, 3 and deleting 2, the size is 2, so size + 1 mints `"3"`, which collides with the existing 3. Max + 1 always moves forward.', explanation: 'Databases use auto-increment sequences for the same reason.', skills: ['data-transformation'] }),
   flashcard({ slug: 'card-put-vs-patch', front: 'How do a PUT handler and a PATCH handler differ?', back: 'PUT **replaces** the resource with the body (fields not sent are gone). PATCH **merges** the body into the existing resource. Both keep the original `id`.', explanation: 'A PATCH is usually `{ ...existing, ...body, id: existing.id }`. A PUT is `{ ...body, id: existing.id }`.', skills: [HTTP, 'immutability'] }),
-  flashcard({ slug: 'card-error-table', front: 'How does the course turn thrown errors into HTTP responses?', back: 'Errors carry a `name` such as `NotFoundError`, and **one table** maps names to a status and code: Validation 400, Auth 401, Forbidden 403, NotFound 404, Conflict 409.', explanation: 'A single mapping keeps every endpoint consistent instead of relying on each handler to choose correctly.', skills: ['error-contracts'] }),
+  flashcard({ slug: 'card-error-table', front: 'How does the course turn thrown errors into HTTP responses?', back: 'Errors carry a `name` such as `NotFoundError`, and **one table** maps names to a status and code: Validation 422, Auth 401, Forbidden 403, NotFound 404, Conflict 409.', explanation: 'A single mapping keeps every endpoint consistent instead of relying on each handler to choose correctly.', skills: ['error-contracts'] }),
   flashcard({ slug: 'card-generic-500', front: 'What should the response be for an error that is not in the table?', back: '**500** with a generic body such as `{ error: { code: "INTERNAL", message: "internal server error" } }`. Never echo `err.message` or the stack.', explanation: 'An unknown error is a bug, and its message may contain SQL, file paths, or other internals.', skills: ['error-contracts', 'error-handling'] }),
   flashcard({ slug: 'card-wrapper', front: 'What does a catch-all wrapper like `withErrorHandling(handler)` buy you?', back: 'Handlers can just `throw`. The wrapper catches (awaiting async handlers), maps the error through the table, and sends the response, so there is no try/catch in every handler.', explanation: 'The wrapper is a higher-order function: it takes a handler and returns a safer handler.', skills: [HOF, 'error-handling'] }),
   flashcard({ slug: 'card-middleware-choice', front: 'What must a middleware do, and what happens if it does neither?', back: 'Either call `next()` to continue, or respond and not call `next`. If it does neither, the request hangs: no response is ever sent.', explanation: 'Doing both is also a bug: downstream code writes over the response.', skills: [HOF] }),
@@ -128,8 +128,8 @@ Reasoning: the signature comes first and the closing brace last. The lookup must
   }),
   parsonsEx({
     slug: 'parsons-create', title: 'Create: validate, insert, respond',
-    prompt: 'Arrange the lines into `createUser(store, req, res)`. Invalid input gets 400 and must not touch the store. Success responds 201 with the created user.',
-    lines: ['function createUser(store, req, res) {', '  const name = req.body?.name;', '  if (typeof name !== "string" || name.trim() === "") {', '    return res.status(400).json({ error: { code: "VALIDATION", message: "name is required" } });', '  }', '  const id = nextId(store);', '  store.set(id, { id, name });', '  res.status(201).json({ data: store.get(id) });', '}'],
+    prompt: 'Arrange the lines into `createUser(store, req, res)`. A missing or blank name gets 422 and must not touch the store. Success responds 201 with the created user.',
+    lines: ['function createUser(store, req, res) {', '  const name = req.body?.name;', '  if (typeof name !== "string" || name.trim() === "") {', '    return res.status(422).json({ error: { code: "VALIDATION", message: "name is required" } });', '  }', '  const id = nextId(store);', '  store.set(id, { id, name });', '  res.status(201).json({ data: store.get(id) });', '}'],
     distractors: ['  res.status(201).json({ data: [...store.values()] });'],
     hints: ['Validate first, then insert, then respond.', 'What should the 201 body contain: everything, or the new resource?'],
     explanation: 'Validation runs before any write, so a bad request leaves the store untouched. The id is minted, the record stored, and the response carries only the created resource. The distractor returns the whole store instead.',
@@ -147,7 +147,7 @@ Reasoning: the signature comes first and the closing brace last. The lookup must
   parsonsEx({
     slug: 'parsons-status-for', title: 'Error name to status', difficulty: 1,
     prompt: 'Arrange the lines into `statusFor(err)`, which maps `err.name` through the table and falls back to 500 for anything unknown.',
-    lines: ['const TABLE = { ValidationError: 400, AuthError: 401, NotFoundError: 404, ConflictError: 409 };', 'function statusFor(err) {', '  const status = TABLE[err.name];', '  if (status === undefined) return 500;', '  return status;', '}'],
+    lines: ['const TABLE = { ValidationError: 422, AuthError: 401, NotFoundError: 404, ConflictError: 409 };', 'function statusFor(err) {', '  const status = TABLE[err.name];', '  if (status === undefined) return 500;', '  return status;', '}'],
     distractors: ['  const status = TABLE[err.message];'],
     hints: ['Which field identifies the kind of error, and which one is free text?'],
     explanation: 'The `name` is the stable kind of error, so it is the lookup key. Unknown names produce `undefined` and fall back to 500. The distractor looks up the human message, which never matches a table key.',
@@ -259,20 +259,12 @@ The delete succeeded and there is nothing to send back, so the answer is **204**
     skills: [HTTP],
   }),
   fillEx({
-    slug: 'fill-handler-output', title: 'How handlers answer', difficulty: 1, mode: 'text',
-    prompt: 'Fill in how an Express handler produces its response.',
-    template: 'A handler answers by calling methods on the ___ object. Whatever the handler returns is ___.',
-    blanks: [['res', 'response'], ['ignored', 'discarded', 'thrown away', 'unused']],
-    hints: ['Express does not look at the return value.'],
-    explanation: 'Responding is the output: `res.status(...).json(...)`. A returned object is never sent, so in real Express the client would wait until it times out.',
-  }),
-  fillEx({
     slug: 'fill-return-early', title: 'Stop after the error', difficulty: 1,
-    prompt: 'Complete the handler so an invalid body gets 400 and nothing else.',
-    template: 'if (typeof req.body.title !== "string") {\n  ___ res.status(400).json({ error: { code: "VALIDATION", message: "title is required" } });\n}\nres.status(201).json({ data: create(req.body) });',
+    prompt: 'Complete the handler so a body without a string title gets 422 and nothing else.',
+    template: 'if (typeof req.body.title !== "string") {\n  ___ res.status(422).json({ error: { code: "VALIDATION", message: "title is required" } });\n}\nres.status(201).json({ data: create(req.body) });',
     blanks: [['return']],
     hints: ['What stops the function from reaching the 201 line?'],
-    explanation: 'Responding does not end the function. `return` does, so the 201 line never overwrites the 400.',
+    explanation: 'Responding does not end the function. `return` does, so the 201 line never overwrites the 422.',
     skills: ['crud-validation'],
   }),
   fillEx({
@@ -342,18 +334,9 @@ The delete succeeded and there is nothing to send back, so the answer is **204**
     slug: 'fill-error-table', title: 'The error table', difficulty: 1,
     prompt: 'Fill in the statuses in the error mapping table.',
     template: 'const TABLE = {\n  ValidationError: ___,\n  AuthError: ___,\n  ForbiddenError: 403,\n  NotFoundError: 404,\n  ConflictError: ___,\n};',
-    blanks: [['400'], ['401'], ['409']],
-    hints: ['Bad input, unknown caller, duplicate.'],
-    explanation: 'Validation failures are 400, unauthenticated callers 401, and clashes with existing state such as a duplicate email 409. One table keeps every endpoint consistent.',
-    skills: ['error-contracts'],
-  }),
-  fillEx({
-    slug: 'fill-generic-500', title: 'Unexpected errors', mode: 'text',
-    prompt: 'Fill in how the wrapper handles an error that is not in the table.',
-    template: 'For an unrecognized error, respond with status ___ and a ___ message. Never send the error\'s own message or stack to the client.',
-    blanks: [['500'], ['generic', 'fixed', 'bland', 'vague']],
-    hints: ['An unknown error is a bug. What might its message contain?'],
-    explanation: 'Unknown errors are server bugs, so they are 500s. Their messages may include SQL fragments or file paths, so the client gets a fixed, generic message and the details go to the server logs.',
+    blanks: [['422'], ['401'], ['409']],
+    hints: ['A field that breaks a rule, an unknown caller, a duplicate.'],
+    explanation: 'Validation failures (a field that breaks a rule) are 422, unauthenticated callers 401, and clashes with existing state such as a duplicate email 409. One table keeps every endpoint consistent.',
     skills: ['error-contracts'],
   }),
   fillEx({
@@ -373,15 +356,6 @@ The delete succeeded and there is nothing to send back, so the answer is **204**
     hints: ['The status for "right endpoint, wrong body format" is in the 41x range.'],
     explanation: '415 Unsupported Media Type says the body format is wrong. Valid requests call `next()` so the chain continues. `startsWith` tolerates a `; charset=utf-8` suffix.',
     skills: [HTTP],
-  }),
-  fillEx({
-    slug: 'fill-auth-text', title: 'The two auth stations', mode: 'text',
-    prompt: 'Fill in the auth facts.',
-    template: 'Authentication middleware attaches the caller to req.___ and then calls next. A request with no valid token gets status ___, while a known user with the wrong role gets 403.',
-    blanks: [['user'], ['401']],
-    hints: ['Which status means "I do not know who you are"?'],
-    explanation: 'Authentication decorates `req.user` so later stations can read it. A missing or invalid token is 401; a known identity without permission is 403.',
-    skills: ['authorization'],
   }),
   fillEx({
     slug: 'fill-chain-order', title: 'Order the chain',
@@ -409,24 +383,6 @@ The delete succeeded and there is nothing to send back, so the answer is **204**
     explanation: '405 Method Not Allowed tells the client the path exists and, with an `Allow` header, which methods it supports. 404 means no route matches the path at all.',
     skills: [HTTP],
   }),
-  fillEx({
-    slug: 'fill-pipeline-text', title: 'Pipeline order', difficulty: 1, mode: 'text',
-    prompt: 'Fill in the order of the `GET /todos` pipeline.',
-    template: 'First ___ the todos by the query flags, then ___ the whole list, and only then paginate.',
-    blanks: [['filter'], ['sort']],
-    hints: ['Page 2 only means something if the full list was ordered first.'],
-    explanation: 'Filtering first shrinks the work, and sorting before paginating makes each page a stable slice of the ordered result, just like `ORDER BY` before `LIMIT` in SQL.',
-    skills: ['data-transformation', 'pagination'],
-  }),
-  fillEx({
-    slug: 'fill-stateless-text', title: 'Many copies of one app', mode: 'text',
-    prompt: 'Fill in the scaling rule.',
-    template: 'Behind a load balancer, each instance must be ___: counters, sessions, and rate-limit counts live in a ___ store that every instance can reach.',
-    blanks: [['stateless'], ['shared', 'central', 'common']],
-    hints: ['Any request may land on any copy.'],
-    explanation: 'If state lives inside one process, the other instances cannot see it. A shared store (a database, Redis, or in this course a shared object) gives every instance the same view.',
-    skills: ['scalability'],
-  }),
 ]);
 
 // ---------------------------------------------------------------- spot the bug
@@ -442,13 +398,13 @@ API bugs often hide on the happy path. A missing \`return\` only shows up when v
 \`\`\`js
 function createTodo(req, res) {
   if (typeof req.body.title !== "string") {
-    res.status(400).json({ error: { code: "VALIDATION", message: "title is required" } });
+    res.status(422).json({ error: { code: "VALIDATION", message: "title is required" } });
   }
   res.status(201).json({ data: { title: req.body.title } });
 }
 \`\`\`
 
-Symptom: \`POST /todos\` with body \`{}\` gets **201** with \`{ data: {} }\`. Trace it: the title check is true, so line 3 records 400 and its error body. But nothing stops the function, so line 5 runs too and overwrites both. The fix is on line 3: \`return res.status(400)...\`.
+Symptom: \`POST /todos\` with body \`{}\` gets **201** with \`{ data: {} }\`. Trace it: the title check is true, so line 3 records 422 and its error body. But nothing stops the function, so line 5 runs too and overwrites both. The fix is on line 3: \`return res.status(422)...\`.
 
 ### Common mistakes
 
@@ -456,18 +412,18 @@ Symptom: \`POST /todos\` with body \`{}\` gets **201** with \`{ data: {} }\`. Tr
 - Assuming a guard works because it is there. Check that it actually ends the function.
 `, [
   spotEx({
-    slug: 'spot-missing-return', title: 'The overwritten 400', difficulty: 1,
-    prompt: '`POST /todos` with body `{}` responds 201 with `{ data: {} }` instead of 400. Click the buggy line.',
+    slug: 'spot-missing-return', title: 'The overwritten 422', difficulty: 1,
+    prompt: '`POST /todos` with body `{}` responds 201 with `{ data: {} }` instead of 422. Click the buggy line.',
     code: code`
       function createTodo(req, res) {
         if (typeof req.body.title !== "string") {
-          res.status(400).json({ error: { code: "VALIDATION", message: "title is required" } });
+          res.status(422).json({ error: { code: "VALIDATION", message: "title is required" } });
         }
         res.status(201).json({ data: { title: req.body.title } });
       }`,
     bugLines: [3],
-    hints: ['Does recording a 400 stop the function?'],
-    explanation: 'Line 3 records the 400 but does not return, so line 5 runs and overwrites it with 201. Writing `return res.status(400)...` ends the handler on the error path.',
+    hints: ['Does recording a 422 stop the function?'],
+    explanation: 'Line 3 records the 422 but does not return, so line 5 runs and overwrites it with 201. Writing `return res.status(422)...` ends the handler on the error path.',
     skills: ['debugging', 'crud-validation'],
   }),
   spotEx({
@@ -525,13 +481,13 @@ Symptom: \`POST /todos\` with body \`{}\` gets **201** with \`{ data: {} }\`. Tr
   }),
   spotEx({
     slug: 'spot-insert-before-validate', title: 'Rejected, but saved anyway',
-    prompt: '`POST /users` with body `{}` correctly gets 400, but a user with `name: undefined` appears in the store. Two lines are in the wrong place. Click both.',
+    prompt: '`POST /users` with body `{}` correctly gets 422, but a user with `name: undefined` appears in the store. Two lines are in the wrong place. Click both.',
     code: code`
       function createUser(store, req, res) {
         const id = nextId(store);
         store.set(id, { id, name: req.body.name });
         if (typeof req.body.name !== "string") {
-          return res.status(400).json({ error: { code: "VALIDATION", message: "name is required" } });
+          return res.status(422).json({ error: { code: "VALIDATION", message: "name is required" } });
         }
         res.status(201).json({ data: store.get(id) });
       }`,
@@ -576,7 +532,7 @@ Symptom: \`POST /todos\` with body \`{}\` gets **201** with \`{ data: {} }\`. Tr
     code: code`
       function toHttpError(err) {
         if (err.name === "NotFoundError") return { status: 404, body: { error: { code: "NOT_FOUND", message: err.message } } };
-        if (err.name === "ValidationError") return { status: 400, body: { error: { code: "VALIDATION", message: err.message } } };
+        if (err.name === "ValidationError") return { status: 422, body: { error: { code: "VALIDATION", message: err.message } } };
         return { status: 500, body: { error: { code: "INTERNAL", message: err.message } } };
       }`,
     bugLines: [4],
@@ -793,9 +749,9 @@ Start with the one you are surest of. \`req.user\` is the odd one out, because t
   matchEx({
     slug: 'match-crud-status', title: 'CRUD outcomes', difficulty: 2,
     prompt: 'Match each handler outcome with its status code.',
-    pairs: [['Create with a valid body', '201'], ['Create with an invalid body', '400'], ['Get or update an unknown id', '404'], ['Delete an existing record', '204'], ['Update an existing record', '200'], ['Create with an email that is already taken', '409']],
+    pairs: [['Create with a valid body', '201'], ['Create with a body whose name is empty', '422'], ['Get or update an unknown id', '404'], ['Delete an existing record', '204'], ['Update an existing record', '200'], ['Create with an email that is already taken', '409']],
     hints: ['Two outcomes are successes with different codes.'],
-    explanation: '201 means something new exists and 204 means success with nothing to send. 400 is bad input, 404 an unknown id, and 409 a clash with existing data.',
+    explanation: '201 means something new exists and 204 means success with nothing to send. 422 is a field that breaks a rule, 404 an unknown id, and 409 a clash with existing data.',
     skills: [HTTP],
   }),
   matchEx({
@@ -808,7 +764,7 @@ Start with the one you are surest of. \`req.user\` is the odd one out, because t
   matchEx({
     slug: 'match-error-names', title: 'Error names to responses', difficulty: 2,
     prompt: 'Match each thrown error with the response the wrapper sends.',
-    pairs: [['`ValidationError`', '400 VALIDATION'], ['`AuthError`', '401 UNAUTHORIZED'], ['`ForbiddenError`', '403 FORBIDDEN'], ['`NotFoundError`', '404 NOT_FOUND'], ['`ConflictError`', '409 CONFLICT'], ['A `TypeError` from a bug', '500 with a generic message']],
+    pairs: [['`ValidationError`', '422 VALIDATION'], ['`AuthError`', '401 UNAUTHORIZED'], ['`ForbiddenError`', '403 FORBIDDEN'], ['`NotFoundError`', '404 NOT_FOUND'], ['`ConflictError`', '409 CONFLICT'], ['A `TypeError` from a bug', '500 with a generic message']],
     explanation: 'Named errors map through one table to a status and code. Anything not in the table, such as a `TypeError` from a bug, becomes a 500 that reveals nothing about the internals.',
     skills: ['error-contracts'],
   }),
@@ -892,7 +848,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: trace what the test recorder holds as handlers call it.\n\n```js\nconst res = {\n  statusCode: 200,\n  body: undefined,\n  status(c) { this.statusCode = c; return this; },\n  json(b) { this.body = b; return this; },\n};\n```',
     steps: [
       { text: 'A create handler calls `res.status(201).json({ data: todo })`. First, `status(201)` runs: it sets `statusCode` to 201.',
-        question: 'What does `res.status(201)` return?', options: ['`res` itself', 'The number 201', '`undefined`'], answer: 0 },
+        question: 'What does `res.status(201)` return?', options: ['`res` itself', '`201`', '`undefined`'], answer: 0 },
       { text: 'It returns `this`, which is `res`, so `.json(...)` is called on the same object and sets `body`. Now a different handler calls only `res.json({ ok: true })`.',
         question: 'What is `res.statusCode` afterwards?', options: ['200', '`undefined`', '201'], answer: 0 },
       { text: 'The recorder starts at 200, like Express, and `json` does not change it. Finally, a delete handler calls only `res.status(204)`.',
@@ -912,7 +868,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'Params always arrive as strings. Parse explicitly: `const n = Number.parseInt(req.params.n, 10);`.',
         question: 'For `GET /squares/abc`, what is `n`?', options: ['`NaN`', '`0`', '`"abc"`'], answer: 0 },
       { text: '`parseInt` gives `NaN` for garbage. Validate: if `Number.isNaN(n)`, respond 400 **and return**.',
-        question: 'What happens if you forget the `return`?', options: ['The success line runs and overwrites the 400', 'Nothing; responding ends the function, like `return` does'], answer: 0 },
+        question: 'What happens if you forget the `return`?', options: ['The success line runs and overwrites the 400', 'Nothing; responding ends the function, like `return` does', 'Express throws at once because the handler answered twice'], answer: 0 },
       { text: 'Responding does not stop the function, so the `return` is essential. Final version:\n\n' + js(code`
         function getSquare(req, res) {
           const n = Number.parseInt(req.params.n, 10);
@@ -960,17 +916,17 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     slug: 'worked-create-handler', title: 'Create: validate, insert, respond',
     prompt: 'Goal: write the `create` handler for a `Map` store that currently holds ids `"1"` and `"3"`.',
     steps: [
-      { text: 'Validate first. A body of `{}` has no `name`, so the handler responds 400 and returns.',
-        question: 'After that 400, how many users are in the store?', options: ['2: nothing was inserted', '3: one with name undefined'], answer: 0 },
+      { text: 'Validate first. A body of `{}` has no `name`, so the handler responds 422 and returns.',
+        question: 'After that 422, how many users are in the store?', options: ['2: nothing was inserted', '3: one with name undefined', '3: one with an empty name'], answer: 0 },
       { text: 'Validation runs before any write, so a rejected request leaves the store untouched. Next, a valid body `{ name: "Grace" }` arrives and needs an id.',
         question: 'What should `nextId(store)` return?', options: ['`"4"`', '`"3"`', '`"2"`'], answer: 0 },
       { text: 'Max + 1 gives `"4"`. Size + 1 would give `"3"` and overwrite an existing user. Insert `{ id: "4", name: "Grace" }`.',
-        question: 'What does the 201 response body contain?', options: ['`{ data: { id: "4", name: "Grace" } }`', 'Every user in the store', '`{ data: { id: "3", name: "Grace" } }`'], answer: 0 },
+        question: 'What does the 201 response body contain?', options: ['`{ data: { id: "4", name: "Grace" } }`', 'Every user in the store', '`{ id: "4", name: "Grace" }`'], answer: 0 },
       { text: 'The response carries the created resource, including its new id, so the client can link to it.\n\n' + js(code`
         function create(store, req, res) {
           const name = req.body?.name;
           if (typeof name !== "string" || name.trim() === "") {
-            return res.status(400).json({ error: { code: "VALIDATION", message: "name is required" } });
+            return res.status(422).json({ error: { code: "VALIDATION", message: "name is required" } });
           }
           const id = nextId(store);
           const user = { id, name };
@@ -987,11 +943,11 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: apply updates to the user `{ id: "1", name: "Ada", email: "ada@x.io" }`.',
     steps: [
       { text: 'A PATCH merges: `{ ...existing, ...req.body, id: existing.id }`. The body is `{ email: "ada@y.io" }`.',
-        question: 'What is the result?', options: ['`{ id: "1", name: "Ada", email: "ada@y.io" }`', '`{ id: "1", name: "Ada", email: "ada@x.io" }`'], answer: 0 },
+        question: 'What is the result?', options: ['`{ id: "1", name: "Ada", email: "ada@y.io" }`', '`{ id: "1", email: "ada@y.io" }`', '`{ email: "ada@y.io" }`'], answer: 0 },
       { text: 'Only the email changed. A PUT replaces instead: `{ ...req.body, id: existing.id }`. The body is `{ name: "Ada L" }`.',
-        question: 'What is the result of the PUT?', options: ['`{ name: "Ada L", id: "1" }`', '`{ id: "1", name: "Ada L", email: "ada@x.io" }`'], answer: 0 },
+        question: 'What is the result of the PUT?', options: ['`{ name: "Ada L", id: "1" }`', '`{ id: "1", name: "Ada L", email: "ada@x.io" }`', '`{ name: "Ada L" }`'], answer: 0 },
       { text: 'Fields not sent are gone, because PUT sends the full new state. Now a malicious PATCH body arrives: `{ id: "99", name: "Eve" }`.',
-        question: 'What id does the merged record have?', options: ['`"1"`', '`"99"`'], answer: 0 },
+        question: 'What id does the merged record have?', options: ['`"1"`', '`"99"`', '`undefined`'], answer: 0 },
       { text: 'Because `id: existing.id` comes **last** in the object literal, it overrides the body\'s `id`. Both handlers also need a 404 branch for unknown ids:\n\n' + js(code`
         function update(store, req, res) {
           const existing = store.get(req.params.id);
@@ -1010,7 +966,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: wrap handlers so thrown errors become consistent responses.',
     steps: [
       { text: 'A handler throws `{ name: "NotFoundError", message: "todo 9 not found" }`. The wrapper catches it and looks up `err.name` in the table.',
-        question: 'What does the client receive?', options: ['404 with `{ error: { code: "NOT_FOUND", message: "todo 9 not found" } }`', '500 with a generic message', '404 with `{ error: { code: "NOT_FOUND", message: "resource not found" } }`'], answer: 0 },
+        question: 'What does the client receive?', options: ['404 with `{ error: { code: "NOT_FOUND", message: "todo 9 not found" } }`', '500 with a generic message', '404 with `{ error: "todo 9 not found" }` as a bare string'], answer: 0 },
       { text: 'Known errors keep their message, because it was written for the client. Next, a handler hits a bug: `TypeError: Cannot read properties of undefined`.',
         question: 'What does the client receive?', options: ['500 with a generic `"internal server error"` message', '500 with `"Cannot read properties of undefined"` as the message', '400'], answer: 0 },
       { text: 'Unknown errors get `{ error: { code: "INTERNAL", message: "internal server error" } }`, and the details go to the logs. Last, the handler is `async` and **rejects** instead of throwing synchronously.',
@@ -1038,9 +994,9 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: '`logger` runs first. It pushes `"GET /profile"` to the log and calls `next()`, so its flag flips to true.',
         question: 'What runs next?', options: ['`authenticate`', '`getProfile`', 'Nothing; the chain has ended'], answer: 0 },
       { text: '`authenticate` finds no token, responds 401, and does **not** call `next`. Its flag stays false.',
-        question: 'Does `getProfile` run?', options: ['No', 'Yes'], answer: 0 },
+        question: 'Does `getProfile` run?', options: ['No', 'Yes, after the 401 is sent', 'Yes, before `authenticate` answers'], answer: 0 },
       { text: 'The chain stops as soon as a flag stays false, so the handler never runs and the 401 stands. The log does contain the request, because the logger ran first.',
-        question: 'If the order were `[authenticate, logger]`, would this rejected request be logged?', options: ['No', 'Yes'], answer: 0 },
+        question: 'If the order were `[authenticate, logger]`, would this rejected request be logged?', options: ['No', 'Yes, by the logger before the 401', 'Yes, but without a status code'], answer: 0 },
       { text: 'With auth first, the chain stops before the logger, so rejected requests leave no trace. That is why loggers go at the front.\n\n| order | 401 sent | logged | handler ran |\n|---|---|---|---|\n| logger, authenticate | yes | yes | no |\n| authenticate, logger | yes | no | no |' },
     ],
     hints: ['A middleware that responds without calling `next` ends the chain.'],
@@ -1070,7 +1026,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'Split both on `/` and drop empty strings: `["users", ":id", "posts", ":pid"]` and `["users", "7", "posts", "9"]`. Both have 4 segments.',
         question: 'What happens at segment 0 (`"users"` vs `"users"`)?', options: ['Literal match; continue', 'Capture `params.users = "users"`', 'Return null'], answer: 0 },
       { text: 'Literal segments must be equal, and they are. Segment 1 is `":id"`, which starts with a colon.',
-        question: 'What does segment 1 do?', options: ['Captures `params.id = "7"`', 'Compares `":id"` to `"7"` and fails'], answer: 0 },
+        question: 'What does segment 1 do?', options: ['Captures `params.id = "7"`', 'Compares `":id"` to `"7"` and fails', 'Captures `params[":id"] = "7"`'], answer: 0 },
       { text: 'Parameter segments capture instead of comparing. After all four segments the result is `{ id: "7", pid: "9" }`.',
         question: 'What does `matchRoute("/users/:id", "/users/7/posts")` return?', options: ['`null`', '`{ id: "7" }`', '`{}`'], answer: 0 },
       { text: 'Two segments against three: different shapes never match, so `null`. One last contrast: `matchRoute("/health", "/health")` returns `{}`, which means **matched with no captures**, not "no match". That is why routers test `match !== null`.' },
@@ -1119,7 +1075,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'Each instance counts only 2 requests, so none of them goes over the limit: all 6 pass, three times the intended limit. Version 2: all three instances share one store object.',
         question: 'How many get through now?', options: ['2', '6', '3'], answer: 0 },
       { text: 'The shared count goes 1, 2, 3, ..., and every request after the second gets 429. Counts must also reset, so the key includes a window number: `client + ":" + Math.floor(now / windowMs)`.',
-        question: 'With `windowMs` 60000, do requests at `now` 59000 and 61000 share a key?', options: ['No: windows 0 and 1', 'Yes: both are within a minute of each other'], answer: 0 },
+        question: 'With `windowMs` 60000, do requests at `now` 59000 and 61000 share a key?', options: ['No: windows 0 and 1', 'Yes: both are within a minute of each other', 'Yes: both fall in window 1'], answer: 0 },
       { text: '`Math.floor(59000 / 60000)` is 0 and `Math.floor(61000 / 60000)` is 1, so the second request starts a fresh count.\n\n' + js(code`
         function makeWindowLimiter(store, { limit, windowMs, now }) {
           return (req, res, next) => {

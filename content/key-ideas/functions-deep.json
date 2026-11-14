@@ -1,0 +1,236 @@
+{
+  "course": "functions-deep",
+  "modules": {
+    "higher-order": [
+      {
+        "id": "functions-deep/higher-order/callback-contract",
+        "idea": "A higher-order function is defined by the arguments it passes to the callback and what it does with the return value.",
+        "why": "A higher-order API (map, sort, event handlers, middleware) only works if you hand it a function and know which arguments it passes and what it does with your return value.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "functions-deep/higher-order/functions-as-values",
+          "functions-deep/higher-order/callbacks"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/callbacks/quiz-inversion",
+          "functions-deep/higher-order/callbacks/output-callback-order",
+          "functions-deep/higher-order/callbacks/my-map",
+          "functions-deep/higher-order/callbacks/explain-callback-return",
+          "functions-deep/higher-order/functions-as-values/explain-store-not-call",
+          "functions-deep/higher-order/functions-as-values/quiz-fn-vs-call",
+          "functions-deep/higher-order/functions-as-values/output-return-fn",
+          "functions-deep/higher-order/callbacks/sum-by",
+          "functions-deep/higher-order/callbacks/max-by",
+          "functions-deep/higher-order/callbacks/count-by",
+          "functions-deep/higher-order/callbacks/quiz-callback-return"
+        ],
+        "laterCourses": [
+          "async-js/foundations/warmup-bridge",
+          "express-api/middleware-and-routing/middleware-chain"
+        ],
+        "sig": "higher.order|callback"
+      },
+      {
+        "id": "functions-deep/higher-order/closure-per-instance-state",
+        "idea": "Each call of a factory creates a fresh closure with its own private state (counter, once, memoize cache).",
+        "why": "once, memoize caches and counters rely on per-instance private state: each factory call makes a new scope that the returned function keeps alive.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/higher-order/closures"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/closures/make-counter",
+          "functions-deep/higher-order/closures/with-counter",
+          "functions-deep/higher-order/closures/trace-two-counters",
+          "functions-deep/higher-order/closures/quiz-capture-live",
+          "functions-deep/higher-order/closures/explain-closure-state",
+          "functions-deep/higher-order/closures/make-step-counter",
+          "functions-deep/higher-order/closures/once",
+          "functions-deep/higher-order/closures/memoize",
+          "functions-deep/higher-order/closures/fix-shared-counter",
+          "functions-deep/higher-order/closures/test-once"
+        ],
+        "laterCourses": [
+          "performance-caching/memoization/memo-keys",
+          "react-state/state-mechanics/usestate-semantics",
+          "read-js/closures-this/closures"
+        ],
+        "sig": "closure|\\bonce\\(|memoiz"
+      },
+      {
+        "id": "functions-deep/higher-order/stale-closure",
+        "idea": "A closure reads a variable when it runs, not when it was created; a loop with var shares one binding, and an old callback sees old values.",
+        "why": "A closure reads the variable when it runs, so a shared var binding or an old callback shows stale values, a classic bug in loops, timers and React handlers.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "functions-deep/higher-order/closures"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/closures/quiz-capture-live",
+          "functions-deep/higher-order/closures/output-var-loop",
+          "functions-deep/higher-order/closures/output-let-loop",
+          "functions-deep/higher-order/closures/explain-closure-state"
+        ],
+        "laterCourses": [
+          "react-state/effects-and-data/effects-thinking",
+          "react-state/effects-and-data/cleanup-and-lifecycle"
+        ],
+        "sig": "stale (closure|state|value)|captured"
+      },
+      {
+        "id": "functions-deep/higher-order/factories-for-config",
+        "idea": "Factories and partial application turn configuration into a function (makeValidator(rules), makeGetUser(store)).",
+        "why": "The factory captures the configuration once, so call sites pass only the per-call input and one configured function can be named, reused and tested.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/higher-order/function-factories"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/function-factories/make-adder",
+          "functions-deep/higher-order/function-factories/make-formatter",
+          "functions-deep/higher-order/function-factories/quiz-factory-def",
+          "functions-deep/higher-order/function-factories/output-greeter-layers",
+          "functions-deep/higher-order/function-factories/explain-factory-config",
+          "functions-deep/higher-order/function-factories/make-validator",
+          "functions-deep/higher-order/function-factories/make-greeter",
+          "functions-deep/higher-order/function-factories/make-between"
+        ],
+        "laterCourses": [
+          "express-api/handlers/handler-basics",
+          "engineering-practice/code-design/dependency-injection"
+        ],
+        "sig": "factory|partial application"
+      }
+    ],
+    "applied-patterns": [
+      {
+        "id": "functions-deep/applied-patterns/pure-core",
+        "idea": "Keep decisions pure (same input, same output, no mutation) and push I/O to the edges so logic is testable.",
+        "why": "With the clock, database and logging kept in the caller, the decision logic is input in, value out, so a test just calls it and asserts, without mocks.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/pure-functions"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/pure-functions/quiz-pure-def",
+          "functions-deep/applied-patterns/pure-functions/fix-accumulator",
+          "functions-deep/applied-patterns/pure-functions/fix-global-read",
+          "functions-deep/applied-patterns/pure-functions/output-mutation-compare",
+          "functions-deep/applied-patterns/pure-functions/explain-pure-core",
+          "functions-deep/applied-patterns/pure-functions/cart-reducer-challenge",
+          "functions-deep/applied-patterns/pure-functions/quiz-which-impure",
+          "functions-deep/applied-patterns/pure-functions/quiz-ref-transparency"
+        ],
+        "laterCourses": [
+          "testing-quality/testable-design/pure-functions",
+          "react-state/state-mechanics/reducers",
+          "react-fundamentals/components/components-and-props"
+        ],
+        "sig": "pure function|pure core|side effect"
+      },
+      {
+        "id": "functions-deep/applied-patterns/recursion-base-case",
+        "idea": "Recursion needs a base case and a smaller subproblem each call; it is the natural tool for trees such as comments and categories.",
+        "why": "Without a base case and a smaller step the calls never stop, and nested data of unknown depth (comment threads, category trees) is walked by calling the same function on each child.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/recursion"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/recursion/rec-countdown-list",
+          "functions-deep/applied-patterns/recursion/rec-count-leaves",
+          "functions-deep/applied-patterns/recursion/quiz-base-case-missing",
+          "functions-deep/applied-patterns/recursion/output-unwind",
+          "functions-deep/applied-patterns/recursion/explain-base-case",
+          "functions-deep/applied-patterns/recursion/rec-sum-to",
+          "functions-deep/applied-patterns/recursion/rec-tree-sum",
+          "functions-deep/applied-patterns/recursion/rec-sum-array"
+        ],
+        "laterCourses": [
+          "crud-relations/hierarchies/tree-paths",
+          "sql-advanced/subqueries-ctes/ctes"
+        ],
+        "sig": "recurs|base case"
+      },
+      {
+        "id": "functions-deep/applied-patterns/compose-small-functions",
+        "idea": "pipe(f, g, h) runs left to right; small single-purpose functions compose into validators and request pipelines.",
+        "why": "Each small step can be tested alone and reused or reordered in another pipeline, such as a validator chain or request middleware.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/composition"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/composition/pipe-many",
+          "functions-deep/applied-patterns/composition/quiz-compose-order",
+          "functions-deep/applied-patterns/composition/output-pipe-order",
+          "functions-deep/applied-patterns/composition/compose2",
+          "functions-deep/applied-patterns/composition/explain-pipe-order",
+          "functions-deep/applied-patterns/composition/compose-many",
+          "functions-deep/applied-patterns/composition/map-pipe",
+          "functions-deep/applied-patterns/composition/quiz-pipe-reads"
+        ],
+        "laterCourses": [
+          "express-api/middleware-and-routing/middleware-chain",
+          "forms-ux/validation/rule-combinators"
+        ],
+        "sig": "\\bpipe\\(|\\bcompose\\(|composition"
+      },
+      {
+        "id": "functions-deep/applied-patterns/test-the-contract",
+        "idea": "A unit test calls the function and asserts on what it returns or throws (deepStrictEqual for objects, assert.throws for errors), with inputs chosen for the bugs they would catch.",
+        "why": "A suite that fails on plausible bugs (boundaries, rounding, the error path) is what lets you change code later without fear; happy-path tests pass for broken code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/testing-functions"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/testing-functions/test-apply-discount",
+          "functions-deep/applied-patterns/testing-functions/test-memoize-calls",
+          "functions-deep/applied-patterns/testing-functions/quiz-equal-vs-deep",
+          "functions-deep/applied-patterns/testing-functions/output-assert-outcomes",
+          "functions-deep/applied-patterns/testing-functions/explain-good-test",
+          "functions-deep/applied-patterns/testing-functions/quiz-test-cannot-fail",
+          "functions-deep/applied-patterns/composition/test-pipe",
+          "functions-deep/higher-order/closures/test-once"
+        ],
+        "laterCourses": [
+          "node-core/workbench/node-test",
+          "testing-quality"
+        ],
+        "sig": "node:test|assert\\.(deepStrictEqual|throws)|write (the )?tests?"
+      },
+      {
+        "id": "functions-deep/applied-patterns/this-is-call-site",
+        "idea": "this is set by how a function is called; a method passed as a callback loses it, and arrow functions take this from their surroundings.",
+        "why": "Passing a method as a callback (event handlers, setTimeout) calls it without its object, so this is undefined and the method throws.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/this-and-methods"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/this-and-methods/make-counter-obj",
+          "functions-deep/applied-patterns/this-and-methods/make-playlist",
+          "functions-deep/applied-patterns/this-and-methods/output-arrow-vs-regular",
+          "functions-deep/applied-patterns/this-and-methods/explain-lost-this",
+          "functions-deep/applied-patterns/this-and-methods/quiz-lost-this",
+          "functions-deep/applied-patterns/this-and-methods/fix-arrow-method",
+          "functions-deep/applied-patterns/this-and-methods/get-bound-greeter"
+        ],
+        "laterCourses": [
+          "read-js/closures-this/this-binding"
+        ],
+        "sig": "`this`|\\bthis binding|\\.bind\\(|loses this|this is undefined"
+      }
+    ]
+  }
+}

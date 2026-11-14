@@ -1,4 +1,4 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, reviewEx, retrieve, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB } from '../_crud.mjs';
 import { ticketRangeSelect } from './_tickets.mjs';
 
@@ -89,6 +89,7 @@ Shift-click selects by **position in the current display order**, not by id orde
       { args: [[], [5]], expect: 'none' },
       { args: [[1, 2], [7, 8]], expect: 'none' },
       { args: [[1, 2], [1, 2, 9]], expect: 'all' },
+      { args: [[5], [5]], expect: 'all' },
     ],
     hints: ['Guard the empty page first.', 'Count only selected ids that are visible.'],
     explanation: 'Counting only visible selected rows keeps the header honest when the selection spans pages. The empty-page guard avoids the vacuous-truth trap.',
@@ -115,6 +116,7 @@ Shift-click selects by **position in the current display order**, not by id orde
       { args: [[4, 5], [9]], expect: [9, 4, 5] },
       { args: [[], [9]], expect: [9] },
       { args: [[3, 1], []], expect: [3, 1] },
+      { args: [[3], [8, 3]], expect: [8] },
     ],
     hints: ['Decide "all selected?" first, then either remove or append.', 'Put the selection in a `Set` for the checks. "All selected" is `visibleIds.length > 0 && visibleIds.every(...)`. To remove, `filter` the selection; to add, spread the selection and append the visible ids that are missing.', 'Shape of the add branch: `return [...selectedIds, ...visibleIds.filter((id) => !selected.has(id))];`. The remove branch filters `selectedIds` against a `Set` of the visible ids.'],
     explanation: 'Acting on visible rows only means the header never silently discards work done on other pages. Appending in display order keeps the selection deterministic.',
@@ -214,6 +216,7 @@ Shift-click selects by **position in the current display order**, not by id orde
       t('click, shift-click range', `${has('selectionReducer')} const order = [9, 2, 7, 4, 5]; let s = { selected: [], anchor: null }; s = mod.selectionReducer(s, { type: 'toggle', id: 2, shift: false }); assert.deepStrictEqual(s, { selected: [2], anchor: 2 }); s = mod.selectionReducer(s, { type: 'toggle', id: 4, shift: true, orderedIds: order }); assert.deepStrictEqual(s, { selected: [2, 7, 4], anchor: 2 }); s = mod.selectionReducer(s, { type: 'toggle', id: 9, shift: true, orderedIds: order }); assert.deepStrictEqual(s, { selected: [2, 7, 4, 9], anchor: 2 });`),
       t('plain click deselects and moves the anchor', `${has('selectionReducer')} let s = { selected: [2, 7], anchor: 2 }; s = mod.selectionReducer(s, { type: 'toggle', id: 7, shift: false }); assert.deepStrictEqual(s, { selected: [2], anchor: 7 });`),
       t('shift with no usable anchor', `${has('selectionReducer')} let s = { selected: [1], anchor: 99 }; s = mod.selectionReducer(s, { type: 'toggle', id: 4, shift: true, orderedIds: [3, 4, 5] }); assert.deepStrictEqual(s, { selected: [1, 4], anchor: 4 });`),
+      t('toggleAll on a one-row page', `${has('selectionReducer')} const s = mod.selectionReducer({ selected: [8, 1], anchor: 1 }, { type: 'toggleAll', visibleIds: [1] }); assert.deepStrictEqual(s, { selected: [8], anchor: null });`),
       t('toggleAll and clear', `${has('selectionReducer')} let s = { selected: [8], anchor: 8 }; s = mod.selectionReducer(s, { type: 'toggleAll', visibleIds: [1, 2] }); assert.deepStrictEqual(s, { selected: [8, 1, 2], anchor: null }); s = mod.selectionReducer(s, { type: 'toggleAll', visibleIds: [1, 2] }); assert.deepStrictEqual(s, { selected: [8], anchor: null }); assert.deepStrictEqual(mod.selectionReducer(s, { type: 'clear' }), { selected: [], anchor: null });`),
       t('pure and identity on unknown', `${has('selectionReducer')} const s = Object.freeze({ selected: Object.freeze([1]), anchor: 1 }); const n = mod.selectionReducer(s, { type: 'toggle', id: 2, shift: false }); assert.deepStrictEqual(s.selected, [1]); assert.notEqual(n, s); assert.equal(mod.selectionReducer(s, { type: 'what' }), s);`),
     ],
@@ -261,6 +264,21 @@ Shift-click selects by **position in the current display order**, not by id orde
     explanation: 'Native checkboxes expose indeterminate only as a DOM property; assistive tech reads it as "mixed".',
   }),
   ticketRangeSelect,
+  writtenEx({
+    slug: 'explain-selection-model',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: the selection model',
+    prompt: 'In 2–3 sentences, explain what a table stores for its row selection and how it derives the header checkbox and a shift-click range from it.',
+    solution: 'It stores the selected ids plus the anchor of the last plain click, and derives the rest. The header is all, some or none from the visible rows only (an empty page is none), and shift-click selects by position in the current display order, because ids say nothing about which rows lie between two clicks on screen.',
+    rubric: [
+      { id: 'ids-anchor', label: 'Selection is data: a list of ids plus an anchor; everything else is derived.' },
+      { id: 'display-order-why', label: 'Ranges use display positions (not id values) and the header counts visible rows only, with an empty page as none.' },
+    ],
+    hints: ['What is stored, and what is computed from it?'],
+    explanation: 'Keeping selection as ids and deriving the header and ranges is what lets it survive paging, sorting and refreshes without surprises.',
+    skills: ['state-management'],
+  }),
 ]);
 
 // ---------- Lesson 4: select all matching ----------
@@ -302,7 +320,26 @@ The server rebuilds the set with the same filters (**always** scoped to what the
 - Sending thousands of ids in a request body.
 - Resolving the filter on the server without the user's access scope.
 - Counting \`all\` mode as \`total\` and forgetting the exclusions.
+
+### Counting before acting
+
+The confirmation dialog says *"Archive 2,388 tasks: 2,301 open, 87 blocked"*. That breakdown is one query over the resolved set, and it reads best as named steps: a CTE \`selected\` that applies the owner scope, the filter and the exclusions, then a \`GROUP BY\` over it (*Advanced SQL & Data Modeling*, [CTEs](/lesson/sql-advanced/subqueries-ctes/ctes)). Filters that mean "has no match elsewhere" (unassigned, assignee no longer on the team) are anti-joins: write them with \`NOT EXISTS\`, because \`NOT IN\` over a column that holds a NULL matches nothing ([Self and Anti-Joins](/lesson/sql-advanced/joins-mastery/self-and-anti-joins)).
 `, [
+  retrieve('sql-advanced/joins-mastery/anti-join', quiz({
+    slug: 'retrieve-not-in-null',
+    title: 'The filter that matches nothing',
+    prompt: 'The filter "assignee has left the team" is `assignee_id NOT IN (SELECT user_id FROM team_members WHERE team_id = ?)`. One team_members row is a pending invite with `user_id = NULL`. What does "select all matching" select?',
+    options: [
+      'Nothing at all, whatever the assignees are',
+      'Exactly the tasks whose assignee left the team',
+      'Every task, including the unassigned ones',
+      'Only the tasks that have no assignee at all',
+    ],
+    answer: 0,
+    hints: ['What is `5 NOT IN (1, 2, NULL)` in SQL?'],
+    explanation: 'With a NULL in the list, `x NOT IN (...)` is never true (it is NULL), so the filter matches no rows and the dialog says 0. Write the anti-join as `NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = ? AND m.user_id = t.assignee_id)`, which ignores the NULL row.',
+    skills: ['sql-joins'],
+  })),
   quiz({
     slug: 'quiz-why-not-ids',
     prompt: 'The user chose "Select all 2,431 matching" and clicked Archive. What should the request contain?',
@@ -427,6 +464,7 @@ Use placeholders for every value, including the ids in an \`IN (...)\` list. Ign
   return db.prepare('SELECT id FROM tasks WHERE ' + where.join(' AND ') + ' ORDER BY id').all(...params).map((r) => r.id);
 }`,
     tests: [
+      t('rows come back in id order even when the engine scans differently', `${has('resolveSelection')} ${DB} ${TASKS_SQL} db.exec('PRAGMA reverse_unordered_selects = ON'); assert.deepStrictEqual(mod.resolveSelection(db, { ids: [6, 1, 4] }, { ownerId: 1, maxId: 100 }), [1, 4, 6]); assert.deepStrictEqual(mod.resolveSelection(db, { filter: { status: 'open' }, excludeIds: [] }, { ownerId: 1, maxId: 100 }), [1, 2, 4, 6]);`),
       t('explicit ids are scoped to the owner', `${has('resolveSelection')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.resolveSelection(db, { ids: [5, 1, 99, 3] }, { ownerId: 1, maxId: 100 }), [1, 3]);`),
       t('filter + exclusions + owner scope', `${has('resolveSelection')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.resolveSelection(db, { filter: { status: 'open', assigneeId: 5 }, excludeIds: [6] }, { ownerId: 1, maxId: 100 }), [1]);`),
       t('unassigned means IS NULL', `${has('resolveSelection')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.resolveSelection(db, { filter: { assigneeId: null }, excludeIds: [] }, { ownerId: 1, maxId: 100 }), [2]);`),
@@ -441,6 +479,7 @@ Use placeholders for every value, including the ids in an \`IN (...)\` list. Ign
   }),
   codeEx({
     slug: 'count-selection',
+    tier: 'core',
     title: 'Confirm the count before acting (real SQLite)',
     prompt: `Export \`confirmCount(db, filter, excludeIds, ownerId, expected)\` for the same \`tasks\` table. Count the rows owned by \`ownerId\` matching \`filter.status\` (when given), minus \`excludeIds\`. Return \`{ ok: true, count }\` when the count equals \`expected\`, otherwise \`{ ok: false, count }\` so the UI can ask the user to confirm again. Use placeholders for every value.`,
     starter: S('confirmCount(db, filter, excludeIds, ownerId, expected)'),
@@ -517,6 +556,73 @@ Use placeholders for every value, including the ids in an \`IN (...)\` list. Ign
     hints: ['Header → banner → mode switch.'],
     explanation: 'The two-step banner keeps the common case (this page) simple and makes the large, risky case explicit, with a server-side re-count as the safety net.',
     skills: ['state-management'],
+  }),
+  retrieve('sql-advanced/subqueries-ctes/ctes-name-steps', codeEx({
+    slug: 'selection-breakdown',
+    title: 'Break the selection down by status (real SQLite)',
+    prompt: `Export \`selectionBreakdown(db, ownerId, filter, excludeIds)\` for the same \`tasks\` table. Return \`[{ status, n }]\` ordered by \`status\`: how many of the selected tasks have each status, for a dialog such as "2 open, 1 blocked".
+
+The selected tasks are the owner's rows matching \`filter.assigneeId\` when that key is present (\`null\` means unassigned), minus \`excludeIds\`. Write ONE query with a CTE named \`selected\` that applies those conditions, and group over it. Use placeholders for every value.`,
+    starter: S('selectionBreakdown(db, ownerId, filter, excludeIds)'),
+    solution: `export function selectionBreakdown(db, ownerId, filter, excludeIds) {
+  const where = ['owner_id = ?'];
+  const params = [ownerId];
+  if (Object.hasOwn(filter, 'assigneeId')) {
+    if (filter.assigneeId === null) where.push('assignee_id IS NULL');
+    else { where.push('assignee_id = ?'); params.push(filter.assigneeId); }
+  }
+  if (excludeIds.length) { where.push('id NOT IN (' + excludeIds.map(() => '?').join(', ') + ')'); params.push(...excludeIds); }
+  const sql = 'WITH selected AS (SELECT id, status FROM tasks WHERE ' + where.join(' AND ') + ') '
+    + 'SELECT status, COUNT(*) AS n FROM selected GROUP BY status ORDER BY status';
+  return db.prepare(sql).all(...params).map((row) => ({ status: row.status, n: row.n }));
+}`,
+    tests: [
+      t('counts the whole selection by status', `${has('selectionBreakdown')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.selectionBreakdown(db, 1, {}, []), [{ status: 'blocked', n: 1 }, { status: 'done', n: 1 }, { status: 'open', n: 4 }]);`),
+      t('applies the filter and the exclusions', `${has('selectionBreakdown')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.selectionBreakdown(db, 1, { assigneeId: 5 }, [6]), [{ status: 'blocked', n: 1 }, { status: 'done', n: 1 }, { status: 'open', n: 1 }]); assert.deepStrictEqual(mod.selectionBreakdown(db, 1, { assigneeId: null }, []), [{ status: 'open', n: 1 }]); assert.deepStrictEqual(mod.selectionBreakdown(db, 2, {}, [5]), []);`),
+      t('one query, with a CTE named selected', `${has('selectionBreakdown')} ${DB} ${TASKS_SQL} const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.selectionBreakdown(db, 1, { assigneeId: 6 }, [77]); assert.equal(sqls.length, 1, 'use one query'); assert.match(sqls[0], /WITH\\s+selected\\s+AS/i, 'name the step with a CTE called selected'); assert.ok(!/\\b(77|6)\\b/.test(sqls[0]), 'bind every value as a parameter');`),
+    ],
+    hints: ['Build the WHERE list and its parameters the same way as in `confirmCount`, then put them inside `WITH selected AS (...)`.', 'Shape: `WITH selected AS (SELECT id, status FROM tasks WHERE ...) SELECT status, COUNT(*) AS n FROM selected GROUP BY status ORDER BY status`.'],
+    explanation: 'The CTE names the step that matters ("these are the selected rows") and the outer query only counts them, so the same `selected` block can feed the count, the breakdown and the eventual UPDATE. *Advanced SQL* introduced CTEs as readable steps; here the step is the user\'s selection, scoped to the owner like every other query on the list.',
+    skills: ['sql-aggregation', 'injection-defense'],
+  })),
+  reviewEx({
+    slug: 'review-archive-matching',
+    tier: 'core',
+    title: 'Review: archive "all matching" on the server',
+    prompt: 'This PR adds the server side of "Select all matching → Archive". The payload is `{ filter: { status }, excludeIds, selectedAt }`; `user` is the authenticated user. Flag each problem and tag it.',
+    code: code`
+      export function archiveMatching(db, user, payload, now) {
+        const where = ['status = ?'];
+        const params = [payload.filter.status];
+        if (payload.excludeIds.length) where.push('id NOT IN (' + payload.excludeIds.join(', ') + ')');
+        const ids = db.prepare('SELECT id FROM tasks WHERE ' + where.join(' AND ')).all(...params).map((r) => r.id);
+        for (const id of ids) db.prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run(now, id);
+        return { archived: ids.length };
+      }
+    `,
+    issues: [
+      { match: "const where = ['status = ?'];", category: 'security', note: 'No owner scope: "all matching" archives every organisation\'s matching tasks. Start the conditions with `owner_id = ?` from the session.' },
+      { match: "payload.excludeIds.join(', ')", category: 'security', note: 'The excluded ids are concatenated into the SQL, so `"0) OR (1=1"` changes the query. Bind them: one `?` per id.' },
+      { match: "const ids = db.prepare('SELECT id FROM tasks WHERE '", category: 'bug', note: '`selectedAt` is ignored, so tasks created after the user confirmed the count are swept in. Add `AND created_at <= ?` (or `id <= maxId`).' },
+      { match: 'for (const id of ids) db.prepare(', category: 'performance', note: 'One prepared UPDATE per row, outside a transaction: thousands of statements, and a failure half-way leaves the archive half done. Use one set-based `UPDATE ... WHERE` with the same conditions, inside a transaction.' },
+    ],
+    explanation: 'The fix applies the lesson\'s server-side rules: owner scope first, every value bound, the selection pinned to the moment it was confirmed, and one set-based write.',
+    skills: ['authorization', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-all-matching',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: select all matching',
+    prompt: 'In 2–3 sentences, explain what "select all matching" sends to the server and what the server must do before it acts on it.',
+    solution: 'It sends the filter plus the rows the user unticked, never thousands of ids. The server rebuilds the set from that filter inside its own owner scope, bounded by the selection time so new rows are not swept in, and re-counts it; any filter change on the client resets the selection, because it now means a different set.',
+    rubric: [
+      { id: 'filter-plus-exclusions', label: 'The selection is a filter plus exclusions, not a list of every id.' },
+      { id: 'server-scope-why', label: 'The server applies its own owner scope and the selection time, because client filters are just input and data changes after the click.' },
+    ],
+    hints: ['What travels, and what the server adds to it?'],
+    explanation: 'The pattern keeps requests small and makes the large, risky case explicit, with the server as the authority on what "matching" means.',
+    skills: ['state-management', 'authorization'],
   }),
 ]);
 

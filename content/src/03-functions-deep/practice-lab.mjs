@@ -1,3 +1,4 @@
+import generatorsLesson from './generators.mjs';
 import { lesson, module_, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 
 // Practice Lab for Functions Deep Dive: the whole course reviewed through the
@@ -387,42 +388,6 @@ The blank is the callback. \`map\` needs the function itself so it can call it o
     hints: ['Attempt 0 should wait exactly `base`.'],
     explanation: '`2 ** 0` is 1, so attempt 0 waits `base`; each later attempt doubles the wait. Doubling spaces retries out so a struggling service gets time to recover.',
     skills: ['reliability'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-functions', title: 'Function vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'A function that takes or returns another function is called a ___-order function. A function passed in to be called later is a ___. A function that remembers variables from the scope where it was created forms a ___.',
-    blanks: [['higher'], ['callback'], ['closure']],
-    hints: ['These are the three key terms of the Higher-Order Functions module.'],
-    explanation: 'Higher-order functions accept or return functions, callbacks are the functions handed to them, and closures are what let returned functions keep their configuration and state.',
-    skills: [HOF, 'closures'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-recursion', title: 'Recursion vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Every recursive function needs a ___ case that returns without calling itself. Each call adds a frame to the call ___, and if recursion never stops you get a stack ___ error.',
-    blanks: [['base'], ['stack'], ['overflow']],
-    hints: ['Think of the error message "Maximum call stack size exceeded".'],
-    explanation: 'The base case ends the recursion. Every pending call waits on the call stack, so endless recursion eventually overflows it.',
-    skills: ['recursion'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-purity', title: 'Purity vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Mutating an argument, writing a log line, or reading the clock are all side ___. A pure function returns the same output for the same input, so it is ___. Changing data in place instead of making a copy is called ___.',
-    blanks: [['effects'], ['deterministic', 'predictable'], ['mutation', 'mutating']],
-    hints: ['The Pure Functions lesson uses all three words.'],
-    explanation: 'Side effects reach outside the function. Determinism means the inputs fully decide the output. Mutation changes existing data, which is the most common hidden side effect.',
-    skills: ['immutability'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-systems', title: 'Service wrapper vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word or abbreviation.',
-    template: 'A random spread added to retry delays so clients do not retry in lockstep is called ___. The expiry time on a cache entry is its ___. A circuit breaker that is failing fast without calling the dependency is in the ___ state.',
-    blanks: [['jitter'], ['ttl', 'time-to-live', 'time to live'], ['open']],
-    hints: ['Think of the systems-view lesson: backoff, memoize with expiry, and the breaker states.'],
-    explanation: 'Jitter spreads retries out over time. A TTL keeps a cache from serving stale data forever. An open breaker rejects calls immediately until its cooldown passes.',
-    skills: ['reliability', 'system-design'],
   }),
 ]);
 
@@ -911,7 +876,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
     prompt: 'Goal: write `myMap(arr, fn)` that behaves like `arr.map(fn)`, including passing the index.',
     steps: [
       { text: '`map` returns a **new** array with one result per element. So start with an empty output array and a loop over the input.',
-        question: 'Inside the loop, what do you push onto the output array?', options: ['`arr[i]`', '`fn(arr[i], i)`', '`fn`'], answer: 1 },
+        question: 'Inside the loop, what do you push onto the output array?', options: ['`arr[i]` itself, unchanged', '`fn(arr[i], i)`', '`fn`'], answer: 1 },
       { text: 'Push the callback\'s return value: `out.push(fn(arr[i], i))`. The callback decides what each element becomes; passing `i` matches the real `map`, whose callbacks receive the index as the second argument.',
         question: 'What should `myMap([], fn)` return?', options: ['`undefined`', '`[]`', 'It should throw'], answer: 1 },
       { text: 'An empty input skips the loop, so the function returns the empty `out` array. No special case needed. Final version:\n\n' + js(code`
@@ -953,7 +918,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
     prompt: 'Goal: `once(fn)` returns a wrapper that calls `fn` the first time and returns that first result on every later call, without calling `fn` again.',
     steps: [
       { text: 'The wrapper needs memory between calls, so it is a closure. Two pieces of state are needed: whether `fn` has run, and what it returned.',
-        question: 'Why not just check `if (result !== undefined)` instead of keeping a separate flag?', options: ['It would be slower', '`fn` might legitimately return `undefined`, and then it would run again', 'Closures cannot hold undefined'], answer: 1 },
+        question: 'Why not just check `if (result !== undefined)` instead of keeping a separate flag?', options: ['It would be slower: comparing with `undefined` on every call costs more than reading a boolean', '`fn` might legitimately return `undefined`, and then it would run again', 'Closures cannot hold undefined'], answer: 1 },
       { text: 'A separate boolean flag is safer: a setup function that returns nothing would otherwise run on every call. Now write the wrapper.\n\n' + js(code`
         function once(fn) {
           let called = false;
@@ -1171,4 +1136,4 @@ The examples below follow the course in order: callbacks, closures, factories, p
   }),
 ]);
 
-export default module_('practice-lab', 'Practice Lab', [recall, parsons, fill, spot, matching, worked]);
+export default module_('practice-lab', 'Practice Lab', [recall, parsons, fill, spot, matching, worked, generatorsLesson]);

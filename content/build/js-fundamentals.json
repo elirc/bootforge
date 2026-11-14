@@ -9,9 +9,164 @@
    "title": "Values & Variables",
    "lessons": [
     {
+     "id": "how-exercises-work",
+     "title": "How Exercises Work: function, return, export",
+     "explanation": "\n## What an exercise asks you to write\n\nMost exercises in this app ask for one small **function** in the editor. When you press **Submit**, a test file imports your function, calls it with its own inputs, and compares what comes back with the value it expects. Three words carry the whole format:\n\n- `function` creates a named, reusable piece of code with inputs (its **parameters**).\n- `return` hands a value back to whoever called the function. It also ends the function.\n- `export` makes the function visible outside your file, so the tests can import it.\n\n### Worked example: the first piece of a receipt\n\n```js\nexport function lineCents(priceCents, qty) {\n  return priceCents * qty;\n}\n```\n\nLine by line: `export` lets the test file import `lineCents`. `function lineCents(priceCents, qty)` names the function and its two parameters; they are ordinary variables that get their values from each call. `return priceCents * qty;` computes the line total and sends it back. The test then does roughly this:\n\n```js\nimport { lineCents } from './your-file.js';\nassert.equal(lineCents(250, 3), 750);   // the test chooses the inputs\n```\n\nThe test calls your function with inputs **it** chooses and checks the **returned** value. It never reads what you print.\n\n### Run, Submit and help\n\n- **Run** (Ctrl+Shift+Enter) executes your file and shows anything you `console.log`. Use it to look around.\n- **Submit** (Ctrl+Enter) runs the tests. Each failing test names the call and the value it expected.\n- **Predict the output** exercises are the reverse: you read code and type exactly what it prints.\n- Hints come in steps, from a nudge to a near-spoiler. Opening the solution forfeits the exercise's XP, and the app queues it for a redo later.\n\n### The receipt thread\n\nOver the first five lessons you build a small cart receipt one piece at a time: the line total in cents (here), the cart total with a coupon and shipping (variables), money in cents and dollars (numbers), and a formatted receipt line (strings).\n\n### Common mistakes\n\n- `console.log(total)` instead of `return total`. The right number appears in the console, but the function returns `undefined`, so the test fails.\n- Forgetting `export`. The test reports that no function with that name was exported.\n- Renaming the function or swapping the parameters the prompt gave. The tests call exactly the name and order in the prompt.\n",
+     "exercises": [
+      {
+       "id": "js-fundamentals/values/how-exercises-work/quiz-which-version-passes",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "The test calls `lineCents(250, 3)` and expects the number `750`. Which file passes?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`export function lineCents(p, q) { return p * q; }`",
+        "`export function lineCents(p, q) { console.log(p * q); }`",
+        "`function lineCents(p, q) { return p * q; }`",
+        "`` export function lineCents(p, q) { return `${p * q}`; } ``"
+       ],
+       "answerIndex": 0,
+       "hints": [],
+       "explanation": "The test needs the function exported (so it can import it) and needs the number returned (so it can compare it). The `console.log` version prints 750 but returns `undefined`; the version without `export` cannot be imported; the template-literal version returns the string `\"750\"`, which is not the number `750` under a strict comparison.",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/how-exercises-work/output-return-vs-print",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "function printDouble(cents) {\n  console.log(cents * 2);\n}\nfunction double(cents) {\n  return cents * 2;\n}\nconst a = printDouble(150);\nconst b = double(150);\nconsole.log(a);\nconsole.log(b);",
+       "expected": "300\nundefined\n300",
+       "hints": [
+        "`printDouble` prints while it runs. What does a function without `return` hand back?"
+       ],
+       "explanation": "`printDouble(150)` prints 300 while it runs, then returns nothing, so `a` is `undefined`. `double(150)` prints nothing and returns 300, so `b` is 300. Printing and returning are different things: only the returned value can be stored, tested or passed on.",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/how-exercises-work/line-cents",
+       "type": "code",
+       "title": "Receipt thread 1: line total",
+       "prompt": "Receipt thread, step 1 of 4. Export `lineCents(priceCents, qty)` that **returns** the total for one receipt line in integer cents: the unit price times the quantity. `lineCents(250, 3)` returns `750`.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "export function lineCents(priceCents, qty) {\n  // return the line total in cents\n}\n",
+       "solution": "export function lineCents(priceCents, qty) {\n  return priceCents * qty;\n}",
+       "tests": [
+        {
+         "name": "lineCents(250, 3) → 750",
+         "input": [
+          250,
+          3
+         ],
+         "code": "\n      assert.equal(typeof mod.lineCents, 'function', 'export a function named lineCents');\n      const got = mod.lineCents(...[250,3]);\n      assert.deepStrictEqual(got, 750);\n    "
+        },
+        {
+         "name": "lineCents(1999, 1) → 1999",
+         "input": [
+          1999,
+          1
+         ],
+         "code": "\n      assert.equal(typeof mod.lineCents, 'function', 'export a function named lineCents');\n      const got = mod.lineCents(...[1999,1]);\n      assert.deepStrictEqual(got, 1999);\n    "
+        },
+        {
+         "name": "lineCents(500, 0) → 0",
+         "input": [
+          500,
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.lineCents, 'function', 'export a function named lineCents');\n      const got = mod.lineCents(...[500,0]);\n      assert.deepStrictEqual(got, 0);\n    "
+        }
+       ],
+       "hints": [
+        "One `return` statement with a multiplication."
+       ],
+       "explanation": "The function receives its two inputs as parameters and returns their product. The tests call it with three different lines, so a function that returned a fixed number, or printed instead of returning, would fail.",
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/how-exercises-work/fix-missing-return",
+       "type": "code",
+       "title": "Fix the function the tests cannot use",
+       "prompt": "This function adds 499 cents of shipping and prints the result. The tests report two problems: they cannot import `withShipping`, and once they can, it returns `undefined`. Fix both so `withShipping(1000)` returns `1499`.",
+       "difficulty": 1,
+       "xp": 10,
+       "language": "js",
+       "starter": "function withShipping(cents) {\n  const total = cents + 499;\n  console.log(total);\n}",
+       "solution": "export function withShipping(cents) {\n  const total = cents + 499;\n  return total;\n}",
+       "tests": [
+        {
+         "name": "withShipping is exported",
+         "code": "assert.equal(typeof mod.withShipping, 'function', 'export a function named withShipping');"
+        },
+        {
+         "name": "withShipping(1000) returns 1499",
+         "code": "assert.equal(mod.withShipping(1000), 1499, 'return the total; printing it is not enough');"
+        },
+        {
+         "name": "withShipping(0) returns 499",
+         "code": "assert.equal(mod.withShipping(0), 499);"
+        }
+       ],
+       "hints": [
+        "Two words are missing or wrong: one in front of `function`, one on the third line.",
+        "Add `export` before `function`, and replace `console.log(total)` with `return total`."
+       ],
+       "explanation": "`export` makes the function importable, and `return` hands the value to the caller. Printing is still useful while you explore with Run, but a test can only check what the function returns.",
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/how-exercises-work/explain-return-and-export",
+       "type": "written",
+       "title": "Explain it back: return and export",
+       "prompt": "Explain why a function that prints the right number with `console.log` still fails its test, and what `export` is for.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "The test imports my function, calls it with its own inputs and compares the returned value with the expected one; it never reads the console. A function that only logs returns undefined, so the comparison fails. `export` makes the function visible so the test file can import it.",
+       "rubric": [
+        {
+         "id": "tests-use-return",
+         "label": "Says the tests call the function and compare the value it returns, not what it prints."
+        },
+        {
+         "id": "log-returns-undefined",
+         "label": "Says a function without `return` gives back `undefined`."
+        },
+        {
+         "id": "export-for-import",
+         "label": "Says `export` lets the test file import the function."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "This is the contract behind almost every code exercise in the app: exported function in, returned value checked. Printing is for you; returning is for the caller.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      }
+     ]
+    },
+    {
      "id": "variables",
      "title": "let, const, and var",
-     "explanation": "\n## Declaring variables\n\nJavaScript has three ways to declare a variable — you will use two of them:\n\n- `const` — the default. The binding cannot be reassigned.\n- `let` — when you genuinely need to reassign.\n- `var` — legacy; function-scoped and hoisted in confusing ways. Don't use it in new code.\n\n### Worked example\n\n```js\nconst price = 25;        // can never be reassigned\nlet quantity = 2;        // we expect this to change\nquantity = 3;            // fine\n// price = 30;           // TypeError: Assignment to constant variable\nconst user = { name: 'Ada' };\nuser.name = 'Grace';     // fine! const freezes the BINDING, not the object\n```\n\nLine by line: `price` is bound once and forever. `quantity` is declared with `let` because we reassign it on the next line. The last two lines show the classic gotcha: `const` prevents **reassignment of the variable**, not **mutation of the value**. `user` still points at the same object; changing a property inside it is allowed.\n\n### Common mistakes\n\n- Using `let` everywhere \"just in case\". Default to `const`; it documents intent.\n- Thinking `const` makes objects immutable. It doesn't — use `Object.freeze` if you need that.\n",
+     "explanation": "\n## Declaring variables\n\nJavaScript has three ways to declare a variable — you will use two of them:\n\n- `const` — the default. The binding cannot be reassigned.\n- `let` — when you genuinely need to reassign.\n- `var` — legacy; function-scoped and hoisted in confusing ways. Don't use it in new code.\n\n### Worked example\n\n```js\nconst price = 25;        // can never be reassigned\nlet quantity = 2;        // we expect this to change\nquantity = 3;            // fine\n// price = 30;           // TypeError: Assignment to constant variable\nconst user = { name: 'Ada' };\nuser.name = 'Grace';     // fine! const freezes the BINDING, not the object\n```\n\nLine by line: `price` is bound once and forever. `quantity` is declared with `let` because we reassign it on the next line. The last two lines show the classic gotcha: `const` prevents **reassignment of the variable**, not **mutation of the value**. `user` still points at the same object; changing a property inside it is allowed.\n\n### A variable holds a value, not a formula\n\n```js\nlet total = 1200;\nconst label = 'Total: ' + total;   // 'Total: 1200', computed right now\ntotal = total + 499;               // total is 1699 ...\n// ... but label is still 'Total: 1200'\n```\n\n`label` was computed from the value `total` had **at that moment**. Changing `total` later does not recompute it. When a result looks stale, check whether it was built before the value it depends on changed.\n\n### Receipt thread, step 2\n\nThe cart total starts at the subtotal, loses the coupon and gains shipping. That binding changes twice, so it needs `let`; everything computed once can stay `const`.\n\n### Common mistakes\n\n- Using `let` everywhere \"just in case\". Default to `const`; it documents intent.\n- Thinking `const` makes objects immutable. It doesn't — use `Object.freeze` if you need that.\n- Building a label or message before the value it reports has its final value.\n",
      "exercises": [
       {
        "id": "js-fundamentals/values/variables/quiz-const-reassign",
@@ -21,14 +176,14 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`x` becomes 2",
-        "A `TypeError` is thrown at runtime",
-        "`x` stays 1 and the assignment is silently ignored",
-        "A syntax error at parse time"
+        "`x` is now `2`",
+        "It throws `TypeError: Assignment to constant variable`",
+        "The assignment is skipped and `x` stays `1`",
+        "A `SyntaxError` stops the file from loading"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "Reassigning a `const` binding throws `TypeError: Assignment to constant variable` at runtime. It is not a parse-time syntax error, and it is never silently ignored in modules (which run in strict mode).",
+       "explanation": "Reassigning a `const` binding throws `TypeError: Assignment to constant variable` when that line runs, in strict and sloppy code alike. JavaScript never silently skips the assignment, and it is not a parse-time `SyntaxError`: the lines before it run first.",
        "skills": [
         "js-fundamentals/values"
        ]
@@ -41,14 +196,31 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Line A",
+        "Line A only",
         "Line B",
-        "Both",
-        "Neither"
+        "Both lines",
+        "Neither line"
        ],
        "answerIndex": 1,
        "hints": [],
        "explanation": "`const` locks the *binding*, not the value. `push` mutates the array `cart` already points to — allowed. Line B rebinds `cart` to a new array — that reassignment throws.",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/variables/output-stale-label",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "let total = 1200;\nconst label = 'Total: ' + total;\ntotal = total + 499;\nconsole.log(label);\nconsole.log(total);",
+       "expected": "Total: 1200\n1699",
+       "hints": [
+        "`label` is built on line 2. What is `total` at that moment?"
+       ],
+       "explanation": "`label` is computed once, on line 2, from the value `total` had then (1200). Reassigning `total` on line 3 changes `total` only; nothing re-runs line 2. So the label still says 1200 while `total` is 1699.",
        "skills": [
         "js-fundamentals/values"
        ]
@@ -69,50 +241,6 @@
        ]
       },
       {
-       "id": "js-fundamentals/values/variables/swap",
-       "type": "code",
-       "title": "Swap two values",
-       "prompt": "Export a function `swap` that returns the two-element array `[b, a]` — the inputs swapped.",
-       "difficulty": 1,
-       "xp": 10,
-       "language": "js",
-       "starter": "export function swap(/* ... */) {\n  // your code here\n}\n",
-       "solution": "export function swap(a, b) {\n  return [b, a];\n}",
-       "tests": [
-        {
-         "name": "swap(1, 2) → [2,1]",
-         "input": [
-          1,
-          2
-         ],
-         "code": "\n      assert.equal(typeof mod.swap, 'function', 'export a function named swap');\n      const got = mod.swap(...[1,2]);\n      assert.deepStrictEqual(got, [2,1]);\n    "
-        },
-        {
-         "name": "swap(\"x\", \"y\") → [\"y\",\"x\"]",
-         "input": [
-          "x",
-          "y"
-         ],
-         "code": "\n      assert.equal(typeof mod.swap, 'function', 'export a function named swap');\n      const got = mod.swap(...[\"x\",\"y\"]);\n      assert.deepStrictEqual(got, [\"y\",\"x\"]);\n    "
-        },
-        {
-         "name": "swap(0, 0) → [0,0]",
-         "input": [
-          0,
-          0
-         ],
-         "code": "\n      assert.equal(typeof mod.swap, 'function', 'export a function named swap');\n      const got = mod.swap(...[0,0]);\n      assert.deepStrictEqual(got, [0,0]);\n    "
-        }
-       ],
-       "hints": [
-        "Return a new array literal with the arguments in reverse order."
-       ],
-       "explanation": "Returning `[b, a]` builds a brand-new array whose first element is the second argument. No temporary variable is needed because the arguments are already independent bindings.",
-       "skills": [
-        "js-fundamentals/values"
-       ]
-      },
-      {
        "id": "js-fundamentals/values/variables/increment",
        "type": "code",
        "title": "Increment a counter",
@@ -120,7 +248,7 @@
        "difficulty": 1,
        "xp": 10,
        "language": "js",
-       "starter": "export function increment(/* ... */) {\n  // your code here\n}\n",
+       "starter": "export function increment(n) {\n  // your code here\n}\n",
        "solution": "export function increment(n) {\n  return n + 1;\n}",
        "tests": [
         {
@@ -161,7 +289,7 @@
        "difficulty": 1,
        "xp": 10,
        "language": "js",
-       "starter": "export function doubleThenAddTen(/* ... */) {\n  // your code here\n}\n",
+       "starter": "export function doubleThenAddTen(n) {\n  // your code here\n}\n",
        "solution": "export function doubleThenAddTen(n) {\n  const doubled = n * 2;\n  return doubled + 10;\n}",
        "tests": [
         {
@@ -195,136 +323,97 @@
        ]
       },
       {
-       "id": "js-fundamentals/values/variables/fix-const-bug",
+       "id": "js-fundamentals/values/variables/fix-cart-total",
        "type": "code",
-       "title": "Fix the reassignment bug",
-       "prompt": "This code throws when run. Fix it by changing **only the declarations** (keep the logic identical) so `nextLevel` computes correctly.",
-       "difficulty": 2,
-       "xp": 20,
+       "title": "Receipt thread 2: fix the cart total",
+       "prompt": "Receipt thread, step 2 of 4. `cartTotal(subtotalCents, couponCents, shippingCents)` should return the subtotal minus the coupon plus shipping, but every call throws.\n\n**Predict first:** which line throws, and with which error? Then fix it by changing **one word**. Keep the three steps as they are.",
+       "difficulty": 1,
+       "xp": 10,
        "language": "js",
-       "starter": "export function nextLevel(xp) {\n  const level = 1;\n  const threshold = 100;\n  while (xp >= threshold) {\n    xp = xp - threshold;\n    level = level + 1;        // throws!\n    threshold = threshold * 2; // throws!\n  }\n  return level;\n}",
-       "solution": "export function nextLevel(xp) {\n  let level = 1;\n  let threshold = 100;\n  while (xp >= threshold) {\n    xp = xp - threshold;\n    level = level + 1;\n    threshold = threshold * 2;\n  }\n  return level;\n}",
+       "starter": "export function cartTotal(subtotalCents, couponCents, shippingCents) {\n  const total = subtotalCents;\n  total = total - couponCents;\n  total = total + shippingCents;\n  return total;\n}",
+       "solution": "export function cartTotal(subtotalCents, couponCents, shippingCents) {\n  let total = subtotalCents;\n  total = total - couponCents;\n  total = total + shippingCents;\n  return total;\n}",
        "tests": [
         {
-         "name": "nextLevel(50) → 1",
-         "code": "assert.equal(typeof mod.nextLevel, 'function', 'export nextLevel'); assert.equal(mod.nextLevel(50), 1);"
+         "name": "cartTotal(5000, 500, 499) → 4999",
+         "code": "assert.equal(typeof mod.cartTotal, 'function', 'export cartTotal'); assert.equal(mod.cartTotal(5000, 500, 499), 4999);"
         },
         {
-         "name": "nextLevel(100) → 2",
-         "code": "assert.equal(mod.nextLevel(100), 2);"
+         "name": "no coupon, no shipping",
+         "code": "assert.equal(mod.cartTotal(1000, 0, 0), 1000);"
         },
         {
-         "name": "nextLevel(300) → 3",
-         "code": "assert.equal(mod.nextLevel(300), 3);"
-        },
-        {
-         "name": "nextLevel(0) → 1",
-         "code": "assert.equal(mod.nextLevel(0), 1);"
+         "name": "coupon covers the subtotal",
+         "code": "assert.equal(mod.cartTotal(2000, 2000, 499), 499);"
         }
        ],
        "hints": [
-        "Which variables are *reassigned* inside the loop?",
-        "Any variable that gets a new value after declaration must be `let`, not `const`."
+        "Line 3 is the first line that gives `total` a new value. What does `const` forbid?",
+        "A binding that is reassigned must be declared with `let`."
        ],
-       "explanation": "`level` and `threshold` are both reassigned inside the loop, so they must be declared with `let`. The parameter `xp` is already reassignable. This is the practical rule: write `const`, and the moment you need to reassign, switch that one declaration to `let`.",
+       "explanation": "Line 3 throws `TypeError: Assignment to constant variable`, because `total` was declared with `const` and then reassigned. `total` changes twice, so it must be `let`. The parameters are never reassigned, so nothing else needs to change.",
+       "tier": "core",
        "skills": [
         "js-fundamentals/values"
        ]
       },
       {
-       "id": "js-fundamentals/values/variables/running-totals",
+       "id": "js-fundamentals/values/variables/fix-stale-footer",
        "type": "code",
-       "title": "Running totals",
-       "prompt": "Export `runningTotals(nums)` returning a NEW array where entry i is the sum of `nums[0]` through `nums[i]`, e.g. `[3, 1, 4]` → `[3, 4, 8]`. An empty array gives `[]`. Choose `const` or `let` deliberately: one binding must be reassigned, the result array must not be.",
+       "title": "Fix the stale receipt footer",
+       "prompt": "`receiptFooter(subtotalCents, shippingCents)` should return `'Total: <cents> cents'` **including** shipping, e.g. `receiptFooter(1200, 499)` → `'Total: 1699 cents'`. It runs without errors but reports the wrong number.\n\n**Predict first:** what does `receiptFooter(1200, 499)` return right now? Then fix it.",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
-       "starter": "export function runningTotals(nums) {\n  // your code here\n}\n",
-       "solution": "export function runningTotals(nums) {\n  const totals = [];\n  let sum = 0;\n  for (const n of nums) {\n    sum = sum + n;\n    totals.push(sum);\n  }\n  return totals;\n}",
+       "starter": "export function receiptFooter(subtotalCents, shippingCents) {\n  let total = subtotalCents;\n  const footer = 'Total: ' + total + ' cents';\n  total = total + shippingCents;\n  return footer;\n}",
+       "solution": "export function receiptFooter(subtotalCents, shippingCents) {\n  const total = subtotalCents + shippingCents;\n  const footer = 'Total: ' + total + ' cents';\n  return footer;\n}",
        "tests": [
         {
-         "name": "runningTotals([3,1,4]) → [3,4,8]",
-         "input": [
-          [
-           3,
-           1,
-           4
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const got = mod.runningTotals(...[[3,1,4]]);\n      assert.deepStrictEqual(got, [3,4,8]);\n    "
+         "name": "includes shipping",
+         "code": "assert.equal(typeof mod.receiptFooter, 'function', 'export receiptFooter'); assert.equal(mod.receiptFooter(1200, 499), 'Total: 1699 cents');"
         },
         {
-         "name": "runningTotals([]) → []",
-         "input": [
-          []
-         ],
-         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const got = mod.runningTotals(...[[]]);\n      assert.deepStrictEqual(got, []);\n    "
+         "name": "free shipping",
+         "code": "assert.equal(mod.receiptFooter(1000, 0), 'Total: 1000 cents');"
         },
         {
-         "name": "runningTotals([5]) → [5]",
-         "input": [
-          [
-           5
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const got = mod.runningTotals(...[[5]]);\n      assert.deepStrictEqual(got, [5]);\n    "
-        },
-        {
-         "name": "runningTotals([2,-2,7]) → [2,0,7]",
-         "input": [
-          [
-           2,
-           -2,
-           7
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const got = mod.runningTotals(...[[2,-2,7]]);\n      assert.deepStrictEqual(got, [2,0,7]);\n    "
+         "name": "empty cart, shipping only",
+         "code": "assert.equal(mod.receiptFooter(0, 499), 'Total: 499 cents');"
         }
        ],
        "hints": [
-        "Keep a running sum that changes on every iteration — that one needs `let`.",
-        "The result array is only pushed to, never reassigned, so it can be `const`."
+        "The footer string is built on line 3. What is `total` at that moment?",
+        "Build the footer after `total` has its final value, or compute the final total first (then it can be `const`)."
        ],
-       "explanation": "Two bindings, two different jobs: `sum` is reassigned each pass so it must be `let`, while `totals` is mutated with push but never rebound, so `const` is correct. This is the same declaration judgment as the countdown challenge, but the reassigned value is an accumulator rather than a loop counter.",
+       "explanation": "Right now it returns `\"Total: 1200 cents\"`: the footer is built from the value `total` had on line 3, and reassigning `total` afterwards does not rebuild the string. Computing the final total first fixes the order, and because that total is then never reassigned it can be `const`.",
+       "tier": "core",
        "skills": [
-        "js-fundamentals/values",
-        "data-transformation"
-       ],
-       "reviewOf": "js-fundamentals/values/variables/shadowing-challenge"
+        "js-fundamentals/values"
+       ]
       },
       {
-       "id": "js-fundamentals/values/variables/shadowing-challenge",
-       "type": "code",
-       "title": "Block scope challenge",
-       "prompt": "Export a function `countDown(n)` that returns an array counting down from `n` to 1 (e.g. `countDown(3)` → `[3, 2, 1]`). Use a loop. For `n <= 0` return an empty array.",
-       "difficulty": 3,
-       "xp": 35,
-       "language": "js",
-       "starter": "export function countDown(n) {\n  // your code here\n}\n",
-       "solution": "export function countDown(n) {\n  const result = [];\n  for (let i = n; i >= 1; i--) {\n    result.push(i);\n  }\n  return result;\n}",
-       "tests": [
+       "id": "js-fundamentals/values/variables/explain-const-let",
+       "type": "written",
+       "title": "Explain it back: const or let",
+       "prompt": "Explain how you decide between `const` and `let`, and why `cart.push(item)` works on a `const cart` while `cart = []` throws.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "I start with const and switch to let only for a name that gets a new value later, such as a running total. const locks the binding, not the value: push changes the array the name already points to, which is allowed, while cart = [] points the name at a new array, and that throws a TypeError.",
+       "rubric": [
         {
-         "name": "countDown(3) → [3,2,1]",
-         "code": "assert.equal(typeof mod.countDown, 'function', 'export countDown'); assert.deepStrictEqual(mod.countDown(3), [3, 2, 1]);"
+         "id": "default-const",
+         "label": "Says `const` is the default and `let` is for a binding that gets reassigned."
         },
         {
-         "name": "countDown(1) → [1]",
-         "code": "assert.deepStrictEqual(mod.countDown(1), [1]);"
-        },
-        {
-         "name": "countDown(0) → []",
-         "code": "assert.deepStrictEqual(mod.countDown(0), []);"
-        },
-        {
-         "name": "countDown(-5) → []",
-         "code": "assert.deepStrictEqual(mod.countDown(-5), []);"
+         "id": "binding-not-value",
+         "label": "Says `const` stops reassigning the name, not changing the object or array it points to."
         }
        ],
+       "starter": "",
+       "difficulty": 2,
        "hints": [
-        "Start a `for` loop at `n` and decrement while `i >= 1`.",
-        "Declare the result array with `const` — you mutate it with push, never reassign it."
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
        ],
-       "explanation": "The accumulator `result` is `const` (mutated, never reassigned) while the loop counter `i` is `let` inside the `for` head — each is the loosest declaration that still works. Looping from `n` down to 1 handles `n <= 0` for free: the condition is false immediately, so the empty array is returned.",
+       "explanation": "Choosing the declaration documents intent: a reader of `const` knows the name never moves. The binding-versus-value distinction comes back with every object and array you update, so it is worth saying in your own words.",
+       "xp": 20,
+       "tier": "core",
        "skills": [
         "js-fundamentals/values"
        ]
@@ -479,48 +568,6 @@
        ]
       },
       {
-       "id": "js-fundamentals/values/primitive-types/is-boolean",
-       "type": "code",
-       "title": "Type check: boolean",
-       "prompt": "Export a function `isBoolean(v)` that returns `true` when `v` is a boolean primitive, else `false`. Use `typeof`.",
-       "difficulty": 1,
-       "xp": 10,
-       "language": "js",
-       "starter": "export function isBoolean(v) {\n  // your code here\n}\n",
-       "solution": "export function isBoolean(v) {\n  return typeof v === 'boolean';\n}",
-       "tests": [
-        {
-         "name": "isBoolean(false) → true",
-         "input": [
-          false
-         ],
-         "code": "\n      assert.equal(typeof mod.isBoolean, 'function', 'export a function named isBoolean');\n      const got = mod.isBoolean(...[false]);\n      assert.deepStrictEqual(got, true);\n    "
-        },
-        {
-         "name": "isBoolean(0) → false",
-         "input": [
-          0
-         ],
-         "code": "\n      assert.equal(typeof mod.isBoolean, 'function', 'export a function named isBoolean');\n      const got = mod.isBoolean(...[0]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "isBoolean(true) → true",
-         "input": [
-          true
-         ],
-         "code": "\n      assert.equal(typeof mod.isBoolean, 'function', 'export a function named isBoolean');\n      const got = mod.isBoolean(...[true]);\n      assert.deepStrictEqual(got, true);\n    "
-        }
-       ],
-       "hints": [
-        "Compare `typeof v` against the string `'boolean'`."
-       ],
-       "explanation": "`typeof` returns a *string*, so the check is a string comparison: `typeof v === 'boolean'`. The result of `===` is already a boolean, so you return the comparison directly — no if/else needed.",
-       "skills": [
-        "js-fundamentals/values",
-        "type-narrowing"
-       ]
-      },
-      {
        "id": "js-fundamentals/values/primitive-types/is-undefined",
        "type": "code",
        "title": "Type check: undefined",
@@ -544,6 +591,18 @@
           "undefined"
          ],
          "code": "\n      assert.equal(typeof mod.isUndefined, 'function', 'export a function named isUndefined');\n      const got = mod.isUndefined(...[\"undefined\"]);\n      assert.deepStrictEqual(got, false);\n    "
+        },
+        {
+         "name": "isUndefined() → true",
+         "input": [],
+         "code": "\n      assert.equal(typeof mod.isUndefined, 'function', 'export a function named isUndefined');\n      const got = mod.isUndefined(...[]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isUndefined(0) → false",
+         "input": [
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.isUndefined, 'function', 'export a function named isUndefined');\n      const got = mod.isUndefined(...[0]);\n      assert.deepStrictEqual(got, false);\n    "
         }
        ],
        "hints": [
@@ -553,6 +612,49 @@
        "skills": [
         "js-fundamentals/values",
         "type-narrowing"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/is-usable-number",
+       "type": "code",
+       "title": "A number you can calculate with",
+       "prompt": "Export `isUsableNumber(v)` that returns `true` only for a number you can safely do arithmetic with: `typeof v` is `'number'` **and** `v` is not `NaN`. The string `'42'` is not a number. (`NaN` is what `Number('abc')` gives you, and `typeof NaN` is `'number'`.)",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function isUsableNumber(v) {\n  // your code here\n}\n",
+       "solution": "export function isUsableNumber(v) {\n  return typeof v === 'number' && !Number.isNaN(v);\n}",
+       "tests": [
+        {
+         "name": "isUsableNumber(42) → true",
+         "code": "assert.equal(typeof mod.isUsableNumber, 'function', 'export isUsableNumber'); assert.strictEqual(mod.isUsableNumber(42), true);"
+        },
+        {
+         "name": "isUsableNumber(0) → true",
+         "code": "assert.strictEqual(mod.isUsableNumber(0), true);"
+        },
+        {
+         "name": "isUsableNumber(Number('abc')) → false (NaN)",
+         "code": "assert.strictEqual(mod.isUsableNumber(Number('abc')), false);"
+        },
+        {
+         "name": "isUsableNumber('42') → false",
+         "code": "assert.strictEqual(mod.isUsableNumber('42'), false);"
+        },
+        {
+         "name": "isUsableNumber(null) → false",
+         "code": "assert.strictEqual(mod.isUsableNumber(null), false);"
+        }
+       ],
+       "hints": [
+        "`typeof` alone is not enough: `typeof NaN` is `'number'`.",
+        "Combine `typeof v === 'number'` with `!Number.isNaN(v)` using `&&`."
+       ],
+       "explanation": "`typeof` answers \"which kind of value\", and NaN is a number value that means \"not a valid result\". So the check needs two parts: the type, then `Number.isNaN` to reject the failed-conversion value. This is the guard every form handler needs after `Number(input)`.",
+       "skills": [
+        "js-fundamentals/values",
+        "type-narrowing",
+        "crud-validation"
        ]
       },
       {
@@ -572,6 +674,11 @@
           null
          ],
          "code": "\n      assert.equal(typeof mod.isMissing, 'function', 'export a function named isMissing');\n      const got = mod.isMissing(...[null]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isMissing() → true",
+         "input": [],
+         "code": "\n      assert.equal(typeof mod.isMissing, 'function', 'export a function named isMissing');\n      const got = mod.isMissing(...[]);\n      assert.deepStrictEqual(got, true);\n    "
         },
         {
          "name": "isMissing(0) → false",
@@ -700,13 +807,41 @@
         "type-narrowing",
         "data-transformation"
        ]
+      },
+      {
+       "id": "js-fundamentals/values/primitive-types/explain-typeof-gaps",
+       "type": "written",
+       "title": "Explain it back: where typeof misleads",
+       "prompt": "Explain which values `typeof` misreports, and in what order a function like `describe(v)` has to check them.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "typeof says 'object' for null, a historical bug, and also for arrays, because arrays are objects. So a classifier checks the special cases first, v === null and then Array.isArray(v), and only falls back to typeof for everything else; otherwise both land in the 'object' bucket.",
+       "rubric": [
+        {
+         "id": "null-and-arrays",
+         "label": "Names both cases: `typeof null` and `typeof []` are both `'object'`."
+        },
+        {
+         "id": "specific-first",
+         "label": "Says the precise checks (`v === null`, `Array.isArray(v)`) must come before falling back to `typeof`."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Most-specific check first is the shape of every classifier you will write, from type checks to HTTP status mapping. `NaN` is the other surprise worth remembering: `typeof NaN` is `'number'`.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/values"
+       ]
       }
      ]
     },
     {
      "id": "numbers-math",
      "title": "Numbers, Math, and Floating Point",
-     "explanation": "\n## One number type (mostly)\n\nJavaScript has a single `number` type: 64-bit IEEE-754 floating point. Integers and decimals are the same type, which is convenient right up until it isn't:\n\n```js\n0.1 + 0.2            // 0.30000000000000004\n(0.1 + 0.2) === 0.3  // false!\n```\n\n### Worked example: money\n\nNever store money as fractional dollars. Store **integer cents** and format at the edge:\n\n```js\nconst priceCents = 1999;                      // $19.99\nconst total = priceCents * 3;                 // 5997 — exact\nconst display = (total / 100).toFixed(2);     // '59.97' — string for display\n```\n\n`toFixed(2)` returns a **string**, which is fine: by the time you format, you are done doing math.\n\n### The toolbox\n\n- `Math.round / floor / ceil` — nearest / down / up\n- `Math.min(...arr)` / `Math.max(...arr)` — spread an array in\n- `Math.abs`, `Math.trunc`, `n % m` (remainder, sign follows the left operand)\n- `Number.parseInt(s, 10)`, `Number.parseFloat(s)`, `Number(s)` — string → number\n- `Number.isInteger(n)`, `Number.isNaN(n)` — the safe checks\n\n### Common mistakes\n\n- `parseInt` without a radix on user input.\n- Comparing floats with `===` after arithmetic. Compare against an epsilon, or work in integers.\n- `NaN === NaN` is `false` — use `Number.isNaN`.\n",
+     "explanation": "\n## One number type (mostly)\n\nJavaScript has a single `number` type: 64-bit IEEE-754 floating point. Integers and decimals are the same type, which is convenient right up until it isn't:\n\n```js\n0.1 + 0.2            // 0.30000000000000004\n(0.1 + 0.2) === 0.3  // false!\n```\n\n### Worked example: money\n\nNever store money as fractional dollars. Store **integer cents** and format at the edge:\n\n```js\nconst priceCents = 1999;                      // $19.99\nconst total = priceCents * 3;                 // 5997 — exact\nconst display = (total / 100).toFixed(2);     // '59.97' — string for display\n```\n\n`toFixed(2)` returns a **string**, which is fine: by the time you format, you are done doing math.\n\n**Receipt thread:** the receipt keeps every amount in integer cents and converts to dollars only when it prints. The next lesson replaces `toFixed` with `Intl.NumberFormat`, which adds the currency symbol and thousands separators for you.\n\n### The toolbox\n\n- `Math.round / floor / ceil` — nearest / down / up\n- `Math.min(...arr)` / `Math.max(...arr)` — spread an array in\n- `Math.abs`, `Math.trunc`, `n % m` (remainder, sign follows the left operand)\n- `Number.parseInt(s, 10)`, `Number.parseFloat(s)`, `Number(s)` — string → number\n- `Number.isInteger(n)`, `Number.isNaN(n)` — the safe checks\n\n### Common mistakes\n\n- `parseInt` without a radix on user input.\n- Comparing floats with `===` after arithmetic. Compare against an epsilon, or work in integers.\n- `NaN === NaN` is `false` — use `Number.isNaN`.\n",
      "exercises": [
       {
        "id": "js-fundamentals/values/numbers-math/quiz-float",
@@ -719,11 +854,11 @@
         "`true`",
         "`false`",
         "`NaN`",
-        "It throws"
+        "`0.3`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "0.1 and 0.2 have no exact binary representation; their sum is 0.30000000000000004. For money, work in integer cents; for science, compare with a tolerance (epsilon).",
+       "explanation": "0.1 and 0.2 have no exact binary representation; their sum is 0.30000000000000004 in every JavaScript engine, because they all use the same IEEE-754 doubles. For money, work in integer cents; for science, compare with a tolerance (epsilon).",
        "skills": [
         "js-fundamentals/values"
        ]
@@ -738,12 +873,12 @@
        "options": [
         "`x === NaN`",
         "`Number.isNaN(x)`",
-        "`x == NaN`",
+        "`String(x) === 'NaN'`",
         "`typeof x === 'NaN'`"
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "NaN is the only JavaScript value not equal to itself, so `x === NaN` is always false. `Number.isNaN(x)` checks without coercion (unlike the global `isNaN`, which coerces strings first).",
+       "explanation": "NaN is the only JavaScript value not equal to itself, so `x === NaN` is always false. `String(x) === 'NaN'` is also true for the string `'NaN'`, and `typeof NaN` is `'number'`. `Number.isNaN(x)` checks without coercion (unlike the global `isNaN`, which coerces strings first).",
        "skills": [
         "js-fundamentals/values",
         "type-narrowing"
@@ -986,6 +1121,20 @@
           "10 items"
          ],
          "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"10 items\"]);\n      assert.deepStrictEqual(got, 10);\n    "
+        },
+        {
+         "name": "parseQuantity(\"0\") → 1",
+         "input": [
+          "0"
+         ],
+         "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"0\"]);\n      assert.deepStrictEqual(got, 1);\n    "
+        },
+        {
+         "name": "parseQuantity(\"2\") → 2",
+         "input": [
+          "2"
+         ],
+         "code": "\n      assert.equal(typeof mod.parseQuantity, 'function', 'export a function named parseQuantity');\n      const got = mod.parseQuantity(...[\"2\"]);\n      assert.deepStrictEqual(got, 2);\n    "
         }
        ],
        "hints": [
@@ -1031,6 +1180,14 @@
           5
          ],
          "code": "\n      assert.equal(typeof mod.approxEqual, 'function', 'export a function named approxEqual');\n      const got = mod.approxEqual(...[5,5]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "approxEqual(1e-9, 0) → false",
+         "input": [
+          1e-9,
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.approxEqual, 'function', 'export a function named approxEqual');\n      const got = mod.approxEqual(...[1e-9,0]);\n      assert.deepStrictEqual(got, false);\n    "
         }
        ],
        "hints": [
@@ -1074,13 +1231,45 @@
         "js-fundamentals/values",
         "data-transformation"
        ]
+      },
+      {
+       "id": "js-fundamentals/values/numbers-math/explain-integer-cents",
+       "type": "written",
+       "title": "Explain it back: why integer cents",
+       "prompt": "Explain why a shop stores prices as integer cents instead of dollars like `19.99`, and where the conversion to dollars belongs.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "Numbers like 0.1 have no exact binary form, so adding dollar amounts can drift: 0.1 + 0.2 is 0.30000000000000004. Whole numbers are exact, so I keep every price and total in cents and convert to a dollar string only once, when I display it.",
+       "rubric": [
+        {
+         "id": "float-drift",
+         "label": "Says decimal fractions such as 0.1 are not exact in binary floating point, so sums can drift (0.1 + 0.2 is not 0.3)."
+        },
+        {
+         "id": "integers-exact",
+         "label": "Says integer arithmetic is exact, so totals in cents stay correct."
+        },
+        {
+         "id": "format-at-edge",
+         "label": "Says the conversion to dollars happens once, at display time."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "This is the rule the receipt thread follows throughout: arithmetic in integers, formatting at the edge. Tax and discounts are the one place a fraction enters, and they are rounded back to whole cents straight away.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/values"
+       ]
       }
      ]
     },
     {
      "id": "strings",
      "title": "Strings & Template Literals",
-     "explanation": "\n## Strings\n\nStrings are immutable: every \"modification\" produces a new string. Three quote styles — `'single'`, `\"double\"`, and `\\`backticks\\`` (template literals). Prefer template literals when interpolating:\n\n```js\nconst name = 'Ada';\nconst greeting = `Hello, ${name}! You have ${2 + 3} messages.`;\n// 'Hello, Ada! You have 5 messages.'\n```\n\n### The methods you will actually use\n\n```js\n'  hi  '.trim()                 // 'hi'\n'abc'.toUpperCase()             // 'ABC'\n'hello'.includes('ell')         // true\n'hello'.slice(1, 3)             // 'el'   (end exclusive; negatives from the end)\n'a,b,c'.split(',')              // ['a', 'b', 'c']\n['a', 'b'].join(' - ')          // 'a - b'\n'hello'.replaceAll('l', 'L')    // 'heLLo'\n'7'.padStart(3, '0')            // '007'\n'abc'.at(-1)                    // 'c'\n```\n\n### Worked example: a slug function\n\n```js\nfunction slugify(title) {\n  return title\n    .trim()                      // kill outer whitespace first\n    .toLowerCase()               // normalize case\n    .replaceAll(' ', '-');       // spaces → dashes\n}\nslugify('  Hello World  ')       // 'hello-world'\n```\n\nEach step returns a **new** string, so the calls chain naturally. Order matters: trim before replacing spaces, or the outer spaces become stray dashes.\n\n### Common mistakes\n\n- `str.replace('a', 'b')` only replaces the **first** occurrence — use `replaceAll`.\n- Forgetting `slice`'s end index is exclusive.\n- Comparing user input without `.trim().toLowerCase()` normalization.\n",
+     "explanation": "\n## Strings\n\nStrings are immutable: every \"modification\" produces a new string. Three quote styles — `'single'`, `\"double\"`, and `\\`backticks\\`` (template literals). Prefer template literals when interpolating:\n\n```js\nconst name = 'Ada';\nconst greeting = `Hello, ${name}! You have ${2 + 3} messages.`;\n// 'Hello, Ada! You have 5 messages.'\n```\n\n### The methods you will actually use\n\n```js\n'  hi  '.trim()                 // 'hi'\n'abc'.toUpperCase()             // 'ABC'\n'hello'.includes('ell')         // true\n'hello'.slice(1, 3)             // 'el'   (end exclusive; negatives from the end)\n'a,b,c'.split(',')              // ['a', 'b', 'c']\n['a', 'b'].join(' - ')          // 'a - b'\n'hello'.replaceAll('l', 'L')    // 'heLLo'\n'7'.padStart(3, '0')            // '007'\n'abc'.at(-1)                    // 'c'\n```\n\n### Worked example: a slug function\n\n```js\nfunction slugify(title) {\n  return title\n    .trim()                      // kill outer whitespace first\n    .toLowerCase()               // normalize case\n    .replaceAll(' ', '-');       // spaces → dashes\n}\nslugify('  Hello World  ')       // 'hello-world'\n```\n\nEach step returns a **new** string, so the calls chain naturally. Order matters: trim before replacing spaces, or the outer spaces become stray dashes.\n\n### Money for people: Intl.NumberFormat\n\n`(cents / 100).toFixed(2)` gives `'1234.50'`: no currency symbol, no thousands separator, and the wrong layout for most of the world. The built-in `Intl.NumberFormat` knows the conventions:\n\n```js\nconst usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });\nusd.format(123450 / 100)   // '$1,234.50'\nusd.format(-500 / 100)     // '-$5.00'\nconst gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });\ngbp.format(1234.5)         // '£1,234.50'\n```\n\nLine by line: the formatter is created once with a **locale** (`'en-US'`: how numbers are written) and a **currency** (`'USD'`: which symbol and how many decimals). `format` takes dollars, so the cents are divided by 100 at the call, and the math before it stays in cents. Always name the locale: without one, the output depends on the settings of the machine running the code. Some locales also put a non-breaking space between the amount and the symbol (`'1.234,50 €'` in `'de-DE'`), which is one more reason to pin the locale in tests.\n\n### Receipt thread, steps 3 and 4\n\nA receipt line is a name, a quantity and a formatted line total. You now have every piece: `lineCents` for the amount, and a formatter for the text.\n\n### Common mistakes\n\n- `str.replace('a', 'b')` only replaces the **first** occurrence — use `replaceAll`.\n- Forgetting `slice`'s end index is exclusive.\n- Comparing user input without `.trim().toLowerCase()` normalization.\n- Passing cents straight to a currency formatter: `usd.format(1999)` is `'$1,999.00'`, not `'$19.99'`.\n",
      "exercises": [
       {
        "id": "js-fundamentals/values/strings/quiz-immutable",
@@ -1093,7 +1282,7 @@
         "`HELLO`",
         "`hello`",
         "`Hello`",
-        "undefined"
+        "A `TypeError`: strings are read-only"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1412,30 +1601,170 @@
        ]
       },
       {
+       "id": "js-fundamentals/values/strings/format-usd",
+       "type": "code",
+       "title": "Receipt thread 3: format cents as dollars",
+       "prompt": "Receipt thread, step 3 of 4. Export `formatUsd(cents)` that returns the amount as US dollars using `Intl.NumberFormat` with locale `'en-US'` and currency `'USD'`: `formatUsd(123450)` → `'$1,234.50'`, `formatUsd(5)` → `'$0.05'`, `formatUsd(-500)` → `'-$5.00'`. Create the formatter once, outside the function.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "// const usd = new Intl.NumberFormat(/* locale */, { /* options */ });\n\nexport function formatUsd(cents) {\n  // your code here\n}\n",
+       "solution": "const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });\n\nexport function formatUsd(cents) {\n  return usd.format(cents / 100);\n}",
+       "tests": [
+        {
+         "name": "formatUsd(123450) → \"$1,234.50\"",
+         "input": [
+          123450
+         ],
+         "code": "\n      assert.equal(typeof mod.formatUsd, 'function', 'export a function named formatUsd');\n      const got = mod.formatUsd(...[123450]);\n      assert.deepStrictEqual(got, \"$1,234.50\");\n    "
+        },
+        {
+         "name": "formatUsd(5) → \"$0.05\"",
+         "input": [
+          5
+         ],
+         "code": "\n      assert.equal(typeof mod.formatUsd, 'function', 'export a function named formatUsd');\n      const got = mod.formatUsd(...[5]);\n      assert.deepStrictEqual(got, \"$0.05\");\n    "
+        },
+        {
+         "name": "formatUsd(1999) → \"$19.99\"",
+         "input": [
+          1999
+         ],
+         "code": "\n      assert.equal(typeof mod.formatUsd, 'function', 'export a function named formatUsd');\n      const got = mod.formatUsd(...[1999]);\n      assert.deepStrictEqual(got, \"$19.99\");\n    "
+        },
+        {
+         "name": "formatUsd(-500) → \"-$5.00\"",
+         "input": [
+          -500
+         ],
+         "code": "\n      assert.equal(typeof mod.formatUsd, 'function', 'export a function named formatUsd');\n      const got = mod.formatUsd(...[-500]);\n      assert.deepStrictEqual(got, \"-$5.00\");\n    "
+        },
+        {
+         "name": "formatUsd(0) → \"$0.00\"",
+         "input": [
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.formatUsd, 'function', 'export a function named formatUsd');\n      const got = mod.formatUsd(...[0]);\n      assert.deepStrictEqual(got, \"$0.00\");\n    "
+        }
+       ],
+       "hints": [
+        "The options are `{ style: 'currency', currency: 'USD' }`.",
+        "`format` takes dollars, so divide the cents by 100 at the call."
+       ],
+       "explanation": "`Intl.NumberFormat` adds the symbol, the thousands separator and exactly two decimals, which `toFixed(2)` cannot do. The amount stays in cents until the last moment: `cents / 100` happens inside the call, and nothing is stored in dollars. Building the formatter once at module level avoids re-creating it on every call.",
+       "skills": [
+        "js-fundamentals/values",
+        "data-transformation"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "js-fundamentals/values/strings/review-receipt-total",
+       "title": "Review: the receipt total change",
+       "prompt": "Receipt thread, review step. A teammate changed `receiptTotal` to support a discount (a fraction such as `0.1` for 10%). Review the diff as you would a pull request: flag each changed line that has a problem and tag it. Leave correct lines alone.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Check the unit of every number: cents or dollars?",
+        "Compare what the old return line printed for 123450 cents with what the new one prints."
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 6 · Naming / readability.** `x` hides what the variable holds and in which unit. The old name `totalCents` said both.\n- **Line 9 · Bug.** Converting to dollars inside the loop brings floating point into the sum (0.1 + 0.2 is 0.30000000000000004). Keep summing integer cents and divide only when formatting.\n- **Line 13 · Bug.** Dropping the formatter loses the thousands separator (`$1234.50`) and puts the sign in the wrong place for refunds (`$-5.00`). Round the discounted cents with `Math.round`, then call `usd.format(cents / 100)`.\n\nThe signature change is fine: `discount = 0` keeps old callers working, and the discount line itself is correct arithmetic. A correct version keeps `totalCents`, computes `Math.round(totalCents * (1 - discount))`, and formats that with `usd.format(... / 100)`.",
+       "tier": "core",
+       "type": "review",
+       "code": " const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });\n \n-export function receiptTotal(lines) {\n-  let totalCents = 0;\n+export function receiptTotal(lines, discount = 0) {\n+  let x = 0;\n   for (const line of lines) {\n-    totalCents += line.priceCents * line.qty;\n+    x += (line.priceCents / 100) * line.qty;\n   }\n-  return usd.format(totalCents / 100);\n+  const discounted = x - x * discount;\n+  return '$' + discounted.toFixed(2);\n }",
+       "lang": "js",
+       "diff": true,
+       "issues": [
+        {
+         "from": 6,
+         "to": 6,
+         "category": "naming",
+         "note": "`x` hides what the variable holds and in which unit. The old name `totalCents` said both."
+        },
+        {
+         "from": 9,
+         "to": 9,
+         "category": "bug",
+         "note": "Converting to dollars inside the loop brings floating point into the sum (0.1 + 0.2 is 0.30000000000000004). Keep summing integer cents and divide only when formatting."
+        },
+        {
+         "from": 13,
+         "to": 13,
+         "category": "bug",
+         "note": "Dropping the formatter loses the thousands separator (`$1234.50`) and puts the sign in the wrong place for refunds (`$-5.00`). Round the discounted cents with `Math.round`, then call `usd.format(cents / 100)`."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "js-fundamentals/values",
+        "data-transformation"
+       ]
+      },
+      {
        "id": "js-fundamentals/values/strings/template-receipt",
        "type": "code",
        "title": "Challenge: receipt line",
-       "prompt": "Export `receiptLine(name, qty, priceCents)` returning a fixed-width line:\n- the name padded on the RIGHT with spaces to 12 chars (`padEnd`)\n- then `qty x` and the total (`qty * priceCents`) formatted as dollars with two decimals\n- Example: `receiptLine('Coffee', 2, 350)` → `'Coffee      2 x $7.00'`\n(name padded to 12, single spaces between the rest)",
+       "prompt": "Receipt thread, step 4 of 4. Export `receiptLine(name, qty, priceCents)` returning a fixed-width line:\n- the name padded on the RIGHT with spaces to 12 chars (`padEnd`)\n- then `qty x` and the line total (`qty * priceCents`) formatted with `Intl.NumberFormat` (`'en-US'`, `'USD'`)\n- Example: `receiptLine('Coffee', 2, 350)` → `'Coffee      2 x $7.00'`, and `receiptLine('Laptop', 1, 129900)` → `'Laptop      1 x $1,299.00'`\n(name padded to 12, single spaces between the rest)",
        "difficulty": 3,
        "xp": 35,
        "language": "js",
        "starter": "export function receiptLine(name, qty, priceCents) {\n  // your code here\n}\n",
-       "solution": "export function receiptLine(name, qty, priceCents) {\n  const total = ((qty * priceCents) / 100).toFixed(2);\n  return name.padEnd(12) + qty + ' x $' + total;\n}",
+       "solution": "const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });\n\nexport function receiptLine(name, qty, priceCents) {\n  const lineTotal = qty * priceCents;\n  return name.padEnd(12) + qty + ' x ' + usd.format(lineTotal / 100);\n}",
        "tests": [
         {
          "name": "coffee line",
          "code": "assert.equal(typeof mod.receiptLine, 'function', 'export receiptLine'); assert.equal(mod.receiptLine('Coffee', 2, 350), 'Coffee      2 x $7.00');"
         },
         {
-         "name": "long name still padded",
+         "name": "short name still padded",
          "code": "assert.equal(mod.receiptLine('Tea', 1, 125), 'Tea         1 x $1.25');"
+        },
+        {
+         "name": "thousands separator",
+         "code": "assert.equal(mod.receiptLine('Laptop', 1, 129900), 'Laptop      1 x $1,299.00');"
+        },
+        {
+         "name": "quantity multiplies the price",
+         "code": "assert.equal(mod.receiptLine('Pen', 3, 199), 'Pen         3 x $5.97');"
         }
        ],
        "hints": [
         "padEnd(12) pads the name with spaces to width 12.",
-        "Compute cents first (exact), divide by 100 and toFixed(2) only for display."
+        "Multiply in cents first (exact), then format `lineTotal / 100` with the en-US USD formatter."
        ],
-       "explanation": "`padEnd` handles column alignment, and the money rule from the numbers lesson reappears: multiply in integer cents, convert to dollars only inside `toFixed(2)` at the display edge. Composing small known tools is the whole game.",
+       "explanation": "`padEnd` handles column alignment, and the money rule from the numbers lesson reappears: multiply in integer cents, convert to dollars only inside the formatter at the display edge. `toFixed(2)` would print `1299.00` without the thousands separator. Composing small known tools is the whole game.",
+       "skills": [
+        "js-fundamentals/values"
+       ]
+      },
+      {
+       "id": "js-fundamentals/values/strings/explain-format-at-edge",
+       "type": "written",
+       "title": "Explain it back: formatting money",
+       "prompt": "Explain what `Intl.NumberFormat` does for a price that `(cents / 100).toFixed(2)` does not, and why the locale should be written out explicitly.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "toFixed only rounds to two decimals and gives '1234.50'. Intl.NumberFormat with 'en-US' and USD adds the dollar sign and the comma: '$1,234.50'. I name the locale because otherwise the result depends on the machine's settings. The math stays in cents; I divide by 100 only when formatting.",
+       "rubric": [
+        {
+         "id": "symbol-and-separators",
+         "label": "Names what the formatter adds: the currency symbol and thousands separators (and locale conventions)."
+        },
+        {
+         "id": "explicit-locale",
+         "label": "Says that without an explicit locale the output depends on the machine running the code."
+        },
+        {
+         "id": "still-cents",
+         "label": "Says the math stays in cents and only the final display value is divided by 100."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Formatting is presentation: it belongs at the edge, after every calculation, and it should be deterministic. The same formatter idea covers dates (`Intl.DateTimeFormat`), which the dates elective covers.",
+       "xp": 20,
+       "tier": "core",
        "skills": [
         "js-fundamentals/values"
        ]
@@ -1684,6 +2013,15 @@
           10
          ],
          "code": "\n      assert.equal(typeof mod.withinRange, 'function', 'export a function named withinRange');\n      const got = mod.withinRange(...[1,1,10]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "withinRange(10, 1, 10) → true",
+         "input": [
+          10,
+          1,
+          10
+         ],
+         "code": "\n      assert.equal(typeof mod.withinRange, 'function', 'export a function named withinRange');\n      const got = mod.withinRange(...[10,1,10]);\n      assert.deepStrictEqual(got, true);\n    "
         },
         {
          "name": "withinRange(11, 1, 10) → false",
@@ -2071,6 +2409,34 @@
         "crud-validation",
         "type-narrowing"
        ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/comparisons-and-truthiness/explain-or-vs-nullish",
+       "type": "written",
+       "title": "Explain it back: || or ??",
+       "prompt": "A form field `quantity` may be `0`, and a missing field is `undefined`. Explain whether `quantity || 1` or `quantity ?? 1` gives the right default, and why.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "?? is right here. || falls back for any falsy value, so a legitimate quantity of 0 would silently become 1. ?? only falls back when the value is null or undefined, so a missing field gets the default while a real 0 is kept. I pick || only when empty values should also be replaced.",
+       "rubric": [
+        {
+         "id": "or-replaces-falsy",
+         "label": "Says `||` falls back on every falsy value, so a real `0` (or an empty string) is replaced."
+        },
+        {
+         "id": "nullish-only",
+         "label": "Says `??` falls back only on `null` and `undefined`, so `0` survives and `??` is right here."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "The question to ask every time you write a default: are `0`, the empty string and `false` real values here? If yes, `??`; if they should also fall back, `||`.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/control-flow"
+       ]
       }
      ]
     },
@@ -2088,11 +2454,11 @@
        "xp": 5,
        "options": [
         "`'A'`",
-        "`'B'`",
         "`'C'`",
-        "undefined"
+        "`'A'`, then `'B'`, then `'C'`",
+        "`undefined`"
        ],
-       "answerIndex": 2,
+       "answerIndex": 1,
        "hints": [],
        "explanation": "The first true branch wins: 95 ≥ 70, so it returns 'C' and never reaches the other checks. Overlapping range checks must be ordered most-specific (highest threshold) first.",
        "skills": [
@@ -2131,6 +2497,13 @@
           5
          ],
          "code": "\n      assert.equal(typeof mod.signOf, 'function', 'export a function named signOf');\n      const got = mod.signOf(...[5]);\n      assert.deepStrictEqual(got, \"positive\");\n    "
+        },
+        {
+         "name": "signOf(1) → \"positive\"",
+         "input": [
+          1
+         ],
+         "code": "\n      assert.equal(typeof mod.signOf, 'function', 'export a function named signOf');\n      const got = mod.signOf(...[1]);\n      assert.deepStrictEqual(got, \"positive\");\n    "
         },
         {
          "name": "signOf(-2) → \"negative\"",
@@ -2174,6 +2547,13 @@
          "code": "\n      assert.equal(typeof mod.letterGrade, 'function', 'export a function named letterGrade');\n      const got = mod.letterGrade(...[95]);\n      assert.deepStrictEqual(got, \"A\");\n    "
         },
         {
+         "name": "letterGrade(90) → \"A\"",
+         "input": [
+          90
+         ],
+         "code": "\n      assert.equal(typeof mod.letterGrade, 'function', 'export a function named letterGrade');\n      const got = mod.letterGrade(...[90]);\n      assert.deepStrictEqual(got, \"A\");\n    "
+        },
+        {
          "name": "letterGrade(80) → \"B\"",
          "input": [
           80
@@ -2186,6 +2566,13 @@
           79
          ],
          "code": "\n      assert.equal(typeof mod.letterGrade, 'function', 'export a function named letterGrade');\n      const got = mod.letterGrade(...[79]);\n      assert.deepStrictEqual(got, \"C\");\n    "
+        },
+        {
+         "name": "letterGrade(70) → \"C\"",
+         "input": [
+          70
+         ],
+         "code": "\n      assert.equal(typeof mod.letterGrade, 'function', 'export a function named letterGrade');\n      const got = mod.letterGrade(...[70]);\n      assert.deepStrictEqual(got, \"C\");\n    "
         },
         {
          "name": "letterGrade(42) → \"F\"",
@@ -2429,11 +2816,18 @@
          "code": "\n      assert.equal(typeof mod.ticketPrice, 'function', 'export a function named ticketPrice');\n      const got = mod.ticketPrice(...[17]);\n      assert.deepStrictEqual(got, 800);\n    "
         },
         {
-         "name": "ticketPrice(40) → 1500",
+         "name": "ticketPrice(18) → 1500",
          "input": [
-          40
+          18
          ],
-         "code": "\n      assert.equal(typeof mod.ticketPrice, 'function', 'export a function named ticketPrice');\n      const got = mod.ticketPrice(...[40]);\n      assert.deepStrictEqual(got, 1500);\n    "
+         "code": "\n      assert.equal(typeof mod.ticketPrice, 'function', 'export a function named ticketPrice');\n      const got = mod.ticketPrice(...[18]);\n      assert.deepStrictEqual(got, 1500);\n    "
+        },
+        {
+         "name": "ticketPrice(64) → 1500",
+         "input": [
+          64
+         ],
+         "code": "\n      assert.equal(typeof mod.ticketPrice, 'function', 'export a function named ticketPrice');\n      const got = mod.ticketPrice(...[64]);\n      assert.deepStrictEqual(got, 1500);\n    "
         },
         {
          "name": "ticketPrice(65) → 1000",
@@ -2545,6 +2939,26 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.discountPercent, 'function', 'export a function named discountPercent');\n      const got = mod.discountPercent(...[{\"banned\":false,\"years\":2}]);\n      assert.deepStrictEqual(got, 10);\n    "
+        },
+        {
+         "name": "discountPercent({\"banned\":false,\"years\":1}) → 10",
+         "input": [
+          {
+           "banned": false,
+           "years": 1
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.discountPercent, 'function', 'export a function named discountPercent');\n      const got = mod.discountPercent(...[{\"banned\":false,\"years\":1}]);\n      assert.deepStrictEqual(got, 10);\n    "
+        },
+        {
+         "name": "discountPercent({\"banned\":false,\"years\":4}) → 10",
+         "input": [
+          {
+           "banned": false,
+           "years": 4
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.discountPercent, 'function', 'export a function named discountPercent');\n      const got = mod.discountPercent(...[{\"banned\":false,\"years\":4}]);\n      assert.deepStrictEqual(got, 10);\n    "
         },
         {
          "name": "discountPercent({\"banned\":false,\"years\":0}) → 5",
@@ -2659,6 +3073,18 @@
         {
          "name": "first error wins",
          "code": "assert.equal(mod.validateRegistration({ username: '', password: 'x', age: 5 }), 'username required');"
+        },
+        {
+         "name": "short username is reported before a short password",
+         "code": "assert.equal(mod.validateRegistration({ username: 'ab', password: 'x', age: 30 }), 'username too short');"
+        },
+        {
+         "name": "short password is reported before age",
+         "code": "assert.equal(mod.validateRegistration({ username: 'ada', password: 'x', age: 5 }), 'password too short');"
+        },
+        {
+         "name": "exactly 13 is old enough",
+         "code": "assert.equal(mod.validateRegistration({ username: 'ada', password: 'longenough', age: 13 }), null);"
         }
        ],
        "hints": [
@@ -2670,6 +3096,34 @@
        "skills": [
         "js-fundamentals/control-flow",
         "crud-validation"
+       ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/conditionals/explain-guard-order",
+       "type": "written",
+       "title": "Explain it back: guard clauses and order",
+       "prompt": "Explain what a guard clause is, and why `if (user == null) return 0;` has to come before `if (user.banned) return 0;`.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "A guard clause handles one failure case at the top of a function and returns straight away, so the main logic is not buried in nested ifs. Order matters because each guard may depend on the earlier ones: reading user.banned when user is null throws a TypeError, so the null check has to run first.",
+       "rubric": [
+        {
+         "id": "early-return",
+         "label": "Says a guard clause rejects one bad case early with a return, keeping the happy path un-nested."
+        },
+        {
+         "id": "dependency-order",
+         "label": "Says reading `user.banned` on a null user throws, so the null check must run first."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "The same ordering rule decides range checks (highest threshold first) and validation messages (first error wins). Guards run top to bottom, and the first one that matches decides.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/control-flow"
        ]
       }
      ]
@@ -2688,7 +3142,7 @@
        "xp": 5,
        "options": [
         "`break` for cancelled, `continue` for refunded",
-        "`continue` for cancelled, `break` for refunded",
+        "`continue` for cancelled orders, `break` at the first refunded one",
         "`continue` for both",
         "`break` for both"
        ],
@@ -2714,6 +3168,71 @@
        "explanation": "The loop visits 1, 2, 3, 4. When i is 3, `continue` jumps straight to i++, skipping both the addition and the log. So 1, 2 and 4 are added (total 7) and three 'added' lines print.",
        "skills": [
         "js-fundamentals/control-flow"
+       ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/loops/trace-running-max",
+       "title": "Trace the running maximum",
+       "prompt": "Trace this loop by hand. At each checkpoint, type the values of the variables listed, as they are **just before** that line runs.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "The champion starts as the first price. Only a strictly larger price replaces it, so the second 1250 changes nothing: `p > max` is false for a tie. That is why `changes` ends at 2 (400 → 1250, then 1250 → 3000) even though the loop ran five times.\n\n**The recorded values**\n\n1. Before line 5 (3rd time): `p` = `900`, `max` = `1250`\n2. Before line 5 (5th time): `p` = `3000`, `max` = `1250`, `changes` = `1`\n3. Before line 10: `max` = `3000`, `changes` = `2`\n\nStep through the whole run:\n\n~~~viz\n{\"kind\":\"trace\",\"title\":\"Step through the run\",\"lang\":\"js\",\"code\":\"const prices = [400, 1250, 900, 1250, 3000];\\nlet max = prices[0];\\nlet changes = 0;\\nfor (const p of prices) {\\n  if (p > max) {\\n    max = p;\\n    changes++;\\n  }\\n}\\nconsole.log(max, changes);\",\"steps\":[{\"line\":5,\"vars\":[[\"p\",\"400\"],[\"max\",\"400\"],[\"changes\",\"0\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":5,\"vars\":[[\"p\",\"1250\"],[\"max\",\"400\"],[\"changes\",\"0\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":5,\"vars\":[[\"p\",\"900\"],[\"max\",\"1250\"],[\"changes\",\"1\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":5,\"vars\":[[\"p\",\"1250\"],[\"max\",\"1250\"],[\"changes\",\"1\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":5,\"vars\":[[\"p\",\"3000\"],[\"max\",\"1250\"],[\"changes\",\"1\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":10,\"vars\":[[\"max\",\"3000\"],[\"changes\",\"2\"]],\"stack\":[\"(top level)\"],\"out\":0},{\"line\":null,\"vars\":[],\"stack\":[],\"out\":1,\"note\":\"The program has finished.\"}],\"output\":[\"3000 2\"]}\n~~~\n",
+       "tier": "core",
+       "type": "trace",
+       "code": "const prices = [400, 1250, 900, 1250, 3000];\nlet max = prices[0];\nlet changes = 0;\nfor (const p of prices) {\n  if (p > max) {\n    max = p;\n    changes++;\n  }\n}\nconsole.log(max, changes);",
+       "lang": "js",
+       "checkpoints": [
+        {
+         "line": 5,
+         "visit": 3,
+         "vars": [
+          {
+           "name": "p",
+           "value": "900"
+          },
+          {
+           "name": "max",
+           "value": "1250"
+          }
+         ]
+        },
+        {
+         "line": 5,
+         "visit": 5,
+         "vars": [
+          {
+           "name": "p",
+           "value": "3000"
+          },
+          {
+           "name": "max",
+           "value": "1250"
+          },
+          {
+           "name": "changes",
+           "value": "1"
+          }
+         ]
+        },
+        {
+         "line": 10,
+         "visit": 1,
+         "vars": [
+          {
+           "name": "max",
+           "value": "3000"
+          },
+          {
+           "name": "changes",
+           "value": "2"
+          }
+         ]
+        }
+       ],
+       "skills": [
+        "js-fundamentals/control-flow",
+        "data-transformation"
        ]
       },
       {
@@ -2753,6 +3272,7 @@
         "Counted loop from 1 to n inclusive, accumulating into a `let`."
        ],
        "explanation": "The accumulator lives outside the loop so it survives across iterations. When n < 1 the condition `i <= n` is false immediately and the initial 0 is returned — the edge case costs nothing.",
+       "tier": "core",
        "skills": [
         "js-fundamentals/control-flow"
        ]
@@ -2867,6 +3387,17 @@
          "code": "\n      assert.equal(typeof mod.firstNegative, 'function', 'export a function named firstNegative');\n      const got = mod.firstNegative(...[[3,-1,-5,2]]);\n      assert.deepStrictEqual(got, -1);\n    "
         },
         {
+         "name": "firstNegative([0,2,-3]) → -3",
+         "input": [
+          [
+           0,
+           2,
+           -3
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.firstNegative, 'function', 'export a function named firstNegative');\n      const got = mod.firstNegative(...[[0,2,-3]]);\n      assert.deepStrictEqual(got, -3);\n    "
+        },
+        {
          "name": "firstNegative([1,2,3]) → null",
          "input": [
           [
@@ -2960,6 +3491,18 @@
           10
          ],
          "code": "\n      assert.equal(typeof mod.sumUntilLimit, 'function', 'export a function named sumUntilLimit');\n      const got = mod.sumUntilLimit(...[[3,4,5],10]);\n      assert.deepStrictEqual(got, 7);\n    "
+        },
+        {
+         "name": "sumUntilLimit([5,5,1], 10) → 10",
+         "input": [
+          [
+           5,
+           5,
+           1
+          ],
+          10
+         ],
+         "code": "\n      assert.equal(typeof mod.sumUntilLimit, 'function', 'export a function named sumUntilLimit');\n      const got = mod.sumUntilLimit(...[[5,5,1],10]);\n      assert.deepStrictEqual(got, 10);\n    "
         },
         {
          "name": "sumUntilLimit([1,1,1], 10) → 3",
@@ -3060,6 +3603,13 @@
          "code": "\n      assert.equal(typeof mod.sumDigits, 'function', 'export a function named sumDigits');\n      const got = mod.sumDigits(...[7]);\n      assert.deepStrictEqual(got, 7);\n    "
         },
         {
+         "name": "sumDigits(10) → 1",
+         "input": [
+          10
+         ],
+         "code": "\n      assert.equal(typeof mod.sumDigits, 'function', 'export a function named sumDigits');\n      const got = mod.sumDigits(...[10]);\n      assert.deepStrictEqual(got, 1);\n    "
+        },
+        {
          "name": "sumDigits(0) → 0",
          "input": [
           0
@@ -3122,6 +3672,103 @@
         "Return true from inside the loop; false only after checking everything."
        ],
        "explanation": "The true case can be decided early (first match), but the false case requires the whole array to have been checked — which is why `return false` must live AFTER the loop, never inside an else.",
+       "skills": [
+        "js-fundamentals/control-flow",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/loops/fix-const-bug",
+       "type": "code",
+       "title": "Fix the reassignment bug",
+       "prompt": "This code throws when run. Fix it by changing **only the declarations** (keep the logic identical) so `nextLevel` computes correctly.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function nextLevel(xp) {\n  const level = 1;\n  const threshold = 100;\n  while (xp >= threshold) {\n    xp = xp - threshold;\n    level = level + 1;        // throws!\n    threshold = threshold * 2; // throws!\n  }\n  return level;\n}",
+       "solution": "export function nextLevel(xp) {\n  let level = 1;\n  let threshold = 100;\n  while (xp >= threshold) {\n    xp = xp - threshold;\n    level = level + 1;\n    threshold = threshold * 2;\n  }\n  return level;\n}",
+       "tests": [
+        {
+         "name": "nextLevel(50) → 1",
+         "code": "assert.equal(typeof mod.nextLevel, 'function', 'export nextLevel'); assert.equal(mod.nextLevel(50), 1);"
+        },
+        {
+         "name": "nextLevel(100) → 2",
+         "code": "assert.equal(mod.nextLevel(100), 2);"
+        },
+        {
+         "name": "nextLevel(300) → 3",
+         "code": "assert.equal(mod.nextLevel(300), 3);"
+        },
+        {
+         "name": "nextLevel(0) → 1",
+         "code": "assert.equal(mod.nextLevel(0), 1);"
+        }
+       ],
+       "hints": [
+        "Which variables are *reassigned* inside the loop?",
+        "Any variable that gets a new value after declaration must be `let`, not `const`."
+       ],
+       "explanation": "`level` and `threshold` are both reassigned inside the loop, so they must be declared with `let`. The parameter `xp` is already reassignable. This is the practical rule: write `const`, and the moment you need to reassign, switch that one declaration to `let`.",
+       "skills": [
+        "js-fundamentals/control-flow"
+       ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/loops/running-totals",
+       "type": "code",
+       "title": "Running totals",
+       "prompt": "Export `runningTotals(nums)` returning a NEW array where entry i is the sum of `nums[0]` through `nums[i]`, e.g. `[3, 1, 4]` → `[3, 4, 8]`. An empty array gives `[]`. Choose `const` or `let` deliberately: one binding must be reassigned, the result array must not be.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function runningTotals(nums) {\n  // your code here\n}\n",
+       "solution": "export function runningTotals(nums) {\n  const totals = [];\n  let sum = 0;\n  for (const n of nums) {\n    sum = sum + n;\n    totals.push(sum);\n  }\n  return totals;\n}",
+       "tests": [
+        {
+         "name": "runningTotals([3,1,4]) → [3,4,8] (inputs frozen)",
+         "input": [
+          [
+           3,
+           1,
+           4
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[3,1,4]]);\n      let got;\n      try { got = mod.runningTotals(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('runningTotals must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [3,4,8]);\n    "
+        },
+        {
+         "name": "runningTotals([]) → [] (inputs frozen)",
+         "input": [
+          []
+         ],
+         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[]]);\n      let got;\n      try { got = mod.runningTotals(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('runningTotals must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "runningTotals([5]) → [5] (inputs frozen)",
+         "input": [
+          [
+           5
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[5]]);\n      let got;\n      try { got = mod.runningTotals(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('runningTotals must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [5]);\n    "
+        },
+        {
+         "name": "runningTotals([2,-2,7]) → [2,0,7] (inputs frozen)",
+         "input": [
+          [
+           2,
+           -2,
+           7
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.runningTotals, 'function', 'export a function named runningTotals');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[2,-2,7]]);\n      let got;\n      try { got = mod.runningTotals(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('runningTotals must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [2,0,7]);\n    "
+        }
+       ],
+       "hints": [
+        "Keep a running sum that changes on every iteration — that one needs `let`.",
+        "The result array is only pushed to, never reassigned, so it can be `const`."
+       ],
+       "explanation": "Two bindings, two different jobs: `sum` is reassigned each pass so it must be `let`, while `totals` is mutated with push but never rebound, so `const` is correct. The same judgment applies to every accumulator loop you write.",
        "skills": [
         "js-fundamentals/control-flow",
         "data-transformation"
@@ -3222,7 +3869,8 @@
         "js-fundamentals/control-flow",
         "data-transformation"
        ],
-       "reviewOf": "js-fundamentals/control-flow/loops/fizzbuzz-challenge"
+       "reviewOf": "js-fundamentals/control-flow/loops/fizzbuzz-challenge",
+       "tier": "core"
       },
       {
        "id": "js-fundamentals/control-flow/loops/fizzbuzz-challenge",
@@ -3258,6 +3906,34 @@
         "js-fundamentals/control-flow",
         "data-transformation"
        ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/loops/explain-accumulator-placement",
+       "type": "written",
+       "title": "Explain it back: where the accumulator lives",
+       "prompt": "Explain where the `let total = 0` of a summing loop must be declared and what goes wrong if it is declared inside the loop body. Then say when you would pick `while` over `for...of`.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "The accumulator goes before the loop so it survives between iterations and still exists after the loop to be returned. Declared inside the body, it is a new variable set to 0 on every pass. I use for...of to visit every item, and while when the number of passes depends on a condition the body changes.",
+       "rubric": [
+        {
+         "id": "outside-loop",
+         "label": "Says the accumulator is declared before the loop so it keeps its value across iterations; inside the body it is re-created as 0 on every pass."
+        },
+        {
+         "id": "while-unknown-count",
+         "label": "Says `while` is for an unknown number of iterations, decided by a condition that the body changes."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Scope placement decides lifetime: a variable lives as long as the block that declares it. The same reasoning explains why the loop variable `i` of a `for` loop is gone after the loop.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/control-flow"
+       ]
       }
      ]
     },
@@ -3277,7 +3953,7 @@
         "`'B'`",
         "`'C'`",
         "`'BC'`",
-        "`''`"
+        "`'ABC'`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -3834,6 +4510,34 @@
         "js-fundamentals/control-flow",
         "crud-validation"
        ]
+      },
+      {
+       "id": "js-fundamentals/control-flow/switch-and-ternary/explain-switch-break",
+       "type": "written",
+       "title": "Explain it back: switch fall-through",
+       "prompt": "Explain what happens in a `switch` when a case body has no `break` or `return`, and when stacking cases on purpose is the right tool.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "Without break or return, a matched case keeps running into the next case bodies, so a later assignment can overwrite the right answer. The deliberate version is stacking empty case labels, like sat and sun, so several values share one body. When every case returns, no break is needed.",
+       "rubric": [
+        {
+         "id": "falls-through",
+         "label": "Says execution continues into the next case body until a `break`, a `return` or the end of the switch."
+        },
+        {
+         "id": "stacked-labels",
+         "label": "Says stacked empty cases (`case \"sat\": case \"sun\":`) share one body, which is the deliberate use."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Fall-through is the one switch behaviour that surprises people, so either return from every case or end every non-empty case with `break`. A ternary is the other tool from this lesson: an expression that picks one of two values.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/control-flow"
+       ]
       }
      ]
     }
@@ -3856,10 +4560,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A only",
+        "Snippet A only",
         "B only",
-        "Both",
-        "Neither"
+        "Both snippets",
+        "Neither snippet"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4295,8 +4999,8 @@
       {
        "id": "js-fundamentals/functions/declaring-functions/fix-return-bug",
        "type": "code",
-       "title": "Fix the missing return",
-       "prompt": "This function logs the answer instead of returning it, so callers always get `undefined`. Fix it so the computed value is RETURNED (remove the console.log).",
+       "title": "Retrieve from lesson 0: the missing return",
+       "prompt": "Retrieval practice from \"How exercises work\". This function logs the answer instead of returning it, so callers always get `undefined`. Fix it so the computed value is RETURNED (remove the console.log).",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
@@ -4358,7 +5062,43 @@
         "js-fundamentals/functions",
         "higher-order-functions"
        ],
-       "reviewOf": "js-fundamentals/functions/declaring-functions/ops-table-challenge"
+       "reviewOf": "js-fundamentals/functions/declaring-functions/ops-table-challenge",
+       "tier": "core"
+      },
+      {
+       "id": "js-fundamentals/functions/declaring-functions/review-pass-dont-call",
+       "title": "Review: wiring the cart page",
+       "prompt": "A teammate wired up the cart page: save on submit, re-render on refresh, autosave every 30 seconds, and a label for each item. Review it as you would a pull request. Flag each line with a problem and tag it; leave the correct lines alone.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "For each argument, ask: is this a function to call later, or the result of calling one now?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 4 · Bug.** `saveDraft()` runs once, while the page is being wired, and `onSubmit` receives its return value (`undefined`). Submitting then saves nothing. Pass the function: `page.onSubmit(saveDraft)`.\n- **Line 7 · Bug.** `formatTotal()` is called with no argument, and `map` receives its result instead of a function, so it throws a TypeError. Pass `formatTotal` (or `(item) => formatTotal(item)`).\n\nThe refresh line is correct: the arrow function is the value being passed, and `renderList(loadItems())` runs only when the arrow is called. `setInterval(saveDraft, 30000)` is correct too, because it passes the function itself. The two bugs are the same mistake: parentheses turned \"here is the function\" into \"here is what it returned\".",
+       "tier": "core",
+       "type": "review",
+       "code": "import { saveDraft, loadItems, renderList, formatTotal } from './cart.js';\n\nexport function wireCartPage(page, items) {\n  page.onSubmit(saveDraft());\n  page.onRefresh(() => renderList(loadItems()));\n  setInterval(saveDraft, 30000);\n  const labels = items.map(formatTotal());\n  return labels;\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 4,
+         "to": 4,
+         "category": "bug",
+         "note": "`saveDraft()` runs once, while the page is being wired, and `onSubmit` receives its return value (`undefined`). Submitting then saves nothing. Pass the function: `page.onSubmit(saveDraft)`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "`formatTotal()` is called with no argument, and `map` receives its result instead of a function, so it throws a TypeError. Pass `formatTotal` (or `(item) => formatTotal(item)`)."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "js-fundamentals/functions",
+        "higher-order-functions"
+       ]
       },
       {
        "id": "js-fundamentals/functions/declaring-functions/ops-table-challenge",
@@ -4401,6 +5141,34 @@
        "skills": [
         "js-fundamentals/functions",
         "higher-order-functions"
+       ]
+      },
+      {
+       "id": "js-fundamentals/functions/declaring-functions/explain-fn-vs-call",
+       "type": "written",
+       "title": "Explain it back: fn versus fn()",
+       "prompt": "Explain the difference between writing `double` and `double()`, and why one of them can be called before its line while `const half = function () {...}` cannot.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "double without parentheses is the function itself, a value I can store in an array or pass to another function; double() runs it and gives back its return value. A function declaration is hoisted, so it exists before its line runs, while a function expression is a const assignment that is only ready after that line.",
+       "rubric": [
+        {
+         "id": "value-vs-call",
+         "label": "Says `double` is the function value itself (to store or pass), and `double()` calls it and gives its return value."
+        },
+        {
+         "id": "hoisting",
+         "label": "Says declarations are hoisted (usable before their line) while a function expression in a `const` is not usable until that line runs."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Value versus call is the idea behind every callback: you hand over `fn`, and the receiver decides when to call it. Passing `fn()` by mistake hands over its result instead.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/functions"
        ]
       }
      ]
@@ -5002,6 +5770,34 @@
        "skills": [
         "js-fundamentals/functions"
        ]
+      },
+      {
+       "id": "js-fundamentals/functions/parameters-and-returns/explain-defaults-rest",
+       "type": "written",
+       "title": "Explain it back: defaults and rest",
+       "prompt": "Explain when a default parameter is used (what about `null`?), and what a rest parameter such as `...nums` gives you inside the function.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "A default kicks in only when the argument is undefined, either because it was not passed or because undefined was passed explicitly; null counts as a real value and passes through. A rest parameter like ...nums gathers all remaining arguments into a real array, empty if there are none, and must be the last parameter.",
+       "rubric": [
+        {
+         "id": "undefined-only",
+         "label": "Says a default applies only when the argument is missing or `undefined`; `null` is passed through."
+        },
+        {
+         "id": "rest-array",
+         "label": "Says the rest parameter collects the remaining arguments into a real array (empty when there are none) and must come last."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Defaults follow the same rule as `??` minus `null`: only `undefined` is \"missing\". Rest parameters turn \"any number of arguments\" into an ordinary array problem.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/functions"
+       ]
       }
      ]
     },
@@ -5021,7 +5817,7 @@
         "`4`",
         "`undefined`",
         "`3`",
-        "SyntaxError"
+        "`NaN`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5041,7 +5837,7 @@
         "`() => { id: 7 }`",
         "`() => ({ id: 7 })`",
         "`() => return { id: 7 }`",
-        "`() => (( id: 7 ))`"
+        "`() => { { id: 7 } }`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5127,6 +5923,20 @@
           5
          ],
          "code": "\n      assert.equal(typeof mod.isPositive, 'function', 'export a function named isPositive');\n      const got = mod.isPositive(...[5]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isPositive(1) → true",
+         "input": [
+          1
+         ],
+         "code": "\n      assert.equal(typeof mod.isPositive, 'function', 'export a function named isPositive');\n      const got = mod.isPositive(...[1]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "isPositive(0.5) → true",
+         "input": [
+          0.5
+         ],
+         "code": "\n      assert.equal(typeof mod.isPositive, 'function', 'export a function named isPositive');\n      const got = mod.isPositive(...[0.5]);\n      assert.deepStrictEqual(got, true);\n    "
         },
         {
          "name": "isPositive(-1) → false",
@@ -5449,6 +6259,10 @@
         {
          "name": "clamp passthrough",
          "code": "assert.equal(mod.clampPercent(42), 42);"
+        },
+        {
+         "name": "fractions just above 0 pass through",
+         "code": "assert.equal(mod.clampPercent(0.5), 0.5);"
         }
        ],
        "hints": [
@@ -5481,7 +6295,7 @@
         },
         {
          "name": "positives filters",
-         "code": "assert.equal(typeof mod.positives, 'function', 'export positives'); assert.deepStrictEqual(mod.positives([-2, 0, 3, 5]), [3, 5]);"
+         "code": "assert.equal(typeof mod.positives, 'function', 'export positives'); assert.deepStrictEqual(mod.positives([-2, 0, 1, 3, 5]), [1, 3, 5]);"
         }
        ],
        "hints": [
@@ -5501,7 +6315,7 @@
        "id": "js-fundamentals/functions/arrow-functions/arrow-pipeline-challenge",
        "type": "code",
        "title": "Challenge: tiny pipeline",
-       "prompt": "Export `pipeline(...fns)` that returns a NEW function. The returned function takes one value and feeds it through each `fn` left to right:\n```\nconst f = pipeline((n) => n + 1, (n) => n * 2);\nf(3)  // (3 + 1) * 2 = 8\n```\nWith no functions, the returned function returns its input unchanged.",
+       "prompt": "Export `pipeline(...fns)` that returns a NEW function. The returned function takes one value and feeds it through each `fn` left to right:\n```\nconst f = pipeline((n) => n + 1, (n) => n * 2);\nf(3)  // (3 + 1) * 2 = 8\n```\nWith no functions, the returned function returns the value it was given, as is.",
        "difficulty": 3,
        "xp": 35,
        "language": "js",
@@ -5536,13 +6350,41 @@
         "higher-order-functions",
         "closures"
        ]
+      },
+      {
+       "id": "js-fundamentals/functions/arrow-functions/explain-arrow-bodies",
+       "type": "written",
+       "title": "Explain it back: arrow bodies",
+       "prompt": "Explain why `(n) => { n * 2 }` returns `undefined` while `(n) => n * 2` returns the doubled number, and how to return an object literal from an arrow.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "Without braces, an arrow returns its single expression automatically. With braces it has a normal statement body, and nothing is returned unless I write return, so { n * 2 } computes and discards the value. For an object literal I wrap it in parentheses, () => ({ id: 7 }), so the braces are not read as a block.",
+       "rubric": [
+        {
+         "id": "braces-need-return",
+         "label": "Says braces make a statement body that needs an explicit `return`; without braces the expression is returned."
+        },
+        {
+         "id": "object-parens",
+         "label": "Says an object literal must be wrapped in parentheses, `() => ({ id: 7 })`, or the braces are read as a block."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Both bugs fail silently: the function runs and returns `undefined`. When an arrow callback \"does nothing\", check its braces first.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "js-fundamentals/functions"
+       ]
       }
      ]
     },
     {
      "id": "scope-basics",
-     "title": "Block Scope, Shadowing, Closures",
-     "explanation": "\n## Where a variable lives\n\n`let` and `const` are **block-scoped**: they exist only inside the nearest `{ ... }` — a function body, an if-block, a loop body.\n\n```js\nfunction demo() {\n  const x = 'outer';\n  if (true) {\n    const x = 'inner';     // a DIFFERENT x, shadowing the outer one\n    console.log(x);        // 'inner'\n  }\n  console.log(x);          // 'outer' — untouched\n}\n```\n\nLine by line: the inner `const x` **shadows** the outer one — inside the if-block, the name `x` refers to the inner binding; the outer survives unchanged and reappears after the block closes. Shadowing is legal but a common source of confusion: you think you updated a variable, but you actually created a new one.\n\n### Closures: functions remember their birthplace\n\nAn inner function keeps access to its outer function's variables — even after the outer function has returned:\n\n```js\nfunction makeCounter() {\n  let count = 0;             // lives on, privately, inside the closure\n  return function () {\n    count++;\n    return count;\n  };\n}\nconst next = makeCounter();\nnext(); // 1\nnext(); // 2 — count persisted between calls!\n```\n\n`count` is invisible from outside — no code can reset it except the returned function. Each call to `makeCounter()` creates a **fresh, independent** count. This is JavaScript's original private state mechanism, and it is how event handlers, debouncers and React hooks remember things.\n\n### Common mistakes\n\n- Reassigning when you meant to declare (or vice versa) — shadowing bugs.\n- Expecting two counters from the same `makeCounter()` call to be independent — independence comes from separate CALLS.\n- Declaring loop accumulators inside the loop block, resetting them every pass.\n",
+     "title": "Block Scope and Shadowing",
+     "explanation": "\n## Where a variable lives\n\n`let` and `const` are **block-scoped**: they exist only inside the nearest `{ ... }` — a function body, an if-block, a loop body.\n\n```js\nfunction demo() {\n  const x = 'outer';\n  if (true) {\n    const x = 'inner';     // a DIFFERENT x, shadowing the outer one\n    console.log(x);        // 'inner'\n  }\n  console.log(x);          // 'outer' — untouched\n}\n```\n\nLine by line: the inner `const x` **shadows** the outer one — inside the if-block, the name `x` refers to the inner binding; the outer survives unchanged and reappears after the block closes. Shadowing is legal but a common source of confusion: you think you updated a variable, but you actually created a new one.\n\n### A preview: functions remember their birthplace\n\nScope has one more consequence that gets its own lessons in **Functions Deep Dive** (course 3): an inner function keeps access to its outer function's variables, even after the outer function has returned. That is called a **closure**. You only need to recognise it here:\n\n```js\nfunction makeCounter() {\n  let count = 0;             // lives on, privately, inside the closure\n  return function () {\n    count++;\n    return count;\n  };\n}\nconst next = makeCounter();\nnext(); // 1\nnext(); // 2 — count persisted between calls!\n```\n\n`count` lives in the scope of one `makeCounter()` call, and the returned function can still see it. Course 3 builds factories, `once` and memoize on this idea; for now, notice that it is the same scope rule as the rest of this lesson: a name is visible inside the block that declares it, including blocks nested in it.\n\n### Common mistakes\n\n- Reassigning when you meant to declare (or vice versa) — shadowing bugs.\n- A stray `let` inside an `if` or loop body, which declares a new variable instead of updating the outer one.\n- Declaring loop accumulators inside the loop block, resetting them every pass.\n",
      "exercises": [
       {
        "id": "js-fundamentals/functions/scope-basics/quiz-block-scope",
@@ -5575,6 +6417,7 @@
        "expected": "inner\nouter",
        "hints": [],
        "explanation": "The function's own `label` shadows the module-level one, so the call prints 'inner'. The outer binding was never touched — the final log prints 'outer'. Two variables, one name, no conflict.",
+       "tier": "core",
        "skills": [
         "js-fundamentals/functions"
        ]
@@ -5596,159 +6439,6 @@
         "js-fundamentals/functions",
         "closures"
        ]
-      },
-      {
-       "id": "js-fundamentals/functions/scope-basics/make-adder",
-       "type": "code",
-       "title": "makeAdder",
-       "prompt": "Export `makeAdder` that returns a function: `makeAdder(5)` gives a function that adds 5 to its argument. The returned function must keep its state/configuration in a closure.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function makeAdder(amount) {\n  // return a function that uses amount\n}\n",
-       "solution": "export function makeAdder(amount) {\n  return (n) => n + amount;\n}",
-       "tests": [
-        {
-         "name": "adds the captured amount",
-         "code": "assert.equal(typeof mod.makeAdder, 'function', 'export makeAdder'); const add5 = mod.makeAdder(5); assert.equal(typeof add5, 'function', 'makeAdder must return a function'); assert.equal(add5(10), 15);"
-        },
-        {
-         "name": "independent adders",
-         "code": "const add2 = mod.makeAdder(2); const add10 = mod.makeAdder(10); assert.equal(add2(1), 3); assert.equal(add10(1), 11);"
-        },
-        {
-         "name": "negative amounts",
-         "code": "assert.equal(mod.makeAdder(-3)(10), 7);"
-        }
-       ],
-       "hints": [
-        "Return an arrow that references the parameter `amount`.",
-        "The returned arrow closes over amount — it remembers it forever."
-       ],
-       "explanation": "The returned arrow closes over `amount`: the parameter outlives the call because the inner function still references it. Every makeAdder call captures its own amount, which is why add2 and add10 do not interfere.",
-       "skills": [
-        "js-fundamentals/functions",
-        "closures"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/scope-basics/make-greeter",
-       "type": "code",
-       "title": "makeGreeter",
-       "prompt": "Export `makeGreeter` that returns a function: `makeGreeter('Hi')` gives a function so that calling it with `'Ada'` returns `'Hi, Ada!'`. The returned function must keep its state/configuration in a closure.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function makeGreeter(greeting) {\n  // return a function taking a name\n}\n",
-       "solution": "export function makeGreeter(greeting) {\n  return (name) => `${greeting}, ${name}!`;\n}",
-       "tests": [
-        {
-         "name": "uses the captured greeting",
-         "code": "assert.equal(typeof mod.makeGreeter, 'function', 'export makeGreeter'); const hi = mod.makeGreeter('Hi'); assert.equal(hi('Ada'), 'Hi, Ada!');"
-        },
-        {
-         "name": "different greeting captured",
-         "code": "const yo = mod.makeGreeter('Yo'); assert.equal(yo('Bob'), 'Yo, Bob!');"
-        }
-       ],
-       "hints": [
-        "The outer function captures the greeting; the inner one supplies the name."
-       ],
-       "explanation": "A two-stage function: configuration (the greeting) is captured first, data (the name) arrives later. This configure-now-use-later split is the practical face of closures — loggers with prefixes, formatters with locales, handlers with ids.",
-       "skills": [
-        "js-fundamentals/functions",
-        "closures"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/scope-basics/make-toggle",
-       "type": "code",
-       "title": "makeToggle",
-       "prompt": "Export `makeToggle` that returns a function that alternates between `true` and `false`, starting with `true` on the first call. The returned function must keep its state/configuration in a closure.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function makeToggle() {\n  // your code here\n}\n",
-       "solution": "export function makeToggle() {\n  let on = false;\n  return () => {\n    on = !on;\n    return on;\n  };\n}",
-       "tests": [
-        {
-         "name": "alternates true/false",
-         "code": "assert.equal(typeof mod.makeToggle, 'function', 'export makeToggle'); const t = mod.makeToggle(); assert.strictEqual(t(), true); assert.strictEqual(t(), false); assert.strictEqual(t(), true);"
-        },
-        {
-         "name": "independent toggles",
-         "code": "const a = mod.makeToggle(); const b = mod.makeToggle(); a(); assert.strictEqual(b(), true);"
-        }
-       ],
-       "hints": [
-        "Keep a boolean in the closure; flip it with ! on every call.",
-        "Start it at false so the first flip returns true."
-       ],
-       "explanation": "The closure variable `on` persists between calls, and `on = !on` flips it each time. Starting at `false` makes the first call flip to `true` — initializing closure state to \"one step before the first desired output\" is a recurring trick.",
-       "skills": [
-        "js-fundamentals/functions",
-        "closures"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/scope-basics/make-multiplier",
-       "type": "code",
-       "title": "makeMultiplier",
-       "prompt": "Export `makeMultiplier` that returns a function: `makeMultiplier(3)` gives a function that multiplies its argument by 3. The returned function must keep its state/configuration in a closure.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function makeMultiplier(factor) {\n  // return a function\n}\n",
-       "solution": "export function makeMultiplier(factor) {\n  return (n) => n * factor;\n}",
-       "tests": [
-        {
-         "name": "multiplies by the captured factor",
-         "code": "assert.equal(typeof mod.makeMultiplier, 'function', 'export makeMultiplier'); const by3 = mod.makeMultiplier(3); assert.equal(by3(4), 12);"
-        },
-        {
-         "name": "independent multipliers",
-         "code": "const by2 = mod.makeMultiplier(2); const by10 = mod.makeMultiplier(10); assert.equal(by2(5), 10); assert.equal(by10(5), 50);"
-        }
-       ],
-       "hints": [
-        "Same shape as makeAdder with × instead of +."
-       ],
-       "explanation": "Structurally identical to makeAdder — the factory pattern is operation-agnostic. Seeing the same closure shape twice with different operations is how the pattern becomes recognizable on sight.",
-       "skills": [
-        "js-fundamentals/functions",
-        "closures"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/scope-basics/make-id-gen",
-       "type": "code",
-       "title": "makeIdGenerator",
-       "prompt": "Export `makeIdGenerator` that returns a function producing sequential ids: first call → 1, then 2, 3, …. The returned function must keep its state/configuration in a closure.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function makeIdGenerator() {\n  // your code here\n}\n",
-       "solution": "export function makeIdGenerator() {\n  let id = 0;\n  return () => {\n    id++;\n    return id;\n  };\n}",
-       "tests": [
-        {
-         "name": "sequential ids",
-         "code": "assert.equal(typeof mod.makeIdGenerator, 'function', 'export makeIdGenerator'); const next = mod.makeIdGenerator(); assert.equal(next(), 1); assert.equal(next(), 2); assert.equal(next(), 3);"
-        },
-        {
-         "name": "generators do not share state",
-         "code": "const a = mod.makeIdGenerator(); const b = mod.makeIdGenerator(); a(); a(); assert.equal(b(), 1);"
-        }
-       ],
-       "hints": [
-        "A counter closure that returns the incremented value.",
-        "Increment BEFORE returning so the first call yields 1."
-       ],
-       "explanation": "Identical machinery to makeCounter, applied to the single most common real need for it: unique sequential ids for list keys, DOM elements and optimistic records. Increment-then-return makes the sequence start at 1.",
-       "skills": [
-        "js-fundamentals/functions",
-        "closures"
-       ],
-       "reviewOf": "js-fundamentals/functions/scope-basics/bank-account-challenge"
       },
       {
        "id": "js-fundamentals/functions/scope-basics/no-shadow-sum",
@@ -5793,11 +6483,12 @@
        "hints": [
         "The accumulator belongs in the function scope; the loop variable in the loop scope."
        ],
-       "explanation": "Scope placement is the whole exercise: `total` must live in the function body (surviving all iterations) while `n` is fresh per iteration. Putting `let total = 0` inside the loop body is the classic scope bug — every pass would shadow… actually re-create it, and the function would return just the last positive number checked, or 0.",
+       "explanation": "Scope placement is the whole exercise: `total` must live in the function body (surviving all iterations) while `n` is fresh per iteration. Putting `let total = 0` inside the loop body is the classic scope bug: every pass creates a fresh `total` that dies at the end of that pass, so the sum is lost (and the `total` returned after the loop would not even be in scope).",
        "skills": [
         "js-fundamentals/functions",
         "data-transformation"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "js-fundamentals/functions/scope-basics/fix-shadow-bug",
@@ -5831,53 +6522,35 @@
        "skills": [
         "js-fundamentals/functions",
         "data-transformation"
-       ]
+       ],
+       "tier": "core"
       },
       {
-       "id": "js-fundamentals/functions/scope-basics/bank-account-challenge",
-       "type": "code",
-       "title": "Challenge: closure bank account",
-       "prompt": "Export `makeAccount(initial)` returning an object with three function properties sharing ONE private balance:\n- `deposit(amount)` — adds amount (ignore amounts <= 0), returns the new balance\n- `withdraw(amount)` — subtracts amount and returns the new balance, but returns `null` (balance unchanged) if amount <= 0 or exceeds the balance\n- `getBalance()` — returns the current balance\nThe balance must NOT be a property on the returned object — it lives only in the closure.",
-       "difficulty": 3,
-       "xp": 35,
-       "language": "js",
-       "starter": "export function makeAccount(initial) {\n  // your code here\n}\n",
-       "solution": "export function makeAccount(initial) {\n  let balance = initial;\n  return {\n    deposit(amount) {\n      if (amount > 0) balance += amount;\n      return balance;\n    },\n    withdraw(amount) {\n      if (amount <= 0 || amount > balance) return null;\n      balance -= amount;\n      return balance;\n    },\n    getBalance() {\n      return balance;\n    },\n  };\n}",
-       "tests": [
+       "id": "js-fundamentals/functions/scope-basics/explain-shadowing",
+       "type": "written",
+       "title": "Explain it back: block scope and shadowing",
+       "prompt": "Explain what `let found = [...found, name]` inside an `if` block does to an outer `found`, and how you would fix it.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "The let inside the if block declares a brand-new found that shadows the outer one. It exists only until the closing brace, so the outer found never changes and the function returns the empty array. Removing let turns the line into an assignment to the outer variable, which fixes it.",
+       "rubric": [
         {
-         "name": "deposit and read",
-         "code": "assert.equal(typeof mod.makeAccount, 'function', 'export makeAccount'); const acc = mod.makeAccount(100); assert.equal(acc.deposit(50), 150); assert.equal(acc.getBalance(), 150);"
+         "id": "new-binding",
+         "label": "Says the inner `let` declares a new variable that shadows the outer one and disappears at the end of the block."
         },
         {
-         "name": "withdraw within balance",
-         "code": "const acc = mod.makeAccount(100); assert.equal(acc.withdraw(30), 70);"
-        },
-        {
-         "name": "overdraw → null, unchanged",
-         "code": "const acc = mod.makeAccount(10); assert.strictEqual(acc.withdraw(50), null); assert.equal(acc.getBalance(), 10);"
-        },
-        {
-         "name": "invalid deposit ignored",
-         "code": "const acc = mod.makeAccount(10); assert.equal(acc.deposit(-5), 10);"
-        },
-        {
-         "name": "balance is private",
-         "code": "const acc = mod.makeAccount(10); assert.strictEqual(acc.balance, undefined);"
-        },
-        {
-         "name": "accounts are independent",
-         "code": "const a = mod.makeAccount(5); const b = mod.makeAccount(5); a.deposit(10); assert.equal(b.getBalance(), 5);"
+         "id": "outer-unchanged",
+         "label": "Says the outer `found` is never updated, and the fix is to assign without `let`."
         }
        ],
+       "starter": "",
+       "difficulty": 2,
        "hints": [
-        "Declare `let balance = initial` then return an object of functions.",
-        "All three functions close over the SAME balance variable.",
-        "withdraw validates before mutating — return null without touching balance."
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
        ],
-       "explanation": "Three functions returned in one object all close over the same `balance`, so they share state while the outside world cannot touch it — the privacy test (`acc.balance` is undefined) proves the data lives in the closure, not on the object. The validate-before-mutate rule in withdraw keeps the account consistent even on rejected operations. This is the module/encapsulation pattern closures were made for.",
+       "explanation": "When a variable \"never updates\", look for a second declaration of the same name in an inner block. Linters flag this as no-shadow for exactly this reason.",
+       "xp": 20,
+       "tier": "core",
        "skills": [
-        "js-fundamentals/functions",
-        "closures"
+        "js-fundamentals/functions"
        ]
       }
      ]
@@ -5913,31 +6586,6 @@
        ]
       },
       {
-       "id": "js-fundamentals/functions/systems-view/quiz-timeout-default",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "An operator sets `TIMEOUT_MS=0` on purpose, meaning \"no timeout\". Which line keeps that 0 and still defaults to 5000 when the variable is missing?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "`const t = Number(raw) || 5000;`",
-        "`const t = raw === undefined ? 5000 : Number(raw);`",
-        "`const t = parseInt(raw) || 5000;`",
-        "`const t = raw ? Number(raw) : 5000;`"
-       ],
-       "answerIndex": 1,
-       "hints": [
-        "Which operators treat 0 as \"missing\"?",
-        "You want to test for undefined, not for falsiness."
-       ],
-       "explanation": "Only the explicit `undefined` check tells \"not set\" apart from \"set to 0\". Both `||` versions replace the falsy `0` with 5000. `raw ? ... : ...` gets `'0'` right, because `'0'` is a truthy string, but it treats an empty `TIMEOUT_MS=` as missing. That may or may not be what you want, but it is not what the operator asked for. This is the `??` versus `||` lesson applied to configuration.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "crud-validation"
-       ]
-      },
-      {
        "id": "js-fundamentals/functions/systems-view/quiz-fail-fast",
        "type": "quiz",
        "title": "Quick check",
@@ -5945,9 +6593,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Silently fall back to port 3000 so the machine stays up",
-        "Refuse to start and log a clear error naming PORT, so the deploy is flagged and the other 39 keep serving",
-        "Start anyway and let the first request crash",
+        "Silently fall back to port 3000 so that this machine stays up and keeps serving traffic",
+        "Refuse to start, with a clear error that names `PORT`",
+        "Start anyway on port 80 and let the load balancer health check sort it out later",
         "Use `parseInt`, which turns it into 80"
        ],
        "answerIndex": 1,
@@ -5959,29 +6607,6 @@
         "js-fundamentals/functions",
         "system-design",
         "reliability"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/quiz-deterministic-rollout",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "A feature is being rolled out to 10% of users. Why compute each user's bucket from their user id instead of calling `Math.random() < 0.1` per request?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "`Math.random` is too slow for production",
-        "A user's requests hit different machines, and random checks would make the feature flicker on and off for them. A function of the id gives every machine the same answer.",
-        "Math.random can return values above 1",
-        "There is no difference at large scale"
-       ],
-       "answerIndex": 1,
-       "hints": [
-        "Think about a user whose two requests land on two different servers."
-       ],
-       "explanation": "Determinism is what makes many independent machines agree without coordinating. A pure function of the user id, like the pure functions you wrote in this course, returns the same bucket every time. The user therefore has a stable experience, and raising the percentage from 10 to 20 only adds users without reshuffling the ones already in.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design"
        ]
       },
       {
@@ -6002,44 +6627,6 @@
         "js-fundamentals/functions",
         "system-design",
         "crud-validation"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/output-flag-truthiness",
-       "type": "output",
-       "title": "Predict the output",
-       "prompt": "Three machines read the same flag from slightly different deploy files. Predict the output.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "const values = ['true', 'false', ''];\nfor (const raw of values) {\n  const naive = raw ? 'on' : 'off';\n  const strict = raw.trim().toLowerCase() === 'true' ? 'on' : 'off';\n  console.log(JSON.stringify(raw) + ' naive=' + naive + ' strict=' + strict);\n}",
-       "expected": "\"true\" naive=on strict=on\n\"false\" naive=on strict=off\n\"\" naive=off strict=off",
-       "hints": [
-        "Which of the three strings are truthy?"
-       ],
-       "explanation": "The naive check is a truthiness test, so `'false'` (non-empty) turns the feature on. Only the empty string is falsy. The strict check compares the text and gets all three right. One string, two interpretations: this is how a fleet ends up with some machines running a feature that was supposedly off.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/output-log-tally",
-       "type": "output",
-       "title": "Predict the output",
-       "prompt": "A tiny request-log summary. Predict the output.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "const lines = ['GET /a 200', 'GET /b 503', 'POST /c 201', 'GET /d 500', 'GET /e 404'];\nlet errors = 0;\nlet clientErrors = 0;\nfor (const line of lines) {\n  const status = Number(line.split(' ')[2]);\n  if (status >= 500) {\n    errors += 1;\n    continue;\n  }\n  if (status >= 400) clientErrors += 1;\n}\nconsole.log('server errors: ' + errors);\nconsole.log('client errors: ' + clientErrors);\nconsole.log('error rate: ' + (errors / lines.length) * 100 + '%');",
-       "expected": "server errors: 2\nclient errors: 1\nerror rate: 40%",
-       "hints": [
-        "`continue` jumps to the next line of the log.",
-        "The status is the third word."
-       ],
-       "explanation": "Splitting on spaces puts the status code at index 2. The 503 and 500 lines count as server errors, and `continue` skips the client-error check for them. The 404 is the only client error. 2 of 5 requests is 40%. Server errors (5xx) and client errors (4xx) are tracked separately because only 5xx usually means \"our system is broken\".",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "observability"
        ]
       },
       {
@@ -6108,6 +6695,13 @@
           "65535"
          ],
          "code": "\n      assert.equal(typeof mod.parsePort, 'function', 'export a function named parsePort');\n      const got = mod.parsePort(...[\"65535\"]);\n      assert.deepStrictEqual(got, 65535);\n    "
+        },
+        {
+         "name": "parsePort(\"1\") → 1",
+         "input": [
+          "1"
+         ],
+         "code": "\n      assert.equal(typeof mod.parsePort, 'function', 'export a function named parsePort');\n      const got = mod.parsePort(...[\"1\"]);\n      assert.deepStrictEqual(got, 1);\n    "
         }
        ],
        "hints": [
@@ -6202,290 +6796,6 @@
        ]
       },
       {
-       "id": "js-fundamentals/functions/systems-view/read-timeout",
-       "type": "code",
-       "title": "Timeout with a real default",
-       "prompt": "Export `readTimeout(raw, fallback)`. If `raw` is `undefined` or only whitespace, return `fallback`. Otherwise convert with `Number(raw)`. If the result is a finite number `>= 0`, return it. Note that `0` is a legal value meaning \"no timeout\" and must be kept. For `NaN`, negatives or infinities, return `fallback`.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function readTimeout(raw, fallback) {\n  // your code here\n}\n",
-       "solution": "export function readTimeout(raw, fallback) {\n  if (raw === undefined || raw.trim() === '') return fallback;\n  const n = Number(raw);\n  if (Number.isFinite(n) && n >= 0) return n;\n  return fallback;\n}",
-       "tests": [
-        {
-         "name": "readTimeout(\"2500\", 5000) → 2500",
-         "input": [
-          "2500",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"2500\",5000]);\n      assert.deepStrictEqual(got, 2500);\n    "
-        },
-        {
-         "name": "readTimeout(\"0\", 5000) → 0",
-         "input": [
-          "0",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"0\",5000]);\n      assert.deepStrictEqual(got, 0);\n    "
-        },
-        {
-         "name": "readTimeout(\"   \", 5000) → 5000",
-         "input": [
-          "   ",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"   \",5000]);\n      assert.deepStrictEqual(got, 5000);\n    "
-        },
-        {
-         "name": "readTimeout(\"abc\", 5000) → 5000",
-         "input": [
-          "abc",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"abc\",5000]);\n      assert.deepStrictEqual(got, 5000);\n    "
-        },
-        {
-         "name": "readTimeout(\"-5\", 5000) → 5000",
-         "input": [
-          "-5",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"-5\",5000]);\n      assert.deepStrictEqual(got, 5000);\n    "
-        },
-        {
-         "name": "readTimeout(\"Infinity\", 5000) → 5000",
-         "input": [
-          "Infinity",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"Infinity\",5000]);\n      assert.deepStrictEqual(got, 5000);\n    "
-        },
-        {
-         "name": "readTimeout(\"1.5\", 5000) → 1.5",
-         "input": [
-          "1.5",
-          5000
-         ],
-         "code": "\n      assert.equal(typeof mod.readTimeout, 'function', 'export a function named readTimeout');\n      const got = mod.readTimeout(...[\"1.5\",5000]);\n      assert.deepStrictEqual(got, 1.5);\n    "
-        }
-       ],
-       "hints": [
-        "Check for \"missing\" explicitly instead of using ||.",
-        "Number.isFinite rejects NaN and both infinities in one test."
-       ],
-       "explanation": "The bug this avoids is `Number(raw) || fallback`, which turns the deliberate 0 into the fallback. Checking for missing input first, then validating with `Number.isFinite`, keeps every legal value, including 0, and rejects only nonsense. Treating whitespace-only as missing matters because `Number('   ')` is 0.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "crud-validation"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/flag-mode",
-       "type": "code",
-       "title": "Feature flag modes",
-       "prompt": "A flag service stores each flag as a mode string. Export `flagEnabled(mode, role)` using a `switch`: `'on'` → `true`; `'off'` → `false`; `'staff'` → true only when `role === 'staff'`; `'beta'` → true when role is `'staff'` or `'beta'`. For any unknown mode return `false`, so a typo in the flag store fails closed and the new code stays off.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function flagEnabled(mode, role) {\n  // your code here\n}\n",
-       "solution": "export function flagEnabled(mode, role) {\n  switch (mode) {\n    case 'on':\n      return true;\n    case 'off':\n      return false;\n    case 'staff':\n      return role === 'staff';\n    case 'beta':\n      return role === 'staff' || role === 'beta';\n    default:\n      return false;\n  }\n}",
-       "tests": [
-        {
-         "name": "flagEnabled(\"on\", \"guest\") → true",
-         "input": [
-          "on",
-          "guest"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"on\",\"guest\"]);\n      assert.deepStrictEqual(got, true);\n    "
-        },
-        {
-         "name": "flagEnabled(\"off\", \"staff\") → false",
-         "input": [
-          "off",
-          "staff"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"off\",\"staff\"]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "flagEnabled(\"staff\", \"staff\") → true",
-         "input": [
-          "staff",
-          "staff"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"staff\",\"staff\"]);\n      assert.deepStrictEqual(got, true);\n    "
-        },
-        {
-         "name": "flagEnabled(\"staff\", \"beta\") → false",
-         "input": [
-          "staff",
-          "beta"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"staff\",\"beta\"]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "flagEnabled(\"beta\", \"beta\") → true",
-         "input": [
-          "beta",
-          "beta"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"beta\",\"beta\"]);\n      assert.deepStrictEqual(got, true);\n    "
-        },
-        {
-         "name": "flagEnabled(\"beta\", \"guest\") → false",
-         "input": [
-          "beta",
-          "guest"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"beta\",\"guest\"]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "flagEnabled(\"ON\", \"staff\") → false",
-         "input": [
-          "ON",
-          "staff"
-         ],
-         "code": "\n      assert.equal(typeof mod.flagEnabled, 'function', 'export a function named flagEnabled');\n      const got = mod.flagEnabled(...[\"ON\",\"staff\"]);\n      assert.deepStrictEqual(got, false);\n    "
-        }
-       ],
-       "hints": [
-        "One case per mode, each returning directly.",
-        "The default branch is your safety net for typos."
-       ],
-       "explanation": "A `switch` with a return in every case, from the switch lesson, reads like a policy table. The `default: return false` branch is a deliberate *fail-closed* choice. Unknown modes, including the case typo `ON`, keep unfinished code switched off instead of exposing it to everyone.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/user-bucket",
-       "type": "code",
-       "title": "Deterministic user bucket",
-       "prompt": "For percentage rollouts every machine must put a user in the same bucket. Export `bucketOf(userId)`: loop over the string and add up `userId.charCodeAt(i) * (i + 1)` for every index `i`. Return the total modulo 100, a number from 0 to 99. No randomness: the same id must always give the same bucket.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function bucketOf(userId) {\n  // your code here\n}\n",
-       "solution": "export function bucketOf(userId) {\n  let total = 0;\n  for (let i = 0; i < userId.length; i++) {\n    total += userId.charCodeAt(i) * (i + 1);\n  }\n  return total % 100;\n}",
-       "tests": [
-        {
-         "name": "bucketOf(\"a\") → 97",
-         "input": [
-          "a"
-         ],
-         "code": "\n      assert.equal(typeof mod.bucketOf, 'function', 'export a function named bucketOf');\n      const got = mod.bucketOf(...[\"a\"]);\n      assert.deepStrictEqual(got, 97);\n    "
-        },
-        {
-         "name": "bucketOf(\"ab\") → 93",
-         "input": [
-          "ab"
-         ],
-         "code": "\n      assert.equal(typeof mod.bucketOf, 'function', 'export a function named bucketOf');\n      const got = mod.bucketOf(...[\"ab\"]);\n      assert.deepStrictEqual(got, 93);\n    "
-        },
-        {
-         "name": "bucketOf(\"ba\") → 92",
-         "input": [
-          "ba"
-         ],
-         "code": "\n      assert.equal(typeof mod.bucketOf, 'function', 'export a function named bucketOf');\n      const got = mod.bucketOf(...[\"ba\"]);\n      assert.deepStrictEqual(got, 92);\n    "
-        },
-        {
-         "name": "bucketOf(\"u42\") → 71",
-         "input": [
-          "u42"
-         ],
-         "code": "\n      assert.equal(typeof mod.bucketOf, 'function', 'export a function named bucketOf');\n      const got = mod.bucketOf(...[\"u42\"]);\n      assert.deepStrictEqual(got, 71);\n    "
-        },
-        {
-         "name": "bucketOf(\"\") → 0",
-         "input": [
-          ""
-         ],
-         "code": "\n      assert.equal(typeof mod.bucketOf, 'function', 'export a function named bucketOf');\n      const got = mod.bucketOf(...[\"\"]);\n      assert.deepStrictEqual(got, 0);\n    "
-        }
-       ],
-       "hints": [
-        "A counted for loop gives you the index i you need for the weight.",
-        "Weighting by position makes \"ab\" and \"ba\" land in different buckets."
-       ],
-       "explanation": "This is a tiny hash function: a loop that folds a string into a number, then `% 100` to squeeze it into buckets. Multiplying by the position stops anagrams from colliding. Because the function is pure, every server computes the same bucket for `u42` without any coordination. Real systems use stronger hashes, but the idea is the same.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/in-rollout",
-       "type": "code",
-       "title": "Percentage rollout check",
-       "prompt": "Export `inRollout(userId, percent)`. Compute the bucket exactly as in the previous exercise: sum `userId.charCodeAt(i) * (i + 1)` over the string, then `% 100`. Return `true` when the bucket is less than `percent`. So `percent` 0 includes nobody, 100 includes everybody, and raising the percent only ever adds users.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function inRollout(userId, percent) {\n  // your code here\n}\n",
-       "solution": "function bucketOf(userId) {\n  let total = 0;\n  for (let i = 0; i < userId.length; i++) total += userId.charCodeAt(i) * (i + 1);\n  return total % 100;\n}\n\nexport function inRollout(userId, percent) {\n  return bucketOf(userId) < percent;\n}",
-       "tests": [
-        {
-         "name": "inRollout(\"u42\", 71) → false",
-         "input": [
-          "u42",
-          71
-         ],
-         "code": "\n      assert.equal(typeof mod.inRollout, 'function', 'export a function named inRollout');\n      const got = mod.inRollout(...[\"u42\",71]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "inRollout(\"u42\", 72) → true",
-         "input": [
-          "u42",
-          72
-         ],
-         "code": "\n      assert.equal(typeof mod.inRollout, 'function', 'export a function named inRollout');\n      const got = mod.inRollout(...[\"u42\",72]);\n      assert.deepStrictEqual(got, true);\n    "
-        },
-        {
-         "name": "inRollout(\"a\", 100) → true",
-         "input": [
-          "a",
-          100
-         ],
-         "code": "\n      assert.equal(typeof mod.inRollout, 'function', 'export a function named inRollout');\n      const got = mod.inRollout(...[\"a\",100]);\n      assert.deepStrictEqual(got, true);\n    "
-        },
-        {
-         "name": "inRollout(\"a\", 0) → false",
-         "input": [
-          "a",
-          0
-         ],
-         "code": "\n      assert.equal(typeof mod.inRollout, 'function', 'export a function named inRollout');\n      const got = mod.inRollout(...[\"a\",0]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "inRollout(\"ab\", 93) → false",
-         "input": [
-          "ab",
-          93
-         ],
-         "code": "\n      assert.equal(typeof mod.inRollout, 'function', 'export a function named inRollout');\n      const got = mod.inRollout(...[\"ab\",93]);\n      assert.deepStrictEqual(got, false);\n    "
-        },
-        {
-         "name": "inRollout(\"ab\", 94) → true",
-         "input": [
-          "ab",
-          94
-         ],
-         "code": "\n      assert.equal(typeof mod.inRollout, 'function', 'export a function named inRollout');\n      const got = mod.inRollout(...[\"ab\",94]);\n      assert.deepStrictEqual(got, true);\n    "
-        }
-       ],
-       "hints": [
-        "Reuse the bucket loop as a small helper function.",
-        "Strictly less than: bucket 93 is in at 94% but not at 93%."
-       ],
-       "explanation": "Comparing a stable bucket to a threshold gives a rollout that only grows. A user in at 10% is still in at 20%, so nobody sees a feature appear and then vanish. The `<` comparison makes the edges exact: 0% is nobody, and 100% is everybody because buckets stop at 99.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design"
-       ]
-      },
-      {
        "id": "js-fundamentals/functions/systems-view/status-class",
        "type": "code",
        "title": "Classify status codes",
@@ -6504,6 +6814,20 @@
          "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[200]);\n      assert.deepStrictEqual(got, \"success\");\n    "
         },
         {
+         "name": "statusClass(299) → \"success\"",
+         "input": [
+          299
+         ],
+         "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[299]);\n      assert.deepStrictEqual(got, \"success\");\n    "
+        },
+        {
+         "name": "statusClass(300) → \"redirect\"",
+         "input": [
+          300
+         ],
+         "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[300]);\n      assert.deepStrictEqual(got, \"redirect\");\n    "
+        },
+        {
          "name": "statusClass(304) → \"redirect\"",
          "input": [
           304
@@ -6511,11 +6835,32 @@
          "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[304]);\n      assert.deepStrictEqual(got, \"redirect\");\n    "
         },
         {
+         "name": "statusClass(399) → \"redirect\"",
+         "input": [
+          399
+         ],
+         "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[399]);\n      assert.deepStrictEqual(got, \"redirect\");\n    "
+        },
+        {
          "name": "statusClass(404) → \"client-error\"",
          "input": [
           404
          ],
          "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[404]);\n      assert.deepStrictEqual(got, \"client-error\");\n    "
+        },
+        {
+         "name": "statusClass(499) → \"client-error\"",
+         "input": [
+          499
+         ],
+         "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[499]);\n      assert.deepStrictEqual(got, \"client-error\");\n    "
+        },
+        {
+         "name": "statusClass(500) → \"server-error\"",
+         "input": [
+          500
+         ],
+         "code": "\n      assert.equal(typeof mod.statusClass, 'function', 'export a function named statusClass');\n      const got = mod.statusClass(...[500]);\n      assert.deepStrictEqual(got, \"server-error\");\n    "
         },
         {
          "name": "statusClass(503) → \"server-error\"",
@@ -6551,68 +6896,6 @@
         "Each range is an inclusive pair of comparisons."
        ],
        "explanation": "A ladder of guard clauses reads top to bottom like the spec. Rejecting non-integers first keeps junk such as `404.5` out of every bucket. Splitting 4xx from 5xx matters at scale: a rise in 4xx usually means callers are misusing the API, while a rise in 5xx means the service itself is failing.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "observability"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/count-server-errors",
-       "type": "code",
-       "title": "Count 5xx lines in a log",
-       "prompt": "Each log line looks like `'METHOD /path STATUS DURATIONms'`, for example `'GET /users 503 120ms'`. Export `countServerErrors(lines)`, which returns how many lines have a status of 500 or above. Skip blank or malformed lines whose status is not a number.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function countServerErrors(lines) {\n  // your code here\n}\n",
-       "solution": "export function countServerErrors(lines) {\n  let count = 0;\n  for (const line of lines) {\n    const status = Number(line.split(' ')[2]);\n    if (Number.isNaN(status)) continue;\n    if (status >= 500) count += 1;\n  }\n  return count;\n}",
-       "tests": [
-        {
-         "name": "countServerErrors([\"GET /a 200 5ms\",\"GET /b 503 90ms\",\"POST /c 500 12ms\"]) → 2",
-         "input": [
-          [
-           "GET /a 200 5ms",
-           "GET /b 503 90ms",
-           "POST /c 500 12ms"
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.countServerErrors, 'function', 'export a function named countServerErrors');\n      const got = mod.countServerErrors(...[[\"GET /a 200 5ms\",\"GET /b 503 90ms\",\"POST /c 500 12ms\"]]);\n      assert.deepStrictEqual(got, 2);\n    "
-        },
-        {
-         "name": "countServerErrors([\"GET /a 200 5ms\",\"GET /b 404 3ms\"]) → 0",
-         "input": [
-          [
-           "GET /a 200 5ms",
-           "GET /b 404 3ms"
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.countServerErrors, 'function', 'export a function named countServerErrors');\n      const got = mod.countServerErrors(...[[\"GET /a 200 5ms\",\"GET /b 404 3ms\"]]);\n      assert.deepStrictEqual(got, 0);\n    "
-        },
-        {
-         "name": "countServerErrors([\"\",\"garbage\",\"GET /x 502 1ms\"]) → 1",
-         "input": [
-          [
-           "",
-           "garbage",
-           "GET /x 502 1ms"
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.countServerErrors, 'function', 'export a function named countServerErrors');\n      const got = mod.countServerErrors(...[[\"\",\"garbage\",\"GET /x 502 1ms\"]]);\n      assert.deepStrictEqual(got, 1);\n    "
-        },
-        {
-         "name": "countServerErrors([]) → 0",
-         "input": [
-          []
-         ],
-         "code": "\n      assert.equal(typeof mod.countServerErrors, 'function', 'export a function named countServerErrors');\n      const got = mod.countServerErrors(...[[]]);\n      assert.deepStrictEqual(got, 0);\n    "
-        }
-       ],
-       "hints": [
-        "split(' ') and take index 2.",
-        "Number(undefined) is NaN, so a malformed line can be skipped with Number.isNaN."
-       ],
-       "explanation": "The loop pulls the third field out of each line, skips anything unparseable with `continue`, and counts the rest. Real log pipelines do exactly this across billions of lines. They also skip malformed lines instead of crashing, because one bad line must not stop the whole report.",
        "skills": [
         "js-fundamentals/functions",
         "system-design",
@@ -6681,141 +6964,6 @@
         "system-design",
         "observability"
        ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/request-counter",
-       "type": "code",
-       "title": "Request counter with a closure",
-       "prompt": "In **Block Scope, Shadowing, Closures** you used a closure to keep a private balance. Here the same pattern keeps a server's request statistics. Export `makeRequestCounter()`. It returns an object with `record(status)`, which counts one request (statuses >= 500 also count as errors), and `summary()`, which returns the string `'total=T errors=E'`. The counts must be private, and every counter must be independent.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function makeRequestCounter() {\n  // your code here\n}\n",
-       "solution": "export function makeRequestCounter() {\n  let total = 0;\n  let errors = 0;\n  return {\n    record(status) {\n      total += 1;\n      if (status >= 500) errors += 1;\n    },\n    summary() {\n      return 'total=' + total + ' errors=' + errors;\n    },\n  };\n}",
-       "tests": [
-        {
-         "name": "counts requests and errors",
-         "code": "assert.equal(typeof mod.makeRequestCounter, 'function', 'export makeRequestCounter'); const c = mod.makeRequestCounter(); c.record(200); c.record(503); c.record(404); assert.equal(c.summary(), 'total=3 errors=1');"
-        },
-        {
-         "name": "starts at zero",
-         "code": "assert.equal(mod.makeRequestCounter().summary(), 'total=0 errors=0');"
-        },
-        {
-         "name": "counters are independent",
-         "code": "const a = mod.makeRequestCounter(); const b = mod.makeRequestCounter(); a.record(500); assert.equal(b.summary(), 'total=0 errors=0'); assert.equal(a.summary(), 'total=1 errors=1');"
-        },
-        {
-         "name": "state is private",
-         "code": "const c = mod.makeRequestCounter(); c.record(200); assert.strictEqual(c.total, undefined); assert.strictEqual(c.errors, undefined);"
-        }
-       ],
-       "hints": [
-        "Declare two `let` variables inside the factory.",
-        "Return an object whose two functions both close over those variables."
-       ],
-       "explanation": "Both methods close over the same two variables, so they share state that nothing outside can change. Each call to the factory creates fresh variables, which is why counters are independent. That matches reality: every server process keeps its own in-memory counters, and a metrics system later adds them up across the fleet.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "closures"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/load-config-challenge",
-       "type": "code",
-       "title": "Challenge: fail-fast config loader",
-       "prompt": "Combine the parsers from this lesson into a startup config loader. Export `loadConfig(env)`, where `env` is an object of strings (a simulated `process.env`). Validate these fields in this order:\n\n1. `PORT` is **required**. It is the trimmed digits 1–65535, as in parsePort. If it is missing or invalid, add the error `'PORT must be an integer from 1 to 65535'`.\n2. `DEBUG` is optional and defaults to `false`. It accepts true/1/yes/on and false/0/no/off, case-insensitive and trimmed. If it is present but unrecognized, add `'DEBUG must be a boolean word'`. An empty string counts as missing.\n3. `TIMEOUT_MS` is optional and defaults to `5000`. It must be a finite number `>= 0`, and `'0'` is valid. If it is present but invalid, add `'TIMEOUT_MS must be a number >= 0'`. Whitespace-only counts as missing.\n4. `REGION` is optional and defaults to `'us'`. It must be one of `'us'`, `'eu'` or `'ap'`, compared after trimming and lowercasing. Otherwise add `'REGION must be us, eu, or ap'`.\n\nReturn `{ ok: true, config: { port, debug, timeoutMs, region } }` when there are no errors. Otherwise return `{ ok: false, errors }` with **every** error, in the order above, so an operator can fix them all in one deploy.",
-       "difficulty": 3,
-       "xp": 35,
-       "language": "js",
-       "starter": "export function loadConfig(env) {\n  const errors = [];\n  // your code here\n}\n",
-       "solution": "export function loadConfig(env) {\n  const errors = [];\n\n  let port = null;\n  if (env.PORT !== undefined) {\n    const text = env.PORT.trim();\n    if (/^[0-9]+$/.test(text)) {\n      const n = Number(text);\n      if (n >= 1 && n <= 65535) port = n;\n    }\n  }\n  if (port === null) errors.push('PORT must be an integer from 1 to 65535');\n\n  let debug = false;\n  if (env.DEBUG !== undefined && env.DEBUG.trim() !== '') {\n    const t = env.DEBUG.trim().toLowerCase();\n    if (t === 'true' || t === '1' || t === 'yes' || t === 'on') debug = true;\n    else if (t === 'false' || t === '0' || t === 'no' || t === 'off') debug = false;\n    else errors.push('DEBUG must be a boolean word');\n  }\n\n  let timeoutMs = 5000;\n  if (env.TIMEOUT_MS !== undefined && env.TIMEOUT_MS.trim() !== '') {\n    const n = Number(env.TIMEOUT_MS);\n    if (Number.isFinite(n) && n >= 0) timeoutMs = n;\n    else errors.push('TIMEOUT_MS must be a number >= 0');\n  }\n\n  let region = 'us';\n  if (env.REGION !== undefined) {\n    const r = env.REGION.trim().toLowerCase();\n    if (r === 'us' || r === 'eu' || r === 'ap') region = r;\n    else errors.push('REGION must be us, eu, or ap');\n  }\n\n  if (errors.length > 0) return { ok: false, errors };\n  return { ok: true, config: { port, debug, timeoutMs, region } };\n}",
-       "tests": [
-        {
-         "name": "minimal env uses defaults",
-         "code": "assert.equal(typeof mod.loadConfig, 'function', 'export loadConfig'); assert.deepStrictEqual(mod.loadConfig({ PORT: '8080' }), { ok: true, config: { port: 8080, debug: false, timeoutMs: 5000, region: 'us' } });"
-        },
-        {
-         "name": "all fields set and normalized",
-         "code": "assert.deepStrictEqual(mod.loadConfig({ PORT: ' 443 ', DEBUG: 'Yes', TIMEOUT_MS: '0', REGION: ' EU ' }), { ok: true, config: { port: 443, debug: true, timeoutMs: 0, region: 'eu' } });"
-        },
-        {
-         "name": "DEBUG=false is false",
-         "code": "assert.deepStrictEqual(mod.loadConfig({ PORT: '80', DEBUG: 'false' }).config.debug, false);"
-        },
-        {
-         "name": "missing PORT fails",
-         "code": "assert.deepStrictEqual(mod.loadConfig({}), { ok: false, errors: ['PORT must be an integer from 1 to 65535'] });"
-        },
-        {
-         "name": "every error collected in order",
-         "code": "assert.deepStrictEqual(mod.loadConfig({ PORT: '80a', DEBUG: 'maybe', TIMEOUT_MS: '-1', REGION: 'mars' }), { ok: false, errors: ['PORT must be an integer from 1 to 65535', 'DEBUG must be a boolean word', 'TIMEOUT_MS must be a number >= 0', 'REGION must be us, eu, or ap'] });"
-        },
-        {
-         "name": "blank optional values fall back",
-         "code": "assert.deepStrictEqual(mod.loadConfig({ PORT: '3000', DEBUG: '', TIMEOUT_MS: '   ' }), { ok: true, config: { port: 3000, debug: false, timeoutMs: 5000, region: 'us' } });"
-        },
-        {
-         "name": "one bad field among good ones",
-         "code": "assert.deepStrictEqual(mod.loadConfig({ PORT: '3000', TIMEOUT_MS: 'soon' }), { ok: false, errors: ['TIMEOUT_MS must be a number >= 0'] });"
-        }
-       ],
-       "hints": [
-        "Handle one field at a time: start each variable at its default, then overwrite it or push an error.",
-        "Keep going after an error. Collect all of them in one array instead of returning early.",
-        "Return the ok:false shape if the errors array is non-empty at the end."
-       ],
-       "explanation": "Each field follows the same three-step shape: start at the default, validate if present, then either accept the value or record an error. Collecting every error instead of stopping at the first means an operator fixes the whole deploy file in one pass. Returning a result object instead of half-working config lets the startup code fail fast. On a fleet, a bad machine never joins the load balancer, and the error message says exactly why.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "crud-validation"
-       ]
-      },
-      {
-       "id": "js-fundamentals/functions/systems-view/check-limits",
-       "type": "code",
-       "title": "Validate connection limits",
-       "prompt": "A database proxy reads two settings. Export `checkLimits(env)`, which returns an **array of error strings** (empty when everything is valid). Check them in this order:\n\n- `MAX_CONNECTIONS` is required. Its trimmed text must be digits only, with a value from 1 to 1000. Otherwise add `'MAX_CONNECTIONS must be 1-1000'`.\n- `LOG_LEVEL` is optional. If present, its trimmed lowercase value must be one of `debug`, `info`, `warn` or `error`. Otherwise add `'LOG_LEVEL is not a known level'`.\n\nReport every problem, not just the first.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function checkLimits(env) {\n  // your code here\n}\n",
-       "solution": "export function checkLimits(env) {\n  const errors = [];\n  const raw = env.MAX_CONNECTIONS;\n  const text = raw === undefined ? '' : raw.trim();\n  const n = Number(text);\n  if (!/^[0-9]+$/.test(text) || n < 1 || n > 1000) errors.push('MAX_CONNECTIONS must be 1-1000');\n  if (env.LOG_LEVEL !== undefined) {\n    const level = env.LOG_LEVEL.trim().toLowerCase();\n    if (level !== 'debug' && level !== 'info' && level !== 'warn' && level !== 'error') {\n      errors.push('LOG_LEVEL is not a known level');\n    }\n  }\n  return errors;\n}",
-       "tests": [
-        {
-         "name": "valid settings → no errors",
-         "code": "assert.equal(typeof mod.checkLimits, 'function', 'export checkLimits'); assert.deepStrictEqual(mod.checkLimits({ MAX_CONNECTIONS: '200', LOG_LEVEL: ' Warn ' }), []);"
-        },
-        {
-         "name": "missing required setting",
-         "code": "assert.deepStrictEqual(mod.checkLimits({}), ['MAX_CONNECTIONS must be 1-1000']);"
-        },
-        {
-         "name": "out of range and bad level both reported",
-         "code": "assert.deepStrictEqual(mod.checkLimits({ MAX_CONNECTIONS: '5000', LOG_LEVEL: 'loud' }), ['MAX_CONNECTIONS must be 1-1000', 'LOG_LEVEL is not a known level']);"
-        },
-        {
-         "name": "non-digits rejected",
-         "code": "assert.deepStrictEqual(mod.checkLimits({ MAX_CONNECTIONS: '10x' }), ['MAX_CONNECTIONS must be 1-1000']);"
-        },
-        {
-         "name": "edges are inclusive",
-         "code": "assert.deepStrictEqual(mod.checkLimits({ MAX_CONNECTIONS: '1' }), []); assert.deepStrictEqual(mod.checkLimits({ MAX_CONNECTIONS: '1000' }), []); assert.deepStrictEqual(mod.checkLimits({ MAX_CONNECTIONS: '0' }), ['MAX_CONNECTIONS must be 1-1000']);"
-        }
-       ],
-       "hints": [
-        "Start with an empty errors array and push into it.",
-        "Treat a missing MAX_CONNECTIONS as empty text so the digit check rejects it."
-       ],
-       "explanation": "This uses the same collect-every-error shape as the config loader, in a different service. A digit-only check plus an inclusive range check guards the required number, and a normalized comparison guards the enumerated level. A connection limit matters at scale: set too high, a fleet of proxies can exhaust the database, and set to 0 the service is useless.",
-       "skills": [
-        "js-fundamentals/functions",
-        "system-design",
-        "crud-validation"
-       ],
-       "reviewOf": "js-fundamentals/functions/systems-view/load-config-challenge"
       },
       {
        "id": "js-fundamentals/functions/systems-view/review-config-loader",
@@ -8016,120 +8164,6 @@
        "skills": [
         "js-fundamentals/practice-lab"
        ]
-      },
-      {
-       "id": "js-fundamentals/practice-lab/fill-in/fill-vocab-scope",
-       "title": "Scope vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "These terms come from the scope lesson."
-       ],
-       "explanation": "`let` and `const` are block-scoped. Before the declaration line runs, the variable is in the temporal dead zone. A same-named inner variable shadows the outer one, hiding it inside the inner scope.",
-       "type": "fill",
-       "template": "A variable declared with let inside an if statement is only visible inside that ___. Reading a let variable before its declaration throws because it is in the temporal dead ___. When an inner variable has the same name as an outer one, the inner one ___ the outer one.",
-       "blanks": [
-        [
-         "block"
-        ],
-        [
-         "zone"
-        ],
-        [
-         "shadows"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "js-fundamentals/practice-lab"
-       ]
-      },
-      {
-       "id": "js-fundamentals/practice-lab/fill-in/fill-vocab-functions",
-       "title": "Function vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Think about factories like makeCounter, and about calling a function before its definition."
-       ],
-       "explanation": "Closures carry their creation scope with them. Hoisting lifts whole function declarations to the top of their scope. Rest parameters collect the remaining arguments into an array.",
-       "type": "fill",
-       "template": "A function that keeps access to variables from the scope where it was created is a ___. Function declarations are ___, so you can call them above the line where they appear. A parameter written as ...args is called a ___ parameter.",
-       "blanks": [
-        [
-         "closure"
-        ],
-        [
-         "hoisted"
-        ],
-        [
-         "rest"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "js-fundamentals/practice-lab",
-        "closures"
-       ]
-      },
-      {
-       "id": "js-fundamentals/practice-lab/fill-in/fill-vocab-control",
-       "title": "Control flow vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "These terms come from the control flow module."
-       ],
-       "explanation": "Guard clauses keep the main path flat. Fall-through is what a missing `break` causes. Nullish coalescing returns the right side only when the left side is `null` or `undefined`.",
-       "type": "fill",
-       "template": "An early return that rejects a bad case at the top of a function is called a guard ___. In a switch, a case without break makes execution fall ___ into the next case. The ?? operator is called the nullish ___ operator.",
-       "blanks": [
-        [
-         "clause"
-        ],
-        [
-         "through"
-        ],
-        [
-         "coalescing"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "js-fundamentals/practice-lab"
-       ]
-      },
-      {
-       "id": "js-fundamentals/practice-lab/fill-in/fill-vocabulary",
-       "title": "Vocabulary check",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "The words appear in this course's lessons on values and functions."
-       ],
-       "explanation": "Falsy values convert to `false` in boolean contexts; coercion is implicit type conversion (what `==` does); pure functions depend only on their inputs and change nothing outside.",
-       "type": "fill",
-       "template": "A value that becomes false in an if condition is called ___. Converting a value from one type to another automatically is called type ___. A function with no side effects that always returns the same output for the same input is called ___.",
-       "blanks": [
-        [
-         "falsy",
-         "falsey"
-        ],
-        [
-         "coercion"
-        ],
-        [
-         "pure"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "js-fundamentals/practice-lab"
-       ]
       }
      ]
     },
@@ -9035,7 +9069,7 @@
          "question": "What does the `console.log` inside the block print?",
          "options": [
           "`\"inner\"`",
-          "`\"outer\"`",
+          "`\"outer\"`, then `\"inner\"`",
           "A ReferenceError"
          ],
          "answerIndex": 0
@@ -9054,8 +9088,9 @@
          "text": "The last log prints `outer`, because the outer variable was never touched. Now imagine line 3 without the keyword: `message = \"inner\";`.",
          "question": "What would the last line print then?",
          "options": [
-          "`outer`",
-          "`inner`"
+          "`outer` (unchanged)",
+          "`inner`",
+          "`undefined`"
          ],
          "answerIndex": 1
         },
@@ -9083,7 +9118,7 @@
          "text": "Start with `return typeof value;`. It already handles `\"hi\"` as `\"string\"`, `42` as `\"number\"`, and `undefined` as `\"undefined\"`.",
          "question": "What does this version return for `null`?",
          "options": [
-          "`\"null\"`",
+          "`\"null\"` (its own type)",
           "`\"object\"`",
           "`\"undefined\"`"
          ],
@@ -9095,7 +9130,7 @@
          "options": [
           "`\"array\"`",
           "`\"object\"`",
-          "`\"list\"`"
+          "`\"Array\"`, the constructor name"
          ],
          "answerIndex": 1
         },
@@ -9104,12 +9139,13 @@
          "question": "Does the order of the two guards matter?",
          "options": [
           "No, because no value is both null and an array",
-          "Yes, the array check must run first"
+          "Yes, the array check must run first",
+          "Yes, null must be checked first"
          ],
          "answerIndex": 0
         },
         {
-         "text": "Final version:\n\n```js\nfunction describe(value) {\n  if (value === null) return \"null\";\n  if (Array.isArray(value)) return \"array\";\n  return typeof value;\n}\n```\n\nThe two special cases are handled first, and `typeof` covers the rest."
+         "text": "Final version:\n\n```js\nfunction describe(value) {\n  if (value === null) return \"null\";\n  if (Array.isArray(value)) return \"array\";\n  return typeof value;\n}\n```\n\nThe two special cases are handled first, and `typeof` covers the rest. (`Array.isArray(null)` is simply `false`.)"
         }
        ],
        "skills": [
@@ -9135,7 +9171,7 @@
          "options": [
           "`0.3`",
           "`0.30000000000000004`",
-          "`0.31`"
+          "`0.29999999999999998`"
          ],
          "answerIndex": 1
         },
@@ -9144,7 +9180,8 @@
          "question": "What is `1.15 * 100`?",
          "options": [
           "`115`",
-          "`114.99999999999999`"
+          "`114.99999999999999`",
+          "`115.00000000000001`"
          ],
          "answerIndex": 1
         },
@@ -9154,12 +9191,12 @@
          "options": [
           "`\"$\" + (30 / 100).toFixed(2)`",
           "`\"$\" + 30 / 100`",
-          "`\"$\" + Math.round(30 / 100)`"
+          "`\"$\" + Math.round(30 / 100).toFixed(2)`"
          ],
          "answerIndex": 0
         },
         {
-         "text": "Final version:\n\n```js\nfunction cartTotal(prices) {\n  let cents = 0;\n  for (const price of prices) cents += Math.round(price * 100);\n  return \"$\" + (cents / 100).toFixed(2);\n}\n```\n\nConvert to cents, add integers, and format only at the very end."
+         "text": "Final version:\n\n```js\nfunction cartTotal(prices) {\n  let cents = 0;\n  for (const price of prices) cents += Math.round(price * 100);\n  return \"$\" + (cents / 100).toFixed(2);\n}\n```\n\nConvert to cents, add integers, and format only at the very end. (`Math.round(0.3)` is 0, so the last distractor prints `\"$0.00\"`.)"
         }
        ],
        "skills": [
@@ -9204,7 +9241,7 @@
          "options": [
           "The name cut to 15 characters",
           "The name unchanged, with no dots",
-          "An error"
+          "A `RangeError`"
          ],
          "answerIndex": 1
         },
@@ -9232,9 +9269,9 @@
          "text": "Start with the obvious idea: split on spaces. `\"hi there\".split(\" \")` gives `[\"hi\", \"there\"]`, length 2.",
          "question": "What does `\"  hi   there \".split(\" \")` produce?",
          "options": [
-          "`[\"hi\", \"there\"]`",
-          "An array containing empty strings as well as \"hi\" and \"there\"",
-          "An error"
+          "`[\"hi\", \"there\"]`, extra spaces dropped",
+          "`[\"\", \"\", \"hi\", \"\", \"\", \"there\", \"\"]`",
+          "`[\"  hi\", \"there \"]`, with the spaces kept"
          ],
          "answerIndex": 1
         },
@@ -9243,7 +9280,8 @@
          "question": "After `\"  hi   there \".trim()`, does splitting on `\" \"` give the right count?",
          "options": [
           "Yes, 2 words",
-          "No, the double spaces between words still create empty strings"
+          "No, the double spaces between words still create empty strings",
+          "Yes, because `trim` collapses inner spaces"
          ],
          "answerIndex": 1
         },
@@ -9252,7 +9290,8 @@
          "question": "What should `wordCount(\"   \")` (only spaces) return, and what does `\"\".split(/\\s+/)` give?",
          "options": [
           "0, and `[\"\"]`, which has length 1, so it needs a special case",
-          "0, and `[]`, so no special case is needed"
+          "0, and `[]`, so no special case is needed",
+          "1, since `split` never returns an empty array"
          ],
          "answerIndex": 0
         },
@@ -9320,7 +9359,8 @@
          "question": "What does `normalizeField(0, \"N/A\")` return with this version?",
          "options": [
           "`0`",
-          "`\"N/A\"`"
+          "`\"N/A\"`",
+          "`undefined`"
          ],
          "answerIndex": 1
         },
@@ -9329,7 +9369,8 @@
          "question": "What does `\"   \" ?? \"N/A\"` give?",
          "options": [
           "`\"   \"` (the spaces)",
-          "`\"N/A\"`"
+          "`\"N/A\"`, the fallback",
+          "`\"\"` (an empty string)"
          ],
          "answerIndex": 0
         },
@@ -9369,7 +9410,8 @@
          "question": "Which case should become the first guard clause?",
          "options": [
           "A missing order returns `null`",
-          "A total of 50 or more returns `0`"
+          "A total of 50 or more returns `0`",
+          "The `else` branch that returns `5`"
          ],
          "answerIndex": 0
         },
@@ -9378,7 +9420,8 @@
          "question": "After `if (order.total >= 50) return 0;`, is an `else` still needed around `return 5`?",
          "options": [
           "Yes, otherwise both returns run",
-          "No, the next line only runs when the `if` did not return"
+          "No, the next line only runs when the `if` did not return",
+          "Yes, or the function returns twice"
          ],
          "answerIndex": 1
         },
@@ -9407,7 +9450,8 @@
          "question": "Why `i <= n` instead of `i < n`?",
          "options": [
           "Because n itself must be included",
-          "To avoid an infinite loop"
+          "To avoid an infinite loop",
+          "To skip index 0"
          ],
          "answerIndex": 0
         },
@@ -9417,7 +9461,7 @@
          "options": [
           "`i % 3 === 0`",
           "`i % 15 === 0`",
-          "`i % 5 === 0`"
+          "`i % 3 === 0 || i % 5 === 0`"
          ],
          "answerIndex": 1
         },
@@ -9425,8 +9469,9 @@
          "text": "A multiple of 15 is also a multiple of 3, so checking 3 first would label 15 as `\"Fizz\"`. Push each label onto a results array.",
          "question": "The spec asks for strings. What should the array hold for i = 7?",
          "options": [
-          "`7` (a number)",
-          "`\"7\"` (a string)"
+          "`7`, the number itself",
+          "`\"7\"` (a string)",
+          "`null`, as a placeholder for no label"
          ],
          "answerIndex": 1
         },
@@ -9455,7 +9500,8 @@
          "question": "What happens if a case runs `result = a + b;` with no `break` or `return`?",
          "options": [
           "Execution falls through into the next case",
-          "The switch exits automatically"
+          "The switch exits automatically",
+          "A `SyntaxError`"
          ],
          "answerIndex": 0
         },
@@ -9474,7 +9520,8 @@
          "question": "How should an unknown operator such as `\"%\"` reach `null`?",
          "options": [
           "Through a `default:` case that returns null",
-          "No code is needed; the switch returns null by itself"
+          "Nothing: the switch returns null",
+          "With `case undefined: return null;`"
          ],
          "answerIndex": 0
         },
@@ -9484,54 +9531,6 @@
        ],
        "skills": [
         "js-fundamentals/practice-lab"
-       ]
-      },
-      {
-       "id": "js-fundamentals/practice-lab/worked-examples/worked-closure-bank",
-       "title": "A bank account with private state",
-       "prompt": "Goal: `makeAccount(start)` returns `{ deposit, withdraw, getBalance }`. The balance must not be changeable from outside, and a withdrawal larger than the balance returns `\"insufficient funds\"`.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "A variable declared inside a function is invisible outside it, but functions created inside can still use it."
-       ],
-       "explanation": "The returned functions form closures over `balance`, which makes it private state. Each call to the factory creates a new scope, so accounts are independent, and the guard clause keeps the balance from going negative.",
-       "type": "steps",
-       "steps": [
-        {
-         "text": "Store the balance in a local variable, `let balance = start;`, and return an object of functions that use it.",
-         "question": "After `makeAccount` returns, can outside code read or change `balance` directly?",
-         "options": [
-          "Yes, as `account.balance`",
-          "No, only the returned functions can reach it"
-         ],
-         "answerIndex": 1
-        },
-        {
-         "text": "Each returned function closes over `balance`, so the variable is private. `deposit(amount)` runs `balance += amount;` and returns the new balance.",
-         "question": "What should `withdraw(500)` do when the balance is 100?",
-         "options": [
-          "Return `\"insufficient funds\"` and leave the balance at 100",
-          "Set the balance to -400"
-         ],
-         "answerIndex": 0
-        },
-        {
-         "text": "A guard clause handles that: `if (amount > balance) return \"insufficient funds\";` before subtracting.",
-         "question": "If you call `makeAccount` twice, do the two accounts share one balance?",
-         "options": [
-          "Yes, there is only one `balance` variable",
-          "No, each call creates its own `balance`"
-         ],
-         "answerIndex": 1
-        },
-        {
-         "text": "Final version:\n\n```js\nfunction makeAccount(start) {\n  let balance = start;\n  return {\n    deposit(amount) { balance += amount; return balance; },\n    withdraw(amount) {\n      if (amount > balance) return \"insufficient funds\";\n      balance -= amount;\n      return balance;\n    },\n    getBalance() { return balance; },\n  };\n}\n```\n\nEvery call to `makeAccount` runs the body again, creating a fresh `balance` for that account."
-        }
-       ],
-       "skills": [
-        "js-fundamentals/practice-lab",
-        "closures"
        ]
       },
       {
@@ -9551,16 +9550,18 @@
          "question": "Which conversion rejects `\"80abc\"`?",
          "options": [
           "`Number(env.PORT)`",
-          "`parseInt(env.PORT, 10)`"
+          "`parseInt(env.PORT, 10)`",
+          "`Math.floor(parseFloat(env.PORT))`"
          ],
          "answerIndex": 0
         },
         {
-         "text": "`Number(\"80abc\")` is `NaN`, while `parseInt` would quietly return 80. A missing PORT should use the default, so check for `undefined` before converting.",
+         "text": "`Number(\"80abc\")` is `NaN`, while `parseInt` and `parseFloat` would quietly return 80. A missing PORT should use the default, so check for `undefined` before converting.",
          "question": "What does `Number(\"\")` return?",
          "options": [
           "`NaN`",
-          "`0`"
+          "`0`",
+          "`undefined`"
          ],
          "answerIndex": 1
         },
@@ -9569,12 +9570,13 @@
          "question": "How should DEBUG be parsed?",
          "options": [
           "`env.DEBUG === \"true\"`",
-          "`Boolean(env.DEBUG)`"
+          "`Boolean(env.DEBUG)`",
+          "`env.DEBUG !== undefined && env.DEBUG !== \"false\"`"
          ],
          "answerIndex": 0
         },
         {
-         "text": "Final version:\n\n```js\nfunction loadConfig(env) {\n  const port = env.PORT === undefined ? 3000 : Number(env.PORT);\n  if (!Number.isInteger(port) || port < 1 || port > 65535) {\n    throw new Error(\"Invalid PORT: \" + env.PORT);\n  }\n  const debug = env.DEBUG === \"true\";\n  return { port, debug };\n}\n```\n\n`Boolean(\"false\")` would be `true`, which is why the flag compares strings."
+         "text": "Final version:\n\n```js\nfunction loadConfig(env) {\n  const port = env.PORT === undefined ? 3000 : Number(env.PORT);\n  if (!Number.isInteger(port) || port < 1 || port > 65535) {\n    throw new Error(\"Invalid PORT: \" + env.PORT);\n  }\n  const debug = env.DEBUG === \"true\";\n  return { port, debug };\n}\n```\n\n`Boolean(\"false\")` would be `true`, which is why the flag compares strings. The longer check would also switch debug on for `\"yes\"` or a typo, which the spec does not allow."
         }
        ],
        "skills": [

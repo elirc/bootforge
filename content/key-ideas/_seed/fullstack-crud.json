@@ -1,0 +1,306 @@
+{
+  "course": "fullstack-crud",
+  "modules": {
+    "api-patterns": [
+      {
+        "id": "fullstack-crud/api-patterns/cursor-over-offset",
+        "idea": "Offset pagination is simple but drifts under inserts and slows on deep pages; keyset (cursor) pagination on a unique sort key is stable.",
+        "why": "Infinite scroll and big admin tables need stable pages.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "fullstack-crud/api-patterns/pagination"
+        ],
+        "exercises": [
+          "fullstack-crud/api-patterns/pagination/output-offset-slice",
+          "fullstack-crud/api-patterns/pagination/explain-offset-vs-cursor",
+          "fullstack-crud/api-patterns/pagination/encode-cursor",
+          "fullstack-crud/api-patterns/pagination/decode-cursor",
+          "fullstack-crud/api-patterns/pagination/cursor-page",
+          "fullstack-crud/api-patterns/pagination/offset-for",
+          "fullstack-crud/api-patterns/pagination/ticket-cursor-mode",
+          "fullstack-crud/api-patterns/pagination/quiz-cursor-vs-offset"
+        ],
+        "laterCourses": [
+          "system-design-crud/lists-search/keyset-counts",
+          "crud-lists",
+          "api-design/pagination-filtering/cursor-pagination"
+        ],
+        "sig": "cursor|keyset|offset pagination"
+      },
+      {
+        "id": "fullstack-crud/api-patterns/allowlist-sort-filter",
+        "idea": "Allowlist filter and sort fields and map them to real columns; never pass a client field name into SQL.",
+        "why": "Sort parameters are the usual SQL-injection door in list endpoints.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/api-patterns/filtering-sorting"
+        ],
+        "exercises": [
+          "fullstack-crud/api-patterns/filtering-sorting/parse-sort-one",
+          "fullstack-crud/api-patterns/filtering-sorting/quiz-whitelist-why",
+          "fullstack-crud/api-patterns/filtering-sorting/output-string-number-sort",
+          "fullstack-crud/api-patterns/filtering-sorting/explain-sort-allowlist",
+          "fullstack-crud/api-patterns/filtering-sorting/parse-sort",
+          "fullstack-crud/api-patterns/filtering-sorting/sort-rows",
+          "fullstack-crud/api-patterns/filtering-sorting/validate-fields",
+          "fullstack-crud/api-patterns/filtering-sorting/query-pipeline-challenge"
+        ],
+        "laterCourses": [
+          "api-design/pagination-filtering/sorting-filtering",
+          "crud-lists/list-states/saved-views"
+        ],
+        "sig": "(sort|filter|order) (field|column|param)s?.{0,30}(allow|whitelist)|allowlist\\w* (sort|filter|column)"
+      },
+      {
+        "id": "fullstack-crud/api-patterns/password-and-token-basics",
+        "idea": "Store passwords with a slow salted KDF (scrypt) compared with timingSafeEqual; tokens are signed, expire and are checked on every request.",
+        "why": "Weak password storage and unchecked tokens are top breach causes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/api-patterns/auth-tokens"
+        ],
+        "exercises": [
+          "fullstack-crud/api-patterns/auth-tokens/verify-password",
+          "fullstack-crud/api-patterns/auth-tokens/sign-verify-token",
+          "fullstack-crud/api-patterns/auth-tokens/quiz-unsigned-token",
+          "fullstack-crud/api-patterns/auth-tokens/explain-signed-token",
+          "fullstack-crud/api-patterns/auth-tokens/parse-bearer",
+          "fullstack-crud/api-patterns/auth-tokens/read-token",
+          "fullstack-crud/api-patterns/auth-tokens/is-expired",
+          "fullstack-crud/api-patterns/auth-tokens/hash-password"
+        ],
+        "laterCourses": [
+          "auth-flows/password-storage/scrypt-basics",
+          "auth-flows/account-tokens/reset-tokens"
+        ],
+        "sig": "scrypt|timingSafeEqual|password hash"
+      },
+      {
+        "id": "fullstack-crud/api-patterns/etags-and-idempotency-keys",
+        "idea": "ETags enable conditional GET (304) and safe updates (If-Match, 412); idempotency keys make retried POSTs safe.",
+        "why": "Lost updates and double-created orders are the two classic CRUD concurrency bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/api-patterns/caching-idempotency"
+        ],
+        "exercises": [
+          "fullstack-crud/api-patterns/caching-idempotency/etag-for",
+          "fullstack-crud/api-patterns/caching-idempotency/handle-conditional",
+          "fullstack-crud/api-patterns/caching-idempotency/quiz-304",
+          "fullstack-crud/api-patterns/caching-idempotency/quiz-idempotency-key",
+          "fullstack-crud/api-patterns/caching-idempotency/explain-idempotency-key",
+          "fullstack-crud/api-patterns/caching-idempotency/idempotency-store",
+          "fullstack-crud/api-patterns/caching-idempotency/not-modified-check",
+          "fullstack-crud/api-patterns/caching-idempotency/cached-handler-challenge"
+        ],
+        "laterCourses": [
+          "system-design-crud/concurrency/versions-double-submit",
+          "crud-updates",
+          "read-node/crud-ops/idempotency"
+        ],
+        "sig": "ETag|If-Match|If-None-Match|idempotency key"
+      }
+    ],
+    "data-layer": [
+      {
+        "id": "fullstack-crud/data-layer/repository-boundary",
+        "idea": "A repository hides SQL behind domain methods (findById, list, create) so handlers and services do not know the store.",
+        "why": "It lets you test services with an in-memory fake and change queries in one place.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "fullstack-crud/data-layer/repositories"
+        ],
+        "exercises": [
+          "fullstack-crud/data-layer/repositories/repo-read",
+          "fullstack-crud/data-layer/repositories/quiz-copies-out",
+          "fullstack-crud/data-layer/repositories/explain-repository-copies",
+          "fullstack-crud/data-layer/repositories/repo-crud",
+          "fullstack-crud/data-layer/repositories/repo-soft-delete",
+          "fullstack-crud/data-layer/repositories/repo-audited-challenge",
+          "fullstack-crud/data-layer/repositories/ticket-todo-tags"
+        ],
+        "laterCourses": [
+          "data-access/repositories/repository-basics",
+          "read-node/crud-api/repositories"
+        ],
+        "sig": "repositor",
+        "aliases": [
+          "design-patterns/data-access/repository-sameas-15"
+        ]
+      },
+      {
+        "id": "fullstack-crud/data-layer/owner-scoped-sql",
+        "idea": "CRUD SQL is parameterized, scoped by owner or tenant, returns the row (RETURNING) and treats zero changed rows as 404.",
+        "why": "Unscoped queries are IDORs; unchecked updates report success for nothing.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/data-layer/sql-crud-integration"
+        ],
+        "exercises": [
+          "fullstack-crud/data-layer/sql-crud-integration/sql-list-page",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-count-for-meta",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-search-like",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-filter-sort",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-join-owner",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-open-per-user",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-insert-todo",
+          "fullstack-crud/data-layer/sql-crud-integration/sql-toggle-done"
+        ],
+        "laterCourses": [
+          "system-design-crud/multi-tenancy/tenant-scoping",
+          "crud-relations/parent-child/scoped-children"
+        ],
+        "sig": "owner_id|user_id = \\?|scoped (to|by) (the )?(owner|user|tenant)|tenant_id"
+      },
+      {
+        "id": "fullstack-crud/data-layer/transactions-and-versions",
+        "idea": "Wrap multi-step writes in a transaction and detect lost updates with a version column (UPDATE ... WHERE id = ? AND version = ?).",
+        "why": "Partial writes and silent overwrites corrupt data under concurrency.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/data-layer/transactions-and-consistency"
+        ],
+        "exercises": [
+          "fullstack-crud/data-layer/transactions-and-consistency/with-transaction",
+          "fullstack-crud/data-layer/transactions-and-consistency/quiz-rollback",
+          "fullstack-crud/data-layer/transactions-and-consistency/output-atomic-sim",
+          "fullstack-crud/data-layer/transactions-and-consistency/explain-transaction-boundary",
+          "fullstack-crud/data-layer/transactions-and-consistency/transfer-tx",
+          "fullstack-crud/data-layer/transactions-and-consistency/update-if-version",
+          "fullstack-crud/data-layer/transactions-and-consistency/place-order-challenge",
+          "fullstack-crud/data-layer/transactions-and-consistency/quiz-optimistic-409"
+        ],
+        "laterCourses": [
+          "sql-advanced/transactions-upserts/transactions",
+          "system-design-crud/concurrency/versions-double-submit",
+          "read-node/crud-api/transactions"
+        ],
+        "sig": "transaction|version column|optimistic (concurrency|lock)"
+      },
+      {
+        "id": "fullstack-crud/data-layer/versioned-migrations",
+        "idea": "Schema changes live in ordered, versioned migration files that run the same way locally, in CI and in production.",
+        "why": "Hand-edited schemas drift and break deploys.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/data-layer/migrations-thinking"
+        ],
+        "exercises": [
+          "fullstack-crud/data-layer/migrations-thinking/pending-migrations",
+          "fullstack-crud/data-layer/migrations-thinking/run-migrations",
+          "fullstack-crud/data-layer/migrations-thinking/quiz-why-ordered",
+          "fullstack-crud/data-layer/migrations-thinking/quiz-expand-contract",
+          "fullstack-crud/data-layer/migrations-thinking/explain-migration-ledger",
+          "fullstack-crud/data-layer/migrations-thinking/check-history",
+          "fullstack-crud/data-layer/migrations-thinking/validate-migration-ids",
+          "fullstack-crud/data-layer/migrations-thinking/next-migration-id"
+        ],
+        "laterCourses": [
+          "engineering-practice/practice/migrations",
+          "system-design-crud/schema-evolution/expand-contract"
+        ],
+        "sig": "migration"
+      }
+    ],
+    "integration": [
+      {
+        "id": "fullstack-crud/integration/validate-at-the-edge",
+        "idea": "One validation step at the edge parses, coerces and validates input, collects all errors, and passes typed data inward.",
+        "why": "Scattered validation leaves holes and inconsistent error messages.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "fullstack-crud/integration/validation-pipeline"
+        ],
+        "exercises": [
+          "fullstack-crud/integration/validation-pipeline/explain-validation-pipeline",
+          "fullstack-crud/integration/validation-pipeline/validate-body",
+          "fullstack-crud/integration/validation-pipeline/sanitize-body",
+          "fullstack-crud/integration/validation-pipeline/clean-and-validate",
+          "fullstack-crud/integration/validation-pipeline/trim-strings",
+          "fullstack-crud/integration/validation-pipeline/pick-fields",
+          "fullstack-crud/integration/validation-pipeline/coerce-number-fields",
+          "fullstack-crud/integration/validation-pipeline/validation-middleware-challenge"
+        ],
+        "laterCourses": [
+          "api-design/validation-contracts/schema-validation",
+          "forms-ux/async-validation/server-errors"
+        ],
+        "sig": "validation (pipeline|layer|step)|at the edge|sanitiz"
+      },
+      {
+        "id": "fullstack-crud/integration/service-layer",
+        "idea": "Services hold business rules, return results or throw domain errors, and receive dependencies (repo, clock) as parameters.",
+        "why": "Thin handlers and injected services are what keeps a growing API testable.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "fullstack-crud/integration/service-layer"
+        ],
+        "exercises": [
+          "fullstack-crud/integration/service-layer/result-ctors",
+          "fullstack-crud/integration/service-layer/result-to-response",
+          "fullstack-crud/integration/service-layer/quiz-result-vs-throw",
+          "fullstack-crud/integration/service-layer/quiz-di-idgen",
+          "fullstack-crud/integration/service-layer/explain-result-boundary",
+          "fullstack-crud/integration/service-layer/is-ok-unwrap",
+          "fullstack-crud/integration/service-layer/first-error-message",
+          "fullstack-crud/integration/service-layer/status-for-error"
+        ],
+        "laterCourses": [
+          "engineering-practice/code-design/dependency-injection",
+          "read-ts/typed-crud/services"
+        ],
+        "sig": "service layer|\\bservices?\\b.{0,30}(rule|inject)"
+      },
+      {
+        "id": "fullstack-crud/integration/optimistic-then-reconcile",
+        "idea": "Optimistic UI applies a change locally first, then reconciles with the server response or rolls back on error.",
+        "why": "Snappy UIs that lie on failure lose user data and trust.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "fullstack-crud/integration/optimistic-ui-sync"
+        ],
+        "exercises": [
+          "fullstack-crud/integration/optimistic-ui-sync/quiz-derive-not-store",
+          "fullstack-crud/integration/optimistic-ui-sync/quiz-reconcile-truth",
+          "fullstack-crud/integration/optimistic-ui-sync/explain-optimistic-projection",
+          "fullstack-crud/integration/optimistic-ui-sync/optimistic-lifecycle",
+          "fullstack-crud/integration/optimistic-ui-sync/next-temp-id"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state/optimistic-updates",
+          "crud-lists/row-edits/undo-delete"
+        ],
+        "sig": "optimistic"
+      },
+      {
+        "id": "fullstack-crud/integration/layers-tested-at-seams",
+        "idea": "A CRUD feature is route, validation, service, repository and SQL; test each at its seam and the whole over HTTP.",
+        "why": "Knowing the layers tells you where a bug or change belongs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "fullstack-crud/integration/capstone-drills"
+        ],
+        "exercises": [
+          "fullstack-crud/integration/capstone-drills/sql-todo-repo"
+        ],
+        "laterCourses": [
+          "project-task-api",
+          "engineering-practice/practice/projects"
+        ],
+        "sig": "which layer|layers?|seam"
+      }
+    ]
+  }
+}

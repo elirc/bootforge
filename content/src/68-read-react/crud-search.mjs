@@ -1,5 +1,8 @@
-import { lesson, module_, quiz, code } from '../_lib.mjs';
-import { hunt, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { lesson, module_, quiz, retrieve, code } from '../_lib.mjs';
+import { hunt, huntFix, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { TWINS } from './twins.mjs';
+import { TEST_ITEMS } from './tests.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const SEARCH = code`
   import { useState, useEffect, useMemo } from 'react';
@@ -48,6 +51,8 @@ const screen = () => console.log(sim.text());`;
 const searchMd = `
 ## Search screens: debounce, derived results and the URL
 
+> **Recap** from [Routing basics](/lesson/react-state/app-patterns/routing-basics): navigable state such as a search query belongs in the URL, so links can be shared and Back works. This lesson reads a search screen that keeps its query there and hunts for the places the two get out of sync.
+
 A search box on a CRUD list looks simple and hides three moving parts:
 
 1. **Debounce:** wait until the user stops typing before searching, so "r", "re", "red" causes one query, not three. The hook keeps a timer and **cancels the previous one** whenever the text changes.
@@ -90,7 +95,15 @@ ${await traceViz({
 - Memoized results whose deps don't include the query.
 `;
 
-const searchHunts = await hunt(SEARCH, { lang: 'jsx', prelude: PRE, skills: ['react-rendering'] }, [
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const SEARCH_DECOYS = [
+  { rename: ['debounced', 'settled'] },
+  { from: "const target = '/search' + (next.toString() ? '?' + next : '');", to: "const target = '/search' + (String(next) ? '?' + next : '');" },
+  { from: "if (q) next.set('q', q); else next.delete('q');", to: "if (!q) next.delete('q'); else next.set('q', q);" },
+  { from: 'PRODUCTS.filter((p) => p.toLowerCase().includes(q))', to: 'PRODUCTS.filter((name) => name.toLowerCase().includes(q))' },
+];
+
+const searchHunts = await hunt(SEARCH, { lang: 'jsx', prelude: PRE, skills: ['react-rendering'], decoys: SEARCH_DECOYS }, [
   { slug: 'spot-debounce-no-clear', title: 'One keystroke, one navigation',
     from: 'return () => clearTimeout(id);', to: 'return () => {};',
     prompt: 'Typing "red" quickly produces **three** navigations (`?q=r`, `?q=re`, `?q=red`) and three history entries, so Back walks through every prefix. Click the line that causes it.\n\n*The driver types three values in a row, then lets 400 ms pass.*',
@@ -123,8 +136,16 @@ const searchHunts = await hunt(SEARCH, { lang: 'jsx', prelude: PRE, skills: ['re
     explanation: 'Without the guard, the sync effect navigates on mount even though the URL is already correct, pushing a duplicate entry. With a `navigate` prop that changes every render, an unguarded effect can even loop. Effects that write to external state (URL, storage, document title) need an "only if different" check.' },
 ]);
 
+const searchHunt = Object.fromEntries(searchHunts.map((e) => [e.id, e]));
+
 const searchLesson = lesson('search-url', 'Search, Debounce & URL State', searchMd, [
-  ...searchHunts,
+  retrieve('react-state/app-patterns/url-holds-navigable-state', searchHunt['spot-ignore-url']),
+  retrieve('performance-caching/rate-control/debounce-vs-throttle', searchHunt['spot-debounce-no-clear']),
+  searchHunt['spot-results-memo'],
+  searchHunt['spot-normalize-search'],
+  searchHunt['spot-navigate-always'],
+  huntFix(searchHunts, 'spot-debounce-no-clear', TWINS['spot-debounce-no-clear']),
+  ...TEST_ITEMS['crud-search/search-url'],
   await checkedQuiz({
     slug: 'quiz-search-history', title: 'Which URLs get pushed?', difficulty: 2, skills: ['code-reading', 'react-rendering'],
     prompt: 'Using the **original** `App`, what navigations are logged?\n\n' + fence(code`
@@ -142,15 +163,16 @@ const searchLesson = lesson('search-url', 'Search, Debounce & URL State', search
     hints: ['The cleared box lasts only 100 ms. Does its timer ever fire?', 'Other query parameters are kept.'],
     explanation: '"Ink" is normalized to `ink`, and the existing `sort=price` is preserved. The empty box lasts only 100 ms, so its debounce timer is cancelled when "pad" is typed, and the empty query never reaches the URL. Then `pad` replaces `ink`. The debounce turned three edits into two navigations.',
   }),
-  quiz({
+  retrieve('forms-ux/async-validation/debounce-ignore-stale', quiz({
     slug: 'quiz-debounce-vs-race', title: 'Does debounce fix races?', difficulty: 2, skills: ['code-reading', 'async-control-flow'],
     reviewOf: ref('search-url', 'spot-debounce-no-clear'),
     prompt: 'The search results now come from a server request started whenever the debounced query changes. A teammate says: "Debouncing means only one request is in flight, so we don\'t need an `ignore` flag." Is that right?',
-    options: ['No: a user can pause, type again after the delay, and two slow requests can still finish out of order', 'Yes: debouncing serializes requests', 'Yes, as long as the delay is at least 300 ms', 'No, but only because React batches updates'],
+    options: ['No: requests can still overlap and finish out of order', 'Yes: debouncing serializes every request it lets through', 'Yes, provided the debounce delay is at least 300 ms long', 'No, but only because React batches the updates'],
     answer: 0,
     hints: ['Debouncing limits how *often* requests start. Does it control when they finish?'],
     explanation: 'Debouncing reduces how many requests start; it doesn\'t stop two requests from overlapping if the user pauses and types again, or stop them finishing out of order. You still need the "latest request wins" guard (an `ignore` flag or `AbortController`) from the data-hooks lesson.',
-  }),
+  })),
+  EXPLAIN_BACKS['crud-search/search-url'],
 ]);
 
 function ref(lessonId, slug) { return `read-react/crud-search/${lessonId}/${slug}`; }

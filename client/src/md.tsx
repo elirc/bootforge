@@ -1,5 +1,23 @@
-import { Suspense, lazy, memo, useMemo } from 'react';
+import { Suspense, createContext, lazy, memo, useMemo } from 'react';
 import { marked } from 'marked';
+
+/**
+ * Code maps and traces that show the correct version of a bug hunt's file would give the bugs away. A lesson page
+ * provides the code of its unsolved spot-the-bug items; a visualization whose code mostly matches one of them stays
+ * folded until those hunts are solved (the learner can still open it).
+ */
+export const HuntSpoilers = createContext<{ unsolvedHuntLines: Set<string> } | null>(null);
+const huntLine = (line: string) => line.trim().replace(/\s+/g, ' ');
+/** Normalized, non-trivial lines of a snippet (shared by the lesson page and the visualization). */
+export function huntLines(code: string): string[] {
+  return code.split('\n').map(huntLine).filter((line) => line.length > 3 && !/^[{}()[\];,]*$/.test(line));
+}
+/** True when at least 60% of the snippet's lines appear in an unsolved hunt. */
+export function spoilsHunt(code: string | undefined, unsolved: Set<string> | undefined): boolean {
+  if (!code || !unsolved?.size) return false;
+  const lines = huntLines(code);
+  return lines.length >= 4 && lines.filter((line) => unsolved.has(line)).length / lines.length >= 0.6;
+}
 
 marked.setOptions({ gfm: true, breaks: false });
 

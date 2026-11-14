@@ -1,0 +1,134 @@
+{
+  "meta": {
+    "courses": {
+      "sql-advanced": {
+        "summary": "Multi-table, self- and anti-joins, conditional aggregation, CTEs, window functions, schema rules, transactions and upserts on real SQLite, then Postgres in practice: RETURNING, ON CONFLICT, JSONB, reading EXPLAIN and searching a list.",
+        "outcomes": [
+          "Join three or more tables without inflating counts, and find rows with no match safely",
+          "Build reports with conditional aggregation, HAVING, subqueries and CTEs (recursive ones for trees)",
+          "Rank top-N per group and compute running totals with window functions",
+          "Encode business rules with constraints and partial unique indexes, and write atomic transactions and upserts",
+          "Port SQLite habits to Postgres: RETURNING, ON CONFLICT, JSONB and the dialect differences that bite",
+          "Read a Postgres EXPLAIN ANALYZE plan and build a list search that escapes LIKE and knows when it needs a search index"
+        ],
+        "prerequisites": [
+          "sql-data"
+        ]
+      },
+      "api-design": {
+        "summary": "The contract angle on APIs: resource paths and query contracts, list responses and opaque cursors, one schema per payload and contract-first TypeScript types from OpenAPI, house conventions for ambiguous statuses and error codes, and evolving, retrying and rate-limiting without breaking clients.",
+        "outcomes": [
+          "Publish resource paths and query parameters as a contract: encoded ids, one level of nesting, documented limits, 400 for unknown parameters",
+          "Design list responses and opaque, query-bound cursors, with a unique tie-breaker on every sort",
+          "Derive PATCH schemas and contract-first TypeScript types from one OpenAPI schema, with error paths clients can place",
+          "Decide the ambiguous statuses (400 vs 422, 409 vs 412, 404 for not-yours) and keep error codes stable and additive",
+          "Evolve an API additively and state the idempotency-key, precondition and rate-limit edge cases in the contract"
+        ],
+        "prerequisites": [
+          "http-rest",
+          "express-api",
+          "fullstack-crud"
+        ]
+      },
+      "performance-caching": {
+        "summary": "Estimate and count cost, fix hidden quadratics and N+1 queries, key memo caches and share in-flight requests, size and invalidate caches, bound queues, get HTTP caching headers right, and keep LCP and INP inside budget.",
+        "outcomes": [
+          "Estimate the cost of a loop or a page and find accidental O(n²) code and N+1 queries",
+          "Fix N+1 lookups with one batched query indexed by id",
+          "Key memo caches on every input and share one in-flight request between callers",
+          "Size LRU and TTL caches and invalidate cache-aside entries in the safe order",
+          "Debounce, throttle and bound queues, tested on a fake scheduler",
+          "Choose ETags, Cache-Control and Vary so caches save work without leaking data",
+          "Keep LCP and INP in budget with route splitting, lazy images and virtualized lists"
+        ],
+        "prerequisites": [
+          "fullstack-crud"
+        ]
+      },
+      "data-access": {
+        "summary": "Repositories, data mappers, a safe query builder, reading the SQL that ORMs send, ORM internals, N+1 fixes, transactions, migrations and soft deletes on real SQLite.",
+        "outcomes": [
+          "Write repositories and data mappers over real SQLite that own the SQL, the mapping and error translation",
+          "Build a safe, immutable query builder with bound values and allowlisted identifiers",
+          "Predict the SQL that Prisma, Drizzle, Kysely and Knex calls send, and confirm it in the query log",
+          "Explain identity maps, units of work and lazy loading, and the bugs each one explains",
+          "Detect and fix N+1 queries in plain and ORM code, and guard the fix with a query-budget test",
+          "Keep one transaction per use case, run migrations safely and scope soft deletes"
+        ],
+        "prerequisites": [
+          "sql-data",
+          "fullstack-crud"
+        ]
+      }
+    },
+    "lessons": {
+      "sql-advanced/joins-mastery/multi-table-joins": "After this lesson you can join three or four tables along their foreign keys and keep counts and sums correct after a one-to-many fan-out.",
+      "sql-advanced/joins-mastery/self-and-anti-joins": "After this lesson you can self-join a table for hierarchies and pairs, and find rows with no match with NOT EXISTS or LEFT JOIN ... IS NULL instead of NOT IN.",
+      "sql-advanced/aggregation/group-having": "After this lesson you can group by several columns, filter rows with WHERE and groups with HAVING, and count entities with COUNT(DISTINCT) after a join.",
+      "sql-advanced/aggregation/conditional-aggregation": "After this lesson you can build several report columns in one pass with SUM/COUNT over CASE (or FILTER), and avoid the ELSE 0 and integer-division traps.",
+      "sql-advanced/subqueries-ctes/subqueries": "After this lesson you can use scalar, correlated and derived-table subqueries, and rewrite a slow correlated subquery as a grouped join.",
+      "sql-advanced/subqueries-ctes/ctes": "After this lesson you can name the steps of a report with CTEs and walk a tree of any depth with a recursive CTE.",
+      "sql-advanced/window-functions/ranking-windows": "After this lesson you can return the top N rows per group with ROW_NUMBER, RANK or DENSE_RANK and choose by what a tie should mean.",
+      "sql-advanced/window-functions/window-aggregates": "After this lesson you can compute running totals, shares and month-over-month changes with window aggregates and LAG/LEAD without collapsing rows.",
+      "sql-advanced/schema-integrity/schema-integrity": "After this lesson you can design junction tables, CHECK and composite UNIQUE constraints and delete rules that enforce the business rules in the schema.",
+      "sql-advanced/schema-integrity/indexes": "After this lesson you can index foreign keys and composite lookups, and enforce rules such as one active subscription per user with a partial unique index.",
+      "sql-advanced/transactions-upserts/transactions": "After this lesson you can write the BEGIN / COMMIT / ROLLBACK-and-rethrow wrapper that keeps a multi-step write all-or-nothing and the connection clean.",
+      "sql-advanced/transactions-upserts/upserts": "After this lesson you can replace check-then-insert with INSERT ... ON CONFLICT DO UPDATE / DO NOTHING on the right unique key, and avoid INSERT OR REPLACE.",
+      "sql-advanced/postgres-in-practice/from-sqlite-to-postgres": "After this lesson you can spot the SQLite habits that break on Postgres (type affinity, bare GROUP BY columns, OR IGNORE, read-then-write races) and port them.",
+      "sql-advanced/postgres-in-practice/returning-on-conflict": "After this lesson you can write and read Postgres RETURNING and ON CONFLICT code: get-or-create, scoped deletes, partial-index targets and the DO NOTHING trap.",
+      "sql-advanced/postgres-in-practice/jsonb": "After this lesson you can decide what belongs in a JSONB column, query it with ->> and containment, and index the keys you filter on.",
+      "sql-advanced/postgres-in-practice/reading-explain": "After this lesson you can read a Postgres EXPLAIN ANALYZE plan and tell a missing index, stale statistics and an expensive loop apart.",
+      "sql-advanced/postgres-in-practice/search-a-list": "After this lesson you can build a list search that escapes LIKE wildcards, handles case on purpose, and moves to a full-text or trigram index when LIKE scans too much.",
+      "api-design/resource-modeling/resource-paths": "After this lesson you can encode ids into paths and decide nesting and action endpoints by the house conventions.",
+      "api-design/resource-modeling/route-patterns": "After this lesson you can say what a route pattern matches and answer a known path with the wrong method with 405 and Allow.",
+      "api-design/resource-modeling/query-contracts": "After this lesson you can write a query contract (types, defaults, maximums, list spelling) and reject unknown parameters with a 400.",
+      "api-design/pagination-filtering/offset-pagination": "After this lesson you can design a list response's meta block and answer the edge cases: a page past the end, an oversized page, an expensive total.",
+      "api-design/pagination-filtering/cursor-pagination": "After this lesson you can publish an opaque, versioned cursor bound to its query and reject unusable cursors with 400 INVALID_CURSOR.",
+      "api-design/pagination-filtering/sorting-filtering": "After this lesson you can normalize a client's sort with a unique tie-breaker and reject unknown sort fields by name.",
+      "api-design/validation-contracts/schema-validation": "After this lesson you can derive a PATCH schema from a create schema, choose 400 or 422, and report errors with paths such as items[2].qty.",
+      "api-design/validation-contracts/openapi-types": "After this lesson you can turn an OpenAPI schema into TypeScript request and response types and a request builder the compiler checks against the contract.",
+      "api-design/validation-contracts/coercion-dto": "After this lesson you can coerce query strings by declared type and reject inbound fields the DTO does not list.",
+      "api-design/error-contracts/choosing-status-codes": "After this lesson you can apply the house status conventions to the ambiguous cases from one outcome-to-status table.",
+      "api-design/error-contracts/error-envelopes": "After this lesson you can map domain errors to stable error codes, add new codes without breaking clients, and keep 500s free of internals.",
+      "api-design/evolution-robustness/versioning-migration": "After this lesson you can tell additive from breaking changes, run a deprecation window, and upgrade versioned payloads safely.",
+      "api-design/evolution-robustness/idempotency-etags": "After this lesson you can state the idempotency-key and If-Match edge cases (replay, 422, 409, 412, 428) as part of the contract.",
+      "api-design/evolution-robustness/rate-limiting": "After this lesson you can design a 429 response with Retry-After and limit headers, counted per API key.",
+      "performance-caching/measuring-cost/accidental-quadratic": "After this lesson you can spot a hidden scan inside a loop, estimate what it costs at production size, and replace it with a Set or Map built once.",
+      "performance-caching/measuring-cost/indexing-batching": "After this lesson you can spot an N+1 query and replace it with one query for the unique ids whose rows you index by id.",
+      "performance-caching/memoization/memo-keys": "After this lesson you can build a memo key from every input the result depends on, normalize it, and bound the cache.",
+      "performance-caching/memoization/promise-dedupe": "After this lesson you can share one in-flight promise between concurrent callers, retry after a failure, and invalidate without stale write-backs.",
+      "performance-caching/caches/lru-ttl": "After this lesson you can size an LRU cache from the hot set, choose a TTL, and predict hits and misses on an injected clock.",
+      "performance-caching/caches/cache-patterns": "After this lesson you can read through a cache-aside cache, invalidate after the database write, and keep private data under per-user keys.",
+      "performance-caching/rate-control/debounce-throttle": "After this lesson you can choose debounce or throttle for an event stream and prove the timing on a fake scheduler.",
+      "performance-caching/rate-control/coalescing-backpressure": "After this lesson you can bound a work queue, pick reject or drop-oldest when it is full, and coalesce small requests into one.",
+      "performance-caching/http-caching/etags-304": "After this lesson you can answer conditional GETs with ETags and 304s and say what revalidation saves and what it does not.",
+      "performance-caching/http-caching/cache-control-vary": "After this lesson you can choose Cache-Control for user data, assets and shared pages, and build cache keys from Vary.",
+      "performance-caching/frontend/frontend-performance": "After this lesson you can name the LCP and INP budgets, pick the fix for each, and compute the visible window of a virtualized list.",
+      "data-access/repositories/repository-basics": "After this lesson you can write a repository over real SQLite that keeps SQL, row mapping and driver errors behind its methods.",
+      "data-access/repositories/data-mappers": "After this lesson you can map rows to domain objects and back in one place per entity, and prove a fake repository behaves like the real one.",
+      "data-access/query-builders/builder-core": "After this lesson you can build an immutable query builder that binds every value and checks every identifier.",
+      "data-access/query-builders/builder-advanced": "After this lesson you can compile condition trees with correct AND/OR grouping, joins from a registry, multi-row inserts and upserts.",
+      "data-access/query-builders/reading-orm-output": "After this lesson you can read a Prisma, Drizzle, Kysely or Knex call and predict its statements, WHERE grouping and bound values.",
+      "data-access/orm-concepts/identity-map": "After this lesson you can explain and build a per-request identity map that returns one object per row.",
+      "data-access/orm-concepts/unit-of-work": "After this lesson you can track changes with snapshots and flush only changed columns in one ordered transaction.",
+      "data-access/orm-concepts/lazy-loading": "After this lesson you can build lazy and eager relations and say when each one costs extra queries.",
+      "data-access/n-plus-one/detecting-n-plus-one": "After this lesson you can spot N+1 in a query log and lock a fix in with a query-budget test.",
+      "data-access/n-plus-one/batching-eager-loading": "After this lesson you can preload relations with one IN query per relation, keeping order, empty relations and per-parent limits correct.",
+      "data-access/n-plus-one/orm-n-plus-one": "After this lesson you can find N+1 in ORM code and fix it with include, relation loading or a count aggregate.",
+      "data-access/transactions-lifecycle/cross-repo-transactions": "After this lesson you can put the transaction boundary in the use case and nest steps with savepoints.",
+      "data-access/transactions-lifecycle/migrations-seeding": "After this lesson you can write a migration runner that applies each migration with its ledger row atomically and refuses edited history.",
+      "data-access/transactions-lifecycle/soft-deletes-scopes": "After this lesson you can add soft deletes with a default scope, partial unique indexes, restore and purge."
+    }
+  },
+  "archive": {},
+  "paths": "sql-advanced: sql-advanced (21) now declares track 'backend' in its spec (B-14) and is titled 'Advanced SQL & Postgres'. No PATHS change needed beyond that; if the backend lane lists courses explicitly, add sql-advanced before data-access (39), which retrieves its CTE/window/anti-join ideas.",
+  "ideaRenames": {
+    "api-design/resource-modeling/retrieve-resource-urls": "api-design/resource-modeling/encode-ids-nest-once",
+    "api-design/pagination-filtering/retrieve-offset-cost": "api-design/pagination-filtering/list-response-contract",
+    "api-design/error-contracts/retrieve-status-choice": "api-design/error-contracts/house-status-conventions",
+    "api-design/evolution-robustness/retrieve-preconditions": "api-design/evolution-robustness/precondition-contract"
+  },
+  "lessonMoves": {},
+  "removedIdeas": [],
+  "guide": "<!-- c12 sql-advanced -->\nsql-advanced `_sql.mjs` (course-local): `queryEx` now runs learner SELECTs under `PRAGMA reverse_unordered_selects` (like sql-data's helper), requires a top-level ORDER BY whenever the reference result has more than one row (`hasTopLevelOrderBy`, string literals and parentheses ignored, so a window's ORDER BY does not count), and takes `extraRows` (a hidden second dataset; per-slug defaults in `EXTRA_ROWS`) for boundary values and ids a query could have copied from the shown table. `mutationEx` also takes `extraRows`. All its helpers now pass `tier`, `format` and other metadata through.\n\n<!-- c12 api-design -->\n### House API conventions (api-design 24, proposal for the D-12 conventions page)\n\napi-design now states one table for the ambiguous cases and uses it everywhere: 400 for a request that cannot be read (bad JSON, a body that is not an object, an unknown query parameter, a bad cursor or sort field); 422 for a body that parses but breaks a schema rule; 409 for a state conflict (taken username, illegal transition, idempotency key in flight); 412 for a stale If-Match and 428 for a missing required one; 404 for missing-or-not-yours and for DELETE of a row already gone; 200 with the resource for a successful PATCH; 202 for accepted async work; 429 with Retry-After (rounded up) per API key. Page/limit parsing follows fullstack-crud (fall back to the default, clamp to the maximum). Error `details.fields` entries are `{ field, code }` where `field` is a path such as `items[2].qty`. The express-api crud-outcome-statuses idea says \"invalid 400\"; the lead may want one note there that the house uses 422 for rule violations.\n\n<!-- c12 performance-caching -->\nperformance-caching uses a per-course plan helper, `content/src/25-performance-caching/reinforce.mjs` (`finish('<module>/<lesson>', exercises)`): it moves `retrieve()` items to the front of a lesson, marks the author-chosen core items, appends new items and the core explain-back, and throws on an unknown slug. New course-specific skill id: `frontend-performance` (LCP, INP, CLS, route splitting, lazy images, virtualization).\n\n<!-- c12 data-access -->\nMutation tip (data-access, wave 15): a dropped ORDER BY survives tests because SQLite returns rows in scan order. In a test, run `db.exec('PRAGMA reverse_unordered_selects = ON')` and compare with the normal run (or with the expected order): any query without ORDER BY then comes back reversed. It does not change GROUP BY output, which SQLite already sorts."
+}

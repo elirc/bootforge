@@ -1,5 +1,6 @@
-import { lesson, module_, quiz, matchEx, stepsEx, flashcard, code } from '../_lib.mjs';
-import { spotFix, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { lesson, module_, quiz, matchEx, stepsEx, flashcard, retrieve, code } from '../_lib.mjs';
+import { huntTest, spotFix, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-ts';
 const M = 'types-as-docs';
@@ -59,6 +60,8 @@ const CART = code`
 const signaturesMd = `
 ## Read the types first, then the code
 
+> **Recap** from [Generic functions](/lesson/ts-apps/generics/generic-functions): a type parameter links an input type to an output type, and a constraint limits what callers may pass. This lesson reads signatures like that as a map of what the code may do before reading its body.
+
 In a TypeScript codebase, the type declarations at the top of a file are a **summary written by the author**. Reading them first tells you what the code below is allowed to do, before you read a single statement:
 
 - A **union of object types with a shared literal field** (\`kind: 'percent' | 'fixed' | 'bogo'\`) is a *discriminated union*. Somewhere there will be a \`switch\` on that field, and each \`case\` sees only that variant's fields.
@@ -100,6 +103,39 @@ ${await traceViz({
 - Reading the \`switch\` before the union. The union tells you how many cases there *should* be.
 - Treating \`?\` as rare. An optional field is absent in plenty of real data.
 - Believing the types at runtime. They are erased: TypeScript checks what you wrote, not what arrives over the network. The next lesson is about exactly that.
+`;
+
+const CART_FIXED = code`
+      type Item = { id: string; qty: number };
+      type State = { items: Item[] };
+      type Action =
+        | { type: 'add'; id: string }
+        | { type: 'remove'; id: string }
+        | { type: 'setQty'; id: string; qty: number }
+        | { type: 'clear' };
+
+      export function cart(state: State, action: Action): State {
+        switch (action.type) {
+          case 'add': {
+            const found = state.items.find((i) => i.id === action.id);
+            return found
+              ? { items: state.items.map((i) => (i.id === action.id ? { ...i, qty: i.qty + 1 } : i)) }
+              : { items: [...state.items, { id: action.id, qty: 1 }] };
+          }
+          case 'remove':
+            return { items: state.items.filter((i) => i.id !== action.id) };
+          case 'setQty':
+            return action.qty <= 0
+              ? { items: state.items.filter((i) => i.id !== action.id) }
+              : { items: state.items.map((i) => (i.id === action.id ? { ...i, qty: action.qty } : i)) };
+          case 'clear':
+            return { items: [] };
+          default: {
+            const unhandled: never = action;
+            throw new Error('unhandled action ' + JSON.stringify(unhandled));
+          }
+        }
+      }
 `;
 
 const signatures = lesson('signatures', 'Reading Signatures, Unions & Generics', signaturesMd, [
@@ -179,7 +215,7 @@ const signatures = lesson('signatures', 'Reading Signatures, Unions & Generics',
     explanation: 'Both variants declare an `error` property; success just sets it to `null`. So `\'error\' in res` is always `true`, and every response takes the failure branch. The discriminant here is the *value* of `error`, so test `res.error !== null`, which also narrows `res` to `Failure` for the compiler. Use `in` only when the property is absent from the other variants.',
   }),
   fixEx({
-    slug: 'fix-missing-action-case', title: 'Fix: "Clear cart" does nothing', difficulty: 2, language: 'ts', skills: ['code-reading', 'debugging', 'discriminated-unions', 'reducers'],
+    slug: 'fix-missing-action-case', title: 'Fix: "Clear cart" does nothing', difficulty: 2,  tier: 'core', language: 'ts', skills: ['code-reading', 'debugging', 'discriminated-unions', 'reducers'],
     prompt: 'A teammate added a `clear` action to the cart reducer\'s union, but the button does nothing, and the compiler never complained. Read the reducer, find out why the new action falls through, and fix it so that:\n\n- `add` appends an item (or increments qty if the id exists);\n- `remove` removes by id;\n- `setQty` sets the quantity, and a qty ≤ 0 removes the item;\n- `clear` empties the cart;\n- the reducer never mutates the incoming state.\n\nAlso make it impossible for a future action to be silently ignored. (TypeScript isn\'t type-checked here, so the tests check behavior. Use a `never` check in the default branch anyway.)',
     buggy: code`
       type Item = { id: string; qty: number };
@@ -207,47 +243,52 @@ const signatures = lesson('signatures', 'Reading Signatures, Unions & Generics',
         }
       }
     `,
-    fixed: code`
-      type Item = { id: string; qty: number };
-      type State = { items: Item[] };
-      type Action =
-        | { type: 'add'; id: string }
-        | { type: 'remove'; id: string }
-        | { type: 'setQty'; id: string; qty: number }
-        | { type: 'clear' };
-
-      export function cart(state: State, action: Action): State {
-        switch (action.type) {
-          case 'add': {
-            const found = state.items.find((i) => i.id === action.id);
-            return found
-              ? { items: state.items.map((i) => (i.id === action.id ? { ...i, qty: i.qty + 1 } : i)) }
-              : { items: [...state.items, { id: action.id, qty: 1 }] };
-          }
-          case 'remove':
-            return { items: state.items.filter((i) => i.id !== action.id) };
-          case 'setQty':
-            return action.qty <= 0
-              ? { items: state.items.filter((i) => i.id !== action.id) }
-              : { items: state.items.map((i) => (i.id === action.id ? { ...i, qty: action.qty } : i)) };
-          case 'clear':
-            return { items: [] };
-          default: {
-            const unhandled: never = action;
-            throw new Error('unhandled action ' + JSON.stringify(unhandled));
-          }
-        }
-      }
-    `,
+    fixed: CART_FIXED,
     tests: [
       t('clear empties the cart', has('cart') + `assert.deepStrictEqual(mod.cart({ items: [{ id: 'a', qty: 2 }] }, { type: 'clear' }), { items: [] });`),
       t('add appends or increments', `let s = mod.cart({ items: [] }, { type: 'add', id: 'a' }); s = mod.cart(s, { type: 'add', id: 'a' }); s = mod.cart(s, { type: 'add', id: 'b' }); assert.deepStrictEqual(s, { items: [{ id: 'a', qty: 2 }, { id: 'b', qty: 1 }] });`),
       t('setQty to 0 or less removes the item', `const s = { items: [{ id: 'a', qty: 2 }, { id: 'b', qty: 1 }] }; assert.deepStrictEqual(mod.cart(s, { type: 'setQty', id: 'a', qty: 0 }), { items: [{ id: 'b', qty: 1 }] }); assert.deepStrictEqual(mod.cart(s, { type: 'setQty', id: 'b', qty: 5 }), { items: [{ id: 'a', qty: 2 }, { id: 'b', qty: 5 }] });`),
       t('remove and no mutation', `const s = Object.freeze({ items: Object.freeze([Object.freeze({ id: 'a', qty: 1 })]) }); assert.deepStrictEqual(mod.cart(s, { type: 'remove', id: 'a' }), { items: [] }); assert.deepStrictEqual(s, { items: [{ id: 'a', qty: 1 }] });`),
       t('unknown actions are not silently ignored', `assert.throws(() => mod.cart({ items: [] }, { type: 'checkout' }));`),
+      t('add and setQty leave the input untouched; setQty 1 keeps the item', `const s = Object.freeze({ items: Object.freeze([Object.freeze({ id: 'a', qty: 2 })]) }); assert.deepStrictEqual(mod.cart(s, { type: 'add', id: 'a' }), { items: [{ id: 'a', qty: 3 }] }); assert.deepStrictEqual(mod.cart(s, { type: 'add', id: 'b' }), { items: [{ id: 'a', qty: 2 }, { id: 'b', qty: 1 }] }); assert.deepStrictEqual(mod.cart(s, { type: 'setQty', id: 'a', qty: 1 }), { items: [{ id: 'a', qty: 1 }] }); assert.deepStrictEqual(s, { items: [{ id: 'a', qty: 2 }] });`),
     ],
     hints: ['The `default` branch returns `state` unchanged. Which action ends up there?', 'With `const x: never = action` in `default`, the compiler reports any union member that has no `case`.', 'Also read the prompt\'s `setQty` rule carefully: the current code never removes an item.'],
     explanation: 'A `default: return state` makes the switch "complete" in the compiler\'s eyes, so a newly added union member silently falls into it. Assigning `action` to a `never` variable in `default` turns that into a compile error (and here, a runtime throw) the moment someone forgets a case. The `setQty` rule was a second gap: reading the requirements against each `case` is how you find it.',
+  }),
+  await huntTest(null, {
+    base: CART_FIXED.replace('export function cart', 'function cart'), lang: 'ts',
+    slug: 'test-cart-reducer', title: 'Write the tests: a reducer over a union', difficulty: 2, tier: 'core', subject: 'cart.js', exports: ['cart'],
+    retrieves: 'testing-quality/test-writing/suites-judged-by-bugs-caught',
+    bugs: [
+      { name: 'lets clear fall through', replace: ["    case 'clear':\n      return { items: [] };\n", ''] },
+      { name: 'adds by pushing onto the old array', replace: ['{ items: [...state.items, { id: action.id, qty: 1 }] }', '(state.items.push({ id: action.id, qty: 1 }), state)'] },
+      { name: 'keeps an item set to quantity 0', replace: ['action.qty <= 0', 'action.qty < 0'], hidden: true },
+    ],
+    prompt: 'This is the fixed `cart(state, action)` reducer. Write tests for its promises: every action in the union has an effect (`clear` empties the cart), the state passed in is never changed (React compares by reference), and `setQty` with a quantity of 0 or less removes the item.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { cart } from './cart.js';
+
+      test('clear empties the cart', () => {
+        assert.deepEqual(cart({ items: [{ id: 'a', qty: 2 }] }, { type: 'clear' }), { items: [] });
+      });
+
+      test('add returns new state and leaves the old one untouched', () => {
+        const before = { items: [{ id: 'a', qty: 1 }] };
+        const after = cart(before, { type: 'add', id: 'b' });
+        assert.deepEqual(after, { items: [{ id: 'a', qty: 1 }, { id: 'b', qty: 1 }] });
+        assert.deepEqual(before, { items: [{ id: 'a', qty: 1 }] });
+      });
+
+      test('setQty 0 removes the item, 1 keeps it', () => {
+        const s = { items: [{ id: 'a', qty: 2 }] };
+        assert.deepEqual(cart(s, { type: 'setQty', id: 'a', qty: 0 }), { items: [] });
+        assert.deepEqual(cart(s, { type: 'setQty', id: 'a', qty: 1 }), { items: [{ id: 'a', qty: 1 }] });
+      });
+    `,
+    hints: ['One test per union member is the minimum. Which member is newest?', 'Keep the state you passed in and compare it afterwards.', 'Try the quantities on both sides of "0 or less".'],
+    explanation: 'A reducer over a union has one obvious test plan (one case per action) and one easy-to-miss promise (never change the input). The before/after comparison catches the push bug that a result-only test misses, and testing 0 next to 1 pins the removal rule at its boundary.',
   }),
   matchEx({
     slug: 'match-utility-types', title: 'Utility types in signatures', skills: ['code-reading', 'generics'],
@@ -262,7 +303,7 @@ const signatures = lesson('signatures', 'Reading Signatures, Unions & Generics',
     ],
     explanation: 'Utility types make a signature tell a story: `Omit<User, "id">` on a create function says "the server owns the id". Reading them is often faster than reading the function body.',
   }),
-  stepsEx({
+  retrieve('ts-apps/generics/generics-link-types', stepsEx({
     slug: 'walk-generic-groupby', title: 'Read a generic helper\'s signature', skills: ['code-reading', 'generics'],
     prompt: 'Read this signature before the body.\n\n' + fence(code`
       function groupBy<T, K extends PropertyKey>(items: readonly T[], keyOf: (item: T) => K): Record<K, T[]> {
@@ -278,15 +319,16 @@ const signatures = lesson('signatures', 'Reading Signatures, Unions & Generics',
     `, 'ts'),
     steps: [
       { text: '`T` appears in the input (`items: readonly T[]`) and in the output (`T[]` values), so the function **preserves** the element type: you get your own objects back, grouped.',
-        question: 'What does `K extends PropertyKey` allow `keyOf` to return?', options: ['A string, number or symbol (anything usable as an object key)', 'Only strings', 'Any value, including objects', 'Only keys of `T`'], answer: 0 },
+        question: 'What does `K extends PropertyKey` allow `keyOf` to return?', options: ['Any valid object key: string, number or symbol', 'Only strings, the way JSON object keys work', 'Any value at all, objects included', 'Only the property names of `T` itself, via keyof T'], answer: 0 },
       { text: '`PropertyKey` is `string | number | symbol`, the types that can be object keys. If `tickets` have `status: "open" | "closed"`, then `K` is inferred as `"open" | "closed"`.',
-        question: 'Given that, what is the type of `byStatus`?', options: ['`Record<"open" | "closed", Ticket[]>`', '`Record<string, Ticket[]>`', '`Ticket[][]`', '`Map<string, Ticket[]>`'], answer: 0 },
+        question: 'Given that, what is the type of `byStatus`?', options: ['`Record<"open" | "closed", Ticket[]>`', '`Partial<Record<"open" | "closed", Ticket[]>>`', '`Ticket[][]`', '`Map<string, Ticket[]>`'], answer: 0 },
       { text: 'The return type says **every** status key maps to an array. But look at the body: a key is only created when an item has it.',
-        question: 'If no ticket is closed, what is `byStatus.closed` at runtime?', options: ['`undefined`, even though the type says `Ticket[]`', '`[]`', 'It throws', '`null`'], answer: 0 },
+        question: 'If no ticket is closed, what is `byStatus.closed` at runtime?', options: ['`undefined`, though the type says `Ticket[]`', '`[]`, since every status starts as an empty array', 'It throws a TypeError on the missing key', '`null`'], answer: 0 },
       { text: 'The `as Record<K, T[]>` on line 2 is a small lie: the object starts empty, so missing groups are `undefined`. Callers should write `byStatus.closed ?? []`. When you see `as` in a function you are reading, ask what promise it makes that the code doesn\'t keep.' },
     ],
     explanation: 'A signature tells you the contract; an `as` inside the body tells you where the contract may be stretched. Reading both is how you avoid `undefined.length` crashes in code whose types look perfect.',
-  }),
+  })),
+  EXPLAIN_BACKS['types-as-docs/signatures'],
 ]);
 
 // ---------------------------------------------------------------- lesson 2: type lies
@@ -305,6 +347,8 @@ const LIES = code`
 
 const liesMd = `
 ## Types are erased: they describe intent, not data
+
+> **Recap** from [Runtime validation](/lesson/ts-apps/modeling/runtime-validation): data you did not create is unknown until a runtime check proves its shape. This lesson reads code that skipped that step and traces what the runtime really holds.
 
 TypeScript types disappear when the code runs. Everything after the colon, every \`as\`, and every \`!\` is deleted, and what is left is plain JavaScript. So a type is only as true as the code that produced the value. Four places to distrust when you read:
 
@@ -357,7 +401,15 @@ const PROFILE = code`
 `;
 
 const lies = lesson('type-lies', 'When Types Lie: `as`, `!`, `any` & JSON', liesMd, [
-  await tracedOut({
+  retrieve('ts-basics/unions-narrowing/unknown-not-any', quiz({
+    slug: 'quiz-response-unknown', title: 'Typing what the server sent', difficulty: 1, tier: 'core', skills: ['type-narrowing', 'code-reading'],
+    prompt: 'A client reads `const body = await res.json()`. Before anything checks it, which type should `body` have?',
+    options: ['`unknown`, so every use must narrow it first', '`any`, because JSON can hold any shape at all', '`TicketDto[]`, the type the API documentation promises', '`object`, since a JSON body is always an object'],
+    answer: 0,
+    hints: ['Which type makes the compiler force a check before you read a field?'],
+    explanation: 'Data you did not create is `unknown` until a real check narrows it. `any` switches checking off, and annotating the documented type is a promise nothing verified. This client casts `res.body as T`, which is exactly the trust gap the hunts below exploit.',
+  })),
+  retrieve('ts-apps/modeling/parse-untrusted-data', await tracedOut({
     slug: 'trace-json-as', title: 'What really arrived', difficulty: 2, language: 'ts', skills: ['code-reading', 'type-narrowing'],
     prompt: 'The types claim that `count` is a number and `tags` is an array. Predict the output.',
     code: code`
@@ -375,7 +427,7 @@ const lies = lesson('type-lies', 'When Types Lie: `as`, `!`, `any` & JSON', lies
     trace: { title: 'casted JSON at runtime', probes: { 6: ['stats', 'typeof stats.count', 'typeof stats.tags'] } },
     hints: ['`as Stats` performs no conversion. `"7"` is still a string.', '`.length` and `.includes` also exist on strings.', 'A missing key in a `Record<string, number>` is `undefined`, and number + undefined is NaN.'],
     explanation: '`"7" + 1` concatenates to `71`, while `"7" * 2` coerces to `14`. `tags` is the **string** `"urgent"`, so `.length` is 6, and `.includes` checks substrings (`true`). The code "works" on the wrong type, which is the dangerous part. `meta.likes` is missing, so the sum is `NaN`. The last line confirms `tags` is a string.',
-  }),
+  })),
   await spotFix({
     slug: 'spot-mass-assignment', title: 'Users can make themselves admin', lang: 'ts', skills: ['code-reading', 'debugging', 'authorization', 'crud-validation'],
     prompt: 'A security report: sending `{ "name": "Kim", "role": "admin" }` to the profile endpoint makes the user an admin. The type `ProfileUpdate` has no `role` field, so the author believed this was impossible. Click the line that lets `role` through.',
@@ -439,7 +491,7 @@ const lies = lesson('type-lies', 'When Types Lie: `as`, `!`, `any` & JSON', lies
     explanation: '`find` returns `undefined` for an unknown SKU, and the `!` on line 13 told the compiler to pretend otherwise, so line 14 reads `.active` of `undefined`. Notice that the crash surfaces on line 14, but it is *caused* on line 13, where the `!` threw away the compiler\'s warning. Removing the `!` makes the compiler point at the gap, and `!product?.active` treats a missing product like an inactive one.',
   }),
   fixEx({
-    slug: 'fix-parse-order', title: 'Fix: parse instead of cast', difficulty: 3, language: 'ts', skills: ['code-reading', 'type-narrowing', 'crud-validation'],
+    slug: 'fix-parse-order', title: 'Fix: parse instead of cast', difficulty: 3, tier: 'core', language: 'ts', skills: ['code-reading', 'type-narrowing', 'crud-validation'],
     prompt: 'The orders webhook uses `JSON.parse(body) as Order`, and bad payloads have corrupted reports (string totals, string dates). Replace the cast with real parsing. `parseOrder(body: string)` must return:\n\n- `{ ok: true, order }`, where `order` is `{ id: string, total: number, placedAt: Date, coupon?: string }`. Accept `total` only as a finite number ≥ 0, and `placedAt` only as a string that parses to a valid date. `coupon` is optional, but must be a string if present. Extra fields are **dropped**.\n- `{ ok: false, error }` with `error` exactly one of `"invalid json"`, `"id"`, `"total"`, `"placedAt"`, `"coupon"`: the **first** problem, checked in that order.',
     buggy: code`
       type Order = { id: string; total: number; placedAt: Date; coupon?: string };
@@ -477,6 +529,7 @@ const lies = lesson('type-lies', 'When Types Lie: `as`, `!`, `any` & JSON', lies
       t('string total is rejected', `assert.deepStrictEqual(mod.parseOrder('{"id":"o1","total":"12.5","placedAt":"2026-03-01"}'), { ok: false, error: 'total' });`),
       t('bad JSON and non-objects', `assert.deepStrictEqual(mod.parseOrder('{nope'), { ok: false, error: 'invalid json' }); assert.deepStrictEqual(mod.parseOrder('[1]'), { ok: false, error: 'invalid json' }); assert.deepStrictEqual(mod.parseOrder('null'), { ok: false, error: 'invalid json' });`),
       t('first problem wins, in order', `assert.deepStrictEqual(mod.parseOrder('{"total":-1,"placedAt":"x"}'), { ok: false, error: 'id' }); assert.deepStrictEqual(mod.parseOrder('{"id":"a","total":-1,"placedAt":"x"}'), { ok: false, error: 'total' }); assert.deepStrictEqual(mod.parseOrder('{"id":"a","total":1,"placedAt":"not a date"}'), { ok: false, error: 'placedAt' }); assert.deepStrictEqual(mod.parseOrder('{"id":"a","total":1,"placedAt":"2026-01-01","coupon":5}'), { ok: false, error: 'coupon' });`),
+      t('a bad date is reported before a bad coupon', `assert.deepStrictEqual(mod.parseOrder('{"id":"a","total":1,"placedAt":"x","coupon":5}'), { ok: false, error: 'placedAt' });`),
       t('extra fields are dropped and coupon stays optional', `const r = mod.parseOrder('{"id":"a","total":0,"placedAt":"2026-01-01","role":"admin"}'); assert.equal(r.ok, true); assert.deepStrictEqual(Object.keys(r.order).sort(), ['id', 'placedAt', 'total']);`),
     ],
     hints: ['Parse into `unknown`, then narrow one field at a time with `typeof` checks.', 'Build a **new** object containing only the allowed fields. Never return the parsed object itself.', 'Convert `placedAt` with `new Date(...)` only after checking `Date.parse` is not `NaN`.'],
@@ -522,6 +575,7 @@ const lies = lesson('type-lies', 'When Types Lie: `as`, `!`, `any` & JSON', lies
     back: 'They are erased. None of them checks or converts anything at runtime. Only real code (`typeof`, `instanceof`, `in`, `Array.isArray`, schema validators) can prove a value\'s shape.',
     explanation: 'This one fact explains most TypeScript bugs that "can\'t happen".',
   }),
+  EXPLAIN_BACKS['types-as-docs/type-lies'],
 ]);
 
 export default module_(M, 'Types as Documentation (and Where They Lie)', [signatures, lies]);

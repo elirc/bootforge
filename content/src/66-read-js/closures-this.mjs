@@ -1,5 +1,6 @@
 import { lesson, module_, matchEx, stepsEx, flashcard, code } from '../_lib.mjs';
 import { spotFix, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { finishLesson } from './finish.mjs';
 
 const C = 'read-js';
 const M = 'closures-this';
@@ -30,6 +31,8 @@ const LIMITER = code`
 
 const closuresMd = `
 ## A closure is a function plus the variables it can still see
+
+> **Recap** from [Closures](/lesson/functions-deep/higher-order/closures): a closure keeps the variables of the scope it was created in, so each factory call gets its own state and a callback can keep reading an old value. This lesson reads caches, limiters and handlers for what they actually captured.
 
 When a function is created inside another function, it keeps access to the variables of the outer call, even after that call has returned. Reading closure-heavy code (factories, middleware, hooks, rate limiters, memo caches) gets easy once you ask one question: **which call created this variable, and who else shares it?**
 
@@ -189,7 +192,7 @@ const closures = lesson('closures', 'Closures, Caches & Captured Values', closur
     explanation: '`saved` is declared at module level (line 1), so every box increments the same counter. `drafts` is declared inside the factory, so it is per box, which is why `list()` still looks right and hides the bug. Move the counter inside the factory: each call then gets its own `saved`.',
   }),
   fixEx({
-    slug: 'fix-debounce-latest-args', title: 'Fix: the debounced search uses an old query', difficulty: 2, skills: ['code-reading', 'debugging', 'closures'],
+    slug: 'fix-debounce-latest-args', title: 'Fix: the debounced search uses an old query', difficulty: 2, tier: 'core', skills: ['code-reading', 'debugging', 'closures'],
     prompt: 'A search box debounces input: after the user stops typing for `wait` ms, `fn` should run **once**, with the **latest** arguments. Users report that searches run for what they typed first, and sometimes run twice. The scheduler is injected (`timers.set(fn, ms)` returns an id, `timers.clear(id)`) so tests control time. Fix `debounce` so that:\n\n- several calls within `wait` cause exactly one `fn` call, with the last call\'s arguments,\n- a call after the quiet period starts a new cycle,\n- `cancel()` drops a pending call.',
     buggy: code`
       export function debounce(fn, wait, timers) {
@@ -314,6 +317,7 @@ const closures = lesson('closures', 'Closures, Caches & Captured Values', closur
     explanation: 'This one check finds most shared-state bugs in factories, hooks and middleware.',
   }),
 ]);
+await finishLesson(closures, 'closures-this/closures', { retrieves: { 'spot-shared-counter': 'functions-deep/higher-order/closure-per-instance-state', 'spot-memo-key': 'functions-deep/higher-order/stale-closure' } });
 
 // ---------------------------------------------------------------- lesson 4: this
 const STORE = code`
@@ -348,6 +352,8 @@ const STORE = code`
 const thisMd = `
 ## \`this\` is decided by the call, not by where the function was written
 
+> **Recap** from [this and methods](/lesson/functions-deep/applied-patterns/this-and-methods): \`this\` is set by the call site, and an arrow function uses the \`this\` around it. This lesson hunts for the calls in real code that pass a method without its object.
+
 For a normal \`function\` or class method, \`this\` is set **at call time**:
 
 | how it is called | \`this\` is |
@@ -369,7 +375,7 @@ ${await traceViz({
   code: STORE,
   probes: { 7: ['this === store', 'sku'], 8: ['this.items'], 21: ['typeof add'], 26: ['typeof bound'] },
   notes: {
-    7: ['Called as `store.add(...)`, so `this` is `store`.', 'Called as plain `add(...)`: `this` is `undefined`, and the next line throws.', 'The bound copy always uses `store`.'],
+    7: ['Called as `store.add(...)`, so `this` is `store`.', 'Called as plain `add(...)`: `this` is `undefined`, so this very line throws when it reads `this.items`.', 'The bound copy always uses `store`.'],
     8: ['The arrow callback inside `forEach` uses the method\'s `this`, so it can read `this.items`.', 'The arrow still sees the right `this`.'],
     21: '`add` is the same function as `store.add`, detached from `store`.',
   },
@@ -628,5 +634,6 @@ const thisBinding = lesson('this-binding', '`this`, Methods & Callbacks', thisMd
     explanation: 'Errors about `this` are found by listing call sites, not by staring at the method body. The exact message tells you what `this` was: reading a property of `undefined` means a detached call, and "not iterable" means the wrong object.',
   }),
 ]);
+await finishLesson(thisBinding, 'closures-this/this-binding', { retrieves: { 'spot-function-callback-this': 'functions-deep/applied-patterns/this-is-call-site', 'walk-find-this-call-sites': 'functions-deep/higher-order/callback-contract' } });
 
 export default module_(M, 'Closures, `this` & Callbacks', [closures, thisBinding]);

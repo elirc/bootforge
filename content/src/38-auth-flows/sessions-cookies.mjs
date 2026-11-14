@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, CLOCK, sha256hex } from './_auth.mjs';
+import { t, has, ref, S, CLOCK, sha256hex, explainBack } from './_auth.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 const M = 'sessions-cookies';
 
@@ -13,7 +14,7 @@ Cookies travel in two different headers, and they look nothing alike:
 - The server sends **\`Set-Cookie\`**, one header per cookie: \`sid=abc123; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600\`. Everything after the first \`;\` is an **attribute** telling the browser how to store and send the cookie.
 - The browser sends back **\`Cookie\`**, one header holding only \`name=value\` pairs: \`sid=abc123; theme=dark\`. Attributes are never echoed back, so the server cannot tell from a request whether a cookie was marked Secure.
 
-**Security & Auth Basics** introduced HttpOnly, Secure, and SameSite. Here you implement the header mechanics yourself, because session code is only as safe as the cookie that carries the session id.
+HttpOnly, Secure, and SameSite each close a different theft route (script access, plain-HTTP sniffing, cross-site sending). Here you implement the header mechanics yourself, because session code is only as safe as the cookie that carries the session id. The CSRF lesson later in the course builds on SameSite.
 
 ## Attributes that matter for auth
 
@@ -76,13 +77,14 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
     slug: 'worked-parse-cookie',
     title: 'Parsing a messy Cookie header',
     prompt: 'Goal: turn `" a=1;b=x%20y; ;=bad; a=2; token=e30="` into `{ a: "1", b: "x y", token: "e30=" }`.',
+    tier: 'core',
     steps: [
       { text: 'Split on `;` and trim each piece: `["a=1", "b=x%20y", "", "=bad", "a=2", "token=e30="]`.',
         question: 'What should happen to `""` and `"=bad"`?', options: ['Skip both; neither has a name', 'Store them under an empty name', 'Throw an error'], answer: 0 },
       { text: 'A piece with no `=` or with `=` at index 0 has no name, so we skip it. Headers in the wild are messy, and a parser that throws turns one bad cookie into a 500 for every request.',
         question: '`a` appears twice. Which value wins?', options: ['The first, "1"', 'The last, "2"', 'Both, as an array'], answer: 0 },
       { text: 'Keep the first occurrence. Browsers order cookies with the longest matching path first, so the first one is the most specific. Now decode values: `x%20y` becomes `x y`.',
-        question: 'What should happen if a value is `%E0%A4%A` (broken percent-encoding)?', options: ['Keep the raw value instead of throwing', 'Throw URIError', 'Drop the whole header'], answer: 0 },
+        question: 'What should happen if a value is `%E0%A4%A` (broken percent-encoding)?', options: ['Keep the raw, undecoded text as the cookie value', 'Throw a URIError so the request fails with a 400', 'Drop the whole header and treat the user as logged out'], answer: 0 },
       { text: 'Wrap `decodeURIComponent` in try/catch and fall back to the raw text. Result: `{ a: "1", b: "x y", token: "e30=" }`. Splitting at the first `=` kept the trailing `=` of `e30=`.' },
     ],
     hints: ['A parser of untrusted input should skip garbage, not crash on it.'],
@@ -101,6 +103,7 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
       { args: [''], expect: {} },
       { args: ['flag'], expect: {} },
       { args: ['empty=; x=1'], expect: { empty: '', x: '1' } },
+      { args: ['q=""; r="a"'], expect: { q: '', r: 'a' } },
     ],
     starter: S('parseCookies(header)'),
     solution: code`
@@ -380,7 +383,11 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
         const jar2 = mod.createCookieJar();
         jar2.receive('k=v', { now: 0, secure: true });
         jar2.receive('k=; Max-Age=0', { now: 1, secure: true });
-        assert.equal(jar2.header({ path: '/', now: 2, secure: true }), '');`),
+        assert.equal(jar2.header({ path: '/', now: 2, secure: true }), '');
+        jar2.receive('short=1; Max-Age=1', { now: 0, secure: true });
+        assert.equal(jar2.header({ path: '/', now: 500, secure: true }), 'short=1', 'Max-Age=1 lives for one second');
+        jar2.receive('=noname; Path=/', { now: 0, secure: true });
+        assert.equal(jar2.header({ path: '/', now: 500, secure: true }), 'short=1', 'a cookie without a name is ignored');`),
       t('path matching and ordering', `${has('createCookieJar')}
         const jar = mod.createCookieJar();
         jar.receive('a=root', { now: 0, secure: true });
@@ -413,6 +420,7 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
         { args: [jar, { path: '/shop/item', secure: true, now: 0, fromScript: true }], expect: 'cart=3; theme=dark' },
         { args: [jar, { path: '/', secure: false, now: 0, fromScript: false }], expect: 'theme=dark' },
         { args: [jar, { path: '/shopping', secure: true, now: 6000, fromScript: false }], expect: 'sid=s1' },
+        { args: [jar, { path: '/', secure: true, now: 5000, fromScript: false }], expect: 'sid=s1' },
         { args: [[], { path: '/', secure: true, now: 0, fromScript: false }], expect: '' },
       ];
     })(),
@@ -436,6 +444,18 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
     explanation: 'Four independent filters decide visibility, and a two-key sort decides order. The `fromScript` case shows exactly what HttpOnly buys you: an XSS payload reading `document.cookie` never sees the session id.',
     skills: ['http-semantics', 'data-transformation'],
   }),
+  explainBack({
+    slug: 'explain-session-cookie-flags',
+    title: 'Explain it: the hardened session cookie',
+    prompt: 'explain what `HttpOnly`, `Secure` and `SameSite=Lax` each protect on a session cookie, and why a logout cookie must repeat the original `Path`.',
+    points: [
+      ['three-routes', 'Names a different threat per flag: script reads (HttpOnly), plain-HTTP sniffing (Secure), cross-site sending (SameSite).'],
+      ['path-identity', 'A cookie is identified by name, domain and path, so a deletion with another Path deletes nothing.'],
+    ],
+    answer: 'HttpOnly hides the cookie from document.cookie, so an XSS payload cannot read the session id; Secure keeps it off plain HTTP; SameSite=Lax stops the browser from attaching it to cross-site form posts. The browser keys cookies by name, domain and path, so a logout with another Path leaves the old one alive.',
+    explanation: 'Each attribute closes one route; together they are the baseline for any session cookie. Mismatched deletion cookies are the most common "logout does not log me out" bug.',
+    skills: ['authentication', 'http-semantics'],
+  }),
 ]);
 
 // ---------- Lesson 2: server-side sessions ----------
@@ -443,7 +463,7 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
 const sessionStore = lesson('session-store', 'Server-side sessions done right', `
 ## Beyond a Map of ids
 
-In **Security & Auth Basics** you modeled sessions as pure functions: create, look up, destroy, rotate. A production session store needs four more properties.
+A server-side session is a record keyed by a random id that the cookie carries: create it at login, look it up on every request, destroy it at logout. A production session store needs four properties.
 
 1. **Unguessable ids.** At least 128 bits from \`randomBytes\`, encoded as base64url.
 2. **Hashed at rest.** Store \`sha256(sid)\` as the key, not the sid itself. If the sessions table leaks (a backup, a log, a SQL injection), the attacker gets hashes they cannot present as cookies. SHA-256 is fine here, unlike for passwords, because a 128-bit random id cannot be brute-forced.
@@ -487,7 +507,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
   quiz({
     slug: 'quiz-idle-vs-absolute',
     prompt: 'An attacker steals a session cookie and sends a request every 5 minutes to keep it alive. Which control eventually kills the session?',
-    options: ['The absolute timeout, measured from createdAt', 'The idle timeout, measured from lastSeenAt', 'HttpOnly', 'SameSite=Lax'],
+    options: ['The absolute timeout, measured from createdAt, which never moves', 'The idle timeout, measured from the last request (lastSeenAt)', 'The HttpOnly flag on the session cookie', 'Rotating the session id on every single request'],
     answer: 0,
     hints: ['Which timestamp does the attacker keep refreshing?'],
     skills: ['authentication'],
@@ -497,13 +517,14 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
     slug: 'worked-session-lookup',
     title: 'Tracing a session through time',
     prompt: 'Policy: idle 30 min, absolute 8 h. A session was created at 09:00. Predict its state at each request.',
+    tier: 'core',
     steps: [
       { text: 'Requests arrive at 09:10, 09:35, and 10:00. Each one is within 30 minutes of the previous, so each lookup succeeds and sets `lastSeenAt` to the request time.',
         question: 'The next request comes at 10:45. What happens?', options: ['Rejected: 45 minutes idle exceeds 30', 'Accepted: under 8 hours since creation', 'Accepted and createdAt resets'], answer: 0 },
       { text: 'Idle time is measured from `lastSeenAt` (10:00), so 10:45 is 45 minutes idle. The session is deleted and the user logs in again at 10:46, getting a **new** session created at 10:46.',
-        question: 'The user stays busy (a request every 10 min) all day. When does that session end?', options: ['18:46, eight hours after 10:46', 'Never, while active', '11:16'], answer: 0 },
+        question: 'The user stays busy (a request every 10 min) all day. When does that session end?', options: ['18:46: eight hours after the new 10:46 login', 'Never, as long as requests keep arriving', '17:00, eight hours after the first login at 09:00'], answer: 0 },
       { text: 'The absolute timeout counts from `createdAt` = 10:46, so at 18:46 the session ends even though the user was active a moment ago. That inconvenience is the price of bounding a stolen cookie\'s lifetime.',
-        question: 'At 14:00 the user changes their role to admin, and the session id is rotated. What should the new session\'s createdAt be?', options: ['10:46, kept from the old session', '14:00', 'Unset'], answer: 0 },
+        question: 'At 14:00 the user changes their role to admin, and the session id is rotated. What should the new session\'s createdAt be?', options: ['10:46, kept from the old session', '14:00, because a new id means a new session', 'Unset until the next request touches it'], answer: 0 },
       { text: 'Rotation changes the **id**, not the session\'s age. Keeping `createdAt` means rotation cannot be used to extend a session past its absolute limit.' },
     ],
     hints: ['Each timeout has its own reference timestamp.'],
@@ -567,6 +588,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
       { args: [{ createdAt: 0, lastSeenAt: 0, revoked: true }, 1, { idleMs: 1000, absoluteMs: 5000 }], expect: 'revoked' },
       { args: [null, 1, { idleMs: 1000, absoluteMs: 5000 }], expect: 'missing' },
       { args: [{ createdAt: 0, lastSeenAt: 0, revoked: false }, 9999, { idleMs: 1000, absoluteMs: 5000 }], expect: 'absolute-expired' },
+      { args: [{ createdAt: 0, lastSeenAt: 0, revoked: true }, 9999, { idleMs: 1000, absoluteMs: 5000 }], expect: 'revoked' },
     ],
     starter: S('sessionStatus(session, now, { idleMs, absoluteMs })'),
     solution: code`
@@ -700,7 +722,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
     explanation: 'Line 6 stores under `sha256(sid)`, but line 10 looks up the raw `sid`, which is never a key. Every read and write must go through the same key function: `sessions.get(sha256(sid))`.',
     skills: ['debugging', 'tokens'],
   }),
-  fnEx({
+  pureFnEx({
     slug: 'revoke-others',
     title: 'Log out other devices',
     prompt: 'Export `revokeOthers(sessions, userId, keepKey)`. `sessions` is an array of `{ key, userId }`. Return a new array without that user\'s sessions, except the one whose key is `keepKey` (the device the user is on). Other users\' sessions are untouched. Keep the original order.',
@@ -867,6 +889,18 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
     explanation: 'Following a single hop keeps lookups cheap and stops chains of old ids from staying useful. Every hop target is checked for liveness on its own, because a replacement can expire or be revoked independently.',
     skills: ['tokens'],
   }),
+  explainBack({
+    slug: 'explain-two-timeouts',
+    title: 'Explain it: two timeouts and a hashed key',
+    prompt: 'explain why a session store needs both an idle and an absolute timeout, and why it stores `sha256(sid)` instead of the raw id.',
+    points: [
+      ['reference-points', 'Idle counts from lastSeenAt (activity refreshes it); absolute counts from createdAt, which never moves, so a kept-alive stolen cookie still dies.'],
+      ['hash-at-rest', 'A leaked table of hashes cannot be replayed as cookies; a fast hash is enough because the id has 128+ random bits.'],
+    ],
+    answer: 'The idle timeout ends abandoned sessions, but an attacker who keeps sending requests refreshes lastSeenAt forever; the absolute timeout counts from createdAt, which never moves, so every session ends. Storing sha256(sid) means a leaked sessions table holds nothing a browser can present.',
+    explanation: 'Two reference timestamps bound a session two ways. Hashing at rest is the password-storage idea made cheap by the id\'s entropy.',
+    skills: ['authentication', 'tokens'],
+  }),
 ]);
 
 // ---------- Lesson 3: login and logout handlers ----------
@@ -927,9 +961,9 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
     slug: 'quiz-uniform-error',
     prompt: 'Which pair of login responses avoids user enumeration?',
     options: [
-      'Both unknown email and wrong password return 401 "Invalid email or password"',
+      'Both cases return the same 401 with "Invalid email or password" as the message',
       'Unknown email returns 404 "No such user"; wrong password returns 401 "Wrong password"',
-      'Unknown email returns 200 with an empty body; wrong password returns 401',
+      'Unknown email returns 200 with an empty body, and a wrong password returns 401',
       'Both return 500 to confuse attackers',
     ],
     answer: 0,
@@ -951,13 +985,14 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
     slug: 'worked-login-handler',
     title: 'Building a safe login handler',
     prompt: 'Goal: a `login(deps, body)` that leaks nothing about which emails exist.',
+    tier: 'core',
     steps: [
       { text: 'First draft: `const user = users.get(email); if (!user) return fail(); if (!verify(pw, user.hash)) return fail();`. Both paths return the same message.',
-        question: 'Is the response now indistinguishable for unknown and known emails?', options: ['No; the unknown path skips the slow verify, so it is much faster', 'Yes; the messages match'], answer: 0 },
+        question: 'Is the response now indistinguishable for unknown and known emails?', options: ['No: unknown emails skip the slow scrypt verify entirely', 'Yes: the status and the message are identical', 'Yes, as long as the response is served over HTTPS'], answer: 0 },
       { text: 'Unknown emails return in microseconds, while known ones spend about 100 ms in scrypt. Fix: always run verify, against `user ? user.hash : dummyHash`. The dummy is a real scrypt record of a random password, created at startup.',
-        question: 'A request arrives with `email: "  Ana@X.com "`. The stored key is `ana@x.com`. What should the handler do?', options: ['Normalize with trim + toLowerCase before lookup', 'Treat it as unknown', 'Reject with 400'], answer: 0 },
+        question: 'A request arrives with `email: "  Ana@X.com "`. The stored key is `ana@x.com`. What should the handler do?', options: ['Trim and lowercase it, then look it up', 'Treat it as an unknown email and run the dummy verify', 'Reject it with a 400 because the email has spaces'], answer: 0 },
       { text: 'Normalize first so the same person always maps to one account. Then check that the body has non-empty strings; a missing field is a 400, not a 401, because the request itself is malformed.',
-        question: 'Verification succeeds. Which session id should be used?', options: ['A new one from createSession', 'The sid already in the request cookie, if any'], answer: 0 },
+        question: 'Verification succeeds. Which session id should be used?', options: ['A new one from createSession', 'The sid already in the request cookie, if any', 'The user id, so each user has exactly one session'], answer: 0 },
       { text: 'Always issue a fresh session at login. Reusing an id that arrived before authentication is exactly the **session fixation** attack. The finished handler validates, normalizes, verifies (dummy or real), responds uniformly, and issues a new session.' },
     ],
     hints: ['Look for differences in work done, not just in messages.'],
@@ -1030,7 +1065,8 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
         assert.equal(sessions, 0);`),
       t('a known password never works through the dummy path', `${has('login')}
         const deps = { users: new Map(), dummyHash: 'H(dummy)', verify: (pw, h) => h === 'H(' + pw + ')', createSession: () => 'x' };
-        assert.equal(mod.login(deps, { email: 'ghost@x.com', password: 'dummy' }).status, 401);`),
+        assert.equal(mod.login(deps, { email: 'ghost@x.com', password: 'dummy' }).status, 401);
+        assert.equal(mod.login(deps, { email: 'g@x.com', password: 'x' }).status, 401, 'a one-character password is present, so this is a 401, not a 400');`),
       t('malformed bodies are 400', `${has('login')}
         let calls = 0; const deps = { users: new Map(), dummyHash: 'd', verify: () => { calls++; return false; }, createSession: () => 'x' };
         for (const body of [{}, { email: 'a@x.com' }, { email: '', password: 'p' }, { email: 'a@x.com', password: 42 }, null])
@@ -1076,7 +1112,7 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
     explanation: 'Line 3 returns before the slow `verify`, so unknown emails respond about 60x faster. The fix is to remove the early return and verify against a dummy hash when `user` is undefined, then fail if either check failed.',
     skills: ['debugging', 'authentication'],
   }),
-  fnEx({
+  pureFnEx({
     slug: 'record-attempt',
     title: 'Track failed attempts immutably',
     prompt: 'Export `recordAttempt(state, key, success, now, windowMs)`. `state` maps key to `{ failures, firstAt }`. Return a **new** state object (do not mutate). On success, remove the key. On failure: if an entry exists and `now - firstAt < windowMs`, increment `failures`; otherwise start a new entry `{ failures: 1, firstAt: now }`.',
@@ -1287,6 +1323,18 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
     hints: ['Keep two variables across the map: failures and nextAllowedAt.', 'A throttled attempt changes nothing, not even the failure count.'],
     explanation: 'Replaying events through the policy shows how it behaves over time without a server or a clock. Note that throttled attempts do not count as failures, so an attacker hammering during a delay gains nothing and loses nothing.',
     skills: ['rate-limiting', 'reducers'],
+  }),
+  explainBack({
+    slug: 'explain-uniform-login',
+    title: 'Explain it: a login that leaks nothing',
+    prompt: 'explain how a login handler avoids user enumeration through both its responses and its timing, and why it issues a brand-new session id on success.',
+    points: [
+      ['same-response', 'Unknown email and wrong password return the same status and message.'],
+      ['same-work', 'Verify always runs once, against a dummy hash for unknown users, so timing matches.'],
+      ['fresh-session', 'A new id at login defeats session fixation (an id planted before login is worthless).'],
+    ],
+    answer: 'Both failure kinds return the same 401 and message, and verify always runs once, against a dummy scrypt hash when the email is unknown, so neither the body nor a stopwatch reveals which emails exist. Success creates a new session id, so an id an attacker planted before login never becomes authenticated.',
+    explanation: 'Enumeration leaks through every observable difference, timing included. Session fixation is defeated by never promoting a pre-login id.',
   }),
 ]);
 

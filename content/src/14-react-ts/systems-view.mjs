@@ -1,7 +1,7 @@
 // Systems view: typed React data layers over flaky networks and versioned services.
 // Networks, servers, and clocks are SIMULATED with plain data; random sources are injected.
 import { lesson, quiz, outputEx, writtenEx, code } from '../_lib.mjs';
-import { tsFnEx, tsPureFnEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsPureFnEx } from './_shared.mjs';
 
 const SD = 'system-design';
 
@@ -9,8 +9,6 @@ export default lesson(
   'systems-view',
   'Systems view: typed React data at scale',
   `
-${TS_CONVENTION}
-
 ## Types stop at the network boundary
 
 Inside one TypeScript program the compiler checks every call. Between a browser and a fleet of servers, nothing does.
@@ -86,39 +84,6 @@ down its neighbours.
         'Type assertions disappear when TypeScript compiles to JavaScript, so the wrong shape sits in state until something crashes later. Only a runtime check at the boundary (a parser returning a Result) actually protects state, and it fails close to the cause instead of three components away.',
     }),
     quiz({
-      slug: 'quiz-version-skew',
-      title: 'Rolling deploys and old tabs',
-      skills: [SD, 'type-narrowing'],
-      prompt:
-        'The API team wants to rename `name` to `displayName` on `/users/:id`. Browser tabs stay open for days, and deploys roll out server by server. What is the safe plan?',
-      options: [
-        'Rename it in one deploy; clients will reload eventually',
-        'Add `displayName` next to `name`, read `displayName ?? name`, remove `name` last',
-        'Ship clients that read `displayName` first, then rename the field in one server deploy',
-        'Make the field optional in the interface',
-      ],
-      answer: 1,
-      hints: ['During the rollout, which server versions can an old tab talk to?'],
-      explanation:
-        'Expand, migrate, contract: the same pattern as database migrations, applied to an API contract. A tolerant reader handles both shapes, so neither old servers nor old clients break while versions are mixed. `name` is removed only after old clients are gone. Shipping `displayName`-only clients first breaks them against servers the rollout has not reached yet.',
-    }),
-    quiz({
-      slug: 'quiz-refreshing-state',
-      title: 'Why a refreshing variant?',
-      skills: [SD, 'discriminated-unions'],
-      prompt: 'Why does a production `RemoteData<T>` union often have `{ status: "refreshing"; data: T }` instead of reusing `{ status: "loading" }` for refetches?',
-      options: [
-        'So a refetch keeps showing the current data, and the type proves it is there',
-        'Because a union can have only one payload-free variant, and `idle` already is one',
-        'To make the reducer shorter',
-        'Because refetches never fail',
-      ],
-      answer: 0,
-      hints: ['What does the user see during a refetch if the state goes back to loading?'],
-      explanation:
-        'Refetches happen constantly (focus, polling, invalidation). Carrying `data` in a refreshing variant keeps the screen stable instead of flashing a spinner, and because the variant requires `data: T`, a component that switches on status can render it without a null check.',
-    }),
-    quiz({
       slug: 'quiz-retry-which',
       title: 'Which failures deserve a retry?',
       skills: [SD, 'reliability'],
@@ -168,22 +133,6 @@ down its neighbours.
       hints: ['Follow each status to its case; for failure check whether data is null.'],
       explanation:
         'A failed refresh still has the previous data, so the UI shows it with an error banner; only a failure with no data shows a bare error. Each variant carries exactly the fields its rendering needs, so the switch never touches a field that might be missing.',
-    }),
-    outputEx({
-      slug: 'output-backoff-jitter',
-      title: 'Predict the output: backoff with injected jitter',
-      language: 'ts',
-      skills: [SD, 'reliability'],
-      code: code`
-        function backoff(attempt: number, base: number, cap: number, rand: number): number {
-          return Math.floor(rand * Math.min(cap, base * 2 ** attempt));
-        }
-        const rands = [0.5, 0.5, 0.25, 0.9, 0.1];
-        console.log(rands.map((r, attempt) => backoff(attempt, 100, 1000, r)).join(' '));
-      `,
-      hints: ['Ceilings are 100, 200, 400, 800, then capped at 1000.'],
-      explanation:
-        'The ceilings double (100, 200, 400, 800) until the cap (1000); jitter picks a point below each ceiling: 50, 100, 100, 720, 100. Jitter spreads thousands of clients that failed at the same instant so their retries do not hit the recovering server in one synchronized wave.',
     }),
     tsFnEx({
       slug: 'parse-user',
@@ -236,86 +185,6 @@ down its neighbours.
       hints: ['Reject non-objects, null, and arrays first.', 'Normalize a missing email to null before checking its type.'],
       explanation:
         'Parsing at the boundary turns an untrusted `unknown` into a value the rest of the app can trust. Treating a missing field as null is a tolerant reader: the client works against both the old API version (no email) and the new one, which is exactly what a rolling deploy requires.',
-    }),
-    tsFnEx({
-      slug: 'classify-status',
-      title: 'Classify a response for retry policy',
-      skills: [SD, 'reliability'],
-      prompt: code`
-        Export \`classify(status: number | null): 'ok' | 'retry' | 'auth' | 'fatal'\`.
-        - \`null\` means the connection dropped or timed out: \`'retry'\`
-        - 200-299: \`'ok'\`
-        - 408, 429, and every status >= 500: \`'retry'\`
-        - 401: \`'auth'\` (refresh credentials, do not repeat blindly)
-        - anything else (other 4xx, 3xx, 1xx): \`'fatal'\`
-      `,
-      fn: 'classify',
-      cases: [
-        { args: [200], expect: 'ok' },
-        { args: [204], expect: 'ok' },
-        { args: [null], expect: 'retry' },
-        { args: [503], expect: 'retry' },
-        { args: [429], expect: 'retry' },
-        { args: [408], expect: 'retry' },
-        { args: [401], expect: 'auth' },
-        { args: [422], expect: 'fatal' },
-        { args: [404], expect: 'fatal' },
-        { args: [304], expect: 'fatal' },
-      ],
-      starter: code`
-        type Outcome = 'ok' | 'retry' | 'auth' | 'fatal';
-        export function classify(status: number | null): Outcome {
-          // your code here
-          return 'fatal';
-        }
-      `,
-      solution: code`
-        type Outcome = 'ok' | 'retry' | 'auth' | 'fatal';
-        export function classify(status: number | null): Outcome {
-          if (status === null) return 'retry';
-          if (status >= 200 && status < 300) return 'ok';
-          if (status === 408 || status === 429 || status >= 500) return 'retry';
-          if (status === 401) return 'auth';
-          return 'fatal';
-        }
-      `,
-      hints: ['Handle null before any numeric comparison.', 'Order the checks: ok range, retryable set, 401, then everything else.'],
-      explanation:
-        'A closed union of outcomes lets every caller switch exhaustively. Classifying first and acting second keeps the retry policy in one place, so the whole app agrees on what is transient.',
-    }),
-    tsFnEx({
-      slug: 'backoff-delay',
-      title: 'Exponential backoff with full jitter',
-      skills: [SD, 'reliability'],
-      prompt: code`
-        Export \`backoffDelay(attempt: number, base: number, cap: number, rand: number): number\`.
-        The ceiling is \`min(cap, base * 2 ** attempt)\`; the delay is \`Math.floor(rand * ceiling)\`.
-        \`rand\` is a number in [0, 1) passed in by the caller (an injected random source keeps this testable).
-        This is the retry helper from **Asynchronous JavaScript** with the jitter made explicit.
-      `,
-      fn: 'backoffDelay',
-      cases: [
-        { args: [0, 100, 5000, 0.5], expect: 50 },
-        { args: [3, 100, 5000, 0.5], expect: 400 },
-        { args: [10, 100, 5000, 0.999], expect: 4995 },
-        { args: [2, 250, 800, 0], expect: 0 },
-        { args: [4, 1, 100, 0.75], expect: 12 },
-      ],
-      starter: code`
-        export function backoffDelay(attempt: number, base: number, cap: number, rand: number): number {
-          // your code here
-          return base;
-        }
-      `,
-      solution: code`
-        export function backoffDelay(attempt: number, base: number, cap: number, rand: number): number {
-          const ceiling = Math.min(cap, base * 2 ** attempt);
-          return Math.floor(rand * ceiling);
-        }
-      `,
-      hints: ['Compute the ceiling first, capped.', 'Multiply by rand and floor.'],
-      explanation:
-        'Exponential growth backs clients off quickly during an outage; the cap bounds the worst wait; full jitter de-synchronizes clients that failed together. Taking `rand` as a parameter means tests can pin exact delays.',
     }),
     tsPureFnEx({
       slug: 'remote-reducer',
@@ -383,264 +252,6 @@ down its neighbours.
       hints: ['Switch on action.type, then narrow on state.status inside each case.', 'Only refreshing and loading can be rejected; a late reject after success is ignored.'],
       explanation:
         'The union makes "refreshing without data" impossible to express, and narrowing on `status` gives typed access to `data` exactly where it exists. Ignoring a reject after success is a small defence against out-of-order responses on a flaky network.',
-    }),
-    tsFnEx({
-      slug: 'render-remote',
-      title: 'Render RemoteData as an element tree',
-      skills: [SD, 'react-rendering'],
-      prompt: code`
-        Export \`renderRemote(state: RemoteData<string[]>): El\` (the union from the previous exercise) returning simulated elements
-        \`{ type, props, children }\`. Let \`list(items)\` be \`{ type: 'ul', props: {}, children: items.map(i => ({ type: 'li', props: {}, children: [i] })) }\`.
-        - idle: \`{ type: 'p', props: {}, children: ['Not loaded'] }\`
-        - loading: \`{ type: 'p', props: { role: 'status' }, children: ['Loading'] }\`
-        - success: \`list(data)\`
-        - refreshing: \`{ type: 'div', props: { 'aria-busy': true }, children: [list(data)] }\` (keep showing data)
-        - failure with data: \`{ type: 'div', props: {}, children: [{ type: 'p', props: { role: 'alert' }, children: [error] }, list(data)] }\`
-        - failure with null data: \`{ type: 'p', props: { role: 'alert' }, children: [error] }\`
-      `,
-      fn: 'renderRemote',
-      cases: [
-        { args: [{ status: 'idle' }], expect: { type: 'p', props: {}, children: ['Not loaded'] } },
-        { args: [{ status: 'loading' }], expect: { type: 'p', props: { role: 'status' }, children: ['Loading'] } },
-        { args: [{ status: 'success', data: ['a'] }], expect: { type: 'ul', props: {}, children: [{ type: 'li', props: {}, children: ['a'] }] } },
-        {
-          args: [{ status: 'refreshing', data: ['a', 'b'] }],
-          expect: { type: 'div', props: { 'aria-busy': true }, children: [{ type: 'ul', props: {}, children: [{ type: 'li', props: {}, children: ['a'] }, { type: 'li', props: {}, children: ['b'] }] }] },
-        },
-        {
-          args: [{ status: 'failure', error: 'Offline', data: [] }],
-          expect: { type: 'div', props: {}, children: [{ type: 'p', props: { role: 'alert' }, children: ['Offline'] }, { type: 'ul', props: {}, children: [] }] },
-        },
-        { args: [{ status: 'failure', error: '503', data: null }], expect: { type: 'p', props: { role: 'alert' }, children: ['503'] } },
-      ],
-      starter: code`
-        type El = { type: string; props: Record<string, unknown>; children: (El | string)[] };
-        type RemoteData<T> =
-          | { status: 'idle' }
-          | { status: 'loading' }
-          | { status: 'success'; data: T }
-          | { status: 'refreshing'; data: T }
-          | { status: 'failure'; error: string; data: T | null };
-
-        export function renderRemote(state: RemoteData<string[]>): El {
-          // your code here
-          return { type: 'p', props: {}, children: [] };
-        }
-      `,
-      solution: code`
-        type El = { type: string; props: Record<string, unknown>; children: (El | string)[] };
-        type RemoteData<T> =
-          | { status: 'idle' }
-          | { status: 'loading' }
-          | { status: 'success'; data: T }
-          | { status: 'refreshing'; data: T }
-          | { status: 'failure'; error: string; data: T | null };
-
-        const list = (items: string[]): El => ({ type: 'ul', props: {}, children: items.map((i) => ({ type: 'li', props: {}, children: [i] })) });
-        const alert = (msg: string): El => ({ type: 'p', props: { role: 'alert' }, children: [msg] });
-
-        export function renderRemote(state: RemoteData<string[]>): El {
-          switch (state.status) {
-            case 'idle': return { type: 'p', props: {}, children: ['Not loaded'] };
-            case 'loading': return { type: 'p', props: { role: 'status' }, children: ['Loading'] };
-            case 'success': return list(state.data);
-            case 'refreshing': return { type: 'div', props: { 'aria-busy': true }, children: [list(state.data)] };
-            case 'failure':
-              return state.data === null ? alert(state.error) : { type: 'div', props: {}, children: [alert(state.error), list(state.data)] };
-          }
-        }
-      `,
-      hints: ['Write small `list` and `alert` helpers first.', 'An empty array is still data: check `=== null`, not truthiness.'],
-      explanation:
-        'Graceful degradation is a rendering decision: when the network fails, show what you have plus an honest error. Note the last-but-one case: `data: []` is valid (an empty list), so the check must be against null, not falsiness.',
-    }),
-    tsFnEx({
-      slug: 'upgrade-dto',
-      title: 'A tolerant reader for two API versions',
-      skills: [SD, 'discriminated-unions'],
-      prompt: code`
-        During a rolling deploy the client receives both versions of a user DTO:
-        \`UserDtoV1 = { v: 1; name: string }\` and \`UserDtoV2 = { v: 2; first: string; last: string | null }\`.
-        Export \`toUserVM(dto: UserDtoV1 | UserDtoV2 | { v: number }): { displayName: string; initials: string } | null\`:
-        - v1: displayName is \`name\` trimmed; v2: \`first + ' ' + last\` trimmed (null last means just first).
-        - initials: the first letter of each space-separated word of displayName, uppercased, at most 2 letters.
-        - Any other \`v\` (a future version this client does not know): return \`null\` so the caller can show a fallback.
-      `,
-      fn: 'toUserVM',
-      cases: [
-        { args: [{ v: 1, name: '  ada lovelace ' }], expect: { displayName: 'ada lovelace', initials: 'AL' } },
-        { args: [{ v: 2, first: 'Grace', last: 'Hopper' }], expect: { displayName: 'Grace Hopper', initials: 'GH' } },
-        { args: [{ v: 2, first: 'Linus', last: null }], expect: { displayName: 'Linus', initials: 'L' } },
-        { args: [{ v: 1, name: 'Mary Ann Smith' }], expect: { displayName: 'Mary Ann Smith', initials: 'MA' } },
-        { args: [{ v: 3, fullName: 'Future' }], expect: null },
-      ],
-      starter: code`
-        type UserDtoV1 = { v: 1; name: string };
-        type UserDtoV2 = { v: 2; first: string; last: string | null };
-        type UserVM = { displayName: string; initials: string };
-
-        export function toUserVM(dto: UserDtoV1 | UserDtoV2 | { v: number }): UserVM | null {
-          // your code here
-          return null;
-        }
-      `,
-      solution: code`
-        type UserDtoV1 = { v: 1; name: string };
-        type UserDtoV2 = { v: 2; first: string; last: string | null };
-        type UserVM = { displayName: string; initials: string };
-
-        export function toUserVM(dto: UserDtoV1 | UserDtoV2 | { v: number }): UserVM | null {
-          let displayName: string;
-          if (dto.v === 1) displayName = (dto as UserDtoV1).name.trim();
-          else if (dto.v === 2) {
-            const d = dto as UserDtoV2;
-            displayName = (d.first + ' ' + (d.last ?? '')).trim();
-          } else return null;
-          const initials = displayName
-            .split(/\\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((w) => w[0].toUpperCase())
-            .join('');
-          return { displayName, initials };
-        }
-      `,
-      hints: ['Switch on `v`; return null for anything you do not recognize.', 'Split displayName on whitespace, take the first two words, map to uppercase first letters.'],
-      explanation:
-        'A versioned DTO with a discriminant lets one client serve every server version in a mixed fleet. Returning null for unknown versions (instead of throwing) means a newer server degrades the UI gracefully rather than crashing it.',
-    }),
-    tsFnEx({
-      slug: 'query-key',
-      title: 'Stable cache keys for typed queries',
-      skills: [SD, 'caching'],
-      prompt: code`
-        Two components that ask for the same data must produce the same cache key, or the client cache (and any CDN in front
-        of the API) stores duplicates. Export \`queryKey(path: string, params: Record<string, string | number | boolean | null>): string\`:
-        - Drop params whose value is \`null\`.
-        - Sort the remaining keys alphabetically; encode each key and value with \`encodeURIComponent\` (values via \`String(value)\`).
-        - Return \`path\` alone when no params remain, else \`path + '?' + k1=v1&k2=v2...\`.
-      `,
-      fn: 'queryKey',
-      cases: [
-        { args: ['/todos', { page: 2, done: false }], expect: '/todos?done=false&page=2' },
-        { args: ['/todos', { done: false, page: 2 }], expect: '/todos?done=false&page=2' },
-        { args: ['/search', { q: 'a b&c', tag: null }], expect: '/search?q=a%20b%26c' },
-        { args: ['/me', {}], expect: '/me' },
-        { args: ['/x', { only: null }], expect: '/x' },
-      ],
-      starter: code`
-        type Params = Record<string, string | number | boolean | null>;
-        export function queryKey(path: string, params: Params): string {
-          // your code here
-          return path;
-        }
-      `,
-      solution: code`
-        type Params = Record<string, string | number | boolean | null>;
-        export function queryKey(path: string, params: Params): string {
-          const parts = Object.keys(params)
-            .filter((k) => params[k] !== null)
-            .sort()
-            .map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k])));
-          return parts.length ? path + '?' + parts.join('&') : path;
-        }
-      `,
-      hints: ['Filter out nulls, then sort the keys.', 'Encode both sides of each pair before joining with `&`.'],
-      explanation:
-        'Canonical keys turn "same question" into "same string", which is what makes deduplication and caching work at every layer: in-memory client cache, HTTP cache, and CDN. Property order is an accident of how an object was built, so it must not leak into the key.',
-    }),
-    tsFnEx({
-      slug: 'batch-ids',
-      title: 'Batch per-item requests',
-      skills: [SD, 'scalability'],
-      prompt: code`
-        A list renders 100 rows and each row wants \`/users/:id\`. Instead of 100 requests, collect the ids from one render and
-        call \`/users?ids=...\` in batches. Export \`batchIds(ids: number[], max: number): number[][]\`:
-        remove duplicates (keep first-seen order), then split into chunks of at most \`max\` ids.
-      `,
-      fn: 'batchIds',
-      cases: [
-        { args: [[3, 1, 3, 2, 1], 2], expect: [[3, 1], [2]] },
-        { args: [[1, 2, 3, 4], 4], expect: [[1, 2, 3, 4]] },
-        { args: [[5, 5, 5], 10], expect: [[5]] },
-        { args: [[], 3], expect: [] },
-        { args: [[9, 8, 7, 6, 5], 2], expect: [[9, 8], [7, 6], [5]] },
-      ],
-      starter: code`
-        export function batchIds(ids: number[], max: number): number[][] {
-          // your code here
-          return [ids];
-        }
-      `,
-      solution: code`
-        export function batchIds(ids: number[], max: number): number[][] {
-          const unique = [...new Set(ids)];
-          const out: number[][] = [];
-          for (let i = 0; i < unique.length; i += max) out.push(unique.slice(i, i + max));
-          return out;
-        }
-      `,
-      hints: ['`[...new Set(ids)]` dedupes while keeping first-seen order.', 'Step through the unique array `max` at a time with slice.'],
-      explanation:
-        'Batching trades a little latency (waiting to collect ids) for far fewer round trips and far less per-request overhead on the server. This is the DataLoader pattern, and the N+1 query problem from SQL appearing one layer up, between browser and API.',
-    }),
-    tsPureFnEx({
-      slug: 'circuit-breaker',
-      title: 'A typed circuit breaker',
-      skills: [SD, 'reliability'],
-      prompt: code`
-        Stop hammering a failing endpoint. Export \`nextCircuit(state, event, opts)\` with
-        \`Circuit = { kind: 'closed'; failures: number } | { kind: 'open'; until: number } | { kind: 'half-open' }\`,
-        events \`{ type: 'success' } | { type: 'failure'; now: number } | { type: 'tick'; now: number }\`, and \`opts = { threshold, cooldown }\`.
-        - closed: success resets failures to 0; failure increments, and at \`threshold\` failures becomes \`{ kind: 'open', until: now + cooldown }\`; tick: unchanged.
-        - open: tick with \`now >= until\` becomes half-open; everything else unchanged (no calls are made while open).
-        - half-open (one trial call): success becomes closed with 0 failures; failure re-opens until now + cooldown; tick unchanged.
-      `,
-      fn: 'nextCircuit',
-      cases: [
-        { args: [{ kind: 'closed', failures: 0 }, { type: 'failure', now: 10 }, { threshold: 3, cooldown: 100 }], expect: { kind: 'closed', failures: 1 } },
-        { args: [{ kind: 'closed', failures: 2 }, { type: 'failure', now: 10 }, { threshold: 3, cooldown: 100 }], expect: { kind: 'open', until: 110 } },
-        { args: [{ kind: 'closed', failures: 2 }, { type: 'success' }, { threshold: 3, cooldown: 100 }], expect: { kind: 'closed', failures: 0 } },
-        { args: [{ kind: 'open', until: 110 }, { type: 'tick', now: 109 }, { threshold: 3, cooldown: 100 }], expect: { kind: 'open', until: 110 } },
-        { args: [{ kind: 'open', until: 110 }, { type: 'tick', now: 110 }, { threshold: 3, cooldown: 100 }], expect: { kind: 'half-open' } },
-        { args: [{ kind: 'half-open' }, { type: 'failure', now: 200 }, { threshold: 3, cooldown: 50 }], expect: { kind: 'open', until: 250 } },
-        { args: [{ kind: 'half-open' }, { type: 'success' }, { threshold: 3, cooldown: 50 }], expect: { kind: 'closed', failures: 0 } },
-        { args: [{ kind: 'open', until: 5 }, { type: 'failure', now: 1 }, { threshold: 1, cooldown: 50 }], expect: { kind: 'open', until: 5 } },
-      ],
-      starter: code`
-        type Circuit = { kind: 'closed'; failures: number } | { kind: 'open'; until: number } | { kind: 'half-open' };
-        type CircuitEvent = { type: 'success' } | { type: 'failure'; now: number } | { type: 'tick'; now: number };
-
-        export function nextCircuit(state: Circuit, event: CircuitEvent, opts: { threshold: number; cooldown: number }): Circuit {
-          // your code here
-          return state;
-        }
-      `,
-      solution: code`
-        type Circuit = { kind: 'closed'; failures: number } | { kind: 'open'; until: number } | { kind: 'half-open' };
-        type CircuitEvent = { type: 'success' } | { type: 'failure'; now: number } | { type: 'tick'; now: number };
-
-        export function nextCircuit(state: Circuit, event: CircuitEvent, opts: { threshold: number; cooldown: number }): Circuit {
-          switch (state.kind) {
-            case 'closed':
-              if (event.type === 'success') return { kind: 'closed', failures: 0 };
-              if (event.type === 'failure') {
-                const failures = state.failures + 1;
-                return failures >= opts.threshold ? { kind: 'open', until: event.now + opts.cooldown } : { kind: 'closed', failures };
-              }
-              return state;
-            case 'open':
-              return event.type === 'tick' && event.now >= state.until ? { kind: 'half-open' } : state;
-            case 'half-open':
-              if (event.type === 'success') return { kind: 'closed', failures: 0 };
-              if (event.type === 'failure') return { kind: 'open', until: event.now + opts.cooldown };
-              return state;
-          }
-        }
-      `,
-      hints: ['Switch on state.kind first, then on event.type.', 'Only the closed state counts failures; open only listens to tick.'],
-      explanation:
-        'A circuit breaker is a three-state discriminated union, the same modeling you used for reducers in this course. When a backend is down, an open circuit fails fast in the browser instead of adding thousands of doomed requests to the outage, and the half-open trial lets traffic resume once it recovers.',
     }),
     writtenEx({
       slug: 'review-typed-client',
@@ -724,6 +335,7 @@ down its neighbours.
         { args: [{ status: 429 }, 0, 0], expect: { action: 'fail', error: 'retries-exhausted' } },
         { args: [{ status: 401 }, 0, 3], expect: { action: 'fail', error: 'unauthorized' } },
         { args: [{ status: 404 }, 0, 3], expect: { action: 'fail', error: 'http-404' } },
+        { args: [{ status: 300, body: { id: 1, name: 'Ada' } }, 0, 3], expect: { action: 'fail', error: 'http-300' } },
       ],
       starter: code`
         type Decision = { action: 'done'; value: { id: number; name: string } } | { action: 'retry' } | { action: 'fail'; error: string };
@@ -798,6 +410,10 @@ down its neighbours.
         {
           args: [[{ status: 204 }], { maxRetries: 1, base: 10, cap: 100, rands: [0.5] }],
           expect: { state: { status: 'failure', error: 'invalid-body' }, attempts: 1, waited: [] },
+        },
+        {
+          args: [[{ status: 300, body: { id: 1, name: 'x' } }], { maxRetries: 1, base: 10, cap: 100, rands: [0.5] }],
+          expect: { state: { status: 'failure', error: 'http-300' }, attempts: 1, waited: [] },
         },
       ],
       starter: code`

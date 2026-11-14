@@ -1,4 +1,5 @@
-import { lesson, module_, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
+import { lesson, module_, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
 import { ref, S, SH, sol, rubric, mulberry32 } from './_fu.mjs';
 
 const M = 'failure';
@@ -180,6 +181,8 @@ Interviewers point at a box and ask what happens when it fails. A weak answer ha
 
 **Slow is worse than dead.** A dead dependency fails fast and your fallback runs. A slow one holds threads and connections until every worker is stuck waiting, so one slow dependency takes down callers that only use it occasionally. That is why every call needs a timeout.
 
+**Recap.** Backoff spreads retries out but does not reduce them; a circuit breaker or a retry budget is what cuts the volume while a dependency is failing ([backoff and breakers](/lesson/background-jobs/retries-failures/backoff)). A change that spans services fails as a saga, whose failure path runs compensations instead of a distributed rollback ([sagas and 2PC](/lesson/distributed-data/delivery-sagas/sagas-2pc)). The first items retrieve both; this lesson adds the walk.
+
 ### Worked example: ranking failure modes
 
 \`\`\`js
@@ -199,7 +202,7 @@ Line 1 computes the risk priority number: severity x likelihood x detectability,
 | a mid answer says... | a senior answer adds... |
 |---|---|
 | "If Redis dies we fall back to the database." | Whether the database can absorb the full read load when the cache is gone. |
-| Handles "dead" only. | Treats "slow" separately, with timeouts on every call and the thread-pool math. |
+| "If the provider is down we retry with backoff and show an error." | Treats "slow" separately, with timeouts on every call and the thread-pool math. |
 | Lists failures in the order they come to mind. | Ranks them and says why it is discussing these two first. |
 | "We retry." | Checks that retries fit inside the caller's timeout and do not multiply load. |
 
@@ -212,13 +215,44 @@ Line 1 computes the risk priority number: severity x likelihood x detectability,
 
 All drills here are deterministic analyzers over a toy design described as data; nothing calls a real service.
 `, [
+  retrieve('background-jobs/retries-failures/breakers-stop-retry-storms', quiz({
+    slug: 'retrieve-retry-storm',
+    title: 'Retrieve: what retries do to a failing provider',
+    tier: 'core',
+    prompt: 'The orders service retries every failed payment call 3 times with exponential backoff and jitter. The provider starts failing every call, and checkouts keep arriving at 400 a second. What does the retry policy do to the provider, and what limits it?',
+    options: [
+      'Jitter removes the extra load: the retries are spread so evenly that the provider still sees about 400 calls a second',
+      'Backoff spreads the retries but still sends about 1,600 calls a second; a breaker or retry budget cuts the volume',
+      'Exponential backoff alone is enough, because each retry waits twice as long, so the total stays at 400 calls a second',
+      'Nothing changes for the provider: retries only add latency for our users, while the provider sees the same traffic',
+    ],
+    answer: 1,
+    hints: ['Count the calls per checkout, not their timing.'],
+    explanation: 'Each checkout now makes up to four calls, so a failing provider receives about 1,600 a second: backoff and jitter change *when* the calls arrive, not how many. A circuit breaker (stop calling for a while) or a retry budget (retries at most 10% of calls) is what cuts the volume, which is the "do not make it worse" half of a failure answer.',
+    skills: ['reliability'],
+  })),
+  retrieve('distributed-data/delivery-sagas/sagas-with-compensation', quiz({
+    slug: 'retrieve-saga-wrong-failure',
+    title: 'Retrieve: a step fails for good',
+    prompt: 'Checkout reserves stock, charges the card, then asks the shipping service for a label. Shipping rejects the order for good: the address cannot be served. What does the design do?',
+    options: [
+      'Wrap all three calls in one distributed transaction, so the rejection rolls back the charge and the stock with it',
+      'Run the compensations in reverse: refund the charge, release the stock, and mark the order failed with the reason',
+      'Retry the label request with backoff until shipping accepts it, keeping the charge and the stock reserved meanwhile',
+      'Keep the charge and the reservation, and open a support ticket so an agent can refund the customer later by hand',
+    ],
+    answer: 1,
+    hints: ['A permanent rejection is not a transient error.'],
+    explanation: 'Each step committed locally, so there is nothing to roll back: the saga undoes them with compensating actions in reverse order and records why. Retrying a permanent rejection never ends, a distributed transaction across a payment provider is not available (and blocks when its coordinator fails), and a manual refund is the slow, error-prone version of the compensation.',
+    skills: ['failure-analysis'],
+  })),
   quiz({
     slug: 'quiz-slow-vs-dead',
     prompt: 'Why is a slow dependency often more dangerous than a dead one?',
     options: [
       'Calls to it hold threads and connections until callers run out of capacity, while a dead one fails fast',
-      'A slow dependency always returns wrong data',
-      'Dead dependencies are never detected by health checks',
+      'A slow dependency usually returns partial or wrong data as well, so every caller ends up storing bad results',
+      'Health checks never notice a slow dependency, so the load balancer keeps sending it traffic until it dies',
       'Slow dependencies cannot be retried',
     ],
     answer: 0,
@@ -239,9 +273,9 @@ All drills here are deterministic analyzers over a toy design described as data;
       { text: 'Detect: client errors and the cache hit-rate graph drop to zero within seconds. The naive mitigation is "fall back to the database".',
         question: 'With the cache gone, what read load hits Postgres?', options: ['20,000 reads/s instead of 1,000', '1,000 reads/s, unchanged', '3,000 reads/s'], answer: 0 },
       { text: 'Today Postgres sees only misses: 5% of 20,000 = 1,000 reads/s. Without the cache it sees all 20,000, almost 7x its capacity. The fallback would take the database down too, and with it checkout.',
-        question: 'What is a better mitigation?', options: ['Fail fast on cache errors and serve a stale or reduced page, limiting how many requests may fall through to the database', 'Retry Redis five times per request', 'Restart Postgres'], answer: 0 },
+        question: 'What is a better mitigation?', options: ['Fail fast on cache errors and serve a stale or reduced page, limiting how many requests may fall through to the database', 'Retry Redis five times per request with a short backoff, then fall back to Postgres for every read that still fails after that', 'Restart Postgres'], answer: 0 },
       { text: 'Guard the database: a fall-through limit (for example 2,500 reads/s) with the rest getting a degraded page (a CDN copy or a "prices loading" state). Checkout writes keep their headroom.',
-        question: 'What prevents this from being a single point of failure next time?', options: ['A replicated cache with automatic failover, plus an in-process cache for the hottest items', 'A bigger single Redis node', 'Removing the cache'], answer: 0 },
+        question: 'What prevents this from being a single point of failure next time?', options: ['A replicated cache with automatic failover, plus an in-process cache for the hottest items', 'A bigger single Redis node with twice the memory, so it is far less likely to fill up and die', 'Removing the cache'], answer: 0 },
       { text: 'Close with ranking: "Redis dying is loud and likely; the slow-Redis case is worse because calls hang, so every cache call has a 20 ms timeout." Senior extension: you checked that the fallback could carry the load, and it could not.' },
     ],
     hints: ['Compute the fallback load before trusting the fallback.'],
@@ -251,6 +285,7 @@ All drills here are deterministic analyzers over a toy design described as data;
   fnEx({
     slug: 'fmea-rank',
     title: 'Rank failure modes',
+    tier: 'core',
     prompt:
       'Export `fmeaRank(rows)`. Each row is `{ id, component, mode, severity, likelihood, detectability }` with scores 1-10 (a high detectability score means hard to detect). The risk priority number is `severity * likelihood * detectability`.\n\n' +
       'Return `[{ id, rpn }]` sorted by `rpn` descending, then severity descending, then id ascending.',
@@ -373,12 +408,12 @@ All drills here are deterministic analyzers over a toy design described as data;
     options: [
       'Slow is the dangerous case: a 2 s timeout and a breaker keep threads free. Orders then wait as pending-payment and a job retries them with the same idempotency key, so browsing and carts stay up and no one is charged twice.',
       'Integrate a second payment provider in an active-active setup with automatic routing, plus a multi-region deployment of the checkout service, so an outage at any single provider or region can never stop us from charging.',
-      'We would catch the error from the provider and show the user a message asking them to try again later. Our monitoring would alert us, and we would contact the provider\'s support team to find out when they will be back.',
+      'We would catch the error from the provider and show the user a message asking them to try again later. Our monitoring would alert us, and we would contact the provider\'s support team to find out when they will be back online.',
       'The payment call would fail, so the order would not be created. We retry the payment call a few times with exponential backoff and jitter, and if it keeps failing we return a friendly error to the user and log it for later review.',
     ],
     answer: 0,
     hints: ['Look for the slow case, protecting the rest of the system, and a correct recovery path.'],
-    explanation: 'The first answer separates slow from dead, protects capacity with a timeout and breaker, defers payment safely, and keeps retries idempotent. The retry answer is a reasonable mid answer but ignores the slow case and duplicate charges. The error-message answer gives up on the orders. The second provider plus multi-region build is over-engineered for a common, survivable outage.',
+    explanation: 'The first answer separates slow from dead, protects capacity with a timeout and breaker, defers payment safely, and keeps retries idempotent. The retry answer is a passing mid answer: retries with backoff are right, but it ignores the slow case, loses the order instead of deferring it, and never says what stops a duplicate charge. The error-message answer gives up on the orders. The second provider plus multi-region build is over-engineered for a common, survivable outage.',
   }),
   writtenEx({
     slug: 'written-failure-walk',
@@ -424,6 +459,39 @@ All drills here are deterministic analyzers over a toy design described as data;
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. Course 29 taught timeouts, breakers and bulkheads as separate mechanisms; the senior answer composes them with numbers and turns the slow path into an asynchronous one.',
     skills: ['senior-signals', 'reliability'],
   }),
+  diagramEx({
+    slug: 'critique-checkout-failures', task: 'critique', title: 'Critique: what dies first in this checkout?',
+    tier: 'core',
+    prompt: 'Walk this checkout with dead, slow and wrong in mind. Flag each box or arrow that breaks under a failure and tag what is wrong with it. Not every box is flawed.\n\nCheckout runs on two API instances. Orders live in one Postgres server. Charges go through a replicated job queue to two payment workers, and receipts are emailed.',
+    given: { elements: [['web', 'client', 'Browser'], ['api', 'service', 'Checkout API', 2], ['db', 'db', 'Orders DB (single server)'], ['jobs', 'queue', 'Payment jobs (replicated)', 2],
+      ['payw', 'worker', 'Payment workers', 2], ['psp', 'third-party', 'Payment provider'], ['mail', 'third-party', 'Email provider']],
+      flows: [['web', 'api', 'sync', 'POST /checkout'], ['api', 'db', 'sync', 'insert order'], ['api', 'mail', 'sync', 'send receipt before responding'], ['api', 'jobs', 'async', 'enqueue charge'],
+        ['jobs', 'payw', 'async'], ['payw', 'psp', 'sync', 'charge card, retried on timeout with no key'], ['payw', 'db', 'sync', 'mark order paid']] },
+    flaws: [
+      { target: 'db', tag: 'spof', why: 'One Postgres server and no standby: when it dies, checkout and the payment workers both stop. Add a synchronous standby with automatic failover.' },
+      { target: 'f3', tag: 'sync-third-party', why: 'Every checkout waits for the email provider; when it is slow, checkout is slow. Send the receipt from a queue after the response.' },
+      { target: 'f6', tag: 'missing-idempotency', why: 'A timeout after a successful charge is a "wrong" failure: the retry charges the card twice. Send the order id as the provider\'s idempotency key.' },
+    ],
+    hints: ['Which box has no partner?', 'Which call leaves your system before the user gets an answer?', 'What happens when the provider times out after it already charged?'],
+    explanation: 'Each flaw is one cell of the dead/slow/wrong grid: the database is the dead case (a single point of failure), the email call is the slow case (a third party on the request path), and the unkeyed retry is the wrong case (an ambiguous timeout turns into a double charge). The replicated queue and the two workers are fine.',
+    skills: ['failure-analysis', 'system-design'],
+  }),
+  writtenEx({
+    slug: 'explain-slow-is-worse',
+    title: 'Explain it back: dead, slow, wrong',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why do you walk dead, slow and wrong for every dependency, and why does "slow" usually rank highest?',
+    solution: 'One box fails in different ways, each with its own detection and fix, so the grid keeps the answer complete. Slow ranks highest because hanging calls hold threads until every worker waits, which takes down requests that never touch that dependency; a timeout on every call turns slow into a fast failure.',
+    rubric: rubric([
+      ['why', 'Gives the why: slow calls hold threads, so the outage spreads to unrelated requests.'],
+      ['grid', 'Each mode needs its own detection and mitigation, so all three are walked.'],
+      ['timeout', 'Names the fix: a timeout on every call (with a breaker).'],
+    ]),
+    hints: ['What is a worker doing while it waits?'],
+    explanation: 'The grid is the method; the ranking is the judgement. Saying why slow beats dead shows you understand capacity, not just failure.',
+    skills: ['failure-analysis'],
+  }),
   fnEx({
     slug: 'failure-table',
     title: 'Challenge: generate the failure table',
@@ -466,6 +534,8 @@ Recovery is its own failure mode. Three things hit a system the moment a depende
 
 **What you already know.** Course 54 \`simulate-backlog\` stepped a queue tick by tick; here you use the closed form. Request coalescing (single-flight) is the classic cold-cache fix and is already drilled in courses 25, 42 and 04; cite it rather than rebuilding it. Course 29 and course 40 taught jittered backoff for retries; reconnect storms are the same idea applied to a whole fleet of clients.
 
+**Recap.** An outbox relay can crash after publishing and before marking its rows, so after an outage it publishes some events twice and every consumer must be idempotent ([transactional outbox](/lesson/background-jobs/outbox-observability/transactional-outbox)). The first item retrieves it; the backlog it drains is this lesson's subject.
+
 ### Worked example: drain time
 
 \`\`\`js
@@ -497,10 +567,26 @@ Line 1 is the key idea: only the *spare* capacity drains the backlog, because ne
 
 These are toy simulations with integer ticks; they leave out real network timing.
 `, [
+  retrieve('background-jobs/outbox-observability/relay-is-at-least-once', quiz({
+    slug: 'retrieve-relay-after-outage',
+    title: 'Retrieve: the relay after an outage',
+    tier: 'core',
+    prompt: 'The broker was down for 15 minutes, and 450,000 outbox rows piled up. The relay resumes, publishes a batch of 500, and crashes before marking those rows sent. What must be true for the restart to be safe?',
+    options: [
+      'Nothing extra: the relay restarts from the first unmarked row, so each event still reaches every consumer once',
+      'Consumers dedupe by event id, because the restarted relay publishes those 500 events a second time',
+      'The relay must delete the outbox rows before publishing them, so a crash can never publish a row twice',
+      'The broker must be configured for exactly-once delivery, which removes duplicates before consumers see them',
+    ],
+    answer: 1,
+    hints: ['The rows were published but not marked.'],
+    explanation: 'The relay is at-least-once: a crash between publish and mark republishes the batch, so consumers must ignore an event id they already processed. Deleting rows before publishing turns the crash into lost events, and a broker setting cannot see your consumer\'s side effects.',
+    skills: ['background-jobs', 'idempotency'],
+  })),
   quiz({
     slug: 'quiz-drain',
     prompt: 'A queue holds 120,000 jobs after an outage. Workers process 1,000 jobs/s and 800 jobs/s keep arriving. How long until it is empty?',
-    options: ['600 seconds', '120 seconds', '150 seconds', 'It never drains'],
+    options: ['600 s', '120 seconds', '150 seconds', 'It never drains'],
     answer: 0,
     hints: ['Only the spare capacity drains the backlog.'],
     explanation: 'Spare capacity is 1,000 - 800 = 200 jobs/s, so 120,000 / 200 = 600 seconds. Dividing by the full 1,000 jobs/s (120 s) forgets that new jobs keep arriving.',
@@ -517,9 +603,9 @@ These are toy simulations with integer ticks; they leave out real network timing
     prompt: 'Interviewer: "Your notification service lost its database for 15 minutes. 200,000 websocket clients disconnected, and 450,000 notifications queued. The database is back. What happens now?" Workers send 1,000 notifications/s; 500/s arrive normally.',
     steps: [
       { text: 'Three things arrive at once: the backlog, the reconnecting clients, and a cold cache in front of the database.',
-        question: 'How long does the backlog take to drain?', options: ['900 seconds (15 minutes)', '450 seconds', '30 seconds'], answer: 0 },
+        question: 'How long does the backlog take to drain?', options: ['900 seconds (15 minutes)', '450 seconds (7.5 minutes)', '30 seconds'], answer: 0 },
       { text: 'Spare capacity is 1,000 - 500 = 500/s, so 450,000 / 500 = 900 s. Recovery takes as long as the outage. Senior move: send recent notifications first and drop stale ones ("your ride is 2 minutes away" from 15 minutes ago is noise).',
-        question: 'If all 200,000 clients reconnect in the same second, what happens?', options: ['The auth and connection layer sees 200,000 handshakes in one second and may fall over again', 'Nothing; connections are cheap', 'Clients cannot reconnect after an outage'], answer: 0 },
+        question: 'If all 200,000 clients reconnect in the same second, what happens?', options: ['The auth and connection layer sees 200,000 handshakes in one second and may fall over again', 'Nothing; connections are cheap', 'Clients cannot reconnect at all until their old sessions time out on the server, about an hour later'], answer: 0 },
       { text: 'A synchronized herd. Clients should reconnect after a random delay within a window: with a 60 s window, the expected peak is about 3,400 per second instead of 200,000.',
         question: 'The cache is empty and every reconnecting client loads its inbox. What protects the database?', options: ['Admit load gradually and coalesce identical loads', 'Raise the cache TTL', 'Turn off the cache'], answer: 0 },
       { text: 'A warm-up ramp lets the service admit more traffic each second as hit rates climb, and coalescing (the single-flight pattern from course 25) makes concurrent loads of the same inbox share one database query. Close: "Recovery is a phase with its own dashboard: backlog age, reconnect rate, cache hit rate."' },
@@ -531,13 +617,14 @@ These are toy simulations with integer ticks; they leave out real network timing
   fnEx({
     slug: 'drain-time',
     title: 'Backlog drain time',
+    tier: 'core',
     prompt:
       'Export `drainTime(backlog, capacityPerSec, arrivalPerSec)`. Spare capacity is `capacityPerSec - arrivalPerSec`. Return:\n\n' +
       '- `0` when the backlog is 0 (or less) and spare capacity is not negative;\n' +
       '- `null` when spare capacity is 0 or negative (it never drains);\n' +
       '- otherwise `Math.ceil(backlog / spare)` seconds.',
     fn: 'drainTime',
-    cases: [[600000, 800, 500], [120000, 1000, 800], [5000, 300, 300], [0, 100, 50], [10, 100, 150], [1, 3, 0]].map((args) => ({ args, expect: drainTime(...args) })),
+    cases: [[600000, 800, 500], [120000, 1000, 800], [5000, 300, 300], [0, 100, 50], [10, 100, 150], [1, 3, 0], [0, 100, 100], [5, 101, 100]].map((args) => ({ args, expect: drainTime(...args) })),
     starter: S('drainTime(backlog, capacityPerSec, arrivalPerSec)'),
     solution: sol([drainTime]),
     hints: ['Compute the spare capacity first.', 'Return `null`, not `Infinity`: "never" must survive JSON.'],
@@ -650,7 +737,7 @@ These are toy simulations with integer ticks; they leave out real network timing
     options: [
       'Not yet. The job backlog drains only with spare capacity, about 20 minutes here; clients reconnect with jitter over a minute; and the cold cache means we ramp admitted traffic up as hit rates recover, shedding the excess.',
       'Yes: the database is healthy again, so the alerts will resolve on their own and users can simply refresh the page. We should write the postmortem now while the timeline and details of the outage are still fresh in our minds.',
-      'Mostly. The queued jobs will be processed and the cache will warm up as users come back, so I would watch the dashboards for a while and scale the workers up if the queue still looks long in an hour.',
+      'Mostly. The queued jobs will be processed and the cache will warm up as users come back, so I would watch the queue and the dashboards for a while and scale the workers up if the backlog and the error rate still look high after an hour.',
       'No. We should fail over to a second region and run there until we have rebuilt the primary database from backups, then migrate everything back during a scheduled maintenance window next weekend.',
     ],
     answer: 0,
@@ -661,6 +748,7 @@ These are toy simulations with integer ticks; they leave out real network timing
     slug: 'written-drain-plan',
     title: 'Mock answer: the backed-up queue',
     difficulty: 2,
+    tier: 'core',
     prompt:
       '**Interviewer:** "Your invoice-PDF workers were down for 20 minutes. 300,000 jobs queued; 250 new jobs arrive per second; each worker does 50 jobs/s and you run 8. How long until we are caught up, what would you change right now, and what do you tell customers?"\n\n' +
       'Write the answer (6-10 sentences) with the arithmetic.',
@@ -699,6 +787,22 @@ These are toy simulations with integer ticks; they leave out real network timing
     hints: ['What can the database serve with an empty cache?', 'Why does opening full traffic keep the cache cold?'],
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. The senior insight is that recovery can fail on its own, and the fix is controlling admission while capacity rebuilds.',
     skills: ['senior-signals', 'reliability'],
+  }),
+  writtenEx({
+    slug: 'explain-spare-capacity',
+    title: 'Explain it back: recovery is a phase',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: the dependency is back. Why is that not the end of the incident, and how long does the backlog take to drain?',
+    solution: 'The returning service is weaker, with cold caches and pools, while traffic is higher from the backlog, retries and a reconnect herd, so full traffic can knock it over again. The backlog drains only with spare capacity, backlog / (capacity - arrivals), so I ramp admission, jitter reconnects and say that drain time.',
+    rubric: rubric([
+      ['why', 'Gives the why: a weaker, cold service meets higher-than-normal traffic.'],
+      ['spare', 'Drain time comes from spare capacity, not total capacity.'],
+      ['ramp', 'Ramps admission and spreads reconnects with jitter.'],
+    ]),
+    hints: ['Backlog, herd, cold cache.'],
+    explanation: 'Recovery has its own failure modes; planning the drain, the herd and the warm-up is what separates "it came back" from "it stayed up".',
+    skills: ['reliability'],
   }),
   fnEx({
     slug: 'warmup-ramp',

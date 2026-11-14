@@ -1,0 +1,57 @@
+{
+  "meta": {
+    "courses": {
+      "express-api": {
+        "summary": "Routes, params, CRUD over SQLite, one error handler, middleware, auth guards and routers in real Express, tested over HTTP, then made production-ready with structured logs, body limits, CORS and security headers.",
+        "outcomes": [
+          "Write Express routes over SQLite that return the right status, headers and body",
+          "Validate params and query strings, and answer every error in one envelope from one error middleware",
+          "Write middleware in the right order: request ids, gates, Bearer authentication and ownership checks",
+          "Test an API over real HTTP with node:test",
+          "Make an API production-ready: JSON logs with request ids and redaction, body limits, a CORS allowlist and security headers"
+        ],
+        "prerequisites": ["http-rest"]
+      },
+      "sql-data": {
+        "summary": "Real SQLite: queries, joins and grouping for list and report endpoints, scoped writes, schemas designed from requirements, money and time columns, constraints, indexes read through EXPLAIN QUERY PLAN, and safe SQL from JavaScript, with Postgres differences noted.",
+        "outcomes": [
+          "Query, filter, group and join tables for list and report endpoints, with a stable ORDER BY",
+          "Insert, update and delete rows with placeholders, scoped by id and owner",
+          "Design a schema from a requirements paragraph, with keys, constraints and join tables",
+          "Store money, timestamps and flags correctly, and know what changes in Postgres",
+          "Read EXPLAIN QUERY PLAN and add the index a query needs",
+          "Build WHERE, ORDER BY and UPDATE clauses safely from user input"
+        ],
+        "prerequisites": ["express-api"]
+      }
+    },
+    "lessons": {
+      "express-api/handlers/warmup-bridge": "After this lesson you can retrieve the closures, await-inside-try and status rules that Express handlers rely on.",
+      "express-api/handlers/handler-basics": "After this lesson you can export createApp(deps), register routes by method and path, and send JSON, 204, redirect and text responses over real HTTP.",
+      "express-api/handlers/route-params-and-query": "After this lesson you can parse, validate and default route params and query strings, answering 400 for bad input.",
+      "express-api/handlers/crud-handlers": "After this lesson you can write create, read, update and delete routes over SQLite that answer 201, 200, 204, 404 and 409 correctly.",
+      "express-api/handlers/error-responses": "After this lesson you can send every thrown or rejected error through one error middleware that answers the error envelope and logs a generic 500.",
+      "express-api/middleware-and-routing/middleware-chain": "After this lesson you can register app-level middleware in the right order: request ids, access logs and gates that call next() or answer.",
+      "express-api/middleware-and-routing/auth-middleware": "After this lesson you can authenticate Bearer tokens with a 401 and authorize by role or ownership with a 403.",
+      "express-api/middleware-and-routing/routing": "After this lesson you can mount routers, order specific routes before parameterized ones, and answer JSON 404s.",
+      "express-api/middleware-and-routing/rest-integration": "After this lesson you can build a filtered, paginated list endpoint and write node:test tests that check an API over real HTTP.",
+      "express-api/middleware-and-routing/structured-logs": "After this lesson you can write one JSON log line per request with a request id, return that id in error bodies, and keep tokens and passwords out of logs.",
+      "express-api/middleware-and-routing/production-middleware": "After this lesson you can add a body size limit with a JSON 413, an exact-match CORS allowlist with preflights, and security headers on every response.",
+      "sql-data/queries/warmup-bridge": "After this lesson you can retrieve the filter, map, reduce, sort and index-by-id moves that SQL clauses mirror.",
+      "sql-data/queries/select-basics": "After this lesson you can read rows with SELECT, WHERE, ORDER BY with a tie-breaker and LIMIT/OFFSET, using placeholders.",
+      "sql-data/queries/filtering-and-functions": "After this lesson you can filter with LIKE, IN, BETWEEN and IS NULL and count or sum the matching rows without NULL surprises.",
+      "sql-data/queries/grouping": "After this lesson you can summarize rows per group with GROUP BY and filter rows with WHERE and groups with HAVING.",
+      "sql-data/queries/joins": "After this lesson you can combine tables with INNER and LEFT JOIN, count matches that may be zero, and review a join query for the WHERE trap.",
+      "sql-data/mutations-and-modeling/insert-update-delete": "After this lesson you can insert, update and delete rows with placeholders, scope every write by id and owner, and read changes or RETURNING.",
+      "sql-data/mutations-and-modeling/schema-design": "After this lesson you can turn a requirements paragraph into tables with keys, NOT NULL, UNIQUE, CHECK, foreign keys and a join table.",
+      "sql-data/mutations-and-modeling/money-dates-booleans": "After this lesson you can store money as integer cents, instants as UTC ISO text with a default and flags as checked 0/1, and say what changes in Postgres.",
+      "sql-data/mutations-and-modeling/constraints-and-integrity": "After this lesson you can predict how constraints and ON DELETE rules reject or cascade writes, and why a constraint beats a check-then-insert.",
+      "sql-data/mutations-and-modeling/indexes-and-plans": "After this lesson you can read EXPLAIN QUERY PLAN and add the composite or expression index that turns a scan into a search.",
+      "sql-data/mutations-and-modeling/query-building-js": "After this lesson you can build WHERE, IN, ORDER BY, INSERT and UPDATE clauses safely from JavaScript input, binding values and allowlisting identifiers."
+    }
+  },
+  "archive": {},
+  "paths": "No PATHS or CORE_PHASES change needed. Both courses grew by two core lessons (express-api: structured-logs, production-middleware; sql-data: money-dates-booleans, indexes-and-plans), so their core time rises; see opus55review/impl/c05-r2.md for counts.",
+  "ideaRenames": {},
+  "guide": "### sql-data helpers (c05, round 2)\n\n- `11-sql-data/_sql.mjs`: `ddlEx` and `returningEx` now keep `tier`, `skills` and `format` like the other helpers (additive; fields were silently dropped before). `queryEx` and `mutationEx` take `extraRows`: a second, hidden dataset with boundary values and out-of-order rows. Use it whenever a prompt states a boundary (`> 40`, `>= ?`, a half-open period) or an order, so `>` vs `>=` and a missing ORDER BY are caught (review D: `where-age-over`).\n- **Schema design from requirements** (A-14): give a requirements paragraph and only the table and column names the probes write through; grade with behavioural probes that insert valid rows and expect every forbidden write to throw (`assert.throws` without a message pattern, so any correct constraint passes). Never dictate types or constraint keywords. Example: `11-sql-data/wave15.mjs` `designEx`.\n- **Query plans**: grade an index exercise on real `EXPLAIN QUERY PLAN` output (`db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map((r) => r.detail)`): assert no `SCAN <table>`, a `SEARCH <table> USING (COVERING )?INDEX`, and no `TEMP B-TREE` when the index should also serve the ORDER BY; also re-check the query's rows. Example: `11-sql-data/indexes-and-plans.mjs`.\n- `11-sql-data/wave15.mjs` `withWave15(lesson)` appends the explain-backs, marks the code items that must stay core when an author-marked item (review, branch) joins the core, and trims systems-view to a keep list.\n\n### express-api (c05, round 2)\n\n- `10-express-api/http-labs.mjs` `withHttpLabs` now also **prepends** retrieval openers (`openers` in `wave15.mjs`): the owner rule's \"open with 1–2 retrieve() items\".\n- New lessons in `10-express-api/production.mjs` (structured logs; production middleware) show two raw-test preludes worth copying: an injected clock (`deps.clock`) that moves a fixed step per call, so `durationMs` is exact, and a `deps.write(line)` sink whose lines the test parses as JSON."
+}

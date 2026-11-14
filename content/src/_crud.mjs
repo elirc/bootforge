@@ -54,6 +54,12 @@ export const USABLE = "db.exec('BEGIN'); db.exec('ROLLBACK');";
 export const RES =
   "const mkRes = () => { const r = { statusCode: 200, body: undefined, headers: {}, ended: false }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; r.ended = true; return r; }; r.set = (k, v) => { r.headers[String(k).toLowerCase()] = v; return r; }; r.end = () => { r.ended = true; return r; }; return r; };";
 
+/**
+ * Markdown link to the track's House API Conventions lesson (crud-updates). Lessons that follow the house rule cite
+ * it; a lesson or ticket that follows another rule says so in a line starting with "**House note:**".
+ */
+export const HOUSE_LINK = '[House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)';
+
 /** Simulation note for handler prompts. */
 export const RES_NOTE =
   '*(Simulation: `req` is a plain object `{ method, params, query, body, user }`. `res` is a recorder from the tests: `statusCode` starts at 200; `status(code)`, `json(body)`, `set(name, value)` and `end()` record and return `res`.)*';

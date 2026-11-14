@@ -1,0 +1,128 @@
+{
+  "meta": {
+    "courses": {
+      "dates-formatting": {
+        "summary": "Zone-aware dates for CRUD apps: UTC instants, Intl with an explicit timeZone, the user's today from a stored IANA zone, date-only fields, half-open ranges, DST-safe recurrence and a Temporal preview.",
+        "outcomes": [
+          "Store instants in UTC and compare them as numbers",
+          "Format instants for a viewer with Intl.DateTimeFormat and an explicit locale and timeZone",
+          "Compute a user's today and local-day boundaries from a validated IANA zone",
+          "Store date-only fields as YYYY-MM-DD and do calendar math without the machine zone",
+          "Schedule recurring events that keep their wall-clock time across DST changes"
+        ],
+        "prerequisites": [
+          "errors-modules",
+          "sql-data"
+        ]
+      },
+      "regex-text": {
+        "summary": "A four-lesson regex reference: anchored validators, extracting with named groups and matchAll, replacer functions, and a review of anchors, lastIndex and ReDoS.",
+        "outcomes": [
+          "Validate input with anchored patterns, explicit classes and bounded quantifiers",
+          "Extract fields with named groups and matchAll",
+          "Rewrite text with $<name> tokens and replacer functions",
+          "Spot unanchored allowlists, stateful g flags and catastrophic backtracking in review"
+        ],
+        "prerequisites": [
+          "errors-modules"
+        ]
+      }
+    },
+    "lessons": {
+      "dates-formatting/timestamps/epoch-and-iso": "After this lesson you can store instants as UTC ISO strings, compare them as numbers and reject timestamps without a zone.",
+      "dates-formatting/formatting/date-patterns": "After this lesson you can format an instant for any viewer with Intl.DateTimeFormat, an explicit locale and timeZone, and formatToParts.",
+      "dates-formatting/formatting/users-today": "After this lesson you can compute a user's calendar date and local-day boundaries from a validated IANA zone.",
+      "dates-formatting/formatting/relative-time": "After this lesson you can render \"3 hours ago\" and \"yesterday\" with Intl.RelativeTimeFormat from an injected now.",
+      "dates-formatting/calendar-logic/date-only-fields": "After this lesson you can store, parse and do calendar math on date-only fields without shifting them through a zone.",
+      "dates-formatting/calendar-logic/ranges-and-overlap": "After this lesson you can test half-open ranges for overlap and find the free slots between bookings.",
+      "dates-formatting/calendar-logic/dst-recurrence": "After this lesson you can compute recurring events from a rule and convert wall times to instants across DST gaps and overlaps.",
+      "dates-formatting/calendar-logic/temporal-preview": "After this lesson you can map each date field to its Temporal type and read and write the RFC 9557 zoned string format.",
+      "regex-text/regex-basics/quantifiers-anchors": "After this lesson you can write anchored validators with explicit classes and bounded quantifiers.",
+      "regex-text/regex-basics/extract-with-groups": "After this lesson you can extract fields with named groups and loop over every match with matchAll.",
+      "regex-text/regex-basics/replacer-functions": "After this lesson you can rewrite text with $<name> tokens and replacer functions.",
+      "regex-text/regex-basics/redos-review": "After this lesson you can spot unanchored patterns, stateful g flags and ReDoS-prone patterns in review and fix them."
+    }
+  },
+  "archive": {
+    "css-layout": {
+      "reason": "Layout cannot be practised honestly with pure functions: the course computes flex and grid sizing in JavaScript, which does not transfer to building layouts in a browser. Its concept lessons (specificity, the cascade, the box model, flexbox, grid, media queries, tokens) stay readable from the Archive page.",
+      "replacedBy": []
+    }
+  },
+  "paths": "No PATHS or CORE_PHASES change needed (neither course is in a path). Specs now set track: dates-formatting -> backend, regex-text -> electives. css-layout keeps track frontend until it is archived.",
+  "ideaRenames": {
+    "dates-formatting/durations/relative-time-intl": "dates-formatting/formatting/relative-time-intl",
+    "dates-formatting/utc-math/days-are-not-24h": "dates-formatting/calendar-logic/days-are-not-24h",
+    "dates-formatting/formatting/validate-parsed-values": "dates-formatting/calendar-logic/date-only-fields",
+    "dates-formatting/utc-math/durations-vs-calendar-units": "dates-formatting/calendar-logic/date-only-fields",
+    "regex-text/groups-captures/named-groups": "regex-text/regex-basics/named-groups",
+    "regex-text/string-methods/matchall-iterates": "regex-text/regex-basics/named-groups",
+    "regex-text/string-methods/replacer-functions": "regex-text/regex-basics/replacer-functions",
+    "regex-text/string-methods/split-on-patterns": "regex-text/regex-basics/replacer-functions",
+    "regex-text/regex-basics/global-flag-lastindex": "regex-text/regex-basics/linear-and-stateless",
+    "regex-text/practical-parsing/regex-is-not-a-parser": "regex-text/regex-basics/linear-and-stateless"
+  },
+  "ideasDropped": [
+    "dates-formatting/utc-math/dates-are-mutable",
+    "dates-formatting/durations/split-ms-into-parts",
+    "dates-formatting/durations/strict-duration-parsing",
+    "regex-text/groups-captures/alternation-needs-groups",
+    "regex-text/groups-captures/lookahead-rules",
+    "regex-text/practical-parsing/cleanup-pipeline",
+    "regex-text/practical-parsing/extract-validate-escape",
+    "regex-text/text-algorithms/normalize-before-compare",
+    "regex-text/text-algorithms/truncate-at-boundaries",
+    "regex-text/text-algorithms/one-tokenizer-for-case"
+  ],
+  "exerciseMoves": {
+    "dates-formatting/timestamps/comparing-instants/output-compare": "dates-formatting/timestamps/epoch-and-iso/output-compare",
+    "dates-formatting/timestamps/comparing-instants/sort-by-created": "dates-formatting/timestamps/epoch-and-iso/sort-by-created",
+    "regex-text/regex-basics/character-classes/quiz-negated-class": "regex-text/regex-basics/quantifiers-anchors/quiz-negated-class",
+    "regex-text/regex-basics/literals-and-test/contains-ellipsis": "regex-text/regex-basics/quantifiers-anchors/contains-ellipsis",
+    "regex-text/practice-lab/recall-deck/card-anchors": "regex-text/regex-basics/quantifiers-anchors/card-anchors",
+    "regex-text/practice-lab/recall-deck/card-quantifiers": "regex-text/regex-basics/quantifiers-anchors/card-quantifiers",
+    "regex-text/practice-lab/recall-deck/card-dot-escape": "regex-text/regex-basics/quantifiers-anchors/card-dot-escape",
+    "regex-text/practice-lab/recall-deck/card-shape-vs-range": "regex-text/regex-basics/quantifiers-anchors/card-shape-vs-range",
+    "regex-text/groups-captures/capture-groups/quiz-match-indexing": "regex-text/regex-basics/extract-with-groups/quiz-match-indexing",
+    "regex-text/groups-captures/named-groups-backrefs/quiz-named-access": "regex-text/regex-basics/extract-with-groups/quiz-named-access",
+    "regex-text/string-methods/finding-all-matches/quiz-match-g-shape": "regex-text/regex-basics/extract-with-groups/quiz-match-g-shape",
+    "regex-text/string-methods/finding-all-matches/output-match-forms": "regex-text/regex-basics/extract-with-groups/output-match-forms",
+    "regex-text/groups-captures/named-groups-backrefs/parse-date-named": "regex-text/regex-basics/extract-with-groups/parse-date-named",
+    "regex-text/string-methods/finding-all-matches/extract-hashtags": "regex-text/regex-basics/extract-with-groups/extract-hashtags",
+    "regex-text/groups-captures/capture-groups/split-version": "regex-text/regex-basics/extract-with-groups/split-version",
+    "regex-text/groups-captures/capture-groups/get-extension": "regex-text/regex-basics/extract-with-groups/get-extension",
+    "regex-text/string-methods/finding-all-matches/extract-numbers": "regex-text/regex-basics/extract-with-groups/extract-numbers",
+    "regex-text/string-methods/finding-all-matches/count-occurrences": "regex-text/regex-basics/extract-with-groups/count-occurrences",
+    "regex-text/practical-parsing/structured-lines/parse-log-line": "regex-text/regex-basics/extract-with-groups/parse-log-line",
+    "regex-text/practice-lab/recall-deck/card-match-groups": "regex-text/regex-basics/extract-with-groups/card-match-groups",
+    "regex-text/practice-lab/recall-deck/card-named-groups": "regex-text/regex-basics/extract-with-groups/card-named-groups",
+    "regex-text/practice-lab/recall-deck/card-match-vs-matchall": "regex-text/regex-basics/extract-with-groups/card-match-vs-matchall",
+    "regex-text/practice-lab/recall-deck/card-alternation-grouping": "regex-text/regex-basics/extract-with-groups/card-alternation-grouping",
+    "regex-text/string-methods/finding-all-matches/word-positions": "regex-text/regex-basics/extract-with-groups/word-positions",
+    "regex-text/string-methods/replace-substitution/quiz-replace-first": "regex-text/regex-basics/replacer-functions/quiz-replace-first",
+    "regex-text/string-methods/replace-substitution/quiz-dollar-patterns": "regex-text/regex-basics/replacer-functions/quiz-dollar-patterns",
+    "regex-text/string-methods/split-and-replacers/quiz-replacer-args": "regex-text/regex-basics/replacer-functions/quiz-replacer-args",
+    "regex-text/string-methods/replace-substitution/output-replace-forms": "regex-text/regex-basics/replacer-functions/output-replace-forms",
+    "regex-text/string-methods/split-and-replacers/output-split-replacer": "regex-text/regex-basics/replacer-functions/output-split-replacer",
+    "regex-text/string-methods/replace-substitution/redact-digits": "regex-text/regex-basics/replacer-functions/redact-digits",
+    "regex-text/string-methods/replace-substitution/swap-date-format": "regex-text/regex-basics/replacer-functions/swap-date-format",
+    "regex-text/string-methods/split-and-replacers/double-numbers": "regex-text/regex-basics/replacer-functions/double-numbers",
+    "regex-text/string-methods/split-and-replacers/censor-words": "regex-text/regex-basics/replacer-functions/censor-words",
+    "regex-text/string-methods/split-and-replacers/tokenize": "regex-text/regex-basics/replacer-functions/tokenize",
+    "regex-text/practical-parsing/cleanup-pipelines/slugify": "regex-text/regex-basics/replacer-functions/slugify",
+    "regex-text/practice-lab/recall-deck/card-replacement-tokens": "regex-text/regex-basics/replacer-functions/card-replacement-tokens",
+    "regex-text/practice-lab/recall-deck/card-replacer-function": "regex-text/regex-basics/replacer-functions/card-replacer-function",
+    "regex-text/practice-lab/recall-deck/card-allowlist": "regex-text/regex-basics/replacer-functions/card-allowlist",
+    "regex-text/string-methods/split-and-replacers/markdown-bold": "regex-text/regex-basics/replacer-functions/markdown-bold",
+    "regex-text/text-algorithms/systems-view/quiz-redos": "regex-text/regex-basics/redos-review/quiz-redos",
+    "regex-text/practical-parsing/structured-lines/quiz-why-not-split": "regex-text/regex-basics/redos-review/quiz-why-not-split",
+    "regex-text/practice-lab/recall-deck/card-redos": "regex-text/regex-basics/redos-review/card-redos",
+    "regex-text/practice-lab/recall-deck/card-word-boundary": "regex-text/regex-basics/redos-review/card-word-boundary"
+  },
+  "requests": {
+    "js-fundamentals key ideas (c01 / lead)": "content/key-ideas/js-fundamentals.json, idea js-fundamentals/values/integer-cents: laterCourses entry \"dates-formatting/formatting/numbers-validation\" now errors (lesson removed). Replace it with \"dates-formatting/formatting/date-patterns\" (that lesson opens with a retrieval of Intl.NumberFormat money formatting) or drop it. The strings-template-methods entry \"dates-formatting/formatting/date-patterns\" is still valid.",
+    "c19a (crud-lists date filters)": "Retrieve dates-formatting/formatting/today-in-user-zone, dates-formatting/calendar-logic/date-only-fields, dates-formatting/calendar-logic/half-open-overlap and dates-formatting/timestamps/store-utc-instants (laterCourses already name crud-lists).",
+    "c16b (booking case)": "Retrieve dates-formatting/calendar-logic/half-open-overlap, dates-formatting/formatting/store-iana-zone, dates-formatting/calendar-logic/recurrence-in-zone and dates-formatting/timestamps/store-utc-instants in the booking/reservations case (keyIdeas or follow-ups)."
+  },
+  "guide": "Dates content (course 22): every Intl call passes a locale and an explicit timeZone, every item injects its instants, and date-only arithmetic uses Date.UTC/getUTC* as a plain calendar. Check a dates item by generating and validating with TZ set to America/New_York and to Asia/Tokyo (PowerShell: $env:TZ=...; Git Bash on Windows drops TZ before node sees it): the build JSON must hash the same."
+}

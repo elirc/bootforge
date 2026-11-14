@@ -1,5 +1,7 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested, MINI_DOM } from './_kit.mjs';
+import { drill, tested, MINI_DOM, withItems } from './_kit.mjs';
+import { PROPAGATION, DELEGATION } from './_real.mjs';
+import { keyboardFocus } from './new-lessons.mjs';
 
 const C = 'dom-browser/events';
 
@@ -77,14 +79,14 @@ Order: \`A, I, L, B\`.
     skills: ['dom-events'],
   }),
   stepsEx({
-    slug: 'worked-firing-order',
+    slug: 'worked-firing-order', tier: 'core',
     title: 'Predicting listener order',
     prompt: 'Path `app > list > item`, target `item`. Listeners in registration order: `item` bubble "I", `app` capture "A", `list` capture "Lc", `item` capture "Ic", `list` bubble "L". Find the firing order.',
     steps: [
       { text: 'Capture phase first: walk from `app` down to `list` (the target\'s parent) and run only capture listeners.',
         question: 'Which listeners fire during capture?', options: ['A, Lc', 'A, Lc, Ic', 'I, A'], answer: 0 },
       { text: 'Capture gives `A, Lc`. `Ic` is a capture listener, but it sits on the target, so it runs in the **target** phase.',
-        question: 'At the target, what is the order of `I` (registered first) and `Ic`?', options: ['I then Ic, registration order', 'Ic then I, capture listeners first', 'Only I runs'], answer: 1 },
+        question: 'At the target, what is the order of `I` (registered first) and `Ic`?', options: ['I then Ic, in registration order', 'Ic then I, capture listeners first', 'Only I runs; Ic waits for capture'], answer: 1 },
       { text: 'At the target, capture listeners run before non-capture ones (current DOM spec behavior), so `Ic, I`.',
         question: 'What fires in the bubble phase?', options: ['L only', 'L, A', 'Lc, A'], answer: 0 },
       { text: 'Bubble visits `list` then `app`, running non-capture listeners: only `L`. Full order: **A, Lc, Ic, I, L**.' },
@@ -424,7 +426,7 @@ Listeners keep their closures alive. A component that adds listeners to \`window
   quiz({
     slug: 'quiz-why-delegate',
     prompt: 'Rows are added to a list after page load. Which approach handles clicks on the new rows without extra code?',
-    options: ['One click listener on the list that checks event.target.closest(...)', 'A click listener on each row, added at page load', 'A capture listener on each row', 'Calling stopPropagation in every row listener'],
+    options: ['One listener on the list, using `event.target.closest()`', 'A click listener on each row, attached once when the page first loads', 'A capture-phase listener on each row so it runs before the button', 'Per-row listeners that call stopPropagation so clicks stop bubbling'],
     answer: 0,
     hints: ['Where does a click on a new row end up after bubbling?'],
     explanation: 'Clicks on any descendant bubble to the list, including rows created later. Listeners attached to rows at load time do not exist for rows that were added afterwards.',
@@ -438,16 +440,16 @@ Listeners keep their closures alive. A component that adds listeners to \`window
     skills: ['dom-events'],
   }),
   stepsEx({
-    slug: 'worked-delegated-actions',
+    slug: 'worked-delegated-actions', tier: 'core',
     title: 'A delegated action handler',
     prompt: 'A table has buttons like `<button data-action="delete" data-id="7"><svg>…</svg></button>`. One listener on the table must run the right action for the right row.',
     steps: [
       { text: 'A user clicks the trash icon. The click\'s `event.target` is the `<svg>` (or a `<path>` inside it), not the button.',
-        question: 'What finds the button from the svg?', options: ['`event.target.closest("[data-action]")`', '`event.currentTarget`', '`event.target.parentNode`'], answer: 0 },
+        question: 'What finds the button from the svg?', options: ['`event.target.closest("[data-action]")`', '`event.currentTarget.querySelector("button")`', '`event.target.parentNode.parentNode`'], answer: 0 },
       { text: '`closest("[data-action]")` climbs to the nearest element with a `data-action` attribute, however deep the icon is nested. `parentNode` only goes up one level, and `currentTarget` is the table.',
         question: 'The user clicks empty table padding. What does `closest` return, and what should the handler do?', options: ['The table, so run its action', '`null`, so return early', 'It throws'], answer: 1 },
       { text: 'Clicks outside any button give `null`, so guard with `if (!btn) return;`. Then read `btn.dataset.action` and `btn.dataset.id`.',
-        question: 'How should the handler choose what to run?', options: ['A long chain of `if` checks on the tag name', 'Look up `btn.dataset.action` in an object of handler functions', 'Add a listener per action'], answer: 1 },
+        question: 'How should the handler choose what to run?', options: ['A chain of `if` checks on the button tag name and its text', 'Look up `btn.dataset.action` in a map of handlers', 'Add one more listener to the table per action type'], answer: 1 },
       { text: 'Final version:\n\n```js\nconst actions = { delete: (id) => remove(id), edit: (id) => openEditor(id) };\ntable.addEventListener(\'click\', (event) => {\n  const btn = event.target.closest(\'[data-action]\');\n  if (!btn || !table.contains(btn)) return;\n  actions[btn.dataset.action]?.(btn.dataset.id);\n});\n```' },
     ],
     hints: ['The clicked element can be deeper than the button.'],
@@ -522,6 +524,7 @@ const handler = (e, m) => calls.push(m.attrs.id);`,
       ['click elsewhere does nothing', `mod.delegate(ul, 'button', handler)({ target: li1.children[1] }); assert.deepStrictEqual(calls, []);`],
       ['the container itself never matches', `mod.delegate(ul, '.remove', handler)({ target: li1 }); assert.deepStrictEqual(calls, []);`],
       ['handler receives the event', `const ev = { target: icon }; let got; mod.delegate(ul, '#b1', (e) => { got = e; })(ev); assert.equal(got, ev);`],
+      ['a click on a text node climbs to its element', `mod.delegate(ul, '#s1', handler)({ target: li1.children[1].children[0] }); assert.deepStrictEqual(calls, ['s1']);`],
     ],
     hints: ['Loop `for (let n = event.target; n && n !== container; n = n.parent)`.', 'Return after the first match so only the nearest one runs.'],
     why: 'This is the `closest` plus `contains` pattern in one loop: climbing stops at the container, so a matching container or anything outside it is never chosen. Passing the matched element saves every handler from repeating the lookup.',
@@ -678,6 +681,8 @@ const ev = (target) => ({ target, realStops: 0, stopPropagation() { this.realSto
       ['stopPropagation finishes the element, then stops', `const e = ev(icon); mod.delegateMany(table, [['button', rec('b1', (x) => x.stopPropagation())], ['.action', rec('b2')], ['.row', rec('row')]])(e); assert.deepStrictEqual(log, ['b1:del', 'b2:del']); assert.equal(e.realStops, 1, 'call the original stopPropagation too');`],
       ['targets outside the container are ignored', `mod.delegateMany(table, [['.action', rec('a')]])(ev(outside.children[0])); assert.deepStrictEqual(log, []);`],
       ['the container is never a match', `mod.delegateMany(table, [['table', rec('t')], ['td', rec('td')]])(ev(icon)); assert.deepStrictEqual(log, ['td:cell']);`],
+      ['a text-node target climbs to its element', `const cell = mk('td', { id: 'c2' }, 'note'); cell.parent = row; row.children.push(cell);
+mod.delegateMany(table, [['#c2', rec('c')]])(ev(cell.children[0])); assert.deepStrictEqual(log, ['c:c2']);`],
     ],
     hints: ['Collect the chain first; only then do you know whether the target is inside the container.', 'Wrap `event.stopPropagation` with a function that sets your flag and calls the original.', 'Check the flag after finishing all routes for one element.'],
     why: 'A delegation router simulates bubbling inside one real listener. Collecting the chain first gives the containment check for free, nearest-first order mirrors real bubbling, and honoring `stopPropagation` per element keeps the router consistent with what handlers expect from native events.',
@@ -708,4 +713,4 @@ const ev = (target) => ({ target, realStops: 0, stopPropagation() { this.realSto
   }),
 ]);
 
-export default module_('events', 'Events: Capture, Bubble and Delegation', [propagation, delegation]);
+export default module_('events', 'Events, Delegation and Keyboard', [withItems(propagation, PROPAGATION), withItems(delegation, DELEGATION), keyboardFocus]);

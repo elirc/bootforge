@@ -1,0 +1,161 @@
+{
+ "course": "crud-updates",
+ "generatedAt": "2026-11-14T17:40:56.701Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 132,
+ "mutable": 37,
+ "mutants": 198,
+ "killed": 187,
+ "survived": 11,
+ "exercisesWithSurvivors": 7,
+ "byClass": {
+  "constant-return": {
+   "generated": 25,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 18,
+   "survived": 8
+  },
+  "early-return-empty": {
+   "generated": 42,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 63,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 15,
+   "survived": 3
+  },
+  "off-by-one": {
+   "generated": 16,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 14,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 3,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 1,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "crud-updates/change-history/as-of-and-revert/ticket-review-revert": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.at > b.at`",
+    "line": 36,
+    "diff": "      .filter((entry) => entry.recordId === recordId)\n-     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id));\n+     .sort((a, b) => (a.at < b.at ? 1 : a.at >= b.at ? -1 : b.id - a.id));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "crud-updates/change-history/field-audit/ticket-audit-phantom-changes": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.field < b.field`",
+    "line": 76,
+    "diff": "      .map(([field, count]) => ({ field, count }))\n-     .sort((a, b) => b.count - a.count || (a.field < b.field ? -1 : 1));\n+     .sort((a, b) => b.count - a.count || (a.field <= b.field ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "crud-updates/json-patch/action-endpoints/publish-post": [
+   {
+    "class": "guard-order",
+    "description": "guard `info.changes === 1` and guard `!row` swapped",
+    "line": 6,
+    "diff": "    const row = db.prepare('SELECT id, status, published_at, updated_at FROM posts WHERE id = ?').get(postId);\n-   if (info.changes === 1) return { status: 200, body: { ...row } };\n-   if (!row) return { status: 404, body: { error: { code: 'not_found' } } };\n+   if (!row) return { status: 404, body: { error: { code: 'not_found' } } };\n+   if (info.changes === 1) return { status: 200, body: { ...row } };\n    if (row.status === 'published') return { status: 200, body: { ...row } };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "crud-updates/json-patch/json-patch-ops/apply-patch-doc": [
+   {
+    "class": "guard-order",
+    "description": "guard `cur === null || typeof cur !== 'object'` and guard `Array.isArray(cur)` swapped",
+    "line": 10,
+    "diff": "  function child(cur, key) {\n-   if (cur === null || typeof cur !== 'object') return MISSING;\n-   if (Array.isArray(cur)) return /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < cur.length ? cur[Number(key)] : MISSING;\n+   if (Array.isArray(cur)) return /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < cur.length ? cur[Number(key)] : MISSING;\n+   if (cur === null || typeof cur !== 'object') return MISSING;\n    return Object.hasOwn(cur, key) ? cur[key] : MISSING;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `a === null || b === null || typeof a !==` and guard `Array.isArray(a) !== Array.isArray(b)` swapped",
+    "line": 17,
+    "diff": "    if (a === b) return true;\n-   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;\n-   if (Array.isArray(a) !== Array.isArray(b)) return false;\n+   if (Array.isArray(a) !== Array.isArray(b)) return false;\n+   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;\n    if (Array.isArray(a)) return a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "crud-updates/json-patch/json-patch-ops/test-value": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `Number(key) < cur.length`",
+    "line": 5,
+    "diff": "    if (cur === null || typeof cur !== 'object') return MISSING;\n-   if (Array.isArray(cur)) return /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < cur.length ? cur[Number(key)] : MISSING;\n+   if (Array.isArray(cur)) return /^(0|[1-9][0-9]*)$/.test(key) && Number(key) <= cur.length ? cur[Number(key)] : MISSING;\n    return Object.hasOwn(cur, key) ? cur[key] : MISSING;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `a === null || b === null || typeof a !==` and guard `Array.isArray(a) !== Array.isArray(b)` swapped",
+    "line": 11,
+    "diff": "    if (a === b) return true;\n-   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;\n-   if (Array.isArray(a) !== Array.isArray(b)) return false;\n+   if (Array.isArray(a) !== Array.isArray(b)) return false;\n+   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;\n    if (Array.isArray(a)) return a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `cur === null || typeof cur !== 'object'` and guard `Array.isArray(cur)` swapped",
+    "line": 4,
+    "diff": "  function child(cur, key) {\n-   if (cur === null || typeof cur !== 'object') return MISSING;\n-   if (Array.isArray(cur)) return /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < cur.length ? cur[Number(key)] : MISSING;\n+   if (Array.isArray(cur)) return /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < cur.length ? cur[Number(key)] : MISSING;\n+   if (cur === null || typeof cur !== 'object') return MISSING;\n    return Object.hasOwn(cur, key) ? cur[key] : MISSING;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "crud-updates/patch-semantics/absent-null-value/ticket-add-priority": [
+   {
+    "class": "guard-order",
+    "description": "guard `rule.maxLength && text.length > rule.max` and guard `rule.pattern && !rule.pattern.test(text)` swapped",
+    "line": 21,
+    "diff": "      if (rule.required && text === '') return 'must not be empty';\n-     if (rule.maxLength && text.length > rule.maxLength) return 'must be at most ' + rule.maxLength + ' characters';\n-     if (rule.pattern && !rule.pattern.test(text)) return 'has the wrong format';\n+     if (rule.pattern && !rule.pattern.test(text)) return 'has the wrong format';\n+     if (rule.maxLength && text.length > rule.maxLength) return 'must be at most ' + rule.maxLength + ' characters';\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `rule.required && text === ''` and guard `rule.maxLength && text.length > rule.max` swapped",
+    "line": 20,
+    "diff": "      const text = value.trim();\n-     if (rule.required && text === '') return 'must not be empty';\n-     if (rule.maxLength && text.length > rule.maxLength) return 'must be at most ' + rule.maxLength + ' characters';\n+     if (rule.maxLength && text.length > rule.maxLength) return 'must be at most ' + rule.maxLength + ' characters';\n+     if (rule.required && text === '') return 'must not be empty';\n      if (rule.pattern && !rule.pattern.test(text)) return 'has the wrong format';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "crud-updates/patch-semantics/house-conventions/to-http": [
+   {
+    "class": "guard-order",
+    "description": "guard `result.kind === 'created'` and guard `result.kind === 'deleted'` swapped",
+    "line": 15,
+    "diff": "    if (result.ok) {\n-     if (result.kind === 'created') return { status: 201, headers: { location: result.location }, body: result.value };\n-     if (result.kind === 'deleted') return { status: 204, headers: {}, body: null };\n+     if (result.kind === 'deleted') return { status: 204, headers: {}, body: null };\n+     if (result.kind === 'created') return { status: 201, headers: { location: result.location }, body: result.value };\n      return { status: 200, headers: {}, body: result.value };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 26
+}

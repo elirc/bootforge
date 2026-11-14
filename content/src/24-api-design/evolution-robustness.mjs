@@ -7,6 +7,10 @@ const versioningMigrationLesson = lesson(
   'versioning-migration',
   'Versioning & Payload Migration',
   `
+## Retrieve first: a migration ledger is not an API version
+
+Full-Stack CRUD keeps **database** changes in ordered migration files recorded in a ledger, never editing one that has run ([Migrations](/lesson/fullstack-crud/data-layer/migrations-thinking)). This lesson is about the other contract, the one you cannot migrate for your clients: the JSON shape that apps already in people's pockets read.
+
 ## APIs are forever (to someone)
 
 The moment a second client depends on your API, every change divides into two kinds. **Additive** changes are safe: adding an optional request field, adding a response field, adding a new endpoint — well-behaved clients ignore what they don't recognize. **Breaking** changes are everything else: renaming or removing a field, changing a type, making an optional field required, changing an error code's meaning. Breaking changes require either a new version (\`/v2/users\`, or a version header) or a migration period where both shapes work.
@@ -27,6 +31,10 @@ function migrateUserV1toV2(user) {
 Line by line: destructuring peels \`name\` off and keeps every other field in \`rest\` — migrations must not drop fields they don't know about. The split uses \`indexOf\`, not \`split(' ')[0]\`, so "Mary Jane Watson" keeps her full last name, and the \`-1\` branch defines the single-word case explicitly (\`lastName: ''\`) instead of leaving it \`undefined\`. The function is pure: same payload in, same payload out, no clock, no database — which is what makes migration chains testable and composable (v1→v2→v3 is just function composition).
 
 With a \`schemaVersion\` field in stored payloads, old data migrates lazily: read it, apply each step until current, done.
+
+### The deprecation window
+
+A removal is a sequence, not a commit: (1) add the new field next to the old one and serve **both**; (2) mark the old one deprecated in the OpenAPI document and send \`Deprecation\` and \`Sunset\` headers on responses that still use it; (3) watch the logs until no client reads it; (4) only then remove it, in a new version if anyone is left.
 
 ### Common mistakes
 
@@ -351,34 +359,46 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
 
 const idempotencyEtagsLesson = lesson(
   'idempotency-etags',
-  'Idempotency & Optimistic Concurrency',
+  'Idempotency & Preconditions: the Contract',
   `
-## Networks retry; design for it
+## Retrieve first: keys and ETags
 
-A client POSTs "charge $20", the response times out. Did the charge happen? The client cannot know — and both guesses are wrong: retrying may double-charge, not retrying may lose the sale. HTTP's answer has two parts.
+HTTP & REST showed that POST is neither safe nor idempotent, so a retried POST needs an idempotency key ([Methods](/lesson/http-rest/http/methods-and-semantics)), and Full-Stack CRUD built the server side: a key store that replays the first response, ETags for conditional GETs, and \`If-Match\` that refuses stale writes ([Caching & idempotency](/lesson/fullstack-crud/api-patterns/caching-idempotency)). This lesson writes down what those mechanisms **promise** to a client, including the cases the happy path never meets.
 
-**Method semantics**: GET, PUT, and DELETE are defined as *idempotent* — doing them twice equals doing them once (replacing a resource with the same body twice leaves the same resource). POST is not. So the gap is: how do you retry a POST safely?
+## The idempotency contract
 
-**Idempotency keys**: the client generates a unique key per logical operation and sends it as a header. The server keeps a map \`key → first response\`. Seeing a known key, it **replays** the stored response without redoing the work. As a pure state transition:
+A client that sends \`Idempotency-Key: k1\` with a POST is promised: "however many times this exact request arrives, the work happens once and you get the first answer". The ambiguous cases are about what *exact* means:
 
 \`\`\`js
-function idempotentStep(store, key, response) {
-  if (key in store) {
-    return { store: { ...store }, response: store[key], replayed: true };
+function checkIdempotency(records, key, payload) {
+  if (key === null || key === undefined || !(key in records)) return { action: 'execute' };
+  const stored = records[key];
+  if (JSON.stringify(stored.payload) !== JSON.stringify(payload)) {
+    return { action: 'reject', status: 422, code: 'IDEMPOTENCY_KEY_REUSED' };
   }
-  return { store: { ...store, [key]: response }, response, replayed: false };
+  return { action: 'replay', response: stored.response };
 }
 \`\`\`
 
-Line by line: a known key returns the *stored* response — the newly computed one is discarded, because the first answer is THE answer. An unknown key records its response and returns it. Both paths build a new store object instead of mutating — same payload in, same answer out, trivially testable.
+Line by line: no key, or a key never seen, means do the work. A known key with the **same** payload replays the stored response, even a stored 402 decline, because the first answer is *the* answer. A known key with a **different** payload is a client bug (it reused a key for a new charge), so the server refuses with 422 instead of silently replaying the wrong charge's result.
 
-The sibling problem is **lost updates**: two editors GET a document, both PATCH, second write silently erases the first. The fix is optimistic concurrency: resources carry a version (surfaced as an \`ETag\` header like \`"v3"\`), writes must send \`If-Match\` with the version they edited, and a stale version gets \`412 Precondition Failed\` instead of overwriting.
+### Decide the ambiguous cases
+
+| Case | House decision |
+|---|---|
+| Same key, same body, first request finished | Replay the stored status and body (a replay is success, not an error) |
+| Same key, **different** body | **422** \`IDEMPOTENCY_KEY_REUSED\` |
+| Same key while the first request is still running | **409** \`REQUEST_IN_PROGRESS\`; the client retries later |
+| A key older than the documented window (24 h) | Treated as new: the contract says how long keys live |
+| Keys from two different users | Separate: keys are scoped to the caller |
+| \`If-Match\` with a stale ETag | **412**: re-fetch, re-apply the edit, send the new ETag |
+| No \`If-Match\` on a resource that requires it | **428**; never a silent last-write-wins |
 
 ### Common mistakes
 
-- Keying idempotency on the URL or body hash instead of a client-generated key — two legitimately identical orders collide.
-- Returning an error on replay — replay is SUCCESS; the client finally gets its lost answer.
-- Accepting writes without \`If-Match\` on resources that support it (the spec's answer: \`428 Precondition Required\`).
+- Keying idempotency on a body hash instead of a client-generated key: two legitimately identical orders collide.
+- Returning an error on a plain replay: the client finally gets its lost answer, so it is a success.
+- Leaving the key lifetime undocumented: clients cannot know whether a retry tomorrow is safe.
 `,
   [
     quiz({
@@ -394,20 +414,6 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       skills: ['idempotency', 'http-semantics'],
       explanation:
         'Replacing a resource with the same representation twice (PUT) or deleting it twice (DELETE — the second is a no-op/404) converges to the same state; GET never changes state at all. POST means "do this operation", and doing it twice does it twice — which is exactly why POST retries need idempotency keys layered on top.',
-    }),
-    quiz({
-      slug: 'quiz-idempotency-key',
-      prompt: 'What does an Idempotency-Key header actually buy the client?',
-      options: [
-        'Faster responses, because the server caches every reply under the key for all clients to reuse',
-        'Safe retries: a timed-out POST can be resent and the server replays the first outcome',
-        'Encryption of the request body, with the key as the shared secret between client and server',
-        'Priority routing',
-      ],
-      answer: 1,
-      skills: ['idempotency'],
-      explanation:
-        "The key converts 'did my charge go through?' from an unanswerable question into a safe retry: if the first attempt completed, the retry replays its stored response (no second charge); if it never arrived, the retry simply runs first. The client wins either way — which is why payment APIs (Stripe most famously) require exactly this header.",
     }),
     quiz({
       slug: 'quiz-if-match',
@@ -440,102 +446,6 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       hints: ['The second call passes a DIFFERENT response — which one comes back?'],
       explanation:
         'The second call tried to record `id: 999`, but the key was known — so the STORED response (`id: 1`) came back and the new one was discarded. That discard is the whole mechanism: the first completed answer is permanently THE answer for that key, no matter what a retry computes.',
-    }),
-    fnEx({
-      slug: 'etag-for',
-      title: 'Version → ETag',
-      prompt:
-        'Export `etagFor(resource)` returning the quoted ETag for a resource with a numeric `version`: `{ version: 3 }` → `\'"v3"\'` — the DOUBLE QUOTES are part of the ETag value, as in real HTTP.',
-      fn: 'etagFor',
-      cases: [
-        { args: [{ id: 1, version: 3 }], expect: '"v3"' },
-        { args: [{ id: 2, version: 12 }], expect: '"v12"' },
-        { args: [{ id: 3, version: 1 }], expect: '"v1"' },
-      ],
-      difficulty: 2,
-      skills: ['idempotency', 'http-semantics'],
-      starter: 'export function etagFor(resource) {\n  // your code here\n}\n',
-      solution: "export function etagFor(resource) {\n  return '\"v' + resource.version + '\"';\n}",
-      hints: ['String concatenation with embedded double quotes: \'"v\' + version + \'"\'.'],
-      explanation:
-        "ETags are opaque quoted strings on the wire — `ETag: \"v3\"` — and the quotes are part of the value a client must echo back in If-Match, which is why this function bakes them in. Deriving the tag from a version counter is the simplest correct scheme: every write bumps the version, so equal tags mean genuinely unchanged state. (Content hashes are the other common scheme; same contract.)",
-    }),
-    fnEx({
-      slug: 'check-if-match',
-      title: 'Evaluate If-Match',
-      prompt: code`
-        Export \`checkIfMatch(currentEtag, ifMatch)\` returning one of three verdicts:
-        - \`ifMatch\` is \`null\`/\`undefined\` → \`'missing'\` (the client sent no precondition)
-        - \`ifMatch\` is \`'*'\` or strictly equals \`currentEtag\` → \`'ok'\`
-        - anything else → \`'stale'\`
-      `,
-      fn: 'checkIfMatch',
-      cases: [
-        { args: ['"v3"', '"v3"'], expect: 'ok' },
-        { args: ['"v3"', '"v2"'], expect: 'stale' },
-        { args: ['"v3"', null], expect: 'missing' },
-        { args: ['"v3"', '*'], expect: 'ok' },
-      ],
-      difficulty: 2,
-      skills: ['idempotency', 'http-semantics'],
-      starter: 'export function checkIfMatch(currentEtag, ifMatch) {\n  // your code here\n}\n',
-      solution: code`
-        export function checkIfMatch(currentEtag, ifMatch) {
-          if (ifMatch === null || ifMatch === undefined) return 'missing';
-          if (ifMatch === '*' || ifMatch === currentEtag) return 'ok';
-          return 'stale';
-        }
-      `,
-      hints: ['Three verdicts, three branches — missing is checked first.', "'*' means 'match anything that exists' in the RFC."],
-      explanation:
-        "The three-way verdict (not a boolean) is the design point: 'missing' and 'stale' demand DIFFERENT responses — 428 Precondition Required versus 412 Precondition Failed — so collapsing them into false would throw away the distinction the status codes exist to express. The `*` wildcard is RFC behavior: 'proceed as long as the resource exists', used for lost-update-safe upserts.",
-    }),
-    codeEx({
-      slug: 'idempotent-step',
-      title: 'The idempotency step',
-      prompt: code`
-        Export \`idempotentStep(store, key, response)\` — the pure state transition from this lesson:
-        - Known key → \`{ store, response: <the STORED response>, replayed: true }\`.
-        - New key → \`{ store, response, replayed: false }\` with the response recorded under the key.
-
-        Both paths must return a NEW store object; the input store must never be mutated.
-      `,
-      difficulty: 2,
-      skills: ['idempotency', 'reducers'],
-      starter: 'export function idempotentStep(store, key, response) {\n  // your code here\n}\n',
-      solution: code`
-        export function idempotentStep(store, key, response) {
-          if (key in store) {
-            return { store: { ...store }, response: store[key], replayed: true };
-          }
-          return { store: { ...store, [key]: response }, response, replayed: false };
-        }
-      `,
-      tests: [
-        {
-          name: 'new key records and returns the response',
-          code: "assert.equal(typeof mod.idempotentStep, 'function', 'export idempotentStep'); const r = mod.idempotentStep({}, 'k1', { status: 201, body: { id: 1 } }); assert.deepStrictEqual(r, { store: { k1: { status: 201, body: { id: 1 } } }, response: { status: 201, body: { id: 1 } }, replayed: false });",
-        },
-        {
-          name: 'known key replays the STORED response',
-          code: "const s = { k1: { status: 201, body: { id: 1 } } }; const r = mod.idempotentStep(s, 'k1', { status: 201, body: { id: 999 } }); assert.equal(r.replayed, true); assert.deepStrictEqual(r.response, { status: 201, body: { id: 1 } }, 'must return the stored response, not the new one'); assert.deepStrictEqual(r.store, s);",
-        },
-        {
-          name: 'does not mutate the input store',
-          code: "const s = {}; mod.idempotentStep(s, 'a', { status: 200 }); assert.deepStrictEqual(s, {}, 'input store must stay empty');",
-        },
-        {
-          name: 'distinct keys accumulate',
-          code: "const r1 = mod.idempotentStep({}, 'a', { status: 201, body: 1 }); const r2 = mod.idempotentStep(r1.store, 'b', { status: 201, body: 2 }); assert.deepStrictEqual(Object.keys(r2.store).sort(), ['a', 'b']);",
-        },
-      ],
-      hints: [
-        "'key in store' decides replay vs record.",
-        'Spread the store on BOTH paths — the replay path also returns a copy.',
-        'On replay, the response argument is deliberately ignored in favor of store[key].',
-      ],
-      explanation:
-        'Modeling the store as an explicit parameter (instead of a module-level Map) is what makes this testable and deterministic — the function is a pure transition `(state, event) → (state2, output)`, the same shape as a reducer. The replay path discarding the freshly computed response is the business rule: whatever the first execution answered is the permanent answer for that key, even if a retry would compute something newer.',
     }),
     fnEx({
       slug: 'conditional-update',
@@ -584,34 +494,6 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
         'The spread order on the success path is load-bearing: `{ ...resource, ...changes, version: version + 1 }` applies the edit, then the version bump wins over anything `changes` might have claimed about `version` — clients do not get to set version numbers. Requiring the precondition outright (428 instead of just-allow-it) is the strict-but-honest stance for resources where lost updates are expensive: it forces every writer into the ETag discipline.',
     }),
     fnEx({
-      slug: 'if-none-match-get',
-      title: 'Conditional GET (304)',
-      prompt: code`
-        Export \`conditionalGet(resource, ifNoneMatch)\` — the caching twin: the current ETag is \`'"v' + resource.version + '"'\`.
-        - \`ifNoneMatch\` equals the current ETag → \`{ status: 304 }\` (no body — the client's copy is current).
-        - Otherwise → \`{ status: 200, etag: <current>, body: resource }\`.
-      `,
-      fn: 'conditionalGet',
-      cases: [
-        { args: [{ id: 1, title: 'Doc', version: 3 }, '"v3"'], expect: { status: 304 } },
-        { args: [{ id: 1, title: 'Doc', version: 3 }, '"v2"'], expect: { status: 200, etag: '"v3"', body: { id: 1, title: 'Doc', version: 3 } } },
-        { args: [{ id: 1, title: 'Doc', version: 3 }, null], expect: { status: 200, etag: '"v3"', body: { id: 1, title: 'Doc', version: 3 } } },
-      ],
-      difficulty: 2,
-      skills: ['idempotency', 'http-semantics'],
-      starter: 'export function conditionalGet(resource, ifNoneMatch) {\n  // your code here\n}\n',
-      solution: code`
-        export function conditionalGet(resource, ifNoneMatch) {
-          const etag = '"v' + resource.version + '"';
-          if (ifNoneMatch === etag) return { status: 304 };
-          return { status: 200, etag, body: resource };
-        }
-      `,
-      hints: ['Matching tag → 304 and nothing else; anything else → full 200 with the fresh etag.'],
-      explanation:
-        "Same version mechanism, opposite polarity: If-Match says 'proceed only if UNCHANGED' (writes), If-None-Match says 'send only if CHANGED' (reads). The 304 carries no body by definition — the entire payload saved is the point — so the client re-uses its cached copy and just refreses its ETag bookkeeping. One version counter powers safe writes AND cheap polling.",
-    }),
-    fnEx({
       slug: 'check-idempotency',
       title: 'Same key, different request',
       prompt: code`
@@ -642,7 +524,6 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       ],
       difficulty: 2,
       skills: ['idempotency'],
-      reviewOf: 'api-design/evolution-robustness/idempotency-etags/idempotent-create',
       starter: 'export function checkIdempotency(records, key, payload) {\n  // your code here\n}\n',
       solution: code`
         export function checkIdempotency(records, key, payload) {
@@ -666,73 +547,6 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       explanation:
         'An idempotency key promises "this is the same request as before". When the body differs, replaying the old response would tell the client its NEW charge succeeded when it never ran, and executing it would break the promise that the key runs at most once. Rejecting with a distinct, stable error code is the only honest answer, and it is how Stripe-style APIs behave. Replaying stored failures (the 402) matters for the same reason: a retry must not turn a declined charge into a second attempt.',
     }),
-    codeEx({
-      slug: 'idempotent-create',
-      title: 'Challenge: idempotent creation',
-      prompt: code`
-        Export \`idempotentCreate(state, key, payload)\` where \`state\` is \`{ records, items }\` (\`records\` maps idempotency keys to stored responses; \`items\` is the created-resources array). Rules:
-        - \`key\` known in \`records\` → replay: \`{ state, status, body, replayed: true }\` from the stored response; NO new item.
-        - \`key\` is a new string → create item \`{ id: items.length + 1, ...payload }\`, record \`{ status: 201, body: item }\` under the key → \`{ state, status: 201, body: item, replayed: false }\`.
-        - \`key\` \`null\`/\`undefined\` → always create (nothing recorded).
-
-        Never mutate the input state; return fresh \`records\`/\`items\` structures.
-      `,
-      difficulty: 3,
-      skills: ['idempotency'],
-      starter: 'export function idempotentCreate(state, key, payload) {\n  // your code here\n}\n',
-      solution: code`
-        export function idempotentCreate(state, key, payload) {
-          const hasKey = key !== null && key !== undefined;
-          if (hasKey && key in state.records) {
-            const stored = state.records[key];
-            return {
-              state: { records: { ...state.records }, items: [...state.items] },
-              status: stored.status,
-              body: stored.body,
-              replayed: true,
-            };
-          }
-          const item = { id: state.items.length + 1, ...payload };
-          const response = { status: 201, body: item };
-          const records = hasKey ? { ...state.records, [key]: response } : { ...state.records };
-          return {
-            state: { records, items: [...state.items, item] },
-            status: 201,
-            body: item,
-            replayed: false,
-          };
-        }
-      `,
-      tests: [
-        {
-          name: 'first request creates item 1',
-          code: "assert.equal(typeof mod.idempotentCreate, 'function', 'export idempotentCreate'); const s0 = { records: {}, items: [] }; const r1 = mod.idempotentCreate(s0, 'key-a', { name: 'Ada' }); assert.equal(r1.status, 201); assert.deepStrictEqual(r1.body, { id: 1, name: 'Ada' }); assert.equal(r1.replayed, false); assert.equal(r1.state.items.length, 1);",
-        },
-        {
-          name: 'retry with the same key replays — no duplicate item',
-          code: "const s0 = { records: {}, items: [] }; const r1 = mod.idempotentCreate(s0, 'key-a', { name: 'Ada' }); const r2 = mod.idempotentCreate(r1.state, 'key-a', { name: 'Ada' }); assert.equal(r2.replayed, true); assert.deepStrictEqual(r2.body, { id: 1, name: 'Ada' }); assert.equal(r2.state.items.length, 1, 'replay must not create a second item');",
-        },
-        {
-          name: 'a different key creates item 2',
-          code: "const s0 = { records: {}, items: [] }; const r1 = mod.idempotentCreate(s0, 'key-a', { name: 'Ada' }); const r3 = mod.idempotentCreate(r1.state, 'key-b', { name: 'Grace' }); assert.equal(r3.replayed, false); assert.deepStrictEqual(r3.body, { id: 2, name: 'Grace' }); assert.equal(r3.state.items.length, 2);",
-        },
-        {
-          name: 'null key always creates and records nothing',
-          code: "const s0 = { records: {}, items: [] }; const a = mod.idempotentCreate(s0, null, { name: 'X' }); const b = mod.idempotentCreate(a.state, null, { name: 'X' }); assert.deepStrictEqual(b.body, { id: 2, name: 'X' }); assert.deepStrictEqual(b.state.records, {}, 'no keys recorded');",
-        },
-        {
-          name: 'input state is never mutated',
-          code: "const s0 = { records: {}, items: [] }; mod.idempotentCreate(s0, 'k', { name: 'Y' }); assert.deepStrictEqual(s0, { records: {}, items: [] });",
-        },
-      ],
-      hints: [
-        'Three branches: replay (known key), keyed create, unkeyed create — the two creates share everything but the records entry.',
-        'The new id is items.length + 1, computed BEFORE appending.',
-        'Copy records AND items on every path; tests check the original state object stayed pristine.',
-      ],
-      explanation:
-        'This composes the step function with actual resource creation, and the tests tell the whole idempotency story: a retried POST yields the SAME item id with no duplicate row (test 2), different keys are different operations (test 3), and clients that opt out of keys get classic at-least-once behavior with duplicates as the documented cost (test 4). Keeping it a pure `(state, request) → (state2, response)` transition is not just for testing — it is exactly how you would model the handler before wiring a real store underneath.',
-    }),
   ]
 );
 
@@ -740,51 +554,41 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
 
 const rateLimitingLesson = lesson(
   'rate-limiting',
-  'Rate Limiting as Pure Steps',
+  'Rate-Limit Contracts',
   `
-## The token bucket, with time injected
+## Retrieve first: clients honour Retry-After
 
-Every public API rate-limits, and the industry-standard algorithm is the **token bucket**: a bucket holds up to \`capacity\` tokens; each request costs one; tokens drip back at \`refillPerSec\`. Bursts up to the capacity are fine (that is the feature — real traffic is bursty), but the long-run rate cannot exceed the refill rate.
+HTTP & REST's fetch client retries only transient statuses such as 429 and 503, and lets \`Retry-After\` override its own backoff ([A fetch client](/lesson/http-rest/client-and-browser/fetch-client)). That client can only behave if the server keeps its side of the deal, and this lesson is that side: what a limited response must say, per key, so clients back off instead of hammering.
 
-The honest way to implement it is as a **pure step function with time injected as a parameter** — never \`Date.now()\` inside:
+## What a 429 promises
+
+| Part | House decision |
+|---|---|
+| Status | **429** \`RATE_LIMITED\` for "you, slow down"; **503** is for "we are overloaded for everyone". |
+| \`Retry-After\` | Always on a 429, in whole seconds, rounded **up** (a client that retries early is refused again). |
+| Who is limited | Per API key or signed-in user, not per IP: offices share an IP, attackers rotate them. |
+| Headers on every response | \`X-RateLimit-Limit\` and \`X-RateLimit-Remaining\`, so well-behaved clients slow down before the 429. |
+| What counts | Every request, including the ones that fail validation. |
+
+The limit behind it is usually a **token bucket**: up to \`capacity\` tokens, one per request, refilled at \`refillPerSec\`. Bursts up to the capacity pass, the long-run rate cannot exceed the refill. The number the contract exposes is when the next token exists:
 
 \`\`\`js
-function bucketStep(state, now, config) {        // state: { tokens, lastRefill }
-  const elapsed = Math.max(0, now - state.lastRefill);
-  let tokens = Math.min(
-    config.capacity,
-    state.tokens + (elapsed / 1000) * config.refillPerSec
-  );
-  if (tokens >= 1) return { state: { tokens: tokens - 1, lastRefill: now }, allowed: true };
-  return { state: { tokens, lastRefill: now }, allowed: false };
+function retryAfterMs(tokens, refillPerSec) {
+  if (tokens >= 1) return 0;
+  return Math.ceil(((1 - tokens) * 1000) / refillPerSec);
 }
+retryAfterMs(0.25, 2)  // 375: three quarters of a token at 2 per second
 \`\`\`
 
-Line by line: \`elapsed\` is how long since we last accounted for refill (clamped so a clock oddity cannot go negative). The refill credit is \`elapsed/1000 * refillPerSec\` — tokens accrue continuously, as a float, not in one-per-second lumps. \`Math.min\` caps at capacity: an idle hour does not bank an hour of tokens, which is precisely what bounds the burst. Then the decision: at least one token → spend it and allow; otherwise deny, keeping the fractional refill that accrued (0.5 tokens now is half a token toward the next request).
-
-Why inject \`now\`? Because \`Date.now()\` inside would make the function untestable and this course's grader nondeterministic — and the production version wants injected time anyway (for clock control in tests and simulated time in replay/debugging). Determinism is a design feature, not a test hack.
+Line by line: a client holding a whole token is not waiting at all; otherwise the missing fraction of a token, divided by the refill rate, is the wait, rounded up so the retry lands **after** the token exists. The \`Retry-After\` header is that value in seconds, rounded up again. The refill and the bucket step are pure functions with \`now\` passed in, so the timeline can be replayed in tests.
 
 ### Common mistakes
 
-- Forgetting the capacity cap — idle clients accumulate unbounded burst.
-- Truncating tokens to integers — the 0.5-token remainder IS the schedule for the next allow.
-- Resetting \`lastRefill\` only on allowed requests — refill accounting must advance on every step.
+- A 429 with no \`Retry-After\`: every client invents its own wait, and most choose "immediately".
+- Rounding the wait down: the retry arrives a few milliseconds early and is refused again.
+- Forgetting the capacity cap: an idle hour banks an hour of tokens, and the burst is unbounded.
 `,
   [
-    quiz({
-      slug: 'quiz-inject-now',
-      prompt: 'Why does `bucketStep(state, now, config)` take `now` as a parameter instead of calling `Date.now()` inside?',
-      options: [
-        '`Date.now()` is a system call, which is too slow for a function on the hot path of every request',
-        'Injected time makes the function deterministic, so tests can replay exact timelines',
-        '`Date.now()` is unavailable inside pure functions, so the runtime throws when one calls it',
-        'It saves memory',
-      ],
-      answer: 1,
-      skills: ['rate-limiting'],
-      explanation:
-        "With time as a parameter, 'two requests 250ms apart against a drained bucket' is a test you can write with literal numbers and run a million times identically. With Date.now() inside, the same test is a race against the wall clock. The production caller passes real time; tests pass scripted time — the logic cannot tell the difference, which is the definition of testable.",
-    }),
     quiz({
       slug: 'quiz-bucket-vs-window',
       prompt: 'Token bucket versus fixed window (a counter reset every minute) — what behavioral difference matters?',
@@ -958,7 +762,7 @@ Why inject \`now\`? Because \`Date.now()\` inside would make the function untest
       `,
       hints: ['The deficit is (1 - tokens); divide by the per-ms refill rate.', 'Math.ceil — advertising a slightly-too-early retry would guarantee another 429.'],
       explanation:
-        'This number is what turns a 429 from a door slam into a schedule: sent as the `Retry-After` header, it tells a well-behaved client exactly when a retry will succeed — which the retry planner from module 4 then obeys over its own backoff guess. `Math.ceil` rounds pessimistically because an optimistic rounding would invite a retry a few ms before the token exists, burning a round trip on a second 429.',
+        'This number is what turns a 429 from a door slam into a schedule: sent as the `Retry-After` header, it tells a well-behaved client exactly when a retry will succeed, which the HTTP & REST fetch client obeys over its own backoff guess. `Math.ceil` rounds pessimistically because an optimistic rounding would invite a retry a few ms before the token exists, burning a round trip on a second 429.',
     }),
     fnEx({
       slug: 'rate-headers',

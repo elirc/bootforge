@@ -1,0 +1,159 @@
+{
+ "course": "ship-it-concepts",
+ "generatedAt": "2026-11-14T14:58:31.832Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 298,
+ "mutable": 39,
+ "mutants": 182,
+ "killed": 170,
+ "survived": 12,
+ "exercisesWithSurvivors": 8,
+ "byClass": {
+  "constant-return": {
+   "generated": 33,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 38,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 10,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 34,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 12,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 40,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 15,
+   "survived": 11
+  }
+ },
+ "survivors": {
+  "ship-it-concepts/config-scripts/build-once-promote/promotion-check": [
+   {
+    "class": "guard-order",
+    "description": "guard `i < 0` and guard `state[target]?.digest === digest` swapped",
+    "line": 5,
+    "diff": "    const i = ORDER.indexOf(target);\n-   if (i < 0) return { ok: false, reason: 'unknown environment' };\n-   if (state[target]?.digest === digest) return { ok: false, reason: 'already deployed' };\n+   if (state[target]?.digest === digest) return { ok: false, reason: 'already deployed' };\n+   if (i < 0) return { ok: false, reason: 'unknown environment' };\n    if (i === 0) return { ok: true };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ship-it-concepts/deploys-ops/feature-flags/stale-flags": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.key > b.key`",
+    "line": 11,
+    "diff": "    }\n-   return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));\n+   return out.sort((a, b) => (a.key < b.key ? -1 : a.key >= b.key ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "ship-it-concepts/deploys-ops/rollouts/next-canary-weight": [
+   {
+    "class": "guard-order",
+    "description": "guard `verdict === 'rollback'` and guard `verdict === 'wait'` swapped",
+    "line": 2,
+    "diff": "  export function nextCanaryWeight(current, verdict, steps = [1, 5, 25, 50, 100]) {\n-   if (verdict === 'rollback') return 0;\n-   if (verdict === 'wait') return current;\n+   if (verdict === 'wait') return current;\n+   if (verdict === 'rollback') return 0;\n    return steps.find((s) => s > current) ?? current;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ship-it-concepts/git-history/bisect/classify-exit": [
+   {
+    "class": "guard-order",
+    "description": "guard `code === 0` and guard `code === 125` swapped",
+    "line": 2,
+    "diff": "  export function classifyExit(code) {\n-   if (code === 0) return 'good';\n-   if (code === 125) return 'skip';\n+   if (code === 125) return 'skip';\n+   if (code === 0) return 'good';\n    if (code >= 1 && code <= 127) return 'bad';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ship-it-concepts/git-history/merge-and-conflicts/merge-line": [
+   {
+    "class": "guard-order",
+    "description": "guard `ours === theirs` and guard `ours === base` swapped",
+    "line": 2,
+    "diff": "  export function mergeLine(base, ours, theirs) {\n-   if (ours === theirs) return ours;\n-   if (ours === base) return theirs;\n+   if (ours === base) return theirs;\n+   if (ours === theirs) return ours;\n    if (theirs === base) return ours;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `ours === base` and guard `theirs === base` swapped",
+    "line": 3,
+    "diff": "    if (ours === theirs) return ours;\n-   if (ours === base) return theirs;\n-   if (theirs === base) return ours;\n+   if (theirs === base) return ours;\n+   if (ours === base) return theirs;\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ship-it-concepts/modules-quality/module-formats/import-outcome": [
+   {
+    "class": "guard-order",
+    "description": "guard `kind === 'dynamic'` and guard `kind === 'import'` swapped",
+    "line": 2,
+    "diff": "  export function importOutcome({ from, kind, target, tla }) {\n-   if (kind === 'dynamic') return 'ok';\n-   if (kind === 'import') return from === 'module' ? 'ok' : 'SyntaxError';\n+   if (kind === 'import') return from === 'module' ? 'ok' : 'SyntaxError';\n+   if (kind === 'dynamic') return 'ok';\n    if (from === 'module') return 'ReferenceError';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ship-it-concepts/modules-quality/module-formats/module-format": [
+   {
+    "class": "guard-order",
+    "description": "guard `file.endsWith('.mjs')` and guard `file.endsWith('.cjs')` swapped",
+    "line": 2,
+    "diff": "  export function moduleFormat(file, pkgType) {\n-   if (file.endsWith('.mjs')) return 'module';\n-   if (file.endsWith('.cjs')) return 'commonjs';\n+   if (file.endsWith('.cjs')) return 'commonjs';\n+   if (file.endsWith('.mjs')) return 'module';\n    if (file.endsWith('.json')) return 'json';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `file.endsWith('.json')` and guard `file.endsWith('.js')` swapped",
+    "line": 4,
+    "diff": "    if (file.endsWith('.cjs')) return 'commonjs';\n-   if (file.endsWith('.json')) return 'json';\n-   if (file.endsWith('.js')) return pkgType === 'module' ? 'module' : 'commonjs';\n+   if (file.endsWith('.js')) return pkgType === 'module' ? 'module' : 'commonjs';\n+   if (file.endsWith('.json')) return 'json';\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `file.endsWith('.cjs')` and guard `file.endsWith('.json')` swapped",
+    "line": 3,
+    "diff": "    if (file.endsWith('.mjs')) return 'module';\n-   if (file.endsWith('.cjs')) return 'commonjs';\n-   if (file.endsWith('.json')) return 'json';\n+   if (file.endsWith('.json')) return 'json';\n+   if (file.endsWith('.cjs')) return 'commonjs';\n    if (file.endsWith('.js')) return pkgType === 'module' ? 'module' : 'commonjs';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ship-it-concepts/packages-deps/semver/next-version": [
+   {
+    "class": "guard-order",
+    "description": "guard `level === 3` and guard `level === 2` swapped",
+    "line": 12,
+    "diff": "    const [maj, min, pat] = version.split('.').map(Number);\n-   if (level === 3) return maj + 1 + '.0.0';\n-   if (level === 2) return maj + '.' + (min + 1) + '.0';\n+   if (level === 2) return maj + '.' + (min + 1) + '.0';\n+   if (level === 3) return maj + 1 + '.0.0';\n    if (level === 1) return maj + '.' + min + '.' + (pat + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `level === 2` and guard `level === 1` swapped",
+    "line": 13,
+    "diff": "    if (level === 3) return maj + 1 + '.0.0';\n-   if (level === 2) return maj + '.' + (min + 1) + '.0';\n-   if (level === 1) return maj + '.' + min + '.' + (pat + 1);\n+   if (level === 1) return maj + '.' + min + '.' + (pat + 1);\n+   if (level === 2) return maj + '.' + (min + 1) + '.0';\n    return version;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 49
+}

@@ -1,0 +1,496 @@
+{
+  "course": "interview-coding",
+  "modules": {
+    "hashing-pointers": [
+      {
+        "id": "interview-coding/hashing-pointers/narrate-then-code",
+        "idea": "Restate the problem, work an example and edge cases, state the brute force and its cost, then optimize and test aloud before declaring done.",
+        "why": "Interviewers score the process as much as the code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/hashing-pointers/interview-method"
+        ],
+        "exercises": [
+          "interview-coding/hashing-pointers/interview-method/max-profit",
+          "interview-coding/hashing-pointers/interview-method/missing-number",
+          "interview-coding/hashing-pointers/interview-method/quiz-first-step",
+          "interview-coding/hashing-pointers/interview-method/plan-max-profit",
+          "interview-coding/hashing-pointers/interview-method/output-count-work",
+          "interview-coding/hashing-pointers/interview-method/worked-missing-number",
+          "interview-coding/hashing-pointers/interview-method/narrate-duplicate",
+          "interview-coding/hashing-pointers/interview-method/product-except-self",
+          "interview-coding/mixed-set/set-a/narrate-a2",
+          "interview-coding/mixed-set/set-b/narrate-b3"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set",
+          "design-leveling/driving"
+        ],
+        "senior": "Names the trade-off and a test plan before coding, drives without prompts, and states complexity unprompted."
+      },
+      {
+        "id": "interview-coding/hashing-pointers/hash-map-for-lookups",
+        "idea": "A hash map turns \"have I seen X?\" from O(n) to O(1), trading memory for time (pair sums, counting, grouping, dedupe).",
+        "why": "The pattern behind half of all screens and much real code (index by id).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/hashing-pointers/hash-maps"
+        ],
+        "exercises": [
+          "interview-coding/hashing-pointers/hash-maps/can-construct",
+          "interview-coding/hashing-pointers/hash-maps/subarray-sum-k",
+          "interview-coding/hashing-pointers/hash-maps/quiz-why-map",
+          "interview-coding/hashing-pointers/hash-maps/trace-prefix-counts",
+          "interview-coding/hashing-pointers/hash-maps/spot-prefix-seed",
+          "interview-coding/hashing-pointers/hash-maps/plan-subarray-sum",
+          "interview-coding/hashing-pointers/hash-maps/group-anagrams",
+          "interview-coding/hashing-pointers/hash-maps/is-isomorphic",
+          "interview-coding/hashing-pointers/hash-maps/word-pattern",
+          "interview-coding/hashing-pointers/hash-maps/output-prefix-trace",
+          "interview-coding/mixed-set/set-a/pick-a1",
+          "interview-coding/mixed-set/set-a/problem-a1"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set",
+          "read-js/trace-state"
+        ],
+        "senior": "Mentions the memory cost and when a sort-based O(n log n) answer is preferable."
+      },
+      {
+        "id": "interview-coding/hashing-pointers/two-pointers",
+        "idea": "Two pointers work on sorted input or from both ends, moving the pointer that can still improve the answer.",
+        "why": "A standard O(n) upgrade from O(n^2).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/hashing-pointers/two-pointers"
+        ],
+        "exercises": [
+          "interview-coding/hashing-pointers/two-pointers/max-area",
+          "interview-coding/hashing-pointers/two-pointers/backspace-compare",
+          "interview-coding/hashing-pointers/two-pointers/quiz-pointer-layout",
+          "interview-coding/hashing-pointers/two-pointers/spot-wrong-wall",
+          "interview-coding/hashing-pointers/two-pointers/plan-max-area",
+          "interview-coding/hashing-pointers/two-pointers/worked-backspace",
+          "interview-coding/hashing-pointers/two-pointers/three-sum",
+          "interview-coding/hashing-pointers/two-pointers/valid-palindrome-delete",
+          "interview-coding/hashing-pointers/two-pointers/count-pairs-less",
+          "interview-coding/hashing-pointers/two-pointers/trap-water",
+          "interview-coding/mixed-set/set-b/pick-b1",
+          "interview-coding/mixed-set/set-b/problem-b1"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Proves why moving that pointer cannot skip the answer."
+      }
+    ],
+    "windows-stacks": [
+      {
+        "id": "interview-coding/windows-stacks/sliding-window-invariant",
+        "idea": "A sliding window keeps an invariant over a contiguous range, growing on the right and shrinking on the left, for O(n).",
+        "why": "Also the shape of rate limiters and rolling metrics.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/windows-stacks/window-patterns"
+        ],
+        "exercises": [
+          "interview-coding/windows-stacks/window-patterns/max-vowels",
+          "interview-coding/windows-stacks/window-patterns/find-anagrams",
+          "interview-coding/windows-stacks/window-patterns/quiz-window-signal",
+          "interview-coding/windows-stacks/window-patterns/spot-record-early",
+          "interview-coding/windows-stacks/window-patterns/plan-find-anagrams",
+          "interview-coding/windows-stacks/window-patterns/output-window-trace",
+          "interview-coding/windows-stacks/window-patterns/worked-k-distinct",
+          "interview-coding/windows-stacks/window-patterns/longest-ones",
+          "interview-coding/windows-stacks/window-patterns/longest-k-distinct",
+          "interview-coding/mixed-set/set-a/pick-a2",
+          "interview-coding/mixed-set/set-a/problem-a2"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set",
+          "auth-flows/web-attacks"
+        ],
+        "senior": "States the invariant explicitly and links it to a real use (rate limiting)."
+      },
+      {
+        "id": "interview-coding/windows-stacks/monotonic-stack",
+        "idea": "A monotonic stack answers \"next greater or smaller\" in O(n) by popping elements that can never be the answer again.",
+        "why": "Recognizing the shape quickly is the whole skill.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/windows-stacks/monotonic-stack"
+        ],
+        "exercises": [
+          "interview-coding/windows-stacks/monotonic-stack/next-greater",
+          "interview-coding/windows-stacks/monotonic-stack/nearest-smaller",
+          "interview-coding/windows-stacks/monotonic-stack/quiz-stack-signal",
+          "interview-coding/windows-stacks/monotonic-stack/trace-next-greater",
+          "interview-coding/windows-stacks/monotonic-stack/plan-next-greater",
+          "interview-coding/windows-stacks/monotonic-stack/spot-values-not-indices",
+          "interview-coding/windows-stacks/monotonic-stack/output-stack-trace",
+          "interview-coding/windows-stacks/monotonic-stack/daily-temperatures",
+          "interview-coding/windows-stacks/monotonic-stack/worked-daily-temperatures",
+          "interview-coding/mixed-set/set-b/pick-b2",
+          "interview-coding/mixed-set/set-b/problem-b2"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Explains the amortized O(n) argument."
+      },
+      {
+        "id": "interview-coding/windows-stacks/stack-for-nesting",
+        "idea": "A plain stack solves nesting and matching problems (brackets, tags, undo, paths with ..): the most recently opened item must close first.",
+        "why": "Recognizing nesting is a quick win in screens.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/windows-stacks/monotonic-stack"
+        ],
+        "exercises": [
+          "interview-coding/windows-stacks/monotonic-stack/is-balanced",
+          "interview-coding/windows-stacks/monotonic-stack/simplify-path",
+          "interview-coding/windows-stacks/monotonic-stack/decode-string",
+          "interview-coding/windows-stacks/monotonic-stack/min-stack",
+          "interview-coding/mixed-set/set-d/pick-d2",
+          "interview-coding/mixed-set/set-d/problem-d2"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Mentions recursion depth limits and the explicit-stack rewrite."
+      }
+    ],
+    "search-intervals": [
+      {
+        "id": "interview-coding/search-intervals/binary-search-on-answer",
+        "idea": "Binary search works on any monotonic predicate, including \"the smallest capacity that works\"; an explicit invariant keeps the bounds right.",
+        "why": "Off-by-one bounds are the common failure.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/search-intervals/binary-search-patterns"
+        ],
+        "exercises": [
+          "interview-coding/search-intervals/binary-search-patterns/min-days-bouquets",
+          "interview-coding/search-intervals/binary-search-patterns/find-min-rotated",
+          "interview-coding/search-intervals/binary-search-patterns/quiz-monotonic",
+          "interview-coding/search-intervals/binary-search-patterns/trace-capacity-search",
+          "interview-coding/search-intervals/binary-search-patterns/plan-bouquets",
+          "interview-coding/search-intervals/binary-search-patterns/spot-rotated-min",
+          "interview-coding/search-intervals/binary-search-patterns/worked-ship-capacity",
+          "interview-coding/search-intervals/binary-search-patterns/search-range",
+          "interview-coding/search-intervals/binary-search-patterns/ship-within-days",
+          "interview-coding/search-intervals/binary-search-patterns/min-eating-speed",
+          "interview-coding/mixed-set/set-b/pick-b3",
+          "interview-coding/mixed-set/set-b/problem-b3"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Writes the loop invariant first and tests the two-element case."
+      },
+      {
+        "id": "interview-coding/search-intervals/sort-then-sweep-intervals",
+        "idea": "Interval problems start by sorting by start, then merging or sweeping.",
+        "why": "Calendars, bookings and reservations are interval problems.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/search-intervals/intervals"
+        ],
+        "exercises": [
+          "interview-coding/search-intervals/intervals/merge-intervals",
+          "interview-coding/search-intervals/intervals/quiz-sort-key",
+          "interview-coding/search-intervals/intervals/spot-merge-shrink",
+          "interview-coding/search-intervals/intervals/plan-merge-intervals",
+          "interview-coding/search-intervals/intervals/worked-insert-interval",
+          "interview-coding/search-intervals/intervals/insert-interval",
+          "interview-coding/search-intervals/intervals/can-attend",
+          "interview-coding/search-intervals/intervals/erase-overlaps"
+        ],
+        "laterCourses": [
+          "crud-relations",
+          "project:inventory-api/reservations"
+        ],
+        "senior": "Connects overlap checks to an exclusion constraint or a locked range in the database."
+      },
+      {
+        "id": "interview-coding/search-intervals/sweep-events",
+        "idea": "For \"how many overlap at once\", sweep sorted start and end events with a counter, or keep a min-heap of end times.",
+        "why": "Room and resource allocation questions.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/search-intervals/intervals"
+        ],
+        "exercises": [
+          "interview-coding/search-intervals/intervals/busiest-time",
+          "interview-coding/search-intervals/intervals/min-meeting-rooms",
+          "interview-coding/search-intervals/intervals/match-interval-tasks",
+          "interview-coding/search-intervals/intervals/card-overlap-test",
+          "interview-coding/mixed-set/set-c/pick-c1",
+          "interview-coding/mixed-set/set-c/problem-c1"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Relates it to a booking or capacity feature with real limits."
+      }
+    ],
+    "graphs-grids": [
+      {
+        "id": "interview-coding/graphs-grids/bfs-shortest-unweighted",
+        "idea": "BFS gives shortest paths in unweighted graphs; mark nodes visited when you enqueue them.",
+        "why": "Marking on dequeue is the classic duplicate-work bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/graphs-grids/grid-search",
+          "interview-coding/graphs-grids/graph-search"
+        ],
+        "exercises": [
+          "interview-coding/graphs-grids/grid-search/shortest-grid-path",
+          "interview-coding/graphs-grids/grid-search/quiz-bfs-shortest",
+          "interview-coding/graphs-grids/grid-search/plan-shortest-grid-path",
+          "interview-coding/graphs-grids/grid-search/worked-rotting",
+          "interview-coding/graphs-grids/grid-search/oranges-rotting",
+          "interview-coding/graphs-grids/graph-search/bfs-distances",
+          "interview-coding/graphs-grids/graph-search/trace-bfs-queue",
+          "interview-coding/mixed-set/set-a/pick-a3",
+          "interview-coding/mixed-set/set-a/problem-a3"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set",
+          "crud-relations/hierarchies"
+        ],
+        "senior": "Bounds memory by the frontier size and discusses bidirectional search."
+      },
+      {
+        "id": "interview-coding/graphs-grids/topological-order",
+        "idea": "Topological sort (Kahn's algorithm) orders dependencies and detects cycles.",
+        "why": "Migrations, job DAGs, CI pipelines and flag prerequisites are all topo sorts.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "interview-coding/graphs-grids/graph-search"
+        ],
+        "exercises": [
+          "interview-coding/graphs-grids/graph-search/plan-course-order",
+          "interview-coding/graphs-grids/graph-search/can-finish",
+          "interview-coding/graphs-grids/graph-search/find-order",
+          "interview-coding/graphs-grids/graph-search/card-kahn",
+          "interview-coding/graphs-grids/graph-search/parsons-kahn",
+          "interview-coding/graphs-grids/graph-search/spot-dfs-cycle"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/containers-ci",
+          "design-mock-loops/flag-service"
+        ],
+        "senior": "Ties cycle detection to publish-time validation in a real system."
+      },
+      {
+        "id": "interview-coding/graphs-grids/dfs-components",
+        "idea": "DFS (recursive or with an explicit stack) finds connected components and paths; track visited nodes to survive cycles.",
+        "why": "Grids, org charts and dependency graphs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/graphs-grids/grid-search",
+          "interview-coding/graphs-grids/graph-search"
+        ],
+        "exercises": [
+          "interview-coding/graphs-grids/grid-search/num-islands",
+          "interview-coding/graphs-grids/grid-search/spot-grid-bounds",
+          "interview-coding/graphs-grids/grid-search/output-neighbours",
+          "interview-coding/graphs-grids/grid-search/max-island-area",
+          "interview-coding/graphs-grids/grid-search/flood-fill",
+          "interview-coding/graphs-grids/graph-search/build-graph",
+          "interview-coding/graphs-grids/graph-search/quiz-adjacency",
+          "interview-coding/graphs-grids/graph-search/worked-components",
+          "interview-coding/graphs-grids/graph-search/count-components",
+          "interview-coding/mixed-set/set-d/pick-d1",
+          "interview-coding/mixed-set/set-d/problem-d1"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set",
+          "crud-relations/hierarchies"
+        ],
+        "senior": "Picks iterative DFS for deep inputs and says why."
+      },
+      {
+        "id": "interview-coding/graphs-grids/tree-recursion",
+        "idea": "A tree function is a base case for null, a recursive call per child that you trust, and a combine step; a BST check passes the allowed range down, not just the parent.",
+        "why": "Comment threads, folders and org charts are trees, and interviewers use trees to test whether you can trust recursion.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/graphs-grids/trees"
+        ],
+        "exercises": [
+          "interview-coding/graphs-grids/trees/is-valid-bst",
+          "interview-coding/graphs-grids/trees/tree-depth",
+          "interview-coding/graphs-grids/trees/quiz-bst-local-check",
+          "interview-coding/graphs-grids/trees/output-tree-orders",
+          "interview-coding/graphs-grids/trees/plan-valid-bst",
+          "interview-coding/graphs-grids/trees/spot-bst-children-only",
+          "interview-coding/graphs-grids/trees/worked-path-to",
+          "interview-coding/graphs-grids/trees/path-to",
+          "interview-coding/graphs-grids/trees/level-order",
+          "interview-coding/graphs-grids/trees/lca-bst"
+        ],
+        "laterCourses": [
+          "crud-relations/hierarchies"
+        ],
+        "senior": "Mentions the O(h) stack depth, when an explicit stack avoids overflow, and how a skewed tree changes the cost."
+      }
+    ],
+    "heaps-dp": [
+      {
+        "id": "interview-coding/heaps-dp/heap-top-k",
+        "idea": "A size-k heap finds the top K in O(n log k) without sorting everything.",
+        "why": "Leaderboards and \"top customers\" reports.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/heaps-dp/heaps"
+        ],
+        "exercises": [
+          "interview-coding/heaps-dp/heaps/kth-largest-stream",
+          "interview-coding/heaps-dp/heaps/create-heap",
+          "interview-coding/heaps-dp/heaps/quiz-heap-costs",
+          "interview-coding/heaps-dp/heaps/spot-sift-down",
+          "interview-coding/heaps-dp/heaps/plan-kth-largest",
+          "interview-coding/heaps-dp/heaps/output-heap-indices",
+          "interview-coding/heaps-dp/heaps/worked-k-closest",
+          "interview-coding/heaps-dp/heaps/kth-largest",
+          "interview-coding/heaps-dp/heaps/top-k-frequent",
+          "interview-coding/mixed-set/set-c/pick-c2",
+          "interview-coding/mixed-set/set-c/problem-c2"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set",
+          "mock:metering"
+        ],
+        "senior": "Mentions the streaming case and approximate alternatives at scale."
+      },
+      {
+        "id": "interview-coding/heaps-dp/dp-subproblem-recurrence",
+        "idea": "Dynamic programming is defining the subproblem, the recurrence and the base case, then memoizing top-down or tabulating bottom-up.",
+        "why": "Saying the recurrence out loud earns most of the credit.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "interview-coding/heaps-dp/dp-basics"
+        ],
+        "exercises": [
+          "interview-coding/heaps-dp/dp-basics/count-ways",
+          "interview-coding/heaps-dp/dp-basics/longest-common-subsequence",
+          "interview-coding/heaps-dp/dp-basics/quiz-dp-signal",
+          "interview-coding/heaps-dp/dp-basics/trace-rob-states",
+          "interview-coding/heaps-dp/dp-basics/plan-coin-change",
+          "interview-coding/heaps-dp/dp-basics/spot-coin-loop-order",
+          "interview-coding/heaps-dp/dp-basics/worked-coin-change",
+          "interview-coding/heaps-dp/dp-basics/house-robber",
+          "interview-coding/heaps-dp/dp-basics/coin-change",
+          "interview-coding/mixed-set/set-c/pick-c3",
+          "interview-coding/mixed-set/set-c/problem-c3"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Derives the space optimization (rolling array) unprompted."
+      },
+      {
+        "id": "interview-coding/heaps-dp/greedy-needs-an-argument",
+        "idea": "Use greedy only when you can argue the local choice is safe; otherwise define a DP state.",
+        "why": "Wrong greedy answers fail silently on hidden tests.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "interview-coding/heaps-dp/dp-basics",
+          "interview-coding/heaps-dp/heaps"
+        ],
+        "exercises": [
+          "interview-coding/heaps-dp/dp-basics/plan-coin-change",
+          "interview-coding/heaps-dp/dp-basics/coin-change",
+          "interview-coding/heaps-dp/dp-basics/card-top-down-bottom-up",
+          "interview-coding/heaps-dp/heaps/reorganize-string",
+          "interview-coding/mixed-set/set-d/pick-d3",
+          "interview-coding/mixed-set/set-d/problem-d3",
+          "interview-coding/mixed-set/set-d/narrate-d3"
+        ],
+        "laterCourses": [
+          "interview-coding/mixed-set"
+        ],
+        "senior": "Produces a counterexample to greedy before switching to DP."
+      }
+    ],
+    "mixed-set": [
+      {
+        "id": "interview-coding/mixed-set/signal-to-pattern",
+        "idea": "Pick the pattern from the signals before coding: the input shape (sorted, contiguous, grid, intervals), the question words (shortest, next greater, at most, how many ways) and the input size.",
+        "why": "Interview problems arrive without a lesson title; recognising the pattern is the part they actually test.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "interview-coding/mixed-set/set-a"
+        ],
+        "exercises": [
+          "interview-coding/mixed-set/set-a/pick-a1",
+          "interview-coding/mixed-set/set-a/narrate-a2",
+          "interview-coding/mixed-set/set-a/pick-a2",
+          "interview-coding/mixed-set/set-a/pick-a3",
+          "interview-coding/mixed-set/set-d/pick-d1",
+          "interview-coding/mixed-set/set-d/pick-d2"
+        ],
+        "laterCourses": [
+          "design-leveling/driving"
+        ],
+        "senior": "Names two candidate patterns, says which signal rules one out, and switches quickly when a precondition fails."
+      },
+      {
+        "id": "interview-coding/mixed-set/check-the-precondition",
+        "idea": "Check a pattern precondition before committing: a safe move rule (sorted input) for two pointers, non-negative values for a shrinking window, a check that flips once for binary search.",
+        "why": "A pattern applied without its precondition passes the examples and fails the hidden tests.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "interview-coding/mixed-set/set-b"
+        ],
+        "exercises": [
+          "interview-coding/mixed-set/set-b/quiz-window-negatives",
+          "interview-coding/mixed-set/set-b/narrate-b3",
+          "interview-coding/mixed-set/set-b/pick-b1",
+          "interview-coding/mixed-set/set-b/pick-b3",
+          "interview-coding/mixed-set/set-a/pick-a2"
+        ],
+        "laterCourses": [],
+        "senior": "States the precondition unprompted and gives the input that would break the approach."
+      },
+      {
+        "id": "interview-coding/mixed-set/size-sets-the-bar",
+        "idea": "The input size sets the complexity bar: at about 10^8 simple steps per second, n = 100,000 rules out O(n²), while n ≤ 20 allows trying all 2^n subsets.",
+        "why": "It stops you over-engineering a brute-force problem and catches an O(n²) loop before the interviewer does.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "interview-coding/mixed-set/set-c"
+        ],
+        "exercises": [
+          "interview-coding/mixed-set/set-c/est-brute-force-time",
+          "interview-coding/mixed-set/set-c/quiz-size-bar",
+          "interview-coding/mixed-set/set-c/narrate-c-limits",
+          "interview-coding/hashing-pointers/interview-method/output-count-work"
+        ],
+        "laterCourses": [],
+        "senior": "Turns the limit into a step budget aloud and names the target complexity before choosing a pattern."
+      }
+    ]
+  }
+}

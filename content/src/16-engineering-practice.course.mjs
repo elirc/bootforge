@@ -7,6 +7,10 @@ import * as moreReviews from './16-engineering-practice/reviews.mjs';
 import * as moreIncidents from './16-engineering-practice/incidents.mjs';
 import * as moreProjects from './16-engineering-practice/projects.mjs';
 import systemsView from './16-engineering-practice/systems-view.mjs';
+import codeDesign from './16-engineering-practice/code-design.mjs';
+import { withCore } from './16-engineering-practice/core.mjs';
+import { withReinforce } from './16-engineering-practice/reinforce.mjs';
+import delivery from './16-engineering-practice/delivery.mjs';
 import practiceLab from './16-engineering-practice/practice-lab.mjs';
 
 const debugging = lesson('debugging', 'Debugging tickets: preserve the contract', `
@@ -448,24 +452,41 @@ ${moreIncidents.scenarios}
   ...moreIncidents.exercises,
 ]);
 
-const projects = lesson('projects', 'Project milestones: build, verify, and explain', `
-## Turn isolated skills into a working product
+const projects = lesson('projects', 'Real projects, checked by bf', `
+## Build it for real, in your own repository
 
-> **Pairs with:** the finish line. Start these after the rest of the track; they combine everything into a running product.
+> **Pairs with:** the end of each lane. Each project unlocks on the Projects page when you finish the courses it builds on.
 
-These project briefs are completed in a local repository with a real frontend, HTTP server, and relational database. The in-app response is your evidence journal: paths or commit ids, commands you ran, representative results, and decisions. The app does not launch, inspect, or automatically grade that repository. Use the checklist honestly after comparing your work with the model evidence outline. A plan alone is not evidence that a running project works.
+Exercises check one function at a time. A project checks that the pieces work together in a codebase you own, which is what a job asks for. BootForge ships four projects. You build each one in your own editor, and the \`bf\` tool runs its checks against your code:
 
-Work in small vertical slices. For an issue tracker, the first slice might create an issue through an accessible form, send a validated request, insert a scoped database row, and return the new record to the list. A second slice can add edits and conflict handling. This sequence exposes integration problems sooner than building every table first and every screen last.
+| Project | What you build | Opens after |
+|---|---|---|
+| [task-api](/projects/task-api) | An Express and SQLite REST API: validation, PATCH with versions, soft delete, cursor lists, sessions, your own tests, then [projects with ordered tasks](/projects/task-api?step=projects-ordering) on a live schema | Express APIs, SQL & Data |
+| [task-web](/projects/task-web) | A React client for your own task-api: fetch client, accessible forms, optimistic updates, 409 handling, URL filters | React State, Full-Stack CRUD |
+| [inventory-api](/projects/inventory-api) | A stock ledger with expiring reservations, atomic transfers, CSV import with idempotency keys, [low-stock alerts through an outbox and a worker](/projects/inventory-api?step=alerts-outbox) and [signed supplier webhooks](/projects/inventory-api?step=supplier-webhooks) | Full-Stack CRUD |
+| [ship-it](/projects/ship-it) | Real git work, config that fails fast, logs and graceful shutdown, a Dockerfile, CI, a tagged release and a [zero-downtime column rename](/projects/ship-it?step=zero-downtime-migration) | this course |
+
+### Worked example: one step with \`bf\`
 
 ~~~text
-Milestone evidence: create an issue
-UI: labelled form submits and shows a field error for blank titles
-HTTP: POST /issues returns 201 or a documented validation error
-Database: organization id comes from the session; foreign keys hold
-Test: a real request cannot create an issue in a different organization
+npm run bf -- init task-api            copies the starter files into workspace/task-api, a folder you own
+npm run bf -- next                     prints the instructions of the next step
+npm run bf -- check                    runs that step's checks, and every earlier step's, against your code
+  ✓ Every earlier step still passes (steps 1-4)
+  ✗ Step 5: PATCH with a stale version answers 409 (expected 409, got 200)
 ~~~
 
-Each line names observable behavior and the layer that supplies the evidence. Add commands and actual results to make it reviewable. Include failure paths, not only screenshots of successful creation. Common mistakes include claiming completion from mocked tests alone, storing authentication authority in client state, and adding infrastructure before a simple end-to-end flow works. Finish by explaining one tradeoff and one remaining limitation.
+Read it from the top. \`init\` copies the starter once; from then on every line is yours, in your own git history. \`next\` shows the step's goal and the lessons that teach it. \`check\` sends real requests to your app, so a pass means the behaviour exists, not that you believe it does. It also re-runs the earlier steps, because a change for step 5 can break step 3. A step is recorded on the Projects page, with its skills as evidence, only when it and every step before it pass. \`npm run bf -- log\` prints your build log for a portfolio or a review.
+
+### Common mistakes
+
+- Building every endpoint first and running \`bf check\` at the end. Work one step at a time; each step is small, and a failing check is a bug report with a free reproduction.
+- Changing the checks instead of the code. The checks are the spec.
+- Stopping at green checks. The later steps ask for your own tests, graded against hidden bugs, and a README another developer can follow.
+
+### Going further: self-assessed briefs
+
+The written briefs below describe bigger products to build after the four projects. The app cannot run them, so for these the evidence journal is self-assessed: link commits, record the commands and their actual output, and leave unfinished criteria unchecked.
 
 ${moreProjects.scenarios}
 `, [
@@ -524,6 +545,11 @@ ${moreProjects.scenarios}
 
 export default {
   id: 'engineering-practice', order: 16, title: 'Engineering Practice: Build, Review & Operate',
-  description: 'Debug real defects, author regression tests, run atomic migrations, review changes, investigate incidents, and complete four evidence-based projects, with several distinct scenarios per workflow.',
-  modules: [module_('practice', 'Engineering Workflows', [debugging, testing, migrations, reviewLesson, incidents, projects, systemsView]), practiceLab],
+  description: 'Debug real defects, write regression tests, run atomic migrations, review diffs, work incidents, split tickets into vertical slices and author pull requests, structure code with injection, adapters, strategies and state machines, and build the real bf projects.',
+  modules: [
+    withReinforce(withCore(module_('practice', 'Engineering Workflows', [debugging, testing, migrations, reviewLesson, incidents, projects, systemsView]))),
+    delivery,
+    withReinforce(withCore(codeDesign)),
+    practiceLab,
+  ],
 };

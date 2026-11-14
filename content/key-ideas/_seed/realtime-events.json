@@ -1,0 +1,255 @@
+{
+  "course": "realtime-events",
+  "modules": {
+    "emitters": [
+      {
+        "id": "realtime-events/emitters/retrieve-emitter-order",
+        "idea": "Retrieve from node-core: listeners run synchronously in order; here, apply it to app-level event buses.",
+        "why": "Same mechanism, different scale; avoid re-teaching (A-12).",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/emitters/emitter-basics"
+        ],
+        "exercises": [
+          "realtime-events/emitters/emitter-basics/on-emit",
+          "realtime-events/emitters/emitter-basics/typed-bus",
+          "realtime-events/emitters/emitter-basics/quiz-emit-sync",
+          "realtime-events/emitters/emitter-basics/output-node-order",
+          "realtime-events/emitters/emitter-basics/off-one-registration",
+          "realtime-events/emitters/emitter-basics/unsubscribe-function",
+          "realtime-events/emitters/emitter-basics/once",
+          "realtime-events/emitters/emitter-basics/listener-count"
+        ],
+        "laterCourses": [],
+        "retrieves": "node-core/runtime/emitter-sync-order",
+        "sig": "EventEmitter|listener order"
+      },
+      {
+        "id": "realtime-events/emitters/listener-leaks",
+        "idea": "Remove listeners you add (or use once or an AbortSignal); a MaxListeners warning signals a leak.",
+        "why": "Leaked listeners grow memory and duplicate side effects.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/emitters/errors-and-leaks"
+        ],
+        "exercises": [
+          "realtime-events/emitters/errors-and-leaks/wait-for-either",
+          "realtime-events/emitters/errors-and-leaks/wait-for",
+          "realtime-events/emitters/errors-and-leaks/leak-warning",
+          "realtime-events/emitters/errors-and-leaks/subscribe-all",
+          "realtime-events/emitters/errors-and-leaks/once-any",
+          "realtime-events/emitters/errors-and-leaks/scope-challenge",
+          "realtime-events/emitters/errors-and-leaks/quiz-leak"
+        ],
+        "laterCourses": [
+          "dom-browser/events/delegation"
+        ],
+        "sig": "listener leak|MaxListeners|removeListener"
+      },
+      {
+        "id": "realtime-events/emitters/error-event-contract",
+        "idea": "An emitter must have an error listener, and a throwing listener stops the others.",
+        "why": "Unhandled error events crash the process.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "realtime-events/emitters/errors-and-leaks"
+        ],
+        "exercises": [
+          "realtime-events/emitters/errors-and-leaks/quiz-error-no-listener",
+          "realtime-events/emitters/errors-and-leaks/output-error-throw",
+          "realtime-events/emitters/errors-and-leaks/error-event-semantics",
+          "realtime-events/emitters/errors-and-leaks/wait-for"
+        ],
+        "laterCourses": [],
+        "sig": "'error'|error event"
+      }
+    ],
+    "pubsub-protocols": [
+      {
+        "id": "realtime-events/pubsub-protocols/topic-routing",
+        "idea": "Route messages by topic, with wildcards for groups, so publishers and subscribers do not know each other.",
+        "why": "Decoupled notifications scale with features.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "realtime-events/pubsub-protocols/topics"
+        ],
+        "exercises": [
+          "realtime-events/pubsub-protocols/topics/match-star",
+          "realtime-events/pubsub-protocols/topics/acl-broker",
+          "realtime-events/pubsub-protocols/topics/quiz-star-vs-hash",
+          "realtime-events/pubsub-protocols/topics/output-topic-matching",
+          "realtime-events/pubsub-protocols/topics/match-hash",
+          "realtime-events/pubsub-protocols/topics/exact-broker",
+          "realtime-events/pubsub-protocols/topics/wildcard-broker",
+          "realtime-events/pubsub-protocols/topics/topic-index"
+        ],
+        "laterCourses": [],
+        "sig": "topic|wildcard"
+      },
+      {
+        "id": "realtime-events/pubsub-protocols/message-envelopes",
+        "idea": "Messages carry an envelope (type, version, id, timestamp) and are validated and versioned like API payloads.",
+        "why": "Unversioned messages break consumers on deploy.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/pubsub-protocols/envelopes"
+        ],
+        "exercises": [
+          "realtime-events/pubsub-protocols/envelopes/make-envelope",
+          "realtime-events/pubsub-protocols/envelopes/quiz-envelope-why",
+          "realtime-events/pubsub-protocols/envelopes/validate-chat",
+          "realtime-events/pubsub-protocols/envelopes/upgrade-message",
+          "realtime-events/pubsub-protocols/envelopes/protocol-challenge"
+        ],
+        "laterCourses": [
+          "architecture-decisions/communication/contracts"
+        ],
+        "sig": "message envelope|event envelope|schema version"
+      },
+      {
+        "id": "realtime-events/pubsub-protocols/dedupe-by-message-id",
+        "idea": "Consumers dedupe by message id, because delivery can repeat.",
+        "why": "Duplicate notifications and charges.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "realtime-events/pubsub-protocols/envelopes"
+        ],
+        "exercises": [
+          "realtime-events/pubsub-protocols/envelopes/room-reducer",
+          "realtime-events/pubsub-protocols/envelopes/protocol-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "message id|dedupe"
+      }
+    ],
+    "realtime-client": [
+      {
+        "id": "realtime-events/realtime-client/reconnect-with-backoff",
+        "idea": "Reconnect with capped exponential backoff and jitter; heartbeats detect dead connections.",
+        "why": "Synchronized reconnects take servers down after an outage.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/realtime-client/connection-resilience"
+        ],
+        "exercises": [
+          "realtime-events/realtime-client/connection-resilience/capped-backoff",
+          "realtime-events/realtime-client/connection-resilience/heartbeat-pinger",
+          "realtime-events/realtime-client/connection-resilience/quiz-why-jitter",
+          "realtime-events/realtime-client/connection-resilience/output-backoff-schedule",
+          "realtime-events/realtime-client/connection-resilience/full-jitter",
+          "realtime-events/realtime-client/connection-resilience/equal-jitter",
+          "realtime-events/realtime-client/connection-resilience/decorrelated-jitter",
+          "realtime-events/realtime-client/connection-resilience/reconnect-plan"
+        ],
+        "laterCourses": [],
+        "sig": "reconnect|heartbeat"
+      },
+      {
+        "id": "realtime-events/realtime-client/ordered-patches-resync",
+        "idea": "Apply patches in sequence-number order and resync from a snapshot when there is a gap.",
+        "why": "Out-of-order updates corrupt client state.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/realtime-client/state-sync"
+        ],
+        "exercises": [
+          "realtime-events/realtime-client/state-sync/ordered-presence",
+          "realtime-events/realtime-client/state-sync/quiz-seq-decision",
+          "realtime-events/realtime-client/state-sync/seq-decision",
+          "realtime-events/realtime-client/state-sync/sequencer",
+          "realtime-events/realtime-client/state-sync/reconcile-optimistic",
+          "realtime-events/realtime-client/state-sync/sync-client-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "sequence number|out.of.order|resync"
+      },
+      {
+        "id": "realtime-events/realtime-client/presence-ttl",
+        "idea": "Presence is a heartbeat with a TTL, not a connect/disconnect flag.",
+        "why": "Ghost \"online\" users otherwise.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "realtime-events/realtime-client/state-sync"
+        ],
+        "exercises": [
+          "realtime-events/realtime-client/state-sync/apply-presence",
+          "realtime-events/realtime-client/state-sync/ordered-presence",
+          "realtime-events/realtime-client/state-sync/expire-presence"
+        ],
+        "laterCourses": [],
+        "sig": "presence"
+      }
+    ],
+    "sse-polling": [
+      {
+        "id": "realtime-events/sse-polling/sse-resume",
+        "idea": "SSE frames are text lines (event, data, id); clients resume with Last-Event-ID.",
+        "why": "Lost events after reconnect otherwise.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/sse-polling/sse-frames"
+        ],
+        "exercises": [
+          "realtime-events/sse-polling/sse-frames/format-sse",
+          "realtime-events/sse-polling/sse-frames/event-source-client",
+          "realtime-events/sse-polling/sse-frames/quiz-blank-line",
+          "realtime-events/sse-polling/sse-frames/output-format-frame",
+          "realtime-events/sse-polling/sse-frames/parse-block",
+          "realtime-events/sse-polling/sse-frames/sse-parser",
+          "realtime-events/sse-polling/sse-frames/parser-state",
+          "realtime-events/sse-polling/sse-frames/events-since"
+        ],
+        "laterCourses": [],
+        "sig": "Last-Event-ID|event:|data:"
+      },
+      {
+        "id": "realtime-events/sse-polling/choose-transport",
+        "idea": "Choose polling, SSE or WebSockets by direction and frequency: polling for rare changes, SSE for server push, WebSockets for two-way.",
+        "why": "WebSockets everywhere adds infrastructure without need.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "realtime-events/sse-polling/choosing-transports"
+        ],
+        "exercises": [
+          "realtime-events/sse-polling/choosing-transports/choose-transport",
+          "realtime-events/sse-polling/choosing-transports/quiz-transport-ticker",
+          "realtime-events/sse-polling/choosing-transports/long-poll",
+          "realtime-events/sse-polling/choosing-transports/quiz-transport-game",
+          "realtime-events/sse-polling/choosing-transports/quiz-transport-report"
+        ],
+        "laterCourses": [
+          "system-design-case-studies/chat-notifications/ordering-presence"
+        ],
+        "sig": "WebSocket|Server-Sent|\\bSSE\\b|long.?poll"
+      },
+      {
+        "id": "realtime-events/sse-polling/fan-out-cost",
+        "idea": "Fan-out to many subscribers multiplies work; batch and filter at the source.",
+        "why": "One event can become a million writes.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "realtime-events/sse-polling/choosing-transports"
+        ],
+        "exercises": [
+          "realtime-events/sse-polling/choosing-transports/room-hub",
+          "realtime-events/sse-polling/choosing-transports/fanout-drop-oldest",
+          "realtime-events/sse-polling/choosing-transports/fanout-disconnect"
+        ],
+        "laterCourses": [],
+        "sig": "fan.?out"
+      }
+    ]
+  }
+}

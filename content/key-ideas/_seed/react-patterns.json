@@ -1,0 +1,609 @@
+{
+  "course": "react-patterns",
+  "modules": {
+    "hook-runtime": [
+      {
+        "id": "react-patterns/hook-runtime/call-order",
+        "idea": "React identifies each hook by its call position, so hooks run unconditionally at the top level, never inside conditions, loops or after an early return.",
+        "why": "Conditional hooks are the classic refactor crash (\"Rendered fewer hooks than expected\") and source of state landing in the wrong slot.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/hook-runtime/hook-slots"
+        ],
+        "exercises": [
+          "react-patterns/hook-runtime/hook-slots/profile-hooks-top-level",
+          "react-patterns/hook-runtime/hook-slots/worked-two-renders",
+          "react-patterns/hook-runtime/hook-slots/explain-hook-order",
+          "react-patterns/hook-runtime/hook-slots/quiz-why-order",
+          "react-patterns/hook-runtime/hook-slots/spot-conditional-hook",
+          "react-patterns/hook-runtime/hook-slots/state-runtime"
+        ],
+        "laterCourses": [
+          "read-react",
+          "project:task-web/list"
+        ]
+      },
+      {
+        "id": "react-patterns/hook-runtime/custom-hook-own-state",
+        "idea": "A custom hook shares logic, not state: every component that calls useTasks() gets its own copy of the state inside it.",
+        "why": "People reach for custom hooks expecting a shared store and ship two out-of-sync copies of the same data.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/hook-runtime/custom-hooks"
+        ],
+        "exercises": [
+          "react-patterns/hook-runtime/custom-hooks/debounced-search-hook",
+          "react-patterns/hook-runtime/custom-hooks/explain-custom-hook-state",
+          "react-patterns/hook-runtime/custom-hooks/quiz-two-callers",
+          "react-patterns/hook-runtime/custom-hooks/use-list",
+          "react-patterns/hook-runtime/custom-hooks/card-custom-hook",
+          "react-patterns/hook-runtime/custom-hooks/match-hook-jobs"
+        ],
+        "laterCourses": [
+          "read-react",
+          "project:task-web/list"
+        ]
+      },
+      {
+        "id": "react-patterns/hook-runtime/hook-effects-clean-up",
+        "idea": "A hook that fetches, subscribes or starts timers returns a cleanup and lists every reactive value it reads as a dependency.",
+        "why": "Missing cleanup and stale dependency lists are the top causes of leaks, double subscriptions and stale data in hooks.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/hook-runtime/custom-hooks"
+        ],
+        "exercises": [
+          "react-patterns/hook-runtime/custom-hooks/debounced-search-hook",
+          "react-patterns/hook-runtime/custom-hooks/explain-custom-hook-state",
+          "react-patterns/hook-runtime/custom-hooks/spot-stale-toggle",
+          "react-patterns/hook-runtime/custom-hooks/use-previous",
+          "react-patterns/hook-runtime/custom-hooks/use-debounced-value",
+          "react-patterns/hook-runtime/custom-hooks/use-interval"
+        ],
+        "laterCourses": [
+          "read-react",
+          "project:task-web/list"
+        ]
+      }
+    ],
+    "context-providers": [
+      {
+        "id": "react-patterns/context-providers/value-identity-rerenders",
+        "idea": "Every consumer re-renders when the provider value changes identity, so memoize the value and split fast-changing state into its own context.",
+        "why": "An unmemoized `value={{user, setUser}}` re-renders the whole app on every parent render.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/context-providers/context-lookup",
+          "react-patterns/context-providers/provider-design"
+        ],
+        "exercises": [
+          "react-patterns/context-providers/context-lookup/theme-and-user-context",
+          "react-patterns/context-providers/provider-design/cart-split-context",
+          "react-patterns/context-providers/context-lookup/worked-context-walk",
+          "react-patterns/context-providers/context-lookup/explain-context-default",
+          "react-patterns/context-providers/provider-design/worked-memo-value",
+          "react-patterns/context-providers/provider-design/explain-split-context"
+        ],
+        "laterCourses": [
+          "read-react",
+          "interview-concepts"
+        ]
+      },
+      {
+        "id": "react-patterns/context-providers/context-is-injection",
+        "idea": "Context is dependency injection for a subtree (theme, session, API client), not a general store; server data belongs in a query cache.",
+        "why": "Teams that put server data in context rebuild caching, invalidation and loading states badly.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/context-providers/provider-design"
+        ],
+        "exercises": [
+          "react-patterns/context-providers/provider-design/worked-memo-value",
+          "react-patterns/context-providers/provider-design/spot-stale-provider",
+          "react-patterns/context-providers/provider-design/value-memo",
+          "react-patterns/context-providers/provider-design/context-store"
+        ],
+        "laterCourses": [
+          "project:task-web/auth"
+        ]
+      },
+      {
+        "id": "react-patterns/context-providers/missing-provider-throws",
+        "idea": "useContext reads the nearest provider above it and silently returns the default without one, so a useX() wrapper should throw when the provider is missing.",
+        "why": "Silent defaults hide wiring bugs until production.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/context-providers/context-lookup"
+        ],
+        "exercises": [
+          "react-patterns/context-providers/context-lookup/theme-and-user-context",
+          "react-patterns/context-providers/context-lookup/worked-context-walk",
+          "react-patterns/context-providers/context-lookup/explain-context-default",
+          "react-patterns/context-providers/context-lookup/quiz-nearest-provider",
+          "react-patterns/context-providers/context-lookup/spot-missing-pop",
+          "react-patterns/context-providers/context-lookup/read-context"
+        ],
+        "laterCourses": [
+          "read-react"
+        ]
+      }
+    ],
+    "component-apis": [
+      {
+        "id": "react-patterns/component-apis/controlled-or-uncontrolled",
+        "idea": "A component is controlled when the parent owns its value; supporting both modes means `value !== undefined` picks the mode once, and it must not switch mid-life.",
+        "why": "Inputs that flip between modes lose keystrokes and trigger React warnings; design-system components must get this right.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/component-apis/controlled-uncontrolled"
+        ],
+        "exercises": [
+          "react-patterns/component-apis/controlled-uncontrolled/toggle-controlled-or-not",
+          "react-patterns/component-apis/controlled-uncontrolled/worked-controllable",
+          "react-patterns/component-apis/controlled-uncontrolled/explain-controlled-owner",
+          "react-patterns/component-apis/controlled-uncontrolled/quiz-ignored-onchange",
+          "react-patterns/component-apis/controlled-uncontrolled/is-controlled",
+          "react-patterns/component-apis/controlled-uncontrolled/use-controllable-state"
+        ],
+        "laterCourses": [
+          "crud-lists",
+          "project:task-web/create"
+        ]
+      },
+      {
+        "id": "react-patterns/component-apis/compound-components",
+        "idea": "Compound components share implicit state through context, so callers compose parts (Tabs.List, Tabs.Panel) instead of passing a dozen configuration props.",
+        "why": "It is the shape of every modern component library (Radix, Headless UI) a CRUD dev consumes.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/component-apis/compound-components"
+        ],
+        "exercises": [
+          "react-patterns/component-apis/compound-components/tabs-compound-context",
+          "react-patterns/component-apis/compound-components/worked-tabs-context",
+          "react-patterns/component-apis/compound-components/explain-compound-context",
+          "react-patterns/component-apis/compound-components/quiz-compound-why",
+          "react-patterns/component-apis/compound-components/spot-global-counter",
+          "react-patterns/component-apis/compound-components/assign-indexes"
+        ],
+        "laterCourses": [
+          "read-react"
+        ]
+      },
+      {
+        "id": "react-patterns/component-apis/intent-callbacks",
+        "idea": "Component APIs report intent through onX callbacks with values (onChange(next)), not by exposing internal setters or mutating props.",
+        "why": "Keeps components reusable and their state ownership obvious in review.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/component-apis/controlled-uncontrolled",
+          "react-patterns/component-apis/compound-components"
+        ],
+        "exercises": [
+          "react-patterns/component-apis/controlled-uncontrolled/toggle-controlled-or-not",
+          "react-patterns/component-apis/compound-components/tabs-compound-context",
+          "react-patterns/component-apis/controlled-uncontrolled/worked-controllable",
+          "react-patterns/component-apis/controlled-uncontrolled/explain-controlled-owner",
+          "react-patterns/component-apis/controlled-uncontrolled/quiz-ignored-onchange",
+          "react-patterns/component-apis/controlled-uncontrolled/is-controlled"
+        ],
+        "laterCourses": [
+          "crud-lists"
+        ]
+      }
+    ],
+    "render-performance": [
+      {
+        "id": "react-patterns/render-performance/render-time-identity",
+        "idea": "Objects, arrays and functions created during render are new each time, so they defeat memo, effect dependencies and context values unless stabilized.",
+        "why": "The root cause behind most \"why does this re-render / refetch in a loop\" tickets.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/render-performance/referential-equality"
+        ],
+        "exercises": [
+          "react-patterns/render-performance/referential-equality/task-board-memo-rows",
+          "react-patterns/render-performance/referential-equality/worked-stable-handler",
+          "react-patterns/render-performance/referential-equality/explain-memo-identity",
+          "react-patterns/render-performance/referential-equality/quiz-inline-callback",
+          "react-patterns/render-performance/referential-equality/spot-inline-dep",
+          "react-patterns/render-performance/referential-equality/shallow-equal"
+        ],
+        "laterCourses": [
+          "read-react",
+          "interview-concepts"
+        ]
+      },
+      {
+        "id": "react-patterns/render-performance/measure-then-memo",
+        "idea": "Memoize only measured hot paths; the React Compiler memoizes pure components automatically and bails out on code that breaks the rules, so purity matters more than manual memo.",
+        "why": "Blanket memo adds complexity without speed; 2026 codebases increasingly run the compiler.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/render-performance/memo-rules"
+        ],
+        "exercises": [
+          "react-patterns/render-performance/memo-rules/note-list-keys-keep-state",
+          "react-patterns/render-performance/memo-rules/explain-compiler-bailout",
+          "react-patterns/render-performance/memo-rules/simulate-renders",
+          "react-patterns/render-performance/memo-rules/create-memo",
+          "react-patterns/render-performance/memo-rules/quiz-compiler-bailout"
+        ],
+        "laterCourses": [
+          "performance-caching"
+        ]
+      },
+      {
+        "id": "react-patterns/render-performance/keys-are-identity",
+        "idea": "Keys define component identity: stable ids keep state with its row, while index or random keys move or reset state.",
+        "why": "Index keys on editable or sortable lists put typed text into the wrong row.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/render-performance/memo-rules"
+        ],
+        "exercises": [
+          "react-patterns/render-performance/memo-rules/note-list-keys-keep-state",
+          "react-patterns/render-performance/memo-rules/worked-index-keys",
+          "react-patterns/render-performance/memo-rules/explain-compiler-bailout",
+          "react-patterns/render-performance/memo-rules/spot-memo-identity",
+          "react-patterns/render-performance/memo-rules/create-memo",
+          "react-patterns/render-performance/memo-rules/keyed-diff"
+        ],
+        "laterCourses": [
+          "read-react/identity",
+          "crud-lists"
+        ]
+      }
+    ],
+    "boundaries-suspense": [
+      {
+        "id": "react-patterns/boundaries-suspense/boundary-catches-render-only",
+        "idea": "Error boundaries catch errors thrown while rendering, not in event handlers or async code, so async failures must become state the UI renders.",
+        "why": "Teams assume a top-level boundary catches failed saves; it does not.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/boundaries-suspense/error-boundaries"
+        ],
+        "exercises": [
+          "react-patterns/boundaries-suspense/error-boundaries/error-boundary-reset",
+          "react-patterns/boundaries-suspense/error-boundaries/worked-nearest-boundary",
+          "react-patterns/boundaries-suspense/error-boundaries/explain-boundary-scope",
+          "react-patterns/boundaries-suspense/error-boundaries/quiz-boundary-scope",
+          "react-patterns/boundaries-suspense/error-boundaries/spot-async-handler",
+          "react-patterns/boundaries-suspense/error-boundaries/reset-keys-changed"
+        ],
+        "laterCourses": [
+          "read-react",
+          "project:task-web/states"
+        ]
+      },
+      {
+        "id": "react-patterns/boundaries-suspense/boundary-placement-and-reset",
+        "idea": "Place boundaries per feature region and give each a reset path (retry or key change), so one broken widget does not blank the page or trap the user.",
+        "why": "Decides whether a single failing panel is an inconvenience or an outage.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/boundaries-suspense/error-boundaries"
+        ],
+        "exercises": [
+          "react-patterns/boundaries-suspense/error-boundaries/error-boundary-reset",
+          "react-patterns/boundaries-suspense/error-boundaries/worked-nearest-boundary",
+          "react-patterns/boundaries-suspense/error-boundaries/explain-boundary-scope",
+          "react-patterns/boundaries-suspense/error-boundaries/spot-async-handler",
+          "react-patterns/boundaries-suspense/error-boundaries/reset-keys-changed",
+          "react-patterns/boundaries-suspense/error-boundaries/boundary-reducer"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states"
+        ]
+      },
+      {
+        "id": "react-patterns/boundaries-suspense/suspense-groups-waiting",
+        "idea": "A Suspense boundary decides which parts of the UI wait together; nested boundaries and parallel fetches avoid waterfalls.",
+        "why": "Loading UX and waterfall latency are decided by boundary placement, also in RSC frameworks.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/boundaries-suspense/suspense-loading"
+        ],
+        "exercises": [
+          "react-patterns/boundaries-suspense/suspense-loading/reports-lazy-suspense",
+          "react-patterns/boundaries-suspense/suspense-loading/worked-suspend-retry",
+          "react-patterns/boundaries-suspense/suspense-loading/explain-suspense-placement",
+          "react-patterns/boundaries-suspense/suspense-loading/quiz-waterfall",
+          "react-patterns/boundaries-suspense/suspense-loading/spot-resource-in-render",
+          "react-patterns/boundaries-suspense/suspense-loading/create-resource"
+        ],
+        "laterCourses": [
+          "architecture-decisions/edges"
+        ]
+      }
+    ],
+    "server-state": [
+      {
+        "id": "react-patterns/server-state/query-key-is-the-request",
+        "idea": "Server data is a cache keyed by query (e.g. ['tasks', filters]); every input that changes the result belongs in the key.",
+        "why": "Missing key parts show one filter's data under another filter, the most common TanStack Query bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/server-state/query-cache",
+          "client-state/server-cache/query-cache"
+        ],
+        "exercises": [
+          "react-patterns/server-state/query-cache/use-query-shared-cache",
+          "client-state/server-cache/query-cache/hash-key",
+          "client-state/server-cache/query-cache/query-cache",
+          "react-patterns/server-state/query-cache/worked-shared-entry",
+          "react-patterns/server-state/query-cache/explain-query-key",
+          "react-patterns/server-state/query-cache/quiz-key-missing-param"
+        ],
+        "laterCourses": [
+          "read-ts/typed-cache",
+          "read-react/crud-ui",
+          "project:task-web/filters"
+        ]
+      },
+      {
+        "id": "react-patterns/server-state/invalidate-what-you-changed",
+        "idea": "After a mutation, invalidate or update every cached query whose result it changed; staleTime and refetch-on-focus decide how fresh the rest is.",
+        "why": "Stale lists after a save are the most visible CRUD bug users report.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-patterns/server-state/query-cache",
+          "client-state/server-cache/invalidation"
+        ],
+        "exercises": [
+          "react-patterns/server-state/query-cache/use-query-shared-cache",
+          "client-state/server-cache/invalidation/matches-key",
+          "client-state/server-cache/invalidation/query-client",
+          "react-patterns/server-state/query-cache/worked-shared-entry",
+          "react-patterns/server-state/query-cache/explain-query-key",
+          "client-state/server-cache/invalidation/quiz-invalidate-after-create"
+        ],
+        "laterCourses": [
+          "project:task-web/create",
+          "crud-lists"
+        ]
+      },
+      {
+        "id": "react-patterns/server-state/optimistic-with-rollback",
+        "idea": "An optimistic update applies the change at once, keeps a snapshot, rolls back on failure and then reconciles with the server response (new version, real id).",
+        "why": "Fast UIs that lie on failure lose user data; rollback plus reconcile is the job.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/server-state/optimistic-updates",
+          "client-state/mutations-paging/optimistic-updates"
+        ],
+        "exercises": [
+          "react-patterns/server-state/optimistic-updates/checklist-optimistic-rollback",
+          "client-state/mutations-paging/optimistic-updates/apply-optimistic",
+          "client-state/mutations-paging/optimistic-updates/rebase-pending",
+          "react-patterns/server-state/optimistic-updates/worked-overlapping-toggles",
+          "react-patterns/server-state/optimistic-updates/explain-optimistic-rollback",
+          "react-patterns/server-state/optimistic-updates/quiz-when-optimistic"
+        ],
+        "laterCourses": [
+          "read-react/crud-ui",
+          "project:task-web/toggle",
+          "crud-lists/row-edits"
+        ]
+      },
+      {
+        "id": "react-patterns/server-state/merge-pages-by-id",
+        "idea": "Load-more pages are merged by id and fetched with the server's cursor; offset pages skip or repeat rows when items are inserted.",
+        "why": "Duplicate or missing rows in infinite lists are a daily support ticket.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/server-state/paginated-lists",
+          "client-state/mutations-paging/paginated-lists"
+        ],
+        "exercises": [
+          "react-patterns/server-state/paginated-lists/activity-feed-load-more",
+          "client-state/mutations-paging/paginated-lists/merge-page",
+          "client-state/mutations-paging/paginated-lists/refetch-pages",
+          "react-patterns/server-state/paginated-lists/worked-load-more",
+          "react-patterns/server-state/paginated-lists/explain-load-more-guard",
+          "react-patterns/server-state/paginated-lists/quiz-offset-vs-cursor"
+        ],
+        "laterCourses": [
+          "crud-lists",
+          "project:task-web/filters",
+          "project:inventory-api/pagination"
+        ]
+      },
+      {
+        "id": "react-patterns/server-state/ignore-superseded-responses",
+        "idea": "A slower earlier response must never overwrite a newer one: abort or ignore responses from superseded requests.",
+        "why": "Typing fast in a search box shows results for an older query without this.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/server-state/query-cache"
+        ],
+        "exercises": [
+          "react-patterns/server-state/query-cache/use-query-shared-cache",
+          "react-patterns/server-state/query-cache/worked-shared-entry",
+          "react-patterns/server-state/query-cache/explain-query-key",
+          "react-patterns/server-state/query-cache/quiz-key-missing-param",
+          "react-patterns/server-state/query-cache/spot-unstable-snapshot"
+        ],
+        "laterCourses": [
+          "read-react/crud-search",
+          "project:task-web/filters"
+        ]
+      }
+    ],
+    "state-kinds": [
+      {
+        "id": "react-patterns/state-kinds/state-placement",
+        "idea": "Put state with its owner: UI state local, shareable view state (filters, page, tab) in the URL, server data in a query cache, and only truly global client state in a store.",
+        "why": "Wrong placement causes most sync bugs and unshareable links in admin apps.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "client-state/state-kinds/state-taxonomy"
+        ],
+        "exercises": [
+          "client-state/state-kinds/state-taxonomy/classify-state",
+          "client-state/state-kinds/state-taxonomy/quiz-server-state",
+          "client-state/state-kinds/state-taxonomy/create-cell",
+          "client-state/state-kinds/state-taxonomy/read-url-state",
+          "client-state/state-kinds/state-taxonomy/write-url-state",
+          "client-state/state-kinds/state-taxonomy/merge-server-update"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states",
+          "read-react/crud-search",
+          "project:task-web/filters"
+        ]
+      },
+      {
+        "id": "react-patterns/state-kinds/normalize-by-id",
+        "idea": "Keep entities normalized by id (byId plus ordered ids) so one update changes one place and every list showing that entity stays consistent.",
+        "why": "Denormalized copies drift: the edited title shows in the detail view but not the list.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "client-state/state-kinds/normalized-state"
+        ],
+        "exercises": [
+          "client-state/state-kinds/normalized-state/normalize",
+          "client-state/state-kinds/normalized-state/normalize-posts",
+          "client-state/state-kinds/normalized-state/quiz-why-normalize",
+          "client-state/state-kinds/normalized-state/spot-mutating-toggle",
+          "client-state/state-kinds/normalized-state/denormalize-post",
+          "client-state/state-kinds/normalized-state/upsert-many"
+        ],
+        "laterCourses": [
+          "crud-relations"
+        ]
+      },
+      {
+        "id": "react-patterns/state-kinds/derive-dont-duplicate",
+        "idea": "Derive filtered lists, counts and totals from source state instead of storing copies; memoize a selector only when the derivation is costly or identity matters.",
+        "why": "Duplicated derived state is the main source of \"count says 3, list shows 2\".",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "client-state/derived/selectors",
+          "client-state/derived/memoized-selectors"
+        ],
+        "exercises": [
+          "client-state/derived/selectors/select-visible-todos",
+          "client-state/derived/selectors/subscribe-selector",
+          "client-state/derived/memoized-selectors/memoize-last",
+          "client-state/derived/memoized-selectors/select-todos-by-user",
+          "client-state/derived/selectors/quiz-derived-storage",
+          "client-state/derived/selectors/spot-stored-total"
+        ],
+        "laterCourses": [
+          "crud-lists/selection",
+          "read-react"
+        ]
+      },
+      {
+        "id": "react-patterns/state-kinds/pure-reducers-effects-at-edges",
+        "idea": "Reducers stay pure; side effects (fetches, storage, analytics) live at the edges in thunks, middleware or event handlers.",
+        "why": "Pure update logic is testable and replayable; effects inside reducers break both.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "client-state/stores/mini-store",
+          "client-state/stores/middleware"
+        ],
+        "exercises": [
+          "client-state/stores/mini-store/create-store",
+          "client-state/stores/mini-store/history-reducer",
+          "client-state/stores/middleware/apply-middleware",
+          "client-state/stores/middleware/fetch-user-thunk",
+          "client-state/stores/middleware/quiz-side-effects",
+          "client-state/stores/middleware/spot-middleware-loop"
+        ],
+        "laterCourses": [
+          "project:task-web/toggle"
+        ]
+      }
+    ],
+    "react-19-server": [
+      {
+        "id": "react-patterns/react-19-server/actions-model-submits",
+        "idea": "React 19 form actions and useActionState model a submit as an async action with pending and error state; useOptimistic shows the expected result until the server answers.",
+        "why": "This is how 2026 React and Next.js forms are written; it replaces hand-rolled isSubmitting state.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/react-19-server/actions-forms"
+        ],
+        "exercises": [
+          "react-patterns/react-19-server/actions-forms/subscribe-form-pending",
+          "react-patterns/react-19-server/actions-forms/worked-submit-lifecycle",
+          "react-patterns/react-19-server/actions-forms/explain-action-state",
+          "react-patterns/react-19-server/actions-forms/quiz-use-action-state",
+          "react-patterns/react-19-server/actions-forms/quiz-form-status-placement"
+        ],
+        "laterCourses": [
+          "forms-ux",
+          "project:task-web/create"
+        ]
+      },
+      {
+        "id": "react-patterns/react-19-server/server-client-boundary",
+        "idea": "Server Components run only on the server and may read data directly; \"use client\" marks the boundary, and props crossing it must be serializable.",
+        "why": "Misplaced boundaries leak secrets to bundles or ship huge client JS.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-patterns/react-19-server/server-components"
+        ],
+        "exercises": [
+          "react-patterns/react-19-server/server-components/unserializable-props",
+          "react-patterns/react-19-server/server-components/worked-move-boundary",
+          "react-patterns/react-19-server/server-components/explain-client-boundary",
+          "react-patterns/react-19-server/server-components/quiz-which-needs-client",
+          "react-patterns/react-19-server/server-components/card-use-client"
+        ],
+        "laterCourses": [
+          "architecture-decisions/edges"
+        ]
+      },
+      {
+        "id": "react-patterns/react-19-server/server-actions-are-endpoints",
+        "idea": "A server action is a public POST endpoint: it must authenticate, authorize and validate its input like any route handler.",
+        "why": "Unauthenticated server actions are a real 2025-26 vulnerability class.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "react-patterns/react-19-server/actions-forms",
+          "react-patterns/react-19-server/server-components"
+        ],
+        "exercises": [
+          "react-patterns/react-19-server/actions-forms/explain-action-state",
+          "react-patterns/react-19-server/server-components/spot-server-function-idor",
+          "react-patterns/react-19-server/server-components/quiz-server-function-auth"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization",
+          "new:ai-assisted-dev"
+        ]
+      }
+    ]
+  }
+}

@@ -86,7 +86,7 @@ Reasoning: the signature comes first and its closing brace last. The promise wra
     explanation: 'A hypothesis is only refuted by an experiment it made a prediction about. Hypotheses with no prediction stay in the list; the distractor would throw them out without evidence.',
   }),
   parsonsEx({
-    slug: 'parsons-lab-error-chain',
+    slug: 'parsons-lab-error-chain', groups: [[2, 3]],
     title: 'Walk the cause chain',
     prompt: 'Arrange `errorChain(err)` so it returns `"Name: message"` for the error and each of its causes.',
     lines: [
@@ -209,14 +209,6 @@ Ask what the blank must achieve: the \`catch\` should handle a rejected promise.
 - Typing a whole line where one token is asked for.
 `, [
   fillEx({
-    slug: 'fill-lab-null-access', title: 'Read the message precisely', mode: 'text',
-    prompt: 'Fill in the blank.',
-    template: "In the message Cannot read properties of undefined (reading 'total'), the value that was undefined is the expression just ___ .total in the source line.",
-    blanks: [['before', 'left of', 'preceding']],
-    hints: ['Which value was the property read from?'],
-    explanation: 'The message names the property being read. The missing value is whatever that property was read from, so you trace the expression to its left.',
-  }),
-  fillEx({
     slug: 'fill-lab-cause', title: 'Keep the original error',
     prompt: 'Complete the rethrow so the original error is kept for debugging.',
     template: "try {\n  await db.insert(order);\n} catch (err) {\n  throw new Error('could not save order ' + order.id, { ___: err });\n}",
@@ -243,14 +235,6 @@ Ask what the blank must achieve: the \`catch\` should handle a rejected promise.
     skills: ['observability'],
   }),
   fillEx({
-    slug: 'fill-lab-bisect-count', title: 'How fast is bisection?', mode: 'text',
-    prompt: 'Fill in the blanks.',
-    template: 'Bisecting 1,000 commits needs about ___ tests, because each test ___ the number of remaining candidates.',
-    blanks: [['10', 'ten'], ['halves', 'splits', 'cuts', 'divides']],
-    hints: ['2 to the 10th power is 1,024.'],
-    explanation: 'Every test throws away half the candidates, so the count of tests grows with the logarithm of the range: 10 tests for 1,000 commits, 20 for a million.',
-  }),
-  fillEx({
     slug: 'fill-lab-return-await', title: 'Let the catch see it',
     prompt: 'Fill the blank so a rejected `fetchIt()` returns `null`.',
     template: 'async function load(fetchIt) {\n  try {\n    return ___ fetchIt();\n  } catch {\n    return null;\n  }\n}',
@@ -266,14 +250,6 @@ Ask what the blank must achieve: the \`catch\` should handle a rejected promise.
     blanks: [['a - b', 'a-b']],
     hints: ['A negative result puts `a` first.'],
     explanation: 'Without a comparator, `sort` compares strings, so 10 sorts before 2. `a - b` is negative when `a` is smaller, which gives ascending numeric order. Spreading into a new array keeps the caller\'s array untouched.',
-  }),
-  fillEx({
-    slug: 'fill-lab-report-sections', title: 'The heart of a bug report', mode: 'text',
-    prompt: 'Fill in the blanks.',
-    template: 'A useful bug report gives numbered steps to ___ the problem, then states the ___ result and the actual result separately.',
-    blanks: [['reproduce', 'recreate', 'trigger'], ['expected']],
-    hints: ['What should someone be able to do with your steps?'],
-    explanation: 'Steps let someone else see the bug for themselves, and the expected-versus-actual pair defines exactly what "wrong" means, which is also what the regression test will assert.',
   }),
 ]);
 
@@ -548,11 +524,11 @@ Evidence: "Search results sometimes show an older query." Checkpoint: what trigg
     prompt: 'The test "trial ends in 7 days" fails a few times a week in CI and never on your laptop. Investigate.',
     steps: [
       { text: 'First measure. Running the test 200 times locally gives 0 failures. CI failures cluster between 23:00 and 01:00 UTC.',
-        question: 'What does the timing suggest?', options: ['The code depends on the current time or date', 'The CI machines are slower', 'The test data is random'], answer: 0 },
+        question: 'What does the timing suggest?', options: ['The CI machines are slower at night than during the day', 'The code depends on the current time', 'The test data is generated randomly per run'], answer: 1 },
       { text: 'The function is `trialEnd(user)` and it calls `new Date()` inside to compute "7 days from today" in local time, while the test computes the expected date in UTC. Near midnight the two disagree by one day.',
-        question: 'How do you turn this into a reliable repro?', options: ['Pass the current time in, and test with a fixed time near midnight', 'Rerun CI until it passes', 'Add a one-second sleep'], answer: 0 },
+        question: 'How do you turn this into a reliable repro?', options: ['Rerun CI until it passes and note the failure rate', 'Inject the time and fix it near midnight', 'Add a one-second sleep before the assertion'], answer: 1 },
       { text: 'Change the signature to `trialEnd(user, now)`. A test with `now` fixed at 23:30 UTC fails every time on the old logic: the repro is now deterministic.',
-        question: 'What should the fix do?', options: ['Compute the end date from `now` in UTC consistently', 'Skip the test at night', 'Round to the nearest day'], answer: 0 },
+        question: 'What should the fix do?', options: ['Skip the test when it runs after 11 pm', 'Compute the end date from `now`, in UTC', 'Round the timestamp to the nearest whole day'], answer: 1 },
       { text: 'Computing in UTC from the injected `now` makes the function agree with the test at every hour. Keep the 23:30 test as a regression test. The flaky test was a real bug: customers near midnight saw the wrong trial end date.' },
     ],
     hints: ['Failures that cluster at a time of day point at the clock.'],
@@ -567,9 +543,9 @@ Evidence: "Search results sometimes show an older query." Checkpoint: what trigg
       { text: '```\nTypeError: Cannot read properties of undefined (reading \'toLowerCase\')\n    at normalizeEmail (/app/node_modules/validator/lib/normalize.js:12:18)\n    at Object.signup (/app/src/routes/users.js:27:21)\n    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)\n```',
         question: 'Which frame do you open first?', options: ['`users.js:27`, the first frame in your own code', '`normalize.js:12` in the validator library', '`layer.js:95` in express'], answer: 0 },
       { text: 'The top frame is in a well-tested library that just received bad input. Line 27 of `users.js` is `const email = normalizeEmail(req.body.emial);`.',
-        question: 'What is the cause?', options: ['A typo: `emial` is undefined, so the library gets undefined', 'The validator library has a bug', 'Express parsed the body wrong'], answer: 0 },
+        question: 'What is the cause?', options: ['The validator library has a bug in normalize', 'Express parsed the JSON body the wrong way', 'A typo: `emial` is undefined'], answer: 2 },
       { text: '`req.body.emial` does not exist, so `undefined` was passed in and the library crashed calling `.toLowerCase()` on it. The trace surfaced the error in the library; the cause is the typo one frame down.',
-        question: 'Besides fixing the typo, what prevents a repeat?', options: ['Validate the request body before using it, and add a test for signup', 'Wrap the call in try/catch and ignore errors', 'Pin the library version'], answer: 0 },
+        question: 'Besides fixing the typo, what prevents a repeat?', options: ['Wrap the call in try/catch and ignore the error', 'Pin the validator library to an older version', 'Validate the body first and add a signup test'], answer: 2 },
       { text: 'Fix the typo, validate that `email` is a non-empty string (returning 400 otherwise), and add a signup test. A request with a missing email now gets a clear 400 instead of a 500 with a library stack trace.' },
     ],
     hints: ['Libraries usually crash because they were given bad input.'],
@@ -596,11 +572,11 @@ Evidence: "Search results sometimes show an older query." Checkpoint: what trigg
     prompt: 'A websocket server\'s memory climbs from 300 MB to 2 GB over a day, then it is restarted. Investigate.',
     steps: [
       { text: 'Readings after each hour of steady traffic: 300, 380, 455, 540, 620 MB. Every step is up by about 80 MB, even though the number of connected clients stays around 5,000.',
-        question: 'What kind of problem is this?', options: ['A leak: something is retained per connection or event', 'Normal garbage collection behavior', 'A CPU problem'], answer: 0 },
+        question: 'What kind of problem is this?', options: ['Normal garbage collection that will level off', 'A leak: something is kept per connection', 'A CPU problem that slows down the collector'], answer: 1 },
       { text: 'Steady growth under constant load is the leak signature. Take a heap snapshot now and another an hour later, and compare object counts by type.',
-        question: 'The diff shows +290,000 `Timeout` objects and +290,000 closures. What do you suspect?', options: ['A timer created per connection that is never cleared', 'Large messages being buffered', 'Too many clients'], answer: 0 },
+        question: 'The diff shows +290,000 `Timeout` objects and +290,000 closures. What do you suspect?', options: ['Large messages being buffered for slow clients', 'A timer per connection that is never cleared', 'Too many clients connecting at the same time'], answer: 1 },
       { text: 'Searching for `setInterval` finds the heartbeat: every new connection starts `setInterval(() => ping(socket), 30000)`, and nothing clears it when the socket closes. Each interval keeps its closure, and the closure keeps the socket.',
-        question: 'What is the fix?', options: ['Store the interval id and call `clearInterval` in the socket\'s close handler', 'Restart the server more often', 'Increase the heartbeat interval'], answer: 0 },
+        question: 'What is the fix?', options: ['Restart the server every few hours to free memory', 'Call `clearInterval` in the close handler', 'Increase the heartbeat interval to a minute'], answer: 1 },
       { text: 'With `clearInterval` on close, the hourly readings level off around 310 MB. The before-and-after readings go into the incident notes, and a test now checks that closing a connection leaves no active heartbeat timer.' },
     ],
     hints: ['Constant load with rising memory means something is never released.'],

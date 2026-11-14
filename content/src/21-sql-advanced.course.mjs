@@ -12,14 +12,17 @@ import indexes from './21-sql-advanced/indexes.mjs';
 import transactions from './21-sql-advanced/transactions.mjs';
 import upserts from './21-sql-advanced/upserts.mjs';
 import systemsView from './21-sql-advanced/systems-view.mjs';
+import postgresInPractice from './21-sql-advanced/postgres.mjs';
 import practiceLab from './21-sql-advanced/practice-lab.mjs';
+import { applyCoreShape } from './21-sql-advanced/core-shape.mjs';
 
-export default {
+export default applyCoreShape({
   id: 'sql-advanced',
   order: 21,
-  title: 'Advanced SQL & Data Modeling',
+  track: 'backend',
+  title: 'Advanced SQL & Postgres',
   description:
-    'The sequel to SQL & Data Modeling: multi-table and self-joins, reporting aggregation, subqueries and recursive CTEs, window functions, defensive schema design, and transactional writes — all against real SQLite.',
+    'The sequel to SQL & Data Modeling: multi-table, self- and anti-joins, reporting aggregation, subqueries and recursive CTEs, window functions, defensive schema design, transactions and upserts on real SQLite, then Postgres in practice: RETURNING and ON CONFLICT, JSONB, reading EXPLAIN, and searching a list.',
   modules: [
     module_('joins-mastery', 'Joins Mastery', [multiTableJoins, selfAndAntiJoins]),
     module_('aggregation', 'Aggregation Deep Dive', [groupHaving, conditionalAggregation]),
@@ -27,6 +30,7 @@ export default {
     module_('window-functions', 'Window Functions', [rankingWindows, windowAggregates]),
     module_('schema-integrity', 'Schema Design & Integrity', [schemaIntegrity, indexes]),
     module_('transactions-upserts', 'Transactions, Upserts & Migrations', [transactions, upserts, systemsView]),
+    postgresInPractice,
     practiceLab,
   ],
-};
+});

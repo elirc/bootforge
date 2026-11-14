@@ -40,10 +40,10 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       slug: 'quiz-missing-where',
       prompt: "What does `UPDATE tasks SET status = 'done'` (no WHERE) do?",
       options: [
-        'Marks **every** task done — UPDATE without WHERE touches all rows',
-        'Throws an error: WHERE is required',
-        'Updates only the first row',
-        'Nothing — it needs at least one condition to match',
+        'It marks **every** task done',
+        'It throws an error, because an UPDATE needs a WHERE',
+        'It updates only the first row it finds',
+        'Nothing, since there is no condition for rows to match',
       ],
       answer: 0,
       explanation:
@@ -53,10 +53,10 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       slug: 'quiz-returning',
       prompt: 'What does the RETURNING clause on an INSERT/UPDATE/DELETE do?',
       options: [
-        'Makes the statement hand back the affected rows (chosen columns), avoiding a follow-up SELECT',
-        'Rolls the statement back if it affects more than one row',
-        'Returns the number of affected rows (that is all it does)',
-        'Returns the previous values of the changed columns',
+        'It hands back the affected rows, saving a follow-up SELECT',
+        'It rolls the statement back if it would affect more than one row',
+        'It returns only the number of rows the statement affected',
+        'It returns the previous values of the changed columns, for auditing',
       ],
       answer: 0,
       explanation:
@@ -67,10 +67,10 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       prompt:
         "In Node, `db.prepare('DELETE FROM tasks WHERE status = ?').run('todo')` returns an object. What is in it?",
       options: [
-        '`{ changes, lastInsertRowid }` — the number of affected rows, and the last inserted row id',
-        'The deleted rows as an array',
-        '`true` or `false`',
-        'Nothing — run() returns undefined',
+        '`{ changes, lastInsertRowid }`',
+        'The deleted rows, as an array of plain objects',
+        '`true` when a row was deleted, `false` otherwise',
+        'Nothing: `run()` returns `undefined`; call `all()` for results',
       ],
       answer: 0,
       explanation:
@@ -184,6 +184,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           title: 'DELETE with a compound condition',
           task: "Export `query`: a DELETE removing tasks whose `priority` is **below** a `?` threshold AND whose status is not 'done'. Tests run it with `[2]`.",
           sql: "DELETE FROM tasks WHERE priority < ? AND status <> 'done'",
+          extra: "INSERT INTO tasks (id, title, status, priority) VALUES (6, 'Archive logs', 'done', 0), (7, 'Plan sprint', 'doing', 1);",
           sets: [[2]],
           verify: 'SELECT id, title FROM tasks ORDER BY id',
           hint: 'AND combines the parameterized threshold with the fixed status guard.',
@@ -227,6 +228,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           prompt: `${p.task}\n\n${TASKS_MD}`,
           seed: TASKS_SEED,
           sql: p.sql,
+          ...(p.extra ? { extraRows: p.extra } : {}),
           paramSets: p.sets,
           verify: p.verify,
           difficulty: 2,
@@ -274,6 +276,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           prompt: `${p.task}\n\n${TASKS_MD}`,
           seed: TASKS_SEED,
           sql: p.sql,
+          ...(p.extra ? { extraRows: p.extra } : {}),
           paramSets: p.sets,
           verify: p.verify,
           difficulty: 2,

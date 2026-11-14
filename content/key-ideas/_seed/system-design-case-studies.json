@@ -1,0 +1,422 @@
+{
+  "course": "system-design-case-studies",
+  "modules": {
+    "url-shortener": [
+      {
+        "id": "system-design-case-studies/url-shortener/id-generation",
+        "idea": "Short ids come from base62 of a counter (ordered, guessable) or random with a collision check (unguessable).",
+        "why": "The id choice decides enumerability and coordination.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/url-shortener/ids-and-estimates"
+        ],
+        "exercises": [
+          "system-design-case-studies/url-shortener/ids-and-estimates/hash-with-retry",
+          "system-design-case-studies/url-shortener/ids-and-estimates/output-base62",
+          "system-design-case-studies/url-shortener/ids-and-estimates/encode-base62",
+          "system-design-case-studies/url-shortener/ids-and-estimates/decode-base62"
+        ],
+        "laterCourses": [
+          "system-design-crud/data-modeling/ids-json"
+        ],
+        "sig": "base62|collision|short id"
+      },
+      {
+        "id": "system-design-case-studies/url-shortener/redirect-hot-path",
+        "idea": "Keep the redirect path tiny and cached; pick 301 or 302 by whether you need analytics.",
+        "why": "The read path is 100x the write path.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-case-studies/url-shortener/redirects-and-analytics"
+        ],
+        "exercises": [
+          "system-design-case-studies/url-shortener/redirects-and-analytics/lru-tier",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/simulate-redirects",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/quiz-power-law",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/resolve-record",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/redirect-service",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/shortener-challenge",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/quiz-counter-hotspot",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/review-shortener-pr"
+        ],
+        "laterCourses": [],
+        "sig": "\\b30[12]\\b.{0,30}redirect|redirect.{0,30}\\b30[12]\\b"
+      },
+      {
+        "id": "system-design-case-studies/url-shortener/analytics-off-path",
+        "idea": "Record clicks asynchronously off the redirect path.",
+        "why": "Synchronous analytics slows every redirect.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/url-shortener/redirects-and-analytics"
+        ],
+        "exercises": [
+          "system-design-case-studies/url-shortener/redirects-and-analytics/quiz-power-law",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/click-batcher",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/top-links",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/clicks-per-day",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/shortener-challenge",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/quiz-counter-hotspot",
+          "system-design-case-studies/url-shortener/redirects-and-analytics/review-shortener-pr"
+        ],
+        "laterCourses": [],
+        "sig": "off the (hot|request|redirect) path|asynchronous(ly)? (record|log)"
+      }
+    ],
+    "rate-limiter": [
+      {
+        "id": "system-design-case-studies/rate-limiter/bucket-vs-window",
+        "idea": "Token buckets allow bursts at a steady rate; sliding windows give smoother exact limits.",
+        "why": "Choosing the algorithm defines client experience.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/rate-limiter/algorithms"
+        ],
+        "exercises": [
+          "system-design-case-studies/rate-limiter/algorithms/quiz-burst",
+          "system-design-case-studies/rate-limiter/algorithms/token-bucket-per-key",
+          "system-design-case-studies/rate-limiter/algorithms/sliding-estimate",
+          "system-design-case-studies/rate-limiter/algorithms/sliding-counter-limiter",
+          "system-design-case-studies/rate-limiter/algorithms/quiz-memory"
+        ],
+        "laterCourses": [
+          "api-design/evolution-robustness/rate-limiting"
+        ],
+        "sig": "token bucket|sliding window"
+      },
+      {
+        "id": "system-design-case-studies/rate-limiter/shared-atomic-counters",
+        "idea": "Distributed limits need atomic counters in a shared store with expiry, and an explicit fail-open or fail-closed choice.",
+        "why": "Per-server counters multiply the limit by the fleet size.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/rate-limiter/distributed"
+        ],
+        "exercises": [
+          "system-design-case-studies/rate-limiter/distributed/expiring-counter-store",
+          "system-design-case-studies/rate-limiter/distributed/shared-fixed-window",
+          "system-design-case-studies/rate-limiter/distributed/failure-policy",
+          "system-design-case-studies/rate-limiter/distributed/quiz-fail-mode",
+          "system-design-case-studies/rate-limiter/distributed/review-limiter-design"
+        ],
+        "laterCourses": [],
+        "sig": "fail.?open|fail.?closed|INCR\\b|atomic counter"
+      },
+      {
+        "id": "system-design-case-studies/rate-limiter/limit-headers",
+        "idea": "Tell clients their limit state with 429 and Retry-After.",
+        "why": "Clients without feedback retry harder.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/rate-limiter/algorithms"
+        ],
+        "exercises": [
+          "system-design-case-studies/rate-limiter/algorithms/retry-after",
+          "system-design-case-studies/rate-limiter/algorithms/ratelimit-headers"
+        ],
+        "laterCourses": [],
+        "sig": "Retry-After|RateLimit-"
+      }
+    ],
+    "news-feed": [
+      {
+        "id": "system-design-case-studies/news-feed/feed-cursors",
+        "idea": "Feeds page by cursor on (time, id), never by offset.",
+        "why": "Offset feeds duplicate items as new posts arrive.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/news-feed/hybrid-pagination"
+        ],
+        "exercises": [
+          "system-design-case-studies/news-feed/hybrid-pagination/encode-cursor",
+          "system-design-case-studies/news-feed/hybrid-pagination/paginate-merged",
+          "system-design-case-studies/news-feed/hybrid-pagination/output-cursor",
+          "system-design-case-studies/news-feed/hybrid-pagination/decode-cursor",
+          "system-design-case-studies/news-feed/hybrid-pagination/page-after",
+          "system-design-case-studies/news-feed/hybrid-pagination/feed-challenge",
+          "system-design-case-studies/news-feed/hybrid-pagination/review-feed-design"
+        ],
+        "laterCourses": [],
+        "sig": "feed.{0,30}cursor|cursor.{0,30}feed"
+      },
+      {
+        "id": "system-design-case-studies/news-feed/precomputed-cache",
+        "idea": "Precomputed timelines live in a cache with a size cap.",
+        "why": "Unbounded timelines waste memory.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/news-feed/hybrid-pagination",
+          "system-design-case-studies/news-feed/fanout"
+        ],
+        "exercises": [
+          "system-design-case-studies/news-feed/fanout/insert-capped",
+          "system-design-case-studies/news-feed/hybrid-pagination/review-feed-design"
+        ],
+        "laterCourses": [],
+        "sig": "precomput|timeline cache"
+      }
+    ],
+    "chat-notifications": [
+      {
+        "id": "system-design-case-studies/chat-notifications/per-conversation-sequence",
+        "idea": "Order messages by a per-conversation sequence number, not by client clocks.",
+        "why": "Client clocks lie.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-case-studies/chat-notifications/ordering-presence"
+        ],
+        "exercises": [
+          "system-design-case-studies/chat-notifications/ordering-presence/sequencer",
+          "system-design-case-studies/chat-notifications/ordering-presence/quiz-seq-vs-clock",
+          "system-design-case-studies/chat-notifications/ordering-presence/output-reorder",
+          "system-design-case-studies/chat-notifications/ordering-presence/reorder-buffer",
+          "system-design-case-studies/chat-notifications/ordering-presence/missing-ranges",
+          "system-design-case-studies/chat-notifications/ordering-presence/apply-receipt",
+          "system-design-case-studies/chat-notifications/ordering-presence/quiz-receipt-order"
+        ],
+        "laterCourses": [],
+        "sig": "sequence number|per.conversation"
+      },
+      {
+        "id": "system-design-case-studies/chat-notifications/presence-heartbeat-ttl",
+        "idea": "Presence is a heartbeat with a TTL.",
+        "why": "Ghost online users.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/chat-notifications/ordering-presence"
+        ],
+        "exercises": [
+          "system-design-case-studies/chat-notifications/ordering-presence/presence-status"
+        ],
+        "laterCourses": [],
+        "sig": "presence|heartbeat"
+      },
+      {
+        "id": "system-design-case-studies/chat-notifications/offline-queue-dedupe",
+        "idea": "Queue messages for offline users and dedupe by message id on delivery.",
+        "why": "Duplicates and lost messages.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/chat-notifications/offline-delivery"
+        ],
+        "exercises": [
+          "system-design-case-studies/chat-notifications/offline-delivery/offline-inbox",
+          "system-design-case-studies/chat-notifications/offline-delivery/simulate-delivery",
+          "system-design-case-studies/chat-notifications/offline-delivery/quiz-client-dedupe",
+          "system-design-case-studies/chat-notifications/offline-delivery/dedupe-window",
+          "system-design-case-studies/chat-notifications/offline-delivery/chat-challenge",
+          "system-design-case-studies/chat-notifications/offline-delivery/review-chat-design"
+        ],
+        "laterCourses": [],
+        "sig": "offline (queue|user|deliver)"
+      }
+    ],
+    "file-storage": [
+      {
+        "id": "system-design-case-studies/file-storage/chunked-resumable",
+        "idea": "Upload large files in chunks with content hashes so uploads resume and corrupt chunks are detected.",
+        "why": "Mobile uploads fail midway.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/file-storage/chunked-uploads"
+        ],
+        "exercises": [
+          "system-design-case-studies/file-storage/chunked-uploads/plan-chunks",
+          "system-design-case-studies/file-storage/chunked-uploads/blob-store",
+          "system-design-case-studies/file-storage/chunked-uploads/quiz-why-chunks",
+          "system-design-case-studies/file-storage/chunked-uploads/output-chunk-plan",
+          "system-design-case-studies/file-storage/chunked-uploads/upload-state-machine",
+          "system-design-case-studies/file-storage/chunked-uploads/upload-session",
+          "system-design-case-studies/file-storage/chunked-uploads/content-hash",
+          "system-design-case-studies/file-storage/chunked-uploads/parallel-upload-time"
+        ],
+        "laterCourses": [
+          "files-streams/multipart-uploads/upload-validation"
+        ],
+        "sig": "chunked upload|resumable"
+      },
+      {
+        "id": "system-design-case-studies/file-storage/metadata-vs-blobs",
+        "idea": "Keep metadata in the database and blobs in object storage.",
+        "why": "Blobs in the database kill backups and performance.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/file-storage/metadata-db"
+        ],
+        "exercises": [
+          "system-design-case-studies/file-storage/metadata-db/create-schema",
+          "system-design-case-studies/file-storage/metadata-db/finalize-upload",
+          "system-design-case-studies/file-storage/metadata-db/quiz-split-metadata",
+          "system-design-case-studies/file-storage/metadata-db/output-dedupe-sql",
+          "system-design-case-studies/file-storage/metadata-db/register-file",
+          "system-design-case-studies/file-storage/metadata-db/delete-file",
+          "system-design-case-studies/file-storage/metadata-db/list-files",
+          "system-design-case-studies/file-storage/metadata-db/storage-by-owner"
+        ],
+        "laterCourses": [],
+        "sig": "object storage|blob"
+      },
+      {
+        "id": "system-design-case-studies/file-storage/dedupe-by-hash",
+        "idea": "Content-addressed storage dedupes identical files by hash.",
+        "why": "Saves storage, needs reference counting on delete.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/file-storage/metadata-db",
+          "system-design-case-studies/file-storage/chunked-uploads"
+        ],
+        "exercises": [
+          "system-design-case-studies/file-storage/chunked-uploads/blob-store",
+          "system-design-case-studies/file-storage/metadata-db/finalize-upload",
+          "system-design-case-studies/file-storage/metadata-db/output-dedupe-sql",
+          "system-design-case-studies/file-storage/chunked-uploads/storage-estimate",
+          "system-design-case-studies/file-storage/metadata-db/register-file",
+          "system-design-case-studies/file-storage/metadata-db/upload-challenge",
+          "system-design-case-studies/file-storage/chunked-uploads/quiz-storage-estimate",
+          "system-design-case-studies/file-storage/chunked-uploads/quiz-trust-hash"
+        ],
+        "laterCourses": [
+          "files-streams/storage-hashing/content-addressed"
+        ],
+        "sig": "content.address|dedupe by hash"
+      }
+    ],
+    "autocomplete": [
+      {
+        "id": "system-design-case-studies/autocomplete/trie-topk",
+        "idea": "A trie with precomputed top-k per prefix answers in prefix-length time.",
+        "why": "Latency budgets are tens of milliseconds.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/autocomplete/trie-topk"
+        ],
+        "exercises": [
+          "system-design-case-studies/autocomplete/trie-topk/quiz-precompute",
+          "system-design-case-studies/autocomplete/trie-topk/output-trie-nodes",
+          "system-design-case-studies/autocomplete/trie-topk/top-k",
+          "system-design-case-studies/autocomplete/trie-topk/trie-complete",
+          "system-design-case-studies/autocomplete/trie-topk/topk-trie"
+        ],
+        "laterCourses": [],
+        "sig": "\\btrie\\b|top.?k"
+      },
+      {
+        "id": "system-design-case-studies/autocomplete/prefix-cache",
+        "idea": "Cache popular prefixes and shard by prefix.",
+        "why": "Short prefixes are hot.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/autocomplete/caching-ranking"
+        ],
+        "exercises": [
+          "system-design-case-studies/autocomplete/caching-ranking/suggest-from-log",
+          "system-design-case-studies/autocomplete/caching-ranking/quiz-hot-shard",
+          "system-design-case-studies/autocomplete/caching-ranking/prefix-cache",
+          "system-design-case-studies/autocomplete/caching-ranking/affected-prefixes",
+          "system-design-case-studies/autocomplete/caching-ranking/shard-for-prefix",
+          "system-design-case-studies/autocomplete/caching-ranking/autocomplete-challenge",
+          "system-design-case-studies/autocomplete/caching-ranking/review-autocomplete-design"
+        ],
+        "laterCourses": [],
+        "sig": "prefix cache|cache\\w* (popular )?prefixes"
+      },
+      {
+        "id": "system-design-case-studies/autocomplete/offline-ranking",
+        "idea": "Update rankings offline in batches, not on every keystroke.",
+        "why": "Online ranking writes overload the index.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-case-studies/autocomplete/caching-ranking"
+        ],
+        "exercises": [
+          "system-design-case-studies/autocomplete/caching-ranking/output-decay",
+          "system-design-case-studies/autocomplete/caching-ranking/affected-prefixes",
+          "system-design-case-studies/autocomplete/caching-ranking/autocomplete-challenge",
+          "system-design-case-studies/autocomplete/caching-ranking/review-autocomplete-design"
+        ],
+        "laterCourses": [],
+        "sig": "ranking"
+      }
+    ],
+    "payments-ledger": [
+      {
+        "id": "system-design-case-studies/payments-ledger/double-entry",
+        "idea": "Record money as double-entry: every transaction's entries sum to zero, and balances are derived, never edited in place.",
+        "why": "In-place balance edits lose money untraceably.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/payments-ledger/double-entry"
+        ],
+        "exercises": [
+          "system-design-case-studies/payments-ledger/double-entry/trial-balance",
+          "system-design-case-studies/payments-ledger/double-entry/unbalanced-txns",
+          "system-design-case-studies/payments-ledger/double-entry/post-transfer",
+          "system-design-case-studies/payments-ledger/double-entry/balance-as-of",
+          "system-design-case-studies/payments-ledger/double-entry/post-entries",
+          "system-design-case-studies/payments-ledger/double-entry/quiz-invariant"
+        ],
+        "laterCourses": [
+          "project-inventory/ledger/balances"
+        ],
+        "sig": "double.entry|sum to zero|balance"
+      },
+      {
+        "id": "system-design-case-studies/payments-ledger/payment-idempotency",
+        "idea": "Payment requests carry idempotency keys stored with the result.",
+        "why": "Retries must not charge twice.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation"
+        ],
+        "exercises": [
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/idempotent-refund",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/quiz-retry-key",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/idempotent-pay",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/idempotent-consumer",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/payments-challenge",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/review-payments-pr"
+        ],
+        "laterCourses": [
+          "read-node/crud-ops/idempotency"
+        ],
+        "sig": "payment.{0,40}idempot|idempot.{0,40}(charge|payment)"
+      },
+      {
+        "id": "system-design-case-studies/payments-ledger/reconcile",
+        "idea": "Reconciliation jobs compare your ledger with the provider and flag drift.",
+        "why": "Webhooks get lost; reconciliation finds it.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation"
+        ],
+        "exercises": [
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/reconcile",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/payments-challenge",
+          "system-design-case-studies/payments-ledger/idempotency-reconciliation/review-payments-pr"
+        ],
+        "laterCourses": [],
+        "sig": "reconcil"
+      }
+    ]
+  }
+}

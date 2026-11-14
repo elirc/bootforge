@@ -1,5 +1,5 @@
-import { lesson, module_, codeEx, quiz, flashcard, spotEx, matchEx, stepsEx, fillEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { lesson, module_, codeEx, quiz, flashcard, spotEx, matchEx, stepsEx, fillEx, writtenEx, reviewEx, retrieve, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, USABLE, HOUSE_LINK } from '../_crud.mjs';
 import { ticketReviewMoveToList } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
@@ -29,7 +29,7 @@ Store positions with gaps (1000, 2000, 3000). Moving C between A and B is then o
 
 ### Move relative to neighbours, not to an index
 
-\`PATCH /items/7 { "position": 3 }\` means "index 3 in the list *I* saw". If someone added an item meanwhile, index 3 is somewhere else. A sturdier API names a neighbour: \`POST /items/7/move { "beforeId": 12 }\` (or \`afterId\`). The server computes the position from the current neighbours, so the item lands where the user dropped it.
+\`PATCH /items/7 { "position": 3 }\` means "index 3 in the list *I* saw". If someone added an item meanwhile, index 3 is somewhere else. A sturdier API names a neighbour: \`POST /items/7/move { "beforeId": 12 }\` (or \`afterId\`). The server computes the position from the current neighbours, so the item lands where the user dropped it. A neighbour that is not in the same list (or not the caller's) is a 404, like any record that is missing or not yours (${HOUSE_LINK}).
 
 ### Worked example: the minimal updates for a dense move
 
@@ -191,7 +191,7 @@ Return \`{ ok: true, position }\`. Use placeholders; roll back on exceptions.`,
       return [
         t('one write in the common case', `${has('moveBefore')} ${DB} ${SEED} assert.deepStrictEqual(mod.moveBefore(db, 1, 3, 1), { ok: true, position: 500 }); assert.deepStrictEqual(order(1), [3, 1, 2]); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, 2), { ok: true, position: 1250 }); assert.deepStrictEqual(order(1), [3, 1, 2]); ${USABLE}`),
         t('move to the end', `${has('moveBefore')} ${DB} ${SEED} assert.deepStrictEqual(mod.moveBefore(db, 1, 1, null), { ok: true, position: 4000 }); assert.deepStrictEqual(order(1), [2, 3, 1]); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, null), { ok: true, position: 4000 });`),
-        t('renumbers when there is no room', `${has('moveBefore')} ${DB} ${SEED} assert.deepStrictEqual(mod.moveBefore(db, 2, 12, 11), { ok: true, position: 1500 }); assert.deepStrictEqual(order(2), [10, 12, 11]); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1000 }, { id: 11, position: 2000 }, { id: 12, position: 1500 }]); ${USABLE}`),
+        t('renumbers when there is no room', `${has('moveBefore')} ${DB} ${SEED} db.exec('PRAGMA reverse_unordered_selects = ON'); assert.deepStrictEqual(mod.moveBefore(db, 2, 12, 11), { ok: true, position: 1500 }); assert.deepStrictEqual(order(2), [10, 12, 11]); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1000 }, { id: 11, position: 2000 }, { id: 12, position: 1500 }]); ${USABLE}`),
         t('a failed renumber rolls back', `${has('moveBefore')} ${DB} ${SEED} db.exec("CREATE TRIGGER boom BEFORE UPDATE OF position ON items WHEN NEW.id = 12 BEGIN SELECT RAISE(ABORT, 'disk'); END;"); assert.throws(() => mod.moveBefore(db, 2, 12, 11)); assert.deepStrictEqual(plain(db.prepare('SELECT id, position FROM items WHERE list_id = 2 ORDER BY id').all()), [{ id: 10, position: 1 }, { id: 11, position: 2 }, { id: 12, position: 3 }], 'renumbered rows must roll back'); ${USABLE}`),
         t('values are bound, not concatenated', `${has('moveBefore')} ${DB} ${SEED} const sqls = []; const orig0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig0(sql); }; mod.moveBefore(db, 2, 12, 11); assert.ok(sqls.every((s) => !/\\b(12|11|1000|1500)\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));`),
         t('scoped to the list', `${has('moveBefore')} ${DB} ${SEED} assert.deepStrictEqual(mod.moveBefore(db, 1, 20, 1), { ok: false, error: 'not_found' }); assert.deepStrictEqual(mod.moveBefore(db, 1, 1, 20), { ok: false, error: 'not_found' }); assert.deepStrictEqual(mod.moveBefore(db, 1, 2, 2), { ok: true, position: 2000 }); assert.equal(db.prepare('SELECT position FROM items WHERE id = 20').get().position, 5); ${USABLE}`),
@@ -234,6 +234,21 @@ Return \`{ ok: true, position }\`. Use placeholders; roll back on exceptions.`,
     skills: ['data-transformation'],
   }),
   ticketReviewMoveToList,
+  writtenEx({
+    slug: 'explain-gapped-positions',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: gapped positions and neighbour moves',
+    prompt: 'In 2–3 sentences, explain why positions are stored with gaps, when the list is renumbered, and why a move names a neighbour instead of an index.',
+    solution: 'With gaps (1000, 2000, ...), moving an item between two neighbours is one write at their midpoint, and the list is renumbered only when no integer is left between them. The client names a neighbour (beforeId) instead of an index, because an index from a stale list points somewhere else after other users\' changes.',
+    rubric: [
+      { id: 'gaps', label: 'Gaps make a move one write at the midpoint; renumber only when the neighbours are adjacent.' },
+      { id: 'neighbour-why', label: 'A neighbour id survives concurrent inserts and removals; an index from a stale list does not.' },
+    ],
+    hints: ['Count the writes per move, then think about a stale client list.'],
+    explanation: 'Gapped positions keep the common move cheap; neighbour-relative moves keep it correct while other people edit the same list.',
+    skills: ['data-transformation', 'consistency'],
+  }),
 ]);
 
 // ---------- Lesson 5: fractional rank keys ----------
@@ -241,6 +256,10 @@ Return \`{ ok: true, position }\`. Use placeholders; roll back on exceptions.`,
 const KEY_PROPS = "const D = '0123456789abcdefghijklmnopqrstuvwxyz'; const valid = (k) => typeof k === 'string' && k.length > 0 && [...k].every((c) => D.includes(c)) && !k.endsWith('0'); const check = (a, b) => { const k = mod.keyBetween(a, b); assert.ok(valid(k), 'invalid key ' + JSON.stringify(k) + ' for ' + a + ', ' + b); if (a !== null) assert.ok(a < k, JSON.stringify(k) + ' must sort after ' + a); if (b !== null) assert.ok(k < b, JSON.stringify(k) + ' must sort before ' + b); assert.ok(k.length <= Math.max(a ? a.length : 0, b ? b.length : 0) + 1, 'key ' + k + ' is longer than needed'); return k; };";
 
 const rankKeys = lesson('rank-keys', 'Fractional Rank Keys', `
+## Retrieve first: gaps run out
+
+The previous lesson stored positions with gaps and renumbered the list when two neighbours had no integer left between them ([Manual Ordering with Positions](/lesson/crud-relations/ordering/positions)). That renumber is rare, but it rewrites the whole list inside a move.
+
 ## Never renumber again (almost)
 
 Gapped integers eventually run out of room. **Fractional rank keys** remove the limit: each item stores a string \`rank\`, the list is sorted by plain string comparison, and inserting between two items means finding a string strictly between their ranks. There is always one, so a move is always exactly one write.
@@ -271,6 +290,21 @@ Line by line: when the two keys have room between their first differing digits, 
 - Case-insensitive or locale-aware string sorting of ranks.
 - Treating rank keys as a security boundary. They are display order, not permissions.
 `, [
+  retrieve('crud-relations/ordering/gapped-positions', quiz({
+    slug: 'retrieve-no-room',
+    title: 'No integer left',
+    prompt: 'A list uses gapped integer positions. A card is dropped between neighbours at positions `1500` and `1501`. What does `moveBefore` do?',
+    options: [
+      'Renumbers the list first, then takes the midpoint',
+      'Stores 1500.5, since positions may hold a fractional value',
+      'Gives the card position 1500 as well and sorts ties by id',
+      'Rejects the move with a 409, because the list has no room left',
+    ],
+    answer: 0,
+    hints: ['Positions are integers, and the midpoint must be strictly between.'],
+    explanation: 'With no integer strictly between the neighbours, the list is renumbered inside the same transaction and the midpoint recomputed. Fractions break the integer column, a shared position only hides the problem behind the tie-breaker, and rejecting a valid move is a bug. Rank keys, below, remove the renumber entirely.',
+    skills: ['data-transformation'],
+  })),
   quiz({
     slug: 'quiz-rank-ties',
     prompt: 'Two users drop different cards between the same two cards at the same moment, and both clients compute rank `"m"`. What keeps the board order stable?',
@@ -323,6 +357,7 @@ export function keyBetween(a, b) {
   }),
   pureFnEx({
     slug: 'is-valid-rank',
+    tier: 'core',
     title: 'Validate a client-sent rank',
     prompt: 'Export `isValidRank(key, maxLength)`: `true` only for a non-empty string of at most `maxLength` characters, every character in `0123456789abcdefghijklmnopqrstuvwxyz`, not ending in `0`.',
     fn: 'isValidRank',
@@ -338,6 +373,7 @@ export function keyBetween(a, b) {
       { args: ['I', 32], expect: false },
       { args: ['a-b', 32], expect: false },
       { args: ['abcdef', 5], expect: false },
+      { args: ['abcde', 5], expect: true },
       { args: [7, 32], expect: false },
     ],
     hints: ['One regex can check the alphabet and the last character.', 'Check the type and the two length bounds first, then test a pattern. The character class for the last character leaves out `0`.', 'Shape of the pattern: `/^[0-9a-z]*[<the alphabet without 0>]$/`.'],
@@ -415,6 +451,45 @@ export function keyBetween(a, b) {
     hints: ['Neighbours express intent; the server resolves ranks.'],
     explanation: 'Server-side rank computation from neighbour ids combines one-write moves with robustness to concurrent changes.',
     skills: ['consistency'],
+  }),
+  reviewEx({
+    slug: 'review-move-card',
+    tier: 'core',
+    title: 'Review: a kanban move endpoint',
+    prompt: 'This PR adds `POST /cards/:id/move { afterId, beforeId }` on top of rank keys (`keyBetween(a, b)` is correct and expects `a < b`). Cards belong to columns, columns to boards, and `boardId` is the board the caller is working in (already checked). Flag each problem and tag it.',
+    code: code`
+      export function moveCard(db, boardId, cardId, { afterId, beforeId }) {
+        const rankOf = (id) => db.prepare('SELECT rank FROM cards WHERE id = ?').get(id);
+        const prev = afterId ? rankOf(afterId).rank : null;
+        const next = beforeId ? rankOf(beforeId).rank : null;
+        const rank = keyBetween(next, prev);
+        db.prepare('UPDATE cards SET rank = ? WHERE id = ?').run(rank, cardId);
+        return db.prepare('SELECT id, rank FROM cards WHERE column_id = (SELECT column_id FROM cards WHERE id = ?) ORDER BY rank').all(cardId);
+      }
+    `,
+    issues: [
+      { match: "const rankOf = (id) => db.prepare('SELECT rank FROM cards WHERE id = ?').get(id);", category: 'security', note: 'Neighbours (and the moved card, in the UPDATE) are looked up by id alone, so ids from another board are accepted and another board\'s card can be moved. Scope every lookup and the write to `boardId` and to the card\'s column.' },
+      { match: 'const prev = afterId ? rankOf(afterId).rank : null;', category: 'bug', note: 'A neighbour that does not exist (or was moved away) makes `.rank` throw, so the request is a 500. Treat a missing neighbour as 404, or re-resolve it from the current column.' },
+      { match: 'const rank = keyBetween(next, prev);', category: 'bug', note: 'The bounds are swapped: `keyBetween` expects the lower key first, so the card lands outside the gap. Call `keyBetween(prev, next)`.' },
+      { match: "ORDER BY rank').all(cardId);", category: 'bug', note: 'Two clients can compute the same rank, so sort by `rank, id` to keep the order deterministic.' },
+    ],
+    explanation: 'Neighbour-relative moves are only as safe as their lookups: scope them, handle a missing neighbour, pass the bounds in order, and break ties by id.',
+    skills: ['authorization', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-rank-keys',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: fractional rank keys',
+    prompt: 'In 2–3 sentences, explain why fractional rank keys never need a renumber, and what keeps the order stable when two clients compute the same key.',
+    solution: 'Each item stores a string rank, and a key strictly between two neighbours always exists, so every move is one write and nothing is renumbered. Two clients can compute the same key from the same neighbours, so lists sort by rank and then id with a byte-wise comparison, and the server computes or validates ranks itself.',
+    rubric: [
+      { id: 'always-room', label: 'There is always a key between two keys, so a move is exactly one write (keys can grow; rebalance rarely).' },
+      { id: 'ties-why', label: 'Sort by rank then id (binary collation), because the same neighbours yield the same key; the server owns the ranks.' },
+    ],
+    hints: ['Why is there always room, and when do two keys collide?'],
+    explanation: 'Rank keys trade a rare rebalance for one-write moves forever; the tie-breaker and server-side computation keep concurrent drops deterministic.',
+    skills: ['data-transformation', 'consistency'],
   }),
 ]);
 

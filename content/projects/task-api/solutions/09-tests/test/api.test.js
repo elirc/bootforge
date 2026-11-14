@@ -22,7 +22,8 @@ async function withApi(run) {
       method,
       headers,
       body: json === undefined ? undefined : JSON.stringify(json),
-      signal: AbortSignal.timeout(5000),
+      // Generous, because the check runs a dozen copies of this suite at once; a hang still fails.
+      signal: AbortSignal.timeout(20_000),
     });
     const text = await response.text();
     return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
@@ -59,10 +60,10 @@ test('creating a task answers 201 with the stored task and where to find it', ()
   assert.deepEqual(fetched.body, created.body);
 }));
 
-test('a blank title is rejected with 400 and names the field', () => withApi(async ({ call, signIn }) => {
+test('a blank title is rejected with 422 and names the field', () => withApi(async ({ call, signIn }) => {
   const token = await signIn('ana@example.com');
   const response = await call('POST', '/tasks', { token, json: { title: '   ' } });
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 422);
   assert.equal(response.body.error.code, 'validation_failed');
   assert.ok(response.body.error.details.some((problem) => problem.field === 'title'));
 }));
@@ -92,9 +93,24 @@ test('a patch with a stale version is a 409 and changes nothing', () => withApi(
   assert.equal(current.body.title, 'First edit');
 }));
 
+test('a patch with null clears the due date', () => withApi(async ({ call, signIn }) => {
+  const token = await signIn('ana@example.com');
+  const { body: task } = await call('POST', '/tasks', { token, json: { title: 'Write report', dueDate: '2026-03-01' } });
+  const cleared = await call('PATCH', `/tasks/${task.id}`, { token, json: { version: 1, dueDate: null } });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.dueDate, null);
+}));
+
 test('requests without a session are rejected', () => withApi(async ({ call }) => {
   const response = await call('GET', '/tasks');
   assert.equal(response.status, 401);
+}));
+
+test('a session stops working once it expires', () => withApi(async ({ call, signIn, clock }) => {
+  const token = await signIn('ana@example.com');
+  assert.equal((await call('GET', '/tasks', { token })).status, 200);
+  clock.time += 8 * 24 * 60 * 60 * 1000;
+  assert.equal((await call('GET', '/tasks', { token })).status, 401);
 }));
 
 test('one user cannot read, change or delete another user\'s task', () => withApi(async ({ call, signIn }) => {

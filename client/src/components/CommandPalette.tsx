@@ -63,6 +63,7 @@ export function CommandPalette({ onClose, initialQuery = '' }: { onClose: () => 
     { key: 'review', label: 'Start daily review', icon: 'review', group: 'Commands', run: go('/practice?mode=daily&start=1') },
     { key: 'projects', label: 'Go to Projects', icon: 'projects', group: 'Commands', run: go('/projects') },
     { key: 'progress', label: 'Go to Progress', icon: 'progress', group: 'Commands', run: go('/progress') },
+    { key: 'skills', label: 'Go to Key skills', detail: 'Key ideas you keep, by course', icon: 'skills', group: 'Commands', run: go('/skills') },
     { key: 'library', label: 'Open bookmarks and notes', icon: 'library', group: 'Commands', run: go('/progress?tab=library') },
     { key: 'playground', label: 'Go to Playground', icon: 'playground', group: 'Commands', run: go('/playground') },
     { key: 'settings', label: 'Open settings', detail: 'Daily goal, theme, backups', icon: 'settings', group: 'Commands', run: go('/progress?tab=settings') },

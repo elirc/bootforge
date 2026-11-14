@@ -4,12 +4,16 @@
 // Dependencies are injected: `deps.db` is an in-memory node:sqlite database the tests create and
 // seed, `deps.now()` a fixed clock. Appended to the end of each lesson by withHttpLabs().
 import { httpEx, code } from '../_lib.mjs';
+import { wave15, openers } from './wave15.mjs';
 
 const NOW = '2026-03-02T09:00:00.000Z';
 
 /** A deps expression for declarative tests: a seeded in-memory database plus a fixed clock. */
+// `reverse_unordered_selects` makes SQLite return the rows of any SELECT without ORDER BY in reverse, so a list
+// query that forgot its ORDER BY fails instead of passing on the table's insertion order.
+const UNORDERED = 'PRAGMA reverse_unordered_selects = ON;';
 const dbDeps = (sql, extra = '') =>
-  `await (async () => { const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(${JSON.stringify(sql)}); return { db, now: () => ${JSON.stringify(NOW)}${extra ? ', ' + extra : ''} }; })()`;
+  `await (async () => { const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(${JSON.stringify(sql)}); db.exec(${JSON.stringify(UNORDERED)}); return { db, now: () => ${JSON.stringify(NOW)}${extra ? ', ' + extra : ''} }; })()`;
 
 /** Statements that open a raw test: `db` seeded with `sql`, `deps`, `app`, and `client` listening. */
 const open = (sql, extra = '') => code`
@@ -17,6 +21,7 @@ const open = (sql, extra = '') => code`
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(':memory:');
   db.exec(${JSON.stringify(sql ?? '')});
+  db.exec(${JSON.stringify(UNORDERED)});
   const deps = { db, now: () => ${JSON.stringify(NOW)}${extra ? ', ' + extra : ''} };
   const client = await http.listen(await mod.createApp(deps));
 `;
@@ -294,7 +299,7 @@ const paramsQuery = [
       - \`sort\`: one of \`id\`, \`title\`, \`year\` (default \`id\`). Anything else → **400** with message \`sort must be one of id, title, year\`.
       - \`limit\`: digits only, from 1 to 50 (default 10). Anything else → **400** with message \`limit must be an integer from 1 to 50\`.
 
-      Errors use \`{ "error": { "code": "BAD_REQUEST", "message": ... } }\`. Success is **200** \`{ "data": [rows], "meta": { "count": <rows returned>, "limit": <the limit used, a number> } }\`, rows ordered by the sort column (ties by \`id\`). No matches is a 200 with an empty array, not a 404. Bind every value with \`?\`; a column name cannot be bound, so it may only come from your allowlist.
+      Check \`author\`, then \`sort\`, then \`limit\`, and answer with the first problem. Errors use \`{ "error": { "code": "BAD_REQUEST", "message": ... } }\`. Success is **200** \`{ "data": [rows], "meta": { "count": <rows returned>, "limit": <the limit used, a number> } }\`, rows ordered by the sort column (ties by \`id\`). No matches is a 200 with an empty array, not a 404. Bind every value with \`?\`; a column name cannot be bound, so it may only come from your allowlist.
     `,
     starter: BOOK_BY_ID,
     solution: code`
@@ -350,6 +355,14 @@ const paramsQuery = [
         { method: 'GET', path: '/books?limit=51', expect: { status: 400 } },
         { method: 'GET', path: '/books?limit=ten', expect: { status: 400 } },
       ] },
+      { name: 'limit=1 and limit=50 are both allowed (the range is inclusive)', deps: dbDeps(BOOKS_SQL), requests: [
+        { method: 'GET', path: '/books?limit=1', expect: { status: 200, json: { data: [BOOK[1]], meta: { count: 1, limit: 1 } } } },
+        { method: 'GET', path: '/books?limit=50', expect: { status: 200, json: { data: [BOOK[1], BOOK[2], BOOK[3], BOOK[4], BOOK[5]], meta: { count: 5, limit: 50 } } } },
+      ] },
+      { name: 'with several problems, the first rule in the list decides the message', deps: dbDeps(BOOKS_SQL), requests: [
+        { method: 'GET', path: '/books?author=a&author=b&sort=nope', expect: { status: 400, json: { error: { code: 'BAD_REQUEST', message: 'author must be a single value' } } } },
+        { method: 'GET', path: '/books?sort=nope&limit=0', expect: { status: 400, json: { error: { code: 'BAD_REQUEST', message: 'sort must be one of id, title, year' } } } },
+      ] },
       { name: 'sort outside the allowlist and a repeated author are 400', deps: dbDeps(BOOKS_SQL), requests: [
         { method: 'GET', path: '/books?sort=year%20DESC', expect: { status: 400, json: { error: { code: 'BAD_REQUEST', message: 'sort must be one of id, title, year' } } } },
         { method: 'GET', path: '/books?sort=author', expect: { status: 400 } },
@@ -396,7 +409,7 @@ const TODO_CREATE_READ = code`
     app.post('/todos', (req, res) => {
       const title = req.body?.title;
       if (typeof title !== 'string' || title.trim() === '' || title.trim().length > 100) {
-        return fail(res, 400, 'VALIDATION', 'title must be a non-empty string of at most 100 characters');
+        return fail(res, 422, 'VALIDATION', 'title must be a non-empty string of at most 100 characters');
       }
       const { lastInsertRowid } = insert.run(title.trim(), deps.now());
       const todo = toTodo(getRow.get(lastInsertRowid));
@@ -430,7 +443,7 @@ const crud = [
 
       A todo in a response is \`{ "id", "title", "done", "createdAt" }\`, where \`done\` is a **boolean** (SQLite stores 0 or 1) and \`createdAt\` comes from \`created_at\`. Export \`createApp(deps)\` with:
 
-      - \`POST /todos\` with a JSON body \`{ "title": string }\`. The title is trimmed and must then be 1 to 100 characters; otherwise **400** \`{ "error": { "code": "VALIDATION", "message": "title must be a non-empty string of at most 100 characters" } }\` and nothing is stored. Any other body fields (\`id\`, \`done\`, ...) are ignored. Success: insert with \`done = 0\` and \`created_at = deps.now()\`, answer **201** with a \`Location: /todos/<new id>\` header and \`{ "data": <todo> }\`.
+      - \`POST /todos\` with a JSON body \`{ "title": string }\`. The title is trimmed and must then be 1 to 100 characters; otherwise **422** \`{ "error": { "code": "VALIDATION", "message": "title must be a non-empty string of at most 100 characters" } }\` and nothing is stored. Any other body fields (\`id\`, \`done\`, ...) are ignored. Success: insert with \`done = 0\` and \`created_at = deps.now()\`, answer **201** with a \`Location: /todos/<new id>\` header and \`{ "data": <todo> }\`.
       - \`GET /todos/:id\`: **200** \`{ "data": <todo> }\`; **404** \`{ "error": { "code": "NOT_FOUND", "message": "todo 42 not found" } }\`; an id that is not a positive integer is **400** with code \`BAD_REQUEST\` and message \`id must be a positive integer\`.
     `,
     starter: code`
@@ -463,10 +476,10 @@ const crud = [
         { method: 'GET', path: '/todos/1', expect: { status: 200, json: { data: TODO1 } } },
         { method: 'GET', path: '/todos/2', expect: { status: 200, json: { data: TODO2 } } },
       ] },
-      { name: 'invalid titles are 400 and nothing is stored', code: open(TODOS_SQL) + '\n' + code`
+      { name: 'invalid titles are 422 and nothing is stored', code: open(TODOS_SQL) + '\n' + code`
         for (const body of [{}, { title: '   ' }, { title: 42 }, { title: 'x'.repeat(101) }]) {
           const res = await client.post('/todos', { json: body });
-          assert.equal(res.status, 400, 'POST ' + JSON.stringify(body).slice(0, 40) + ' status');
+          assert.equal(res.status, 422, 'POST ' + JSON.stringify(body).slice(0, 40) + ' status');
           assert.deepStrictEqual(res.json, ${JSON.stringify(TITLE_RULE)});
         }
         assert.equal(db.prepare('SELECT COUNT(*) AS n FROM todos').get().n, 2, 'no rows were inserted');
@@ -474,6 +487,9 @@ const crud = [
       ` },
       { name: 'the client cannot choose id or done', deps: dbDeps(TODOS_SQL), requests: [
         { method: 'POST', path: '/todos', json: { title: 'Sneaky', id: 99, done: true }, expect: { status: 201, headers: { location: '/todos/3' }, json: { data: { id: 3, title: 'Sneaky', done: false, createdAt: NOW } } } },
+      ] },
+      { name: 'a title of exactly 100 characters (after trimming) is allowed', deps: dbDeps(TODOS_SQL), requests: [
+        { method: 'POST', path: '/todos', json: { title: ' ' + 'x'.repeat(100) + ' ' }, expect: { status: 201, json: { data: { id: 3, title: 'x'.repeat(100), done: false, createdAt: NOW } } } },
       ] },
       { name: 'missing and malformed ids', deps: dbDeps(TODOS_SQL), requests: [
         { method: 'GET', path: '/todos/42', expect: { status: 404, json: { error: { code: 'NOT_FOUND', message: 'todo 42 not found' } } } },
@@ -497,10 +513,10 @@ const crud = [
       Start from your create/read app (the starter has it; keep both routes working). Add:
 
       - \`PATCH /todos/:id\` with a JSON body that may contain \`title\` and/or \`done\`. Fields that are not in the body keep their stored values.
-        - Neither field present → **400** \`VALIDATION\` with message \`provide title or done\`.
+        - Neither field present → **422** \`VALIDATION\` with message \`provide title or done\`.
         - \`title\` present: same rule and message as on create (trimmed, 1 to 100 characters).
-        - \`done\` present but not a boolean (\`"true"\`, \`1\`) → **400** \`VALIDATION\` with message \`done must be a boolean\`.
-        - Validate everything before writing anything. Unknown id → **404** as in \`GET\`. Success → **200** \`{ "data": <updated todo> }\`.
+        - \`done\` present but not a boolean (\`"true"\`, \`1\`) → **422** \`VALIDATION\` with message \`done must be a boolean\`.
+        - Check the rules in this order and answer with the first one that fails. Validate everything before writing anything. Unknown id → **404** as in \`GET\`. Success → **200** \`{ "data": <updated todo> }\`.
       - \`DELETE /todos/:id\`: **204** with no body; an unknown id (including a second delete) → **404**.
 
       Bad ids are **400** \`BAD_REQUEST\` on both routes, as in \`GET\`.
@@ -532,7 +548,7 @@ const crud = [
 
         app.post('/todos', (req, res) => {
           const title = req.body?.title;
-          if (!validTitle(title)) return fail(res, 400, 'VALIDATION', TITLE_RULE);
+          if (!validTitle(title)) return fail(res, 422, 'VALIDATION', TITLE_RULE);
           const { lastInsertRowid } = deps.db.prepare('INSERT INTO todos (title, done, created_at) VALUES (?, 0, ?)').run(title.trim(), deps.now());
           const todo = toTodo(getRow.get(lastInsertRowid));
           res.status(201).location('/todos/' + todo.id).json({ data: todo });
@@ -547,9 +563,9 @@ const crud = [
           const row = load(req, res);
           if (!row) return;
           const body = req.body ?? {};
-          if (body.title === undefined && body.done === undefined) return fail(res, 400, 'VALIDATION', 'provide title or done');
-          if (body.title !== undefined && !validTitle(body.title)) return fail(res, 400, 'VALIDATION', TITLE_RULE);
-          if (body.done !== undefined && typeof body.done !== 'boolean') return fail(res, 400, 'VALIDATION', 'done must be a boolean');
+          if (body.title === undefined && body.done === undefined) return fail(res, 422, 'VALIDATION', 'provide title or done');
+          if (body.title !== undefined && !validTitle(body.title)) return fail(res, 422, 'VALIDATION', TITLE_RULE);
+          if (body.done !== undefined && typeof body.done !== 'boolean') return fail(res, 422, 'VALIDATION', 'done must be a boolean');
           const title = body.title === undefined ? row.title : body.title.trim();
           const done = body.done === undefined ? row.done : body.done ? 1 : 0;
           deps.db.prepare('UPDATE todos SET title = ?, done = ? WHERE id = ?').run(title, done, row.id);
@@ -574,17 +590,20 @@ const crud = [
       { name: 'PATCH { title } keeps done and trims', deps: dbDeps(TODOS_SQL), requests: [
         { method: 'PATCH', path: '/todos/2', json: { title: ' Taxes filed ' }, expect: { status: 200, json: { data: { ...TODO2, title: 'Taxes filed' } } } },
         { method: 'PATCH', path: '/todos/2', json: { done: false }, expect: { status: 200, json: { data: { ...TODO2, title: 'Taxes filed', done: false } } } },
+        { method: 'PATCH', path: '/todos/2', json: { title: 'y'.repeat(100) }, expect: { status: 200, json: { data: { ...TODO2, title: 'y'.repeat(100), done: false } } } },
       ] },
-      { name: 'invalid patches are 400 and change nothing', code: open(TODOS_SQL) + '\n' + code`
+      { name: 'invalid patches are 422 and change nothing', code: open(TODOS_SQL) + '\n' + code`
         const cases = [
           [{}, 'provide title or done'],
           [{ title: '' }, 'title must be a non-empty string of at most 100 characters'],
           [{ done: 'true' }, 'done must be a boolean'],
           [{ title: 'Valid title', done: 1 }, 'done must be a boolean'],
+          [{ title: '   ', done: 'yes' }, 'title must be a non-empty string of at most 100 characters'],
+          [{ title: 'x'.repeat(101) }, 'title must be a non-empty string of at most 100 characters'],
         ];
         for (const [body, message] of cases) {
           const res = await client.patch('/todos/1', { json: body });
-          assert.equal(res.status, 400, 'PATCH ' + JSON.stringify(body) + ' status');
+          assert.equal(res.status, 422, 'PATCH ' + JSON.stringify(body) + ' status');
           assert.deepStrictEqual(res.json, { error: { code: 'VALIDATION', message } });
         }
         const row = { ...db.prepare('SELECT title, done FROM todos WHERE id = 1').get() };
@@ -625,6 +644,14 @@ const crud = [
 const ITEMS_SQL = `CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, stock INTEGER NOT NULL);
 INSERT INTO items (id, name, stock) VALUES (1, 'Desk lamp', 3), (2, 'Chair', 0);`;
 const INTERNAL = { error: { code: 'INTERNAL', message: 'internal server error' } };
+/** Boundary checks for the given reserve route, so "do not change the routes" is actually enforced. */
+const STOCK_BOUNDARIES = (extra) => ({ name: 'reserve boundaries: all of the stock is fine, and qty is checked before stock', deps: dbDeps(ITEMS_SQL, extra), requests: [
+  { method: 'POST', path: '/items/1/reserve', json: { qty: 1 }, expect: { status: 200, json: { data: { id: 1, name: 'Desk lamp', stock: 2 } } } },
+  { method: 'POST', path: '/items/1/reserve', json: { qty: 2 }, expect: { status: 200, json: { data: { id: 1, name: 'Desk lamp', stock: 0 } } } },
+  { method: 'POST', path: '/items/2/reserve', json: { qty: 0 }, expect: { status: 422, json: { error: { code: 'VALIDATION', message: 'qty must be a positive integer' } } } },
+  // 1.5 is both invalid and more than the stock of 0: the validation error must win.
+  { method: 'POST', path: '/items/2/reserve', json: { qty: 1.5 }, expect: { status: 422, json: { error: { code: 'VALIDATION', message: 'qty must be a positive integer' } } } },
+] });
 /** Raw-test opening for the error lessons: collects deps.logError calls and ignores leaked rejections. */
 const openErrors = (extra = '') =>
   "process.on('unhandledRejection', () => {});\nconst logged = [];\n" + open(ITEMS_SQL, 'logError: (err) => logged.push(err)' + (extra ? ', ' + extra : ''));
@@ -644,7 +671,7 @@ const ITEM_ROUTES = code`
   app.post('/items/:id/reserve', (req, res) => {
     const item = mustFind(req.params.id);
     const qty = req.body?.qty;
-    if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, 'VALIDATION', 'qty must be a positive integer');
+    if (!Number.isInteger(qty) || qty < 1) throw new HttpError(422, 'VALIDATION', 'qty must be a positive integer');
     if (qty > item.stock) throw new HttpError(409, 'CONFLICT', 'only ' + item.stock + ' in stock');
     deps.db.prepare('UPDATE items SET stock = stock - ? WHERE id = ?').run(qty, item.id);
     res.json({ data: find.get(item.id) });
@@ -735,7 +762,7 @@ const errorResponses = [
       ] },
       { name: 'a thrown HttpError becomes its status and JSON body', deps: dbDeps(ITEMS_SQL, 'logError: () => {}'), requests: [
         { method: 'GET', path: '/items/9', expect: { status: 404, headers: { 'content-type': JSON_TYPE }, json: { error: { code: 'NOT_FOUND', message: 'item 9 not found' } } } },
-        { method: 'POST', path: '/items/1/reserve', json: { qty: 0 }, expect: { status: 400, json: { error: { code: 'VALIDATION', message: 'qty must be a positive integer' } } } },
+        { method: 'POST', path: '/items/1/reserve', json: { qty: 0 }, expect: { status: 422, json: { error: { code: 'VALIDATION', message: 'qty must be a positive integer' } } } },
         { method: 'POST', path: '/items/1/reserve', json: { qty: 5 }, expect: { status: 409, json: { error: { code: 'CONFLICT', message: 'only 3 in stock' } } } },
       ] },
       { name: 'an unexpected error is a generic 500 and is logged', code: openErrors() + '\n' + code`
@@ -751,6 +778,7 @@ const errorResponses = [
         { method: 'GET', path: '/nope', expect: { status: 404, json: { error: { code: 'NOT_FOUND', message: 'no route for GET /nope' } } } },
         { method: 'DELETE', path: '/items/1', expect: { status: 404, json: { error: { code: 'NOT_FOUND', message: 'no route for DELETE /items/1' } } } },
       ] },
+      STOCK_BOUNDARIES('logError: () => {}'),
       { name: 'expected errors are not logged as failures', code: openErrors() + '\n' + code`
         await client.get('/items/9');
         await client.post('/items/2/reserve', { json: { qty: 1 } });
@@ -774,7 +802,7 @@ const errorResponses = [
     prompt: code`
       The starter is your error-handling app plus a new async route, \`GET /items/:id/price\`, that awaits \`deps.prices.lookup(id)\`. Two problems remain:
 
-      1. **Async errors.** This course runs Express 4, which does not catch a rejected promise from an async handler. When the lookup fails (or the item is missing) the request hangs. Make every rejection reach your error handler, so an \`HttpError\` gets its own status and anything else is a logged 500. A small wrapper such as \`asyncHandler(fn)\` that calls \`next(err)\` on rejection is the usual fix.
+      1. **Async errors.** This course runs Express 4, which does not catch a rejected promise from an async handler. When the lookup fails (or the item is missing) the request hangs. Make every rejection reach your error handler, so an \`HttpError\` gets its own status and anything else is a logged 500. A small wrapper such as \`asyncHandler(fn)\` that calls \`next(err)\` on rejection is the usual fix. (Express 5 forwards a rejected promise to the error handler by itself, so new Express 5 apps drop the wrapper; most running Express 4 codebases still have one, and the grader here runs Express 4.)
       2. **Malformed JSON.** A request body that is not valid JSON makes \`express.json()\` call \`next(err)\` with \`err.type === 'entity.parse.failed'\`. Answer it with **400** \`{ "error": { "code": "BAD_JSON", "message": "request body is not valid JSON" } }\`, without logging it.
 
       Keep every earlier behaviour: the JSON 404 for unknown routes, \`HttpError\` responses, and the generic logged 500.
@@ -863,6 +891,7 @@ const errorResponses = [
         assert.equal(logged.length, 0, 'a client mistake is not a server fault');
         await client.close();
       ` },
+      STOCK_BOUNDARIES('logError: () => {}, prices: { lookup: async () => 1 }'),
       { name: 'earlier error behaviour is kept', code: openErrors("prices: { lookup: async () => 1 }") + '\n' + code`
         assert.deepStrictEqual((await client.get('/nope')).json, { error: { code: 'NOT_FOUND', message: 'no route for GET /nope' } });
         const conflict = await client.post('/items/2/reserve', { json: { qty: 1 } });
@@ -903,7 +932,7 @@ const CHAIN_ROUTES = code`
   app.post('/notes', (req, res) => {
     const text = req.body?.text;
     if (typeof text !== 'string' || text.trim() === '') {
-      return res.status(400).json({ error: { code: 'VALIDATION', message: 'text is required' } });
+      return res.status(422).json({ error: { code: 'VALIDATION', message: 'text is required' } });
     }
     const note = { id: notes.length + 1, text: text.trim() };
     notes.push(note);
@@ -988,7 +1017,7 @@ const middlewareChain = [
         await client.post('/notes', { json: { text: 'Buy milk' } });
         await client.get('/nope');
         await settle();
-        assert.deepStrictEqual(log, ['GET /health 200 req-1', 'POST /notes 400 req-2', 'POST /notes 201 req-3', 'GET /nope 404 req-4']);
+        assert.deepStrictEqual(log, ['GET /health 200 req-1', 'POST /notes 422 req-2', 'POST /notes 201 req-3', 'GET /nope 404 req-4']);
         await client.close();
       ` },
       { name: 'nextId is called once per request', code: openChain() + '\n' + code`
@@ -1086,7 +1115,7 @@ const middlewareChain = [
         await client.close();
       ` },
       { name: 'with the flag off, earlier behaviour is unchanged', code: openChain() + '\n' + code`
-        assert.equal((await client.post('/notes', { json: {} })).status, 400);
+        assert.equal((await client.post('/notes', { json: {} })).status, 422);
         const missing = await client.get('/nope');
         assert.deepStrictEqual([missing.status, missing.headers['x-request-id']], [404, 'req-2']);
         await client.close();
@@ -1299,6 +1328,7 @@ const auth = [
       { name: 'the earlier routes keep their rules', deps: dbDeps(NOTES_SQL, SESSIONS), requests: [
         { method: 'GET', path: '/me', expect: { status: 401, json: MALFORMED } },
         { method: 'GET', path: '/notes', headers: bearer('t_grace'), expect: { status: 200, json: { data: [{ id: 2, title: 'Grace draft' }] } } },
+        { method: 'GET', path: '/notes', headers: bearer('t_ada'), expect: { status: 200, json: { data: [{ id: 1, title: 'Ada plan' }, { id: 3, title: 'Ada todo' }] } } },
       ] },
     ],
     hints: [
@@ -1328,7 +1358,7 @@ const PROJECTS_ROUTER = code`
     })
     .post((req, res) => {
       const name = req.body?.name;
-      if (typeof name !== 'string' || name.trim() === '') return fail(res, 400, 'VALIDATION', 'name is required');
+      if (typeof name !== 'string' || name.trim() === '') return fail(res, 422, 'VALIDATION', 'name is required');
       const { lastInsertRowid } = deps.db.prepare('INSERT INTO projects (name) VALUES (?)').run(name.trim());
       res.status(201).location('/api/v1/projects/' + lastInsertRowid).json({ data: { id: Number(lastInsertRowid), name: name.trim() } });
     })
@@ -1355,6 +1385,11 @@ const NOT_FOUND_ROUTE = code`
     fail(res, 404, 'NOT_FOUND', 'no route for ' + req.method + ' ' + req.originalUrl);
   });
 `;
+const ARCHIVED_ORDER = { name: 'both project lists are ordered by id', deps: dbDeps(PROJECTS_SQL + "\nINSERT INTO projects (id, name, archived) VALUES (4, 'Old site', 1), (5, 'Admin', 0);"), requests: [
+  { method: 'GET', path: '/api/v1/projects', expect: { status: 200, json: { data: [{ id: 1, name: 'Website' }, { id: 3, name: 'Mobile' }, { id: 5, name: 'Admin' }] } } },
+  { method: 'GET', path: '/api/v1/projects/archived', expect: { status: 200, json: { data: [{ id: 2, name: 'Legacy app' }, { id: 4, name: 'Old site' }] } } },
+] };
+
 const ROUTER_SOLUTION = [
   "import express from 'express';",
   '',
@@ -1385,7 +1420,7 @@ const routing = [
       - \`GET /api/v1/projects\`: **200** \`{ "data": [...] }\`, the projects that are **not** archived, by id.
       - \`GET /api/v1/projects/archived\`: **200** \`{ "data": [...] }\`, the archived ones.
       - \`GET /api/v1/projects/:id\`: **200** \`{ "data": <project> }\` (archived or not); **404** \`NOT_FOUND\` with message \`project 9 not found\`; an id that is not a positive integer is **400** \`BAD_REQUEST\` (\`id must be a positive integer\`).
-      - \`POST /api/v1/projects\` with \`{ "name" }\` (trimmed, non-empty, else **400** \`VALIDATION\` \`name is required\`): **201**, \`Location: /api/v1/projects/<id>\`, \`{ "data": <project> }\`.
+      - \`POST /api/v1/projects\` with \`{ "name" }\` (trimmed, non-empty, else **422** \`VALIDATION\` \`name is required\`): **201**, \`Location: /api/v1/projects/<id>\`, \`{ "data": <project> }\`.
       - Any other method on \`/api/v1/projects\` → **405** \`METHOD_NOT_ALLOWED\` with message \`DELETE not allowed on /api/v1/projects\` (the method used) and the header \`Allow: GET, POST\`.
 
       Anything else in the app → **404** \`NOT_FOUND\` with message \`no route for <METHOD> <req.originalUrl>\`.
@@ -1413,6 +1448,7 @@ const routing = [
         { method: 'GET', path: '/api/v1/projects', expect: { status: 200, json: { data: [{ id: 1, name: 'Website' }, { id: 3, name: 'Mobile' }] } } },
         { method: 'GET', path: '/api/v1/projects/archived', expect: { status: 200, json: { data: [{ id: 2, name: 'Legacy app' }] } } },
       ] },
+      ARCHIVED_ORDER,
       { name: 'one project by id, 404 and 400', deps: dbDeps(PROJECTS_SQL), requests: [
         { method: 'GET', path: '/api/v1/projects/2', expect: { status: 200, json: { data: { id: 2, name: 'Legacy app' } } } },
         { method: 'GET', path: '/api/v1/projects/9', expect: { status: 404, json: { error: { code: 'NOT_FOUND', message: 'project 9 not found' } } } },
@@ -1421,7 +1457,7 @@ const routing = [
       { name: 'POST creates with 201 and Location', deps: dbDeps(PROJECTS_SQL), requests: [
         { method: 'POST', path: '/api/v1/projects', json: { name: ' Billing ' }, expect: { status: 201, headers: { location: '/api/v1/projects/4' }, json: { data: { id: 4, name: 'Billing' } } } },
         { method: 'GET', path: '/api/v1/projects/4', expect: { status: 200, json: { data: { id: 4, name: 'Billing' } } } },
-        { method: 'POST', path: '/api/v1/projects', json: { name: '  ' }, expect: { status: 400, json: { error: { code: 'VALIDATION', message: 'name is required' } } } },
+        { method: 'POST', path: '/api/v1/projects', json: { name: '  ' }, expect: { status: 422, json: { error: { code: 'VALIDATION', message: 'name is required' } } } },
       ] },
       { name: 'other methods on the collection are 405 with Allow', deps: dbDeps(PROJECTS_SQL), requests: [
         { method: 'DELETE', path: '/api/v1/projects', expect: { status: 405, headers: { allow: 'GET, POST' }, json: { error: { code: 'METHOD_NOT_ALLOWED', message: 'DELETE not allowed on /api/v1/projects' } } } },
@@ -1450,7 +1486,7 @@ const routing = [
 
       - For every request on it, the project must exist (any project, archived or not). If it does not, or \`:projectId\` is not a positive integer → **404** \`NOT_FOUND\` with message \`project 9 not found\` (the id as given).
       - \`GET\` → **200** \`{ "data": [...] }\`, that project's tasks by id (an empty list is fine).
-      - \`POST\` with \`{ "title" }\` (trimmed, non-empty, else **400** \`VALIDATION\` \`title is required\`) → **201**, \`Location: /api/v1/projects/<projectId>/tasks/<id>\`, \`{ "data": <task> }\` with \`done: false\`.
+      - \`POST\` with \`{ "title" }\` (trimmed, non-empty, else **422** \`VALIDATION\` \`title is required\`) → **201**, \`Location: /api/v1/projects/<projectId>/tasks/<id>\`, \`{ "data": <task> }\` with \`done: false\`.
 
       A router does not see the params of the path it is mounted on unless you ask for them.
     `,
@@ -1484,7 +1520,7 @@ const routing = [
       '    })',
       '    .post((req, res) => {',
       '      const title = req.body?.title;',
-      "      if (typeof title !== 'string' || title.trim() === '') return fail(res, 400, 'VALIDATION', 'title is required');",
+      "      if (typeof title !== 'string' || title.trim() === '') return fail(res, 422, 'VALIDATION', 'title is required');",
       "      const { lastInsertRowid } = deps.db.prepare('INSERT INTO tasks (project_id, title) VALUES (?, ?)').run(req.projectId, title.trim());",
       "      const row = deps.db.prepare('SELECT * FROM tasks WHERE id = ?').get(lastInsertRowid);",
       "      res.status(201).location('/api/v1/projects/' + req.projectId + '/tasks/' + row.id).json({ data: toTask(row) });",
@@ -1517,7 +1553,7 @@ const routing = [
         const row = { ...db.prepare('SELECT project_id, title FROM tasks WHERE id = 4').get() };
         assert.deepStrictEqual(row, { project_id: 3, title: 'Ship beta' }, 'the task belongs to project 3');
         const bad = await client.post('/api/v1/projects/3/tasks', { json: {} });
-        assert.deepStrictEqual([bad.status, bad.json], [400, { error: { code: 'VALIDATION', message: 'title is required' } }]);
+        assert.deepStrictEqual([bad.status, bad.json], [422, { error: { code: 'VALIDATION', message: 'title is required' } }]);
         await client.close();
       ` },
       { name: 'the projects routes still work', deps: dbDeps(PROJECTS_SQL), requests: [
@@ -1526,6 +1562,7 @@ const routing = [
         { method: 'GET', path: '/api/v1/projects/1', expect: { status: 200, json: { data: { id: 1, name: 'Website' } } } },
         { method: 'GET', path: '/api/v1/nothing', expect: { status: 404, json: { error: { code: 'NOT_FOUND', message: 'no route for GET /api/v1/nothing' } } } },
       ] },
+      ARCHIVED_ORDER,
     ],
     hints: [
       'Create the tasks router with an option that lets it read `:projectId` from its mount path, then check the project once in a router-level `tasks.use(...)` middleware.',
@@ -1570,7 +1607,7 @@ const API_HEAD = code`
 
   function checkTitle(title) {
     if (typeof title !== 'string' || title.trim() === '' || title.trim().length > 100) {
-      throw new HttpError(400, 'VALIDATION', 'title must be a non-empty string of at most 100 characters');
+      throw new HttpError(422, 'VALIDATION', 'title must be a non-empty string of at most 100 characters');
     }
     return title.trim();
   }
@@ -1594,11 +1631,11 @@ const API_LIST_STUB = code`
 const API_LIST = code`
   app.get('/todos', (req, res) => {
     const { done, limit = '20', offset = '0' } = req.query;
-    if (done !== undefined && done !== 'true' && done !== 'false') throw new HttpError(400, 'VALIDATION', 'done must be true or false');
+    if (done !== undefined && done !== 'true' && done !== 'false') throw new HttpError(400, 'BAD_REQUEST', 'done must be true or false');
     if (!/^[0-9]+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
-      throw new HttpError(400, 'VALIDATION', 'limit must be an integer from 1 to 100');
+      throw new HttpError(400, 'BAD_REQUEST', 'limit must be an integer from 1 to 100');
     }
-    if (!/^[0-9]+$/.test(offset)) throw new HttpError(400, 'VALIDATION', 'offset must be a non-negative integer');
+    if (!/^[0-9]+$/.test(offset)) throw new HttpError(400, 'BAD_REQUEST', 'offset must be a non-negative integer');
     const where = done === undefined ? '' : ' WHERE done = ?';
     const params = done === undefined ? [] : [done === 'true' ? 1 : 0];
     const { total } = db.prepare('SELECT COUNT(*) AS total FROM todos' + where).get(...params);
@@ -1622,9 +1659,9 @@ const API_ITEM_ROUTES = code`
   app.patch('/todos/:id', (req, res) => {
     const row = find(parseId(req.params.id));
     const body = req.body ?? {};
-    if (body.title === undefined && body.done === undefined) throw new HttpError(400, 'VALIDATION', 'provide title or done');
+    if (body.title === undefined && body.done === undefined) throw new HttpError(422, 'VALIDATION', 'provide title or done');
     const title = body.title === undefined ? row.title : checkTitle(body.title);
-    if (body.done !== undefined && typeof body.done !== 'boolean') throw new HttpError(400, 'VALIDATION', 'done must be a boolean');
+    if (body.done !== undefined && typeof body.done !== 'boolean') throw new HttpError(422, 'VALIDATION', 'done must be a boolean');
     const done = body.done === undefined ? row.done : body.done ? 1 : 0;
     db.prepare('UPDATE todos SET title = ?, done = ?, version = version + 1 WHERE id = ?').run(title, done, row.id);
     res.json({ data: toTodo(find(row.id)) });
@@ -1680,9 +1717,9 @@ const ETAG_ITEM_ROUTES = code`
     if (ifMatch === undefined) throw new HttpError(428, 'PRECONDITION_REQUIRED', 'If-Match header required');
     if (ifMatch !== etag(row)) throw new HttpError(412, 'PRECONDITION_FAILED', 'todo was modified');
     const body = req.body ?? {};
-    if (body.title === undefined && body.done === undefined) throw new HttpError(400, 'VALIDATION', 'provide title or done');
+    if (body.title === undefined && body.done === undefined) throw new HttpError(422, 'VALIDATION', 'provide title or done');
     const title = body.title === undefined ? row.title : checkTitle(body.title);
-    if (body.done !== undefined && typeof body.done !== 'boolean') throw new HttpError(400, 'VALIDATION', 'done must be a boolean');
+    if (body.done !== undefined && typeof body.done !== 'boolean') throw new HttpError(422, 'VALIDATION', 'done must be a boolean');
     const done = body.done === undefined ? row.done : body.done ? 1 : 0;
     // Compare-and-set: the version check is part of the write, so a concurrent change cannot slip in.
     const result = db.prepare('UPDATE todos SET title = ?, done = ?, version = version + 1 WHERE id = ? AND version = ?')
@@ -1708,12 +1745,12 @@ const integration = [
     prompt: code`
       The starter is a working /todos API: create, read, PATCH, DELETE, a JSON 404, and one error handler that maps \`HttpError\`, bad JSON and unexpected errors. \`GET /todos\` is a stub. Build it, without changing anything else:
 
-      - Optional \`done\`: \`true\` or \`false\` filters on it; any other value → **400** \`VALIDATION\` \`done must be true or false\`.
-      - Optional \`limit\`: digits only, 1 to 100, default 20; else **400** \`VALIDATION\` \`limit must be an integer from 1 to 100\`.
-      - Optional \`offset\`: digits only, default 0; else **400** \`VALIDATION\` \`offset must be a non-negative integer\`.
+      - Optional \`done\`: \`true\` or \`false\` filters on it; any other value → **400** \`BAD_REQUEST\` \`done must be true or false\` (a query value that does not parse is a 400; field errors in a body are 422).
+      - Optional \`limit\`: digits only, 1 to 100, default 20; else **400** \`BAD_REQUEST\` \`limit must be an integer from 1 to 100\`.
+      - Optional \`offset\`: digits only, default 0; else **400** \`BAD_REQUEST\` \`offset must be a non-negative integer\`.
       - Rows by id. **200** \`{ "data": [todos], "meta": { "total", "limit", "offset" } }\`, where \`total\` counts every row matching the filter (not only this page), and the same number in an \`X-Total-Count\` header.
 
-      Throwing an \`HttpError\` from the route is enough: the error handler formats it.
+      Check \`done\`, then \`limit\`, then \`offset\`, and answer with the first problem. Throwing an \`HttpError\` from the route is enough: the error handler formats it.
     `,
     starter: apiModule(API_LIST_STUB, API_ITEM_ROUTES),
     solution: API_SOLUTION,
@@ -1727,18 +1764,20 @@ const integration = [
         { method: 'GET', path: '/todos?done=true', expect: { status: 200, json: { data: [API_TODOS[1], API_TODOS[3]], meta: { total: 2, limit: 20, offset: 0 } } } },
         { method: 'GET', path: '/todos?offset=10', expect: { status: 200, headers: { 'x-total-count': '5' }, json: { data: [], meta: { total: 5, limit: 20, offset: 10 } } } },
       ] },
-      { name: 'bad query values are 400 VALIDATION', code: open(API_SQL, 'logError: () => {}') + '\n' + code`
+      { name: 'bad query values are 400 BAD_REQUEST', code: open(API_SQL, 'logError: () => {}') + '\n' + code`
         const cases = [
           ['/todos?done=yes', 'done must be true or false'],
           ['/todos?limit=0', 'limit must be an integer from 1 to 100'],
           ['/todos?limit=101', 'limit must be an integer from 1 to 100'],
           ['/todos?limit=5.5', 'limit must be an integer from 1 to 100'],
           ['/todos?offset=-1', 'offset must be a non-negative integer'],
+          ['/todos?limit=0&offset=-1', 'limit must be an integer from 1 to 100'],
+          ['/todos?done=maybe&limit=0', 'done must be true or false'],
         ];
         for (const [path, message] of cases) {
           const res = await client.get(path);
           assert.equal(res.status, 400, path + ' status');
-          assert.deepStrictEqual(res.json, { error: { code: 'VALIDATION', message } }, path);
+          assert.deepStrictEqual(res.json, { error: { code: 'BAD_REQUEST', message } }, path);
         }
         await client.close();
       ` },
@@ -1771,10 +1810,11 @@ const integration = [
   }),
   httpEx({
     slug: 'http-todos-etag',
-    title: 'Real Express: ETag and If-Match for safe concurrent edits',
-    tier: 'core',
+    title: 'Preview: ETag and If-Match for safe concurrent edits',
     skills: ['consistency', 'http-semantics'],
     prompt: code`
+      *Optional preview.* Optimistic concurrency with ETags is taught in full in Full-Stack CRUD; this exercise is a first look on the API you just built, not part of this lesson's core.
+
       Start from your full /todos API (the starter has it). Two people editing the same todo can overwrite each other. Use the \`version\` column (already incremented on every PATCH) for optimistic concurrency:
 
       - \`GET /todos/:id\` sends \`ETag: "<version>"\` (with the double quotes, for example \`"1"\`).
@@ -1827,8 +1867,10 @@ const integration = [
       ` },
       { name: 'id checks, validation and the list still work', deps: API_DEPS, requests: [
         { method: 'PATCH', path: '/todos/9', json: { done: true }, headers: { 'if-match': '"1"' }, expect: { status: 404 } },
-        { method: 'PATCH', path: '/todos/3', json: { done: 'yes' }, headers: { 'if-match': '"1"' }, expect: { status: 400, json: { error: { code: 'VALIDATION', message: 'done must be a boolean' } } } },
+        { method: 'PATCH', path: '/todos/3', json: { done: 'yes' }, headers: { 'if-match': '"1"' }, expect: { status: 422, json: { error: { code: 'VALIDATION', message: 'done must be a boolean' } } } },
         { method: 'GET', path: '/todos?done=true&limit=1', expect: { status: 200, headers: { 'x-total-count': '2' }, json: { data: [API_TODOS[1]], meta: { total: 2, limit: 1, offset: 0 } } } },
+        { method: 'GET', path: '/todos?limit=0', expect: { status: 400, json: { error: { code: 'BAD_REQUEST', message: 'limit must be an integer from 1 to 100' } } } },
+        { method: 'POST', path: '/todos', json: { title: 'z'.repeat(100) }, expect: { status: 201, json: { data: { id: 6, title: 'z'.repeat(100), done: false, createdAt: NOW } } } },
       ] },
     ],
     hints: [
@@ -1857,11 +1899,13 @@ export function withHttpLabs(mod) {
   return {
     ...mod,
     lessons: mod.lessons.map((l) => {
-      const extra = httpLabs[l.id];
-      if (!extra) return l;
+      const extra = [...(httpLabs[l.id] ?? []), ...(wave15[l.id] ?? [])];
+      const first = openers[l.id] ?? [];
+      if (!extra.length && !first.length) return l;
       const ids = new Set(l.exercises.map((ex) => ex.id));
-      for (const ex of extra) if (ids.has(ex.id)) throw new Error(`express-api http lab: duplicate slug ${l.id}/${ex.id}`);
-      return { ...l, exercises: [...l.exercises, ...extra] };
+      for (const ex of [...first, ...extra]) if (ids.has(ex.id)) throw new Error(`express-api http lab: duplicate slug ${l.id}/${ex.id}`);
+      // Retrieval openers go first (the owner rule: a lesson opens by re-asking what it builds on).
+      return { ...l, exercises: [...first, ...l.exercises, ...extra] };
     }),
   };
 }

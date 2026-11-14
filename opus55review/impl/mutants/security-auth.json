@@ -1,0 +1,325 @@
+{
+ "course": "security-auth",
+ "generatedAt": "2026-11-13T22:03:25.743Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 220,
+ "mutable": 77,
+ "mutants": 303,
+ "killed": 275,
+ "survived": 28,
+ "exercisesWithSurvivors": 19,
+ "byClass": {
+  "constant-return": {
+   "generated": 65,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 78,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 66,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 28,
+   "survived": 10
+  },
+  "off-by-one": {
+   "generated": 14,
+   "survived": 5
+  },
+  "early-return-first": {
+   "generated": 25,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 17,
+   "survived": 8
+  },
+  "mutate-input": {
+   "generated": 6,
+   "survived": 4
+  },
+  "sql-no-order": {
+   "generated": 2,
+   "survived": 1
+  },
+  "sql-order-direction": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "security-auth/authorization/roles-permissions/highest-role": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `i >= 0`",
+    "line": 3,
+    "diff": "    if (!Array.isArray(user.roles)) return null;\n-   for (let i = ranking.length - 1; i >= 0; i--) {\n+   for (let i = ranking.length - 1; i > 0; i--) {\n      if (user.roles.includes(ranking[i])) return ranking[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `i >= 0`",
+    "line": 3,
+    "diff": "    if (!Array.isArray(user.roles)) return null;\n-   for (let i = ranking.length - 1; i >= 0; i--) {\n+   for (let i = ranking.length - 1; i >= 1; i--) {\n      if (user.roles.includes(ranking[i])) return ranking[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "security-auth/authorization/roles-permissions/satisfies-requirement": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof requirement.role === 'string'` and guard `Array.isArray(requirement.anyRole)` swapped",
+    "line": 4,
+    "diff": "    if (!requirement || typeof requirement !== 'object') return false;\n-   if (typeof requirement.role === 'string') {\n-     return roles.includes(requirement.role);\n+   if (Array.isArray(requirement.anyRole)) {\n+     return requirement.anyRole.some((r) => roles.includes(r));\n    }\n  …\n    }\n-   if (Array.isArray(requirement.anyRole)) {\n-     return requirement.anyRole.some((r) => roles.includes(r));\n+   if (typeof requirement.role === 'string') {\n+     return roles.includes(requirement.role);\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `Array.isArray(requirement.allRoles)` and guard `typeof requirement.permission === 'strin` swapped",
+    "line": 10,
+    "diff": "    }\n-   if (Array.isArray(requirement.allRoles)) {\n-     return requirement.allRoles.every((r) => roles.includes(r));\n+   if (typeof requirement.permission === 'string') {\n+     return roles.some((r) => (rolePerms[r] ?? []).includes(requirement.permission));\n    }\n  …\n    }\n-   if (typeof requirement.permission === 'string') {\n-     return roles.some((r) => (rolePerms[r] ?? []).includes(requirement.permission));\n+   if (Array.isArray(requirement.allRoles)) {\n+     return requirement.allRoles.every((r) => roles.includes(r));\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!requirement || typeof requirement !== '` and guard `typeof requirement.role === 'string'` swapped",
+    "line": 3,
+    "diff": "    const roles = Array.isArray(user.roles) ? user.roles : [];\n-   if (!requirement || typeof requirement !== 'object') return false;\n-   if (typeof requirement.role === 'string') {\n-     return roles.includes(requirement.role);\n-   }\n+   if (typeof requirement.role === 'string') {\n+     return roles.includes(requirement.role);\n+   }\n+   if (!requirement || typeof requirement !== 'object') return false;\n    if (Array.isArray(requirement.anyRole)) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/safe-redirect": [
+   {
+    "class": "guard-order",
+    "description": "guard `target.startsWith('//') || target.includ` and guard `/[\\x00-\\x1f\\x7f]/.test(target)` swapped",
+    "line": 3,
+    "diff": "    if (typeof target !== 'string' || !target.startsWith('/')) return '/';\n-   if (target.startsWith('//') || target.includes('\\\\')) return '/';\n-   if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';\n+   if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';\n+   if (target.startsWith('//') || target.includes('\\\\')) return '/';\n    return target;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof target !== 'string' || !target.st` and guard `target.startsWith('//') || target.includ` swapped",
+    "line": 2,
+    "diff": "  export function safeRedirect(target) {\n-   if (typeof target !== 'string' || !target.startsWith('/')) return '/';\n-   if (target.startsWith('//') || target.includes('\\\\')) return '/';\n+   if (target.startsWith('//') || target.includes('\\\\')) return '/';\n+   if (typeof target !== 'string' || !target.startsWith('/')) return '/';\n    if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/sliding-window": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `t > now - windowMs`",
+    "line": 2,
+    "diff": "  export function slidingLimit(timestamps, now, limit, windowMs) {\n-   const live = timestamps.filter((t) => t > now - windowMs);\n+   const live = timestamps.filter((t) => t >= now - windowMs);\n    if (live.length < limit) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/verify-csrf": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `submitted.length === 0`",
+    "line": 4,
+    "diff": "  export function verifyCsrf(sessionId, key, submitted) {\n-   if (typeof submitted !== 'string' || submitted.length === 0) return false;\n+   if (typeof submitted !== 'string' || submitted.length === 1) return false;\n    const expected = createHmac('sha256', key).update('csrf:' + sessionId).digest('hex');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "security-auth/classic-vulns/sql-injection/search-titles": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 3,
+    "diff": "    return db\n-     .prepare(\"SELECT title FROM posts WHERE title LIKE '%' || ? || '%' ORDER BY id\")\n+     .prepare(\"SELECT title FROM posts WHERE title LIKE '%' || ? || '%'\")\n      .all(term)",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "security-auth/classic-vulns/systems-view/prune-denylist": [
+   {
+    "class": "mutate-input",
+    "description": "`denylist.filter(…)` → splices the input in place",
+    "line": 2,
+    "diff": "  export function pruneDenylist(denylist, now) {\n-   return denylist.filter((e) => e.exp > now);\n+   return ((a, f) => { for (let i = a.length - 1; i >= 0; i--) if (!f(a[i], i, a)) a.splice(i, 1); return a; })(denylist, (e) => e.exp > now);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "security-auth/hashing-crypto/hmac-and-salts/constant-time-equal": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < a.length`",
+    "line": 4,
+    "diff": "    let diff = 0;\n-   for (let i = 0; i < a.length; i++) {\n+   for (let i = 0; i <= a.length; i++) {\n      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "security-auth/hashing-crypto/hmac-and-salts/hmac-verify": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `tag.length === 0`",
+    "line": 4,
+    "diff": "  export function hmacVerify(message, key, tag) {\n-   if (typeof tag !== 'string' || tag.length === 0) return false;\n+   if (typeof tag !== 'string' || tag.length === 1) return false;\n    const expected = createHmac('sha256', key).update(message).digest();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "security-auth/hashing-crypto/hmac-and-salts/signed-cookie": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `sep === -1`",
+    "line": 11,
+    "diff": "    const sep = signed.lastIndexOf('.');\n-   if (sep === -1) return null;\n+   if (sep === -0) return null;\n    const value = signed.slice(0, sep);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "security-auth/hashing-crypto/sha256-digests/first-tampered": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `i >= digests.length`",
+    "line": 9,
+    "diff": "    for (let i = 0; i < n; i++) {\n-     if (i >= entries.length || i >= digests.length) return i;\n+     if (i >= entries.length || i > digests.length) return i;\n      prev = sha256hex(prev + '|' + entries[i]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `i >= entries.length`",
+    "line": 9,
+    "diff": "    for (let i = 0; i < n; i++) {\n-     if (i >= entries.length || i >= digests.length) return i;\n+     if (i > entries.length || i >= digests.length) return i;\n      prev = sha256hex(prev + '|' + entries[i]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "security-auth/input-validation/allowlist-validation/is-valid-slug": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `value.length > 40`",
+    "line": 2,
+    "diff": "  export function isValidSlug(value) {\n-   if (typeof value !== 'string' || value.length < 1 || value.length > 40) return false;\n+   if (typeof value !== 'string' || value.length < 1 || value.length >= 40) return false;\n    return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `value.length < 1`",
+    "line": 2,
+    "diff": "  export function isValidSlug(value) {\n-   if (typeof value !== 'string' || value.length < 1 || value.length > 40) return false;\n+   if (typeof value !== 'string' || value.length < 0 || value.length > 40) return false;\n    return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "security-auth/input-validation/allowlist-validation/parse-quantity": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `n >= 1`",
+    "line": 4,
+    "diff": "    const n = Number(raw);\n-   return n >= 1 ? n : null;\n+   return n > 1 ? n : null;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "security-auth/input-validation/allowlist-validation/validate-registration": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `body.age < 13`",
+    "line": 14,
+    "diff": "    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) errors.push('email');\n-   if (Object.hasOwn(body, 'age') && (!Number.isInteger(body.age) || body.age < 13 || body.age > 120)) {\n+   if (Object.hasOwn(body, 'age') && (!Number.isInteger(body.age) || body.age <= 13 || body.age > 120)) {\n      errors.push('age');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `body.age > 120`",
+    "line": 14,
+    "diff": "    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) errors.push('email');\n-   if (Object.hasOwn(body, 'age') && (!Number.isInteger(body.age) || body.age < 13 || body.age > 120)) {\n+   if (Object.hasOwn(body, 'age') && (!Number.isInteger(body.age) || body.age < 13 || body.age >= 120)) {\n      errors.push('age');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "security-auth/input-validation/escape-normalize/render-link": [
+   {
+    "class": "guard-order",
+    "description": "guard `lower.startsWith('https://') || lower.st` and guard `url.startsWith('/') && !url.startsWith('` swapped",
+    "line": 13,
+    "diff": "    const lower = url.toLowerCase();\n-   if (lower.startsWith('https://') || lower.startsWith('http://')) return url;\n-   if (url.startsWith('/') && !url.startsWith('//')) return url;\n+   if (url.startsWith('/') && !url.startsWith('//')) return url;\n+   if (lower.startsWith('https://') || lower.startsWith('http://')) return url;\n    return '#';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "security-auth/input-validation/escape-normalize/safe-filename": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof name !== 'string'` and guard `!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.tes` swapped",
+    "line": 2,
+    "diff": "  export function safeFilename(name) {\n-   if (typeof name !== 'string') return null;\n-   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n+   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n+   if (typeof name !== 'string') return null;\n    if (name.includes('..')) return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.tes` and guard `name.includes('..')` swapped",
+    "line": 3,
+    "diff": "    if (typeof name !== 'string') return null;\n-   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n-   if (name.includes('..')) return null;\n+   if (name.includes('..')) return null;\n+   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;\n    return name;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "security-auth/tokens-sessions/session-stores/create-session": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...store, … }` → `Object.assign(store, …)` (writes into the input)",
+    "line": 2,
+    "diff": "  export function createSession(store, sessionId, userId, now, ttlMs) {\n-   return { ...store, [sessionId]: { userId, expiresAt: now + ttlMs } };\n+   return Object.assign(store, { [sessionId]: { userId, expiresAt: now + ttlMs } });\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "security-auth/tokens-sessions/session-stores/session-reducer": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...store, … }` → `Object.assign(store, …)` (writes into the input)",
+    "line": 16,
+    "diff": "        if (!session || session.expiresAt <= now) return store;\n-       return { ...store, [action.sessionId]: { ...session, expiresAt: now + action.ttlMs } };\n+       return Object.assign(store, { [action.sessionId]: { ...session, expiresAt: now + action.ttlMs } });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...store, … }` → `Object.assign(store, …)` (writes into the input)",
+    "line": 4,
+    "diff": "      case 'login':\n-       return { ...store, [action.sessionId]: { userId: action.userId, expiresAt: now + action.ttlMs } };\n+       return Object.assign(store, { [action.sessionId]: { userId: action.userId, expiresAt: now + action.ttlMs } });\n      case 'logout': {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "security-auth/tokens-sessions/session-stores/sessions-for-user": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `s.expiresAt > now`",
+    "line": 3,
+    "diff": "    return Object.entries(store)\n-     .filter(([, s]) => s.userId === userId && s.expiresAt > now)\n+     .filter(([, s]) => s.userId === userId && s.expiresAt >= now)\n      .map(([id]) => id)",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 156
+}

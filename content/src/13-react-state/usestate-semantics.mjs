@@ -77,7 +77,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
       options: [
         'Climbs 0, 1, 2, 3, …',
         'Goes to 1 and stays there',
-        'Stays 0 forever',
+        'Stays 0, because the effect never re-runs',
         'Throws after the first tick',
       ],
       answer: 1,
@@ -146,50 +146,6 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           hint: 'An updater is just prev => next. Return prev + 1.',
           why: 'This exact function is what you pass to `setCount(increment)`. Because React calls it with the PENDING value, stacking several of them in one handler really does add one each — no stale reads possible.',
           d: 1,
-        },
-        {
-          slug: 'updater-increment-by',
-          title: 'Updater: increment by a step',
-          fn: 'incrementBy',
-          desc: 'takes the previous count and a step, and returns the previous count plus the step. `incrementBy(10, 5)` → `15`. (In a component you would partially apply it: `setCount(prev => incrementBy(prev, 5))`.)',
-          cases: [{ args: [10, 5], expect: 15 }, { args: [0, -3], expect: -3 }, { args: [7, 0], expect: 7 }],
-          sol: 'export function incrementBy(prev, step) {\n  return prev + step;\n}',
-          hint: 'Return prev + step.',
-          why: 'Updaters can take extra parameters as long as the component closes over them when calling the setter. Keeping the arithmetic in a named, exported function makes the state transition unit-testable without React.',
-          d: 1,
-        },
-        {
-          slug: 'updater-decrement-floor',
-          title: 'Updater: decrement with a floor',
-          fn: 'decrementToZero',
-          desc: 'takes the previous count and returns it minus one, but never below 0. `decrementToZero(1)` → `0`, `decrementToZero(0)` → `0`.',
-          cases: [{ args: [3], expect: 2 }, { args: [1], expect: 0 }, { args: [0], expect: 0 }],
-          sol: 'export function decrementToZero(prev) {\n  return Math.max(0, prev - 1);\n}',
-          hint: 'Math.max(0, prev - 1) clamps the result at zero.',
-          why: 'Putting the clamp INSIDE the updater means every caller gets the rule for free — the invariant "count is never negative" lives in one place instead of at every call site.',
-          d: 1,
-        },
-        {
-          slug: 'updater-toggle',
-          title: 'Updater: toggle a boolean',
-          fn: 'toggle',
-          desc: 'takes the previous boolean and returns its opposite. Used as `setOpen(toggle)`.',
-          cases: [{ args: [true], expect: false }, { args: [false], expect: true }],
-          sol: 'export function toggle(prev) {\n  return !prev;\n}',
-          hint: 'Return the logical NOT of the previous value.',
-          why: '`setOpen(!open)` reads the possibly-stale render value; `setOpen(toggle)` always flips the pending value. When events double-fire (a React StrictMode surprise) the functional form stays correct.',
-          d: 1,
-        },
-        {
-          slug: 'updater-wizard-step',
-          title: 'Updater: next wizard step',
-          fn: 'nextStep',
-          desc: 'takes the previous step index and the total number of steps, and returns the previous step plus one, clamped to the last valid index (`total - 1`). `nextStep(0, 3)` → `1`, `nextStep(2, 3)` → `2`.',
-          cases: [{ args: [0, 3], expect: 1 }, { args: [2, 3], expect: 2 }, { args: [5, 3], expect: 2 }],
-          sol: 'export function nextStep(prev, total) {\n  return Math.min(total - 1, prev + 1);\n}',
-          hint: 'Math.min(total - 1, prev + 1).',
-          why: 'The last valid index of `total` steps is `total - 1` (zero-based). Clamping in the updater means a double-clicked "Next" button can never walk past the final step — the transition itself is safe, not just the UI around it.',
-          d: 2,
         },
         {
           slug: 'updater-accept-draft',
@@ -303,14 +259,14 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
       prompt:
         'What is the difference between `useState(buildBigList())` and `useState(() => buildBigList())`?',
       options: [
-        'None — they are equivalent',
+        'None: React only uses the initial value on the first render, so both call `buildBigList` once',
         'The first runs `buildBigList` on EVERY render, the second only once',
         'The second stores the function itself in state, so you must call it to read the list',
         'The first is a syntax error',
       ],
       answer: 1,
       explanation:
-        'Arguments are evaluated before the call, so `useState(buildBigList())` recomputes the list every render and throws the result away after the first. Passing the function itself (a lazy initializer) lets React call it exactly once. (To store a function IN state you would need `useState(() => fn)`.)',
+        'Arguments are evaluated before the call, so `useState(buildBigList())` recomputes the list every render and throws the result away after the first. Passing the function itself (a lazy initializer) lets React call it exactly once. React does ignore the argument after the first render, but the first form has already called `buildBigList` by then. (To store a function IN state you would need `useState(() => fn)`.)',
     }),
     fnEx({
       slug: 'resolve-update',
@@ -333,65 +289,6 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
     ...variants(
       [
         {
-          slug: 'updater-cycle-theme',
-          title: 'Updater: cycle through themes',
-          fn: 'cycleTheme',
-          desc: "cycles the theme: 'light' → 'dark' → 'system' → 'light' → … Any value outside the cycle returns 'light'.",
-          cases: [
-            { args: ['light'], expect: 'dark' },
-            { args: ['dark'], expect: 'system' },
-            { args: ['system'], expect: 'light' },
-            { args: ['neon'], expect: 'light' },
-          ],
-          sol: code`
-            export function cycleTheme(prev) {
-              if (prev === 'light') return 'dark';
-              if (prev === 'dark') return 'system';
-              return 'light';
-            }
-          `,
-          hint: "Three-way branch — or find prev's index in an array and take (i + 1) % 3.",
-          why: 'Cycling is a transition that MUST read the previous value, so it has to be a functional update: `setTheme(cycleTheme)`. Writing `setTheme(theme === "light" ? ... )` inline at three call sites is how the cycle order drifts apart.',
-          d: 2,
-        },
-        {
-          slug: 'updater-mark-seen',
-          title: 'Updater: clear the unread badge',
-          fn: 'markAllSeen',
-          desc: "takes the previous notifications state `{ unread, lastSeenId }` plus a `latestId`, and returns a new object with `unread: 0` and `lastSeenId: latestId`. `markAllSeen({unread:4,lastSeenId:7}, 11)` → `{unread:0,lastSeenId:11}`.",
-          cases: [
-            { args: [{ unread: 4, lastSeenId: 7 }, 11], expect: { unread: 0, lastSeenId: 11 } },
-            { args: [{ unread: 0, lastSeenId: 2 }, 2], expect: { unread: 0, lastSeenId: 2 } },
-          ],
-          sol: 'export function markAllSeen(prev, latestId) {\n  return { ...prev, unread: 0, lastSeenId: latestId };\n}',
-          hint: 'Spread prev, then overwrite the two fields.',
-          why: 'Even when you overwrite every current field, keep the spread: the day a third field joins this state object, this updater keeps working instead of silently deleting it — the replace-not-merge lesson, applied defensively.',
-          d: 2,
-        },
-        {
-          slug: 'updater-add-points',
-          title: 'Updater: add points with a level-up',
-          fn: 'addPoints',
-          desc: 'takes the previous `{ level, points }` and earned points; returns a new object where points accumulate, and every full 100 points converts into +1 level with the remainder kept (e.g. `{level:1,points:80}` + 50 → `{level:2,points:30}`).',
-          cases: [
-            { args: [{ level: 1, points: 80 }, 50], expect: { level: 2, points: 30 } },
-            { args: [{ level: 3, points: 10 }, 20], expect: { level: 3, points: 30 } },
-            { args: [{ level: 1, points: 0 }, 250], expect: { level: 3, points: 50 } },
-          ],
-          sol: code`
-            export function addPoints(prev, earned) {
-              const total = prev.points + earned;
-              return {
-                level: prev.level + Math.floor(total / 100),
-                points: total % 100,
-              };
-            }
-          `,
-          hint: 'total = points + earned; levels gained = Math.floor(total / 100); leftover = total % 100.',
-          why: 'Two fields that must change TOGETHER (level and points) are one state object with one updater — splitting them into two useState calls would let a render see "leveled up but points not yet reset".',
-          d: 2,
-        },
-        {
           slug: 'updater-push-recent',
           title: 'Updater: bounded recent-searches list',
           fn: 'pushRecent',
@@ -410,24 +307,9 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           why: 'Three catalog moves fused: dedupe (filter), prepend (spread), cap (slice) — all non-mutating, so the whole policy is one readable expression. Every "recent items" dropdown you have ever seen runs this updater.',
           d: 2,
         },
-        {
-          slug: 'updater-toggle-selection',
-          title: 'Updater: single-or-none selection',
-          fn: 'toggleSelection',
-          desc: 'models clicking a row that selects it, or deselects when it was already selected: takes the previously selected id (or null) and the clicked id, returns the clicked id — or null when they match. `toggleSelection(null, 3)` → `3`; `toggleSelection(3, 3)` → `null`.',
-          cases: [
-            { args: [null, 3], expect: 3 },
-            { args: [3, 3], expect: null },
-            { args: [3, 5], expect: 5 },
-          ],
-          sol: 'export function toggleSelection(prevId, clickedId) {\n  return prevId === clickedId ? null : clickedId;\n}',
-          hint: 'One ternary comparing the two ids.',
-          why: 'Selection state is just "the selected id or null" — not a parallel array of booleans. A single comparison implements select, switch, and deselect at once, and the state cannot contain two selected rows by construction.',
-          d: 2,
-        },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           title: p.title,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}`,

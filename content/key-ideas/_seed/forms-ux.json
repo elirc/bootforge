@@ -1,0 +1,410 @@
+{
+  "course": "forms-ux",
+  "modules": {
+    "form-markup": [
+      {
+        "id": "forms-ux/form-markup/labels-types-groups",
+        "idea": "Label every control, group related ones with fieldset and legend, and use the right input type and autocomplete.",
+        "why": "Mobile keyboards, autofill and screen readers all depend on markup.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/form-markup/labels-groups"
+        ],
+        "exercises": [
+          "forms-ux/form-markup/labels-groups/dom-build-signup",
+          "forms-ux/form-markup/labels-groups/quiz-radio-fieldset",
+          "forms-ux/form-markup/labels-groups/spot-label-for-typo",
+          "forms-ux/form-markup/labels-groups/explain-placeholder-label"
+        ],
+        "laterCourses": [],
+        "sig": "<label|fieldset|legend|autocomplete="
+      },
+      {
+        "id": "forms-ux/form-markup/aria-invalid-describedby",
+        "idea": "Mark invalid fields with aria-invalid and connect messages with aria-describedby; announce async status in a live region.",
+        "why": "Unannounced errors are invisible to screen-reader users.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/form-markup/aria-states-live"
+        ],
+        "exercises": [
+          "forms-ux/form-markup/aria-states-live/dom-disclosure",
+          "forms-ux/form-markup/aria-states-live/dom-cart-status",
+          "forms-ux/form-markup/aria-states-live/quiz-status-vs-alert",
+          "forms-ux/form-markup/aria-states-live/spot-aria-hidden-focusable",
+          "forms-ux/form-markup/aria-states-live/explain-first-rule-aria"
+        ],
+        "laterCourses": [
+          "forms-ux/error-ux/accessible-errors"
+        ],
+        "sig": "aria-invalid|aria-describedby|aria-live"
+      },
+      {
+        "id": "forms-ux/form-markup/native-validation-first",
+        "idea": "Use native constraint validation (required, type, min, pattern) as the first layer.",
+        "why": "Free, accessible, consistent validation.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/validation/native-validation"
+        ],
+        "exercises": [
+          "forms-ux/validation/native-validation/dom-validity-messages",
+          "forms-ux/validation/native-validation/quiz-validity-flag",
+          "forms-ux/validation/native-validation/worked-novalidate-flow",
+          "forms-ux/validation/native-validation/explain-novalidate",
+          "forms-ux/validation/native-validation/dom-confirm-password"
+        ],
+        "laterCourses": [],
+        "sig": "constraint validation|checkValidity|\\brequired attribute"
+      }
+    ],
+    "form-state": [
+      {
+        "id": "forms-ux/form-state/values-by-path-coerced",
+        "idea": "Keep form values in one object keyed by field path and coerce input strings at the edge.",
+        "why": "Number inputs give strings; nested fields need paths.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/form-state/state-shape"
+        ],
+        "exercises": [
+          "forms-ux/form-state/state-shape/dom-read-form",
+          "forms-ux/form-state/state-shape/worked-set-in",
+          "forms-ux/form-state/state-shape/explain-strings-at-edge",
+          "forms-ux/form-state/state-shape/get-in",
+          "forms-ux/form-state/state-shape/set-in",
+          "forms-ux/form-state/state-shape/parse-field",
+          "forms-ux/form-state/state-shape/changed-paths",
+          "forms-ux/form-state/state-shape/handle-input"
+        ],
+        "laterCourses": [],
+        "sig": "field path|coerc"
+      },
+      {
+        "id": "forms-ux/form-state/reducer-with-field-meta",
+        "idea": "A form reducer tracks values plus field meta (touched, dirty, error).",
+        "why": "Meta decides when to show errors and whether to warn on leave.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/form-state/form-reducer"
+        ],
+        "exercises": [
+          "forms-ux/form-state/form-reducer/form-reducer",
+          "forms-ux/form-state/form-reducer/worked-reducer-trace",
+          "forms-ux/form-state/form-reducer/spot-clear-all-errors",
+          "forms-ux/form-state/form-reducer/explain-touched-dirty",
+          "forms-ux/form-state/form-reducer/field-meta",
+          "forms-ux/form-state/form-reducer/should-validate",
+          "forms-ux/form-state/form-reducer/submit-attempt",
+          "forms-ux/form-state/form-reducer/after-save"
+        ],
+        "laterCourses": [
+          "crud-updates/patch-semantics/minimal-patches"
+        ],
+        "sig": "touched|dirty"
+      },
+      {
+        "id": "forms-ux/form-state/show-errors-at-the-right-time",
+        "idea": "Show errors after blur or submit, not on the first keystroke; clear them as soon as the field is fixed.",
+        "why": "Premature errors feel hostile.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "forms-ux/form-state/form-reducer"
+        ],
+        "exercises": [
+          "forms-ux/form-state/form-reducer/form-reducer",
+          "forms-ux/form-state/form-reducer/quiz-when-show-error",
+          "forms-ux/form-state/form-reducer/worked-reducer-trace",
+          "forms-ux/form-state/form-reducer/spot-clear-all-errors",
+          "forms-ux/form-state/form-reducer/explain-touched-dirty",
+          "forms-ux/form-state/form-reducer/field-meta",
+          "forms-ux/form-state/form-reducer/should-validate",
+          "forms-ux/form-state/form-reducer/submit-attempt"
+        ],
+        "laterCourses": [],
+        "sig": "on blur|after blur|first keystroke|touched"
+      }
+    ],
+    "validation": [
+      {
+        "id": "forms-ux/validation/compose-rules",
+        "idea": "Compose small named rules (required, maxLength(80)) into field validators.",
+        "why": "Reusable rules keep messages consistent.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/validation/rule-combinators"
+        ],
+        "exercises": [
+          "forms-ux/validation/rule-combinators/compose",
+          "forms-ux/validation/rule-combinators/quiz-empty-passes",
+          "forms-ux/validation/rule-combinators/worked-when-rule",
+          "forms-ux/validation/rule-combinators/spot-min-off-by-one",
+          "forms-ux/validation/rule-combinators/explain-empty-passes",
+          "forms-ux/validation/rule-combinators/rule-factories",
+          "forms-ux/validation/rule-combinators/collect-all",
+          "forms-ux/validation/rule-combinators/when-rule"
+        ],
+        "laterCourses": [],
+        "sig": "validation rules?|compose\\w* (the )?(rules|validators)"
+      },
+      {
+        "id": "forms-ux/validation/parse-dont-validate",
+        "idea": "A schema parses unknown input into typed data or field errors; share it between client and server.",
+        "why": "Two hand-written validators always drift.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/validation/schemas"
+        ],
+        "exercises": [
+          "forms-ux/validation/schemas/parse-object",
+          "forms-ux/validation/schemas/quiz-collect-all-issues",
+          "forms-ux/validation/schemas/worked-paths",
+          "forms-ux/validation/schemas/spot-lost-index",
+          "forms-ux/validation/schemas/explain-parse-dont-validate",
+          "forms-ux/validation/schemas/check-primitive",
+          "forms-ux/validation/schemas/parse-nested",
+          "forms-ux/validation/schemas/issues-to-fields"
+        ],
+        "laterCourses": [
+          "api-design/validation-contracts/schema-validation"
+        ],
+        "sig": "parse,? don'?t (just )?validate|schema"
+      },
+      {
+        "id": "forms-ux/validation/client-is-courtesy",
+        "idea": "Client validation is a courtesy; the server validates again and is the authority.",
+        "why": "Bypassed client checks are the first thing attackers try.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "forms-ux/validation/schemas",
+          "forms-ux/validation/native-validation"
+        ],
+        "exercises": [
+          "forms-ux/validation/native-validation/explain-novalidate"
+        ],
+        "laterCourses": [
+          "security-auth/input-validation/allowlist-validation"
+        ],
+        "sig": "server.{0,30}(validat|authorit)|client.side validation"
+      }
+    ],
+    "error-ux": [
+      {
+        "id": "forms-ux/error-ux/actionable-messages",
+        "idea": "Error messages say what is wrong and how to fix it in the user's words, next to the field.",
+        "why": "\"Invalid input\" generates support tickets.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/error-ux/message-design"
+        ],
+        "exercises": [
+          "forms-ux/error-ux/message-design/message-for",
+          "forms-ux/error-ux/message-design/quiz-best-message",
+          "forms-ux/error-ux/message-design/worked-rewrite-message",
+          "forms-ux/error-ux/message-design/spot-first-placeholder",
+          "forms-ux/error-ux/message-design/explain-good-message",
+          "forms-ux/error-ux/message-design/format-message",
+          "forms-ux/error-ux/message-design/plural-messages",
+          "forms-ux/error-ux/message-design/localize"
+        ],
+        "laterCourses": [],
+        "sig": "error message"
+      },
+      {
+        "id": "forms-ux/error-ux/focus-first-error",
+        "idea": "On a failed submit, move focus to an error summary or the first invalid field and announce it.",
+        "why": "Users miss errors below the fold.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/error-ux/accessible-errors"
+        ],
+        "exercises": [
+          "forms-ux/error-ux/accessible-errors/dom-wire-errors",
+          "forms-ux/error-ux/accessible-errors/quiz-focus-after-submit",
+          "forms-ux/error-ux/accessible-errors/explain-error-summary",
+          "forms-ux/error-ux/accessible-errors/first-invalid",
+          "forms-ux/error-ux/accessible-errors/announce-changes",
+          "forms-ux/error-ux/accessible-errors/announcer",
+          "forms-ux/error-ux/accessible-errors/submit-feedback",
+          "forms-ux/error-ux/accessible-errors/summary-title"
+        ],
+        "laterCourses": [
+          "dom-browser/events/keyboard-focus"
+        ],
+        "sig": "focus|summary|announce"
+      },
+      {
+        "id": "forms-ux/error-ux/errors-not-colour-alone",
+        "idea": "Show errors with text and an icon next to the field, never by colour alone, and keep the message until the value is fixed.",
+        "why": "Colour-only errors fail colour-blind users and accessibility audits.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/error-ux/accessible-errors",
+          "forms-ux/error-ux/message-design"
+        ],
+        "exercises": [
+          "forms-ux/error-ux/accessible-errors/dom-wire-errors",
+          "forms-ux/error-ux/accessible-errors/spot-hint-lost",
+          "forms-ux/error-ux/accessible-errors/explain-error-summary",
+          "forms-ux/error-ux/accessible-errors/apply-error",
+          "forms-ux/error-ux/accessible-errors/audit-field",
+          "forms-ux/error-ux/accessible-errors/submit-feedback"
+        ],
+        "laterCourses": [],
+        "sig": "colou?r|icon|aria-invalid"
+      }
+    ],
+    "async-validation": [
+      {
+        "id": "forms-ux/async-validation/debounce-ignore-stale",
+        "idea": "Debounce async field checks, ignore stale responses and cache answers.",
+        "why": "Out-of-order \"username taken\" flicker.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "forms-ux/async-validation/async-checks"
+        ],
+        "exercises": [
+          "forms-ux/async-validation/async-checks/worked-latest-wins",
+          "forms-ux/async-validation/async-checks/spot-ticket-overwrite",
+          "forms-ux/async-validation/async-checks/explain-latest-wins",
+          "forms-ux/async-validation/async-checks/latest-only",
+          "forms-ux/async-validation/async-checks/debounce-async",
+          "forms-ux/async-validation/async-checks/cached-check",
+          "forms-ux/async-validation/async-checks/async-field-status",
+          "forms-ux/async-validation/async-checks/check-timeout"
+        ],
+        "laterCourses": [
+          "performance-caching/rate-control/debounce-throttle"
+        ],
+        "sig": "debounc|stale response"
+      },
+      {
+        "id": "forms-ux/async-validation/map-server-errors",
+        "idea": "Map server field errors (422 details) back to fields; show the rest as a form-level error.",
+        "why": "Server rejections must land where the user can act.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/async-validation/server-errors"
+        ],
+        "exercises": [
+          "forms-ux/async-validation/server-errors/dom-server-errors",
+          "forms-ux/async-validation/server-errors/worked-map-problem",
+          "forms-ux/async-validation/server-errors/explain-server-decides",
+          "forms-ux/async-validation/server-errors/map-server-errors",
+          "forms-ux/async-validation/server-errors/response-outcome",
+          "forms-ux/async-validation/server-errors/fresh-server-errors",
+          "forms-ux/async-validation/server-errors/merge-errors",
+          "forms-ux/async-validation/server-errors/submit-form"
+        ],
+        "laterCourses": [
+          "api-design/error-contracts/error-envelopes"
+        ],
+        "sig": "server (field )?errors?|\\b422\\b"
+      },
+      {
+        "id": "forms-ux/async-validation/async-check-is-advisory",
+        "idea": "An async availability check is advisory: the submit can still lose the race, so the server enforces uniqueness (409) and the form handles it.",
+        "why": "Treating \"username available\" as a guarantee ships duplicate-account bugs.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/async-validation/async-checks",
+          "forms-ux/async-validation/server-errors"
+        ],
+        "exercises": [
+          "forms-ux/async-validation/async-checks/dom-username-check",
+          "forms-ux/async-validation/async-checks/quiz-out-of-order",
+          "forms-ux/async-validation/async-checks/spot-ticket-overwrite",
+          "forms-ux/async-validation/async-checks/explain-latest-wins",
+          "forms-ux/async-validation/server-errors/explain-server-decides",
+          "forms-ux/async-validation/async-checks/check-username",
+          "forms-ux/async-validation/async-checks/async-field-status",
+          "forms-ux/async-validation/async-checks/async-field"
+        ],
+        "laterCourses": [
+          "sql-data/mutations-and-modeling/constraints-and-integrity"
+        ],
+        "sig": "available|taken|unique|409"
+      }
+    ],
+    "submission-wizards": [
+      {
+        "id": "forms-ux/submission-wizards/submission-states",
+        "idea": "Model submission as idle, submitting, success or error; disable double submits and send an idempotency key.",
+        "why": "Double-clicks create duplicates.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "forms-ux/submission-wizards/submission-states"
+        ],
+        "exercises": [
+          "forms-ux/submission-wizards/submission-states/explain-double-submit",
+          "forms-ux/submission-wizards/submission-states/submit-reducer",
+          "forms-ux/submission-wizards/submission-states/button-props",
+          "forms-ux/submission-wizards/submission-states/idempotent-submitter",
+          "forms-ux/submission-wizards/submission-states/can-leave",
+          "forms-ux/submission-wizards/submission-states/server-dedupe",
+          "forms-ux/submission-wizards/submission-states/submission-controller",
+          "forms-ux/submission-wizards/submission-states/replay-submission"
+        ],
+        "laterCourses": [
+          "system-design-crud/concurrency/versions-double-submit"
+        ],
+        "sig": "submitting|double.?submit"
+      },
+      {
+        "id": "forms-ux/submission-wizards/wizard-state",
+        "idea": "Wizards validate per step, keep state across steps and let users go back without losing input.",
+        "why": "Lost wizard input is a top abandonment cause.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "forms-ux/submission-wizards/wizards"
+        ],
+        "exercises": [
+          "forms-ux/submission-wizards/wizards/dom-wizard-steps",
+          "forms-ux/submission-wizards/wizards/quiz-back-validation",
+          "forms-ux/submission-wizards/wizards/worked-conditional-step",
+          "forms-ux/submission-wizards/wizards/spot-progress-hidden",
+          "forms-ux/submission-wizards/wizards/explain-wizard-focus",
+          "forms-ux/submission-wizards/wizards/visible-steps",
+          "forms-ux/submission-wizards/wizards/wizard-progress",
+          "forms-ux/submission-wizards/wizards/go-next"
+        ],
+        "laterCourses": [],
+        "sig": "wizard|multi.step"
+      },
+      {
+        "id": "forms-ux/submission-wizards/preserve-input-on-error",
+        "idea": "Never clear user input on a failed submit.",
+        "why": "Retyping a long form after a 500 loses users.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "forms-ux/submission-wizards/submission-states"
+        ],
+        "exercises": [
+          "forms-ux/submission-wizards/submission-states/submit-reducer",
+          "forms-ux/submission-wizards/submission-states/submission-controller",
+          "forms-ux/submission-wizards/submission-states/replay-submission"
+        ],
+        "laterCourses": [],
+        "sig": "preserv\\w* (the )?input|clear(s|ed)? (the )?form|keep (the )?input"
+      }
+    ]
+  }
+}

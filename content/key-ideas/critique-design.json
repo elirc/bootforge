@@ -1,0 +1,176 @@
+{
+  "course": "critique-design",
+  "modules": {
+    "review-lens": [
+      {
+        "id": "critique-design/review-lens/review-checklist",
+        "idea": "Review a design for single points of failure, unbounded resources (queues, fan-out, retries), missing failure handling, unclear data ownership and missing operability.",
+        "why": "Design review is a weekly senior duty and an interview format.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "critique-design/review-lens/review-lens"
+        ],
+        "exercises": [
+          "critique-design/review-lens/review-lens/unbounded-lint",
+          "critique-design/review-lens/review-lens/critique-invitations",
+          "critique-design/review-lens/review-lens/quiz-spot-spof",
+          "critique-design/review-lens/review-lens/broken-pairs",
+          "critique-design/review-lens/review-lens/spot-group-every",
+          "critique-design/review-lens/review-lens/output-removal",
+          "critique-design/review-lens/review-lens/trace-requirements",
+          "critique-design/review-lens/review-lens/risk-register",
+          "critique-design/review-lens/review-lens/find-spofs",
+          "critique-design/review-lens/review-lens/written-review-checkout",
+          "critique-design/review-lens/review-lens/explain-review-checklist",
+          "critique-design/planted-flaws/request-path/critique-checkout-retries",
+          "critique-design/review-lens/own-design/review-own-design"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc",
+          "mock:*"
+        ],
+        "senior": "Prioritizes findings by impact and likelihood rather than listing everything."
+      },
+      {
+        "id": "critique-design/review-lens/feedback-that-lands",
+        "idea": "Feedback names the risk, the evidence, the impact and a proposed fix, and marks blocking versus non-blocking.",
+        "why": "Unactionable review comments get ignored.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "critique-design/review-lens/review-feedback"
+        ],
+        "exercises": [
+          "critique-design/review-lens/review-feedback/triage-findings",
+          "critique-design/review-lens/review-feedback/written-review-doc",
+          "critique-design/review-lens/review-feedback/quiz-blocking",
+          "critique-design/review-lens/review-feedback/spot-door-inverted",
+          "critique-design/review-lens/review-feedback/feedback-line",
+          "critique-design/review-lens/review-feedback/output-triage",
+          "critique-design/review-lens/review-feedback/review-summary",
+          "critique-design/review-lens/review-feedback/worked-feedback-webhooks",
+          "critique-design/review-lens/review-feedback/quiz-senior-review",
+          "critique-design/review-lens/review-feedback/parsons-merge-finding",
+          "critique-design/review-lens/review-feedback/explain-feedback-lands"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc"
+        ],
+        "senior": "Offers the cheapest fix that removes the risk and asks a question where unsure."
+      },
+      {
+        "id": "critique-design/review-lens/scale-before-judging",
+        "idea": "Ask for the load, data size and SLOs before judging a design; many \"flaws\" are fine at the stated scale.",
+        "why": "Reviews that ignore scale give wrong advice.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "critique-design/review-lens/own-design"
+        ],
+        "exercises": [
+          "critique-design/review-lens/own-design/quiz-scale-first",
+          "critique-design/review-lens/own-design/quiz-label-finding",
+          "critique-design/review-lens/own-design/worked-review-notes-doc",
+          "critique-design/review-lens/own-design/review-own-design",
+          "critique-design/review-lens/own-design/explain-scale-first",
+          "critique-design/review-lens/review-lens/worked-review-invites"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc",
+          "mock:*"
+        ],
+        "senior": "Separates \"wrong now\" from \"wrong at 10x\"."
+      }
+    ],
+    "planted-flaws": [
+      {
+        "id": "critique-design/planted-flaws/sync-third-party-in-request",
+        "idea": "A synchronous third-party call in the request path couples your availability and latency to the provider; queue it or add a timeout with fallback.",
+        "why": "Graph tag `sync-third-party`; the most common real-world flaw.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "critique-design/planted-flaws/request-path"
+        ],
+        "exercises": [
+          "critique-design/planted-flaws/request-path/sync-vendor-arrows",
+          "critique-design/planted-flaws/request-path/critique-signup-flow",
+          "critique-design/planted-flaws/request-path/quiz-which-vendor-call",
+          "critique-design/planted-flaws/request-path/spot-async-followed",
+          "critique-design/planted-flaws/request-path/critique-checkout-retries",
+          "critique-design/planted-flaws/request-path/critique-public-webhooks",
+          "critique-design/planted-flaws/request-path/review-public-api-pr",
+          "critique-design/planted-flaws/request-path/explain-request-path",
+          "critique-design/planted-flaws/data-path/critique-task-integrations"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Computes the combined availability and shows the async alternative."
+      },
+      {
+        "id": "critique-design/planted-flaws/publish-before-persist",
+        "idea": "Publishing an event before the write commits can announce changes that never happened; use the outbox.",
+        "why": "Graph tag `publish-before-persist`.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "critique-design/planted-flaws/data-path"
+        ],
+        "exercises": [
+          "critique-design/planted-flaws/data-path/critique-task-integrations",
+          "critique-design/planted-flaws/data-path/review-wallet-topups-pr",
+          "critique-design/planted-flaws/data-path/output-crash-window",
+          "critique-design/planted-flaws/data-path/review-flash-sale-pr",
+          "critique-design/planted-flaws/data-path/explain-data-path"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Names the reconciliation that catches past damage."
+      },
+      {
+        "id": "critique-design/planted-flaws/cache-without-invalidation",
+        "idea": "A cache with no invalidation path serves stale data indefinitely; name the writer that invalidates or the TTL you accept.",
+        "why": "Graph tag `cache-no-invalidation`.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "critique-design/planted-flaws/data-path"
+        ],
+        "exercises": [
+          "critique-design/planted-flaws/data-path/critique-task-boards",
+          "critique-design/planted-flaws/data-path/quiz-stale-prices",
+          "critique-design/planted-flaws/data-path/critique-admin-dashboard",
+          "critique-design/planted-flaws/data-path/explain-data-path"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Quantifies the staleness the product can tolerate per key."
+      },
+      {
+        "id": "critique-design/planted-flaws/shared-db-and-sync-cycles",
+        "idea": "Two services writing one database, or calling each other synchronously in a cycle, cannot deploy or fail independently.",
+        "why": "Graph tags `shared-db`, `sync-cycle`.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "critique-design/planted-flaws/data-path",
+          "critique-design/planted-flaws/request-path"
+        ],
+        "exercises": [
+          "critique-design/planted-flaws/data-path/shared-stores",
+          "critique-design/planted-flaws/data-path/critique-task-boards",
+          "critique-design/planted-flaws/data-path/critique-admin-dashboard",
+          "critique-design/planted-flaws/request-path/critique-signup-flow"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Proposes an ownership split and an event to break the cycle."
+      }
+    ]
+  }
+}

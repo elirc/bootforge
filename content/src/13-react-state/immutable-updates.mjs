@@ -45,7 +45,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       prompt:
         'A handler runs `todos.push(newTodo); setTodos(todos);`. Why does the list on screen not update?',
       options: [
-        '`push` is asynchronous, so `setTodos` runs before the new todo is in the array',
+        '`push` is asynchronous, so `setTodos` runs too early',
         'The array reference is unchanged, so React bails out of the re-render',
         '`setTodos` only accepts functions',
         'The new todo is missing an `id`',
@@ -97,22 +97,6 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
         '`[...list, item]` builds a brand-new array: a new outer reference (so React re-renders) whose elements are the SAME references as before plus the new one. Copying the container without cloning the contents is exactly right — and cheap.',
     }),
     pureFnEx({
-      slug: 'prepend-item',
-      title: 'Prepend an item',
-      prompt:
-        'Export `prependItem(list, item)` returning a NEW array with `item` at the FRONT (newest-first feeds). Do not mutate the input. `prependItem([2,3], 1)` → `[1,2,3]`.',
-      fn: 'prependItem',
-      cases: [
-        { args: [[2, 3], 1], expect: [1, 2, 3], freshRef: 0 },
-        { args: [[], 9], expect: [9], freshRef: 0 },
-      ],
-      starter: 'export function prependItem(list, item) {\n  // your code here\n}\n',
-      solution: 'export function prependItem(list, item) {\n  return [item, ...list];\n}',
-      hints: ['Same spread trick, item first: [item, ...list].'],
-      explanation:
-        'Position inside the new literal controls position in the result. `unshift` would do this in place — the immutable spelling is `[item, ...list]`, used constantly for activity feeds and notification stacks.',
-    }),
-    pureFnEx({
       slug: 'remove-by-id',
       title: 'Remove an item by id',
       prompt:
@@ -155,34 +139,6 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
         'The map-with-ternary shape is the single most common immutable update in React code. New array, new object for the one changed row, identical references for the rest — memoized row components skip re-rendering untouched rows.',
     }),
     pureFnEx({
-      slug: 'toggle-done',
-      title: 'Toggle a todo',
-      prompt:
-        'Export `toggleDone(todos, id)` where each todo is `{ id, text, done }`. Return a NEW array where the matching todo has `done` flipped (new object); others pass through unchanged. No mutation.',
-      fn: 'toggleDone',
-      cases: [
-        {
-          args: [[{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: true }], 1],
-          expect: [{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: true }],
-          freshRef: 0,
-        },
-        {
-          args: [[{ id: 5, text: 'x', done: true }], 5],
-          expect: [{ id: 5, text: 'x', done: false }],
-          freshRef: 0,
-        },
-      ],
-      starter: 'export function toggleDone(todos, id) {\n  // your code here\n}\n',
-      solution: code`
-        export function toggleDone(todos, id) {
-          return todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
-        }
-      `,
-      hints: ['Same shape as updateById, but the patch is computed from the old item: done: !t.done.'],
-      explanation:
-        'The patch here derives from the item itself (`!t.done`), which is why the spread copy must happen FIRST conceptually: read the old value, write the new object. Mutating `t.done = !t.done` would pass the value tests but corrupt the original — the mutation check catches it.',
-    }),
-    pureFnEx({
       slug: 'update-nested',
       title: 'Update a nested field',
       prompt:
@@ -209,73 +165,6 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       hints: ['Spread twice: once for user, once for user.address.', '{ ...user, address: { ...user.address, city } }.'],
       explanation:
         'Spread is shallow, so every level along the changed path needs its own spread: new user object, new address object, new city value. `name` is carried by the outer spread and the inner object reuses `zip`. Deeper nesting than two levels is a hint to flatten your state or use a reducer.',
-    }),
-    pureFnEx({
-      slug: 'remove-key',
-      title: 'Remove an object key',
-      prompt:
-        "Export `removeKey(obj, key)` returning a NEW object with every field of `obj` except `key`. Do not mutate `obj`. `removeKey({a:1,b:2}, 'a')` → `{b:2}`. Removing a missing key returns a new equal object.",
-      fn: 'removeKey',
-      cases: [
-        { args: [{ a: 1, b: 2 }, 'a'], expect: { b: 2 }, freshRef: 0 },
-        { args: [{ x: 1 }, 'zzz'], expect: { x: 1 }, freshRef: 0 },
-        { args: [{ only: true }, 'only'], expect: {}, freshRef: 0 },
-      ],
-      starter: 'export function removeKey(obj, key) {\n  // your code here\n}\n',
-      solution: code`
-        export function removeKey(obj, key) {
-          const { [key]: _removed, ...rest } = obj;
-          return rest;
-        }
-      `,
-      hints: [
-        'Destructure the doomed key out and rest-collect the survivors.',
-        'const { [key]: _x, ...rest } = obj; return rest;  (or copy with spread and use delete on the COPY).',
-      ],
-      explanation:
-        'Computed destructuring `{ [key]: _removed, ...rest }` peels one dynamic key off and gathers everything else into a fresh object. The alternative — `const copy = { ...obj }; delete copy[key];` — is also immutable-safe because `delete` runs on the copy, never the original.',
-    }),
-    pureFnEx({
-      slug: 'insert-at',
-      title: 'Insert at an index',
-      prompt:
-        'Export `insertAt(list, index, item)` returning a NEW array with `item` inserted so it ends up AT position `index`, shifting later elements right. No mutation. `insertAt(["a","c"], 1, "b")` → `["a","b","c"]`.',
-      fn: 'insertAt',
-      cases: [
-        { args: [['a', 'c'], 1, 'b'], expect: ['a', 'b', 'c'], freshRef: 0 },
-        { args: [[1, 2], 0, 0], expect: [0, 1, 2], freshRef: 0 },
-        { args: [[1, 2], 2, 3], expect: [1, 2, 3], freshRef: 0 },
-      ],
-      starter: 'export function insertAt(list, index, item) {\n  // your code here\n}\n',
-      solution: code`
-        export function insertAt(list, index, item) {
-          return [...list.slice(0, index), item, ...list.slice(index)];
-        }
-      `,
-      hints: ['slice the list into before/after at the index and rebuild around the item.', '[...list.slice(0, i), item, ...list.slice(i)].'],
-      explanation:
-        '`slice` never mutates, so cutting the array at the index and reassembling `before + item + after` is the immutable `splice`. Index 0 and index `length` fall out naturally because `slice(0, 0)` and `slice(length)` are both empty.',
-    }),
-    pureFnEx({
-      slug: 'replace-at',
-      title: 'Replace at an index',
-      prompt:
-        'Export `replaceAt(list, index, item)` returning a NEW array where position `index` holds `item` and everything else is unchanged. No mutation. `replaceAt([1,2,3], 1, 9)` → `[1,9,3]`.',
-      fn: 'replaceAt',
-      cases: [
-        { args: [[1, 2, 3], 1, 9], expect: [1, 9, 3], freshRef: 0 },
-        { args: [['x'], 0, 'y'], expect: ['y'], freshRef: 0 },
-        { args: [[1, 2, 3], 2, 0], expect: [1, 2, 0], freshRef: 0 },
-      ],
-      starter: 'export function replaceAt(list, index, item) {\n  // your code here\n}\n',
-      solution: code`
-        export function replaceAt(list, index, item) {
-          return list.map((el, i) => (i === index ? item : el));
-        }
-      `,
-      hints: ["map's callback gets the index as the second argument.", 'Or: list.with(index, item) — the built-in immutable replace.'],
-      explanation:
-        'Mapping on the INDEX instead of a field is the positional twin of updateById. Modern JS also ships `list.with(index, item)` which does exactly this; either passes. The trap being avoided: `list[index] = item` mutates state in place.',
     }),
     pureFnEx({
       slug: 'move-item',
@@ -356,125 +245,6 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
         'Upsert = update-or-insert, and each arm uses the catalog entry you already know: map-with-spread for update, spread-append for insert. Deciding WHICH arm first (via `some`) keeps each branch simple instead of one clever unreadable expression.',
     }),
     pureFnEx({
-      slug: 'sorted-view',
-      title: 'Sort without mutating',
-      prompt:
-        'Export `sortedByPrice(products)` where each product is `{ name, price }`. Return a NEW array sorted by ascending price. The INPUT ORDER must be preserved in the original array (no mutation — plain `sort` mutates!). Equal prices keep their relative order.',
-      fn: 'sortedByPrice',
-      cases: [
-        {
-          args: [[{ name: 'b', price: 2 }, { name: 'a', price: 1 }]],
-          expect: [{ name: 'a', price: 1 }, { name: 'b', price: 2 }],
-          freshRef: 0,
-        },
-        {
-          args: [[{ name: 'x', price: 5 }, { name: 'y', price: 5 }, { name: 'z', price: 1 }]],
-          expect: [{ name: 'z', price: 1 }, { name: 'x', price: 5 }, { name: 'y', price: 5 }],
-          freshRef: 0,
-        },
-      ],
-      starter: 'export function sortedByPrice(products) {\n  // your code here\n}\n',
-      solution: code`
-        export function sortedByPrice(products) {
-          return [...products].sort((a, b) => a.price - b.price);
-        }
-      `,
-      hints: ['Copy first ([...products]) then sort the copy — or use toSorted.', 'Numeric comparator: (a, b) => a.price - b.price.'],
-      explanation:
-        '`sort` rearranges in place, which silently reorders your state array — a notorious React bug because everything LOOKS fine until an unrelated re-render. Copy-then-sort (or `toSorted`) gives you the sorted view while the state keeps its canonical order.',
-    }),
-    pureFnEx({
-      slug: 'add-unique',
-      title: 'Add only if absent',
-      prompt:
-        'Export `addUnique(list, item)` returning a new array with `item` appended — unless an identical primitive is already present, in which case return a new array with the same contents. No mutation. `addUnique(["a"], "a")` → `["a"]`.',
-      fn: 'addUnique',
-      cases: [
-        { args: [['a'], 'b'], expect: ['a', 'b'], freshRef: 0 },
-        { args: [['a'], 'a'], expect: ['a'], freshRef: 0 },
-        { args: [[], 1], expect: [1], freshRef: 0 },
-      ],
-      starter: 'export function addUnique(list, item) {\n  // your code here\n}\n',
-      solution: code`
-        export function addUnique(list, item) {
-          return list.includes(item) ? [...list] : [...list, item];
-        }
-      `,
-      hints: ['includes() to check, then either copy or copy-with-append.'],
-      explanation:
-        'Half of toggleTag: only the "absent" branch adds. Note both branches return a fresh array here because the exercise demands it; in production you might return `list` unchanged when the item exists so React can skip the render — both are defensible contracts, just be consistent.',
-    }),
-    pureFnEx({
-      slug: 'mark-all-done',
-      title: 'Update every item',
-      prompt:
-        'Export `markAllDone(todos)` returning a new array where EVERY todo `{ id, text, done }` has `done: true` (each a new object). No mutation.',
-      fn: 'markAllDone',
-      cases: [
-        {
-          args: [[{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: true }]],
-          expect: [{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: true }],
-          freshRef: 0,
-        },
-        { args: [[]], expect: [], freshRef: 0 },
-      ],
-      starter: 'export function markAllDone(todos) {\n  // your code here\n}\n',
-      solution: 'export function markAllDone(todos) {\n  return todos.map((t) => ({ ...t, done: true }));\n}',
-      hints: ['map with no condition — every element gets the spread treatment.'],
-      explanation:
-        'When every row changes, every row gets a new object — map plus spread with no ternary. Remember the arrow pitfall: `(t) => { ...t, done: true }` is a syntax error (block body); wrap the object in parentheses.',
-    }),
-    pureFnEx({
-      slug: 'clear-done',
-      title: 'Remove all completed',
-      prompt:
-        'Export `clearDone(todos)` returning a new array containing only the todos with `done: false`, in order. No mutation.',
-      fn: 'clearDone',
-      cases: [
-        {
-          args: [[{ id: 1, done: true }, { id: 2, done: false }, { id: 3, done: true }]],
-          expect: [{ id: 2, done: false }],
-          freshRef: 0,
-        },
-        { args: [[{ id: 1, done: false }]], expect: [{ id: 1, done: false }], freshRef: 0 },
-      ],
-      starter: 'export function clearDone(todos) {\n  // your code here\n}\n',
-      solution: 'export function clearDone(todos) {\n  return todos.filter((t) => !t.done);\n}',
-      hints: ['filter keeps the survivors: !t.done.'],
-      explanation:
-        'A bulk remove is still just filter — the predicate describes who STAYS. The kept todos ride through as the same references, so memoized rows do not re-render when their neighbors disappear.',
-    }),
-    pureFnEx({
-      slug: 'increment-matching',
-      title: 'Update all matching items',
-      prompt:
-        'Export `applyDiscount(products, category, pct)` where products are `{ name, category, price }`: return a new array where every product IN that category gets `price` multiplied by `(1 - pct)` (new object; e.g. pct 0.1 = 10% off), others pass through unchanged. No mutation.',
-      fn: 'applyDiscount',
-      cases: [
-        {
-          args: [[{ name: 'a', category: 'book', price: 100 }, { name: 'b', category: 'toy', price: 50 }], 'book', 0.1],
-          expect: [{ name: 'a', category: 'book', price: 90 }, { name: 'b', category: 'toy', price: 50 }],
-          freshRef: 0,
-        },
-        {
-          args: [[{ name: 'x', category: 'toy', price: 20 }], 'book', 0.5],
-          expect: [{ name: 'x', category: 'toy', price: 20 }],
-          freshRef: 0,
-        },
-      ],
-      starter: 'export function applyDiscount(products, category, pct) {\n  // your code here\n}\n',
-      solution: code`
-        export function applyDiscount(products, category, pct) {
-          return products.map((p) =>
-            p.category === category ? { ...p, price: p.price * (1 - pct) } : p
-          );
-        }
-      `,
-      hints: ['map-with-ternary, but the condition matches a GROUP rather than one id.'],
-      explanation:
-        'Same shape as updateById with a broader predicate — the condition can be anything. The untouched branch returning `p` as-is matters even more here: in a 10,000-product list a category update should produce exactly as many new objects as there are matches.',
-    }),
-    pureFnEx({
       slug: 'rename-project',
       title: 'Nested update: rename inside a workspace',
       prompt:
@@ -506,40 +276,6 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       hints: ['Object spread outside, map-with-spread inside — two catalog entries composed.'],
       explanation:
         'Array-inside-object is the most common nesting in app state, and the update composes mechanically: new workspace (spread), new projects array (map), new project object (spread). Three new references, one per level of the changed path.',
-    }),
-    pureFnEx({
-      slug: 'keep-last-n',
-      title: 'Bounded log',
-      prompt:
-        'Export `appendCapped(log, entry, max)` returning a new array with `entry` appended, keeping only the LAST `max` entries. No mutation. `appendCapped([1,2,3], 4, 3)` → `[2,3,4]`.',
-      fn: 'appendCapped',
-      cases: [
-        { args: [[1, 2, 3], 4, 3], expect: [2, 3, 4], freshRef: 0 },
-        { args: [[1], 2, 3], expect: [1, 2], freshRef: 0 },
-        { args: [[], 'a', 1], expect: ['a'], freshRef: 0 },
-      ],
-      starter: 'export function appendCapped(log, entry, max) {\n  // your code here\n}\n',
-      solution: 'export function appendCapped(log, entry, max) {\n  return [...log, entry].slice(-max);\n}',
-      hints: ['Append first, then slice(-max) keeps the tail.'],
-      explanation:
-        'Negative slice counts from the end, so `slice(-max)` is "the last max entries" regardless of length — and it never throws on short arrays. Chat windows, toast queues, and undo stacks all cap state exactly like this so memory cannot grow unbounded.',
-    }),
-    pureFnEx({
-      slug: 'reversed-view',
-      title: 'Reverse without mutating',
-      prompt:
-        'Export `newestFirst(events)` returning a new array with the events in reverse order. The input must keep its order (plain `reverse()` mutates!).',
-      fn: 'newestFirst',
-      cases: [
-        { args: [[1, 2, 3]], expect: [3, 2, 1], freshRef: 0 },
-        { args: [['only']], expect: ['only'], freshRef: 0 },
-        { args: [[]], expect: [], freshRef: 0 },
-      ],
-      starter: 'export function newestFirst(events) {\n  // your code here\n}\n',
-      solution: 'export function newestFirst(events) {\n  return [...events].reverse();\n}',
-      hints: ['Copy with spread, then reverse the copy — or use toReversed().'],
-      explanation:
-        '`reverse` is in the mutator family with `sort` and `splice`. Copy-then-reverse (or `toReversed()`) preserves the canonical append-order in state while the UI shows newest-first — storing the reversed array instead would force every insert to think backwards.',
     }),
     pureFnEx({
       slug: 'merge-server-items',
@@ -640,14 +376,14 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       prompt:
         'In `toggleDone` built with `map` + spread, non-matching todos are returned as the SAME object references. Why is that a feature, not laziness?',
       options: [
-        'It saves memory, which is the main concern',
-        'Memoized child components (React.memo) see identical props and skip re-rendering those rows',
+        'It saves memory, because React can reuse the old array instead of allocating a new one',
+        'Memoized rows (React.memo) see identical props and skip re-rendering',
         'React compares the new array to the old one item by item and needs unchanged references to find the edited todo',
-        'It prevents the array from being garbage collected',
+        'It lets `Object.is` see the same array, so React skips re-rendering the list itself',
       ],
       answer: 1,
       explanation:
-        'Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be "safe" but would destroy that signal and force the whole list to re-render. React itself does not diff the array item by item; the payoff is in the memoized children.',
+        'Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be "safe" but would destroy that signal and force the whole list to re-render. React itself does not diff the array item by item; the payoff is in the memoized children. The array itself is still new (`map` always allocates one), which is exactly why the list re-renders and finds the edited row.',
     }),
     codeEx({
       slug: 'immutable-challenge',

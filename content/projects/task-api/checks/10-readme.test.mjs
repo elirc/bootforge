@@ -53,7 +53,7 @@ test('curl examples cover signing up, signing in and creating a task', () => {
 test('curl examples cover listing with a query, updating with a version, and deleting', () => {
   example(/\/tasks\?[^\s"']*\w+=/, 'lists tasks with at least one query parameter, such as /tasks?status=todo&limit=10');
   const update = example(/-X\s*PATCH\b/, 'updates a task with PATCH /tasks/:id');
-  assert.match(update, /version/, 'The PATCH example must send the version; without it the request is a 400.');
+  assert.match(update, /version/, 'The PATCH example must send the version; without it the request is a 422.');
   example(/-X\s*DELETE\b.*\/tasks\//, 'deletes a task with DELETE /tasks/:id');
 });
 

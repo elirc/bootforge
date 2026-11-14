@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "courses": {
+      "ai-assisted-dev": {
+        "summary": "Work with a coding assistant without shipping its mistakes: review plausible generated diffs for what is missing, brief it precisely, verify its code with tests written first, catch hallucinated APIs with the type checker and real runs, review its auth code, and keep the judgement calls yourself. No assistant is called anywhere; every symptom is a real run.",
+        "outcomes": [
+          "Review a generated CRUD diff with a checklist (scope, bound values, awaits, bounds, real APIs, tests) and find the missing ownership check, off-by-one cursor, floating promise, concatenated SQL and invented option",
+          "Write a task brief with goal, context, constraints, acceptance checks and out-of-scope, and turn the acceptance checks into tests before any code is generated",
+          "Check generated tests with planted bugs, and check a claimed refactor by running it yourself and reading its test diff first",
+          "Catch hallucinated methods, options, versions and packages with the TypeScript compiler, the lockfile and real Node",
+          "Review generated auth code (sessions, redirects, mass assignment, resets) and decide what to delegate by risk, without pasting secrets"
+        ],
+        "prerequisites": ["fullstack-crud", "testing-quality", "auth-flows", "read-node", "read-codebase"]
+      }
+    },
+    "lessons": {
+      "ai-assisted-dev/review-generated-diffs/plausible-diffs": "After this lesson you can review a generated CRUD diff with a six-line checklist and find what is missing, not only what is wrong.",
+      "ai-assisted-dev/task-briefs/precise-briefs": "After this lesson you can write a task brief with goal, context, constraints, acceptance checks and out-of-scope, and turn its acceptance checks into tests.",
+      "ai-assisted-dev/verify-with-tests/tests-first": "After this lesson you can write the failing test before generating code, check it fails for the right reason, and test the assistant's tests with planted bugs.",
+      "ai-assisted-dev/verify-with-tests/refactor-under-green": "After this lesson you can check a generated refactor by running it yourself, reading its test diff first and holding it to checkable structure rules.",
+      "ai-assisted-dev/hallucinated-apis/api-reality-check": "After this lesson you can catch invented methods, options, versions and packages in generated code with the type checker, the lockfile and a quick run.",
+      "ai-assisted-dev/security-and-delegation/generated-auth-review": "After this lesson you can review generated login, session, redirect and reset code against the auth rules and pin the fixes with tests.",
+      "ai-assisted-dev/security-and-delegation/what-not-to-delegate": "After this lesson you can sort work into what an assistant may write and what you decide yourself, and redact a log before pasting it."
+    }
+  },
+  "archive": {},
+  "paths": "shared/tracks.ts: course ai-assisted-dev (73) has track 'code-reading'. Please add 'ai-assisted-dev' to the PATHS entry 'read' after 'read-codebase' (it retrieves read-node, read-codebase, testing-quality and auth-flows ideas). Optional: also offer it at the end of the 'ship' path.",
+  "ideaRenames": {},
+  "guide": "### AI-assisted development (course 73, c20)\n\nThe course teaches working **with** an assistant and never calls one: every \"generated\" snippet is hand-written to look like assistant output, every symptom a prompt states is proven by `hunt()`/`spotFix` checks at build time, and every API claim is confirmed by `compileQuiz` (the real compiler against the installed `@types/node` 22, `@types/react` 18 and `@types/express` 4) or by real Node output. Useful facts for authors, all checked at build time: `'a, b'.split(',', { trim: true })` returns `[]` (the object is read as a limit of 0), `structuredClone(x, { omit })` ignores `omit`, `new Date('2026-02-30')` rolls over to 2 March, TypeScript's excess-property check (TS2353) turns invented options into compile errors, and an async Express 4 handler compiles even though Express 4 does not forward its rejection. Hunt and testEx subjects from module 1 (`SERVICE`, `serviceHunts`) and module 5 (`AUTH`, `authHunts`) are exported from their files for reuse."
+}

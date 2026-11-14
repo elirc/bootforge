@@ -41,7 +41,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       slug: 'quiz-when-cleanup-runs',
       prompt: 'When does an effect’s cleanup function run?',
       options: [
-        'Only when the component unmounts',
+        'Only when the component unmounts, like componentWillUnmount',
         'Before every re-run of that effect AND at unmount',
         'After every render, whether or not the effect’s deps changed',
         'Only in StrictMode',
@@ -55,7 +55,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       prompt:
         'An effect with `[roomId]` deps runs for room "a", then `roomId` becomes "b". The cleanup that runs before the new setup — which `roomId` does it see?',
       options: [
-        '"b": cleanup runs after the new render, so it reads the current props',
+        '"b": it reads the current props',
         '"a", the value in the previous setup’s closure',
         'undefined — cleanup has no access to deps',
         'Both, as arguments',
@@ -71,12 +71,12 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       options: [
         'Nothing — this is correct',
         '`unsub()` is CALLED immediately: the subscription ends and no cleanup is returned',
-        '`subscribe` cannot be called inside useEffect',
+        '`subscribe` cannot be called inside useEffect; it has to run in an event handler instead',
         'The deps array should be empty, since a subscription must be created only once per mount',
       ],
       answer: 1,
       explanation:
-        '`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the "cleanup". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it. `[room]` is the right deps array: a new room needs a new subscription.',
+        '`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the "cleanup". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it. `[room]` is the right deps array: a new room needs a new subscription. Subscribing inside an effect is the standard pattern, not a mistake.',
     }),
     outputEx({
       slug: 'output-lifecycle-trace',
@@ -498,13 +498,13 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       prompt: 'Which of these does a fetch-in-effect cleanup typically do?',
       options: [
         'Retry the request with backoff',
-        'Flip an `ignore` flag or call `controller.abort()` so a late response cannot write state',
+        'Flip an `ignore` flag or call `controller.abort()` so a late response is dropped',
         'Reset the component’s state to idle so the next render starts the request over from scratch',
-        'Nothing — fetches clean up themselves',
+        'Nothing: the browser cancels a pending fetch once the component that started it unmounts',
       ],
       answer: 1,
       explanation:
-        'The danger of an in-flight fetch is a write-after-teardown (or after a dep change): the cleanup’s job is to make the pending response inert — boolean flag for the cheap version, AbortController to also cancel the network transfer. Resetting state or retrying are separate policies, not cleanup.',
+        'The danger of an in-flight fetch is a write-after-teardown (or after a dep change): the cleanup’s job is to make the pending response inert — boolean flag for the cheap version, AbortController to also cancel the network transfer. Resetting state or retrying are separate policies, not cleanup. The browser knows nothing about components, so an unmount alone never cancels a fetch.',
     }),
     fnEx({
       slug: 'pair-check',

@@ -1,6 +1,7 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx, RES, RES_NOTE } from '../_crud.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, reviewEx, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, RES, RES_NOTE } from '../_crud.mjs';
 import { ticketActionTable } from './_tickets.mjs';
+import { HOUSE_LINK } from './conventions.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-updates');
 const M = 'json-patch';
@@ -53,6 +54,8 @@ applyPatchDoc({ title: 'Ship', tags: ['ops'] }, [
 \`\`\`
 
 Line by line: the append adds \`urgent\` at the end of the copy's array. The test passes because the title is still \`Ship\`. The replace then runs. Had the test failed (someone renamed the task), the result would be \`{ ok: false, ... }\` and the stored document would be exactly as before. That is how JSON Patch expresses "only if nobody changed it".
+
+**House note:** a failed \`test\`, or a path that does not exist in the current document, is a **409** with the failing index (the patch conflicts with the current state, RFC 5789's "conflicting state"). An unknown \`op\` or an operation without a \`path\` is a **422**. Both follow the ${HOUSE_LINK}.
 
 ### Common mistakes
 
@@ -146,6 +149,7 @@ export function testValue(doc, path, value) {
       { args: [{ tags: ['a'] }, ['tags', 'length'], 1], expect: false },
       { args: [{ tags: ['a', 'b'] }, ['tags', '01'], 'b'], expect: false },
       { args: [{}, ['constructor'], null], expect: false },
+      { args: [{ a: [1] }, ['a'], { 0: 1, length: 1 }], expect: false },
     ],
     hints: ['Walk the path one member at a time; arrays need their own rule for which keys are members.', 'Write a recursive `deepEqual` that compares object members by key, not by serialised text.'],
     explanation: 'A missing path fails the test even when the expected value is `null`, because "absent" and "null" are different facts. Comparing objects member by member follows the RFC: `{x:1,y:2}` and `{y:2,x:1}` are the same JSON object, even though `JSON.stringify` writes them differently. Treating only canonical indexes as array members stops `/tags/length` from "existing".',
@@ -318,13 +322,14 @@ export function applyPatchDoc(doc, ops) {
       t('failed test leaves the input untouched', `${has('applyPatchDoc')} const doc = { status: 'closed', assignee: null, tags: ['a'] }; const out = mod.applyPatchDoc(doc, [{ op: 'add', path: '/tags/0', value: 'x' }, { op: 'test', path: '/status', value: 'open' }, { op: 'replace', path: '/assignee', value: 7 }]); assert.deepStrictEqual(out, { ok: false, index: 1, error: 'test failed' }); assert.deepStrictEqual(doc, { status: 'closed', assignee: null, tags: ['a'] });`),
       t('nested arrays and objects', `${has('applyPatchDoc')} const doc = { items: [{ sku: 'a', qty: 1 }, { sku: 'b', qty: 2 }] }; const out = mod.applyPatchDoc(doc, [{ op: 'replace', path: '/items/1/qty', value: 5 }, { op: 'remove', path: '/items/0' }, { op: 'add', path: '/items/0/note', value: null }]); assert.deepStrictEqual(out, { ok: true, doc: { items: [{ sku: 'b', qty: 5, note: null }] } }); assert.equal(doc.items.length, 2);`),
       t('errors carry the failing index', `${has('applyPatchDoc')} assert.deepStrictEqual(mod.applyPatchDoc({ a: [1] }, [{ op: 'remove', path: '/a/1' }]), { ok: false, index: 0, error: 'bad index' }); assert.deepStrictEqual(mod.applyPatchDoc({ a: 1 }, [{ op: 'replace', path: '/a', value: 2 }, { op: 'replace', path: '/b', value: 1 }]), { ok: false, index: 1, error: 'path not found' }); assert.deepStrictEqual(mod.applyPatchDoc({}, [{ op: 'copy', path: '/a', from: '/b' }]), { ok: false, index: 0, error: 'bad op' });`),
+      t('add inserts at an array index without replacing', `${has('applyPatchDoc')} assert.deepStrictEqual(mod.applyPatchDoc({ tags: ['a', 'b'] }, [{ op: 'add', path: '/tags/1', value: 'x' }]), { ok: true, doc: { tags: ['a', 'x', 'b'] } }); assert.deepStrictEqual(mod.applyPatchDoc({ tags: ['a'] }, [{ op: 'test', path: '/tags/1', value: null }]), { ok: false, index: 0, error: 'path not found' });`),
       t('values are copied in', `${has('applyPatchDoc')} const value = { n: 1 }; const out = mod.applyPatchDoc({}, [{ op: 'add', path: '/x', value }]); value.n = 99; assert.equal(out.doc.x.n, 1);`),
       t('test on missing path', `${has('applyPatchDoc')} assert.deepStrictEqual(mod.applyPatchDoc({ a: 1 }, [{ op: 'test', path: '/b', value: null }]), { ok: false, index: 0, error: 'path not found' }); assert.deepStrictEqual(mod.applyPatchDoc({ tags: ['a'] }, [{ op: 'test', path: '/tags/length', value: 1 }]), { ok: false, index: 0, error: 'path not found' });`),
       t('test ignores key order', `${has('applyPatchDoc')} const out = mod.applyPatchDoc({ owner: { id: 7, team: 'ops' }, n: 1 }, [{ op: 'test', path: '/owner', value: { team: 'ops', id: 7 } }, { op: 'replace', path: '/n', value: 2 }]); assert.deepStrictEqual(out, { ok: true, doc: { owner: { id: 7, team: 'ops' }, n: 2 } });`),
       t('input is never modified', `${has('applyPatchDoc')} const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const doc = freeze({ a: { b: [1, 2] } }); const out = mod.applyPatchDoc(doc, [{ op: 'remove', path: '/a/b/0' }, { op: 'add', path: '/a/c', value: 3 }]); assert.deepStrictEqual(out, { ok: true, doc: { a: { b: [2], c: 3 } } });`),
     ],
     hints: ['Deep-copy once, then apply each op to the copy in place.', 'Write one `step(root, op)` that returns an error string or null.', 'Branch on `Array.isArray(parent)` after walking to the parent.'],
-    explanation: 'Atomicity comes almost for free from copy-then-apply: a failure simply returns before the copy escapes. Returning the failing index lets the API answer with a precise 409/422 instead of a generic error. Copying values on the way in keeps the stored document independent of the request body.',
+    explanation: 'Atomicity comes almost for free from copy-then-apply: a failure simply returns before the copy escapes. Returning the failing index lets the API answer precisely (409 for a failed test or a missing path, 422 for a bad op) instead of with a generic error. Copying values on the way in keeps the stored document independent of the request body.',
     skills: ['data-transformation', 'error-handling'],
   }),
   spotEx({
@@ -379,6 +384,21 @@ export function applyPatchDoc(doc, ops) {
     explanation: 'Add inserts (or appends with `-`), remove deletes and shifts, replace needs an existing member and can store null, and test only checks.',
     skills: ['http-semantics'],
   }),
+  writtenEx({
+    slug: 'explain-atomic-patch',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: atomic JSON Patch',
+    prompt: 'In 2–3 sentences, explain what makes applying a JSON Patch atomic, and what a failed `test` operation means for the rest of the patch.',
+    solution: 'Every operation runs in order on a deep copy, and the copy replaces the stored document only when all of them succeed, so a failure anywhere leaves the original exactly as it was. A failed test is a precondition that did not hold: the whole patch fails, and the API answers 409 with the failing index.',
+    rubric: [
+      { id: 'copy-then-swap', label: 'Apply every op to a copy and keep it only when all succeed; the original is never half-patched.' },
+      { id: 'test-why', label: 'A failed test fails the whole patch, because it is the client\'s "only if nobody changed it" precondition.' },
+    ],
+    hints: ['Where do the operations run, and when does the result replace the stored document?'],
+    explanation: 'All-or-nothing is part of the JSON Patch contract, and copy-then-apply is the simplest way to honour it.',
+    skills: ['http-semantics', 'immutability'],
+  }),
 ]);
 
 // ---------- Lesson 6: action endpoints ----------
@@ -429,6 +449,17 @@ Line by line: an unknown action name is a missing resource (404). Repeating an a
 
 The state check only recognises a retry when the target state is unique to this action: \`rejected\` can only be reached by \`reject\`, so "already rejected" really means "your reject already happened". If two actions lead to the same state, or someone else performed the action, a 200 hides that difference. It also cannot protect side effects that happen outside the database. An action that charges a card or sends a payout still needs an **idempotency key** (covered in *API Design & Data Contracts*), so a retry can return the original result instead of paying twice.
 
+### Publishing is an action
+
+A blog post's \`POST /posts/9/publish\` is the classic case. It is allowed from \`draft\` or \`in_review\`; it stamps \`published_at\` only the first time, so an unpublish and a later republish keep the original date and the archive never jumps; and a retried publish answers 200 with the post. Put the state check **inside the write**:
+
+\`\`\`sql
+UPDATE posts SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ?
+WHERE id = ? AND status IN ('draft', 'in_review')
+\`\`\`
+
+Zero changed rows means "missing, or not allowed from its current state"; only then read the row to choose between 404, a retry's 200 and a 409. Reading the status first and writing later leaves a window in which an editor archives the post. These statuses follow the ${HOUSE_LINK}.
+
 ### Choosing the update shape
 
 | situation | shape |
@@ -457,7 +488,6 @@ The state check only recognises a retry when the target state is unique to this 
   }),
   fnEx({
     slug: 'allowed-actions',
-    tier: 'core',
     title: 'Which buttons to show',
     prompt: `Export \`allowedActions(actions, status, role)\`: the sorted names of actions whose \`from\` includes \`status\` and whose \`roles\` (when present) include \`role\`.
 
@@ -527,7 +557,7 @@ ${RES_NOTE}`,
         t('retry is safe', `${has('makeActionHandler')} ${PRE} const res = await run(3, 'cancel'); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { id: 3, status: 'cancelled' }); assert.equal(repo.writes.length, 0);`),
         t('role is checked before the retry shortcut', `${has('makeActionHandler')} ${PRE} const res = await run(4, 'approve', 'member'); assert.equal(res.statusCode, 403); assert.deepStrictEqual(res.body, { error: { code: 'forbidden' } });`),
         t('unknown action is reported before the lookup', `${has('makeActionHandler')} ${PRE} const res = await run(42, 'publish'); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'unknown_action' } });`),
-        t('unknown action and missing record', `${has('makeActionHandler')} ${PRE} assert.deepStrictEqual((await run(1, 'toString')).body, { error: { code: 'unknown_action' } }); assert.equal((await run(1, 'publish')).statusCode, 404); assert.deepStrictEqual((await run(42, 'submit')).body, { error: { code: 'not_found' } });`),
+        t('unknown action and missing record', `${has('makeActionHandler')} ${PRE} assert.deepStrictEqual((await run(1, 'toString')).body, { error: { code: 'unknown_action' } }); assert.equal((await run(1, 'publish')).statusCode, 404); assert.deepStrictEqual((await run(42, 'submit')).body, { error: { code: 'not_found' } }); assert.deepStrictEqual(await run(42, 'approve', 'member').then((r) => [r.statusCode, r.body]), [404, { error: { code: 'not_found' } }]);`),
       ];
     })(),
     hints: ['Check in the prompt\'s order; each check returns.', '`Object.hasOwn(actions, name)` keeps `toString` from looking like an action.', 'The "already there" check must come before the transition check, or a retried cancel would get a 409.'],
@@ -619,6 +649,88 @@ ${RES_NOTE}`,
     skills: ['http-semantics', 'background-jobs'],
   }),
   ticketActionTable,
+  codeEx({
+    slug: 'publish-post',
+    title: 'Publish as a guarded action (real SQLite)',
+    prompt: `Export \`publishPost(db, postId, now)\` for \`posts(id, status, published_at, updated_at)\`, where \`status\` is \`'draft' | 'in_review' | 'published' | 'archived'\`. \`db\` is a real \`node:sqlite\` \`DatabaseSync\`. Return \`{ status, body }\`:
+
+1. Run ONE guarded \`UPDATE\` that sets \`status = 'published'\`, \`published_at = COALESCE(published_at, now)\` and \`updated_at = now\`, only where the id matches **and** the status is \`draft\` or \`in_review\`.
+2. One row changed → \`200\` with the stored row \`{ id, status, published_at, updated_at }\`.
+3. No row changed → read the row: missing → \`404\` \`{ error: { code: 'not_found' } }\`; already \`published\` → \`200\` with the row (a retry; nothing is written); otherwise → \`409\` \`{ error: { code: 'invalid_transition', from: <status> } }\`.
+
+Use placeholders for every value.`,
+    starter: S('publishPost(db, postId, now)'),
+    solution: `export function publishPost(db, postId, now) {
+  const info = db.prepare(
+    "UPDATE posts SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ? AND status IN ('draft', 'in_review')"
+  ).run(now, now, postId);
+  const row = db.prepare('SELECT id, status, published_at, updated_at FROM posts WHERE id = ?').get(postId);
+  if (info.changes === 1) return { status: 200, body: { ...row } };
+  if (!row) return { status: 404, body: { error: { code: 'not_found' } } };
+  if (row.status === 'published') return { status: 200, body: { ...row } };
+  return { status: 409, body: { error: { code: 'invalid_transition', from: row.status } } };
+}`,
+    tests: (() => {
+      const SEED = `${DB} db.exec("CREATE TABLE posts(id INTEGER PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('draft','in_review','published','archived')), published_at INTEGER, updated_at INTEGER NOT NULL); INSERT INTO posts VALUES (1,'draft',NULL,10),(2,'in_review',NULL,10),(3,'published',50,50),(4,'archived',30,40),(5,'draft',5,20);"); const row = (id) => plain(db.prepare('SELECT id, status, published_at, updated_at FROM posts WHERE id = ?').get(id));`;
+      return [
+        t('publishes a draft and stamps the first publish', `${has('publishPost')} ${SEED} const res = mod.publishPost(db, 1, 100); assert.equal(res.status, 200); assert.deepStrictEqual(plain(res.body), { id: 1, status: 'published', published_at: 100, updated_at: 100 }); assert.deepStrictEqual(row(1), { id: 1, status: 'published', published_at: 100, updated_at: 100 }); assert.equal(mod.publishPost(db, 2, 110).body.published_at, 110);`),
+        t('republishing keeps the original published_at', `${has('publishPost')} ${SEED} const res = mod.publishPost(db, 5, 100); assert.equal(res.status, 200); assert.deepStrictEqual(row(5), { id: 5, status: 'published', published_at: 5, updated_at: 100 });`),
+        t('a retry answers 200 and writes nothing', `${has('publishPost')} ${SEED} const res = mod.publishPost(db, 3, 100); assert.equal(res.status, 200); assert.deepStrictEqual(plain(res.body), { id: 3, status: 'published', published_at: 50, updated_at: 50 }); assert.deepStrictEqual(row(3), { id: 3, status: 'published', published_at: 50, updated_at: 50 });`),
+        t('wrong state is a 409, missing is a 404', `${has('publishPost')} ${SEED} assert.deepStrictEqual(mod.publishPost(db, 4, 100), { status: 409, body: { error: { code: 'invalid_transition', from: 'archived' } } }); assert.deepStrictEqual(row(4), { id: 4, status: 'archived', published_at: 30, updated_at: 40 }); assert.deepStrictEqual(mod.publishPost(db, 99, 100), { status: 404, body: { error: { code: 'not_found' } } });`),
+        t('the state check is part of the write (an editor archives first)', `${has('publishPost')} ${SEED} const orig = db.prepare.bind(db); let fired = false; db.prepare = (sql) => { if (/^\\s*UPDATE/i.test(sql) && !fired) { fired = true; orig("UPDATE posts SET status = 'archived' WHERE id = 1").run(); } return orig(sql); }; const res = mod.publishPost(db, 1, 100); assert.deepStrictEqual(res, { status: 409, body: { error: { code: 'invalid_transition', from: 'archived' } } }); assert.equal(row(1).status, 'archived', 'a post archived between the read and the write must stay archived');`),
+        t('values are bound, not concatenated', `${has('publishPost')} ${SEED} const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.publishPost(db, 2, 4242); assert.ok(sqls.every((s) => !/4242|\\b2\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));`),
+      ];
+    })(),
+    hints: [
+      'Write first, read second: the `UPDATE` with `status IN (...)` in its `WHERE` is the whole state check.',
+      '`COALESCE(published_at, ?)` keeps an existing date and fills an empty one. `run(...).changes` says whether the guarded write happened.',
+      'Only after zero changes, read the row to choose the answer: missing → 404, already published → 200, anything else → 409 with its status.',
+    ],
+    explanation: 'The guarded `UPDATE` makes "check the state" and "change the state" one atomic step, so an editor archiving the post at the same moment can never be overwritten. `COALESCE` keeps the first publication date across unpublish and republish. Reading the row only to explain a refusal gives the house answers: 404 for missing, 200 for a retry that already took effect, 409 for a state that does not allow publishing.',
+    skills: ['sql-transactions', 'http-semantics'],
+  }),
+  reviewEx({
+    slug: 'review-publish-endpoint',
+    tier: 'core',
+    title: 'Review: a publish endpoint',
+    prompt: 'This PR adds `POST /posts/:id/publish`. Posts may be published from `draft` or `in_review`; `published_at` records the first publication; subscribers get an email. Flag each problem and tag it.',
+    code: code`
+      export function publish({ db, mailer, now }) {
+        return async (req, res) => {
+          const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(Number(req.params.id));
+          if (!post) return res.status(404).json({ error: { code: 'not_found' } });
+          if (!['draft', 'in_review'].includes(post.status)) {
+            return res.status(400).json({ error: { code: 'invalid_transition', from: post.status } });
+          }
+          await mailer.notifySubscribers(post.id);
+          db.prepare("UPDATE posts SET status = 'published', published_at = ? WHERE id = ?").run(now(), post.id);
+          return res.status(200).json({ ...post, status: 'published' });
+        };
+      }
+    `,
+    issues: [
+      { match: 'res.status(400)', category: 'bug', note: 'A transition the current state does not allow is a 409 `invalid_transition`; the request itself is well-formed. Also, a post that is already published should get 200 (a retry), not an error.' },
+      { match: 'await mailer.notifySubscribers', category: 'bug', note: 'The email goes out before the state change is stored. If the UPDATE fails, subscribers were told about a post that is not published; write an outbox row in the same transaction instead.' },
+      { match: "published_at = ? WHERE id = ?", category: 'bug', note: 'The write has no state guard (`AND status IN (\'draft\', \'in_review\')`), so an editor who archived the post after the read is overwritten, and `published_at = ?` replaces the first publication date on every republish (`COALESCE(published_at, ?)`).' },
+    ],
+    explanation: 'The fix is the lesson\'s shape: one guarded `UPDATE` with `COALESCE`, then read the row only to choose between 200, 404 and 409, and an outbox row instead of a direct email.',
+    skills: ['code-reading', 'http-semantics'],
+  }),
+  writtenEx({
+    slug: 'explain-action-endpoints',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: action endpoints for transitions',
+    prompt: 'In 2–3 sentences, explain why a status change such as approve or publish gets its own action endpoint instead of a PATCH of `status`, and what the endpoint answers for a retry and for a wrong state.',
+    solution: 'A transition has its own role check, stamps and side effects, so one endpoint such as POST /posts/9/publish owns them in one place, and PATCH never accepts status. A retry that finds the record already in the target state answers 200 with it, and a state that does not allow the move answers 409.',
+    rubric: [
+      { id: 'why-action', label: 'Why: transitions carry rules, stamps and side effects that a generic PATCH path would have to re-check and eventually forgets.' },
+      { id: 'retry-wrong-state', label: 'Retry of an action that already happened → 200 with the record; wrong state → 409 with the current state.' },
+    ],
+    hints: ['What does a transition carry that a plain field does not?'],
+    explanation: 'Action endpoints keep each business operation in one place and make retries harmless.',
+    skills: ['http-semantics'],
+  }),
 ]);
 
 export default module_(M, 'JSON Patch & Action Endpoints', [jsonPatchOps, actionEndpoints]);

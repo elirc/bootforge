@@ -1,0 +1,366 @@
+{
+  "course": "arrays-objects",
+  "modules": {
+    "arrays": [
+      {
+        "id": "arrays-objects/arrays/mutating-vs-copying",
+        "idea": "Know which array methods mutate (push, pop, splice, sort, reverse) and which return a new array (slice, map, filter, concat, toSorted).",
+        "why": "splice and sort change the array the caller (or React state) still holds, which breaks re-renders and causes spooky action at a distance; slice and spread leave it alone.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/arrays/array-basics",
+          "arrays-objects/arrays/reduce-and-sort"
+        ],
+        "exercises": [
+          "arrays-objects/arrays/array-basics/remove-at",
+          "arrays-objects/arrays/reduce-and-sort/sort-does-not-mutate-check",
+          "arrays-objects/arrays/array-basics/quiz-slice-splice",
+          "arrays-objects/arrays/array-basics/explain-slice-splice",
+          "arrays-objects/arrays/reduce-and-sort/explain-sort-comparator",
+          "arrays-objects/arrays/array-basics/take-first",
+          "arrays-objects/arrays/array-basics/insert-at",
+          "arrays-objects/arrays/array-basics/mutate-vs-copy"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/immutable-updates",
+          "read-js/trace-state/references"
+        ],
+        "sig": "mutat(e|es|ing) the (input|array|original)|splice|toSorted|toReversed|sorts? in place"
+      },
+      {
+        "id": "arrays-objects/arrays/pick-the-query-method",
+        "idea": "Choose map, filter, find, some or every by the question asked; find returns undefined when nothing matches, filter returns [].",
+        "why": "map and filter return new arrays while find returns one item or undefined and some a boolean, and that choice decides between a 404 path and an empty list in handlers.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "arrays-objects/arrays/iteration-methods"
+        ],
+        "exercises": [
+          "arrays-objects/arrays/iteration-methods/emails-of-admins",
+          "arrays-objects/arrays/iteration-methods/output-map-filter-chain",
+          "arrays-objects/arrays/iteration-methods/active-users",
+          "arrays-objects/arrays/iteration-methods/long-words",
+          "arrays-objects/arrays/iteration-methods/find-by-id",
+          "arrays-objects/arrays/iteration-methods/any-overdue",
+          "arrays-objects/arrays/iteration-methods/all-complete",
+          "arrays-objects/arrays/iteration-methods/first-failing"
+        ],
+        "laterCourses": [
+          "express-api/handlers/crud-handlers",
+          "functions-deep/higher-order/callbacks"
+        ],
+        "sig": "\\.find\\(|\\bfind returns|some\\/every|\\.some\\(|\\.every\\("
+      },
+      {
+        "id": "arrays-objects/arrays/reduce-with-initial",
+        "idea": "Give reduce an initial value and use it for totals, tallies and index building, not where map or filter says it more clearly.",
+        "why": "The seed is the first accumulator and each call must return the next one; a missing seed crashes on an empty list, the first production input.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "arrays-objects/arrays/reduce-and-sort"
+        ],
+        "exercises": [
+          "arrays-objects/arrays/reduce-and-sort/sum-reduce",
+          "arrays-objects/arrays/reduce-and-sort/trace-reduce-totals",
+          "arrays-objects/arrays/reduce-and-sort/output-reduce-trace",
+          "arrays-objects/arrays/reduce-and-sort/product-reduce",
+          "arrays-objects/arrays/reduce-and-sort/total-cents-reduce",
+          "arrays-objects/arrays/reduce-and-sort/longest-reduce",
+          "arrays-objects/arrays/reduce-and-sort/reduce-to-object",
+          "arrays-objects/arrays/reduce-and-sort/leaderboard-challenge"
+        ],
+        "laterCourses": [
+          "sql-data/queries/grouping",
+          "functions-deep/higher-order/callbacks"
+        ],
+        "sig": "reduce"
+      },
+      {
+        "id": "arrays-objects/arrays/comparator-sort",
+        "idea": "Sort with a comparator ((a, b) => a.n - b.n, or localeCompare for text) on a copy; the default sort compares strings and mutates.",
+        "why": "The default sort compares strings (100 before 25) and mutates in place; sorted tables, leaderboards and \"newest first\" lists are in every CRUD UI.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/arrays/reduce-and-sort"
+        ],
+        "exercises": [
+          "arrays-objects/arrays/reduce-and-sort/sort-does-not-mutate-check",
+          "arrays-objects/arrays/reduce-and-sort/quiz-sort-default",
+          "arrays-objects/arrays/reduce-and-sort/explain-sort-comparator",
+          "arrays-objects/arrays/reduce-and-sort/sort-asc",
+          "arrays-objects/arrays/reduce-and-sort/sort-desc",
+          "arrays-objects/arrays/reduce-and-sort/sort-by-key",
+          "arrays-objects/arrays/reduce-and-sort/sort-strings",
+          "arrays-objects/arrays/reduce-and-sort/leaderboard-challenge"
+        ],
+        "laterCourses": [
+          "fullstack-crud/api-patterns/filtering-sorting",
+          "api-design/pagination-filtering/sorting-filtering",
+          "crud-lists"
+        ],
+        "sig": "comparator|localeCompare"
+      },
+      {
+        "id": "arrays-objects/arrays/small-pipelines",
+        "idea": "Chain small steps (filter, map, slice) into a readable pipeline and dedupe with new Set.",
+        "why": "Filtering first and mapping last keeps the fields later steps need and never sorts the caller's list; most list endpoints and selectors are this three-step pipeline.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/arrays/array-patterns"
+        ],
+        "exercises": [
+          "arrays-objects/arrays/array-patterns/flatten-one",
+          "arrays-objects/arrays/array-patterns/unique-nums",
+          "arrays-objects/arrays/array-patterns/quiz-set-objects",
+          "arrays-objects/arrays/array-patterns/output-flat",
+          "arrays-objects/arrays/array-patterns/unique-words-ci",
+          "arrays-objects/arrays/array-patterns/word-lengths-chain",
+          "arrays-objects/arrays/array-patterns/expand-pairs",
+          "arrays-objects/arrays/array-patterns/dedupe-keep-last"
+        ],
+        "laterCourses": [
+          "fullstack-crud/api-patterns/pagination",
+          "react-state/state-mechanics/derived-state"
+        ],
+        "sig": "dedupe|deduplicat|new Set|chunk"
+      }
+    ],
+    "objects": [
+      {
+        "id": "arrays-objects/objects/missing-vs-undefined",
+        "idea": "A missing key and a key set to undefined are different; test presence with Object.hasOwn or in, not truthiness.",
+        "why": "obj.key reads undefined either way, so only in or Object.hasOwn tells \"field absent\" from \"field cleared\", which PATCH handlers must distinguish.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "arrays-objects/objects/object-basics"
+        ],
+        "exercises": [
+          "arrays-objects/objects/object-basics/get-or-default",
+          "arrays-objects/objects/object-basics/output-missing-key",
+          "arrays-objects/objects/object-basics/explain-missing-vs-undefined",
+          "arrays-objects/objects/object-basics/has-key",
+          "arrays-objects/objects/object-basics/rename-key",
+          "arrays-objects/objects/object-basics/increment-field",
+          "arrays-objects/objects/object-basics/pluck-keys",
+          "arrays-objects/objects/object-basics/feature-flags-challenge"
+        ],
+        "laterCourses": [
+          "crud-updates/patch-semantics/absent-null-value",
+          "api-design/validation-contracts/coercion-dto"
+        ],
+        "sig": "hasOwn|absent|missing (key|field)|set to undefined"
+      },
+      {
+        "id": "arrays-objects/objects/entries-round-trip",
+        "idea": "Transform objects through entries: Object.entries, then map or filter, then Object.fromEntries.",
+        "why": "Object.entries gives [key, value] pairs to filter or map and Object.fromEntries builds the new object; pick, omit, rename and allowlist helpers are all built this way.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/objects/object-methods"
+        ],
+        "exercises": [
+          "arrays-objects/objects/object-methods/entries-to-lines",
+          "arrays-objects/objects/object-methods/quiz-entries-shape",
+          "arrays-objects/objects/object-methods/output-roundtrip",
+          "arrays-objects/objects/object-methods/explain-entries-roundtrip",
+          "arrays-objects/objects/object-methods/max-value-key",
+          "arrays-objects/objects/object-methods/invert-object",
+          "arrays-objects/objects/object-methods/prefix-keys",
+          "arrays-objects/objects/object-methods/filter-object"
+        ],
+        "laterCourses": [
+          "ts-apps/generics/built-in-utility-types",
+          "ts-apps/modeling/api-types"
+        ],
+        "sig": "fromEntries|Object\\.entries"
+      },
+      {
+        "id": "arrays-objects/objects/shallow-copy-trap",
+        "idea": "Spread and Object.assign copy one level; nested objects and arrays are still shared with the original.",
+        "why": "Nested objects stay shared by reference after a spread, the top cause of \"I copied it but the original changed\" bugs in reducers.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "arrays-objects/objects/destructuring-and-spread"
+        ],
+        "exercises": [
+          "arrays-objects/objects/destructuring-and-spread/explain-shallow-spread",
+          "arrays-objects/objects/destructuring-and-spread/shallow-copy-proof",
+          "arrays-objects/objects/destructuring-and-spread/quiz-shallow-copy"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/immutable-updates",
+          "arrays-objects/data-shaping/nested-data"
+        ],
+        "sig": "shallow (copy|clone)|structuredClone"
+      },
+      {
+        "id": "arrays-objects/objects/json-at-boundaries",
+        "idea": "JSON.stringify drops undefined and functions and turns Dates into strings; JSON.parse throws on bad input, so parse untrusted JSON inside try.",
+        "why": "JSON.parse throws on bad text and Dates come back as strings, so lost fields and crashing parsers are common integration bugs at every API boundary.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/objects/json"
+        ],
+        "exercises": [
+          "arrays-objects/objects/json/stringify-basic",
+          "arrays-objects/objects/json/safe-parse",
+          "arrays-objects/objects/json/quiz-json-undefined",
+          "arrays-objects/objects/json/review-json-boundary",
+          "arrays-objects/objects/json/output-roundtrip-identity",
+          "arrays-objects/objects/json/explain-json-boundary",
+          "arrays-objects/objects/json/parse-basic",
+          "arrays-objects/objects/json/deep-clone"
+        ],
+        "laterCourses": [
+          "http-rest/rest-and-urls/json-apis",
+          "ts-apps/modeling/runtime-validation",
+          "node-core/node-patterns/json-config"
+        ],
+        "sig": "JSON\\.parse|JSON\\.stringify|round.trip"
+      }
+    ],
+    "data-shaping": [
+      {
+        "id": "arrays-objects/data-shaping/index-by-id",
+        "idea": "Index records by id (an object or Map) once and group by a key for one-to-many, instead of calling find inside a loop.",
+        "why": "Building the index once turns repeated scans (n × m work) into one pass plus fast lookups; it is also how normalized client state works.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "arrays-objects/data-shaping/lookup-tables"
+        ],
+        "exercises": [
+          "arrays-objects/data-shaping/lookup-tables/index-by-id",
+          "arrays-objects/data-shaping/lookup-tables/explain-index-vs-group",
+          "arrays-objects/data-shaping/lookup-tables/index-by-key",
+          "arrays-objects/data-shaping/lookup-tables/group-by-key",
+          "arrays-objects/data-shaping/lookup-tables/pluck-index",
+          "arrays-objects/data-shaping/lookup-tables/membership-set",
+          "arrays-objects/data-shaping/lookup-tables/lookup-join",
+          "arrays-objects/data-shaping/lookup-tables/test-group-by"
+        ],
+        "laterCourses": [
+          "performance-caching/measuring-cost/accidental-quadratic",
+          "react-ts/typed-logic/api-data-types",
+          "sql-data/queries/joins"
+        ],
+        "sig": "index(ed)? by id|byId|groupBy|group by (a )?key|lookup map"
+      },
+      {
+        "id": "arrays-objects/data-shaping/rows-to-dto",
+        "idea": "Map database rows to the API shape with an explicit object literal: pick fields, rename them, derive values, and never pass internal columns such as password_hash through.",
+        "why": "An allowlist keeps secrets and columns added later private by default; leaking password hashes through a spread of the row is a real incident pattern.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/data-shaping/transformations"
+        ],
+        "exercises": [
+          "arrays-objects/data-shaping/transformations/user-row-to-dto",
+          "arrays-objects/data-shaping/transformations/output-projection",
+          "arrays-objects/data-shaping/transformations/quiz-transform-mutate",
+          "arrays-objects/data-shaping/transformations/explain-row-to-dto",
+          "arrays-objects/data-shaping/transformations/rename-fields",
+          "arrays-objects/data-shaping/transformations/project-fields",
+          "arrays-objects/objects/json/review-json-boundary"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/api-types",
+          "fullstack-crud/data-layer/sql-crud-integration",
+          "api-design/validation-contracts/coercion-dto"
+        ],
+        "sig": "\\bDTO\\b|toDto|toApi|row to|snake_case|camelCase"
+      },
+      {
+        "id": "arrays-objects/data-shaping/immutable-update-recipes",
+        "idea": "Add with spread, remove with filter, update with map on id match, and copy every nested level you change.",
+        "why": "A change must produce a new array and a new object for the changed item so a reference check (React, reducers) sees it; these recipes are the whole of state updates.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/data-shaping/immutability-patterns",
+          "arrays-objects/data-shaping/nested-data"
+        ],
+        "exercises": [
+          "arrays-objects/data-shaping/immutability-patterns/toggle-item-immutable",
+          "arrays-objects/data-shaping/immutability-patterns/test-toggle-todo",
+          "arrays-objects/data-shaping/immutability-patterns/quiz-why-immutable",
+          "arrays-objects/data-shaping/immutability-patterns/output-shared-branches",
+          "arrays-objects/data-shaping/immutability-patterns/explain-immutable-update",
+          "arrays-objects/data-shaping/nested-data/explain-nested-path",
+          "arrays-objects/data-shaping/immutability-patterns/set-field-immutable",
+          "arrays-objects/data-shaping/immutability-patterns/remove-field-immutable",
+          "arrays-objects/data-shaping/immutability-patterns/add-item-immutable",
+          "arrays-objects/data-shaping/nested-data/nested-update-two"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/immutable-updates",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates",
+          "forms-ux/form-state/form-reducer"
+        ],
+        "sig": "immutabl|without mutating|new (array|object)"
+      },
+      {
+        "id": "arrays-objects/data-shaping/optional-chaining-honestly",
+        "idea": "Read uncertain nested data with ?. and ?? instead of && chains, but do not use ?. to hide data that must exist.",
+        "why": "?. returns undefined instead of throwing when a link is missing, so over-applying it turns a clear crash into a silent blank screen.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "arrays-objects/data-shaping/nested-data"
+        ],
+        "exercises": [
+          "arrays-objects/data-shaping/nested-data/safe-city",
+          "arrays-objects/data-shaping/nested-data/safe-first-item",
+          "arrays-objects/data-shaping/nested-data/quiz-optional-chain-scope",
+          "arrays-objects/data-shaping/nested-data/output-optional-chain",
+          "arrays-objects/data-shaping/nested-data/explain-nested-path",
+          "arrays-objects/data-shaping/nested-data/safe-call",
+          "arrays-objects/data-shaping/nested-data/safe-length",
+          "arrays-objects/data-shaping/nested-data/has-path-check"
+        ],
+        "laterCourses": [
+          "react-state/effects-and-data/fetch-lifecycle",
+          "api-integrations"
+        ],
+        "sig": "optional chaining|\\?\\."
+      },
+      {
+        "id": "arrays-objects/data-shaping/modern-copying-methods",
+        "idea": "Prefer the copying built-ins (toSorted, toSpliced, with) on shared arrays, findLast and Object.groupBy over hand-rolled loops, and structuredClone when nested data must not be shared.",
+        "why": "Other code (state, a cache, the caller) still holds the original array, so mutating it causes bugs far from the change; spread copies only one level.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "arrays-objects/data-shaping/modern-methods"
+        ],
+        "exercises": [
+          "arrays-objects/data-shaping/modern-methods/promote-ticket",
+          "arrays-objects/data-shaping/modern-methods/shared-tags",
+          "arrays-objects/data-shaping/modern-methods/quiz-sorted-copy",
+          "arrays-objects/data-shaping/modern-methods/output-copying-methods",
+          "arrays-objects/data-shaping/modern-methods/explain-copying-methods",
+          "arrays-objects/data-shaping/modern-methods/clone-draft",
+          "arrays-objects/data-shaping/modern-methods/quiz-clone-depth",
+          "arrays-objects/data-shaping/modern-methods/status-counts",
+          "arrays-objects/data-shaping/modern-methods/last-failed-run",
+          "arrays-objects/data-shaping/modern-methods/rename-at"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/immutable-updates",
+          "forms-ux/form-state/state-shape"
+        ],
+        "sig": "toSorted|toSpliced|structuredClone|Object\\.groupBy|findLast"
+      }
+    ]
+  }
+}

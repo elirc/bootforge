@@ -1,0 +1,905 @@
+{
+ "course": "css-layout",
+ "generatedAt": "2026-11-13T01:23:10.586Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 171,
+ "mutable": 71,
+ "mutants": 402,
+ "killed": 305,
+ "survived": 97,
+ "exercisesWithSurvivors": 39,
+ "byClass": {
+  "constant-return": {
+   "generated": 71,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 71,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 100,
+   "survived": 2
+  },
+  "compare-flip": {
+   "generated": 75,
+   "survived": 54
+  },
+  "early-return-first": {
+   "generated": 12,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 22,
+   "survived": 19
+  },
+  "mutate-input": {
+   "generated": 2,
+   "survived": 2
+  },
+  "off-by-one": {
+   "generated": 49,
+   "survived": 20
+  }
+ },
+ "survivors": {
+  "css-layout/box-model/box-sizing/box-report": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `i === -1`",
+    "line": 10,
+    "diff": "      const i = part.indexOf(':');\n-     if (i === -1) continue;\n+     if (i === -0) continue;\n      decl[part.slice(0, i).trim()] = part.slice(i + 1).trim();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/box-model/margins-flow/collapse-all": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `m < mostNegative`",
+    "line": 6,
+    "diff": "      if (m > largest) largest = m;\n-     if (m < mostNegative) mostNegative = m;\n+     if (m <= mostNegative) mostNegative = m;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `m > largest`",
+    "line": 5,
+    "diff": "    for (const m of margins) {\n-     if (m > largest) largest = m;\n+     if (m >= largest) largest = m;\n      if (m < mostNegative) mostNegative = m;",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "css-layout/box-model/margins-flow/collapse-margins": [
+   {
+    "class": "guard-order",
+    "description": "guard `a >= 0 && b >= 0` and guard `a < 0 && b < 0` swapped",
+    "line": 2,
+    "diff": "  export function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a >= 0 && b >= 0) return Math.max(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `b < 0`",
+    "line": 3,
+    "diff": "    if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 0 && b <= 0) return Math.min(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `b < 0`",
+    "line": 3,
+    "diff": "    if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 0 && b < 1) return Math.min(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < 0`",
+    "line": 3,
+    "diff": "    if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a <= 0 && b < 0) return Math.min(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `a >= 0`",
+    "line": 2,
+    "diff": "  export function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n+   if (a >= 1 && b >= 0) return Math.max(a, b);\n    if (a < 0 && b < 0) return Math.min(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `b >= 0`",
+    "line": 2,
+    "diff": "  export function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n+   if (a >= 0 && b > 0) return Math.max(a, b);\n    if (a < 0 && b < 0) return Math.min(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/box-model/margins-flow/layout-blocks": [
+   {
+    "class": "guard-order",
+    "description": "guard `a >= 0 && b >= 0` and guard `a < 0 && b < 0` swapped",
+    "line": 2,
+    "diff": "  function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a >= 0 && b >= 0) return Math.max(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `b >= 0`",
+    "line": 2,
+    "diff": "  function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n+   if (a >= 0 && b > 0) return Math.max(a, b);\n    if (a < 0 && b < 0) return Math.min(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `a < 0`",
+    "line": 3,
+    "diff": "    if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 1 && b < 0) return Math.min(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `a >= 0`",
+    "line": 2,
+    "diff": "  function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n+   if (a > 0 && b >= 0) return Math.max(a, b);\n    if (a < 0 && b < 0) return Math.min(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `a >= 0`",
+    "line": 2,
+    "diff": "  function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n+   if (a >= 1 && b >= 0) return Math.max(a, b);\n    if (a < 0 && b < 0) return Math.min(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/box-model/margins-flow/resolve-auto-margins": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `free < 0`",
+    "line": 4,
+    "diff": "    const free = containerWidth - width - fixed;\n-   if (free < 0) {\n+   if (free <= 0) {\n      if (left === 'auto') left = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `free < 0`",
+    "line": 4,
+    "diff": "    const free = containerWidth - width - fixed;\n-   if (free < 0) {\n+   if (free < 1) {\n      if (left === 'auto') left = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `left === 'auto'` and guard `right === 'auto'` swapped",
+    "line": 9,
+    "diff": "    if (left === 'auto' && right === 'auto') return [free / 2, free / 2];\n-   if (left === 'auto') return [free, right];\n-   if (right === 'auto') return [left, free];\n+   if (right === 'auto') return [left, free];\n+   if (left === 'auto') return [free, right];\n    return [left, containerWidth - width - left];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "equality-flip",
+    "description": "`===` → `!==` in `right === 'auto'`",
+    "line": 6,
+    "diff": "      if (left === 'auto') left = 0;\n-     if (right === 'auto') right = 0;\n+     if (right !== 'auto') right = 0;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   }
+  ],
+  "css-layout/box-model/margins-flow/stack-height": [
+   {
+    "class": "guard-order",
+    "description": "guard `a >= 0 && b >= 0` and guard `a < 0 && b < 0` swapped",
+    "line": 2,
+    "diff": "  function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a >= 0 && b >= 0) return Math.max(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < 0`",
+    "line": 3,
+    "diff": "    if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a <= 0 && b < 0) return Math.min(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `a >= 0`",
+    "line": 2,
+    "diff": "  function collapseMargins(a, b) {\n-   if (a >= 0 && b >= 0) return Math.max(a, b);\n+   if (a >= 1 && b >= 0) return Math.max(a, b);\n    if (a < 0 && b < 0) return Math.min(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `b < 0`",
+    "line": 3,
+    "diff": "    if (a >= 0 && b >= 0) return Math.max(a, b);\n-   if (a < 0 && b < 0) return Math.min(a, b);\n+   if (a < 0 && b <= 0) return Math.min(a, b);\n    return a + b;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/flexbox/flex-axes/align-cross": [
+   {
+    "class": "guard-order",
+    "description": "guard `align === 'stretch'` and guard `align === 'flex-end'` swapped",
+    "line": 3,
+    "diff": "    return items.map(({ size, explicit }) => {\n-     if (align === 'stretch') return { offset: 0, size: explicit ? size : lineSize };\n-     if (align === 'flex-end') return { offset: lineSize - size, size };\n+     if (align === 'flex-end') return { offset: lineSize - size, size };\n+     if (align === 'stretch') return { offset: 0, size: explicit ? size : lineSize };\n      if (align === 'center') return { offset: (lineSize - size) / 2, size };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `align === 'flex-end'` and guard `align === 'center'` swapped",
+    "line": 4,
+    "diff": "      if (align === 'stretch') return { offset: 0, size: explicit ? size : lineSize };\n-     if (align === 'flex-end') return { offset: lineSize - size, size };\n-     if (align === 'center') return { offset: (lineSize - size) / 2, size };\n+     if (align === 'center') return { offset: (lineSize - size) / 2, size };\n+     if (align === 'flex-end') return { offset: lineSize - size, size };\n      return { offset: 0, size };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "css-layout/flexbox/flex-axes/justify-offsets": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `n > 1`",
+    "line": 8,
+    "diff": "    else if (justify === 'center') start = free / 2;\n-   else if (justify === 'space-between') between = n > 1 ? free / (n - 1) : 0;\n+   else if (justify === 'space-between') between = n >= 1 ? free / (n - 1) : 0;\n    else if (justify === 'space-around') { between = free / n; start = between / 2; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `n > 1`",
+    "line": 8,
+    "diff": "    else if (justify === 'center') start = free / 2;\n-   else if (justify === 'space-between') between = n > 1 ? free / (n - 1) : 0;\n+   else if (justify === 'space-between') between = n > 0 ? free / (n - 1) : 0;\n    else if (justify === 'space-around') { between = free / n; start = between / 2; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-axes/justify-with-gap": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `n > 1`",
+    "line": 8,
+    "diff": "    else if (justify === 'center') start = free / 2;\n-   else if (justify === 'space-between') extra = n > 1 ? free / (n - 1) : 0;\n+   else if (justify === 'space-between') extra = n >= 1 ? free / (n - 1) : 0;\n    else if (justify === 'space-around') { extra = free / n; start = extra / 2; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `n > 1`",
+    "line": 8,
+    "diff": "    else if (justify === 'center') start = free / 2;\n-   else if (justify === 'space-between') extra = n > 1 ? free / (n - 1) : 0;\n+   else if (justify === 'space-between') extra = n > 0 ? free / (n - 1) : 0;\n    else if (justify === 'space-around') { extra = free / n; start = extra / 2; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-axes/layout-flex-wrap": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `n > 1`",
+    "line": 27,
+    "diff": "      else if (justify === 'center') x = free / 2;\n-     else if (justify === 'space-between' && n > 1) extra = free / (n - 1);\n+     else if (justify === 'space-between' && n >= 1) extra = free / (n - 1);\n      for (const i of ids) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `n > 1`",
+    "line": 27,
+    "diff": "      else if (justify === 'center') x = free / 2;\n-     else if (justify === 'space-between' && n > 1) extra = free / (n - 1);\n+     else if (justify === 'space-between' && n > 0) extra = free / (n - 1);\n      for (const i of ids) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/flex-sizes": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `items.length > 1`",
+    "line": 3,
+    "diff": "  export function flexSizes(container, items, gap) {\n-   const gaps = items.length > 1 ? gap * (items.length - 1) : 0;\n+   const gaps = items.length >= 1 ? gap * (items.length - 1) : 0;\n    const free = container - gaps - items.reduce((s, it) => s + it.basis, 0);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `free > 0`",
+    "line": 5,
+    "diff": "    const free = container - gaps - items.reduce((s, it) => s + it.basis, 0);\n-   const weight = (it) => (free > 0 ? it.grow : it.shrink * it.basis);\n+   const weight = (it) => (free > 1 ? it.grow : it.shrink * it.basis);\n    const total = items.reduce((s, it) => s + weight(it), 0);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `free > 0`",
+    "line": 5,
+    "diff": "    const free = container - gaps - items.reduce((s, it) => s + it.basis, 0);\n-   const weight = (it) => (free > 0 ? it.grow : it.shrink * it.basis);\n+   const weight = (it) => (free >= 0 ? it.grow : it.shrink * it.basis);\n    const total = items.reduce((s, it) => s + weight(it), 0);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/flex-with-limits": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `Math.abs(violation) < 1e-9`",
+    "line": 23,
+    "diff": "      }\n-     if (Math.abs(violation) < 1e-9) {\n+     if (Math.abs(violation) <= 1e-9) {\n        for (const i of open) sizes[i] = clamped[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `violation < 0`",
+    "line": 28,
+    "diff": "          if (violation > 0 && clamped[i] > targets[i]) sizes[i] = clamped[i];\n-         if (violation < 0 && clamped[i] < targets[i]) sizes[i] = clamped[i];\n+         if (violation < 1 && clamped[i] < targets[i]) sizes[i] = clamped[i];\n        }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `violation > 0`",
+    "line": 27,
+    "diff": "        for (const i of open) {\n-         if (violation > 0 && clamped[i] > targets[i]) sizes[i] = clamped[i];\n+         if (violation > 1 && clamped[i] > targets[i]) sizes[i] = clamped[i];\n          if (violation < 0 && clamped[i] < targets[i]) sizes[i] = clamped[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/free-space": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `bases.length > 1`",
+    "line": 2,
+    "diff": "  export function freeSpace(container, bases, gap) {\n-   const gaps = bases.length > 1 ? gap * (bases.length - 1) : 0;\n+   const gaps = bases.length >= 1 ? gap * (bases.length - 1) : 0;\n    return container - bases.reduce((a, b) => a + b, 0) - gaps;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `bases.length > 1`",
+    "line": 2,
+    "diff": "  export function freeSpace(container, bases, gap) {\n-   const gaps = bases.length > 1 ? gap * (bases.length - 1) : 0;\n+   const gaps = bases.length > 0 ? gap * (bases.length - 1) : 0;\n    return container - bases.reduce((a, b) => a + b, 0) - gaps;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/grow-items": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `free <= 0`",
+    "line": 5,
+    "diff": "    const totalGrow = items.reduce((s, it) => s + it.grow, 0);\n-   if (free <= 0 || totalGrow === 0) return items.map((it) => it.basis);\n+   if (free < 0 || totalGrow === 0) return items.map((it) => it.basis);\n    return items.map((it) => round2(it.basis + (free * it.grow) / totalGrow));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `free <= 0`",
+    "line": 5,
+    "diff": "    const totalGrow = items.reduce((s, it) => s + it.grow, 0);\n-   if (free <= 0 || totalGrow === 0) return items.map((it) => it.basis);\n+   if (free <= 1 || totalGrow === 0) return items.map((it) => it.basis);\n    return items.map((it) => round2(it.basis + (free * it.grow) / totalGrow));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/parse-flex": [
+   {
+    "class": "guard-order",
+    "description": "guard `parts.length === 1` and guard `parts.length === 2` swapped",
+    "line": 8,
+    "diff": "    const isNum = (p) => /^\\d*\\.?\\d+$/.test(p);\n-   if (parts.length === 1) {\n-     return isNum(parts[0]) ? { grow: Number(parts[0]), shrink: 1, basis: '0%' } : { grow: 1, shrink: 1, basis: parts[0] };\n+   if (parts.length === 2) {\n+     return isNum(parts[1])\n+       ? { grow: Number(parts[0]), shrink: Number(parts[1]), basis: '0%' }\n+       : { grow: Number(parts[0]), shrink: 1, basis: parts[1] };\n    }\n  …\n    }\n-   if (parts.length === 2) {\n-     return isNum(parts[1])\n-       ? { grow: Number(parts[0]), shrink: Number(parts[1]), basis: '0%' }\n-       : { grow: Number(parts[0]), shrink: 1, basis: parts[1] };\n+   if (parts.length === 1) {\n+     return isNum(parts[0]) ? { grow: Number(parts[0]), shrink: 1, basis: '0%' } : { grow: 1, shrink: 1, basis: parts[0] };\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v === 'auto'` and guard `v === 'none'` swapped",
+    "line": 4,
+    "diff": "    if (v === 'initial') return { grow: 0, shrink: 1, basis: 'auto' };\n-   if (v === 'auto') return { grow: 1, shrink: 1, basis: 'auto' };\n-   if (v === 'none') return { grow: 0, shrink: 0, basis: 'auto' };\n+   if (v === 'none') return { grow: 0, shrink: 0, basis: 'auto' };\n+   if (v === 'auto') return { grow: 1, shrink: 1, basis: 'auto' };\n    const parts = v.split(/\\s+/);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v === 'initial'` and guard `v === 'auto'` swapped",
+    "line": 3,
+    "diff": "    const v = value.trim();\n-   if (v === 'initial') return { grow: 0, shrink: 1, basis: 'auto' };\n-   if (v === 'auto') return { grow: 1, shrink: 1, basis: 'auto' };\n+   if (v === 'auto') return { grow: 1, shrink: 1, basis: 'auto' };\n+   if (v === 'initial') return { grow: 0, shrink: 1, basis: 'auto' };\n    if (v === 'none') return { grow: 0, shrink: 0, basis: 'auto' };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/shrink-items": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `overflow <= 0`",
+    "line": 5,
+    "diff": "    const totalScaled = items.reduce((s, it) => s + it.shrink * it.basis, 0);\n-   if (overflow <= 0 || totalScaled === 0) return items.map((it) => it.basis);\n+   if (overflow < 0 || totalScaled === 0) return items.map((it) => it.basis);\n    return items.map((it) => round2(it.basis - (overflow * it.shrink * it.basis) / totalScaled));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `overflow <= 0`",
+    "line": 5,
+    "diff": "    const totalScaled = items.reduce((s, it) => s + it.shrink * it.basis, 0);\n-   if (overflow <= 0 || totalScaled === 0) return items.map((it) => it.basis);\n+   if (overflow <= 1 || totalScaled === 0) return items.map((it) => it.basis);\n    return items.map((it) => round2(it.basis - (overflow * it.shrink * it.basis) / totalScaled));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/flexbox/flex-sizing/sizes-from-shorthand": [
+   {
+    "class": "guard-order",
+    "description": "guard `value === 'initial'` and guard `value === 'auto'` swapped",
+    "line": 3,
+    "diff": "  function parseFlex(value) {\n-   if (value === 'initial') return { grow: 0, shrink: 1, basis: 'auto' };\n-   if (value === 'auto') return { grow: 1, shrink: 1, basis: 'auto' };\n+   if (value === 'auto') return { grow: 1, shrink: 1, basis: 'auto' };\n+   if (value === 'initial') return { grow: 0, shrink: 1, basis: 'auto' };\n    if (value === 'none') return { grow: 0, shrink: 0, basis: 'auto' };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `free > 0`",
+    "line": 19,
+    "diff": "    const free = container - items.reduce((s, it) => s + it.basis, 0);\n-   if (free > 0) {\n+   if (free >= 0) {\n      const total = items.reduce((s, it) => s + it.grow, 0);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `free === 0`",
+    "line": 25,
+    "diff": "    const total = items.reduce((s, it) => s + it.shrink * it.basis, 0);\n-   if (free === 0 || total === 0) return items.map((it) => it.basis);\n+   if (free === 1 || total === 0) return items.map((it) => it.basis);\n    return items.map((it) => round2(it.basis + (free * it.shrink * it.basis) / total));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `parts.length === 1` and guard `parts.length === 2` swapped",
+    "line": 8,
+    "diff": "    const isNum = (p) => /^\\d*\\.?\\d+$/.test(p);\n-   if (parts.length === 1) return isNum(parts[0]) ? { grow: +parts[0], shrink: 1, basis: '0%' } : { grow: 1, shrink: 1, basis: parts[0] };\n-   if (parts.length === 2) return isNum(parts[1]) ? { grow: +parts[0], shrink: +parts[1], basis: '0%' } : { grow: +parts[0], shrink: 1, basis: parts[1] };\n+   if (parts.length === 2) return isNum(parts[1]) ? { grow: +parts[0], shrink: +parts[1], basis: '0%' } : { grow: +parts[0], shrink: 1, basis: parts[1] };\n+   if (parts.length === 1) return isNum(parts[0]) ? { grow: +parts[0], shrink: 1, basis: '0%' } : { grow: 1, shrink: 1, basis: parts[0] };\n    return { grow: +parts[0], shrink: +parts[1], basis: parts[2] };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "css-layout/grid/grid-areas/areas-overlap": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.rowStart < b.rowEnd`",
+    "line": 3,
+    "diff": "    const cols = a.colStart < b.colEnd && b.colStart < a.colEnd;\n-   const rows = a.rowStart < b.rowEnd && b.rowStart < a.rowEnd;\n+   const rows = a.rowStart <= b.rowEnd && b.rowStart < a.rowEnd;\n    return cols && rows;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.colStart < b.colEnd`",
+    "line": 2,
+    "diff": "  export function overlaps(a, b) {\n-   const cols = a.colStart < b.colEnd && b.colStart < a.colEnd;\n+   const cols = a.colStart <= b.colEnd && b.colStart < a.colEnd;\n    const rows = a.rowStart < b.rowEnd && b.rowStart < a.rowEnd;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/grid/grid-areas/auto-place": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `dr < rs`",
+    "line": 5,
+    "diff": "    const fits = (r, c, cs, rs) => {\n-     for (let dr = 0; dr < rs; dr++) {\n+     for (let dr = 0; dr <= rs; dr++) {\n        for (let dc = 0; dc < cs; dc++) if (taken.has(key(r + dr, c + dc))) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `dc < cs`",
+    "line": 6,
+    "diff": "      for (let dr = 0; dr < rs; dr++) {\n-       for (let dc = 0; dc < cs; dc++) if (taken.has(key(r + dr, c + dc))) return false;\n+       for (let dc = 0; dc <= cs; dc++) if (taken.has(key(r + dr, c + dc))) return false;\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/grid/grid-areas/auto-place-dense": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `c < col + span`",
+    "line": 7,
+    "diff": "          let free = true;\n-         for (let c = col; c < col + span; c++) if (taken.has(row + ',' + c)) free = false;\n+         for (let c = col; c <= col + span; c++) if (taken.has(row + ',' + c)) free = false;\n          if (free) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/grid/grid-areas/parse-placement": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `n < 0`",
+    "line": 2,
+    "diff": "  export function parsePlacement(value, trackCount) {\n-   const toLine = (n) => (n < 0 ? trackCount + 2 + n : n);\n+   const toLine = (n) => (n <= 0 ? trackCount + 2 + n : n);\n    const [startText, endText] = value.split('/').map((s) => s.trim());",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `n < 0`",
+    "line": 2,
+    "diff": "  export function parsePlacement(value, trackCount) {\n-   const toLine = (n) => (n < 0 ? trackCount + 2 + n : n);\n+   const toLine = (n) => (n < 1 ? trackCount + 2 + n : n);\n    const [startText, endText] = value.split('/').map((s) => s.trim());",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/grid/grid-tracks/resolve-minmax-tracks": [
+   {
+    "class": "guard-order",
+    "description": "guard `m` and guard `t.endsWith('fr')` swapped",
+    "line": 5,
+    "diff": "      const m = t.match(/^minmax\\(\\s*([\\d.]+)px\\s*,\\s*([\\d.]+)fr\\s*\\)$/);\n-     if (m) return { min: Number(m[1]), fr: Number(m[2]) };\n-     if (t.endsWith('fr')) return { min: 0, fr: parseFloat(t) };\n+     if (t.endsWith('fr')) return { min: 0, fr: parseFloat(t) };\n+     if (m) return { min: Number(m[1]), fr: Number(m[2]) };\n      return { fixed: parseFloat(t) };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `parsed[i].fr * unit < parsed[i].min`",
+    "line": 16,
+    "diff": "      const unit = leftover / flexible.reduce((s, i) => s + parsed[i].fr, 0);\n-     const tooSmall = flexible.filter((i) => parsed[i].fr * unit < parsed[i].min);\n+     const tooSmall = flexible.filter((i) => parsed[i].fr * unit <= parsed[i].min);\n      if (tooSmall.length === 0) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/responsive-tokens/design-tokens/build-tokens": [
+   {
+    "class": "guard-order",
+    "description": "guard `name in done` and guard `failed.has(name) || !(name in flat) || v` swapped",
+    "line": 14,
+    "diff": "    function resolve(name, visiting) {\n-     if (name in done) return done[name];\n-     if (failed.has(name) || !(name in flat) || visiting.has(name)) return null;\n+     if (failed.has(name) || !(name in flat) || visiting.has(name)) return null;\n+     if (name in done) return done[name];\n      visiting.add(name);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "css-layout/responsive-tokens/design-tokens/resolve-var": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < expr.length`",
+    "line": 11,
+    "diff": "      let j = at + 3;\n-     for (; j < expr.length; j++) {\n+     for (; j <= expr.length; j++) {\n        const ch = expr[j];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < expr.length`",
+    "line": 4,
+    "diff": "    let i = 0;\n-   while (i < expr.length) {\n+   while (i <= expr.length) {\n      const at = expr.indexOf('var(', i);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/responsive-tokens/design-tokens/theme-tokens": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...base, … }` → `Object.assign(base, …)` (writes into the input)",
+    "line": 3,
+    "diff": "    const isObj = (v) => v !== null && typeof v === 'object';\n-   const out = { ...base };\n+   const out = Object.assign(base, {  });\n    for (const [key, value] of Object.entries(overrides)) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "css-layout/responsive-tokens/media-queries/cascade-at-width": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `width >= r.minWidth`",
+    "line": 4,
+    "diff": "    for (const r of rules) {\n-     const okMin = r.minWidth === undefined || width >= r.minWidth;\n+     const okMin = r.minWidth === undefined || width > r.minWidth;\n      const okMax = r.maxWidth === undefined || width <= r.maxWidth;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/responsive-tokens/media-queries/matches-feature": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `env.width >= n`",
+    "line": 8,
+    "diff": "    switch (name) {\n-     case 'min-width': return env.width >= n;\n+     case 'min-width': return env.width > n;\n      case 'max-width': return env.width <= n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/responsive-tokens/media-queries/matches-query": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `env.width <= n`",
+    "line": 9,
+    "diff": "      case 'min-width': return env.width >= n;\n-     case 'max-width': return env.width <= n;\n+     case 'max-width': return env.width < n;\n      case 'min-height': return env.height >= n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `env.height >= env.width`",
+    "line": 6,
+    "diff": "    const n = Number(raw);\n-   const orientation = env.height >= env.width ? 'portrait' : 'landscape';\n+   const orientation = env.height > env.width ? 'portrait' : 'landscape';\n    switch (name) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `env.width >= n`",
+    "line": 8,
+    "diff": "    switch (name) {\n-     case 'min-width': return env.width >= n;\n+     case 'min-width': return env.width > n;\n      case 'max-width': return env.width <= n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/responsive-tokens/media-queries/resolve-responsive": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `env.height <= n`",
+    "line": 11,
+    "diff": "      case 'min-height': return env.height >= n;\n-     case 'max-height': return env.height <= n;\n+     case 'max-height': return env.height < n;\n      case 'orientation': return orientation === raw;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `env.height >= n`",
+    "line": 10,
+    "diff": "      case 'max-width': return env.width <= n;\n-     case 'min-height': return env.height >= n;\n+     case 'min-height': return env.height > n;\n      case 'max-height': return env.height <= n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `env.width >= n`",
+    "line": 8,
+    "diff": "    switch (name) {\n-     case 'min-width': return env.width >= n;\n+     case 'min-width': return env.width > n;\n      case 'max-width': return env.width <= n;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/cascade-inheritance/cascade-winner": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 2,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 2,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i <= 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `c > 0`",
+    "line": 9,
+    "diff": "    const c = compare(x.specificity, y.specificity);\n-   if (c !== 0) return c > 0;\n+   if (c !== 0) return c > 1;\n    return x.order > y.order;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/selectors-cascade/cascade-inheritance/compute-styles": [
+   {
+    "class": "guard-order",
+    "description": "guard `!!x.important !== !!y.important` and guard `!!x.inline !== !!y.inline` swapped",
+    "line": 6,
+    "diff": "  function beats(x, y) {\n-   if (!!x.important !== !!y.important) return !!x.important;\n-   if (!!x.inline !== !!y.inline) return !!x.inline;\n+   if (!!x.inline !== !!y.inline) return !!x.inline;\n+   if (!!x.important !== !!y.important) return !!x.important;\n    const c = compare(x.specificity, y.specificity);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `c > 0`",
+    "line": 9,
+    "diff": "    const c = compare(x.specificity, y.specificity);\n-   if (c !== 0) return c > 0;\n+   if (c !== 0) return c >= 0;\n    return x.order > y.order;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 2,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `c > 0`",
+    "line": 9,
+    "diff": "    const c = compare(x.specificity, y.specificity);\n-   if (c !== 0) return c > 0;\n+   if (c !== 0) return c > 1;\n    return x.order > y.order;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "css-layout/selectors-cascade/cascade-inheritance/layer-winner": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 2,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i <= 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 2,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/cascade-inheritance/matches-compound": [
+   {
+    "class": "guard-order",
+    "description": "guard `p === '*'` and guard `p[0] === '#'` swapped",
+    "line": 4,
+    "diff": "    return parts.every((p) => {\n-     if (p === '*') return true;\n-     if (p[0] === '#') return el.id === p.slice(1);\n+     if (p[0] === '#') return el.id === p.slice(1);\n+     if (p === '*') return true;\n      if (p[0] === '.') return el.classes.includes(p.slice(1));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `p[0] === '#'` and guard `p[0] === '.'` swapped",
+    "line": 5,
+    "diff": "      if (p === '*') return true;\n-     if (p[0] === '#') return el.id === p.slice(1);\n-     if (p[0] === '.') return el.classes.includes(p.slice(1));\n+     if (p[0] === '.') return el.classes.includes(p.slice(1));\n+     if (p[0] === '#') return el.id === p.slice(1);\n      return el.tag === p.toLowerCase();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "css-layout/selectors-cascade/specificity/application-order": [
+   {
+    "class": "mutate-input",
+    "description": "`selectors.map(…)` → overwrites the input's elements",
+    "line": 16,
+    "diff": "  export function applicationOrder(selectors) {\n-   return selectors\n-     .map((sel, i) => ({ sel, i, spec: specificity(sel) }))\n+   return ((a, f) => { a.forEach((v, i) => { a[i] = f(v, i, a); }); return a; })(selectors, (sel, i) => ({ sel, i, spec: specificity(sel) }))\n      .sort((x, y) => compare(x.spec, y.spec) || x.i - y.i)",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i <= 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/specificity/compare-specificity": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 2,
+    "diff": "  export function compareSpecificity(a, b) {\n-   for (let i = 0; i < 3; i++) {\n+   for (let i = 0; i <= 3; i++) {\n      if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 3,
+    "diff": "    for (let i = 0; i < 3; i++) {\n-     if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+     if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/specificity/pseudo-specificity": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `compare(s, best) > 0`",
+    "line": 21,
+    "diff": "      const s = specificity(part);\n-     if (compare(s, best) > 0) best = s;\n+     if (compare(s, best) >= 0) best = s;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "equality-flip",
+    "description": "`!==` → `===` in `t[1] !== ':'`",
+    "line": 6,
+    "diff": "      if (t[0] === '#') counts[0]++;\n-     else if (t[0] === '.' || t[0] === '[' || (t[0] === ':' && t[1] !== ':')) counts[1]++;\n+     else if (t[0] === '.' || t[0] === '[' || (t[0] === ':' && t[1] === ':')) counts[1]++;\n      else if (t !== '*') counts[2]++;",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i <= 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/specificity/specificity-functional": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `compare(s, best) > 0`",
+    "line": 22,
+    "diff": "          const s = specificity(part);\n-         if (compare(s, best) > 0) best = s;\n+         if (compare(s, best) >= 0) best = s;\n        }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/specificity/strongest-selector": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i <= 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[i] > b[i]`",
+    "line": 12,
+    "diff": "  function compare(a, b) {\n-   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;\n+   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] >= b[i] ? 1 : -1;\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "css-layout/selectors-cascade/specificity/tokenize-selector": [
+   {
+    "class": "guard-order",
+    "description": "guard `t[0] === '.'` and guard `t[0] === '['` swapped",
+    "line": 6,
+    "diff": "      if (t[0] === '#') return 'id';\n-     if (t[0] === '.') return 'class';\n-     if (t[0] === '[') return 'attribute';\n+     if (t[0] === '[') return 'attribute';\n+     if (t[0] === '.') return 'class';\n      if (t.startsWith('::')) return 'pseudo-element';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `t[0] === '['` and guard `t.startsWith('::')` swapped",
+    "line": 7,
+    "diff": "      if (t[0] === '.') return 'class';\n-     if (t[0] === '[') return 'attribute';\n-     if (t.startsWith('::')) return 'pseudo-element';\n+     if (t.startsWith('::')) return 'pseudo-element';\n+     if (t[0] === '[') return 'attribute';\n      if (t[0] === ':') return 'pseudo-class';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `t[0] === '#'` and guard `t[0] === '.'` swapped",
+    "line": 5,
+    "diff": "      if (!t.trim() || /^\\s*[>+~]\\s*$/.test(t)) return 'combinator';\n-     if (t[0] === '#') return 'id';\n-     if (t[0] === '.') return 'class';\n+     if (t[0] === '.') return 'class';\n+     if (t[0] === '#') return 'id';\n      if (t[0] === '[') return 'attribute';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 205
+}

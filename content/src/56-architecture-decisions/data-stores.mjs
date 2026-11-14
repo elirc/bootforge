@@ -163,9 +163,9 @@ Line by line: a store serves a pattern only if it has **every** capability the p
 
 | A mid answer says... | A senior answer adds... |
 |---|---|
-| "Postgres for orders, Mongo for products, Redis, Elasticsearch, Kafka." | The minimal set: which patterns Postgres already covers, and what each extra store costs to operate. |
+| "Postgres for orders and products, Elasticsearch for search." | The minimal set: which patterns Postgres already covers, and what each extra store costs to operate. |
 | "Use Elasticsearch for search." | Whether Postgres full-text search is enough today, and the trigger (facets, typo tolerance, scale) for a cluster. |
-| "NoSQL scales better." | Which pattern would actually outgrow one primary, with a number. |
+| "Postgres, until the write rate outgrows one primary." | Which pattern would actually outgrow one primary, with a number. |
 | "Embed the line items." | Why: read together, bounded, owned by one order, and what changes if that stops being true. |
 
 ### Common mistakes
@@ -201,11 +201,11 @@ Line by line: a store serves a pattern only if it has **every** capability the p
     prompt: 'Interviewer: "Users want to search their workspace\'s 50,000 documents by title and body. Do you add Elasticsearch?" Follow the answer and predict each move.',
     steps: [
       { text: 'Start with the requirement, not the tool: keyword search within one workspace, results under 300 ms, ranked by match quality. No facets or typo tolerance requested yet.',
-        question: 'What should you check first?', options: ['Whether Postgres full-text search covers it: a tsvector column with a GIN index, scoped by workspace', 'Which Elasticsearch version to deploy', 'How many shards the cluster needs'], answer: 0 },
+        question: 'What should you check first?', options: ['Whether Postgres full-text search covers it (a tsvector column with a GIN index)', 'Which Elasticsearch version to deploy and how many nodes the search cluster needs', 'How many shards the cluster needs'], answer: 0 },
       { text: 'A generated `tsvector` column, a GIN index, and `WHERE workspace_id = $1 AND doc @@ plainto_tsquery($2)` with `ts_rank` ordering handle tens of thousands of documents per workspace comfortably. Same transaction, same backups, no sync.',
-        question: 'What would a search cluster add that you do not need yet?', options: ['A second system to sync, monitor and rebuild, with lag between a save and its appearance in search', 'Stronger consistency for documents', 'Cheaper storage'], answer: 0 },
+        question: 'What would a search cluster add that you do not need yet?', options: ['A second system to sync, monitor and rebuild, with search lagging behind saves', 'Stronger consistency for documents, since the cluster replicates every single write', 'Cheaper storage'], answer: 0 },
       { text: 'A cluster means an indexing pipeline (outbox or CDC), lag, reindex procedures, and another on-call surface. That cost buys relevance tuning, facets, fuzzy matching and very large corpora, none of which are requirements today.',
-        question: 'What makes the decision defensible later?', options: ['Stating the triggers for revisiting: typo tolerance, facets, or search p95 over budget at our data size', 'Promising never to add a cluster', 'Choosing the cluster now to avoid a future migration'], answer: 0 },
+        question: 'What makes the decision defensible later?', options: ['The revisit triggers: typo tolerance, facets, or search p95 over budget', 'Promising never to add a cluster', 'Choosing the cluster now, so that a painful future migration is never needed'], answer: 0 },
       { text: 'Close with the triggers and the migration path: "If we need typo tolerance or facets, or p95 search latency passes 300 ms, I add a search cluster fed from an outbox, keep Postgres as the source of truth, and switch reads behind a search interface so the change is contained." That is an ADR in spoken form.' },
     ],
     hints: ['Requirements first, then what the simple tool covers, then the triggers.'],
@@ -364,7 +364,7 @@ Line by line: a store serves a pattern only if it has **every** capability the p
     difficulty: 2,
     prompt: 'Interviewer: "Which data stores would you use for this B2B project-management SaaS?" Which answer shows senior judgment?',
     options: [
-      'Postgres for relational data and full-text search, Redis for sessions, S3 for files; add a search cluster once facets or typo tolerance are needed.',
+      'Postgres (with full-text search), Redis for sessions, S3 for files; a search cluster once facets or typos need it.',
       'Postgres for projects, MongoDB for comments, Cassandra for the activity feed, Elasticsearch for search, Redis for caching, Neo4j for the permission graph.',
       'MongoDB for everything, because its flexible schema lets the product change quickly without migrations slowing the team down.',
       'Whatever the team already knows best, since every database can be made to work and the choice rarely matters much in practice.',
@@ -431,6 +431,7 @@ Line by line: a store serves a pattern only if it has **every** capability the p
       [[{ name: 'sessions', needs: ['key-lookup', 'ttl'] }, { name: 'profiles', needs: ['json', 'key-lookup'] }, { name: 'friends', needs: ['graph'] }], STORES],
       [[{ name: 'kv', needs: ['key-lookup'] }], [{ name: 'b-store', caps: ['key-lookup'], opsCost: 2 }, { name: 'a-store', caps: ['key-lookup'], opsCost: 2 }]],
       [[{ name: 'graph', needs: ['graph'] }], STORES.slice(0, 2)],
+      [[{ name: 'kv', needs: ['key-lookup'] }], [{ name: 'a-store', caps: ['key-lookup'], opsCost: 2 }, { name: 'b-store', caps: ['key-lookup'], opsCost: 2 }]],
     ].map((args) => ({ args, expect: minimalRef(...args) })),
     starter: S('minimalStoreSet(patterns, stores)'),
     solution: code`
@@ -516,7 +517,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
     slug: 'quiz-pk-cardinality',
     prompt: 'A table of support tickets uses `status` (open, pending, closed) as its partition key. What is the main risk?',
     options: [
-      'Hot partitions: three values put almost all writes on one or two partitions',
+      'Hot partitions on one or two status values',
       'Tickets cannot be sorted by date',
       'Status strings are too long to use as a key and exceed the partition key size limit',
       'Queries by ticket id become strongly consistent',
@@ -538,11 +539,11 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
     prompt: 'Access patterns: (1) an order by id within a tenant, (2) a tenant\'s orders for a month in date order, (3) a customer\'s recent orders, (4) a tenant\'s open orders. Design the keys.',
     steps: [
       { text: 'Every pattern is scoped to a tenant except (3), which is scoped to a customer. Start the base table with PK = `TENANT#<id>`.',
-        question: 'Which sort key serves both (1) and (2) from the base table?', options: ['`ORDER#<date>#<orderId>`', '`<orderId>` alone', '`STATUS#<status>`'], answer: 0 },
+        question: 'Which sort key serves both (1) and (2) from the base table?', options: ['`ORDER#<date>#<orderId>`', '`<orderId>` alone', '`STATUS#<status>#<orderId>`'], answer: 0 },
       { text: 'With SK `ORDER#2026-01-15#o2`, pattern (2) is `begins_with(SK, \'ORDER#2026-01\')`, already in date order. Pattern (1) needs the date too, or a small lookup item, because an exact SK match needs the full key. The candidate says so out loud.',
         question: 'How do you serve the customer\'s recent orders?', options: ['A GSI with PK `customerId` and SK `createdAt`', 'Scan the tenant partition and filter by customer', 'Put every customer in its own table'], answer: 0 },
       { text: 'A GSI keyed by customer gives "one PK, newest SKs first". It costs an extra write per order, which is fine for a read-heavy pattern.',
-        question: 'For open orders per tenant, which key avoids a hot partition?', options: ['A GSI with PK `tenantId#status` and SK `createdAt`', 'A GSI with PK `status` alone', 'No index; filter in the application'], answer: 0 },
+        question: 'For open orders per tenant, which key avoids a hot partition?', options: ['A GSI with PK `tenantId#status` and SK `createdAt`', 'A GSI with PK `status` alone', 'No index; query the tenant and filter by status in the application'], answer: 0 },
       { text: 'PK `status` alone would put every tenant\'s open orders in one partition. Combining tenant and status keeps cardinality high. Close by naming the risk: one tenant with 40% of traffic is still a hot partition, so check the largest tenant\'s write rate against the per-partition limit.' },
     ],
     hints: ['One PK value per query; slices of the SK for ranges.'],
@@ -647,6 +648,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
         { tenantId: { distinct: 1200, topShare: 0.35 }, status: { distinct: 4, topShare: 0.7 }, customerId: { distinct: 900000, topShare: 0.001 } },
         { minDistinct: 100, maxTopShare: 0.1 }],
       [[{ name: 'base', pk: 'deviceId' }, { name: 'by-region', pk: 'region' }], { deviceId: { distinct: 5e6, topShare: 0.0001 } }, { minDistinct: 1000, maxTopShare: 0.05 }],
+      [[{ name: 'by-x', pk: 'x' }], { x: { distinct: 100, topShare: 0.1 } }, { minDistinct: 100, maxTopShare: 0.1 }],
     ].map((args) => ({ args, expect: hotRef(...args) })),
     starter: S('hotKeyRisks(indexes, stats, limits)'),
     solution: code`
@@ -710,7 +712,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
     difficulty: 2,
     prompt: 'Interviewer: "Your table is keyed by tenantId. Product adds: list a tenant\'s overdue invoices, newest first." Which answer shows senior judgment?',
     options: [
-      'Add a GSI keyed `tenantId#status` sorted by due date, backfill it, and check our largest tenant\'s write rate against one partition\'s limit.',
+      'Add a GSI keyed `tenantId#status` sorted by due date, backfill it, and check the largest tenant\'s write rate.',
       'Move invoices to their own table per tenant, with a stream to a search cluster and a cache layer in front so any future query is covered.',
       'Query the tenant partition and filter overdue invoices in the application; tenants are small, so it will be fast enough for now.',
       'Add a GSI keyed by `status` so all overdue invoices across tenants sit together, sorted by due date, and the query becomes a single fast partition read.',
@@ -808,6 +810,12 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
         const r = mod.auditKeyDesign(table, [{ name: 'login', eq: ['email'], range: null }, { name: 'recent', eq: ['plan'], range: 'createdAt' }], stats, limits);
         assert.deepStrictEqual(r.suggestions, [{ pattern: 'login', gsi: { pk: 'email', sk: null } }, { pattern: 'recent', gsi: { pk: 'plan', sk: 'createdAt' } }]);
         assert.strictEqual(r.verdict, 'needs-gsi');`),
+      t('limits are strict, and ties keep the first field', `${has('auditKeyDesign')}
+        const limits = { minDistinct: 100, maxTopShare: 0.1 };
+        assert.deepStrictEqual(mod.auditKeyDesign({ pk: 'tenantId', sk: 'orderId', gsis: [] }, [{ name: 'order', eq: ['tenantId', 'orderId'], range: null }], { tenantId: { distinct: 100, topShare: 0.1 } }, limits),
+          { patterns: [{ name: 'order', servedBy: 'base' }], risks: [], suggestions: [], verdict: 'ok' }, 'exactly at the limits is not a risk');
+        const r = mod.auditKeyDesign({ pk: 'id', sk: null, gsis: [] }, [{ name: 'p', eq: ['a', 'b'], range: null }], { a: { distinct: 500, topShare: 0.01 }, b: { distinct: 500, topShare: 0.01 } }, limits);
+        assert.deepStrictEqual(r.suggestions, [{ pattern: 'p', gsi: { pk: 'a', sk: 'b' } }], 'equal cardinality keeps the first eq field as the partition key');`),
     ],
     hints: ['Reuse the serves rule from `servesQuery` and the risk rule from `hotKeyRisks`.', 'Only indexes some pattern uses can be risky; an unused GSI is a cost, not a hot partition.', 'For suggestions, the partition key should be the eq field with the most distinct values.'],
     explanation: 'The audit composes the two d2 drills into the review you would give a design: every query mapped to an index, every used index checked for cardinality and skew, and every scan turned into a concrete GSI proposal. Choosing the highest-cardinality field as the suggested partition key (tenant rather than status for open orders) and folding the other field into a composite sort key is the same move as the worked example.',

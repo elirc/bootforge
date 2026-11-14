@@ -13,7 +13,7 @@ test('PATCH changes only the fields it sends, bumps the version and sets updated
   assert.deepEqual((await api('GET', `/tasks/${task.id}`)).json, res.json, 'The change should be stored, not only echoed.');
 }));
 
-test('PATCH without a whole-number version is a 400', () => withApp(async ({ api }) => {
+test('PATCH without a whole-number version is a 422', () => withApp(async ({ api }) => {
   const task = await createTask(api);
   validationError(await patch(api, task.id, { title: 'No version' }), ['version']);
   validationError(await patch(api, task.id, { version: '1', title: 'Text version' }), ['version']);

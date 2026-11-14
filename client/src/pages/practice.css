@@ -61,6 +61,26 @@
 .practice-session .btn[aria-disabled='true'], .practice-page .btn[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 .practice-session .ex-tab .icon { vertical-align: -3px; }
 
+/* Today's session: the lesson text above lesson steps, lesson-step tabs, and the recap */
+.practice-session .session-lesson-text { margin: 0 0 12px; padding: 12px 16px; }
+.practice-session .session-lesson-text summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.practice-session .session-lesson-text[open] summary { margin-bottom: 8px; }
+.practice-session .session-lesson-text .lesson-md { max-height: 55vh; overflow: auto; overflow-wrap: anywhere; }
+.practice-session .session-lesson-text .lesson-md pre { max-width: 100%; overflow-x: auto; }
+.practice-session .ex-tab.is-lesson { border-style: dashed; }
+.practice-session .session-recap h2 { font-size: 1rem; margin: 14px 0 6px; }
+.practice-session .session-recap-list { margin: 0 0 12px; padding-left: 20px; }
+.practice-session .session-recap-explain { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.practice-session .session-recap-explain textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.practice-session .session-tomorrow { margin: 10px 0; }
+.practice-session .session-more-due { margin: 6px 0 10px; }
+.practice-session .timed-round ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.practice-session .timed-round li { display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+.practice-session .timed-round li > .icon { margin-top: 3px; color: var(--muted); }
+.practice-page .practice-mock { margin-top: 16px; padding: 16px 18px; }
+.practice-page .practice-mock h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.practice-page .practice-mock p { margin: 0 0 10px; }
+
 /* Timed mode countdown */
 .practice-session .practice-context .practice-timer { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: var(--muted); margin-left: auto; }
 .practice-session .practice-timer.low { color: var(--gold); }
@@ -89,3 +109,22 @@
   .practice-session .practice-context .practice-timer { margin-left: 0; }
   .practice-session .check-mark-row .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
 }
+
+/* ---- k3 (wave 15, round 2): generated-set runs (checkpoint, course review, warm-up) ---- */
+.run-intro-page { max-width: 760px; }
+.run-intro { padding: 16px 18px; }
+.run-intro-meta { margin: 0 0 8px; }
+.run-intro-rules { margin: 0 0 14px; padding-left: 1.2em; display: grid; gap: 4px; }
+.run-result { margin: 10px 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--bg2); }
+.run-result.is-passed { border-left-color: var(--green); }
+.run-result.is-failed { border-left-color: var(--gold); }
+.run-result h2 { font-size: 1rem; margin: 0 0 6px; }
+.run-score { font-size: 1.05rem; margin: 0 0 4px; }
+.run-result.is-passed .run-verdict { color: var(--green); font-weight: 600; }
+.run-result.is-failed .run-verdict { color: var(--gold); font-weight: 600; }
+.run-revisit-title { font-size: 0.9rem; margin: 10px 0 4px; }
+.run-revisit { margin: 0; padding-left: 1.2em; display: grid; gap: 3px; }
+.run-revisit a { overflow-wrap: anywhere; }
+.run-self-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; margin-bottom: 10px; }
+.run-self-check p { margin: 0; flex: 1 1 280px; }
+.run-inline-result { margin: 0 0 10px; }

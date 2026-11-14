@@ -1,0 +1,136 @@
+{
+  "meta": {
+    "courses": {
+      "auth-flows": {
+        "summary": "Defend a CRUD app end to end: untrusted input and CSP, scrypt passwords, cookie sessions, account tokens, authorization and IDOR, OAuth with PKCE and OIDC, TOTP and passkeys, then injection, CSRF, CORS, redirects, rate limits and SSRF.",
+        "outcomes": [
+          "Copy only allowlisted fields, block prototype pollution, and render user rich text by escaping first with CSP as the second layer",
+          "Store self-describing scrypt records, rehash them at login and set a password policy that follows NIST guidance",
+          "Run hardened cookie sessions: __Host- cookies, hashed ids, idle and absolute timeouts, rotation and real logout",
+          "Issue single-use hashed reset, verification and remember-me tokens and rotate their signing keys",
+          "Scope every query by owner, answer 404 for not-yours, and check permissions through one policy",
+          "Implement the authorization-code flow with PKCE and state, verify ID tokens and link accounts by (iss, sub)",
+          "Add TOTP with a drift window and replay guard, recovery codes and passkeys",
+          "Stop ORDER BY and second-order SQL injection, CSRF, CORS mistakes, open redirects, brute force and SSRF"
+        ],
+        "prerequisites": [
+          "fullstack-crud",
+          "dom-browser"
+        ]
+      },
+      "dom-browser": {
+        "summary": "Browser code on a real DOM: the tree and queries, events, delegation and focus, safe rendering by context, keyed lists, storage, fetch with abort, file inputs and History API routing.",
+        "outcomes": [
+          "Query and traverse a real DOM, scoping queries to a container",
+          "Handle events with delegation, keyboard support and listener cleanup",
+          "Render user data with nodes and textContent, escape by context and update keyed lists",
+          "Persist drafts and settings in localStorage safely, and keep tokens out of it",
+          "Render every ending of a fetch, cancel stale requests and route with the History API",
+          "Check, preview and upload files with progress and Cancel"
+        ],
+        "prerequisites": [
+          "async-js",
+          "http-rest"
+        ]
+      },
+      "forms-ux": {
+        "summary": "Accessible forms on a real DOM: labels and ARIA, native validation, form state, rules and schemas, actionable and announced errors, async and server validation, submission states, unsaved changes, versioned autosave and wizards.",
+        "outcomes": [
+          "Mark up forms that screen readers and Testing Library can find by label and role",
+          "Model form values and field meta, and show errors at the right moment",
+          "Validate with native constraints, composable rules and schemas that parse input",
+          "Write actionable error messages, wire them with ARIA and move focus on a failed submit",
+          "Debounce async checks, ignore stale answers and map server errors back to fields",
+          "Prevent double submits, warn about unsaved changes and autosave with a version that respects 409"
+        ],
+        "prerequisites": [
+          "dom-browser",
+          "fullstack-crud"
+        ]
+      }
+    },
+    "lessons": {
+      "auth-flows/untrusted-input/allowlist-validation": "After this lesson you can copy only allowlisted fields from a request body and merge user JSON without prototype pollution.",
+      "auth-flows/untrusted-input/escape-csp": "After this lesson you can render user rich text by escaping first and allowing a few tags, and lint a CSP header as the second layer.",
+      "auth-flows/password-storage/scrypt-basics": "After this lesson you can design, parse and verify a self-describing scrypt record and choose its cost.",
+      "auth-flows/password-storage/upgrades-policy": "After this lesson you can rehash outdated records at login, wrap legacy hashes and set a length-first password policy.",
+      "auth-flows/sessions-cookies/cookie-headers": "After this lesson you can parse, serialize, scope and clear cookies the way browsers do, including __Host- cookies.",
+      "auth-flows/sessions-cookies/session-store": "After this lesson you can build a session store with hashed keys, idle and absolute timeouts, rotation and revocation.",
+      "auth-flows/sessions-cookies/login-logout": "After this lesson you can write login and logout handlers that resist enumeration, rotate the session id and really end the session.",
+      "auth-flows/account-tokens/remember-me": "After this lesson you can issue remember-me tokens as selector and validator pairs and detect theft by rotating them.",
+      "auth-flows/account-tokens/reset-tokens": "After this lesson you can issue and redeem single-use, hashed, short-lived reset tokens without revealing who has an account.",
+      "auth-flows/account-tokens/email-verification": "After this lesson you can sign and verify purpose-bound email links with HMAC and rotate the key that signs them.",
+      "auth-flows/authorization/roles-permissions": "After this lesson you can check permissions through one role-to-permission policy that denies by default.",
+      "auth-flows/authorization/ownership-and-guards": "After this lesson you can scope every lookup by the signed-in owner and answer 404 for records that are not yours.",
+      "auth-flows/oauth-oidc/authorization-code": "After this lesson you can run the OAuth authorization-code flow with state and keep provider tokens on the server.",
+      "auth-flows/oauth-oidc/pkce-oidc": "After this lesson you can add PKCE, verify an ID token's signature and claims, and link accounts by issuer and subject.",
+      "auth-flows/mfa-totp/hotp-totp": "After this lesson you can implement HOTP and TOTP from the RFCs with node:crypto.",
+      "auth-flows/mfa-totp/mfa-flows": "After this lesson you can build MFA enrollment, a drift window with a replay guard, recovery codes and the session rotation after the second factor.",
+      "auth-flows/mfa-totp/passkeys": "After this lesson you can verify a passkey assertion and explain why it cannot be phished.",
+      "auth-flows/web-attacks/sql-injection": "After this lesson you can build ORDER BY clauses from an allowlist and fix second-order injection by binding stored values.",
+      "auth-flows/web-attacks/csrf-cors": "After this lesson you can derive and verify per-session CSRF tokens and answer CORS requests from an exact allowlist.",
+      "auth-flows/web-attacks/redirects-rate-limits": "After this lesson you can validate redirect targets after normalization and rate-limit logins with fixed and sliding windows.",
+      "auth-flows/web-attacks/ssrf": "After this lesson you can vet a user-supplied webhook URL by scheme, port and every resolved address before fetching it.",
+      "dom-browser/dom-tree/node-model": "After this lesson you can read a real DOM tree by elements and text without tripping over whitespace nodes.",
+      "dom-browser/dom-tree/queries-traversal": "After this lesson you can query within a container and walk up with closest().",
+      "dom-browser/events/propagation": "After this lesson you can predict capture, target and bubble order and stop propagation only for a reason.",
+      "dom-browser/events/delegation": "After this lesson you can handle a whole list with one delegated listener and remove listeners with an AbortSignal.",
+      "dom-browser/events/keyboard-focus": "After this lesson you can make widgets work by keyboard with native buttons, a roving tabindex and deliberate focus.",
+      "dom-browser/rendering/building-nodes": "After this lesson you can render user data with createElement and textContent instead of HTML strings.",
+      "dom-browser/rendering/keyed-lists": "After this lesson you can update a list by key without losing DOM state, batching writes to avoid layout thrash.",
+      "dom-browser/rendering/escaping-contexts": "After this lesson you can escape for the text, attribute and URL contexts and allowlist link schemes.",
+      "dom-browser/storage/storage-semantics": "After this lesson you can store and read JSON in localStorage safely, including quota and private-mode failures.",
+      "dom-browser/storage/persistence-patterns": "After this lesson you can version and migrate stored data, sync tabs with the storage event and choose where data belongs.",
+      "dom-browser/network-routing/fetch-abort": "After this lesson you can render every ending of a fetch in the page and cancel superseded requests.",
+      "dom-browser/network-routing/file-inputs": "After this lesson you can check and preview chosen files, and upload them with progress and Cancel.",
+      "dom-browser/network-routing/urls-routing": "After this lesson you can keep filters in the URL and route with pushState and popstate.",
+      "forms-ux/form-markup/labels-groups": "After this lesson you can label every control, group choices with fieldset and legend, and pick input types.",
+      "forms-ux/form-markup/aria-states-live": "After this lesson you can expose widget state with ARIA and announce changes through a live region.",
+      "forms-ux/form-state/state-shape": "After this lesson you can keep form values by path and coerce input strings at the edge.",
+      "forms-ux/form-state/form-reducer": "After this lesson you can track values with touched and dirty meta in a reducer and show errors at the right time.",
+      "forms-ux/validation/native-validation": "After this lesson you can use built-in constraint validation as the first layer with your own messages.",
+      "forms-ux/validation/rule-combinators": "After this lesson you can compose small named rules into field validators.",
+      "forms-ux/validation/schemas": "After this lesson you can parse form input with a schema into typed values or field errors.",
+      "forms-ux/error-ux/message-design": "After this lesson you can write error messages that say what is wrong and how to fix it.",
+      "forms-ux/error-ux/accessible-errors": "After this lesson you can wire errors with aria-invalid and aria-describedby and move focus on a failed submit.",
+      "forms-ux/async-validation/async-checks": "After this lesson you can debounce async field checks, drop stale answers and cache results.",
+      "forms-ux/async-validation/server-errors": "After this lesson you can map a server's field errors back onto the form without losing the user's input.",
+      "forms-ux/submission-wizards/submission-states": "After this lesson you can model submission as states and stop double submits with a guard and an idempotency key.",
+      "forms-ux/submission-wizards/unsaved-changes": "After this lesson you can warn about unsaved changes only while a form is dirty and autosave with a version that respects 409.",
+      "forms-ux/submission-wizards/wizards": "After this lesson you can build a wizard that validates per step and keeps input and focus when users go back."
+    }
+  },
+  "archive": {
+    "security-auth": {
+      "date": "2026-11-14",
+      "reason": "Merged into Web Security & Auth (auth-flows), lesson by lesson: allowlist validation, escaping and normalization (untrusted-input), roles and ownership guards (authorization), SQL injection, CSRF, redirects and rate limits (web-attacks), signed tokens and HMAC (email-verification links, CSRF tokens, ID tokens), and sessions (a hardened session store). Ported items: 6 recall cards, 6 spot-the-bug items, quiz-revocation and quiz-hmac-purpose; its ideas live on as auth-flows ideas with the old ids as aliases. Not ported: the SHA-256 digest lesson (owned by Node.js Core crypto-and-ids), the object-spread 'sessions as pure functions' drills, and the 19-item systems view (security at scale belongs to Security Architecture).",
+      "replacedBy": [
+        "auth-flows"
+      ]
+    },
+    "web-a11y-html": {
+      "date": "2026-11-14",
+      "reason": "Its practical core moved onto a real DOM graded with Testing Library: escaping text, attributes and URLs (Browser & DOM, escaping-contexts), keyboard patterns and focus (Browser & DOM, keyboard-focus), and labels, fieldsets, ARIA state, live regions, error wiring and native validation (Accessible Forms & UX, form-markup, native-validation and accessible-errors), where getByRole and getByLabelText compute the real accessible name instead of a hand-written one. Not ported: landmarks and heading outlines, data tables, and the contrast-ratio and mini-linter auditing lessons; they stay readable here as reference.",
+      "replacedBy": [
+        "dom-browser",
+        "forms-ux"
+      ]
+    }
+  },
+  "paths": "Frontend lane: dom-browser (34) moves before react-fundamentals (12) as planned; its prerequisites are now async-js and http-rest (no React needed). forms-ux (35) needs dom-browser and fullstack-crud (it retrieves the course 15 validation pipeline and ETag ideas), so it belongs after fullstack-crud, not after react-state. auth-flows (38) needs fullstack-crud and dom-browser (its escape-csp lesson retrieves dom-browser's escaping idea); its old prerequisite security-auth is archived. Inside auth-flows the web-attacks module now comes last (after oauth-oidc and mfa-totp); exercise ids are unchanged.",
+  "ideaRenames": {
+    "auth-flows/untrusted-input/escape-for-the-context": "auth-flows/untrusted-input/csp-second-layer",
+    "forms-ux/form-markup/native-validation-first": "forms-ux/validation/native-validation-first"
+  },
+  "ideaMoves": {
+    "security-auth/input-validation/normalize-then-check": "auth-flows/untrusted-input/normalize-then-check",
+    "security-auth/hashing-crypto/hash-vs-hmac": "auth-flows/account-tokens/hash-vs-hmac",
+    "security-auth/hashing-crypto/secrets-from-config": "auth-flows/account-tokens/secrets-from-config",
+    "security-auth/tokens-sessions/verify-before-trusting": "auth-flows/account-tokens/verify-before-trusting",
+    "security-auth/tokens-sessions/sessions-vs-tokens": "auth-flows/sessions-cookies/sessions-vs-tokens"
+  },
+  "aliasMoves": {
+    "security-auth/input-validation/escape-for-context": "dom-browser/rendering/escape-by-context (was on auth-flows' escape idea in the seed; dom-browser owns escaping by context)"
+  },
+  "archiveNotes": "Only two courses are archived by c08 (20 and 28, as WAVES.md lists). Also: content/archive.json project-blog lists replacedBy security-auth, which is now archived itself; point it at auth-flows."
+}

@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, CLOCK, sha256hex, hmacB64url, b64urlJson } from './_auth.mjs';
+import { t, has, ref, S, CLOCK, sha256hex, hmacB64url, b64urlJson, explainBack } from './_auth.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 const M = 'account-tokens';
 const b64u = (hex) => Buffer.from(hex, 'hex').toString('base64url');
@@ -60,9 +61,9 @@ Remember-me sessions should be treated as **less trusted**: before changing the 
     slug: 'quiz-remember-cookie',
     prompt: 'What should a remember-me cookie contain?',
     options: [
-      'selector:validator, two random values; the server stores the selector and a hash of the validator',
-      'The user id and an expiry date, base64-encoded',
-      'The user\'s password hash, so the server can re-verify it',
+      'A random selector:validator pair; the server stores the selector and a validator hash',
+      'The user id and an expiry date, base64-encoded so the browser cannot read or edit them',
+      'The user\'s password hash, so the server can re-verify the password on every single visit',
       'The same value as the session id, with a longer Max-Age',
     ],
     answer: 0,
@@ -74,13 +75,14 @@ Remember-me sessions should be treated as **less trusted**: before changing the 
     slug: 'worked-remember-rotation',
     title: 'Following a stolen remember-me cookie',
     prompt: 'Ana has a remember-me cookie `s1:v1`. An attacker copies it. Predict what happens.',
+    tier: 'core',
     steps: [
       { text: 'Monday: the attacker uses `s1:v1` first. The server finds selector s1, the hash of v1 matches, so it logs the attacker in and rotates: the row now stores hash(v2), and the attacker\'s browser gets `s1:v2`.',
-        question: 'Tuesday: Ana\'s browser sends her old cookie `s1:v1`. What does the server see?', options: ['Selector found, validator mismatch', 'Selector not found', 'A valid token'], answer: 0 },
+        question: 'Tuesday: Ana\'s browser sends her old cookie `s1:v1`. What does the server see?', options: ['Selector s1 is found, but the hash of v1 no longer matches', 'No row for selector s1: rotation gave it a new selector', 'A valid token: v1 is still the newest validator for s1'], answer: 0 },
       { text: 'Selector s1 exists but hash(v1) no longer matches. A legitimate client always holds the latest validator, so a mismatch means two parties are using the same token.',
-        question: 'What should the server do?', options: ['Revoke every remember-me token for Ana and require a password login', 'Accept it and rotate again', 'Reject just this request'], answer: 0 },
+        question: 'What should the server do?', options: ['Revoke all of Ana\'s remember-me tokens; ask for her password', 'Accept it and rotate again so that both browsers keep working', 'Reject just this request'], answer: 0 },
       { text: 'Revoking all of Ana\'s tokens kicks the attacker out too, because `s1:v2` is gone. Ana sees "please log in", and an email can tell her a remembered device was signed out for safety.',
-        question: 'Without rotation, how long could the attacker have used the stolen cookie?', options: ['Until the token expired, often 30 days', 'Once'], answer: 0 },
+        question: 'Without rotation, how long could the attacker have used the stolen cookie?', options: ['Until the token expired, often 30 days', 'Once: a validator can only be presented one time', 'Until Ana next logged in with her password'], answer: 0 },
       { text: 'Rotation is what turns theft into something **detectable**. Without it, attacker and victim share a valid token silently for its whole lifetime.' },
     ],
     hints: ['After rotation, only one party can hold the newest validator.'],
@@ -228,6 +230,7 @@ Remember-me sessions should be treated as **less trusted**: before changing the 
       '}',
     ],
     distractors: ['  return record.validatorHash === validator;'],
+    groups: [[2, 3]],
     hints: ['The length guard must come right before the constant-time comparison.'],
     explanation: 'Hash, decode, guard the length, compare. The distractor compares a plain validator with a stored hash, which never matches, and it uses a timing-leaky `===`.',
     skills: ['tokens'],
@@ -410,6 +413,18 @@ Remember-me sessions should be treated as **less trusted**: before changing the 
     explanation: 'Checking expiry before the hash means an old token from a long-forgotten device is not misreported as theft. Classifying attempts separately from acting on them makes alerting on "theft" events straightforward.',
     skills: ['tokens'],
   }),
+  explainBack({
+    slug: 'explain-selector-validator',
+    title: 'Explain it: selector, validator, rotation',
+    prompt: 'explain why a remember-me token is split into a selector and a validator, and how rotating the validator on every use turns cookie theft into something the server can detect.',
+    points: [
+      ['split-roles', 'The selector finds the row without touching the secret; only a hash of the validator is stored, so a leaked table cannot be replayed.'],
+      ['theft-signal', 'After rotation only one party holds the newest validator; a known selector with a stale validator means two parties share the token, so revoke them all.'],
+    ],
+    answer: 'The selector is a lookup key, so the server finds the row without comparing secrets, and it stores only a hash of the validator, which a leaked table cannot replay. Each use issues a new validator; if a known selector later arrives with a stale validator, two parties share the token, so revoke all of them.',
+    explanation: 'Splitting lookup from proof keeps the secret out of storage; rotation makes reuse visible.',
+    skills: ['tokens', 'authentication'],
+  }),
 ]);
 
 // ---------- Lesson 2: password reset ----------
@@ -462,10 +477,10 @@ In this lesson, sending email is a simulated \`sendEmail(to, link)\` function, a
     slug: 'quiz-unknown-email-reset',
     prompt: 'Someone submits "forgot password" for an email that has no account. What should the API return?',
     options: [
-      'The same 202 response and message as for a registered email, and send nothing',
-      '404 "No account with that email"',
-      '400 "Please sign up first"',
-      'A reset link anyway, to keep timing equal',
+      'The same 202 and message as for a real account, and no email is sent',
+      '404 "No account with that email", so the user can correct a typo',
+      '400 "Please sign up first", with a link to the signup page',
+      'A reset link anyway, so the response time matches a real account',
     ],
     answer: 0,
     hints: ['The response must not help an attacker list your users.'],
@@ -528,11 +543,12 @@ In this lesson, sending email is a simulated \`sendEmail(to, link)\` function, a
     slug: 'worked-reset-redeem',
     title: 'Completing a password reset',
     prompt: 'Ana clicks her reset link and submits a new password. Walk through the server side.',
+    tier: 'core',
     steps: [
       { text: 'Hash the token from the form and look it up. Found: `{ userId: "u1", expiresAt: 10:30, usedAt: null }`. It is 10:12.',
-        question: 'Her new password is "abc". The policy needs 12 characters. What happens to the token?', options: ['Nothing; reject the password and leave the token usable', 'Mark it used anyway', 'Delete all of her tokens'], answer: 0 },
+        question: 'Her new password is "abc". The policy needs 12 characters. What happens to the token?', options: ['Nothing: reject the password, keep the token usable', 'Mark it used anyway, so a failed attempt cannot be retried', 'Delete all of her reset tokens'], answer: 0 },
       { text: 'Validate the new password **before** consuming the token. Otherwise a typo burns the link and Ana has to request another email. She retries with a long passphrase, which passes.',
-        question: 'What is the right order for the remaining writes?', options: ['Set the new hash, mark the token used, revoke sessions and other tokens', 'Revoke sessions first, then decide whether to set the password'], answer: 0 },
+        question: 'What is the right order for the remaining writes?', options: ['Set the hash, mark the token used, revoke sessions and other tokens', 'Revoke sessions first, then decide whether to set the password', 'Mark the token used, email Ana a notice, and set the new hash on her next login'], answer: 0 },
       { text: 'Store the new password hash, set `usedAt`, delete her other reset tokens, and revoke all her sessions and remember-me tokens. In a real database these writes go in one transaction.',
         question: 'Ten minutes later, someone replays the same link. What do they get?', options: ['The generic "invalid or expired link" error', 'A chance to set another password', 'A different error saying the link was already used'], answer: 0 },
       { text: 'Used, expired, and unknown tokens all get the same generic error, so a replay learns nothing. The attacker who may have been logged in as Ana has also lost their session.' },
@@ -663,7 +679,8 @@ In this lesson, sending email is a simulated \`sendEmail(to, link)\` function, a
         const tokens = new Map([[h('old'), { tokenHash: h('old'), userId: 'u1', expiresAt: 100, usedAt: null }]]);
         const deps = { tokens, now: 100, hash: (p) => p, setPassword: () => { throw new Error('must not be called'); }, revokeSessions: () => {} };
         for (const tok of ['old', 'nope', undefined, 42, h('old')])
-          assert.deepStrictEqual(mod.redeemReset(deps, tok, 'a long passphrase'), { status: 400, body: { error: 'invalid-or-expired' } });`),
+          assert.deepStrictEqual(mod.redeemReset(deps, tok, 'a long passphrase'), { status: 400, body: { error: 'invalid-or-expired' } });
+        assert.deepStrictEqual(mod.redeemReset(deps, 'nope', 'short'), { status: 400, body: { error: 'invalid-or-expired' } }, 'check the token before the password');`),
     ],
     hints: ['Check the token fully before looking at the password.', 'Use `[...newPassword].length` to count code points.'],
     explanation: 'Ordering is the whole design: token validity first (one generic error), password strength second (token kept), then all the writes. Passing the stored hash itself as a token fails, which proves the lookup hashes what it receives.',
@@ -761,7 +778,8 @@ In this lesson, sending email is a simulated \`sendEmail(to, link)\` function, a
         assert.deepStrictEqual(svc.redeem('tok1', 'a long passphrase'), { status: 400, error: 'invalid-or-expired' }, 'superseded');
         clock.set(1000);
         assert.deepStrictEqual(svc.redeem('tok2', 'a long passphrase'), { status: 400, error: 'invalid-or-expired' }, 'expired');
-        assert.deepStrictEqual(svc.redeem(undefined, 'a long passphrase'), { status: 400, error: 'invalid-or-expired' });`),
+        assert.deepStrictEqual(svc.redeem(undefined, 'a long passphrase'), { status: 400, error: 'invalid-or-expired' });
+        assert.deepStrictEqual(svc.redeem('tok-guess', 'short'), { status: 400, error: 'invalid-or-expired' }, 'an invalid token is reported before a weak password');`),
       t('rate limit per user per hour, silently', `${has('createResetService')} ${CLOCK}
         const clock = makeClock(0); let n = 0; const mail = [];
         const svc = mod.createResetService({ users: new Map([['ana@x.com', { id: 'u1' }]]), clock, newToken: () => 'tok' + (++n),
@@ -840,6 +858,17 @@ In this lesson, sending email is a simulated \`sendEmail(to, link)\` function, a
     explanation: 'Magic links reuse every reset-token rule (random, hashed, short-lived, single-use, uniform response) but end in a session instead of a password change. The email account becomes the authenticator, which is why magic links usually have even shorter lifetimes than reset links.',
     skills: ['authentication', 'tokens'],
   }),
+  explainBack({
+    slug: 'explain-reset-rules',
+    title: 'Explain it: the rules of a reset link',
+    prompt: 'explain what makes a password reset token safe: how it is stored, how long it lives, and what has to happen when it is redeemed.',
+    points: [
+      ['hashed-short', 'Random, stored only as a hash, short-lived, single-use, with the same response for unknown emails.'],
+      ['redeem-effects', 'On redeem: validate the password first, then set it, mark the token used, delete other tokens and revoke sessions.'],
+    ],
+    answer: 'The token is 256 random bits, stored only as sha256 so a database leak cannot reset accounts, valid for minutes and usable once; unknown emails get the same 202. Redeeming checks the new password first, then sets it, marks the token used, drops other tokens and revokes every session.',
+    explanation: 'A reset link is a bearer credential for account takeover, so it gets every protection a session id gets, plus single use. Revoking sessions evicts whoever forced the reset.',
+  }),
 ]);
 
 // ---------- Lesson 3: email verification ----------
@@ -910,9 +939,9 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
     prompt: 'A signed verification token contains only `{ uid, exp }`. Ana requests verification for ana@x.com, then changes her email to typo@x.cm before clicking. What goes wrong?',
     options: [
       'The old link marks typo@x.cm as verified, though nobody proved they own it',
-      'Nothing; the uid is enough',
-      'The link stops working because the uid changed',
-      'The signature becomes invalid',
+      'Nothing: the uid is enough, because only Ana\'s account can use the link',
+      'The link stops working, because changing the email also changes the uid',
+      'The signature becomes invalid, because the HMAC covers the account row',
     ],
     answer: 0,
     hints: ['What does the server check the link against at click time?'],
@@ -967,6 +996,8 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
       { args: ['not-a-token', SECRET, 100, 'ana@x.com'], expect: { ok: false, reason: 'malformed' } },
       { args: ['bm90IGpzb24.abc', SECRET, 100, 'ana@x.com'], expect: { ok: false, reason: 'malformed' } },
       { args: [TOK_A + 'x', SECRET, 100, 'ana@x.com'], expect: { ok: false, reason: 'bad-signature' } },
+      { args: [TOK_A, 'wrong-secret', 5000, 'ana@x.com'], expect: { ok: false, reason: 'bad-signature' } },
+      { args: [TOK_A, SECRET, 5000, 'new@x.com'], expect: { ok: false, reason: 'expired' } },
     ],
     starter: S('verifyVerification(token, secret, now, currentEmail)', "import { createHmac, timingSafeEqual } from 'node:crypto';"),
     solution: code`
@@ -994,13 +1025,14 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
     slug: 'worked-email-change',
     title: 'Changing an email address safely',
     prompt: 'Ana (ana@x.com, verified) asks to change her email to ana@new.com. Walk through the flow.',
+    tier: 'core',
     steps: [
       { text: 'Step one: the request comes from a logged-in session. Because a stolen session could make this request, the server first asks for her password again (step-up).',
-        question: 'Password confirmed. What should change in the user record right now?', options: ['Set pendingEmail = ana@new.com; leave email unchanged', 'Set email = ana@new.com, emailVerified = false', 'Nothing until she clicks'], answer: 0 },
+        question: 'Password confirmed. What should change in the user record right now?', options: ['Set pendingEmail = ana@new.com only', 'Set email = ana@new.com and emailVerified = false until she clicks', 'Nothing until she clicks'], answer: 0 },
       { text: 'Only `pendingEmail` changes. Login, password resets, and notifications keep going to the proven address. Two emails go out: a verification link to ana@new.com and a security notice to ana@x.com.',
-        question: 'Before clicking, Ana changes her mind and requests ana@other.com instead. The first link is clicked later. What happens?', options: ['Rejected: the token email no longer matches pendingEmail', 'Accepted: it is still signed and unexpired'], answer: 0 },
+        question: 'Before clicking, Ana changes her mind and requests ana@other.com instead. The first link is clicked later. What happens?', options: ['Rejected: the email in the token no longer matches pendingEmail', 'Accepted: it is still correctly signed and has not expired yet', 'Accepted, and ana@new.com becomes a second verified address'], answer: 0 },
       { text: 'Every link carries the address it was sent to, and redemption requires it to equal the **current** `pendingEmail`. Stale links die automatically, with no revocation table.',
-        question: 'The valid link is clicked. Which fields change?', options: ['email = pendingEmail, pendingEmail = null, emailVerified = true', 'Only emailVerified = true'], answer: 0 },
+        question: 'The valid link is clicked. Which fields change?', options: ['email ← pendingEmail, pendingEmail ← null, emailVerified ← true', 'Only emailVerified becomes true', 'email ← pendingEmail; pendingEmail stays set'], answer: 0 },
       { text: 'Promotion is a single update: the pending address becomes the real one and is verified, because clicking proved ownership. Many apps also revoke other sessions here, as they would after a password change.' },
     ],
     hints: ['The account\'s working address should never be unproven.'],
@@ -1043,7 +1075,7 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
     explanation: 'The signer computed `hmac(body)`, but line 4 recomputes the HMAC over `parts[1]`, the signature itself. It must be `hmac(secret, parts[0])`. The comparison on line 5 is correct; it just receives the wrong expected value.',
     skills: ['debugging', 'tokens'],
   }),
-  fnEx({
+  pureFnEx({
     slug: 'apply-email-change',
     title: 'Apply a verified email change',
     prompt: "Export `applyEmailChange(user, claims, now)`. `user` is `{ id, email, pendingEmail, emailVerified }`; `claims` (already signature-checked) is `{ uid, email, exp }`. Return `{ ok: false, error }` with error `'wrong-user'` (uid differs from id), `'expired'` (`now >= exp`), or `'stale'` (`claims.email !== user.pendingEmail`, including no pending email), checked in that order. Otherwise return `{ ok: true, user: { id, email: claims.email, pendingEmail: null, emailVerified: true } }` without mutating the input.",
@@ -1054,6 +1086,8 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
       { args: [{ id: 'u1', email: 'ana@x.com', pendingEmail: null, emailVerified: true }, { uid: 'u1', email: 'ana@new.com', exp: 100 }, 50], expect: { ok: false, error: 'stale' } },
       { args: [{ id: 'u1', email: 'ana@x.com', pendingEmail: 'ana@new.com', emailVerified: true }, { uid: 'u1', email: 'ana@new.com', exp: 100 }, 100], expect: { ok: false, error: 'expired' } },
       { args: [{ id: 'u2', email: 'ben@x.com', pendingEmail: 'ana@new.com', emailVerified: true }, { uid: 'u1', email: 'ana@new.com', exp: 100 }, 50], expect: { ok: false, error: 'wrong-user' } },
+      { args: [{ id: 'u2', email: 'ben@x.com', pendingEmail: 'ana@new.com', emailVerified: true }, { uid: 'u1', email: 'ana@new.com', exp: 100 }, 200], expect: { ok: false, error: 'wrong-user' } },
+      { args: [{ id: 'u1', email: 'ana@x.com', pendingEmail: 'ana@other.com', emailVerified: true }, { uid: 'u1', email: 'ana@new.com', exp: 100 }, 200], expect: { ok: false, error: 'expired' } },
     ],
     starter: S('applyEmailChange(user, claims, now)'),
     solution: code`
@@ -1159,7 +1193,9 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
         assert.deepStrictEqual(v.verify(tok, { purpose: 'verify-email', currentEmail: 'ana@x.com' }), { ok: true, uid: 'u1' });
         assert.deepStrictEqual(v.verify(tok, { purpose: 'change-email', currentEmail: 'ana@x.com' }), { ok: false, reason: 'wrong-purpose' });
         assert.deepStrictEqual(v.verify(tok, { purpose: 'verify-email', currentEmail: 'ana@y.com' }), { ok: false, reason: 'email-changed' });
-        clock.set(1000); assert.deepStrictEqual(v.verify(tok, { purpose: 'verify-email', currentEmail: 'ana@x.com' }), { ok: false, reason: 'expired' });`),
+        assert.deepStrictEqual(v.verify(tok, { purpose: 'change-email', currentEmail: 'ana@y.com' }), { ok: false, reason: 'wrong-purpose' }, 'purpose is checked before the email');
+        clock.set(1000); assert.deepStrictEqual(v.verify(tok, { purpose: 'verify-email', currentEmail: 'ana@x.com' }), { ok: false, reason: 'expired' });
+        assert.deepStrictEqual(v.verify(tok + 'A', { purpose: 'verify-email', currentEmail: 'ana@x.com' }), { ok: false, reason: 'bad-signature' }, 'the signature is checked before expiry');`),
       t('key rotation keeps old tokens valid until the key is removed', `${has('createVerifier')} ${CLOCK}
         const clock = makeClock(0); const keys = { k1: 'secret-one' };
         const oldV = mod.createVerifier({ keys, activeKid: 'k1', clock });
@@ -1235,6 +1271,18 @@ Recompute the MAC over the **body** and compare in constant time; only then trus
     ],
     hints: ['The MAC must cover both ids, or one could be swapped.', 'The `unsubscribe:` prefix acts as the purpose field.'],
     explanation: 'This is the same sign-then-verify pattern with a different binding: the MAC covers user, list, and purpose, so editing any of them breaks it. No expiry is a deliberate product choice, because unsubscribe links in old emails must keep working (and mail providers expect that).',
+    skills: ['tokens'],
+  }),
+  explainBack({
+    slug: 'explain-signed-links',
+    title: 'Explain it: what a signed link proves',
+    prompt: 'explain what an HMAC-signed verification link does and does not protect, and why it must carry the email address and a purpose.',
+    points: [
+      ['integrity-not-secrecy', 'The MAC stops edits to the payload; it does not hide it (base64url is readable).'],
+      ['bindings', 'Binding the email kills links once the pending address changes; a purpose stops a token from one flow being accepted by another.'],
+    ],
+    answer: 'The HMAC proves the server issued exactly this payload, so nobody can edit the uid or expiry, but anyone can read it, because base64url is only an encoding. Signing the email ties the proof to one address, so stale links fail, and a purpose field stops a reset token passing as a verify token.',
+    explanation: 'Signed tokens are stateless proofs: their bindings (who, what address, which flow, until when) are their whole security.',
     skills: ['tokens'],
   }),
 ]);

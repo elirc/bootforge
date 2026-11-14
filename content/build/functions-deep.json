@@ -16,7 +16,7 @@
       {
        "id": "functions-deep/higher-order/warmup-bridge/quiz-which-leaves-input",
        "type": "quiz",
-       "title": "Which call is non-mutating?",
+       "title": "Retrieve: Which call is non-mutating?",
        "prompt": "Given an `orders` array, which call leaves `orders` itself unchanged?",
        "difficulty": 1,
        "xp": 5,
@@ -34,12 +34,14 @@
        "skills": [
         "functions-deep/higher-order",
         "immutability"
-       ]
+       ],
+       "tier": "core",
+       "retrieves": "arrays-objects/arrays/mutating-vs-copying"
       },
       {
        "id": "functions-deep/higher-order/warmup-bridge/output-count-by-reduce",
        "type": "output",
-       "title": "Counting with reduce",
+       "title": "Retrieve: Counting with reduce",
        "prompt": "Read the code below and predict exactly what it prints.",
        "difficulty": 1,
        "xp": 10,
@@ -52,12 +54,14 @@
        "skills": [
         "functions-deep/higher-order",
         "data-transformation"
-       ]
+       ],
+       "retrieves": "arrays-objects/arrays/reduce-with-initial",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/higher-order/warmup-bridge/output-shallow-spread",
        "type": "output",
-       "title": "How deep does spread copy?",
+       "title": "Retrieve: How deep does spread copy?",
        "prompt": "Read the code below and predict exactly what it prints.",
        "difficulty": 1,
        "xp": 10,
@@ -70,12 +74,14 @@
        "skills": [
         "functions-deep/higher-order",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/objects/shallow-copy-trap",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/higher-order/warmup-bridge/active-names",
        "type": "code",
-       "title": "filter, map, sort",
+       "title": "Retrieve: filter, map, sort",
        "prompt": "Export `activeNames(users)` returning the names of users with `active: true`, sorted alphabetically. `users` is an array of `{ name, active }`. Do not mutate the input.",
        "difficulty": 1,
        "xp": 10,
@@ -84,7 +90,7 @@
        "solution": "export function activeNames(users) {\n  return users\n    .filter((u) => u.active)\n    .map((u) => u.name)\n    .sort((a, b) => a.localeCompare(b));\n}",
        "tests": [
         {
-         "name": "activeNames([{\"name\":\"Zed\",\"active\":true},{\"name\":\"Amy\",\"active\":false},{\"name\":\"Bo\",\"active\":true}]) → [\"Bo\",\"Zed\"]",
+         "name": "activeNames([{\"name\":\"Zed\",\"active\":true},{\"name\":\"Amy\",\"active\":false},{\"name\":\"Bo\",\"active\":true}]) → [\"Bo\",\"Zed\"] (inputs frozen)",
          "input": [
           [
            {
@@ -101,17 +107,17 @@
            }
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.activeNames, 'function', 'export a function named activeNames');\n      const got = mod.activeNames(...[[{\"name\":\"Zed\",\"active\":true},{\"name\":\"Amy\",\"active\":false},{\"name\":\"Bo\",\"active\":true}]]);\n      assert.deepStrictEqual(got, [\"Bo\",\"Zed\"]);\n    "
+         "code": "\n      assert.equal(typeof mod.activeNames, 'function', 'export a function named activeNames');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"name\":\"Zed\",\"active\":true},{\"name\":\"Amy\",\"active\":false},{\"name\":\"Bo\",\"active\":true}]]);\n      let got;\n      try { got = mod.activeNames(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('activeNames must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [\"Bo\",\"Zed\"]);\n    "
         },
         {
-         "name": "activeNames([]) → []",
+         "name": "activeNames([]) → [] (inputs frozen)",
          "input": [
           []
          ],
-         "code": "\n      assert.equal(typeof mod.activeNames, 'function', 'export a function named activeNames');\n      const got = mod.activeNames(...[[]]);\n      assert.deepStrictEqual(got, []);\n    "
+         "code": "\n      assert.equal(typeof mod.activeNames, 'function', 'export a function named activeNames');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[]]);\n      let got;\n      try { got = mod.activeNames(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('activeNames must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
         },
         {
-         "name": "activeNames([{\"name\":\"Al\",\"active\":false}]) → []",
+         "name": "activeNames([{\"name\":\"Al\",\"active\":false}]) → [] (inputs frozen)",
          "input": [
           [
            {
@@ -120,7 +126,7 @@
            }
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.activeNames, 'function', 'export a function named activeNames');\n      const got = mod.activeNames(...[[{\"name\":\"Al\",\"active\":false}]]);\n      assert.deepStrictEqual(got, []);\n    "
+         "code": "\n      assert.equal(typeof mod.activeNames, 'function', 'export a function named activeNames');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[{\"name\":\"Al\",\"active\":false}]]);\n      let got;\n      try { got = mod.activeNames(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('activeNames must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, []);\n    "
         }
        ],
        "hints": [
@@ -131,12 +137,14 @@
        "skills": [
         "functions-deep/higher-order",
         "data-transformation"
-       ]
+       ],
+       "tier": "core",
+       "retrieves": "arrays-objects/arrays/small-pipelines"
       },
       {
        "id": "functions-deep/higher-order/warmup-bridge/index-by-email",
        "type": "code",
-       "title": "Lookup table by email",
+       "title": "Retrieve: Lookup table by email",
        "prompt": "Export `indexByEmail(users)` returning an object that maps each user's email, trimmed and lower-cased, to that user's `id`. `users` is an array of `{ id, email }`. If two users normalize to the same email, the LATER one wins.",
        "difficulty": 2,
        "xp": 20,
@@ -192,12 +200,14 @@
        "skills": [
         "functions-deep/higher-order",
         "data-transformation"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/index-by-id",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/higher-order/warmup-bridge/rename-todo",
        "type": "code",
-       "title": "Immutable rename",
+       "title": "Retrieve: Immutable rename",
        "prompt": "Export `renameTodo(todos, id, text)` returning a NEW array where the todo with matching `id` is a NEW object with `text` replaced. All other todos stay the same objects, and nothing passed in may be mutated. `todos` is an array of `{ id, text, done }`.",
        "difficulty": 2,
        "xp": 20,
@@ -226,12 +236,14 @@
        "skills": [
         "functions-deep/higher-order",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/higher-order/warmup-bridge/totals-by-category",
        "type": "code",
-       "title": "Group, total, and sort",
+       "title": "Retrieve: Group, total, and sort",
        "prompt": "Export `totalsByCategory(items)` where items are `{ cat, cents }`. Return an array of `{ cat, total }`, one per distinct category, sorted by `cat` alphabetically.",
        "difficulty": 2,
        "xp": 20,
@@ -296,7 +308,9 @@
        "skills": [
         "functions-deep/higher-order",
         "data-transformation"
-       ]
+       ],
+       "tier": "core",
+       "retrieves": "arrays-objects/objects/entries-round-trip"
       }
      ]
     },
@@ -314,9 +328,9 @@
        "xp": 5,
        "options": [
         "No difference — both run the function",
-        "`greet` is a reference to the function; `greet()` calls it and produces its return value",
-        "`greet` is a syntax error outside of a call",
-        "`greet()` returns the function itself"
+        "`greet` is the function; `greet()` runs it and gives its return value",
+        "`greet` runs the function, and `greet()` returns the function itself so you can store it",
+        "`greet` is a syntax error outside of a call"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -355,7 +369,7 @@
        "options": [
         "`'object'`",
         "`'function'`",
-        "`'arrow'`",
+        "`'arrow function'`",
         "`'lambda'`"
        ],
        "answerIndex": 1,
@@ -937,14 +951,65 @@
         "higher-order-functions",
         "design-patterns"
        ]
+      },
+      {
+       "id": "functions-deep/higher-order/functions-as-values/explain-store-not-call",
+       "type": "written",
+       "title": "Explain it back: storing a function",
+       "prompt": "Explain the difference between storing `handler` and storing `handler()` in a dispatch table, and who decides when a stored function runs.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "`handler` is the function itself, a value I can keep in an object or pass on; `handler()` runs it right now and keeps its result. In a dispatch table I store the function, and the code that looks it up decides when it runs and with which arguments.",
+       "rubric": [
+        {
+         "id": "value-not-call",
+         "label": "Says `handler` is the function value itself, while `handler()` runs it immediately and stores whatever it returned."
+        },
+        {
+         "id": "receiver-decides",
+         "label": "Says the code that looks the function up (a table, `map`, an event system) decides when it runs and with which arguments."
+        },
+        {
+         "id": "why-contract",
+         "label": "Says why it matters: a higher-order API only works if you hand it a function and know what arguments it will pass."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Every callback API (map, sort, event listeners, middleware) is built on this: you hand over a function, and the receiver calls it later on its own terms.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/higher-order"
+       ]
       }
      ]
     },
     {
      "id": "callbacks",
      "title": "Writing Functions That Take Callbacks",
-     "explanation": "\n## Callbacks and inversion of control\n\nA **callback** is a function you hand to another function, which decides *when* and *with what arguments* to call it. That flip — \"you don't call the library, the library calls you\" — is called **inversion of control**. `arr.map(fn)`, `addEventListener('click', fn)`, and Express middleware are all the same contract.\n\n### Worked example: reimplementing map\n\n```js\nfunction myMap(arr, fn) {\n  const out = [];\n  for (let i = 0; i < arr.length; i++) {\n    out.push(fn(arr[i], i));   // WE decide what fn receives\n  }\n  return out;\n}\nmyMap([1, 2, 3], (n) => n * 10);     // [10, 20, 30]\nmyMap(['a', 'b'], (s, i) => i + s);  // ['0a', '1b']\n```\n\nLine by line: `myMap` owns the loop; the callback owns the per-element logic. We call `fn(arr[i], i)` — element first, index second — and that argument order **is the contract**. The caller's arrow function receives exactly what we pass, in that order.\n\n### Comparators are callbacks too\n\n`[10, 9, 1].sort()` gives `[1, 10, 9]` because the default sort compares **strings**. Pass a comparator callback: `arr.sort((a, b) => a - b)` — negative means \"a first\", positive means \"b first\".\n\n### Common mistakes\n\n- Calling the callback with the wrong argument order (or forgetting the index).\n- Mutating the input array inside a helper that promises not to.\n- `sort()` without a comparator on numbers.\n",
+     "explanation": "\n## Callbacks and inversion of control\n\n> **Retrieve from course 2.** `reduce` and the sort comparator are owned by [Arrays & Objects](/lesson/arrays-objects/arrays/reduce-and-sort): the seed is the first accumulator, and `sort` compares strings unless you pass a comparator. Here you switch sides and write the functions that call callbacks.\n\nA **callback** is a function you hand to another function, which decides *when* and *with what arguments* to call it. That flip — \"you don't call the library, the library calls you\" — is called **inversion of control**. `arr.map(fn)`, `addEventListener('click', fn)`, and Express middleware are all the same contract.\n\n### Worked example: reimplementing map\n\n```js\nfunction myMap(arr, fn) {\n  const out = [];\n  for (let i = 0; i < arr.length; i++) {\n    out.push(fn(arr[i], i));   // WE decide what fn receives\n  }\n  return out;\n}\nmyMap([1, 2, 3], (n) => n * 10);     // [10, 20, 30]\nmyMap(['a', 'b'], (s, i) => i + s);  // ['0a', '1b']\n```\n\nLine by line: `myMap` owns the loop; the callback owns the per-element logic. We call `fn(arr[i], i)` — element first, index second — and that argument order **is the contract**. The caller's arrow function receives exactly what we pass, in that order.\n\n### Comparators are callbacks too\n\n`[10, 9, 1].sort()` gives `[1, 10, 9]` because the default sort compares **strings**. Pass a comparator callback: `arr.sort((a, b) => a - b)` — negative means \"a first\", positive means \"b first\".\n\n### Common mistakes\n\n- Calling the callback with the wrong argument order (or forgetting the index).\n- Mutating the input array inside a helper that promises not to.\n- `sort()` without a comparator on numbers.\n",
      "exercises": [
+      {
+       "id": "functions-deep/higher-order/callbacks/output-reduce-seed",
+       "type": "output",
+       "title": "Retrieve: The reduce seed",
+       "prompt": "From course 2: predict exactly what this prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const carts = [[], [2, 5]];\nfor (const items of carts) {\n  console.log(items.reduce((sum, n) => sum + n, 0));\n}\ntry {\n  [].reduce((sum, n) => sum + n);\n} catch (err) {\n  console.log(err.constructor.name);\n}",
+       "expected": "0\n7\nTypeError",
+       "hints": [
+        "The seed is the first accumulator. What does reduce have to start from when the array is empty and there is no seed?"
+       ],
+       "explanation": "With a seed of 0, the empty cart totals 0 and the other one 7. Without a seed, reduce uses the first element as the accumulator, so an empty array has nothing to start from and throws a TypeError. Arrays & Objects owns this rule; this lesson adds the other side: writing the function that calls your callback.",
+       "retrieves": "arrays-objects/arrays/reduce-with-initial",
+       "tier": "extra",
+       "skills": [
+        "functions-deep/higher-order"
+       ]
+      },
       {
        "id": "functions-deep/higher-order/callbacks/quiz-inversion",
        "type": "quiz",
@@ -953,9 +1018,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The callback runs immediately, before map starts",
-        "`map` decides when to call `fn` and what arguments it receives",
-        "The callback controls how many elements map visits",
+        "The callback runs immediately, once, before `map` starts the loop",
+        "`map` decides when `fn` runs and with which arguments",
+        "The callback decides how many elements `map` visits by returning false",
         "The callback must call map back when it finishes"
        ],
        "answerIndex": 1,
@@ -973,10 +1038,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Collects the returned values into the result array",
-        "Treats it as a boolean: truthy keeps the element, falsy drops it",
-        "Ignores it — filter only cares that fn runs",
-        "Uses it as the index of the next element to visit"
+        "It collects the returned values into the result array, in order",
+        "It keeps the element when the value is truthy",
+        "It ignores the value; `filter` only needs the callback to run once per item",
+        "It uses the value as the index of the next element to visit"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -988,7 +1053,7 @@
       {
        "id": "functions-deep/higher-order/callbacks/quiz-sort-default",
        "type": "quiz",
-       "title": "Quick check",
+       "title": "Retrieve: Quick check",
        "prompt": "Why does `[10, 9, 1].sort()` produce `[1, 10, 9]`?",
        "difficulty": 1,
        "xp": 5,
@@ -1001,6 +1066,8 @@
        "answerIndex": 1,
        "hints": [],
        "explanation": "The default comparator compares UTF-16 string forms: '10' < '9' because '1' < '9'. Numbers need an explicit comparator callback — `(a, b) => a - b` — which is inversion of control again: sort owns the algorithm, you own the ordering rule.",
+       "retrieves": "arrays-objects/arrays/comparator-sort",
+       "tier": "extra",
        "skills": [
         "functions-deep/higher-order"
        ]
@@ -1013,9 +1080,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`[2, 4]`",
-        "`undefined` — forEach discards callback results; use map to collect them",
-        "`[1, 2]`",
+        "`[2, 4]`, a new array",
+        "`undefined`",
+        "`[1, 2]`, the original array",
         "`2`"
        ],
        "answerIndex": 1,
@@ -1096,6 +1163,10 @@
         {
          "name": "empty array",
          "code": "assert.deepStrictEqual(mod.myMap([], (n) => n), []);"
+        },
+        {
+         "name": "works on a frozen input",
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); assert.deepStrictEqual(mod.myMap(input, (n) => n + 1), [2, 3]); assert.deepStrictEqual(input, [1, 2]);"
         }
        ],
        "hints": [
@@ -1130,6 +1201,10 @@
         {
          "name": "none match",
          "code": "assert.deepStrictEqual(mod.myFilter([1, 3], (n) => n > 10), []);"
+        },
+        {
+         "name": "works on a frozen input",
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2, 3]); assert.deepStrictEqual(mod.myFilter(input, (n) => n > 1), [2, 3]); assert.deepStrictEqual(input, [1, 2, 3]);"
         }
        ],
        "hints": [
@@ -1322,6 +1397,10 @@
         {
          "name": "all rejected",
          "code": "assert.deepStrictEqual(mod.myReject([2, 4], (n) => n % 2 === 0), []);"
+        },
+        {
+         "name": "works on a frozen input",
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2, 3]); assert.deepStrictEqual(mod.myReject(input, (n) => n === 2), [1, 3]); assert.deepStrictEqual(input, [1, 2, 3]);"
         }
        ],
        "hints": [
@@ -1540,8 +1619,8 @@
          "code": "assert.equal(typeof mod.sortWith, 'function', 'export sortWith'); const input = [3, 1, 2]; assert.deepStrictEqual(mod.sortWith(input, (a, b) => a - b), [1, 2, 3]);"
         },
         {
-         "name": "input is NOT mutated",
-         "code": "const input = [3, 1, 2]; mod.sortWith(input, (a, b) => a - b); assert.deepStrictEqual(input, [3, 1, 2]);"
+         "name": "input is NOT mutated (frozen)",
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([3, 1, 2]); assert.deepStrictEqual(mod.sortWith(input, (a, b) => a - b), [1, 2, 3]); assert.deepStrictEqual(input, [3, 1, 2]);"
         },
         {
          "name": "works descending",
@@ -1593,6 +1672,38 @@
         "higher-order-functions",
         "crud-validation"
        ]
+      },
+      {
+       "id": "functions-deep/higher-order/callbacks/explain-callback-return",
+       "type": "written",
+       "title": "Explain it back: what the callback returns",
+       "prompt": "Explain what `map` does with the value your callback returns, and what goes wrong when a `map` callback has braces but no `return`, or when you build a result with `forEach`.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "map calls my callback with each item and its index and puts whatever I return into the new array at the same position. With braces and no return, every slot becomes undefined. forEach throws return values away, so it cannot build a result. filter reads truthiness, sort a number.",
+       "rubric": [
+        {
+         "id": "return-is-used",
+         "label": "Says `map` puts each return value into the new array at the same index."
+        },
+        {
+         "id": "no-return-undefined",
+         "label": "Says a braces body without `return` gives `undefined`, and `forEach` ignores return values entirely."
+        },
+        {
+         "id": "contract",
+         "label": "Says each higher-order function has its own contract for the return value (filter reads truthiness, sort a number), and you must know it to use the function."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Reading a higher-order function means answering two questions: what does it pass to my callback, and what does it do with my return value?",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/higher-order"
+       ]
       }
      ]
     },
@@ -1610,7 +1721,7 @@
        "xp": 5,
        "options": [
         "A frozen copy of the value from when the function was created",
-        "The variable itself — its current value at the time of the call",
+        "The variable itself, with its current value",
         "undefined, unless the outer function is still running",
         "A deep clone of the original value"
        ],
@@ -1629,9 +1740,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Two functions sharing one count",
-        "Two functions, each with its own independent count",
-        "An error — count is already declared",
+        "Two functions sharing one count, which both increment",
+        "Two functions, each with its own count",
+        "An error, because `count` is already declared",
         "Two functions that both start counting at 2"
        ],
        "answerIndex": 1,
@@ -1669,10 +1780,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Yes: inc.count = 0",
-        "Yes, via the global scope",
-        "No — the variable is only reachable through the functions that closed over it",
-        "Only in strict mode"
+        "Yes: `inc.count = 0` resets it",
+        "Yes, through the global scope, where `count` was declared",
+        "No, only the returned functions can reach it",
+        "Only in sloppy mode, via `inc.arguments.count`"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -1689,10 +1800,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Because Map keys must be strings",
-        "Because the cache REPLAYS old results — if the function could answer differently later, the cache would serve wrong answers",
-        "Because memoize changes the argument order",
-        "It is safe for every function"
+        "Because `Map` keys must be strings, and only pure functions return strings",
+        "The cache replays old answers, which would be wrong if results can change",
+        "Because memoize changes the argument order of the wrapped function",
+        "It is safe for every function; the cache is cleared on each call"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1781,7 +1892,8 @@
        "skills": [
         "functions-deep/higher-order",
         "closures"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "functions-deep/higher-order/closures/make-step-counter",
@@ -2052,7 +2164,8 @@
         "closures",
         "higher-order-functions"
        ],
-       "reviewOf": "functions-deep/higher-order/closures/make-spy-challenge"
+       "reviewOf": "functions-deep/higher-order/closures/make-spy-challenge",
+       "tier": "core"
       },
       {
        "id": "functions-deep/higher-order/closures/fix-shared-counter",
@@ -2233,6 +2346,87 @@
         "testing",
         "closures"
        ]
+      },
+      {
+       "id": "functions-deep/higher-order/closures/trace-two-counters",
+       "title": "Trace two counters",
+       "prompt": "Trace this code by hand. At each checkpoint, type the value of `count` **just before** that line runs. Which counter is running each time?",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "The second visit is `a` running again: its own `count` is already 1. The third visit is the first call of `b`, which has its own `count`, still 0. The fourth is `a` again, back to its variable at 2, so the program prints `3 1`. Each `makeCounter()` call made a separate variable, and each arrow function keeps its own one alive.\n\n**The recorded values**\n\n1. Before line 4 (2nd time): `count` = `1`\n2. Before line 4 (3rd time): `count` = `0`\n3. Before line 4 (4th time): `count` = `2`\n\nStep through the whole run:\n\n~~~viz\n{\"kind\":\"trace\",\"title\":\"Step through the run\",\"lang\":\"js\",\"code\":\"function makeCounter() {\\n  let count = 0;\\n  return () => {\\n    count += 1;\\n    return count;\\n  };\\n}\\nconst a = makeCounter();\\nconst b = makeCounter();\\na();\\na();\\nconst first = b();\\nconsole.log(a(), first);\",\"steps\":[{\"line\":4,\"vars\":[[\"count\",\"0\"]],\"stack\":[\"(anonymous)\",\"(top level)\"],\"out\":0},{\"line\":4,\"vars\":[[\"count\",\"1\"]],\"stack\":[\"(anonymous)\",\"(top level)\"],\"out\":0},{\"line\":4,\"vars\":[[\"count\",\"0\"]],\"stack\":[\"(anonymous)\",\"(top level)\"],\"out\":0},{\"line\":4,\"vars\":[[\"count\",\"2\"]],\"stack\":[\"(anonymous)\",\"(top level)\"],\"out\":0},{\"line\":null,\"vars\":[],\"stack\":[],\"out\":1,\"note\":\"The program has finished.\"}],\"output\":[\"3 1\"]}\n~~~\n",
+       "tier": "core",
+       "type": "trace",
+       "code": "function makeCounter() {\n  let count = 0;\n  return () => {\n    count += 1;\n    return count;\n  };\n}\nconst a = makeCounter();\nconst b = makeCounter();\na();\na();\nconst first = b();\nconsole.log(a(), first);",
+       "lang": "js",
+       "checkpoints": [
+        {
+         "line": 4,
+         "visit": 2,
+         "vars": [
+          {
+           "name": "count",
+           "value": "1"
+          }
+         ]
+        },
+        {
+         "line": 4,
+         "visit": 3,
+         "vars": [
+          {
+           "name": "count",
+           "value": "0"
+          }
+         ]
+        },
+        {
+         "line": 4,
+         "visit": 4,
+         "vars": [
+          {
+           "name": "count",
+           "value": "2"
+          }
+         ]
+        }
+       ],
+       "skills": [
+        "functions-deep/higher-order",
+        "closures"
+       ]
+      },
+      {
+       "id": "functions-deep/higher-order/closures/explain-closure-state",
+       "type": "written",
+       "title": "Explain it back: private state",
+       "prompt": "Explain why two counters made by two calls of `makeCounter()` never share their count, and why callbacks created in a `for (var i ...)` loop all see the final `i`.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "Each call of makeCounter runs its body again and creates a new count; the returned function keeps that one alive, so two counters never share. A closure reads its variable when it runs, not when it was made: var gives the loop one shared i, let a fresh i per pass.",
+       "rubric": [
+        {
+         "id": "fresh-scope-per-call",
+         "label": "Says each call of the factory creates a new scope, so each returned function keeps its own private variable alive."
+        },
+        {
+         "id": "reads-at-run-time",
+         "label": "Says a closure reads the variable when it runs, not a snapshot; `var` gives the whole loop one shared binding, while `let` makes a new one per iteration."
+        },
+        {
+         "id": "why-private-state",
+         "label": "Says why it matters: once, memoize caches and counters rely on per-instance state, and stale values are a classic callback bug."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Closures are how JavaScript does private state without classes. The same rule explains React stale state: a callback sees the variables of the render that created it.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/higher-order"
+       ]
       }
      ]
     },
@@ -2249,10 +2443,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The result of running its configuration",
-        "A new function specialized by the arguments the factory received",
+        "The result of running its configuration once",
+        "A new function, configured by the factory's arguments",
         "A class instance",
-        "A promise of a function"
+        "A promise that resolves to a function"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2269,7 +2463,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The same captured variable n",
+        "The same captured variable `n`, set to 2 by the second call",
         "Nothing — each factory call created its own closure",
         "A global adder registry",
         "They are the same function object"
@@ -2290,9 +2484,9 @@
        "xp": 5,
        "options": [
         "Running only part of a function body",
-        "Producing a new function by fixing some arguments of an existing one",
-        "Calling a function with too few arguments and getting undefined",
-        "Splitting a function into two files"
+        "Fixing some arguments of a function to get a new function",
+        "Calling a function with too few arguments and getting `undefined`",
+        "Splitting one function into two smaller files"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2825,6 +3019,10 @@
          "code": "const v = mod.makeValidator({ maxLength: 3 }); assert.deepStrictEqual(v('abcdef'), ['too long']);"
         },
         {
+         "name": "exactly minLength and exactly maxLength are valid",
+         "code": "const v = mod.makeValidator({ minLength: 2, maxLength: 4 }); assert.deepStrictEqual(v('ab'), []); assert.deepStrictEqual(v('abcd'), []);"
+        },
+        {
          "name": "no rules → always valid",
          "code": "assert.deepStrictEqual(mod.makeValidator({})(''), []);"
         }
@@ -2878,6 +3076,34 @@
         "closures",
         "data-transformation"
        ]
+      },
+      {
+       "id": "functions-deep/higher-order/function-factories/explain-factory-config",
+       "type": "written",
+       "title": "Explain it back: factories",
+       "prompt": "Explain how `makeValidator(rules)` turns configuration into a function, and why that is handier than passing `rules` along with every value to check.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "makeValidator runs once with the rules and returns a small function that closes over them. Each call then passes only the value to check, so a form builds one validator per field, names it, passes it around and tests it, instead of repeating the rules at every call site.",
+       "rubric": [
+        {
+         "id": "config-captured",
+         "label": "Says the factory runs once with the configuration and returns a function that remembers it through a closure."
+        },
+        {
+         "id": "call-sites-simple",
+         "label": "Says the returned function takes only the per-call input, so call sites stay short and one configured function can be named, reused and tested."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Factories and partial application are configuration as code: makeGetUser(store), makeLogger(prefix) and Express middleware factories all follow this shape.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/higher-order"
+       ]
       }
      ]
     }
@@ -2890,8 +3116,32 @@
     {
      "id": "pure-functions",
      "title": "Pure Functions & Side Effects",
-     "explanation": "\n## Pure functions\n\nA function is **pure** when it (1) returns the same output for the same inputs, every time, and (2) has **no side effects** — it doesn't mutate its arguments, touch global state, log, or do I/O. Pure functions are trivially testable (call, assert, done), safe to cache, and safe to run in any order.\n\n### Worked example: impure vs pure\n\n```js\n// IMPURE: mutates the argument\nfunction addItemImpure(cart, item) {\n  cart.push(item);        // the caller's array changed!\n  return cart;\n}\n\n// PURE: builds a new array\nfunction addItemPure(cart, item) {\n  return [...cart, item]; // caller's array untouched\n}\n```\n\nLine by line: `push` mutates the array the caller handed in — a side effect that can corrupt state far away from this code. The pure version spreads the old elements into a **new** array and appends; the input survives unchanged. The same trick for objects: `{ ...obj, key: newValue }`.\n\n**Referential transparency** is the payoff: a call like `addItemPure(['a'], 'b')` can be replaced by its result `['a', 'b']` anywhere, without changing the program. That property is what makes memoization (last lesson!) safe.\n\n### Common mistakes\n\n- `arr.sort()`, `arr.reverse()`, `arr.splice()`, `arr.push()` all mutate. Copy first: `[...arr]`.\n- Spread is a **shallow** copy — nested objects are still shared.\n- Reading a module-level variable inside a function silently makes it impure; pass it as a parameter instead.\n",
+     "explanation": "\n## Pure functions\n\n> **Retrieve from course 2.** The update recipes (spread to add, `filter` to remove, `map` with `{ ...item, field }` to change one item) belong to [Arrays & Objects: immutability patterns](/lesson/arrays-objects/data-shaping/immutability-patterns). The drills below marked \"Retrieve\" re-ask them; this lesson's new angle is *why* they matter: they are what keeps a function pure.\n\nA function is **pure** when it (1) returns the same output for the same inputs, every time, and (2) has **no side effects** — it doesn't mutate its arguments, touch global state, log, or do I/O. Pure functions are trivially testable (call, assert, done), safe to cache, and safe to run in any order.\n\n### Worked example: impure vs pure\n\n```js\n// IMPURE: mutates the argument\nfunction addItemImpure(cart, item) {\n  cart.push(item);        // the caller's array changed!\n  return cart;\n}\n\n// PURE: builds a new array\nfunction addItemPure(cart, item) {\n  return [...cart, item]; // caller's array untouched\n}\n```\n\nLine by line: `push` mutates the array the caller handed in — a side effect that can corrupt state far away from this code. The pure version spreads the old elements into a **new** array and appends; the input survives unchanged. The same trick for objects: `{ ...obj, key: newValue }`.\n\n**Referential transparency** is the payoff: a call like `addItemPure(['a'], 'b')` can be replaced by its result `['a', 'b']` anywhere, without changing the program. That property is what makes memoization (last lesson!) safe.\n\n### Common mistakes\n\n- `arr.sort()`, `arr.reverse()`, `arr.splice()`, `arr.push()` all mutate. Copy first: `[...arr]`.\n- Spread is a **shallow** copy — nested objects are still shared.\n- Reading a module-level variable inside a function silently makes it impure; pass it as a parameter instead.\n",
      "exercises": [
+      {
+       "id": "functions-deep/applied-patterns/pure-functions/quiz-update-recipe",
+       "type": "quiz",
+       "title": "Retrieve: The update recipe",
+       "prompt": "From course 2: `todos` is React state. Which expression marks the todo with `id === 3` as done without mutating anything?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`todos.map((t) => (t.id === 3 ? { ...t, done: true } : t))`",
+        "`todos.filter((t) => t.id === 3).map((t) => ({ ...t, done: true }))`",
+        "`todos.map((t) => { if (t.id === 3) t.done = true; return t; })`",
+        "`[...todos].find((t) => t.id === 3).done = true`"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "A correct update keeps every todo, copies only the changed one and touches nothing in place."
+       ],
+       "explanation": "map with a ternary keeps every todo and builds one new object for the match. The filter version drops the other todos, the forEach-style map writes into the existing object, and copying the array with spread still shares the todo objects, so the last one mutates state. Arrays & Objects owns these recipes; this lesson asks why they make functions pure.",
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
+      },
       {
        "id": "functions-deep/applied-patterns/pure-functions/quiz-pure-def",
        "type": "quiz",
@@ -2902,7 +3152,7 @@
        "options": [
         "It is short, and it has a return statement",
         "Same inputs → same output, and no side effects",
-        "It uses const only, and never loops",
+        "It uses `const` only, never loops, and never calls another function",
         "It is exported, and it has tests"
        ],
        "answerIndex": 1,
@@ -2941,7 +3191,7 @@
        "xp": 5,
        "options": [
         "Its source code is publicly readable",
-        "The call can be replaced by its result value without changing program behavior",
+        "You can replace the call with its result and nothing changes",
         "It can see variables through closures",
         "It always returns a reference, never a copy"
        ],
@@ -2960,9 +3210,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "They never throw exceptions",
-        "A test is just: call with inputs, assert on the return value — no setup, mocks, or cleanup",
-        "Test runners execute them faster",
+        "They never throw, so a test can skip every error-handling path",
+        "A test only needs inputs and an assertion on the result",
+        "Test runners can execute them in parallel across more CPU cores",
         "They cannot contain bugs"
        ],
        "answerIndex": 1,
@@ -2982,7 +3232,7 @@
        "options": [
         "map, filter, slice",
         "push, sort, splice, reverse",
-        "concat, includes, join",
+        "concat, includes, join, flatMap",
         "find, some, every"
        ],
        "answerIndex": 1,
@@ -3046,7 +3296,7 @@
       {
        "id": "functions-deep/applied-patterns/pure-functions/append-item",
        "type": "code",
-       "title": "Append without mutating",
+       "title": "Retrieve: Append without mutating",
        "prompt": "Export `appendItem(arr, item)` returning a NEW array with `item` added at the end. The input array must not change.",
        "difficulty": 2,
        "xp": 20,
@@ -3060,7 +3310,7 @@
         },
         {
          "name": "input untouched, new object returned",
-         "code": "const input = [1, 2]; const out = mod.appendItem(input, 3); assert.deepStrictEqual(input, [1, 2]); assert.notStrictEqual(out, input);"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); const out = mod.appendItem(input, 3); assert.deepStrictEqual(input, [1, 2]); assert.notStrictEqual(out, input);"
         }
        ],
        "hints": [
@@ -3070,12 +3320,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/remove-at",
        "type": "code",
-       "title": "Remove by index",
+       "title": "Retrieve: Remove by index",
        "prompt": "Export `removeAt(arr, i)` returning a NEW array without the element at index `i` (input unchanged). Out-of-range `i` returns a copy of the whole array.",
        "difficulty": 2,
        "xp": 20,
@@ -3089,7 +3341,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = ['a', 'b']; mod.removeAt(input, 0); assert.deepStrictEqual(input, ['a', 'b']);"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze(['a', 'b']); mod.removeAt(input, 0); assert.deepStrictEqual(input, ['a', 'b']);"
         },
         {
          "name": "out of range → copy",
@@ -3103,12 +3355,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/update-at",
        "type": "code",
-       "title": "Update by index",
+       "title": "Retrieve: Update by index",
        "prompt": "Export `updateAt(arr, i, value)` returning a NEW array where index `i` holds `value` (input unchanged).",
        "difficulty": 2,
        "xp": 20,
@@ -3122,7 +3376,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = [1, 2]; mod.updateAt(input, 0, 5); assert.deepStrictEqual(input, [1, 2]);"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); mod.updateAt(input, 0, 5); assert.deepStrictEqual(input, [1, 2]);"
         }
        ],
        "hints": [
@@ -3132,12 +3386,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/set-prop",
        "type": "code",
-       "title": "Set a property purely",
+       "title": "Retrieve: Set a property purely",
        "prompt": "Export `setProp(obj, key, value)` returning a NEW object with all of `obj`’s properties plus `key` set to `value` (input unchanged).",
        "difficulty": 2,
        "xp": 20,
@@ -3155,7 +3411,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = { a: 1 }; mod.setProp(input, 'b', 2); assert.deepStrictEqual(input, { a: 1 });"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ a: 1 }); mod.setProp(input, 'b', 2); assert.deepStrictEqual(input, { a: 1 });"
         }
        ],
        "hints": [
@@ -3165,12 +3421,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/remove-prop",
        "type": "code",
-       "title": "Remove a property purely",
+       "title": "Retrieve: Remove a property purely",
        "prompt": "Export `removeProp(obj, key)` returning a NEW object with every property of `obj` except `key` (input unchanged).",
        "difficulty": 2,
        "xp": 20,
@@ -3184,7 +3442,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = { a: 1, b: 2 }; mod.removeProp(input, 'a'); assert.deepStrictEqual(input, { a: 1, b: 2 });"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ a: 1, b: 2 }); mod.removeProp(input, 'a'); assert.deepStrictEqual(input, { a: 1, b: 2 });"
         },
         {
          "name": "missing key → plain copy",
@@ -3198,12 +3456,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/increment-field",
        "type": "code",
-       "title": "Increment a field purely",
+       "title": "Retrieve: Increment a field purely",
        "prompt": "Export `incrementField(obj, key)` returning a NEW object where `obj[key]` is one higher (treat a missing key as 0). Input unchanged.",
        "difficulty": 2,
        "xp": 20,
@@ -3221,7 +3481,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = { n: 1 }; mod.incrementField(input, 'n'); assert.deepStrictEqual(input, { n: 1 });"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ n: 1 }); mod.incrementField(input, 'n'); assert.deepStrictEqual(input, { n: 1 });"
         }
        ],
        "hints": [
@@ -3231,12 +3491,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/sort-copy",
        "type": "code",
-       "title": "Sorted copy",
+       "title": "Retrieve: Sorted copy",
        "prompt": "Export `sortCopy(nums)` returning a NEW array of the numbers sorted ascending; the input order must be preserved.",
        "difficulty": 2,
        "xp": 20,
@@ -3250,7 +3512,7 @@
         },
         {
          "name": "input order preserved",
-         "code": "const input = [3, 1, 2]; mod.sortCopy(input); assert.deepStrictEqual(input, [3, 1, 2]);"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([3, 1, 2]); mod.sortCopy(input); assert.deepStrictEqual(input, [3, 1, 2]);"
         }
        ],
        "hints": [
@@ -3260,12 +3522,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/arrays/mutating-vs-copying",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/reverse-copy",
        "type": "code",
-       "title": "Reversed copy",
+       "title": "Retrieve: Reversed copy",
        "prompt": "Export `reverseCopy(arr)` returning a NEW reversed array; input unchanged.",
        "difficulty": 2,
        "xp": 20,
@@ -3279,7 +3543,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = [1, 2, 3]; mod.reverseCopy(input); assert.deepStrictEqual(input, [1, 2, 3]);"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2, 3]); mod.reverseCopy(input); assert.deepStrictEqual(input, [1, 2, 3]);"
         }
        ],
        "hints": [
@@ -3289,12 +3553,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/arrays/mutating-vs-copying",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/toggle-flag",
        "type": "code",
-       "title": "Toggle a boolean field purely",
+       "title": "Retrieve: Toggle a boolean field purely",
        "prompt": "Export `toggleFlag(obj, key)` returning a NEW object where the boolean at `key` is flipped (treat a missing key as `false`, so it becomes `true`). Input unchanged.",
        "difficulty": 2,
        "xp": 20,
@@ -3312,7 +3578,7 @@
         },
         {
          "name": "input untouched",
-         "code": "const input = { on: true }; mod.toggleFlag(input, 'on'); assert.deepStrictEqual(input, { on: true });"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ on: true }); mod.toggleFlag(input, 'on'); assert.deepStrictEqual(input, { on: true });"
         }
        ],
        "hints": [
@@ -3322,12 +3588,14 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/mark-done",
        "type": "code",
-       "title": "Update one todo",
+       "title": "Retrieve: Update one todo",
        "prompt": "Export `markDone(todos, id)` where `todos` is an array of `{ id, text, done }`. Return a NEW array where the todo with the matching `id` has `done: true`; all other todos and the input array are unchanged (unmatched id → identical-looking copy).",
        "difficulty": 2,
        "xp": 20,
@@ -3341,7 +3609,7 @@
         },
         {
          "name": "input array and objects untouched",
-         "code": "const todos = [{ id: 1, text: 'a', done: false }]; mod.markDone(todos, 1); assert.deepStrictEqual(todos, [{ id: 1, text: 'a', done: false }]);"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const todos = freeze([{ id: 1, text: 'a', done: false }]); mod.markDone(todos, 1); assert.deepStrictEqual(todos, [{ id: 1, text: 'a', done: false }]);"
         },
         {
          "name": "unknown id → unchanged content",
@@ -3357,12 +3625,14 @@
         "functions-deep/applied-patterns",
         "immutability"
        ],
-       "reviewOf": "functions-deep/applied-patterns/pure-functions/cart-reducer-challenge"
+       "reviewOf": "functions-deep/applied-patterns/pure-functions/cart-reducer-challenge",
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/merge-settings",
        "type": "code",
-       "title": "Merge settings purely",
+       "title": "Retrieve: Merge settings purely",
        "prompt": "Export `mergeSettings(defaults, overrides)` returning a NEW object with every key of `defaults`, where keys present in `overrides` win. Neither input may change.",
        "difficulty": 2,
        "xp": 20,
@@ -3376,7 +3646,7 @@
         },
         {
          "name": "inputs untouched",
-         "code": "const d = { a: 1 }; const o = { a: 2 }; mod.mergeSettings(d, o); assert.deepStrictEqual(d, { a: 1 }); assert.deepStrictEqual(o, { a: 2 });"
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const d = freeze({ a: 1 }); const o = freeze({ a: 2 }); mod.mergeSettings(d, o); assert.deepStrictEqual(d, { a: 1 }); assert.deepStrictEqual(o, { a: 2 });"
         },
         {
          "name": "empty overrides",
@@ -3390,7 +3660,9 @@
        "skills": [
         "functions-deep/applied-patterns",
         "immutability"
-       ]
+       ],
+       "retrieves": "arrays-objects/data-shaping/immutable-update-recipes",
+       "tier": "extra"
       },
       {
        "id": "functions-deep/applied-patterns/pure-functions/fix-accumulator",
@@ -3421,6 +3693,7 @@
         "Move the declaration inside the function so each call starts fresh at 0."
        ],
        "explanation": "Module-level state made the function remember previous calls — the second invocation started from the old total, breaking determinism. Moving `let total = 0` inside the function scope resets it per call. State lifetime should match state purpose: per-call state belongs in the call.",
+       "tier": "core",
        "skills": [
         "functions-deep/applied-patterns"
        ]
@@ -3454,6 +3727,7 @@
         "Delete the constant; use the parameter in the same expression."
        ],
        "explanation": "Reading an outer constant is not mutation, but it is a hidden input: the function’s behavior can change when the module changes, and tests cannot vary the rate. Promoting hidden inputs to parameters is the standard purification move — and it is exactly what made `makeTax(rate)` in the factories lesson possible.",
+       "tier": "core",
        "skills": [
         "functions-deep/applied-patterns"
        ]
@@ -3486,6 +3760,10 @@
          "code": "assert.deepStrictEqual(mod.cartReducer({ items: [{ id: 'a', qty: 1 }] }, { type: 'clear' }), { items: [] });"
         },
         {
+         "name": "works on deep-frozen state",
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const s = freeze({ items: [{ id: 'a', qty: 1 }, { id: 'b', qty: 2 }] }); assert.deepStrictEqual(mod.cartReducer(s, { type: 'add', id: 'a' }).items[0], { id: 'a', qty: 2 }); assert.deepStrictEqual(mod.cartReducer(s, { type: 'add', id: 'c' }).items.length, 3); assert.deepStrictEqual(mod.cartReducer(s, { type: 'remove', id: 'b' }).items, [{ id: 'a', qty: 1 }]);"
+        },
+        {
          "name": "never mutates input",
          "code": "const state = { items: [{ id: 'a', qty: 1 }] }; mod.cartReducer(state, { type: 'add', id: 'a' }); mod.cartReducer(state, { type: 'remove', id: 'a' }); assert.deepStrictEqual(state, { items: [{ id: 'a', qty: 1 }] });"
         },
@@ -3505,6 +3783,34 @@
         "immutability",
         "reducers"
        ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/pure-functions/explain-pure-core",
+       "type": "written",
+       "title": "Explain it back: a pure core",
+       "prompt": "Explain what makes a function pure, and why keeping the clock, the database and logging out of your decision logic makes that logic easy to test.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "A pure function's result depends only on its arguments, and it changes nothing outside itself: no mutated inputs, no logging, no clock or database reads. If the clock and the database stay in the caller, the decision logic is input in, value out, so a test just calls it and asserts.",
+       "rubric": [
+        {
+         "id": "same-input-same-output",
+         "label": "Says a pure function returns the same output for the same inputs and has no side effects: no mutation, no I/O, no hidden reads of globals or the clock."
+        },
+        {
+         "id": "io-at-edges",
+         "label": "Says the I/O stays in the caller (or comes in as a parameter), so the decision logic is a plain function a test can call and assert on without mocks."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "This is the shape of testable backends: a thin shell does I/O, and a pure core decides. You will write tests for exactly such functions in the testing lesson of this module.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
       }
      ]
     },
@@ -3523,7 +3829,7 @@
        "options": [
         "It returns undefined after one pass",
         "The engine detects the loop and returns early",
-        "Calls pile up until a RangeError: Maximum call stack size exceeded",
+        "Calls pile up until a `RangeError` (stack overflow)",
         "It silently converts into a while loop"
        ],
        "answerIndex": 2,
@@ -3541,7 +3847,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An accumulator and an iterator",
+        "An accumulator that collects results and an iterator that advances",
         "A base case and a recursive case that shrinks the input",
         "A try block and a catch block",
         "A loop and a return"
@@ -3561,10 +3867,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A flat array of numbers",
-        "A string of characters",
-        "Arbitrarily nested data like trees and nested arrays",
-        "Two numbers"
+        "A flat array of numbers that must be summed",
+        "A long string of characters, processed one at a time",
+        "Nested data, like a tree of comments",
+        "Two numbers, when one is much larger than the other"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -3904,6 +4210,13 @@
           9
          ],
          "code": "\n      assert.equal(typeof mod.sumDigits, 'function', 'export a function named sumDigits');\n      const got = mod.sumDigits(...[9]);\n      assert.deepStrictEqual(got, 9);\n    "
+        },
+        {
+         "name": "sumDigits(10) → 1",
+         "input": [
+          10
+         ],
+         "code": "\n      assert.equal(typeof mod.sumDigits, 'function', 'export a function named sumDigits');\n      const got = mod.sumDigits(...[10]);\n      assert.deepStrictEqual(got, 1);\n    "
         }
        ],
        "hints": [
@@ -4259,6 +4572,38 @@
         "functions-deep/applied-patterns",
         "recursion"
        ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/recursion/explain-base-case",
+       "type": "written",
+       "title": "Explain it back: recursion",
+       "prompt": "Explain the two parts every recursive function needs, and why recursion fits nested data such as a comment thread better than a loop.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "A recursive function needs a base case that returns without calling itself, and a step that calls itself on a smaller piece, such as the rest of the list or one child node. Without both it never stops. A comment thread nests to any depth, so calling the same function on each reply walks it.",
+       "rubric": [
+        {
+         "id": "base-case",
+         "label": "Says there must be a base case that returns without recursing, or the calls never stop (stack overflow)."
+        },
+        {
+         "id": "smaller-step",
+         "label": "Says each call works on a strictly smaller piece (the rest of a list, one child node), so it reaches the base case."
+        },
+        {
+         "id": "trees",
+         "label": "Says nested data of unknown depth (replies to replies, category trees) is walked by calling the same function on each child."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Loops are fine for flat lists; recursion earns its place when the data is a tree. Each frame handles one node and trusts the recursive call for the rest.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
       }
      ]
     },
@@ -4315,10 +4660,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Composed code always runs faster",
-        "Each small step is independently testable and reusable, and the pipeline makes order explicit",
-        "It avoids using any variables",
-        "It prevents all runtime errors"
+        "Composed code always runs faster than one big function",
+        "Each step can be tested and reused on its own",
+        "It avoids variables, so nothing can be reassigned by mistake",
+        "It prevents runtime errors"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4660,6 +5005,10 @@
         {
          "name": "no fns → copy",
          "code": "assert.deepStrictEqual(mod.mapPipe([1, 2], []), [1, 2]);"
+        },
+        {
+         "name": "works on a frozen input",
+         "code": "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); assert.deepStrictEqual(mod.mapPipe(input, [(n) => n * 2]), [2, 4]); assert.deepStrictEqual(input, [1, 2]);"
         }
        ],
        "hints": [
@@ -4882,6 +5231,34 @@
         "testing",
         "higher-order-functions"
        ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/composition/explain-pipe-order",
+       "type": "written",
+       "title": "Explain it back: pipelines",
+       "prompt": "Explain in which order `pipe(trim, lower, slugify)` runs its functions, and why a pipeline of small single-purpose functions beats one big function.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "pipe(trim, lower, slugify) calls trim first, hands its result to lower, and that result to slugify; compose would run them right to left. Each step does one thing, so I can test it alone and reuse it in another pipeline, like a validator chain, instead of untangling one big function.",
+       "rubric": [
+        {
+         "id": "left-to-right",
+         "label": "Says pipe runs left to right, feeding each result into the next function (compose runs right to left)."
+        },
+        {
+         "id": "small-parts",
+         "label": "Says each step is small and testable on its own, and steps can be reused or reordered in other pipelines (validators, request handlers)."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Middleware stacks, validation chains and data pipelines are all composition: small functions with the same input and output shape, run in a fixed order.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
       }
      ]
     },
@@ -4900,8 +5277,8 @@
        "options": [
         "`inc: () => { ... }`",
         "`inc: function () { ... }`",
-        "`inc: new Function()`",
-        "It is not valid syntax"
+        "`inc: new Function(\"{ ... }\")`",
+        "It is not valid syntax in object literals"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4938,10 +5315,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Returns 'Ada' — f remembers user",
-        "A TypeError: this is undefined, so this.name blows up",
-        "Returns undefined silently",
-        "Returns the string 'name'"
+        "It returns 'Ada', because `f` remembers `user`",
+        "A `TypeError`, because `this` is `undefined`",
+        "It returns `undefined` silently",
+        "It returns the string 'name'"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4958,10 +5335,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Arrows cannot concatenate strings",
-        "The arrow has no own `this`; it inherits the surrounding (module) scope’s this — not the object",
-        "Object literals forbid arrow properties",
-        "this.name is a syntax error in arrows"
+        "Arrows cannot concatenate strings with `+`, only template literals",
+        "The arrow has no own `this`; it uses the module's `this`",
+        "Object literals forbid arrow functions as property values",
+        "`this.name` is a syntax error inside any arrow function body"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4998,10 +5375,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Throws — this cannot be overridden",
-        "Invokes greet with `this` explicitly set to otherUser",
-        "Permanently binds greet to otherUser",
-        "Copies greet onto otherUser"
+        "Throws, because `this` cannot be overridden once set",
+        "Calls `greet` with `this` set to `otherUser`",
+        "Permanently binds `greet` to `otherUser` for later calls",
+        "Copies `greet` onto `otherUser` as a method"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5018,10 +5395,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Arrows run faster in timers",
-        "The arrow inherits `this` from start(), so this.tick() still targets the object; a regular function callback would get its own undefined this",
-        "setTimeout only accepts arrow functions",
-        "It is not — a regular function would behave identically"
+        "Arrows are scheduled before regular functions, so the tick runs on time",
+        "It keeps the `this` of `start()`, so `this.tick()` targets the object",
+        "`setTimeout` only accepts arrow functions as callbacks",
+        "It is not; a regular function callback would behave identically here too"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -5154,6 +5531,10 @@
         {
          "name": "overdraft refused",
          "code": "const a = mod.makeAccount(10); assert.equal(a.withdraw(999), 'insufficient'); assert.equal(a.balance, 10);"
+        },
+        {
+         "name": "withdrawing the exact balance is allowed",
+         "code": "const a = mod.makeAccount(40); assert.equal(a.withdraw(40), 0); assert.equal(a.balance, 0);"
         }
        ],
        "hints": [
@@ -5347,6 +5728,297 @@
         "functions-deep/applied-patterns",
         "design-patterns"
        ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/this-and-methods/explain-lost-this",
+       "type": "written",
+       "title": "Explain it back: losing this",
+       "prompt": "Explain why `const f = counter.inc; f()` loses `this`, and two ways to fix it when you pass a method as a callback.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "this is decided by the call, not by where the method was written. counter.inc() sets this to counter, but f() is a plain call, so this is undefined in a module and the method throws. I can pass counter.inc.bind(counter), wrap it as () => counter.inc(), or use closures instead of this.",
+       "rubric": [
+        {
+         "id": "call-site",
+         "label": "Says `this` is set by how the function is called: `counter.inc()` sets it to counter, while a bare `f()` leaves it undefined in a module."
+        },
+        {
+         "id": "fixes",
+         "label": "Names a fix: `counter.inc.bind(counter)`, a wrapping arrow `() => counter.inc()`, or an object built with closures that never uses `this`."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Event handlers and setTimeout callbacks are the usual place this bug appears: the method is passed as a value, and the caller invokes it without the object.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "testing-functions",
+     "title": "Testing functions with node:test",
+     "explanation": "\n## A test is a function that checks a function\n\n> **Retrieve from course 1.** Tests see only what a function **returns** (or throws), never what it prints; that rule comes from [How exercises work](/lesson/js-fundamentals/values/how-exercises-work). Here you write the tests yourself.\n\nNode ships a test runner. \\`node:test\\` gives you \\`test(name, fn)\\`, and \\`node:assert/strict\\` gives you the checks. Save a file such as \\`pricing.test.js\\` and run \\`node --test\\`: every \\`test\\` that finishes without an exception passes, and every thrown assertion is a failure with a diff.\n\n### Worked example: testing a price function\n\n\\`\\`\\`js\nimport { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { applyDiscount } from './pricing.js';\n\ntest('takes the percent off, rounded to whole cents', () => {\n  assert.equal(applyDiscount(2000, 15), 1700);   // arrange + act + assert in one line\n  assert.equal(applyDiscount(5, 50), 3);         // 2.5 rounds to 3\n});\n\ntest('rejects a percent above 100', () => {\n  assert.throws(() => applyDiscount(1000, 101), RangeError);\n});\n\\`\\`\\`\n\nLine by line: each \\`test\\` names **one behaviour**, so a failure tells you which promise broke. \\`assert.equal\\` compares primitives with \\`===\\`. For arrays and objects use \\`assert.deepStrictEqual\\`, because two separate arrays are never \\`===\\`. \\`assert.throws\\` takes a **function** (pass, don't call) and fails if calling it does not throw. The 5-cent case is there because a plausible bug (\\`Math.floor\\` instead of \\`Math.round\\`) passes every \"nice\" input.\n\n### What makes a test worth having\n\nPick inputs that a realistic bug would get wrong: the boundaries (0, 100, an empty list), a value that must round, the error path. A useful habit: for each test, name the bug it catches. If you cannot, it probably catches nothing. Pure functions (course 3, this module) are the easiest to test: no setup, no mocks, just input and expected output. For code that calls other functions, \\`mock.fn()\\` from \\`node:test\\` records every call so you can assert how often, and with what, it was called.\n\n### Common mistakes\n\n- Asserting on \\`console.log\\` output instead of the returned value.\n- \\`assert.equal([1], [1])\\`: always fails, because it compares references.\n- \\`assert.throws(fn())\\`: calls \\`fn\\` first, so the error escapes before \\`assert.throws\\` runs.\n- A \\`try/catch\\` test with the assertion inside \\`catch\\`: if nothing throws, the test passes anyway.\n",
+     "exercises": [
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/quiz-test-sees-return",
+       "type": "quiz",
+       "title": "Retrieve: What the test sees",
+       "prompt": "From course 1: `function total(items) { console.log(items.length * 5); }` and the test `assert.equal(total([1, 2]), 10)`. The console shows `10`, yet the test fails. Why?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`total` returns `undefined`, which is not 10",
+        "`assert.equal` compares strings, so 10 must be quoted",
+        "The log runs after the assertion has already finished",
+        "Tests ignore numbers printed with `console.log` in strict mode"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What value does a function without `return` hand back to its caller?"
+       ],
+       "explanation": "Printing and returning are different channels. `total` prints 10 for a human and returns `undefined` to the test, so `assert.equal(undefined, 10)` fails. Return the value and log it at the call site if you want to see it.",
+       "retrieves": "js-fundamentals/values/return-not-print",
+       "tier": "extra",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/quiz-equal-vs-deep",
+       "type": "quiz",
+       "title": "Which assertion fits",
+       "prompt": "`toPair('a', 1)` returns the array `['a', 1]`. Which assertion passes for a correct `toPair`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`assert.deepStrictEqual(toPair('a', 1), ['a', 1])`",
+        "`assert.equal(toPair('a', 1), ['a', 1])`",
+        "`assert.strictEqual(toPair('a', 1), ['a', 1])`",
+        "`assert.deepStrictEqual(toPair('a', 1), ['a', '1'])`"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Two arrays built in different places are never the same reference."
+       ],
+       "explanation": "`equal` and `strictEqual` compare with `===`, and two separate arrays are different objects, so both fail even for a correct function. `deepStrictEqual` compares contents and types: `1` and `'1'` differ, so the last option fails too.",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/output-assert-outcomes",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "import assert from 'node:assert/strict';\n\nconst check = (label, fn) => {\n  try {\n    fn();\n    console.log(label, 'pass');\n  } catch {\n    console.log(label, 'fail');\n  }\n};\ncheck('equal', () => assert.equal([1, 2], [1, 2]));\ncheck('deep', () => assert.deepStrictEqual([1, 2], [1, 2]));\ncheck('types', () => assert.deepStrictEqual({ n: 1 }, { n: '1' }));\ncheck('throws', () => assert.throws(() => JSON.parse('{oops')));",
+       "expected": "equal fail\ndeep pass\ntypes fail\nthrows pass",
+       "hints": [
+        "An assertion that fails throws; `check` turns that into \"fail\".",
+        "Strict deep equality also compares types."
+       ],
+       "explanation": "`assert.equal` on two array literals compares references, so it fails. `deepStrictEqual` compares contents: the arrays match, but `1` and `'1'` do not. `assert.throws` passes because `JSON.parse` throws on the broken text. This is exactly what the runner does with each `test`: no exception means pass.",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/test-apply-discount",
+       "type": "code",
+       "title": "Test the discount function",
+       "prompt": "The checkout calls `applyDiscount(cents, percent)`. Write tests that pin down its contract: the result is rounded to the nearest cent, `percent` must be 0 to 100, and `cents` must be a non-negative integer (both errors are `RangeError`s).\n\n`pricing.js` (the correct version):\n\n```js\nexport function applyDiscount(cents, percent) {\n  if (!Number.isInteger(cents) || cents < 0) throw new RangeError('cents must be a non-negative integer');\n  if (percent < 0 || percent > 100) throw new RangeError('percent must be 0-100');\n  return Math.round((cents * (100 - percent)) / 100);\n}\n```\n\nWrite tests with `node:test` and `node:assert/strict` that import from `./pricing.js`. The grader runs your file against the correct module (every test must pass) and against 4 buggy versions (at least one test must fail for each).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "import { test, describe } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { applyDiscount } from './pricing.js';\n\ntest('describe the behaviour you check', () => {\n  // arrange inputs, call the function, assert the exact result\n});\n",
+       "solution": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { applyDiscount } from './pricing.js';\n\ntest('takes the percent off', () => {\n  assert.equal(applyDiscount(2000, 15), 1700);\n  assert.equal(applyDiscount(1000, 0), 1000);\n  assert.equal(applyDiscount(1000, 100), 0);\n});\n\ntest('rounds to the nearest cent', () => {\n  assert.equal(applyDiscount(5, 50), 3);\n});\n\ntest('rejects a percent outside 0-100', () => {\n  assert.throws(() => applyDiscount(1000, 101), RangeError);\n  assert.throws(() => applyDiscount(1000, -1), RangeError);\n});\n\ntest('rejects cents that are negative or not whole', () => {\n  assert.throws(() => applyDiscount(-1, 10), RangeError);\n  assert.throws(() => applyDiscount(9.5, 10), RangeError);\n});",
+       "tests": [
+        {
+         "name": "passes against the correct implementation",
+         "input": {
+          "implementation": "pricing.js",
+          "expected": "every test passes"
+         },
+         "code": "suite.expectPass(await suite.run(\"export function applyDiscount(cents, percent) {\\n  if (!Number.isInteger(cents) || cents < 0) throw new RangeError('cents must be a non-negative integer');\\n  if (percent < 0 || percent > 100) throw new RangeError('percent must be 0-100');\\n  return Math.round((cents * (100 - percent)) / 100);\\n}\"), \"the correct implementation\");"
+        },
+        {
+         "name": "catches: takes the percent as the price",
+         "input": {
+          "implementation": "pricing.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function applyDiscount(cents, percent) {\\n  if (!Number.isInteger(cents) || cents < 0) throw new RangeError('cents must be a non-negative integer');\\n  if (percent < 0 || percent > 100) throw new RangeError('percent must be 0-100');\\n  return Math.round((cents * percent) / 100);\\n}\"), \"takes the percent as the price\");"
+        },
+        {
+         "name": "catches: rounds down instead of to the nearest cent",
+         "input": {
+          "implementation": "pricing.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function applyDiscount(cents, percent) {\\n  if (!Number.isInteger(cents) || cents < 0) throw new RangeError('cents must be a non-negative integer');\\n  if (percent < 0 || percent > 100) throw new RangeError('percent must be 0-100');\\n  return Math.floor((cents * (100 - percent)) / 100);\\n}\"), \"rounds down instead of to the nearest cent\");"
+        },
+        {
+         "name": "catches: accepts a percent above 100",
+         "input": {
+          "implementation": "pricing.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function applyDiscount(cents, percent) {\\n  if (!Number.isInteger(cents) || cents < 0) throw new RangeError('cents must be a non-negative integer');\\n  if (percent < 0 || percent > 1000) throw new RangeError('percent must be 0-100');\\n  return Math.round((cents * (100 - percent)) / 100);\\n}\"), \"accepts a percent above 100\");"
+        },
+        {
+         "name": "catches hidden bug 4",
+         "input": {
+          "implementation": "pricing.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function applyDiscount(cents, percent) {\\n  if (!Number.isInteger(cents) || cents < -100) throw new RangeError('cents must be a non-negative integer');\\n  if (percent < 0 || percent > 100) throw new RangeError('percent must be 0-100');\\n  return Math.round((cents * (100 - percent)) / 100);\\n}\"), \"hidden bug 4\");"
+        }
+       ],
+       "hints": [
+        "One test per promise: the amount, the rounding, the percent range, the cents check.",
+        "Pick an input whose exact result is a half cent, so rounding down and rounding to nearest disagree.",
+        "Test just past each boundary: 101 and -1 for the percent, -1 for the cents."
+       ],
+       "explanation": "Each test exists because a plausible bug would pass the others. 2000 at 15% catches the swapped formula; 5 cents at 50% is 2.5, where `Math.floor` and `Math.round` disagree; 101 catches a loose upper bound; -1 cents catches a loose lower bound. The 0% and 100% cases pin the ends of the range. Testing only \"nice\" inputs such as 1000 at 10% would miss three of the four bugs.",
+       "format": "test-writing",
+       "skills": [
+        "functions-deep/applied-patterns",
+        "testing",
+        "test-design"
+       ],
+       "tier": "core",
+       "suite": {
+        "subject": "pricing.js"
+       }
+      },
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/test-memoize-calls",
+       "type": "code",
+       "title": "Test memoize with mock.fn",
+       "prompt": "This `memoize` (from the closures lesson) is about to be used for an expensive price lookup. Write tests with `mock.fn()` from `node:test` that prove: a repeated key calls the wrapped function only once, different keys are computed separately, a result of `undefined` is cached too, and two memoized functions do not share a cache. `mock.fn(impl)` returns a function that records its calls: `spy.mock.callCount()`.\n\n`memo.js` (the correct version):\n\n```js\nexport function memoize(fn) {\n  const cache = new Map();\n  return (key) => {\n    if (cache.has(key)) return cache.get(key);\n    const value = fn(key);\n    cache.set(key, value);\n    return value;\n  };\n}\n```\n\nWrite tests with `node:test` and `node:assert/strict` that import from `./memo.js`. The grader runs your file against the correct module (every test must pass) and against 4 buggy versions (at least one test must fail for each).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "import { test, mock } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { memoize } from './memo.js';\n\ntest('describe the behaviour you check', () => {\n  // const spy = mock.fn((key) => key.length);\n  // arrange, call, then assert on results and spy.mock.callCount()\n});",
+       "solution": "import { test, mock } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { memoize } from './memo.js';\n\ntest('a repeated key calls fn once', () => {\n  const spy = mock.fn((key) => key.length);\n  const len = memoize(spy);\n  assert.equal(len('abc'), 3);\n  assert.equal(len('abc'), 3);\n  assert.equal(spy.mock.callCount(), 1);\n});\n\ntest('different keys are computed separately', () => {\n  const spy = mock.fn((key) => key.length);\n  const len = memoize(spy);\n  assert.equal(len('a'), 1);\n  assert.equal(len('abcd'), 4);\n  assert.equal(spy.mock.callCount(), 2);\n});\n\ntest('an undefined result is cached too', () => {\n  const spy = mock.fn(() => undefined);\n  const lookup = memoize(spy);\n  lookup('x');\n  lookup('x');\n  assert.equal(spy.mock.callCount(), 1);\n});\n\ntest('two memoized functions keep separate caches', () => {\n  const double = memoize((n) => n * 2);\n  const square = memoize((n) => n * n);\n  assert.equal(double(3), 6);\n  assert.equal(square(3), 9);\n});",
+       "tests": [
+        {
+         "name": "passes against the correct implementation",
+         "input": {
+          "implementation": "memo.js",
+          "expected": "every test passes"
+         },
+         "code": "suite.expectPass(await suite.run(\"export function memoize(fn) {\\n  const cache = new Map();\\n  return (key) => {\\n    if (cache.has(key)) return cache.get(key);\\n    const value = fn(key);\\n    cache.set(key, value);\\n    return value;\\n  };\\n}\"), \"the correct implementation\");"
+        },
+        {
+         "name": "catches: never returns the cached value",
+         "input": {
+          "implementation": "memo.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function memoize(fn) {\\n  const cache = new Map();\\n  return (key) => {\\n    // cache lookup removed\\n    const value = fn(key);\\n    cache.set(key, value);\\n    return value;\\n  };\\n}\"), \"never returns the cached value\");"
+        },
+        {
+         "name": "catches: treats a cached undefined as a miss",
+         "input": {
+          "implementation": "memo.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function memoize(fn) {\\n  const cache = new Map();\\n  return (key) => {\\n    if (cache.get(key) !== undefined) return cache.get(key);\\n    const value = fn(key);\\n    cache.set(key, value);\\n    return value;\\n  };\\n}\"), \"treats a cached undefined as a miss\");"
+        },
+        {
+         "name": "catches: one cache shared by every memoized function",
+         "input": {
+          "implementation": "memo.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"const cache = new Map();\\nexport function memoize(fn) {\\n  return (key) => {\\n    if (cache.has(key)) return cache.get(key);\\n    const value = fn(key);\\n    cache.set(key, value);\\n    return value;\\n  };\\n}\"), \"one cache shared by every memoized function\");"
+        },
+        {
+         "name": "catches hidden bug 4",
+         "input": {
+          "implementation": "memo.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function memoize(fn) {\\n  let done = false;\\n  let first;\\n  return (key) => {\\n    if (!done) { first = fn(key); done = true; }\\n    return first;\\n  };\\n}\"), \"hidden bug 4\");"
+        }
+       ],
+       "hints": [
+        "`const spy = mock.fn((key) => key.length)` behaves like the function and counts its calls.",
+        "Call with the same key twice and assert `spy.mock.callCount()` is 1; call with two keys and expect 2.",
+        "Make the spy return `undefined` for one test, and memoize two different functions with the same key for another."
+       ],
+       "explanation": "A cache is invisible in return values: a memoize that never caches returns the right answers, only slower. Counting calls with `mock.fn` makes the caching observable. Two different keys catch the \"first result for everything\" bug; a spy returning `undefined` catches `get(key) !== undefined` used as the hit test; and memoizing two functions with the same key catches a cache that lives outside the factory, which is the closure lesson's per-instance state rule as a test.",
+       "format": "test-writing",
+       "skills": [
+        "functions-deep/applied-patterns",
+        "testing",
+        "memoization"
+       ],
+       "tier": "core",
+       "suite": {
+        "subject": "memo.js"
+       }
+      },
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/quiz-test-cannot-fail",
+       "type": "quiz",
+       "title": "A test that cannot fail",
+       "prompt": "```js\ntest('rejects an empty name', () => {\n  try {\n    validateName('');\n  } catch (err) {\n    assert.match(err.message, /empty/);\n  }\n});\n```\n`validateName('')` was broken last week and returned `true` instead of throwing. What did this test report?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "A pass, because no line of the test threw anything",
+        "A failure, because `assert.match` received no error",
+        "A failure, because `validateName` returned `true`",
+        "An error, because `err` is undefined outside `catch`"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "When `validateName` returns normally, which lines of the test run?"
+       ],
+       "explanation": "If nothing throws, the `catch` block never runs, so no assertion runs and the test passes. Write `assert.throws(() => validateName(''), /empty/)`, which fails when the call does not throw.",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
+      },
+      {
+       "id": "functions-deep/applied-patterns/testing-functions/explain-good-test",
+       "type": "written",
+       "title": "Explain it back: a test worth having",
+       "prompt": "Explain what a unit test checks about a function, and how you choose inputs so that the test would actually catch a bug.\n\nAnswer in 2–3 sentences in your own words, without looking back at the lesson. Then compare your answer with the checklist.",
+       "solution": "A unit test calls the function with inputs I choose and asserts on what it returns or throws, never on its logs. I pick inputs a realistic bug would get wrong: the edges of a range, a value that must round, an empty list, the error case. A suite like that lets me change the code later and trust it.",
+       "rubric": [
+        {
+         "id": "returned-value",
+         "label": "Says a test calls the function and asserts on what it returns or throws (`deepStrictEqual` for objects, `assert.throws` for errors), not on what it prints."
+        },
+        {
+         "id": "bug-driven-inputs",
+         "label": "Says inputs are chosen for the bugs they catch: boundaries, rounding, empty input, the error path."
+        },
+        {
+         "id": "why-refactor",
+         "label": "Says why: a suite that fails on plausible bugs is what lets you change the code later without fear."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Explain it as you would to a colleague who has never seen this: what happens, and why it matters."
+       ],
+       "explanation": "Writing the test first for each bug you can imagine is the habit; mutation testing (course 19) measures how many bugs a suite really catches.",
+       "xp": 20,
+       "tier": "core",
+       "skills": [
+        "functions-deep/applied-patterns"
+       ]
       }
      ]
     },
@@ -5363,10 +6035,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "pipe runs functions right to left, so it actually runs last",
-        "So requests rejected by authenticate or rateLimit are still logged. Otherwise attacks and throttling would be invisible.",
-        "Logging must happen before the clock starts",
-        "Order does not matter in a pipeline"
+        "Because `pipe` runs right to left, so it actually runs last",
+        "So rejected requests are logged too",
+        "Logging has to happen before the request clock starts",
+        "Order does not matter in a pipeline of independent steps"
        ],
        "answerIndex": 1,
        "hints": [
@@ -5380,30 +6052,6 @@
        ]
       },
       {
-       "id": "functions-deep/applied-patterns/systems-view/quiz-memoize-service",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "Which call is safe to memoize forever, with no expiry, in a long-running server?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "`getAccountBalance(userId)`",
-        "`slugify(title)`, a pure string transformation",
-        "`getExchangeRate(\"USD\", \"EUR\")`",
-        "`isFeatureEnabled(\"new-checkout\")`"
-       ],
-       "answerIndex": 1,
-       "hints": [
-        "Which of these can change while the server keeps running?"
-       ],
-       "explanation": "Memoizing is only safe forever for pure functions, where the same input always gives the same output: the `quiz-memoize-safe` rule from the closures lesson. Balances, exchange rates and flags change over time, so cached copies go stale. They need a TTL, or explicit invalidation when the data changes.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "memoization"
-       ]
-      },
-      {
        "id": "functions-deep/applied-patterns/systems-view/quiz-retry-idempotent",
        "type": "quiz",
        "title": "Quick check",
@@ -5411,40 +6059,16 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Retrying immediately, before the provider notices",
-        "Sending an idempotency key (for example the order id) so the provider performs the charge at most once, however many times the request arrives",
-        "Wrapping the call in try/catch",
-        "Retrying is never safe, so give up"
+        "Retrying immediately, before the provider notices the first call",
+        "An idempotency key, so the provider charges at most once",
+        "Wrapping the call in `try/catch` so the error is handled",
+        "Nothing: retrying a payment is never safe"
        ],
        "answerIndex": 1,
        "hints": [
         "What does a timeout tell you about whether the work happened?"
        ],
        "explanation": "A timeout means \"unknown\", not \"failed\". The work may already have happened. Retrying blindly can charge twice. An idempotency key lets the receiver recognize a repeat and return the original result. Retry wrappers should only wrap operations that are naturally idempotent or have been made idempotent.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/quiz-jitter",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "A database restarts and 5,000 clients all retry with exactly the same backoff: 100 ms, then 200 ms, then 400 ms. What problem does adding random jitter to each delay solve?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "It makes retries finish faster on average",
-        "It spreads the retries out over time, so they do not arrive as synchronized waves that overload the recovering database",
-        "It guarantees every retry succeeds",
-        "It removes the need for a retry limit"
-       ],
-       "answerIndex": 1,
-       "hints": [
-        "Picture all 5,000 clients on the same timeline."
-       ],
-       "explanation": "Identical schedules keep clients in lockstep. Each retry round becomes a spike of 5,000 requests at the same instant, known as a *thundering herd*. Random jitter scatters them across the window, so the server sees a steady trickle. The randomness is injected as a `random()` function, which keeps tests deterministic.",
        "skills": [
         "functions-deep/applied-patterns",
         "system-design",
@@ -5469,45 +6093,6 @@
         "functions-deep/applied-patterns",
         "system-design",
         "higher-order-functions"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/output-memo-hits",
-       "type": "output",
-       "title": "Predict the output",
-       "prompt": "A memoized price lookup in front of a slow service. Predict the output.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "let serviceCalls = 0;\nfunction fetchPrice(sku) {\n  serviceCalls += 1;\n  return sku.length * 100;\n}\nfunction memoize(fn) {\n  const cache = {};\n  return (key) => {\n    if (!(key in cache)) cache[key] = fn(key);\n    return cache[key];\n  };\n}\nconst price = memoize(fetchPrice);\nconsole.log(price('pen'), price('pen'), price('marker'), price('pen'));\nconsole.log('service calls: ' + serviceCalls);",
-       "expected": "300 300 600 300\nservice calls: 2",
-       "hints": [
-        "The cache is keyed by sku.",
-        "Count the distinct skus."
-       ],
-       "explanation": "Only the first lookup of each sku reaches the \"service\". The second and fourth `pen` calls are cache hits. Four requests cost two service calls: a 50% hit rate. A cache tier in front of a database works the same way. The hit rate decides how much load the database is spared.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "memoization"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/output-retry-log",
-       "type": "output",
-       "title": "Predict the output",
-       "prompt": "A retry wrapper around a flaky dependency. Predict the output.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "function retry(fn, attempts) {\n  let lastError;\n  for (let i = 1; i <= attempts; i++) {\n    try {\n      return fn(i);\n    } catch (err) {\n      console.log('attempt ' + i + ' failed: ' + err.message);\n      lastError = err;\n    }\n  }\n  throw lastError;\n}\nconst flaky = (n) => {\n  if (n < 3) throw new Error('timeout');\n  return 'ok on ' + n;\n};\nconsole.log(retry(flaky, 5));\ntry {\n  retry(() => { throw new Error('down'); }, 2);\n} catch (err) {\n  console.log('gave up: ' + err.message);\n}",
-       "expected": "attempt 1 failed: timeout\nattempt 2 failed: timeout\nok on 3\nattempt 1 failed: down\nattempt 2 failed: down\ngave up: down",
-       "hints": [
-        "return inside the loop ends the function immediately."
-       ],
-       "explanation": "The first call fails twice, then succeeds on attempt 3, and the loop returns at once without using attempts 4 and 5. The second call fails both of its attempts and rethrows the last error to the caller. A retry wrapper must stop on success and must eventually give up, because an endless retry loop turns a short outage into a self-inflicted one.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "reliability"
        ]
       },
       {
@@ -5550,41 +6135,6 @@
        ]
       },
       {
-       "id": "functions-deep/applied-patterns/systems-view/with-timing",
-       "type": "code",
-       "title": "Timing wrapper with an injected clock",
-       "prompt": "Export `withTiming(fn, now, record)`. It returns a function that takes any arguments, calls `fn` with them, and returns its result. It calls `record(durationMs)` with `now()` after minus `now()` before, **even when `fn` throws**. In that case the error must still reach the caller. Use the injected `now`, never `Date.now`.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function withTiming(fn, now, record) {\n  // your code here\n}\n",
-       "solution": "export function withTiming(fn, now, record) {\n  return function (...args) {\n    const start = now();\n    try {\n      return fn(...args);\n    } finally {\n      record(now() - start);\n    }\n  };\n}",
-       "tests": [
-        {
-         "name": "returns the result and records duration",
-         "code": "assert.equal(typeof mod.withTiming, 'function', 'export withTiming'); let t = 100; const seen = []; const timed = mod.withTiming((a, b) => { t += 25; return a * b; }, () => t, (ms) => seen.push(ms)); assert.equal(timed(6, 7), 42); assert.deepStrictEqual(seen, [25]);"
-        },
-        {
-         "name": "records failures and rethrows",
-         "code": "let t = 0; const seen = []; const timed = mod.withTiming(() => { t += 90; throw new Error('db down'); }, () => t, (ms) => seen.push(ms)); assert.throws(() => timed(), /db down/); assert.deepStrictEqual(seen, [90]);"
-        },
-        {
-         "name": "forwards every argument",
-         "code": "const timed = mod.withTiming((...xs) => xs.join('-'), () => 0, () => {}); assert.equal(timed('a', 'b', 'c'), 'a-b-c');"
-        }
-       ],
-       "hints": [
-        "Return a new function that uses rest parameters for its arguments.",
-        "try { return fn(...args) } finally { record(...) } covers both paths."
-       ],
-       "explanation": "The wrapper keeps the call shape unchanged through rest and spread, so it can be applied to any function without callers noticing. `finally` runs on both return and throw, so slow failures are measured too. Leaving them out would make latency dashboards look healthier than reality. Injecting `now` makes the measurement exact in tests.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "observability"
-       ]
-      },
-      {
        "id": "functions-deep/applied-patterns/systems-view/memoize-service-call",
        "type": "code",
        "title": "Memoize a multi-argument service call",
@@ -5618,76 +6168,6 @@
         "functions-deep/applied-patterns",
         "system-design",
         "memoization"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/memoize-ttl",
-       "type": "code",
-       "title": "Memoize with a TTL",
-       "prompt": "Service data changes, so cached values must expire. Export `memoizeTtl(fn, ttlMs, now)`. It returns a function of **one** argument `key` that caches `fn(key)` along with the time it was stored, read from the injected `now()`. If the cached entry is younger than `ttlMs` (`now() - storedAt < ttlMs`), return it. Otherwise call `fn` again and store the fresh value and time.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function memoizeTtl(fn, ttlMs, now) {\n  // your code here\n}\n",
-       "solution": "export function memoizeTtl(fn, ttlMs, now) {\n  const cache = {};\n  return function (key) {\n    const entry = cache[key];\n    if (entry && now() - entry.storedAt < ttlMs) return entry.value;\n    const value = fn(key);\n    cache[key] = { value, storedAt: now() };\n    return value;\n  };\n}",
-       "tests": [
-        {
-         "name": "hits within the TTL",
-         "code": "assert.equal(typeof mod.memoizeTtl, 'function', 'export memoizeTtl'); let t = 0; let calls = 0; const get = mod.memoizeTtl((k) => { calls += 1; return k + calls; }, 1000, () => t); assert.equal(get('a'), 'a1'); t = 999; assert.equal(get('a'), 'a1'); assert.equal(calls, 1);"
-        },
-        {
-         "name": "expires at the TTL",
-         "code": "let t = 0; let calls = 0; const get = mod.memoizeTtl((k) => { calls += 1; return k + calls; }, 1000, () => t); get('a'); t = 1000; assert.equal(get('a'), 'a2'); t = 1500; assert.equal(get('a'), 'a2'); t = 2000; assert.equal(get('a'), 'a3');"
-        },
-        {
-         "name": "keys expire independently",
-         "code": "let t = 0; let calls = 0; const get = mod.memoizeTtl((k) => { calls += 1; return k + calls; }, 100, () => t); get('a'); t = 50; get('b'); t = 120; assert.equal(get('a'), 'a3'); assert.equal(get('b'), 'b2');"
-        }
-       ],
-       "hints": [
-        "Store objects like { value, storedAt } in the cache.",
-        "Compare now() - storedAt with ttlMs. Exactly ttlMs old counts as expired."
-       ],
-       "explanation": "Keeping the store time next to each value turns a forever cache into one that bounds staleness. No reader sees data older than `ttlMs`. That is the deal a cache tier makes: a little staleness in exchange for far fewer calls to the slow service. Because the clock is injected, the test can jump to exactly 999 ms and 1000 ms to pin down the boundary.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "caching"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/retry-sync",
-       "type": "code",
-       "title": "Retry wrapper",
-       "prompt": "Export `withRetry(fn, attempts)`. It returns a new function that calls `fn` with the same arguments up to `attempts` times. It returns the first successful result and stops right away. If every attempt throws, it rethrows the **last** error.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function withRetry(fn, attempts) {\n  // your code here\n}\n",
-       "solution": "export function withRetry(fn, attempts) {\n  return function (...args) {\n    let lastError;\n    for (let i = 0; i < attempts; i++) {\n      try {\n        return fn(...args);\n      } catch (err) {\n        lastError = err;\n      }\n    }\n    throw lastError;\n  };\n}",
-       "tests": [
-        {
-         "name": "succeeds after failures",
-         "code": "assert.equal(typeof mod.withRetry, 'function', 'export withRetry'); let calls = 0; const f = mod.withRetry((x) => { calls += 1; if (calls < 3) throw new Error('flake'); return x * 2; }, 5); assert.equal(f(21), 42); assert.equal(calls, 3);"
-        },
-        {
-         "name": "gives up with the last error",
-         "code": "let calls = 0; const f = mod.withRetry(() => { calls += 1; throw new Error('fail ' + calls); }, 3); assert.throws(() => f(), /fail 3/); assert.equal(calls, 3);"
-        },
-        {
-         "name": "one call when the first works",
-         "code": "let calls = 0; const f = mod.withRetry(() => { calls += 1; return 'ok'; }, 4); assert.equal(f(), 'ok'); assert.equal(calls, 1);"
-        }
-       ],
-       "hints": [
-        "Return a wrapper function; put the loop inside it.",
-        "return inside try exits on success; remember the error in catch."
-       ],
-       "explanation": "It is a higher-order wrapper: the policy (how many tries) is fixed when the wrapper is created, and each call gets its own fresh loop. Surfacing the last error gives operators the most recent diagnosis. The call-count tests capture the two duties of any retry policy: stop as soon as something works, and give up after a bounded number of tries.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "reliability"
        ]
       },
       {
@@ -5750,123 +6230,6 @@
        ]
       },
       {
-       "id": "functions-deep/applied-patterns/systems-view/full-jitter",
-       "type": "code",
-       "title": "Backoff with full jitter",
-       "prompt": "Export `jitteredDelay(baseMs, attempt, maxMs, random)`. Compute the capped exponential delay `Math.min(maxMs, baseMs * 2 ** attempt)`, then return `Math.floor(random() * cap)`, which is a whole number from 0 up to (but not including) the cap. `random` is an injected function returning a number in `[0, 1)`. Never call `Math.random` directly.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function jitteredDelay(baseMs, attempt, maxMs, random) {\n  // your code here\n}\n",
-       "solution": "export function jitteredDelay(baseMs, attempt, maxMs, random) {\n  const cap = Math.min(maxMs, baseMs * 2 ** attempt);\n  return Math.floor(random() * cap);\n}",
-       "tests": [
-        {
-         "name": "scales random by the exponential cap",
-         "code": "assert.equal(typeof mod.jitteredDelay, 'function', 'export jitteredDelay'); assert.equal(mod.jitteredDelay(100, 0, 10000, () => 0.5), 50); assert.equal(mod.jitteredDelay(100, 3, 10000, () => 0.5), 400);"
-        },
-        {
-         "name": "respects the max",
-         "code": "assert.equal(mod.jitteredDelay(100, 10, 2000, () => 0.999), 1998);"
-        },
-        {
-         "name": "zero random means no wait",
-         "code": "assert.equal(mod.jitteredDelay(100, 4, 5000, () => 0), 0);"
-        },
-        {
-         "name": "different clients spread out",
-         "code": "const delays = [0.1, 0.4, 0.9].map((r) => mod.jitteredDelay(200, 2, 5000, () => r)); assert.deepStrictEqual(delays, [80, 320, 720]);"
-        }
-       ],
-       "hints": [
-        "Compute the cap first, exactly as in the backoff schedule.",
-        "Multiply by random(), then Math.floor."
-       ],
-       "explanation": "Full jitter picks a uniformly random wait below the exponential cap, so thousands of clients that failed together come back spread across the window instead of as one spike. Taking `random` as a parameter is dependency injection, as in the pure-functions lesson. Production passes `Math.random`, and tests pass fixed values, which makes the results exact.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/retry-if",
-       "type": "code",
-       "title": "Retry only retryable errors",
-       "prompt": "Some failures are worth retrying (a timeout) and some are not (a bad request). Export `withRetryIf(fn, attempts, isRetryable)`. It returns a function that calls `fn` with the same arguments up to `attempts` times. On a throw, if `isRetryable(err)` is false, rethrow **immediately** without more attempts. Otherwise keep trying, and after the last attempt rethrow the last error.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function withRetryIf(fn, attempts, isRetryable) {\n  // your code here\n}\n",
-       "solution": "export function withRetryIf(fn, attempts, isRetryable) {\n  return function (...args) {\n    let lastError;\n    for (let i = 0; i < attempts; i++) {\n      try {\n        return fn(...args);\n      } catch (err) {\n        if (!isRetryable(err)) throw err;\n        lastError = err;\n      }\n    }\n    throw lastError;\n  };\n}",
-       "tests": [
-        {
-         "name": "retries retryable errors",
-         "code": "assert.equal(typeof mod.withRetryIf, 'function', 'export withRetryIf'); let calls = 0; const f = mod.withRetryIf(() => { calls += 1; if (calls < 2) throw new Error('timeout'); return 'ok'; }, 3, (e) => e.message === 'timeout'); assert.equal(f(), 'ok'); assert.equal(calls, 2);"
-        },
-        {
-         "name": "stops at once on a permanent error",
-         "code": "let calls = 0; const f = mod.withRetryIf(() => { calls += 1; throw new Error('bad request'); }, 5, (e) => e.message === 'timeout'); assert.throws(() => f(), /bad request/); assert.equal(calls, 1);"
-        },
-        {
-         "name": "exhausts attempts on persistent retryable errors",
-         "code": "let calls = 0; const f = mod.withRetryIf(() => { calls += 1; throw new Error('timeout'); }, 3, () => true); assert.throws(() => f(), /timeout/); assert.equal(calls, 3);"
-        },
-        {
-         "name": "forwards arguments",
-         "code": "const f = mod.withRetryIf((a, b) => a + b, 2, () => true); assert.equal(f(2, 3), 5);"
-        }
-       ],
-       "hints": [
-        "Start from the withRetry loop.",
-        "Inside catch, ask isRetryable(err) before deciding to loop again."
-       ],
-       "explanation": "The classifier is a callback, so the wrapper stays generic while the policy lives with the caller. Rethrowing permanent errors at once saves pointless load and gives the caller a fast, honest answer: retrying a 400 Bad Request just triples the traffic. This split between retryable and permanent errors is the first question in any retry design.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/fixed-window-limiter",
-       "type": "code",
-       "title": "Fixed-window rate limiter",
-       "prompt": "`makeLimiter` in the closures lesson allowed N calls in total. A real API resets the allowance every time window. Export `createRateLimiter(limit, windowMs, now)`, which returns `{ tryAcquire }`. `tryAcquire()` returns `true` and counts the call if fewer than `limit` calls have been allowed in the current window, and returns `false` otherwise. The window is `Math.floor(now() / windowMs)`, and the count resets when the window number changes.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function createRateLimiter(limit, windowMs, now) {\n  // your code here\n}\n",
-       "solution": "export function createRateLimiter(limit, windowMs, now) {\n  let window = null;\n  let used = 0;\n  return {\n    tryAcquire() {\n      const current = Math.floor(now() / windowMs);\n      if (current !== window) {\n        window = current;\n        used = 0;\n      }\n      if (used >= limit) return false;\n      used += 1;\n      return true;\n    },\n  };\n}",
-       "tests": [
-        {
-         "name": "allows up to the limit per window",
-         "code": "assert.equal(typeof mod.createRateLimiter, 'function', 'export createRateLimiter'); let t = 0; const rl = mod.createRateLimiter(2, 1000, () => t); assert.equal(rl.tryAcquire(), true); assert.equal(rl.tryAcquire(), true); assert.equal(rl.tryAcquire(), false);"
-        },
-        {
-         "name": "resets in the next window",
-         "code": "let t = 500; const rl = mod.createRateLimiter(1, 1000, () => t); assert.equal(rl.tryAcquire(), true); t = 999; assert.equal(rl.tryAcquire(), false); t = 1000; assert.equal(rl.tryAcquire(), true); assert.equal(rl.tryAcquire(), false);"
-        },
-        {
-         "name": "limiters are independent",
-         "code": "const a = mod.createRateLimiter(1, 1000, () => 0); const b = mod.createRateLimiter(1, 1000, () => 0); assert.equal(a.tryAcquire(), true); assert.equal(b.tryAcquire(), true);"
-        },
-        {
-         "name": "rejections do not use up the allowance",
-         "code": "let t = 0; const rl = mod.createRateLimiter(1, 100, () => t); rl.tryAcquire(); rl.tryAcquire(); rl.tryAcquire(); t = 100; assert.equal(rl.tryAcquire(), true);"
-        }
-       ],
-       "hints": [
-        "Keep the current window number and a used count in closure variables.",
-        "When the window number changes, reset the count before checking it."
-       ],
-       "explanation": "Two closure variables, the window id and a count, are enough for a rate limiter. Integer-dividing the injected clock maps every instant to a window, so the reset happens without any timer. Fixed windows have a known weakness: a burst at 0:59 plus another at 1:00 lets through twice the limit within a second. That is why sliding windows and token buckets exist. The closure shape stays the same.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "rate-limiting"
-       ]
-      },
-      {
        "id": "functions-deep/applied-patterns/systems-view/onion-chain",
        "type": "code",
        "title": "Express-style middleware chain",
@@ -5905,94 +6268,6 @@
         "system-design",
         "higher-order-functions"
        ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/circuit-breaker-challenge",
-       "type": "code",
-       "title": "Challenge: circuit breaker",
-       "prompt": "When a dependency is down, retrying every request just piles on load. A **circuit breaker** wraps a function and stops calling it for a while after repeated failures.\n\nExport `createBreaker(fn, { threshold, cooldownMs, now })`, which returns `{ call, state }`:\n\n- **closed** (the start): `call(...args)` runs `fn(...args)`. A success resets the consecutive-failure count and returns the result. A throw adds 1 to the count and rethrows. When the count reaches `threshold`, the breaker becomes **open** and remembers `openedAt = now()`.\n- **open**: while `now() - openedAt < cooldownMs`, `call` throws `new Error('circuit open')` **without calling fn**.\n- After the cooldown, the next `call` is a single trial (**half-open**). If `fn` succeeds, the breaker closes, the count resets and the result is returned. If it throws, the breaker opens again with a new `openedAt = now()` and the error is rethrown.\n- `state()` returns `'closed'`, `'open'` or `'half-open'`. Report `'half-open'` when the breaker is open and the cooldown has elapsed, meaning the next call would be a trial.\n\n`now` is an injected clock. Do not use real time.",
-       "difficulty": 3,
-       "xp": 35,
-       "language": "js",
-       "starter": "export function createBreaker(fn, { threshold, cooldownMs, now }) {\n  // your code here\n}\n",
-       "solution": "export function createBreaker(fn, { threshold, cooldownMs, now }) {\n  let open = false;\n  let failures = 0;\n  let openedAt = 0;\n\n  function state() {\n    if (!open) return 'closed';\n    return now() - openedAt >= cooldownMs ? 'half-open' : 'open';\n  }\n\n  function call(...args) {\n    const current = state();\n    if (current === 'open') throw new Error('circuit open');\n    try {\n      const result = fn(...args);\n      open = false;\n      failures = 0;\n      return result;\n    } catch (err) {\n      if (current === 'half-open') {\n        openedAt = now();\n      } else {\n        failures += 1;\n        if (failures >= threshold) {\n          open = true;\n          openedAt = now();\n        }\n      }\n      throw err;\n    }\n  }\n\n  return { call, state };\n}",
-       "tests": [
-        {
-         "name": "closed passes results through",
-         "code": "assert.equal(typeof mod.createBreaker, 'function', 'export createBreaker'); const b = mod.createBreaker((x) => x + 1, { threshold: 2, cooldownMs: 100, now: () => 0 }); assert.equal(b.call(1), 2); assert.equal(b.state(), 'closed');"
-        },
-        {
-         "name": "opens after threshold consecutive failures",
-         "code": "let t = 0; let calls = 0; const b = mod.createBreaker(() => { calls += 1; throw new Error('down'); }, { threshold: 3, cooldownMs: 100, now: () => t }); for (let i = 0; i < 3; i++) assert.throws(() => b.call(), /down/); assert.equal(b.state(), 'open'); assert.throws(() => b.call(), /circuit open/); assert.equal(calls, 3, 'fn must not run while open');"
-        },
-        {
-         "name": "a success resets the failure count",
-         "code": "let fail = true; const b = mod.createBreaker(() => { if (fail) throw new Error('x'); return 'ok'; }, { threshold: 2, cooldownMs: 100, now: () => 0 }); assert.throws(() => b.call()); fail = false; b.call(); fail = true; assert.throws(() => b.call()); assert.equal(b.state(), 'closed');"
-        },
-        {
-         "name": "half-open trial success closes",
-         "code": "let t = 0; let fail = true; const b = mod.createBreaker(() => { if (fail) throw new Error('down'); return 'back'; }, { threshold: 1, cooldownMs: 100, now: () => t }); assert.throws(() => b.call(), /down/); t = 99; assert.equal(b.state(), 'open'); t = 100; assert.equal(b.state(), 'half-open'); fail = false; assert.equal(b.call(), 'back'); assert.equal(b.state(), 'closed');"
-        },
-        {
-         "name": "half-open trial failure reopens with a new cooldown",
-         "code": "let t = 0; let calls = 0; const b = mod.createBreaker(() => { calls += 1; throw new Error('still down'); }, { threshold: 1, cooldownMs: 100, now: () => t }); assert.throws(() => b.call()); t = 150; assert.throws(() => b.call(), /still down/); assert.equal(calls, 2); assert.equal(b.state(), 'open'); t = 200; assert.throws(() => b.call(), /circuit open/); assert.equal(calls, 2); t = 250; assert.equal(b.state(), 'half-open');"
-        },
-        {
-         "name": "forwards arguments",
-         "code": "const b = mod.createBreaker((a, c) => a * c, { threshold: 1, cooldownMs: 10, now: () => 0 }); assert.equal(b.call(6, 7), 42);"
-        }
-       ],
-       "hints": [
-        "Keep three closure variables: whether the breaker is open, the consecutive-failure count and openedAt.",
-        "Write state() first. \"half-open\" is just \"open, and the cooldown has passed\".",
-        "In call, check state() once at the top: refuse while open, otherwise run fn and update the variables in try and catch, handling a half-open trial failure separately."
-       ],
-       "explanation": "The breaker is a small state machine kept in a closure. Its three states are derived from two facts, open or not and how long ago it opened, so the injected clock moves it from open to half-open without any timer. Refusing calls while open sheds load from a struggling dependency and fails fast for callers, and the single trial probes for recovery. It combines this course's wrapper pattern, private closure state and injected effects, and it is a standard reliability component in microservice systems.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
-       "id": "functions-deep/applied-patterns/systems-view/cooldown-guard",
-       "type": "code",
-       "title": "Cooldown guard after an error",
-       "prompt": "A webhook sender must not hammer a partner's server after an error. Export `withCooldown(fn, cooldownMs, now)`. It returns a function that forwards its arguments to `fn` and returns the result. If `fn` throws, remember `now()` and rethrow. For the next `cooldownMs` milliseconds (while `now() - failedAt < cooldownMs`), calls throw `new Error('cooling down')` **without calling fn**. After that, calls go through again. Successes do not change anything.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function withCooldown(fn, cooldownMs, now) {\n  // your code here\n}\n",
-       "solution": "export function withCooldown(fn, cooldownMs, now) {\n  let failedAt = null;\n  return function (...args) {\n    if (failedAt !== null && now() - failedAt < cooldownMs) throw new Error('cooling down');\n    try {\n      return fn(...args);\n    } catch (err) {\n      failedAt = now();\n      throw err;\n    }\n  };\n}",
-       "tests": [
-        {
-         "name": "passes calls through normally",
-         "code": "assert.equal(typeof mod.withCooldown, 'function', 'export withCooldown'); const send = mod.withCooldown((x) => 'sent ' + x, 1000, () => 0); assert.equal(send('a'), 'sent a'); assert.equal(send('b'), 'sent b');"
-        },
-        {
-         "name": "blocks during the cooldown without calling fn",
-         "code": "let t = 0; let calls = 0; let fail = true; const send = mod.withCooldown(() => { calls += 1; if (fail) throw new Error('503'); return 'ok'; }, 1000, () => t); assert.throws(() => send(), /503/); t = 999; fail = false; assert.throws(() => send(), /cooling down/); assert.equal(calls, 1);"
-        },
-        {
-         "name": "allows calls again after the cooldown",
-         "code": "let t = 0; let fail = true; const send = mod.withCooldown(() => { if (fail) throw new Error('503'); return 'ok'; }, 1000, () => t); assert.throws(() => send()); fail = false; t = 1000; assert.equal(send(), 'ok');"
-        },
-        {
-         "name": "a new failure starts a new cooldown",
-         "code": "let t = 0; const send = mod.withCooldown(() => { throw new Error('503'); }, 100, () => t); assert.throws(() => send(), /503/); t = 100; assert.throws(() => send(), /503/); t = 150; assert.throws(() => send(), /cooling down/); t = 200; assert.throws(() => send(), /503/);"
-        }
-       ],
-       "hints": [
-        "One closure variable, failedAt, starting as null.",
-        "Check the cooldown before calling fn; set failedAt in catch."
-       ],
-       "explanation": "This is a simpler relative of the circuit breaker, for a different problem. One failure triggers a fixed quiet period, so there is no counting and no trial state. It uses the same toolkit: a wrapper that preserves the call shape, private state in a closure and an injected clock. The breaker adds a failure threshold and a probing trial on top of this idea.",
-       "skills": [
-        "functions-deep/applied-patterns",
-        "system-design",
-        "closures"
-       ],
-       "reviewOf": "functions-deep/applied-patterns/systems-view/circuit-breaker-challenge"
       },
       {
        "id": "functions-deep/applied-patterns/systems-view/review-memoize-everything",
@@ -7273,128 +7548,6 @@
         "functions-deep/practice-lab",
         "reliability"
        ]
-      },
-      {
-       "id": "functions-deep/practice-lab/fill-in/fill-vocab-functions",
-       "title": "Function vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "These are the three key terms of the Higher-Order Functions module."
-       ],
-       "explanation": "Higher-order functions accept or return functions, callbacks are the functions handed to them, and closures are what let returned functions keep their configuration and state.",
-       "type": "fill",
-       "template": "A function that takes or returns another function is called a ___-order function. A function passed in to be called later is a ___. A function that remembers variables from the scope where it was created forms a ___.",
-       "blanks": [
-        [
-         "higher"
-        ],
-        [
-         "callback"
-        ],
-        [
-         "closure"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "functions-deep/practice-lab",
-        "higher-order-functions",
-        "closures"
-       ]
-      },
-      {
-       "id": "functions-deep/practice-lab/fill-in/fill-vocab-recursion",
-       "title": "Recursion vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Think of the error message \"Maximum call stack size exceeded\"."
-       ],
-       "explanation": "The base case ends the recursion. Every pending call waits on the call stack, so endless recursion eventually overflows it.",
-       "type": "fill",
-       "template": "Every recursive function needs a ___ case that returns without calling itself. Each call adds a frame to the call ___, and if recursion never stops you get a stack ___ error.",
-       "blanks": [
-        [
-         "base"
-        ],
-        [
-         "stack"
-        ],
-        [
-         "overflow"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "functions-deep/practice-lab",
-        "recursion"
-       ]
-      },
-      {
-       "id": "functions-deep/practice-lab/fill-in/fill-vocab-purity",
-       "title": "Purity vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "The Pure Functions lesson uses all three words."
-       ],
-       "explanation": "Side effects reach outside the function. Determinism means the inputs fully decide the output. Mutation changes existing data, which is the most common hidden side effect.",
-       "type": "fill",
-       "template": "Mutating an argument, writing a log line, or reading the clock are all side ___. A pure function returns the same output for the same input, so it is ___. Changing data in place instead of making a copy is called ___.",
-       "blanks": [
-        [
-         "effects"
-        ],
-        [
-         "deterministic",
-         "predictable"
-        ],
-        [
-         "mutation",
-         "mutating"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "functions-deep/practice-lab",
-        "immutability"
-       ]
-      },
-      {
-       "id": "functions-deep/practice-lab/fill-in/fill-vocab-systems",
-       "title": "Service wrapper vocabulary",
-       "prompt": "Fill each blank with one word or abbreviation.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Think of the systems-view lesson: backoff, memoize with expiry, and the breaker states."
-       ],
-       "explanation": "Jitter spreads retries out over time. A TTL keeps a cache from serving stale data forever. An open breaker rejects calls immediately until its cooldown passes.",
-       "type": "fill",
-       "template": "A random spread added to retry delays so clients do not retry in lockstep is called ___. The expiry time on a cache entry is its ___. A circuit breaker that is failing fast without calling the dependency is in the ___ state.",
-       "blanks": [
-        [
-         "jitter"
-        ],
-        [
-         "ttl",
-         "time-to-live",
-         "time to live"
-        ],
-        [
-         "open"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "functions-deep/practice-lab",
-        "reliability",
-        "system-design"
-       ]
       }
      ]
     },
@@ -8330,7 +8483,7 @@
          "text": "`map` returns a **new** array with one result per element. So start with an empty output array and a loop over the input.",
          "question": "Inside the loop, what do you push onto the output array?",
          "options": [
-          "`arr[i]`",
+          "`arr[i]` itself, unchanged",
           "`fn(arr[i], i)`",
           "`fn`"
          ],
@@ -8413,7 +8566,7 @@
          "text": "The wrapper needs memory between calls, so it is a closure. Two pieces of state are needed: whether `fn` has run, and what it returned.",
          "question": "Why not just check `if (result !== undefined)` instead of keeping a separate flag?",
          "options": [
-          "It would be slower",
+          "It would be slower: comparing with `undefined` on every call costs more than reading a boolean",
           "`fn` might legitimately return `undefined`, and then it would run again",
           "Closures cannot hold undefined"
          ],
@@ -8808,6 +8961,223 @@
         "functions-deep/practice-lab",
         "rate-limiting",
         "closures"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "generators-iterators",
+     "title": "Extra: generators and iterators",
+     "explanation": "\n## Functions that pause\n\nEverything in this course so far runs to completion when you call it. A **generator function** (\\`function*\\`) can pause in the middle and hand out a value with \\`yield\\`, then continue where it stopped the next time someone asks. This is optional material: you will meet generators in streaming APIs, paginated SDK clients (\\`for await (const page of client.list())\\`) and test-data builders, but CRUD code rarely needs you to write one.\n\n### Worked example: a range you can spread\n\n\\`\\`\\`js\nfunction* range(start, end) {\n  for (let n = start; n < end; n++) {\n    yield n;              // hand out n, pause here\n  }\n}\n\nconst it = range(1, 4);   // nothing in the body has run yet\nit.next();                // { value: 1, done: false }\n[...range(1, 4)];         // [1, 2, 3]\n\\`\\`\\`\n\nLine by line: calling \\`range(1, 4)\\` returns a **generator object** without running any of the body. Each \\`next()\\` runs the body until the next \\`yield\\`, returns \\`{ value, done: false }\\`, and freezes the local variables (the closure idea again, kept alive between calls). When the body finishes, \\`next()\\` returns \\`{ value: undefined, done: true }\\`.\n\n### The iterator protocol\n\n\\`for...of\\`, spread and destructuring all work on **iterables**: objects with a \\`[Symbol.iterator]()\\` method that returns an iterator (an object with \\`next()\\`). A generator object is both, which is why \\`[...range(1, 4)]\\` works. Your own objects become iterable by defining \\`*[Symbol.iterator]() { ... }\\` as a generator method.\n\n### Laziness\n\nA generator computes each value only when asked, so it can describe an endless sequence (all ids, all pages) as long as the consumer stops: \\`take(ids(), 3)\\` pulls three values and never asks for a fourth.\n\n### Common mistakes\n\n- Expecting the body to run at call time: \\`const g = gen()\\` logs nothing until \\`g.next()\\`.\n- Spreading the same generator object twice: the second spread is empty, because a generator object is used up. Call the function again for a fresh one.\n- Spreading an endless generator: \\`[...ids()]\\` never finishes.\n",
+     "exercises": [
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/quiz-generator-call",
+       "type": "quiz",
+       "title": "When does the body run",
+       "prompt": "```js\nfunction* steps() {\n  console.log('start');\n  yield 1;\n}\nconst g = steps();\n```\nWhat has been logged once this code has run?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Nothing yet",
+        "`'start'`",
+        "`'start'`, then `1`",
+        "It throws: `steps` needs `new`"
+       ],
+       "answerIndex": 0,
+       "hints": [],
+       "explanation": "Calling a generator function only creates the generator object. The body, including the `console.log`, runs on the first `g.next()`, and pauses at `yield 1`.",
+       "skills": [
+        "functions-deep/practice-lab"
+       ]
+      },
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/output-pause-resume",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "function* tickets() {\n  let n = 100;\n  while (true) {\n    const skip = yield n;\n    n += skip ? 2 : 1;\n  }\n}\nconst g = tickets();\nconsole.log(g.next().value);\nconsole.log(g.next().value);\nconsole.log(g.next(true).value);\nconst again = tickets();\nconsole.log(again.next().value, g.next().value);",
+       "expected": "100\n101\n103\n100 104",
+       "hints": [
+        "The value passed to `next(x)` becomes the result of the paused `yield` expression.",
+        "A second generator object has its own `n`."
+       ],
+       "explanation": "The first `next()` runs to the first `yield` and hands out 100. The second resumes with `skip` undefined, so `n` becomes 101. `next(true)` makes the paused `yield` evaluate to `true`, so `n` jumps by 2 to 103. `again` is a fresh generator with its own `n` (100), while `g` continues from 103 to 104.",
+       "skills": [
+        "functions-deep/practice-lab"
+       ]
+      },
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/gen-countdown",
+       "type": "code",
+       "title": "Countdown generator",
+       "prompt": "Export a generator function `countdown(n)` that yields `n, n - 1, …, 1` (nothing for n < 1). The tests spread it: `[...countdown(3)]` → `[3, 2, 1]`. Also export `countdownArray(n)` that returns `[...countdown(n)]`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function* countdown(n) {\n  // yield n, n - 1, ..., 1\n}\n\nexport function countdownArray(n) {\n  return [...countdown(n)];\n}\n",
+       "solution": "export function* countdown(n) {\n  for (let i = n; i >= 1; i--) yield i;\n}\n\nexport function countdownArray(n) {\n  return [...countdown(n)];\n}\n",
+       "tests": [
+        {
+         "name": "countdownArray(3) → [3,2,1]",
+         "input": [
+          3
+         ],
+         "code": "\n      assert.equal(typeof mod.countdownArray, 'function', 'export a function named countdownArray');\n      const got = mod.countdownArray(...[3]);\n      assert.deepStrictEqual(got, [3,2,1]);\n    "
+        },
+        {
+         "name": "countdownArray(1) → [1]",
+         "input": [
+          1
+         ],
+         "code": "\n      assert.equal(typeof mod.countdownArray, 'function', 'export a function named countdownArray');\n      const got = mod.countdownArray(...[1]);\n      assert.deepStrictEqual(got, [1]);\n    "
+        },
+        {
+         "name": "countdownArray(0) → []",
+         "input": [
+          0
+         ],
+         "code": "\n      assert.equal(typeof mod.countdownArray, 'function', 'export a function named countdownArray');\n      const got = mod.countdownArray(...[0]);\n      assert.deepStrictEqual(got, []);\n    "
+        }
+       ],
+       "hints": [
+        "A `for` loop with `yield i` inside is all the body needs."
+       ],
+       "explanation": "Each `yield` hands one value to the spread and pauses the loop. When the loop ends the generator reports `done`, and the spread stops. For n < 1 the loop never runs, so the generator is empty.",
+       "skills": [
+        "functions-deep/practice-lab"
+       ]
+      },
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/walk-comments",
+       "type": "code",
+       "title": "Walk a comment thread",
+       "prompt": "A comment is `{ id, replies: [comment, ...] }`. Export a generator `walk(comment)` that yields every id in the thread, depth first: the comment itself, then each reply's whole thread in order. Use `yield*` to delegate to the recursive call.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function* walk(comment) {\n  // yield this id, then yield* each reply\n}\n",
+       "solution": "export function* walk(comment) {\n  yield comment.id;\n  for (const reply of comment.replies) {\n    yield* walk(reply);\n  }\n}\n",
+       "tests": [
+        {
+         "name": "walks a nested thread depth first",
+         "code": "assert.equal(typeof mod.walk, 'function', 'export walk'); const t = { id: 1, replies: [{ id: 2, replies: [{ id: 3, replies: [] }] }, { id: 4, replies: [] }] }; assert.deepStrictEqual([...mod.walk(t)], [1, 2, 3, 4]);"
+        },
+        {
+         "name": "a single comment",
+         "code": "assert.deepStrictEqual([...mod.walk({ id: 9, replies: [] })], [9]);"
+        },
+        {
+         "name": "is lazy: stops when the consumer stops",
+         "code": "let visited = 0; const make = (id, replies = []) => ({ get id() { visited++; return id; }, replies }); const t = make(1, [make(2), make(3), make(4)]); const g = mod.walk(t); g.next(); g.next(); assert.equal(visited, 2);"
+        }
+       ],
+       "hints": [
+        "Base case for free: a comment with no replies yields only its own id.",
+        "`yield* walk(reply)` yields every value of the recursive generator in place."
+       ],
+       "explanation": "The recursion from this course (one node, then the same function on each child) combines with `yield*`, which forwards every value of the inner generator. The consumer pulls ids one at a time, so a huge thread is never collected into an array unless someone spreads it, which is what the laziness test checks.",
+       "skills": [
+        "functions-deep/practice-lab"
+       ]
+      },
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/take-from",
+       "type": "code",
+       "title": "Take n from an endless sequence",
+       "prompt": "Export `take(iterable, n)` returning an array of the first `n` values of any iterable, without reading a value more than it needs (the tests pass an endless generator). Also export a generator `ids(start)` that yields `start, start + 1, …` forever.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function* ids(start) {\n  // forever\n}\n\nexport function take(iterable, n) {\n  // your code here\n}\n",
+       "solution": "export function* ids(start) {\n  for (let n = start; ; n++) yield n;\n}\n\nexport function take(iterable, n) {\n  const out = [];\n  if (n <= 0) return out;\n  for (const value of iterable) {\n    out.push(value);\n    if (out.length === n) break;\n  }\n  return out;\n}\n",
+       "tests": [
+        {
+         "name": "three ids from 100",
+         "code": "assert.equal(typeof mod.take, 'function', 'export take'); assert.deepStrictEqual(mod.take(mod.ids(100), 3), [100, 101, 102]);"
+        },
+        {
+         "name": "works on arrays too",
+         "code": "assert.deepStrictEqual(mod.take(['a', 'b', 'c'], 2), ['a', 'b']);"
+        },
+        {
+         "name": "n of 1 takes exactly one",
+         "code": "assert.deepStrictEqual(mod.take(['a', 'b'], 1), ['a']);"
+        },
+        {
+         "name": "n of 0 reads nothing",
+         "code": "let pulled = 0; function* counting() { for (;;) { pulled++; yield pulled; } } assert.deepStrictEqual(mod.take(counting(), 0), []); assert.equal(pulled, 0);"
+        },
+        {
+         "name": "reads exactly n values",
+         "code": "let pulled = 0; function* counting() { for (;;) { pulled++; yield pulled; } } mod.take(counting(), 4); assert.equal(pulled, 4);"
+        }
+       ],
+       "hints": [
+        "`for...of` works on any iterable; `break` stops pulling.",
+        "Check for n <= 0 before the loop, or the first value is read anyway."
+       ],
+       "explanation": "An endless generator is safe as long as the consumer stops: `break` inside `for...of` ends the iteration and tells the generator to finish. Checking `out.length === n` right after the push means the loop never asks for value n + 1, which matters when each value costs a network call (paged APIs).",
+       "skills": [
+        "functions-deep/practice-lab"
+       ]
+      },
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/iterable-cart",
+       "type": "code",
+       "title": "Make an object iterable",
+       "prompt": "Export `makeCart(lines)` where lines are `{ sku, qty }`. The returned object has `total()` (sum of qty) and is **iterable**: `for (const sku of cart)` and `[...cart]` give each sku once per unit, so `[{ sku: 'a', qty: 2 }]` iterates `'a', 'a'`. Define `*[Symbol.iterator]()` as a generator method.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function makeCart(lines) {\n  return {\n    total() {\n      // your code here\n    },\n    // *[Symbol.iterator]() { ... }\n  };\n}\n",
+       "solution": "export function makeCart(lines) {\n  return {\n    total() {\n      return lines.reduce((sum, l) => sum + l.qty, 0);\n    },\n    *[Symbol.iterator]() {\n      for (const line of lines) {\n        for (let i = 0; i < line.qty; i++) yield line.sku;\n      }\n    },\n  };\n}\n",
+       "tests": [
+        {
+         "name": "spreads one sku per unit",
+         "code": "assert.equal(typeof mod.makeCart, 'function', 'export makeCart'); const c = mod.makeCart([{ sku: 'a', qty: 2 }, { sku: 'b', qty: 1 }]); assert.deepStrictEqual([...c], ['a', 'a', 'b']);"
+        },
+        {
+         "name": "iterates again on a second spread",
+         "code": "const c = mod.makeCart([{ sku: 'x', qty: 1 }]); assert.deepStrictEqual([...c], ['x']); assert.deepStrictEqual([...c], ['x']);"
+        },
+        {
+         "name": "total sums quantities",
+         "code": "assert.equal(mod.makeCart([{ sku: 'a', qty: 2 }, { sku: 'b', qty: 3 }]).total(), 5);"
+        },
+        {
+         "name": "an empty cart iterates nothing",
+         "code": "assert.deepStrictEqual([...mod.makeCart([])], []); assert.equal(mod.makeCart([]).total(), 0);"
+        }
+       ],
+       "hints": [
+        "A method named `*[Symbol.iterator]()` is a generator, so `yield` works inside it.",
+        "Each spread calls `[Symbol.iterator]()` again, so you get a fresh generator every time."
+       ],
+       "explanation": "Spread and `for...of` call `obj[Symbol.iterator]()` and pull values until `done`. Making that method a generator gives you the iterator protocol for free, and because every spread calls it anew, the cart can be iterated any number of times, unlike a single generator object, which is used up after one pass.",
+       "skills": [
+        "functions-deep/practice-lab"
+       ]
+      },
+      {
+       "id": "functions-deep/practice-lab/generators-iterators/quiz-spread-twice",
+       "type": "quiz",
+       "title": "Spreading twice",
+       "prompt": "`const g = range(1, 4);` then `console.log([...g], [...g]);`. What prints?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`[ 1, 2, 3 ] []`",
+        "`[ 1, 2, 3 ] [ 1, 2, 3 ]`",
+        "`[] []`",
+        "It throws: a generator can be spread only once"
+       ],
+       "answerIndex": 0,
+       "hints": [],
+       "explanation": "A generator object remembers its position. The first spread drains it, and the second finds it already `done` and gets nothing, without an error. Call `range(1, 4)` again for a second pass, or make the object iterable as in the cart exercise.",
+       "skills": [
+        "functions-deep/practice-lab"
        ]
       }
      ]

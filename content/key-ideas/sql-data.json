@@ -1,0 +1,261 @@
+{
+  "course": "sql-data",
+  "modules": {
+    "queries": [
+      {
+        "id": "sql-data/queries/order-by-or-no-order",
+        "idea": "Rows have no order without ORDER BY; always sort, with a unique tie-breaker, when users see the order or you paginate.",
+        "why": "Unstable order causes duplicated and missing rows across pages.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/queries/select-basics"
+        ],
+        "exercises": [
+          "sql-data/queries/select-basics/limit-offset-page",
+          "sql-data/queries/select-basics/output-order-limit",
+          "sql-data/queries/select-basics/quiz-limit-offset",
+          "sql-data/queries/select-basics/explain-order-by",
+          "sql-data/queries/select-basics/challenge-newest-page",
+          "sql-data/queries/select-basics/order-two-keys",
+          "sql-data/queries/select-basics/param-limit",
+          "sql-data/queries/select-basics/limit-earliest"
+        ],
+        "laterCourses": [
+          "fullstack-crud/api-patterns/pagination",
+          "api-design/pagination-filtering/cursor-pagination",
+          "crud-lists"
+        ],
+        "sig": "ORDER BY"
+      },
+      {
+        "id": "sql-data/queries/null-is-unknown",
+        "idea": "NULL means unknown: = NULL never matches, use IS NULL; COUNT(col) skips NULLs while COUNT(*) does not.",
+        "why": "NULL logic silently drops rows from filters and reports.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "sql-data/queries/filtering-and-functions"
+        ],
+        "exercises": [
+          "sql-data/queries/filtering-and-functions/output-null-aggregates",
+          "sql-data/queries/filtering-and-functions/quiz-null-equals",
+          "sql-data/queries/filtering-and-functions/quiz-aggregates-null",
+          "sql-data/queries/filtering-and-functions/is-null",
+          "sql-data/queries/filtering-and-functions/explain-null-logic",
+          "sql-data/queries/filtering-and-functions/is-not-null",
+          "sql-data/queries/filtering-and-functions/count-star-vs-column",
+          "sql-data/queries/filtering-and-functions/count-filtered"
+        ],
+        "laterCourses": [
+          "sql-advanced/joins-mastery/self-and-anti-joins"
+        ],
+        "sig": "IS NULL|IS NOT NULL|= NULL|NULL (never|is unknown)"
+      },
+      {
+        "id": "sql-data/queries/where-vs-having",
+        "idea": "GROUP BY makes one row per group; WHERE filters rows before grouping and HAVING filters groups after the aggregates.",
+        "why": "Report endpoints are GROUP BY queries; mixing up WHERE and HAVING gives wrong totals.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/queries/grouping"
+        ],
+        "exercises": [
+          "sql-data/queries/grouping/order-groups-by-agg",
+          "sql-data/queries/grouping/count-per-status",
+          "sql-data/queries/grouping/quiz-where-vs-having",
+          "sql-data/queries/grouping/output-group-having",
+          "sql-data/queries/grouping/explain-where-having",
+          "sql-data/queries/grouping/where-group-having",
+          "sql-data/queries/grouping/having-sum",
+          "sql-data/queries/grouping/quiz-select-list-rule"
+        ],
+        "laterCourses": [
+          "sql-advanced/aggregation/group-having"
+        ],
+        "sig": "GROUP BY|HAVING"
+      },
+      {
+        "id": "sql-data/queries/inner-vs-left-join",
+        "idea": "INNER JOIN drops rows without a match; LEFT JOIN keeps them with NULLs, COUNT(right.id) counts them as 0, and a WHERE on the right table turns it back into an inner join.",
+        "why": "\"Users with zero orders\" disappearing from a report is this bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/queries/joins"
+        ],
+        "exercises": [
+          "sql-data/queries/joins/comments-per-post",
+          "sql-data/queries/joins/inner-join-basic",
+          "sql-data/queries/joins/quiz-inner-vs-left",
+          "sql-data/queries/joins/review-posts-report",
+          "sql-data/queries/joins/explain-left-join-count",
+          "sql-data/queries/joins/quiz-left-join-where-trap",
+          "sql-data/queries/joins/output-left-join-count",
+          "sql-data/queries/joins/users-without-posts"
+        ],
+        "laterCourses": [
+          "sql-advanced/joins-mastery/multi-table-joins",
+          "crud-relations"
+        ],
+        "sig": "LEFT JOIN|INNER JOIN"
+      }
+    ],
+    "mutations-and-modeling": [
+      {
+        "id": "sql-data/mutations-and-modeling/scoped-writes",
+        "idea": "Every UPDATE and DELETE has a WHERE on the id (and owner), and you check the changed-row count or RETURNING to answer 404.",
+        "why": "A missing WHERE wipes a table; a missing owner check is an IDOR.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/mutations-and-modeling/insert-update-delete"
+        ],
+        "exercises": [
+          "sql-data/mutations-and-modeling/insert-update-delete/update-returning",
+          "sql-data/mutations-and-modeling/insert-update-delete/output-run-changes",
+          "sql-data/mutations-and-modeling/insert-update-delete/quiz-missing-where",
+          "sql-data/mutations-and-modeling/insert-update-delete/explain-scoped-update",
+          "sql-data/mutations-and-modeling/insert-update-delete/update-status-by-id",
+          "sql-data/mutations-and-modeling/insert-update-delete/delete-by-id",
+          "sql-data/mutations-and-modeling/insert-update-delete/delete-compound",
+          "sql-data/mutations-and-modeling/insert-update-delete/quiz-run-info"
+        ],
+        "laterCourses": [
+          "fullstack-crud/data-layer/sql-crud-integration",
+          "crud-updates"
+        ],
+        "sig": "UPDATE w+ SET|DELETE FROM|RETURNING|rows? affected|changes ===? 0"
+      },
+      {
+        "id": "sql-data/mutations-and-modeling/schema-from-requirements",
+        "idea": "Turn requirements into tables: one table per entity, the foreign key on the \"many\" side, a join table for many-to-many, and one constraint per must, never and unique.",
+        "why": "Schema mistakes are the most expensive to fix later.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/mutations-and-modeling/schema-design"
+        ],
+        "exercises": [
+          "sql-data/mutations-and-modeling/schema-design/design-library-loans",
+          "sql-data/mutations-and-modeling/schema-design/design-task-tags",
+          "sql-data/mutations-and-modeling/schema-design/quiz-integer-pk",
+          "sql-data/mutations-and-modeling/schema-design/explain-schema-from-requirements",
+          "sql-data/mutations-and-modeling/schema-design/fk-basic",
+          "sql-data/mutations-and-modeling/schema-design/composite-unique",
+          "sql-data/mutations-and-modeling/schema-design/challenge-blog-schema",
+          "sql-data/mutations-and-modeling/schema-design/quiz-default-vs-null"
+        ],
+        "laterCourses": [
+          "crud-relations/parent-child/scoped-children",
+          "system-design-crud/data-modeling/ids-json"
+        ],
+        "sig": "many-to-many|join table|one-to-many|foreign key on"
+      },
+      {
+        "id": "sql-data/mutations-and-modeling/money-dates-booleans",
+        "idea": "Store money as integer cents, instants as UTC ISO-8601 text (timestamptz in Postgres) with a matching default, and booleans as 0/1 with a CHECK; filter periods half-open.",
+        "why": "Float money drifts, mixed or local time strings sort wrongly, and a flag that accepts 2 or 'yes' breaks filters.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/mutations-and-modeling/money-dates-booleans"
+        ],
+        "exercises": [
+          "sql-data/mutations-and-modeling/money-dates-booleans/ddl-orders-money-time",
+          "sql-data/mutations-and-modeling/money-dates-booleans/paid-orders-in-period",
+          "sql-data/mutations-and-modeling/money-dates-booleans/quiz-money-column",
+          "sql-data/mutations-and-modeling/money-dates-booleans/output-cents-and-iso",
+          "sql-data/mutations-and-modeling/money-dates-booleans/explain-money-time-types",
+          "sql-data/mutations-and-modeling/money-dates-booleans/price-to-cents",
+          "sql-data/mutations-and-modeling/money-dates-booleans/quiz-current-timestamp",
+          "sql-data/mutations-and-modeling/money-dates-booleans/match-postgres-differences",
+          "sql-data/mutations-and-modeling/money-dates-booleans/quiz-postgres-ilike"
+        ],
+        "laterCourses": [
+          "dates-formatting",
+          "fullstack-crud"
+        ],
+        "sig": "integer cents|timestamptz|money column|half-open"
+      },
+      {
+        "id": "sql-data/mutations-and-modeling/constraints-guard-integrity",
+        "idea": "Primary keys, foreign keys, NOT NULL, UNIQUE and CHECK constraints are the last defence against bad data and races; map their errors to 409 or 400.",
+        "why": "Application checks race; constraints do not.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "sql-data/mutations-and-modeling/constraints-and-integrity"
+        ],
+        "exercises": [
+          "sql-data/mutations-and-modeling/constraints-and-integrity/unique-username-fire",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/fk-cascade-delete",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/quiz-fk-pragma",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/output-constraint-errors",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/explain-unique-race",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/quiz-violation-effect",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/check-cross-column",
+          "sql-data/mutations-and-modeling/constraints-and-integrity/fk-delete-restrict"
+        ],
+        "laterCourses": [
+          "sql-advanced/schema-integrity/schema-integrity",
+          "system-design-crud/concurrency/races-atomic"
+        ],
+        "sig": "PRIMARY KEY|FOREIGN KEY|REFERENCES|UNIQUE constraint|CHECK constraint|ON DELETE"
+      },
+      {
+        "id": "sql-data/mutations-and-modeling/index-for-the-query",
+        "idea": "Index the columns a query filters with = first, then the one it sorts or ranges on, and confirm with EXPLAIN QUERY PLAN that a SCAN became a SEARCH with no temp sort.",
+        "why": "A scan gets slower with every row; the plan shows it before production does, and every index slows writes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/mutations-and-modeling/indexes-and-plans"
+        ],
+        "exercises": [
+          "sql-data/mutations-and-modeling/indexes-and-plans/index-owner-list",
+          "sql-data/mutations-and-modeling/indexes-and-plans/debug-slow-task-list",
+          "sql-data/mutations-and-modeling/indexes-and-plans/quiz-scan-vs-search",
+          "sql-data/mutations-and-modeling/indexes-and-plans/spot-index-wrong-order",
+          "sql-data/mutations-and-modeling/indexes-and-plans/explain-index-for-query",
+          "sql-data/mutations-and-modeling/indexes-and-plans/quiz-index-column-order",
+          "sql-data/mutations-and-modeling/indexes-and-plans/index-lower-email",
+          "sql-data/mutations-and-modeling/indexes-and-plans/est-scan-cost",
+          "sql-data/mutations-and-modeling/indexes-and-plans/quiz-index-cost"
+        ],
+        "laterCourses": [
+          "sql-advanced",
+          "performance-caching"
+        ],
+        "sig": "EXPLAIN QUERY PLAN|CREATE INDEX|composite index|full (table )?scan"
+      },
+      {
+        "id": "sql-data/mutations-and-modeling/parameterize-allowlist",
+        "idea": "Never concatenate input into SQL: use placeholders for values and an allowlist for identifiers such as sort columns.",
+        "why": "SQL injection is still a top vulnerability, and sort parameters are its favourite door.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-data/mutations-and-modeling/query-building-js"
+        ],
+        "exercises": [
+          "sql-data/mutations-and-modeling/query-building-js/make-placeholders",
+          "sql-data/mutations-and-modeling/query-building-js/build-where",
+          "sql-data/mutations-and-modeling/query-building-js/quiz-injection-why",
+          "sql-data/mutations-and-modeling/query-building-js/quiz-identifiers-not-params",
+          "sql-data/mutations-and-modeling/query-building-js/explain-sort-allowlist",
+          "sql-data/mutations-and-modeling/query-building-js/safe-order-by",
+          "sql-data/mutations-and-modeling/query-building-js/build-in",
+          "sql-data/mutations-and-modeling/query-building-js/quiz-like-user-wildcards"
+        ],
+        "laterCourses": [
+          "auth-flows",
+          "fullstack-crud/api-patterns/filtering-sorting",
+          "data-access/query-builders/builder-core"
+        ],
+        "sig": "placeholder|parameteri[sz]ed|SQL injection|string.{0,20}concatenat"
+      }
+    ]
+  }
+}

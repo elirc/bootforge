@@ -48,10 +48,14 @@ export function CoursesPage() {
     return () => cancelAnimationFrame(frame);
   }, [courses, trackParam]);
 
-  const byId = useMemo(() => new Map((courses ?? []).map((c) => [c.id, c])), [courses]);
+  // Archived courses leave the roadmap and shelves; the Archive page lists them.
+  const active = useMemo(() => courses?.filter((c) => !c.archived) ?? null, [courses]);
+  const archivedCount = (courses?.length ?? 0) - (active?.length ?? 0);
+  const byId = useMemo(() => new Map((active ?? []).map((c) => [c.id, c])), [active]);
 
   // Shelves: every track except the core path. A chosen goal puts the tracks holding its courses first.
   const shelves = useMemo(() => {
+    const courses = active;
     if (!courses) return [];
     const goalCourses = PATHS.find((p) => p.id === profile?.goal)?.courses ?? [];
     const rank = (trackId: string) => {
@@ -62,18 +66,19 @@ export function CoursesPage() {
       .map((t, index) => ({ ...t, index, rank: rank(t.id), items: courses.filter((c) => c.track === t.id).sort((a, b) => a.order - b.order) }))
       .filter((shelf) => shelf.items.length)
       .sort((a, b) => a.rank - b.rank || a.index - b.index);
-  }, [courses, profile?.goal, byId]);
+  }, [active, profile?.goal, byId]);
   const goalPath = PATHS.find((p) => p.id === profile?.goal && p.courses.length);
 
   // Courses on the core path that CORE_PHASES does not name still appear, in a final phase.
   const phases = useMemo(() => {
+    const courses = active;
     if (!courses) return [];
     const named = new Set(CORE_PHASES.flatMap((p) => p.lanes.flatMap((l) => l.courses)));
     const unplaced = courses.filter((c) => c.track === 'core' && !named.has(c.id)).sort((a, b) => a.order - b.order).map((c) => c.id);
     const all = unplaced.length ? [...CORE_PHASES, { title: 'More core courses', help: 'Also on the core path.', lanes: [{ courses: unplaced }] }] : CORE_PHASES;
     return all.map((phase) => ({ ...phase, lanes: phase.lanes.map((lane) => ({ ...lane, items: lane.courses.map((id) => byId.get(id)).filter((c): c is CourseSummary => Boolean(c)) })).filter((lane) => lane.items.length) }))
       .filter((phase) => phase.lanes.length);
-  }, [courses, byId]);
+  }, [active, byId]);
   const coreCourses = phases.flatMap((p) => p.lanes.flatMap((l) => l.items));
   const coreDone = coreCourses.filter((c) => stateOf(c) === 'done').length;
   // The one course to highlight: the first on the path that is not done (the path is taken in order).
@@ -164,6 +169,50 @@ export function CoursesPage() {
           </section>;
         })}
       </section>}
+
+      {archivedCount > 0 && <section className="archive-link" aria-labelledby="archive-link-title">
+        <h2 id="archive-link-title">Archive</h2>
+        <p className="muted small">{archivedCount} {archivedCount === 1 ? 'course has' : 'courses have'} moved off the path. They still open, and your progress in them is kept.</p>
+        <Link className="btn secondary inline-button" to="/archive">Browse the archive</Link>
+      </section>}
+    </div>
+  );
+}
+
+/** /archive: courses that left the guided path. Still fully usable; Today and the path skip them. */
+export function ArchivePage() {
+  useTitle('Archive');
+  const [courses, setCourses] = useState<CourseSummary[] | null>(null);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setError('');
+    api.courses().then((value) => { if (!cancelled) setCourses(value.filter((c) => c.archived)); })
+      .catch((e) => { if (!cancelled) setError(errMsg(e)); });
+    return () => { cancelled = true; };
+  }, [reload]);
+  return (
+    <div className="courses-page archive-page">
+      <p className="breadcrumb"><Link to="/courses">Path</Link> / Archive</p>
+      <header className="courses-head">
+        <div className="courses-title">
+          <h1>Archive</h1>
+          <p className="muted">Courses that were cut or merged in a curriculum review. Everything still works: open any lesson, finish exercises, keep your progress. Today, the path and practice drills no longer suggest them.</p>
+        </div>
+      </header>
+      {error && <p className="error" role="alert">Failed to load the archive: {error} <button className="btn secondary" onClick={() => setReload((n) => n + 1)}>Try again</button></p>}
+      {!courses && !error && <p className="muted" role="status">Loading the archive…</p>}
+      {courses?.length === 0 && <p className="muted">Nothing is archived.</p>}
+      {courses && courses.length > 0 && <ul className="archive-list">
+        {courses.map((c) => <li key={c.id} className="archive-item">
+          <CourseCard course={c} />
+          <div className="archive-note small">
+            <p>{c.archived!.reason}</p>
+            {c.archived!.replacedBy.length > 0 && <p className="muted">Now covered by: {c.archived!.replacedBy.map((r, i) => <span key={r.id}>{i > 0 && ', '}<Link to={`/course/${r.id}`}>{r.title}</Link></span>)}</p>}
+          </div>
+        </li>)}
+      </ul>}
     </div>
   );
 }

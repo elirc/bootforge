@@ -1,0 +1,210 @@
+{
+  "approvals": [
+    {
+      "id": "distributed-data/isolation-locking/anomaly-to-fix",
+      "inCaseText": false
+    },
+    {
+      "id": "distributed-data/delivery-sagas/sagas-with-compensation",
+      "inCaseText": false
+    },
+    {
+      "id": "distributed-data/event-sourcing-workflows/durable-timers-and-replay",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/approvals/pin-rule-version",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/approvals/one-decision-per-step",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/approvals/durable-timers",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/operability/alert-on-absence",
+      "inCaseText": true
+    }
+  ],
+  "audit-platform": [
+    {
+      "id": "distributed-data/cdc-derived/no-dual-writes",
+      "inCaseText": true
+    },
+    {
+      "id": "distributed-data/event-sourcing-workflows/event-sourcing-rarely",
+      "inCaseText": false
+    },
+    {
+      "id": "production-architecture/backups-dr/dr-tier-by-cost",
+      "inCaseText": true
+    },
+    {
+      "id": "production-architecture/data-lifecycle/retention-by-class",
+      "inCaseText": true
+    },
+    {
+      "id": "production-architecture/data-lifecycle/erasure-and-crypto-shredding",
+      "inCaseText": true
+    },
+    {
+      "id": "security-architecture/threat-modeling/stride-in-five-minutes",
+      "inCaseText": true
+    },
+    {
+      "id": "security-architecture/governance/least-privilege-humans",
+      "inCaseText": true
+    },
+    {
+      "id": "security-architecture/governance/shrink-compliance-scope",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/failure/recovery-causes-outages",
+      "inCaseText": false
+    },
+    {
+      "id": "design-mock-loops/audit-platform/audit-in-the-same-transaction",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/audit-platform/tamper-evident-append-only",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/audit-platform/partition-by-time",
+      "inCaseText": true
+    }
+  ],
+  "billing": [
+    {
+      "id": "design-leveling/estimation/estimate-to-decide",
+      "inCaseText": true
+    },
+    {
+      "id": "distributed-data/delivery-sagas/exactly-once-is-dedupe",
+      "inCaseText": true
+    },
+    {
+      "id": "security-architecture/governance/shrink-compliance-scope",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/correctness/invariants-checked-and-repaired",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/correctness/exactly-once-under-pressure",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/billing/unique-period-invoice",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/billing/immutable-invoices",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/billing/entitlements-snapshot",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/correctness/reconcile-with-external",
+      "inCaseText": true
+    }
+  ],
+  "bulk-io": [
+    {
+      "id": "production-architecture/live-data/backfill-verify-cut-rollback",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/scale/whale-tenant",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/bulk-io/checkpoint-with-the-rows",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/bulk-io/upsert-by-natural-key",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/bulk-io/snapshot-exports",
+      "inCaseText": true
+    }
+  ],
+  "flag-service": [
+    {
+      "id": "production-architecture/fault-isolation/static-stability",
+      "inCaseText": false
+    },
+    {
+      "id": "design-follow-ups/change/rollout-is-part-of-design",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/flag-service/evaluate-locally-fail-static",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/flag-service/stable-bucketing-and-validation",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/operability/alert-on-absence",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/flag-service/guard-flag-changes",
+      "inCaseText": true
+    }
+  ],
+  "metering": [
+    {
+      "id": "interview-coding/heaps-dp/heap-top-k",
+      "inCaseText": false
+    },
+    {
+      "id": "design-leveling/estimation/estimate-to-decide",
+      "inCaseText": true
+    },
+    {
+      "id": "architecture-decisions/data-stores/partition-key-design",
+      "inCaseText": true
+    },
+    {
+      "id": "architecture-decisions/judgment/unit-economics",
+      "inCaseText": true
+    },
+    {
+      "id": "distributed-data/consistency/clocks-are-not-order",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/scale/whale-tenant",
+      "inCaseText": true
+    },
+    {
+      "id": "design-follow-ups/correctness/exactly-once-under-pressure",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/metering/dedupe-late-events",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/metering/enforce-fast-bill-exact",
+      "inCaseText": true
+    },
+    {
+      "id": "design-mock-loops/metering/pre-aggregate-usage",
+      "inCaseText": true
+    }
+  ]
+}

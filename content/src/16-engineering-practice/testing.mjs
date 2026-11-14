@@ -12,7 +12,7 @@ export const warmup = quiz({
   title: 'Which input separates the bug?',
   prompt: 'Contract: roundCents(x) rounds half up to an integer. A suspected bug uses Math.floor instead. Which single assertion fails for the buggy version but passes for the correct one?',
   options: [
-    'assert.equal(roundCents(4), 4)',
+    'assert.equal(roundCents(4.0001), 4)',
     'assert.equal(roundCents(4.2), 4)',
     'assert.equal(roundCents(4.5), 5)',
     'assert.equal(typeof roundCents(4.5), "number")',

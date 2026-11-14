@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx } from './_shared.mjs';
 
 export default lesson(
   'events-and-handlers',
   'Typed Events & Handler Props',
   `
-${TS_CONVENTION}
-
 ## Handlers are typed contracts
 
 A callback prop's type says exactly what the child will report:
@@ -112,20 +110,6 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
           sol: 'export function extractValue(e: { target: { value: string } }): string {\n  return e.target.value;\n}',
           hint: 'Reach through target to value.',
           why: 'The smallest possible adapter — but naming it documents the event shape once, and every controlled input in the codebase can share it instead of re-spelling e.target.value.',
-          d: 1,
-        },
-        {
-          slug: 'extract-checked',
-          fn: 'extractChecked',
-          sig: '(e: { target: { checked: boolean } }) => boolean',
-          desc: 'takes a simulated checkbox event `{ target: { checked: boolean } }` and returns the checked boolean.',
-          cases: [
-            { args: [{ target: { checked: true } }], expect: true },
-            { args: [{ target: { checked: false } }], expect: false },
-          ],
-          sol: 'export function extractChecked(e: { target: { checked: boolean } }): boolean {\n  return e.target.checked;\n}',
-          hint: 'Same shape, different field: target.checked.',
-          why: 'Checkboxes report `checked`, not `value` — a separate typed extractor stops the painful bug of reading `.value` from a checkbox (which is the string "on", not a boolean).',
           d: 1,
         },
         {
@@ -346,49 +330,6 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
     ...variants(
       [
         {
-          slug: 'extract-radio',
-          fn: 'selectedRadio',
-          sig: '(radios: Array<{ value: string; checked: boolean }>) => string | null',
-          desc: 'returns the value of the checked radio, or null when none is checked (first checked wins if several claim it).',
-          cases: [
-            { args: [[{ value: 'sm', checked: false }, { value: 'md', checked: true }]], expect: 'md' },
-            { args: [[{ value: 'sm', checked: false }]], expect: null },
-            { args: [[]], expect: null },
-          ],
-          sol: code`
-            export function selectedRadio(radios: Array<{ value: string; checked: boolean }>): string | null {
-              const hit = radios.find((r) => r.checked);
-              return hit ? hit.value : null;
-            }
-          `,
-          hint: 'find the checked one; map absence to null.',
-          why: 'Radio groups spread one answer across n inputs; the extractor reduces them to the single `string | null` the state wants. Returning null for "nothing picked yet" keeps the unanswered state representable.',
-          d: 1,
-        },
-        {
-          slug: 'extract-range',
-          fn: 'extractPercent',
-          sig: '(e: { target: { value: string; min: string; max: string } }) => number',
-          desc: "converts a range-slider event to a 0-100 percentage: parse value/min/max as numbers, return Math.round(((value - min) / (max - min)) * 100). Assume max > min.",
-          cases: [
-            { args: [{ target: { value: '50', min: '0', max: '100' } }], expect: 50 },
-            { args: [{ target: { value: '15', min: '10', max: '20' } }], expect: 50 },
-            { args: [{ target: { value: '10', min: '10', max: '20' } }], expect: 0 },
-            { args: [{ target: { value: '20', min: '10', max: '20' } }], expect: 100 },
-          ],
-          sol: code`
-            export function extractPercent(e: { target: { value: string; min: string; max: string } }): number {
-              const value = Number(e.target.value);
-              const min = Number(e.target.min);
-              const max = Number(e.target.max);
-              return Math.round(((value - min) / (max - min)) * 100);
-            }
-          `,
-          hint: 'All three attributes are STRINGS; normalize to the position within [min, max].',
-          why: 'Sliders report raw values in their own scale; most consumers want a normalized percentage. The three Number() calls are the recurring truth about the DOM: every attribute is a string until you say otherwise.',
-          d: 2,
-        },
-        {
           slug: 'handler-with-payload',
           fn: 'bindArg',
           sig: 'bindArg<A, B>(fn: (a: A, b: B) => void, a: A): (b: B) => void',
@@ -463,29 +404,6 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
     ...variants(
       [
         {
-          slug: 'extract-select-multi',
-          fn: 'extractSelected',
-          sig: '(e: { target: { options: Array<{ value: string; selected: boolean }> } }) => string[]',
-          desc: 'models a multi-select: returns the values of the selected options, in order.',
-          cases: [
-            {
-              args: [{ target: { options: [{ value: 'a', selected: true }, { value: 'b', selected: false }, { value: 'c', selected: true }] } }],
-              expect: ['a', 'c'],
-            },
-            { args: [{ target: { options: [] } }], expect: [] },
-          ],
-          sol: code`
-            export function extractSelected(
-              e: { target: { options: Array<{ value: string; selected: boolean }> } }
-            ): string[] {
-              return e.target.options.filter((o) => o.selected).map((o) => o.value);
-            }
-          `,
-          hint: 'filter on selected, map to value.',
-          why: 'Multi-selects hide their answer across an options collection — the extractor condenses it to the string[] parents actually want. (The real DOM makes this worse with a live HTMLCollection; the shape here is the cleaned-up idea.)',
-          d: 2,
-        },
-        {
           slug: 'trimmed-change',
           fn: 'normalizedValue',
           sig: '(e: { target: { value: string } }) => string',
@@ -521,48 +439,6 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
     ),
     ...variants(
       [
-        {
-          slug: 'key-combo-label',
-          fn: 'comboLabel',
-          sig: '(e: { key: string; ctrlKey: boolean; shiftKey: boolean }) => string',
-          desc: "builds a shortcut label from a keyboard event: optional 'Ctrl+' then optional 'Shift+' then the key UPPERCASED. `{key:'s',ctrlKey:true,shiftKey:false}` → `'Ctrl+S'`.",
-          cases: [
-            { args: [{ key: 's', ctrlKey: true, shiftKey: false }], expect: 'Ctrl+S' },
-            { args: [{ key: 'p', ctrlKey: true, shiftKey: true }], expect: 'Ctrl+Shift+P' },
-            { args: [{ key: 'a', ctrlKey: false, shiftKey: false }], expect: 'A' },
-          ],
-          sol: code`
-            export function comboLabel(e: { key: string; ctrlKey: boolean; shiftKey: boolean }): string {
-              return (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '') + e.key.toUpperCase();
-            }
-          `,
-          hint: 'Concatenate three pieces, two of them conditional.',
-          why: 'Keyboard events carry modifier booleans ALONGSIDE the key — a shortcut system reads all of them. Building the canonical label string lets a keymap be a plain Record<string, handler> keyed by these labels.',
-          d: 1,
-        },
-        {
-          slug: 'form-values-from-fields',
-          fn: 'collectValues',
-          sig: '(fields: Array<{ name: string; value: string }>) => Record<string, string>',
-          desc: "models reading a whole form at submit: converts the field array to a record of name → value (later duplicates overwrite).",
-          cases: [
-            { args: [[{ name: 'email', value: 'a@b.c' }, { name: 'pw', value: 'x' }]], expect: { email: 'a@b.c', pw: 'x' } },
-            { args: [[]], expect: {} },
-            { args: [[{ name: 'q', value: '1' }, { name: 'q', value: '2' }]], expect: { q: '2' } },
-          ],
-          sol: code`
-            export function collectValues(fields: Array<{ name: string; value: string }>): Record<string, string> {
-              const out: Record<string, string> = {};
-              for (const f of fields) {
-                out[f.name] = f.value;
-              }
-              return out;
-            }
-          `,
-          hint: 'Loop and assign by name.',
-          why: 'This is FormData-to-object, simulated: submit handlers want a record, the DOM offers a field collection. In uncontrolled forms this conversion IS the read path, and the name attribute doubles as the record key.',
-          d: 1,
-        },
       ],
       (p) =>
         tsFnEx({
@@ -578,65 +454,6 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
           explanation: p.why,
         })
     ),
-    tsCodeEx({
-      slug: 'checkbox-adapter',
-      title: 'Checkbox handler factory',
-      prompt: code`
-        Export \`checkboxHandler(onToggle: (checked: boolean) => void)\` returning a handler
-        \`(e: { target: { checked: boolean } }) => void\` that extracts the checked flag and forwards it.
-        Also export \`invertedCheckboxHandler(onToggle)\` — same, but forwards the NEGATED flag (for "hide completed"-style
-        checkboxes that store the opposite of what they display).
-      `,
-      difficulty: 2,
-      starter: code`
-        type CheckEvent = { target: { checked: boolean } };
-
-        export function checkboxHandler(onToggle: (checked: boolean) => void): (e: CheckEvent) => void {
-          // your code here
-        }
-
-        export function invertedCheckboxHandler(onToggle: (checked: boolean) => void): (e: CheckEvent) => void {
-          // your code here
-        }
-      `,
-      solution: code`
-        type CheckEvent = { target: { checked: boolean } };
-
-        export function checkboxHandler(onToggle: (checked: boolean) => void): (e: CheckEvent) => void {
-          return (e: CheckEvent) => onToggle(e.target.checked);
-        }
-
-        export function invertedCheckboxHandler(onToggle: (checked: boolean) => void): (e: CheckEvent) => void {
-          return (e: CheckEvent) => onToggle(!e.target.checked);
-        }
-      `,
-      tests: [
-        {
-          name: 'forwards the checked flag',
-          code: `
-            assert.equal(typeof mod.checkboxHandler, 'function', 'export checkboxHandler');
-            const got = [];
-            const h = mod.checkboxHandler((c) => got.push(c));
-            h({ target: { checked: true } });
-            h({ target: { checked: false } });
-            assert.deepStrictEqual(got, [true, false]);
-          `,
-        },
-        {
-          name: 'inverted variant negates',
-          code: `
-            assert.equal(typeof mod.invertedCheckboxHandler, 'function', 'export invertedCheckboxHandler');
-            const got = [];
-            const h = mod.invertedCheckboxHandler((c) => got.push(c));
-            h({ target: { checked: true } });
-            assert.deepStrictEqual(got, [false]);
-          `,
-        },
-      ],
-      hints: ['Both are one-line arrows; the inverted one adds a !.'],
-      explanation:
-        'The inverted variant encodes a real mismatch: the checkbox says "Hide completed" but state stores `showCompleted`. Doing the negation in the ADAPTER keeps both the component and the state honest — neither needs to know the other is flipped.',
-    }),
     quiz({
       slug: 'quiz-prevent-default',
       prompt: 'A form’s submit handler starts with `e.preventDefault()`. What is it preventing, and where does that call belong?',

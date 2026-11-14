@@ -15,6 +15,8 @@ Once a system has more than one process, you can no longer attach a debugger and
 
 ### Structured logs
 
+**Recap.** In **Express APIs** you wrote one JSON log line per finished request, with a request id and secrets redacted ([Structured logs](/lesson/express-api/middleware-and-routing/structured-logs)); the first item below retrieves it. Here those lines become data you query across services, and metrics and percentiles summarize them.
+
 A log line such as \`user 42 paid 19.99\` is easy to write and painful to query. A **structured** log line is a JSON object with consistent fields: \`{"ts":1700000000000,"level":"info","msg":"payment","userId":42,"amount":19.99}\`. In **Regex & Text Processing** (structured-lines) you parsed loosely formatted lines with capture groups; structured logging removes that work by making every line machine-readable from the start. Two rules matter: use the **same field names everywhere** (\`userId\`, never \`user_id\` in one service and \`uid\` in another), and **redact secrets before they are written**: passwords, tokens and authorization headers must never reach the log store.
 
 ### Metrics: counters, gauges, histograms
@@ -40,7 +42,7 @@ percentile([12, 15, 11, 14, 900], 50); // sorted 11,12,14,15,900; rank ceil(2.5)
 percentile([12, 15, 11, 14, 900], 99); // rank ceil(4.95)=5 -> 900
 \`\`\`
 
-Line by line: an empty sample has no percentile, so return \`null\`. Sorting a copy uses the numeric comparator from the sorting lessons in **Data Structures & Algorithms** (the default sort compares strings, putting 100 before 9). The rank is \`ceil(p * n / 100)\`, clamped to at least 1 so p0 is the minimum. Computing \`p * n / 100\` instead of \`(p / 100) * n\` keeps integer inputs exact, avoiding floating-point surprises like \`0.95 * 20\`. p50 is the median, p95 and p99 show the tail, and max shows the worst case.
+Line by line: an empty sample has no percentile, so return \`null\`. Sorting a copy uses a numeric comparator (the default sort compares strings, putting 100 before 9). The rank is \`ceil(p * n / 100)\`, clamped to at least 1 so p0 is the minimum. Computing \`p * n / 100\` instead of \`(p / 100) * n\` keeps integer inputs exact, avoiding floating-point surprises like \`0.95 * 20\`. p50 is the median, p95 and p99 show the tail, and max shows the worst case.
 
 When you only have **histogram buckets** (counts per latency range) you cannot sort raw values. Instead you walk the buckets accumulating counts until you reach the target rank and report that bucket's upper bound: an estimate that is never too optimistic.
 
@@ -57,7 +59,7 @@ When you only have **histogram buckets** (counts per latency range) you cannot s
       slug: 'quiz-average-hides-tail',
       prompt: 'An endpoint served 99 requests in 20 ms and 1 request in 4,000 ms. Which statement is true?',
       options: [
-        'The average (about 60 ms) hides the slow request; p99 by nearest rank is 20 ms and max is 4,000 ms, so you need the tail metrics too',
+        'The mean (about 60 ms) hides the 4,000 ms tail',
         'The average of about 60 ms accurately describes a typical request',
         'p50 will be 4,000 ms because one request was slow',
         'Percentiles and averages always tell the same story for latency',
@@ -362,7 +364,7 @@ const tracesAlerts = lesson(
 
 A checkout request may touch an API gateway, an auth service, a cart service, a database and a payment provider. **Distributed tracing** records each unit of work as a **span**: \`{ id, parentId, name, service, start, end }\`. All spans of one request share a trace id, and \`parentId\` links a span to the span that called it. In this lesson traces are **simulated arrays of span objects** with made-up millisecond timestamps; real tracers (OpenTelemetry, Jaeger) produce the same shape.
 
-A flat list of spans with parent pointers is a **tree** in disguise. In **Data Structures & Algorithms** (recursion-trees) you walked trees recursively; here you first build the tree from the list, then walk it:
+A flat list of spans with parent pointers is a **tree** in disguise. In **Functions Deep Dive** you walked trees recursively; here you first build the tree from the list, then walk it:
 
 \`\`\`js
 function buildTree(spans) {

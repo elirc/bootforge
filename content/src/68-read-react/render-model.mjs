@@ -1,5 +1,7 @@
-import { lesson, module_, matchEx, stepsEx, flashcard, code } from '../_lib.mjs';
-import { spotFix, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { lesson, module_, matchEx, stepsEx, flashcard, retrieve, code } from '../_lib.mjs';
+import { spotFix, fixEx, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { TEST_ITEMS } from './tests.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-react';
 const M = 'render-model';
@@ -41,6 +43,8 @@ const CART = code`
 
 const rendersMd = `
 ## A component is a function that React calls again and again
+
+> **Recap** from [useState semantics](/lesson/react-state/state-mechanics/usestate-semantics) and [Immutable updates](/lesson/react-state/state-mechanics/immutable-updates): state is a snapshot per render, and arrays and objects in state are replaced, never changed in place. This lesson uses those rules to read components and predict exactly what each render sees.
 
 Reading React code gets much easier with one mental model: **every render is a fresh call of the component function.** Each call gets its own \`props\`, its own state values (a *snapshot*), and its own handler functions created during that call.
 
@@ -87,7 +91,7 @@ The console line is the classic surprise: **after \`setItems\`, \`items.length\`
 `;
 
 const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', rendersMd, [
-  await checkedQuiz({
+  retrieve('react-state/state-mechanics/state-is-a-snapshot', await checkedQuiz({
     slug: 'quiz-double-set', title: 'Two increments, one click', difficulty: 2, skills: ['code-reading', 'react-rendering'],
     prompt: 'What does the screen show after one click on each button?' + SIM_NOTE + '\n\n' + fence(code`
       import { useState } from 'react';
@@ -133,8 +137,8 @@ const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', ren
     answer: 'UpDown1 up / 2 down',
     hints: ['Inside the Up handler, what is `up` during both calls?', 'An updater function receives the latest pending value.'],
     explanation: 'Both `setUp(up + 1)` calls read the same snapshot (`up` is 0), so they both set 1. The updater form passes the pending value along: 0 → 1 → 2. `sim.text()` joins all text on the screen, including the button labels. Whenever a handler sets state from the previous value, read it as "does this need the updater form?".',
-  }),
-  await checkedQuiz({
+  })),
+  retrieve('react-state/state-mechanics/immutable-state-updates', await checkedQuiz({
     slug: 'quiz-mutate-then-set', title: 'Push, then set', difficulty: 2, skills: ['code-reading', 'react-rendering', 'immutability'],
     prompt: 'The user adds two tags. How many tags does the screen list, and how many times did `Tags` render?' + SIM_NOTE + '\n\n' + fence(code`
       import { useState } from 'react';
@@ -190,7 +194,7 @@ const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', ren
     answer: 'news 1',
     hints: ['`setTags(tags)` passes the same array object that is already in state.', 'React skips a re-render when the new state `Object.is` the old one.'],
     explanation: '`tags.push` mutates the array React already holds, and `setTags(tags)` passes the **same** reference, so React sees no change and never re-renders. The data changed but the screen didn\'t: it still shows only `news`, and `Tags` rendered once. The next unrelated render would suddenly show all three tags, which is why mutation bugs look random. Always create a new array: `setTags([...tags, tag])`.',
-  }),
+  })),
   await spotFix({
     slug: 'spot-prop-copied-to-state', title: 'The title field ignores the selected note', lang: 'jsx', skills: ['code-reading', 'debugging', 'react-rendering'],
     prompt: 'In a notes app, selecting a different note in the sidebar should show its title in the editor. The editor keeps showing the **first** note\'s title: after selecting note 2, the screen still reads `Editing: Groceries`. Click the line that causes it.',
@@ -249,6 +253,78 @@ const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', ren
     hints: ['When is the argument to `useState` used?', '`Editor` stays mounted when the note changes, so its state slot keeps its first value. What makes React treat it as a new component?'],
     explanation: '`useState(note.title)` uses its argument only on the **first** render of that `Editor` instance. Selecting another note re-renders the same instance with new props, but the state keeps "Groceries". Giving `Editor` a `key={note.id}` tells React that a different note is a different component, so it remounts with fresh state. (Another option is to keep the draft keyed by note id in the parent.) The line to change is where `Editor` is rendered, not inside `Editor`.',
   }),
+  fixEx({
+    slug: 'fix-prop-copied-to-state', title: 'Fix it in React: the editor ignores the selected note', difficulty: 2, tier: 'core', language: 'jsx',
+    skills: ['code-reading', 'debugging', 'react-rendering'],
+    prompt: 'This is the notes app from "The title field ignores the selected note", exported as `App` for real React. Fix it so opening note 2 shows "Trip plan" in the editor, while typing in the title still updates the heading.',
+    buggy: code`
+      import { useState } from 'react';
+
+      function Editor({ note }) {
+        const [title, setTitle] = useState(note.title);
+        return (
+          <section>
+            <h2>Editing: {title}</h2>
+            <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </section>
+        );
+      }
+
+      export function App() {
+        const notes = [{ id: 1, title: 'Groceries' }, { id: 2, title: 'Trip plan' }];
+        const [selected, setSelected] = useState(1);
+        const note = notes.find((n) => n.id === selected);
+        return (
+          <main>
+            <button onClick={() => setSelected(2)}>Open note 2</button>
+            <Editor note={note} />
+          </main>
+        );
+      }
+    `,
+    fixed: code`
+      import { useState } from 'react';
+
+      function Editor({ note }) {
+        const [title, setTitle] = useState(note.title);
+        return (
+          <section>
+            <h2>Editing: {title}</h2>
+            <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </section>
+        );
+      }
+
+      export function App() {
+        const notes = [{ id: 1, title: 'Groceries' }, { id: 2, title: 'Trip plan' }];
+        const [selected, setSelected] = useState(1);
+        const note = notes.find((n) => n.id === selected);
+        return (
+          <main>
+            <button onClick={() => setSelected(2)}>Open note 2</button>
+            <Editor key={note.id} note={note} />
+          </main>
+        );
+      }
+    `,
+    tests: [
+      { name: 'opening another note shows its title', code: `
+        assert.equal(typeof mod.App, 'function', 'export App');
+        const h = React.createElement; const { screen, fireEvent } = rtl;
+        rtl.render(h(mod.App));
+        assert.equal(screen.getByRole('heading').textContent, 'Editing: Groceries');
+        fireEvent.click(screen.getByRole('button', { name: 'Open note 2' }));
+        assert.equal(screen.getByRole('heading').textContent, 'Editing: Trip plan');
+        assert.equal(screen.getByLabelText('Title').value, 'Trip plan');` },
+      { name: 'typing still edits the title', code: `
+        const h = React.createElement; const { screen, fireEvent } = rtl;
+        rtl.render(h(mod.App));
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Shopping' } });
+        assert.equal(screen.getByRole('heading').textContent, 'Editing: Shopping');` },
+    ],
+    hints: ['\`useState(note.title)\` uses its argument only on mount.', 'What makes React treat the editor for note 2 as a different component?'],
+    explanation: 'A \`key={note.id}\` on \`Editor\` makes each note a separate instance, so switching notes remounts the editor with fresh state. This is the case review D-03 found the old simulator got wrong (it ignored a key on a single child); the simulator now keys every element, and this twin checks it against real React.',
+  }),
   stepsEx({
     slug: 'walk-render-order', title: 'Who renders when?', skills: ['code-reading', 'react-rendering'],
     prompt: 'Read this tree and predict what re-renders after a click.\n\n' + fence(code`
@@ -270,9 +346,9 @@ const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', ren
     `, 'jsx'),
     steps: [
       { text: 'Clicking **Like** sets state in `Page`, so `Page` re-renders: the function runs again and returns a new tree.',
-        question: 'Does `Header` re-render, even though its `user` prop is still "Kim"?', options: ['Yes: children re-render with their parent by default', 'No: its props did not change', 'Only if it uses state', 'Only in development mode'], answer: 0 },
+        question: 'Does `Header` re-render, even though its `user` prop is still "Kim"?', options: ['Yes: it renders whenever its parent does', 'No: its props are the same as the last render', 'Only if it uses state or context of its own', 'Only in development, where React renders twice'], answer: 0 },
       { text: 'Yes. A child re-renders whenever its parent renders, **regardless of props**, unless it opts out with `memo`. So `Header` and `Sidebar` both re-render.',
-        question: 'Does `Footer` re-render?', options: ['No: it is wrapped in `memo` and `year` is the same', 'Yes, like every child', 'Yes, because `2026` is a new number', 'Only on the first click'], answer: 0 },
+        question: 'Does `Footer` re-render?', options: ['No: `memo` sees the same `year`', 'Yes, like every child of a parent that renders', 'Yes, because `2026` is a new number each render', 'Only on the first click, then never again'], answer: 0 },
       { text: '`memo` compares props with `Object.is`. `2026 === 2026`, so `Footer` is skipped. If `Page` passed `style={{ color: "red" }}` or `onClick={() => ...}`, a **new** object or function would be created each render and `memo` would never skip.',
         question: 'Which components run on a Like click?', options: ['Page, Header, Sidebar', 'Page only', 'Page, Header, Sidebar, Footer', 'Header and Sidebar only'], answer: 0 },
       { text: '`Page`, `Header` and `Sidebar` run; `Footer` is skipped. Re-rendering is usually cheap. Read `memo` as "someone measured that this was expensive", and then check that its props are actually stable.' },
@@ -298,6 +374,8 @@ const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', ren
     back: 'The **old** value. `count` is a constant captured from the render that created the handler. The setter schedules a new render, where `count` will be 5.',
     explanation: 'State is a per-render snapshot, not a live variable.',
   }),
+  ...TEST_ITEMS['render-model/renders-and-state'],
+  EXPLAIN_BACKS['render-model/renders-and-state'],
 ]);
 
 // ---------------------------------------------------------------- lesson 2: effects
@@ -341,6 +419,8 @@ const SEARCH = code`
 const effectsMd = `
 ## Effects: what runs after the screen updates
 
+> **Recap** from [Cleanup and lifecycle](/lesson/react-state/effects-and-data/cleanup-and-lifecycle): every subscription, timer or request an effect starts needs a cleanup. This lesson reads effects for what they read, when they re-run and what they leave behind.
+
 \`useEffect(fn, deps)\` runs \`fn\` **after** React commits a render, and only when something in \`deps\` changed (\`Object.is\` comparison). If \`fn\` returns a function, that cleanup runs **before the next run** of the same effect, and on unmount. When you read an effect, answer three questions:
 
 1. **What does it read?** Every prop, state value or function from the component that it uses should be in \`deps\`. Anything missing is frozen at the value from the render where the effect last ran: a *stale closure*.
@@ -373,6 +453,66 @@ The "re" search never sets results. Its timer was cleared by the cleanup, and if
 `;
 
 const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, [
+  retrieve('react-state/effects-and-data/cleanup-everything', await spotFix({
+    slug: 'spot-missing-cleanup', title: 'Closed widgets keep listening', lang: 'jsx', skills: ['code-reading', 'debugging', 'event-driven'],
+    prompt: 'A price ticker subscribes to a feed. After the user closes the ticker panel, the feed still holds a listener for a component that is gone, and every reopen adds another one. After open → close, `feed.size` should be 0, but it is 1. Click the line that causes it.',
+    code: code`
+      import { useState, useEffect } from 'react';
+
+      const feed = new Set();
+      const publish = (price) => feed.forEach((fn) => fn(price));
+
+      function Ticker({ symbol }) {
+        const [price, setPrice] = useState(null);
+        useEffect(() => {
+          const onPrice = (p) => setPrice(p);
+          feed.add(onPrice);
+          return () => {};
+        }, [symbol]);
+        return <p>{symbol}: {price ?? '…'}</p>;
+      }
+
+      function Panel() {
+        const [open, setOpen] = useState(true);
+        return (
+          <div>
+            <button onClick={() => setOpen(!open)}>Toggle</button>
+            {open && <Ticker symbol="ACME" />}
+          </div>
+        );
+      }
+    `,
+    fixed: code`
+      import { useState, useEffect } from 'react';
+
+      const feed = new Set();
+      const publish = (price) => feed.forEach((fn) => fn(price));
+
+      function Ticker({ symbol }) {
+        const [price, setPrice] = useState(null);
+        useEffect(() => {
+          const onPrice = (p) => setPrice(p);
+          feed.add(onPrice);
+          return () => feed.delete(onPrice);
+        }, [symbol]);
+        return <p>{symbol}: {price ?? '…'}</p>;
+      }
+
+      function Panel() {
+        const [open, setOpen] = useState(true);
+        return (
+          <div>
+            <button onClick={() => setOpen(!open)}>Toggle</button>
+            {open && <Ticker symbol="ACME" />}
+          </div>
+        );
+      }
+    `,
+    lang: 'jsx',
+    check: { driver: `sim.render(<Panel />);\nsim.act(() => publish(42));\nconsole.log(sim.text());\nsim.click('Toggle');\nconsole.log(feed.size);`, buggy: 'ToggleACME: 42\n1', fixed: 'ToggleACME: 42\n0' },
+    hints: ['What does the effect return, and what should that function undo?'],
+    explanation: 'The effect subscribes but its cleanup (line 11) does nothing, so the listener outlives the component, and every unmount/remount adds another one. The cleanup must undo exactly what the effect did: `feed.delete(onPrice)`. An effect that adds something with no matching removal in its cleanup is the most common React leak.',
+  })),
   await spotFix({
     slug: 'spot-stale-interval', title: 'The timer sticks at 1', lang: 'jsx', skills: ['code-reading', 'debugging', 'closures'],
     prompt: 'A session timer should count seconds. It shows `1s` after one second, and then stays at `1s` forever: after 3.5 seconds the screen reads `Elapsed: 1s`. Click the line that causes it.',
@@ -459,66 +599,6 @@ const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, 
     hints: ['Is `filters` the same object on the next render?', 'Dependencies are compared with `Object.is`. A fresh object literal is never equal to the previous one.'],
     explanation: '`filters` is a new object on every render, so `[filters]` is "changed" on every render, and any state update (even typing a comment) re-runs the effect. Depend on the primitive values (`[filters.region, filters.year]`), or create the object with `useMemo`. Reading tip: for each item in a deps array, ask "is this created during render?".',
   }),
-  await spotFix({
-    slug: 'spot-missing-cleanup', title: 'Closed widgets keep listening', lang: 'jsx', skills: ['code-reading', 'debugging', 'event-driven'],
-    prompt: 'A price ticker subscribes to a feed. After the user closes the ticker panel, the feed still has a listener, and each update logs a warning about updating an unmounted component. After open → close, `feed.size` should be 0, but it is 1. Click the line that causes it.',
-    code: code`
-      import { useState, useEffect } from 'react';
-
-      const feed = new Set();
-      const publish = (price) => feed.forEach((fn) => fn(price));
-
-      function Ticker({ symbol }) {
-        const [price, setPrice] = useState(null);
-        useEffect(() => {
-          const onPrice = (p) => setPrice(p);
-          feed.add(onPrice);
-          return () => {};
-        }, [symbol]);
-        return <p>{symbol}: {price ?? '…'}</p>;
-      }
-
-      function Panel() {
-        const [open, setOpen] = useState(true);
-        return (
-          <div>
-            <button onClick={() => setOpen(!open)}>Toggle</button>
-            {open && <Ticker symbol="ACME" />}
-          </div>
-        );
-      }
-    `,
-    fixed: code`
-      import { useState, useEffect } from 'react';
-
-      const feed = new Set();
-      const publish = (price) => feed.forEach((fn) => fn(price));
-
-      function Ticker({ symbol }) {
-        const [price, setPrice] = useState(null);
-        useEffect(() => {
-          const onPrice = (p) => setPrice(p);
-          feed.add(onPrice);
-          return () => feed.delete(onPrice);
-        }, [symbol]);
-        return <p>{symbol}: {price ?? '…'}</p>;
-      }
-
-      function Panel() {
-        const [open, setOpen] = useState(true);
-        return (
-          <div>
-            <button onClick={() => setOpen(!open)}>Toggle</button>
-            {open && <Ticker symbol="ACME" />}
-          </div>
-        );
-      }
-    `,
-    lang: 'jsx',
-    check: { driver: `sim.render(<Panel />);\nsim.act(() => publish(42));\nconsole.log(sim.text());\nsim.click('Toggle');\nconsole.log(feed.size);`, buggy: 'ToggleACME: 42\n1', fixed: 'ToggleACME: 42\n0' },
-    hints: ['What does the effect return, and what should that function undo?'],
-    explanation: 'The effect subscribes but its cleanup (line 11) does nothing, so the listener outlives the component, and every unmount/remount adds another one. The cleanup must undo exactly what the effect did: `feed.delete(onPrice)`. An effect that adds something with no matching removal in its cleanup is the most common React leak.',
-  }),
   await checkedQuiz({
     slug: 'quiz-effect-order', title: 'Effect and cleanup order', difficulty: 2, skills: ['code-reading', 'react-rendering'],
     reviewOf: ref('effects', 'spot-missing-cleanup'),
@@ -584,6 +664,80 @@ const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, 
     hints: ['Effects (and their cleanups) run **after** the render that caused them.', 'The old cleanup runs before the new effect body. Unmount runs the last cleanup.'],
     explanation: 'Render first, then effects. On the switch, `Channel` renders with "random"; after that commit, React runs the previous cleanup (`leave general`) and then the new effect (`join random`). Unmounting runs the final cleanup (`leave random`). Note that the cleanup sees the `name` from **its own** render, so it leaves the right room.',
   }),
+  fixEx({
+    slug: 'fix-missing-cleanup', title: 'Fix it in React: closed widgets keep listening', difficulty: 2, tier: 'core', language: 'jsx',
+    skills: ['code-reading', 'debugging', 'event-driven'],
+    prompt: 'This is the ticker from "Closed widgets keep listening", exported for real React (`Panel`, `feed` and `publish`). Fix the effect so a closed ticker leaves no listener behind, and reopening it subscribes exactly once.',
+    buggy: code`
+      import { useState, useEffect } from 'react';
+
+      export const feed = new Set();
+      export const publish = (price) => feed.forEach((fn) => fn(price));
+
+      function Ticker({ symbol }) {
+        const [price, setPrice] = useState(null);
+        useEffect(() => {
+          const onPrice = (p) => setPrice(p);
+          feed.add(onPrice);
+          return () => {};
+        }, [symbol]);
+        return <p>{symbol}: {price ?? '…'}</p>;
+      }
+
+      export function Panel() {
+        const [open, setOpen] = useState(true);
+        return (
+          <div>
+            <button onClick={() => setOpen(!open)}>Toggle</button>
+            {open && <Ticker symbol="ACME" />}
+          </div>
+        );
+      }
+    `,
+    fixed: code`
+      import { useState, useEffect } from 'react';
+
+      export const feed = new Set();
+      export const publish = (price) => feed.forEach((fn) => fn(price));
+
+      function Ticker({ symbol }) {
+        const [price, setPrice] = useState(null);
+        useEffect(() => {
+          const onPrice = (p) => setPrice(p);
+          feed.add(onPrice);
+          return () => feed.delete(onPrice);
+        }, [symbol]);
+        return <p>{symbol}: {price ?? '…'}</p>;
+      }
+
+      export function Panel() {
+        const [open, setOpen] = useState(true);
+        return (
+          <div>
+            <button onClick={() => setOpen(!open)}>Toggle</button>
+            {open && <Ticker symbol="ACME" />}
+          </div>
+        );
+      }
+    `,
+    tests: [
+      { name: 'closing removes the listener; reopening adds exactly one', code: `
+        assert.equal(typeof mod.Panel, 'function', 'export Panel');
+        const h = React.createElement; const { screen, fireEvent } = rtl;
+        const { unmount } = rtl.render(h(mod.Panel));
+        rtl.act(() => mod.publish(42));
+        assert.ok(screen.getByText('ACME: 42'));
+        assert.equal(mod.feed.size, 1);
+        fireEvent.click(screen.getByRole('button', { name: 'Toggle' }));
+        assert.equal(mod.feed.size, 0);
+        fireEvent.click(screen.getByRole('button', { name: 'Toggle' }));
+        assert.equal(mod.feed.size, 1);
+        unmount();
+        assert.equal(mod.feed.size, 0);` },
+    ],
+    hints: ['What does the effect return, and what should that function undo?'],
+    explanation: 'The cleanup must undo exactly what the effect did: \`return () => feed.delete(onPrice)\`. The test counts listeners through a close, a reopen and an unmount, which is the observable symptom (review D-05 replaced the old "unmounted component" warning, which React 18 no longer prints).',
+  }),
   stepsEx({
     slug: 'walk-fetch-effect', title: 'Audit a data-fetching effect', skills: ['code-reading', 'async-control-flow', 'react-rendering'],
     prompt: 'Review this effect the way you would in a pull request.\n\n' + fence(code`
@@ -604,15 +758,17 @@ const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, 
     `, 'jsx'),
     steps: [
       { text: '**What does it read?** The effect reads `userId`. **Deps:** `[]`.',
-        question: 'What happens when the parent changes `userId` from 1 to 2?', options: ['Nothing: the effect never re-runs, so it keeps showing user 1', 'It fetches user 2', 'It crashes', 'It fetches both users'], answer: 0 },
+        question: 'What happens when the parent changes `userId` from 1 to 2?', options: ['Nothing: it keeps showing user 1', 'It fetches user 2, then shows user 2', 'It crashes when the prop changes type', 'It fetches both users and shows the last one'], answer: 0 },
       { text: '`userId` is missing from deps, so the effect ran once with `userId = 1` and never again: the page shows the wrong user. Add `[userId]`. Now check for overlap.',
         question: 'With `[userId]` deps, what can happen if the user switches 1 → 2 quickly and user 1\'s response is slower?', options: ['User 1 overwrites user 2 on screen', 'User 2 is always shown', 'React cancels the first fetch automatically', 'Both names are shown'], answer: 0 },
       { text: 'Nothing cancels the first request, so its late response calls `setUser` with user 1 *after* user 2 loaded. The cleanup needs to ignore stale responses (an `ignore` flag or an `AbortController`).',
-        question: 'Which other state is never reset when `userId` changes?', options: ['`error` (and the old `user` stays visible while loading)', 'None', 'Only `user`', 'The fetch URL'], answer: 0 },
+        question: 'Which other state is never reset when `userId` changes?', options: ['`error`, and the old `user` stays visible', 'None: both are replaced when the response arrives', 'Only `user`, which is set back to null by React', 'The fetch URL, which still points at user 1'], answer: 0 },
       { text: 'An error from user 1 stays on screen for user 2, and while user 2 loads, user 1\'s name is still shown. Reset both at the start of the effect (or key the component by `userId`). Three findings from 10 lines: missing deps, a race, and stale state.' },
     ],
     explanation: 'The three questions (what it reads, when it re-runs, what it leaves behind) find nearly every effect bug in review. Data-fetching effects fail all three more often than any other kind.',
   }),
+  ...TEST_ITEMS['render-model/effects'],
+  EXPLAIN_BACKS['render-model/effects'],
 ]);
 
 export default module_(M, 'How React Code Runs', [renders, effects]);

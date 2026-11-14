@@ -955,12 +955,12 @@
        "id": "security-auth/input-validation/escape-normalize/render-link",
        "type": "code",
        "title": "Safe link renderer",
-       "prompt": "Users can add a \"website\" link to their profile. Export `renderLink(link)` where link is `{ url, text }` (raw strings).\nReturn `<a href=\"HREF\">TEXT</a>` with no extra whitespace, where:\n\n- HREF is the url only when it starts with `http://` or `https://` (scheme compared case-insensitively) or is a\n  site-relative path starting with a single `/` (not `//`). Any other url, such as `javascript:`, `data:`,\n  `//evil.example` or one with leading spaces, becomes `#`.\n- Both HREF and TEXT are escaped with the five-entity HTML escaper (`&` first, then `<`, `>`, `\"`, `'`), because\n  escaping matters inside an attribute too.",
+       "prompt": "Users can add a \"website\" link to their profile. Export `renderLink(link)` where link is `{ url, text }` (raw strings).\nReturn `<a href=\"HREF\">TEXT</a>` with no extra whitespace, where:\n\n- HREF is the url only when it starts with `http://` or `https://` (scheme compared case-insensitively) or is a\n  site-relative path starting with a single `/` (not `//`). Any url containing a backslash or a control character\n  (codes 0–31 and 127; browsers strip tab and newline, so `/<tab>/evil.example` acts like `//evil.example`)\n  becomes `#`, and so does any other url, such as `javascript:`, `data:`, `//evil.example` or one with leading spaces.\n- Both HREF and TEXT are escaped with the five-entity HTML escaper (`&` first, then `<`, `>`, `\"`, `'`), because\n  escaping matters inside an attribute too.",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
        "starter": "function escapeHtml(s) {\n  // your escaper here\n}\n\nexport function renderLink(link) {\n  // 1) allowlist the url scheme (else '#')  2) escape href and text  3) assemble\n}",
-       "solution": "function escapeHtml(s) {\n  return s\n    .replaceAll('&', '&amp;')\n    .replaceAll('<', '&lt;')\n    .replaceAll('>', '&gt;')\n    .replaceAll('\"', '&quot;')\n    .replaceAll(\"'\", '&#39;');\n}\n\nfunction safeHref(url) {\n  const lower = url.toLowerCase();\n  if (lower.startsWith('https://') || lower.startsWith('http://')) return url;\n  if (url.startsWith('/') && !url.startsWith('//')) return url;\n  return '#';\n}\n\nexport function renderLink(link) {\n  return '<a href=\"' + escapeHtml(safeHref(link.url)) + '\">' + escapeHtml(link.text) + '</a>';\n}",
+       "solution": "function escapeHtml(s) {\n  return s\n    .replaceAll('&', '&amp;')\n    .replaceAll('<', '&lt;')\n    .replaceAll('>', '&gt;')\n    .replaceAll('\"', '&quot;')\n    .replaceAll(\"'\", '&#39;');\n}\n\nfunction safeHref(url) {\n  if (/[\\x00-\\x1f\\x7f\\\\]/.test(url)) return '#';\n  const lower = url.toLowerCase();\n  if (lower.startsWith('https://') || lower.startsWith('http://')) return url;\n  if (url.startsWith('/') && !url.startsWith('//')) return url;\n  return '#';\n}\n\nexport function renderLink(link) {\n  return '<a href=\"' + escapeHtml(safeHref(link.url)) + '\">' + escapeHtml(link.text) + '</a>';\n}",
        "tests": [
         {
          "name": "renderLink({\"url\":\"https://example.com/a?x=1&y=2\",\"text\":\"Docs\"}) → \"<a href=\\\"https://example.com/a?x=1&amp;y=2\\\">Docs</a>\"",
@@ -1021,6 +1021,26 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.renderLink, 'function', 'export a function named renderLink');\n      const got = mod.renderLink(...[{\"url\":\"//evil.example\",\"text\":\"x\"}]);\n      assert.deepStrictEqual(got, \"<a href=\\\"#\\\">x</a>\");\n    "
+        },
+        {
+         "name": "renderLink({\"url\":\"/\\t/evil.example\",\"text\":\"x\"}) → \"<a href=\\\"#\\\">x</a>\"",
+         "input": [
+          {
+           "url": "/\t/evil.example",
+           "text": "x"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.renderLink, 'function', 'export a function named renderLink');\n      const got = mod.renderLink(...[{\"url\":\"/\\t/evil.example\",\"text\":\"x\"}]);\n      assert.deepStrictEqual(got, \"<a href=\\\"#\\\">x</a>\");\n    "
+        },
+        {
+         "name": "renderLink({\"url\":\"/\\\\evil.example\",\"text\":\"x\"}) → \"<a href=\\\"#\\\">x</a>\"",
+         "input": [
+          {
+           "url": "/\\evil.example",
+           "text": "x"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.renderLink, 'function', 'export a function named renderLink');\n      const got = mod.renderLink(...[{\"url\":\"/\\\\evil.example\",\"text\":\"x\"}]);\n      assert.deepStrictEqual(got, \"<a href=\\\"#\\\">x</a>\");\n    "
         },
         {
          "name": "renderLink({\"url\":\"HTTPS://EXAMPLE.COM\",\"text\":\"x\"}) → \"<a href=\\\"HTTPS://EXAMPLE.COM\\\">x</a>\"",
@@ -1586,7 +1606,7 @@
     {
      "id": "hmac-and-salts",
      "title": "HMAC, Salts, and Safe Comparison",
-     "explanation": "\n## A hash only you can produce\n\nA plain hash proves *integrity* — the bytes didn't change — but anyone can compute one, so it proves nothing about *who* produced it. An **HMAC** (hash-based message authentication code) mixes a secret key into the hash: `createHmac('sha256', key).update(message).digest('hex')`. Only holders of the key can produce or verify the tag, which turns a fingerprint into a *signature-like* proof of authenticity. HMACs sign cookies, API webhooks, and the tokens you will build in the next module.\n\n### Worked example: verifying\n\n```js\nimport { createHmac } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  const expected = createHmac('sha256', key)  // 1. recompute from scratch\n    .update(message)\n    .digest('hex');\n  return expected === tag;                    // 2. compare\n}\n```\n\nLine 1 is the key insight: verification is *recomputation*. You never \"decode\" the tag — you rebuild it from the message you received plus the key you hold, and check that it matches. If the message was altered, the recomputed tag differs; if the sender lacked the key, they could not have produced a matching tag in the first place.\n\nFor **passwords**, hashing gains a second ingredient: a **salt**, a unique value stored next to each hash, mixed in before hashing. Salts make equal passwords hash differently, which defeats precomputed rainbow tables and stops \"these two users have the same password\" leaks. (Here we use fixed salts so exercises are reproducible — real systems generate a random salt per user and use a deliberately *slow* function like bcrypt, scrypt, or argon2.)\n\n### Common mistakes\n\n- Hashing `secret + message` yourself instead of using HMAC — the HMAC construction exists because naive concatenation has real weaknesses (length-extension).\n- Comparing secrets with early-exit `===` in timing-sensitive contexts — production code uses `crypto.timingSafeEqual`.\n- Storing one global salt: it must differ per user to do its job.\n",
+     "explanation": "\n## A hash only you can produce\n\nA plain hash proves *integrity* — the bytes didn't change — but anyone can compute one, so it proves nothing about *who* produced it. An **HMAC** (hash-based message authentication code) mixes a secret key into the hash: `createHmac('sha256', key).update(message).digest('hex')`. Only holders of the key can produce or verify the tag, which turns a fingerprint into a *signature-like* proof of authenticity. HMACs sign cookies, API webhooks, and the tokens you will build in the next module.\n\n### Worked example: verifying\n\n```js\nimport { createHmac, timingSafeEqual } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  const expected = createHmac('sha256', key)  // 1. recompute from scratch\n    .update(message)\n    .digest();\n  const given = Buffer.from(tag, 'hex');\n  return given.length === expected.length     // 2. compare in constant time\n    && timingSafeEqual(given, expected);\n}\n```\n\nLine 1 is the key insight: verification is *recomputation*. You never \"decode\" the tag — you rebuild it from the message you received plus the key you hold, and check that it matches. If the message was altered, the recomputed tag differs; if the sender lacked the key, they could not have produced a matching tag in the first place. Step 2 uses `timingSafeEqual` rather than `===`, which stops at the first differing character and so leaks, through response time, how much of a guessed tag was right.\n\nFor **passwords**, hashing gains two ingredients. A **salt**, a unique value stored next to each hash, makes equal passwords hash differently, which defeats precomputed rainbow tables and stops \"these two users have the same password\" leaks. And the hash must be deliberately **slow**: `scryptSync(password, salt, 32)` (or bcrypt, argon2), never a fast hash like sha256, which a GPU tries billions of times per second. The exercises use fixed salts and a low scrypt cost (`N: 1024`) so they are reproducible and quick; real systems generate a random salt per user with `randomBytes(16)` and keep the default cost.\n\n### Common mistakes\n\n- Hashing `secret + message` yourself instead of using HMAC — the HMAC construction exists because naive concatenation has real weaknesses (length-extension).\n- Comparing secrets with early-exit `===` — use `crypto.timingSafeEqual` on equal-length Buffers.\n- Hashing passwords with a fast hash (sha256, even salted) instead of scrypt, bcrypt or argon2.\n- Storing one global salt: it must differ per user to do its job.\n",
      "exercises": [
       {
        "id": "security-auth/hashing-crypto/hmac-and-salts/quiz-hmac-purpose",
@@ -1646,7 +1666,7 @@
        ],
        "answerIndex": 1,
        "hints": [],
-       "explanation": "The salt stops precomputation but not brute force against one hash: at billions of guesses per second, every password in the \"top 100 million\" list falls in moments. Purpose-built password hashes burn CPU time and memory ON PURPOSE — turning each guess from nanoseconds into tens of milliseconds, which multiplies the attacker's cost by a factor of millions. We practice the mechanics with sha256 here only because it is deterministic and built in.",
+       "explanation": "The salt stops precomputation but not brute force against one hash: at billions of guesses per second, every password in the \"top 100 million\" list falls in moments. Purpose-built password hashes burn CPU time and memory ON PURPOSE — turning each guess from nanoseconds into tens of milliseconds, which multiplies the attacker's cost by a factor of millions. That is why this lesson's password exercises use scrypt (built into node:crypto, at a low cost so tests run fast).",
        "skills": [
         "security-auth/hashing-crypto",
         "hashing"
@@ -1723,8 +1743,8 @@
        "difficulty": 2,
        "xp": 20,
        "language": "js",
-       "starter": "import { createHmac } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  // verification = recomputation + comparison\n}\n",
-       "solution": "import { createHmac } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  if (typeof tag !== 'string' || tag.length === 0) return false;\n  const expected = createHmac('sha256', key).update(message).digest('hex');\n  return expected === tag;\n}",
+       "starter": "import { createHmac, timingSafeEqual } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  // verification = recomputation + constant-time comparison\n}\n",
+       "solution": "import { createHmac, timingSafeEqual } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  if (typeof tag !== 'string' || tag.length === 0) return false;\n  const expected = createHmac('sha256', key).update(message).digest();\n  const given = Buffer.from(tag, 'hex');\n  return given.length === expected.length && timingSafeEqual(given, expected);\n}",
        "tests": [
         {
          "name": "hmacVerify(\"amount=100&to=alice\", \"secret-key-1\", \"c6c69407d3f7c37dc7f09af0e7cd2f0ba9d635f0c01fe0db49dfed2d89065365\") → true",
@@ -1765,9 +1785,10 @@
        ],
        "hints": [
         "You never decode a tag — rebuild it from (message, key) and compare.",
-        "Guard the tag argument first: empty or missing tags must fail closed."
+        "Guard the tag argument first: empty or missing tags must fail closed.",
+        "Compare Buffers with timingSafeEqual; it throws on a length mismatch, so check the length first."
        ],
-       "explanation": "Verification is recomputation: the receiver independently derives what the tag MUST be and compares. The second case is a tampered message (tag no longer matches), the third is a forger without the right key, and the fourth is the lazy client that sent nothing — all fail closed. Production comparisons use crypto.timingSafeEqual; the logic is otherwise identical.",
+       "explanation": "Verification is recomputation: the receiver independently derives what the tag MUST be and compares. The second case is a tampered message (tag no longer matches), the third is a forger without the right key, and the fourth is the lazy client that sent nothing — all fail closed. `===` stops at the first differing character, so response timing can leak how much of a guessed tag was right; `timingSafeEqual` always compares every byte.",
        "skills": [
         "security-auth/hashing-crypto",
         "hashing"
@@ -1778,43 +1799,43 @@
        "id": "security-auth/hashing-crypto/hmac-and-salts/hash-password",
        "type": "code",
        "title": "hashPassword",
-       "prompt": "Export a function `hashPassword` that produces a salted password record: return `salt + ':' + sha256hex(salt + ':' + password)` — the stored string carries its own salt so verification can reproduce the hash. (Fixed salts keep this exercise deterministic; real systems generate a random salt per user and use a slow KDF.).",
+       "prompt": "Export a function `hashPassword` that produces a salted password record: return `salt + ':' + hex`, where `hex` is `scryptSync(password, salt, 32, { N: 1024 }).toString('hex')` — the stored string carries its own salt so verification can reproduce the hash. (Fixed salts keep this exercise deterministic; real systems generate a random salt per user with `randomBytes(16)` and use the default cost.).",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
-       "starter": "import { createHash } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // hash 'salt:password', then prefix the salt so it travels with the hash\n}\n",
-       "solution": "import { createHash } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  const digest = createHash('sha256').update(salt + ':' + password).digest('hex');\n  return salt + ':' + digest;\n}",
+       "starter": "import { scryptSync } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // derive the scrypt hash, then prefix the salt so it travels with the hash\n}\n",
+       "solution": "import { scryptSync } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  const hex = scryptSync(password, salt, 32, { N: 1024 }).toString('hex');\n  return salt + ':' + hex;\n}",
        "tests": [
         {
-         "name": "hashPassword(\"hunter2\", \"salt-a\") → \"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\"",
+         "name": "hashPassword(\"hunter2\", \"salt-a\") → \"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\"",
          "input": [
           "hunter2",
           "salt-a"
          ],
-         "code": "\n      assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');\n      const got = mod.hashPassword(...[\"hunter2\",\"salt-a\"]);\n      assert.deepStrictEqual(got, \"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\");\n    "
+         "code": "\n      assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');\n      const got = mod.hashPassword(...[\"hunter2\",\"salt-a\"]);\n      assert.deepStrictEqual(got, \"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\");\n    "
         },
         {
-         "name": "hashPassword(\"hunter2\", \"salt-b\") → \"salt-b:fb1f37838e2393de70cf23c2c2412f4f56c2e6dcec2abfd4825e3ad16b3fd493\"",
+         "name": "hashPassword(\"hunter2\", \"salt-b\") → \"salt-b:0220a01307bac14a97295f0148eed4e3861649f763b5ceb3d0504055752dc8d3\"",
          "input": [
           "hunter2",
           "salt-b"
          ],
-         "code": "\n      assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');\n      const got = mod.hashPassword(...[\"hunter2\",\"salt-b\"]);\n      assert.deepStrictEqual(got, \"salt-b:fb1f37838e2393de70cf23c2c2412f4f56c2e6dcec2abfd4825e3ad16b3fd493\");\n    "
+         "code": "\n      assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');\n      const got = mod.hashPassword(...[\"hunter2\",\"salt-b\"]);\n      assert.deepStrictEqual(got, \"salt-b:0220a01307bac14a97295f0148eed4e3861649f763b5ceb3d0504055752dc8d3\");\n    "
         },
         {
-         "name": "hashPassword(\"correct horse\", \"salt-a\") → \"salt-a:4813445e309e4475f971fd68709f92945f3368064222b2a95519c3d366576aef\"",
+         "name": "hashPassword(\"correct horse\", \"salt-a\") → \"salt-a:f03d222c06d9f8bfca87469054ea5f345236f8e304c3dc80099f506fa1b69df8\"",
          "input": [
           "correct horse",
           "salt-a"
          ],
-         "code": "\n      assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');\n      const got = mod.hashPassword(...[\"correct horse\",\"salt-a\"]);\n      assert.deepStrictEqual(got, \"salt-a:4813445e309e4475f971fd68709f92945f3368064222b2a95519c3d366576aef\");\n    "
+         "code": "\n      assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');\n      const got = mod.hashPassword(...[\"correct horse\",\"salt-a\"]);\n      assert.deepStrictEqual(got, \"salt-a:f03d222c06d9f8bfca87469054ea5f345236f8e304c3dc80099f506fa1b69df8\");\n    "
         }
        ],
        "hints": [
-        "Two steps: digest of salt + ':' + password, then prepend salt + ':' to the digest.",
+        "Two steps: the scrypt hash as hex, then prepend salt + ':'.",
         "The first two test cases are the SAME password with different salts — the records must differ."
        ],
-       "explanation": "Storing the salt inside the record is standard practice (bcrypt strings do the same): the verifier needs it to reproduce the hash, and it was never secret. Compare the first two cases — one password, two salts, two unrelated records. That is the property that stops rainbow tables and cross-user password matching.",
+       "explanation": "Storing the salt inside the record is standard practice (bcrypt and scrypt strings do the same): the verifier needs it to reproduce the hash, and it was never secret. Compare the first two cases — one password, two salts, two unrelated records. That stops precomputed tables and cross-user matching; scrypt's deliberate cost is what slows down guessing one record.",
        "skills": [
         "security-auth/hashing-crypto",
         "hashing"
@@ -1824,51 +1845,52 @@
        "id": "security-auth/hashing-crypto/hmac-and-salts/verify-password",
        "type": "code",
        "title": "verifyPassword",
-       "prompt": "Export a function `verifyPassword` that verifies a password attempt against a stored `'salt:hash'` record: split out the salt, recompute `sha256hex(salt + ':' + password)`, and compare with the stored hash. Return a boolean.",
+       "prompt": "Export a function `verifyPassword` that verifies a password attempt against a stored `'salt:hex'` record: split out the salt, recompute `scryptSync(password, salt, 32, { N: 1024 })`, and compare it with the stored hash using `timingSafeEqual`. Return a boolean.",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
-       "starter": "import { createHash } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  // split 'salt:hash', recompute from the attempt, compare\n}\n",
-       "solution": "import { createHash } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  const sep = stored.indexOf(':');\n  const salt = stored.slice(0, sep);\n  const hash = stored.slice(sep + 1);\n  const attempt = createHash('sha256').update(salt + ':' + password).digest('hex');\n  return attempt === hash;\n}",
+       "starter": "import { scryptSync, timingSafeEqual } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  // split 'salt:hex', recompute from the attempt, compare in constant time\n}\n",
+       "solution": "import { scryptSync, timingSafeEqual } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  const sep = stored.indexOf(':');\n  const salt = stored.slice(0, sep);\n  const expected = Buffer.from(stored.slice(sep + 1), 'hex');\n  const attempt = scryptSync(password, salt, 32, { N: 1024 });\n  return attempt.length === expected.length && timingSafeEqual(attempt, expected);\n}",
        "tests": [
         {
-         "name": "verifyPassword(\"hunter2\", \"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\") → true",
+         "name": "verifyPassword(\"hunter2\", \"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\") → true",
          "input": [
           "hunter2",
-          "salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85"
+          "salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059"
          ],
-         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"hunter2\",\"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\"]);\n      assert.deepStrictEqual(got, true);\n    "
+         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"hunter2\",\"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\"]);\n      assert.deepStrictEqual(got, true);\n    "
         },
         {
-         "name": "verifyPassword(\"hunter3\", \"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\") → false",
+         "name": "verifyPassword(\"hunter3\", \"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\") → false",
          "input": [
           "hunter3",
-          "salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85"
+          "salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059"
          ],
-         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"hunter3\",\"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\"]);\n      assert.deepStrictEqual(got, false);\n    "
+         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"hunter3\",\"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\"]);\n      assert.deepStrictEqual(got, false);\n    "
         },
         {
-         "name": "verifyPassword(\"hunter2\", \"salt-b:fb1f37838e2393de70cf23c2c2412f4f56c2e6dcec2abfd4825e3ad16b3fd493\") → true",
+         "name": "verifyPassword(\"hunter2\", \"salt-b:0220a01307bac14a97295f0148eed4e3861649f763b5ceb3d0504055752dc8d3\") → true",
          "input": [
           "hunter2",
-          "salt-b:fb1f37838e2393de70cf23c2c2412f4f56c2e6dcec2abfd4825e3ad16b3fd493"
+          "salt-b:0220a01307bac14a97295f0148eed4e3861649f763b5ceb3d0504055752dc8d3"
          ],
-         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"hunter2\",\"salt-b:fb1f37838e2393de70cf23c2c2412f4f56c2e6dcec2abfd4825e3ad16b3fd493\"]);\n      assert.deepStrictEqual(got, true);\n    "
+         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"hunter2\",\"salt-b:0220a01307bac14a97295f0148eed4e3861649f763b5ceb3d0504055752dc8d3\"]);\n      assert.deepStrictEqual(got, true);\n    "
         },
         {
-         "name": "verifyPassword(\"\", \"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\") → false",
+         "name": "verifyPassword(\"\", \"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\") → false",
          "input": [
           "",
-          "salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85"
+          "salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059"
          ],
-         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"\",\"salt-a:0fea7ce918c1fc904c0333fa26c15f8d0edb1f0bdc5f2035273d6aa410b24a85\"]);\n      assert.deepStrictEqual(got, false);\n    "
+         "code": "\n      assert.equal(typeof mod.verifyPassword, 'function', 'export a function named verifyPassword');\n      const got = mod.verifyPassword(...[\"\",\"salt-a:151a45f4ab0ef02b37164bc7828d2e86303b457a85051c48c656334a2c98d059\"]);\n      assert.deepStrictEqual(got, false);\n    "
         }
        ],
        "hints": [
-        "The record is salt, one colon, then the hex digest — indexOf/slice splits it cleanly.",
-        "Recompute using the STORED salt, not a new one — that is the whole point of storing it."
+        "The record is salt, one colon, then the hex hash — indexOf/slice splits it cleanly.",
+        "Recompute using the STORED salt, not a new one — that is the whole point of storing it.",
+        "timingSafeEqual compares Buffers and throws on a length mismatch."
        ],
-       "explanation": "Like HMAC verification, this never reverses anything: it re-runs the hashing recipe on the attempt, using the salt the record carries, and compares digests. The third case proves salt-portability — the same password verifies against a record made with a different salt because the salt travels with the hash.",
+       "explanation": "Like HMAC verification, this never reverses anything: it re-runs the hashing recipe on the attempt, using the salt the record carries, and compares in constant time. The third case proves salt-portability — the same password verifies against a record made with a different salt because the salt travels with the hash.",
        "skills": [
         "security-auth/hashing-crypto",
         "hashing"
@@ -4874,12 +4896,12 @@
        "id": "security-auth/classic-vulns/csrf-redirects-ratelimit/safe-redirect",
        "type": "code",
        "title": "safeRedirect",
-       "prompt": "Export a function `safeRedirect` that validates a post-login redirect target (the `?next=` parameter): return `target` only when it is a string that starts with a single `/` (so `//evil.example` is out), and contains no backslash. Everything else — absolute URLs, protocol-relative URLs, `javascript:` URIs, non-strings — returns the safe fallback `'/'`.",
+       "prompt": "Export a function `safeRedirect` that validates a post-login redirect target (the `?next=` parameter): return `target` only when it is a string that starts with a single `/` (so `//evil.example` is out), and contains no backslash and no control character (codes 0–31 and 127). Browsers silently strip tab and newline from URLs, so `/\\t/evil.example` would become `//evil.example`. Everything else — absolute URLs, protocol-relative URLs, `javascript:` URIs, non-strings — returns the safe fallback `'/'`.",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
-       "starter": "export function safeRedirect(target) {\n  // allowlist a shape: one leading slash, no second slash, no backslash\n}\n",
-       "solution": "export function safeRedirect(target) {\n  if (typeof target !== 'string' || !target.startsWith('/')) return '/';\n  if (target.startsWith('//') || target.includes('\\\\')) return '/';\n  return target;\n}",
+       "starter": "export function safeRedirect(target) {\n  // allowlist a shape: one leading slash, no second slash, no backslash, no control characters\n}\n",
+       "solution": "export function safeRedirect(target) {\n  if (typeof target !== 'string' || !target.startsWith('/')) return '/';\n  if (target.startsWith('//') || target.includes('\\\\')) return '/';\n  if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';\n  return target;\n}",
        "tests": [
         {
          "name": "safeRedirect(\"/dashboard\") → \"/dashboard\"",
@@ -4917,6 +4939,20 @@
          "code": "\n      assert.equal(typeof mod.safeRedirect, 'function', 'export a function named safeRedirect');\n      const got = mod.safeRedirect(...[\"/\\\\evil.example\"]);\n      assert.deepStrictEqual(got, \"/\");\n    "
         },
         {
+         "name": "safeRedirect(\"/\\t/evil.example\") → \"/\"",
+         "input": [
+          "/\t/evil.example"
+         ],
+         "code": "\n      assert.equal(typeof mod.safeRedirect, 'function', 'export a function named safeRedirect');\n      const got = mod.safeRedirect(...[\"/\\t/evil.example\"]);\n      assert.deepStrictEqual(got, \"/\");\n    "
+        },
+        {
+         "name": "safeRedirect(\"/\\n/evil.example\") → \"/\"",
+         "input": [
+          "/\n/evil.example"
+         ],
+         "code": "\n      assert.equal(typeof mod.safeRedirect, 'function', 'export a function named safeRedirect');\n      const got = mod.safeRedirect(...[\"/\\n/evil.example\"]);\n      assert.deepStrictEqual(got, \"/\");\n    "
+        },
+        {
          "name": "safeRedirect(\"javascript:alert(1)\") → \"/\"",
          "input": [
           "javascript:alert(1)"
@@ -4933,9 +4969,10 @@
        ],
        "hints": [
         "Requiring a leading \"/\" already kills absolute and javascript: URLs.",
-        "Two more holes to plug: \"//host\" is protocol-relative (a real URL!), and browsers treat \"/\\host\" like \"//host\"."
+        "Two more holes to plug: \"//host\" is protocol-relative (a real URL!), and browsers treat \"/\\host\" like \"//host\".",
+        "Browsers delete tab and newline characters from a URL before parsing it. What does \"/<tab>/evil.example\" become?"
        ],
-       "explanation": "An open redirect turns YOUR domain into a phishing launcher: the victim checks the link, sees your trusted host, and lands on the attacker's clone after \"login\". The shape allowlist (one leading slash, then anything local) is the whole fix. The backslash rule covers a genuine browser quirk — \"/\\evil.example\" is normalized like a protocol-relative URL — a reminder that URL parsing has corners, which is why rejecting beats normalizing.",
+       "explanation": "An open redirect turns YOUR domain into a phishing launcher: the victim checks the link, sees your trusted host, and lands on the attacker's clone after \"login\". The shape allowlist (one leading slash, then anything local) is the whole fix. The backslash and control-character rules cover genuine browser quirks: \"/\\evil.example\" is normalized like a protocol-relative URL, and tab or newline characters are stripped, so \"/\\t/evil.example\" (sent as `%09` in `?next=`) also becomes \"//evil.example\". URL parsing has corners, which is why rejecting beats normalizing.",
        "skills": [
         "security-auth/classic-vulns",
         "crud-validation",
@@ -7066,18 +7103,18 @@
       {
        "id": "security-auth/practice-lab/parsons/parsons-safe-redirect",
        "title": "Safe post-login redirect",
-       "prompt": "Arrange the lines into `safeRedirect(target)`: return `target` only when it is a string starting with a single `/` and containing no backslash. Otherwise return `\"/\"`.",
+       "prompt": "Arrange the lines into `safeRedirect(target)`: return `target` only when it is a string starting with a single `/` and containing no backslash and no control character. Otherwise return `\"/\"`.",
        "difficulty": 2,
        "xp": 20,
        "hints": [
         "The second check calls string methods, so something must guarantee a string first."
        ],
-       "explanation": "The first guard rejects non-strings and absolute URLs, which also protects the second line from calling methods on a non-string. The second rejects protocol-relative `//evil.example` and backslash tricks. Only safe relative paths reach the return.",
+       "explanation": "The first guard rejects non-strings and absolute URLs, which also protects the second line from calling methods on a non-string. The second rejects protocol-relative `//evil.example`, backslash tricks, and control characters: browsers strip tab and newline, so `/\\t/evil.example` would turn into `//evil.example`. Only safe relative paths reach the return.",
        "type": "parsons",
        "lines": [
         "function safeRedirect(target) {",
         "  if (typeof target !== \"string\" || !target.startsWith(\"/\")) return \"/\";",
-        "  if (target.startsWith(\"//\") || target.includes(\"\\\\\")) return \"/\";",
+        "  if (target.startsWith(\"//\") || target.includes(\"\\\\\") || /[\\x00-\\x1f\\x7f]/.test(target)) return \"/\";",
         "  return target;",
         "}"
        ],
@@ -7110,23 +7147,24 @@
       {
        "id": "security-auth/practice-lab/parsons/parsons-verify-password",
        "title": "Verify a salted password",
-       "prompt": "Arrange the lines into `verifyPassword(password, stored)`: `stored` is `\"salt:hash\"`. Recompute `sha256hex(salt + \":\" + password)` and compare it with the stored hash in constant time.",
+       "prompt": "Arrange the lines into `verifyPassword(password, stored)`: `stored` is `\"salt:hex\"`, made with `scryptSync(password, salt, 32)`. Recompute the hash and compare it with the stored one in constant time.",
        "difficulty": 2,
        "xp": 20,
        "hints": [
         "The attempt must be hashed exactly the way the stored hash was made."
        ],
-       "explanation": "The stored record carries its own salt, so verification splits it out and rebuilds the same input. The distractor forgets the salt and never matches. Comparing in constant time avoids leaking how many characters matched.",
+       "explanation": "The stored record carries its own salt, so verification splits it out and rebuilds the same scrypt hash at the stored length. The distractor uses a fast hash, which never matches a scrypt record (and is the wrong tool for passwords). `timingSafeEqual` avoids leaking how many bytes matched.",
        "type": "parsons",
        "lines": [
         "function verifyPassword(password, stored) {",
-        "  const [salt, hash] = stored.split(\":\");",
-        "  const attempt = createHash(\"sha256\").update(salt + \":\" + password).digest(\"hex\");",
-        "  return constantTimeEqual(attempt, hash);",
+        "  const [salt, hex] = stored.split(\":\");",
+        "  const expected = Buffer.from(hex, \"hex\");",
+        "  const attempt = scryptSync(password, salt, expected.length);",
+        "  return timingSafeEqual(attempt, expected);",
         "}"
        ],
        "distractors": [
-        "  const attempt = createHash(\"sha256\").update(password).digest(\"hex\");"
+        "  const attempt = createHash(\"sha256\").update(salt + \":\" + password).digest();"
        ],
        "skills": [
         "security-auth/practice-lab",
@@ -8004,7 +8042,7 @@
        "hints": [
         "Can an attacker put your domain name anywhere in their URL?"
        ],
-       "explanation": "Line 3 trusts any URL that mentions the domain, and an attacker controls the whole string. Dropping that line leaves only the strict relative-path rule, which is the safe default for post-login redirects.",
+       "explanation": "Line 3 trusts any URL that mentions the domain, and an attacker controls the whole string. Dropping that line leaves only the strict relative-path rule, the safe default for post-login redirects. (A complete guard also rejects backslashes and control characters such as tab, which browsers strip, so `/\\t/evil.example` is not as local as it looks.)",
        "type": "spot",
        "code": "function safeRedirect(target) {\n  if (typeof target !== \"string\") return \"/\";\n  if (target.includes(\"myapp.example\")) return target;\n  if (target.startsWith(\"/\") && !target.startsWith(\"//\")) return target;\n  return \"/\";\n}",
        "bugLines": [

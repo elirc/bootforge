@@ -14,11 +14,14 @@
     <title>BootForge</title>
     <style>html { background: #0d1117; } html[data-theme='light'] { background: #ffffff; }</style>
     <script>
-      try {
-        document.documentElement.dataset.theme = localStorage.getItem('bootforge:theme') === 'light' ? 'light' : 'dark';
-      } catch (e) {
-        document.documentElement.dataset.theme = 'dark';
-      }
+      // Mirrors client/src/theme.tsx: a stored choice wins, otherwise the OS preference (no dark flash on a light OS).
+      (function () {
+        var light = false;
+        try { light = window.matchMedia('(prefers-color-scheme: light)').matches; } catch (e) { /* Older browsers: dark. */ }
+        var stored = null;
+        try { stored = localStorage.getItem('bootforge:theme'); } catch (e) { /* Private mode: follow the OS. */ }
+        document.documentElement.dataset.theme = stored === 'light' || stored === 'dark' ? stored : (light ? 'light' : 'dark');
+      })();
     </script>
   </head>
   <body>

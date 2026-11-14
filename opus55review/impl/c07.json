@@ -1,0 +1,63 @@
+{
+  "meta": {
+    "courses": {
+      "fullstack-crud": {
+        "summary": "Pagination, filtering, signed tokens and scrypt password hashes, caching, repositories, SQL, transactions, migrations, validation, services and optimistic UI, each practised here and then built for real in the task-api and task-web projects.",
+        "outcomes": [
+          "Paginate a list endpoint with a stable keyset cursor",
+          "Filter and sort lists through allowlisted query params",
+          "Sign and verify tokens with an HMAC, and store passwords with scrypt and timingSafeEqual",
+          "Keep multi-step writes consistent with transactions and version checks",
+          "Apply optimistic UI updates and roll them back on failure",
+          "Assemble auth, validation, services and a SQL repository into one API, then build it for real in task-api"
+        ],
+        "prerequisites": ["sql-data", "react-state"]
+      },
+      "engineering-practice": {
+        "summary": "Debugging tickets, regression tests, safe migrations, diff reviews, incident replays, code design (injection, adapters, strategies, state machines) and the real bf projects.",
+        "outcomes": [
+          "Fix a reported defect without breaking the existing contract",
+          "Write regression tests, including node:test suites, that catch realistic faulty implementations",
+          "Write migrations that leave the database recoverable after a failure",
+          "Review a diff with evidence and severity, and work an incident from symptom to fix",
+          "Structure services with dependency injection, adapters, strategies and state machines",
+          "Build a project step by step and prove each step with bf check"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      }
+    },
+    "lessons": {
+      "fullstack-crud/api-patterns/warmup-bridge": "After this lesson you can recall the middleware, parameterised SQL and immutable-update rules this course builds on.",
+      "fullstack-crud/api-patterns/pagination": "After this lesson you can paginate list endpoints with offsets or opaque keyset cursors, test the helper, and say when each fits.",
+      "fullstack-crud/api-patterns/filtering-sorting": "After this lesson you can parse filter and sort query params against an allowlist and apply them to rows without mutating them.",
+      "fullstack-crud/api-patterns/auth-tokens": "After this lesson you can sign and verify expiring tokens with an HMAC and store passwords as scrypt hashes compared with timingSafeEqual.",
+      "fullstack-crud/api-patterns/caching-idempotency": "After this lesson you can answer conditional GETs with ETags, cache with TTLs, and replay retried writes with idempotency keys.",
+      "fullstack-crud/data-layer/repositories": "After this lesson you can hide storage behind a repository that copies rows in and out, returns null for a miss and supports soft deletes.",
+      "fullstack-crud/data-layer/sql-crud-integration": "After this lesson you can write the parameterised, explicitly ordered SQL behind list, search, create, update, upsert and delete endpoints.",
+      "fullstack-crud/data-layer/transactions-and-consistency": "After this lesson you can wrap multi-step writes in transactions and prevent lost updates with optimistic concurrency.",
+      "fullstack-crud/data-layer/migrations-thinking": "After this lesson you can write a migration runner with a ledger, history checks and idempotent seeds, and fix applied migrations forward.",
+      "fullstack-crud/integration/validation-pipeline": "After this lesson you can sanitize then validate request bodies against a spec and return every field error in one 400.",
+      "fullstack-crud/integration/service-layer": "After this lesson you can put business rules in injected services that return results, and map them to HTTP statuses in one place.",
+      "fullstack-crud/integration/optimistic-ui-sync": "After this lesson you can show changes before the server confirms them, derive the view from pending operations and roll back cleanly.",
+      "fullstack-crud/integration/capstone-drills": "After this lesson you can wire routing, auth, validation, pagination and a SQL repository into one API, and review such a handler for ownership, status and injection bugs.",
+      "engineering-practice/practice/debugging": "After this lesson you can reproduce a defect from a ticket, explain its cause, and fix it without breaking the contract.",
+      "engineering-practice/practice/testing": "After this lesson you can write regression tests and node:test suites that pass correct code and catch realistic faulty implementations.",
+      "engineering-practice/practice/migrations": "After this lesson you can apply schema changes with their ledger entry atomically, and run large backfills in resumable batches.",
+      "engineering-practice/practice/reviews": "After this lesson you can review a diff line by line, rank findings by severity, and propose a concrete fix and test for each.",
+      "engineering-practice/practice/incidents": "After this lesson you can work an incident from symptom to fix: separate evidence from hypotheses, stop the impact, then fix forward with a test.",
+      "engineering-practice/practice/projects": "After this lesson you can build a real project step by step in your own repository and prove each step with bf check.",
+      "engineering-practice/code-design/dependency-injection": "After this lesson you can pass a service its repository, clock and other collaborators so tests control them with small fakes.",
+      "engineering-practice/code-design/adapter-facade": "After this lesson you can wrap a third-party API in an adapter at the boundary and hide several subsystems behind one facade.",
+      "engineering-practice/code-design/strategy-observer": "After this lesson you can replace branching with a table of strategies and build an observer whose listeners can unsubscribe safely.",
+      "engineering-practice/code-design/state-machines": "After this lesson you can model a lifecycle as one status with a transition table, reject illegal moves and replay events."
+    }
+  },
+  "archive": {
+    "design-patterns": {
+      "reason": "Folded into other courses (B CUT, README §4): dependency injection, adapters and facades, strategy and observer, and state machines are now the Code design module of Engineering Practice (16); repository and unit of work moved to Data Access & ORMs (39). The remaining lessons (factories, decorators and proxies, command and chain, refactoring) stay readable here.",
+      "replacedBy": ["engineering-practice", "data-access"]
+    }
+  },
+  "paths": "No PATHS change requested for c07. Note for the lead: design-patterns (26) is archived, so any goal path that lists it should point at engineering-practice (code-design module) or data-access instead. The task-web project step 'readme' links /lesson/engineering-practice/practice/projects and the task-web steps link fullstack-crud lessons (optimistic-ui-sync, filtering-sorting, pagination, auth-tokens): all those lesson ids are unchanged.",
+  "guide": "### Course-local core helpers (wave 15, c07)\n\nfullstack-crud and engineering-practice each have a `core.mjs` with `withCore(module)`. It appends, per lesson id: the lesson's explain-back (`written`, `tier: 'core'`, 'In 2–3 sentences, explain …', 2–3 rubric items, model answer of about 200–350 characters), extra exercises (new formats), explicit `tier` marks, and extra tests for variant-built exercises; in fullstack-crud it also appends a '### Build it for real' section linking the matching task-api / task-web step (`/projects/<id>?step=<stepId>`). Unknown lesson or exercise ids throw.\n\n**SQL order tests.** fullstack-crud's `queryEx` (`15-fullstack-crud/_fx.mjs`) now adds one test per ordered query that runs it under `PRAGMA reverse_unordered_selects = ON`, so a query that relies on scan order instead of `ORDER BY` fails. The same pragma kills `sql-no-order` mutants in hand-written SQLite tests: SQLite returns rows of a rowid table in rowid order, so inserting seed rows out of order does not help; reversing unordered selects does."
+}

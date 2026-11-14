@@ -1,5 +1,5 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, sol, rubric } from './_fu.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { t, has, ref, S, sol, rubric, withFrozen } from './_fu.mjs';
 
 const M = 'scale';
 
@@ -245,6 +245,8 @@ This course trains six follow-ups that often fill the second half of a design ro
 
 **What you already know.** Course 29 taught each primitive (load balancers, replicas, caches, partitioning) and course 54 \`find-bottleneck\` found the bottleneck for one snapshot. This lesson is about **sequencing**: which move comes next, what triggers it, and what it costs over time. How *early* to start a slow move like sharding is runway and lead-time math, which course 58 (Production Architecture, capacity lesson) owns; here you only cite it.
 
+**Recap.** Asynchronous replicas lag the primary, so a read that must show the user their own write stays on the primary ([quorums, lag and read-your-writes](/lesson/distributed-data/replication-failover/quorums-repair)). The first item retrieves it before you plan any read move.
+
 ### The stage ladder of a CRUD app
 
 | stage | move | typical trigger |
@@ -282,7 +284,7 @@ Line 1 keeps a query only if it is read-only **and** it tolerates at least the c
 | "The database will be the bottleneck; add replicas and a cache." | The utilization numbers per component at 10x, including connection counts. |
 | "Add more app servers." | That 10x app servers multiply pooled connections and may need a pooler first. |
 | "Eventually we shard." | The trigger metric for sharding, and that its lead time means planning it now (citing runway math). |
-| Lists every possible improvement. | Says what it would **not** do yet, and why. |
+| Orders sensible fixes: pooler, replicas, cache. | Says what it would **not** do yet, and the metric that would change that. |
 
 ### Common mistakes
 
@@ -294,14 +296,33 @@ Line 1 keeps a query only if it is read-only **and** it tolerates at least the c
 
 Drills here are deterministic planners over toy metrics; nothing runs a real database or cluster.
 `, [
+  retrieve('distributed-data/replication-failover/replica-lag-read-your-writes', spotEx({
+    slug: 'spot-replica-staleness',
+    title: 'Retrieve: read-your-writes sent to a replica',
+    tier: 'core',
+    prompt: 'With 1,000 ms of replica lag, `eligibleForReplica` sends "my orders right after checkout" (tolerance 0 ms) to a replica, while the product page (tolerance 60,000 ms) stays on the primary. Customers see their new order missing. Click the buggy line.',
+    code: code`
+      function eligibleForReplica(queries, lagMs) {
+        const out = [];
+        for (const q of queries) {
+          if (!q.readOnly) continue;
+          if (q.maxStalenessMs <= lagMs) out.push(q.name);
+        }
+        return out;
+      }`,
+    bugLines: [5],
+    hints: ['Which queries can tolerate a replica that is 1 second behind?'],
+    explanation: 'Line 5 has the comparison backwards: it picks queries that tolerate **less** staleness than the lag. A query can go to a replica only when its tolerance is at least the lag (`>=`). Read-your-writes queries have tolerance 0 and must stay on the primary (course 57 owns the routing rules).',
+    skills: ['debugging', 'consistency'],
+  })),
   quiz({
     slug: 'quiz-first-step',
     prompt: 'Interviewer: "What happens at 10x?" What should the first sentence of your answer do?',
     options: [
       'Restate today\'s load and capacity per component so the 10x numbers have a base',
-      'Propose splitting the system into microservices',
+      'Propose splitting the system into microservices, so each part can scale on its own budget',
       'Say that the cloud scales automatically',
-      'Ask the interviewer which database they would prefer',
+      'Ask which cloud and database they use, because the right answer depends on both of them',
     ],
     answer: 0,
     hints: ['You cannot multiply what you have not stated.'],
@@ -321,11 +342,11 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
       { text: 'Measure: app tier capacity 4 x 800 = 3,200 rps, so 2,000 rps is 62%. The DB is at 35% CPU. At 10x the load is 20,000 rps.',
         question: 'How many app servers does 20,000 rps need at about 80% utilization?', options: ['About 32', 'About 8', 'About 250'], answer: 0 },
       { text: '20,000 / (800 x 0.8) = 31.25, so about **32 stateless servers**. That part is easy: add nodes behind the load balancer. But each server opens 20 pooled connections.',
-        question: 'What do 32 servers x 20 connections do to a Postgres with max_connections 300?', options: ['640 connections, more than double the limit', '320 connections, just over the limit', 'Nothing; connections are free'], answer: 0 },
+        question: 'What do 32 servers x 20 connections do to a Postgres with max_connections 300?', options: ['640 connections, more than double the limit', '320 connections, a little over the 300 limit, so it is tight', 'Nothing; connections are free'], answer: 0 },
       { text: '640 connections would be refused by Postgres long before CPU matters. The first wall is **connections**, so the first lever is a transaction-mode connection pooler between the app tier and Postgres.',
         question: 'DB CPU is 35% today, 85% of it reads. At 10x without changes, roughly where is it?', options: ['About 350%, so it saturates', 'About 85%', 'About 35%'], answer: 0 },
       { text: 'CPU scales with load: 35% x 10 = 350%. Reads are 85% of that, so moving stale-tolerant reads (product pages, search) to replicas and a cache removes most of it. Writes are 15% of that 35%, about 5% CPU, so about 52% of one primary at 10x: **no sharding yet**.',
-        question: 'What should the answer end with?', options: ['The next wall (writes near 20x) and the trigger for starting a partition plan', 'A list of every database the company could migrate to', 'Nothing more; replicas solve scale forever'], answer: 0 },
+        question: 'What should the answer end with?', options: ['The next wall (writes near 20x) and the trigger for starting a partition plan', 'A comparison of the databases we could migrate to once Postgres runs out of headroom', 'Nothing more; replicas solve scale forever'], answer: 0 },
       { text: 'Close: "After replicas and a cache, the next wall is write load on the primary around 20x. I would watch write utilization and, because sharding takes months, start planning a tenant partition once the runway math says so (that math is course 58\'s)." Senior extension: you named what you are not doing and why.' },
     ],
     hints: ['Multiply each component, including connections.'],
@@ -335,6 +356,7 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
   fnEx({
     slug: 'next-move',
     title: 'Which stage trigger fires next?',
+    tier: 'core',
     prompt:
       'Export `nextMove(metrics, ladder, done)`. `ladder` lists moves in stage order: `{ move, metric, when, limit }` where `when` is `\'above\'` (fires when `metrics[metric] > limit`) or `\'below\'` (fires when `metrics[metric] < limit`). Skip moves already in `done` and moves whose metric is missing from `metrics`.\n\n' +
       'Return the first move in ladder order that fires, as `{ move, metric, observed, limit }`, or `null` if nothing fires.',
@@ -345,6 +367,7 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
       [{ dbCpu: 0.4, cacheHitRate: 0.62, p99RequestMs: 1400 }, LADDER, []],
       [{ p95QueryMs: 40, appCpu: 0.3, dbCpu: 0.2, dbWriteUtil: 0.5 }, LADDER, []],
       [{ tenantsPerDb: 9000, dbWriteUtil: 0.8 }, LADDER, ['partition-by-tenant']],
+      [{ p95QueryMs: 100, appCpu: 0.7, dbConnectionsUsed: 0.8, dbCpu: 0.7, cacheHitRate: 0.8, p99RequestMs: 1000, dbWriteUtil: 0.7, tenantsPerDb: 5000 }, LADDER, []],
     ].map((args) => ({ args, expect: nextMove(...args) })),
     starter: S('nextMove(metrics, ladder, done)'),
     solution: sol([nextMove]),
@@ -376,14 +399,14 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
       '- otherwise `\'add-pooler\'` with `poolPerInstance: null`.\n\n' +
       'Return `{ total, limit, overflow, recommendation, poolPerInstance }`.',
     fn: 'poolsNeeded',
-    cases: [[4, 20, 300, 5], [12, 20, 300, 5], [32, 20, 300, 5], [10, 20, 300, 5], [100, 10, 300, 5]].map((args) => ({ args, expect: poolsNeeded(...args) })),
+    cases: [[4, 20, 300, 5], [12, 20, 300, 5], [32, 20, 300, 5], [10, 20, 300, 5], [100, 10, 300, 5], [48, 20, 300, 5]].map((args) => ({ args, expect: poolsNeeded(...args) })),
     starter: S('poolsNeeded(instances, poolSize, dbMaxConnections, minPool)'),
     solution: sol([poolsNeeded]),
     hints: ['Compare against 80% of the max, not the max itself.', 'If even a shrunken pool falls below `minPool`, the app tier cannot share the connections fairly: put a pooler in between.'],
     explanation: 'Four servers use 80 of 300 connections. Twelve need 240, exactly the 80% line, which is still ok. At 32 servers each pool must shrink to 7 connections, and at 100 servers the per-instance share falls to 2, below the minimum, so a transaction-mode pooler (one shared pool in front of the database) is the answer. This is the hidden first wall of horizontal scaling.',
     skills: ['scalability', 'capacity-estimation'],
   }),
-  fnEx({
+  withFrozen(fnEx({
     slug: 'lever-effect',
     title: 'What does one lever buy?',
     prompt:
@@ -402,7 +425,7 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
     explanation: 'A query cache and read replicas both bring the database from 60% to 30%, but the cache costs 800 a month and the replicas 3,000. Expressing every lever as "what it does to utilization, and what it costs" is what lets you choose between them out loud.',
     skills: ['scalability', 'cost-modeling'],
     reviewOf: ref(M, 'growth-stages', 'scaling-plan'),
-  }),
+  }), 'leverEffect', leverEffect, [[COMPONENTS[1], LEVERS[2]], [COMPONENTS[0], LEVERS[0]]]),
   fnEx({
     slug: 'delta-for',
     title: 'What changes, what stays',
@@ -432,6 +455,7 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
       [LINT_DESIGN, { survivesRegionLoss: false }],
       [{ entities: [], endpoints: [], regions: 2 }, { survivesRegionLoss: true, rpoMinutes: 5 }],
       [{ entities: [{ name: 'x', store: 'postgres', consistency: 'eventual', cacheTtlSec: 60 }], endpoints: [], regions: 2, backupEveryMinutes: 5 }, { survivesRegionLoss: true, rpoMinutes: 15 }],
+      [{ entities: [{ name: 'ledger', store: 'postgres', consistency: 'strong', cacheTtlSec: 0 }, { name: 'stock', store: 'postgres', consistency: 'strong', cacheTtlSec: 1 }], endpoints: [], regions: 2, backupEveryMinutes: 15 }, { survivesRegionLoss: true, rpoMinutes: 15 }],
     ].map((args) => ({ args, expect: designLint(...args) })),
     starter: S('designLint(design, reqs)'),
     solution: sol([designLint]),
@@ -452,23 +476,17 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
     hints: ['Each server holds 20 connections; 80% of 300 is 240.'],
     explanation: 'Four servers need 80 connections and 12 need exactly 240, the 80% line, so both are ok. At 32 servers the tier wants 640 connections, more than twice what Postgres accepts. Horizontal scaling moves the bottleneck into the database\'s connection limit.',
   }),
-  spotEx({
-    slug: 'spot-replica-staleness',
-    title: 'Read-your-writes sent to a replica',
-    prompt: 'With 1,000 ms of replica lag, `eligibleForReplica` sends "my orders right after checkout" (tolerance 0 ms) to a replica, while the product page (tolerance 60,000 ms) stays on the primary. Customers see their new order missing. Click the buggy line.',
-    code: code`
-      function eligibleForReplica(queries, lagMs) {
-        const out = [];
-        for (const q of queries) {
-          if (!q.readOnly) continue;
-          if (q.maxStalenessMs <= lagMs) out.push(q.name);
-        }
-        return out;
-      }`,
-    bugLines: [5],
-    hints: ['Which queries can tolerate a replica that is 1 second behind?'],
-    explanation: 'Line 5 has the comparison backwards: it picks queries that tolerate **less** staleness than the lag. A query can go to a replica only when its tolerance is at least the lag (`>=`). Read-your-writes queries have tolerance 0 and must stay on the primary.',
-    skills: ['debugging', 'consistency'],
+  estimateEx({
+    slug: 'est-write-wall',
+    title: 'Estimate the write wall at 10x',
+    tier: 'core',
+    prompt: 'Postgres runs at 30% CPU today, and a quarter of that comes from writes. Replicas and a cache will take the stale-tolerant reads off the primary. **Estimate the primary\'s CPU from writes alone at 10x**, in percent of one primary.',
+    unit: '% CPU',
+    answer: 75,
+    tolerance: { abs: 10 },
+    chain: '- Writes today: 30% x 1/4 = 7.5% CPU\n- At 10x: 7.5% x 10 = 75% of one primary\n- Reads leave for replicas and the cache, so the writes are what stays',
+    decides: '75% is past the 70% line, so replicas and a cache buy little runway: batch the writes now and start the tenant-partition plan, because sharding takes months to land.',
+    skills: ['capacity-estimation', 'scalability'],
   }),
   quiz({
     slug: 'quiz-senior-ten-x',
@@ -478,12 +496,12 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
     options: [
       'App nodes scale out, but 10x of them overflow Postgres connections, so a pooler goes first. DB CPU would hit ~350%, mostly reads, so replicas and a cache take the stale-tolerant reads. Writes stay near 50%, so no sharding yet.',
       'I would split the monolith into services per domain, put Kafka between them, shard Postgres by tenant across two regions, and add a service mesh and autoscaling, so every piece scales on its own and we never revisit this problem again.',
-      'The database becomes the bottleneck, so I would add read replicas and a Redis cache and more app servers behind the load balancer. If writes keep growing later, we would probably shard the database by tenant at some point.',
+      'The database becomes the bottleneck first, so I would add two read replicas and a Redis cache for the hot pages, and more app servers behind the load balancer. If writes keep growing later, we would shard the database by tenant at some point.',
       'It depends on many factors such as the cloud provider, the team, and the budget, so I would want to load test first and see what breaks, then fix whatever the load test shows us before we make any architecture decisions.',
     ],
     answer: 0,
     hints: ['Look for numbers, a non-obvious first wall, and a deliberate "not yet".'],
-    explanation: 'The first answer quantifies, finds the hidden first wall (connections), and deliberately defers sharding with a reason. The third is a reasonable mid answer without numbers or ordering. The second is over-engineered: nothing at 10x calls for services, Kafka or multi-region. The fourth refuses to reason before testing.',
+    explanation: 'The first answer quantifies, finds the hidden first wall (connections), and deliberately defers sharding with a reason. The third is a passing mid answer: the right moves, but no numbers, no connection wall and no trigger for the shard. The second is over-engineered: nothing at 10x calls for services, Kafka or multi-region. The fourth refuses to reason before testing.',
   }),
   writtenEx({
     slug: 'written-ten-x',
@@ -529,7 +547,7 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. The senior signals are planning from lead time instead of current pain, protecting the business during the change, and naming the expensive things you are choosing not to build.',
     skills: ['senior-signals', 'partitioning'],
   }),
-  fnEx({
+  withFrozen(fnEx({
     slug: 'scaling-plan',
     title: 'Challenge: a month-by-month scaling plan',
     difficulty: 3,
@@ -545,6 +563,7 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
       [COMPONENTS, LEVERS, 0.15, 12],
       [COMPONENTS, LEVERS, 0, 3],
       [[{ name: 'db', load: 900, capacity: 1000, costPerMonth: 100 }], [{ name: 'cache', kind: 'load', factor: 0.5, cost: 50, appliesTo: ['db'] }], 0.3, 4],
+      [[{ name: 'db', load: 700, capacity: 1000, costPerMonth: 100 }], [{ name: 'cache', kind: 'load', factor: 0.5, cost: 50, appliesTo: ['db'] }], 0, 2],
     ].map((args) => ({ args, expect: scalingPlan(...args) })),
     starter: S('scalingPlan(components, levers, monthlyGrowth, months)'),
     solution: sol([scalingPlan]),
@@ -555,6 +574,22 @@ Drills here are deterministic planners over toy metrics; nothing runs a real dat
     ],
     explanation: 'Course 54 found one bottleneck in one snapshot; this plan applies the cheapest lever whenever growth pushes a component past 70%, month after month. The output is the dated plan you would present ("month 3: query cache on the database, month 5: more app nodes..."), plus the months where you run out of cheap levers, which is exactly where the architecture must change.',
     skills: ['scalability', 'cost-modeling'],
+  }), 'scalingPlan', scalingPlan, [[COMPONENTS, LEVERS, 0.15, 6]]),
+  writtenEx({
+    slug: 'explain-first-wall',
+    title: 'Explain it back: the first wall',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why does an answer to "What happens at 10x?" start by restating today\'s numbers per component, and what do you say right after the first fix?',
+    solution: 'Without today\'s load and capacity per component there is nothing to multiply, so the first wall would be a guess; with them, 10x shows which part crosses about 70% first, often connections rather than CPU. After the cheapest fix I name the next wall and the step I am not taking yet, with its trigger.',
+    rubric: rubric([
+      ['why', 'Gives the why: the first wall is found by multiplying stated numbers per component, not guessed.'],
+      ['next-wall', 'Names the next wall after the cheapest fix.'],
+      ['not-yet', 'Says what it would not do yet and the metric that would trigger it.'],
+    ]),
+    hints: ['Measure, first wall, cheapest lever, next wall, not yet.'],
+    explanation: 'The structure is what keeps a 10x answer from becoming a list of technologies: numbers first, then the order of moves, then the deliberate "not yet".',
+    skills: ['scalability'],
   }),
 ]);
 
@@ -584,6 +619,8 @@ Multi-tenant SaaS designs get this follow-up constantly. The answer structure:
 4. **Move it live**: copy, catch up from a change log, a short write freeze, flip. Quantify each phase.
 5. **Contract**: the whale often pays for isolation; say that a dedicated tier is a product decision too.
 
+**Recap.** Per-tenant quotas and concurrency caps keep one tenant's load from becoming everyone's outage ([authorization and quotas](/lesson/system-design-crud/multi-tenancy/authz-quotas)). A provider's rate limit belongs to the API key, so every process and every tenant behind that key shares it ([rate limits](/lesson/api-integrations/limits-pagination/rate-limits)). The first two items retrieve both; this lesson adds placement and the live move.
+
 ### Worked example: is the catch-up going to converge?
 
 \`\`\`js
@@ -602,9 +639,9 @@ Line 1: a 500 GB tenant at 800 Mbps takes 5,000 seconds (about 83 minutes) to co
 
 | a mid answer says... | a senior answer adds... |
 |---|---|
-| "Rate limit the big customer." | Per-tenant limits *and* a placement change, with numbers on share. |
-| "Move them to their own database." | The live-move phases and how long each takes, with a convergence check. |
-| "Take a maintenance window." | A write freeze bounded to seconds, with the lag threshold to start it. |
+| "Cap the big customer's concurrency so neighbours recover." | Per-tenant limits *and* a placement change, with numbers on share. |
+| "Copy them to their own database, then switch routing." | The live-move phases and how long each takes, with a convergence check. |
+| "Pause their writes while we switch over." | A write freeze bounded to seconds, with the lag threshold to start it. |
 | Treats the whale as a pure tech problem. | Mentions the commercial side: dedicated tiers are priced and contracted. |
 
 ### Common mistakes
@@ -616,19 +653,35 @@ Line 1: a 500 GB tenant at 800 Mbps takes 5,000 seconds (about 83 minutes) to co
 
 The live move below runs on **real SQLite** (two in-memory databases); the "shards" around it are a simulation.
 `, [
-  quiz({
+  retrieve('system-design-crud/multi-tenancy/noisy-neighbours', quiz({
     slug: 'quiz-protect-first',
     prompt: 'Interviewer: "One tenant is suddenly 40% of traffic and others are timing out." What do you do in the first hour?',
     options: [
       'Apply per-tenant rate limits or concurrency caps so the other tenants recover, then plan placement',
       'Start a live migration of that tenant to its own dedicated shard right away, so it stops sharing capacity',
       'Shard the whole database by tenant',
-      'Ask the tenant to send less traffic',
+      'Ask the tenant to throttle their own import job and spread it across the day until we can add capacity',
     ],
     answer: 0,
     hints: ['What helps the other customers within minutes?'],
-    explanation: 'Protection comes first because it works in minutes; a move takes hours or days and is risky under load. Per-tenant limits (course 31) contain the damage while you plan the placement change.',
-  }),
+    explanation: 'Protection comes first because it works in minutes; a move takes hours or days and is risky under load. Per-tenant limits (course 31) contain the damage while you plan the placement change. Asking the tenant to change their job is reasonable later, but it depends on them and does nothing for the neighbours this hour.',
+  })),
+  retrieve('api-integrations/limits-pagination/limit-is-shared', quiz({
+    slug: 'retrieve-shared-provider-limit',
+    title: 'Retrieve: one key, one limit',
+    tier: 'core',
+    prompt: 'Your platform syncs every tenant\'s invoices to an accounting provider with one API key limited to 100 requests per second. Acme starts a full re-sync of 2M invoices, and every other tenant\'s sync starts failing with 429s. What fixes it?',
+    options: [
+      'Give each worker process its own local limiter set to 100 requests per second, matching the provider',
+      'Pace all workers with one shared token bucket for the key, with a fair per-tenant share of it',
+      'Let each worker retry its 429s right away until the call succeeds, so no tenant\'s sync is dropped',
+      'Move Acme to a dedicated database shard so its sync no longer competes with the other tenants',
+    ],
+    answer: 1,
+    hints: ['Whose limit is it: the process\'s, the tenant\'s or the key\'s?'],
+    explanation: 'The limit belongs to the key, so every process sharing it must draw from one budget, and a per-tenant share stops the whale from spending all of it. Per-process limiters multiply (ten workers send 1,000 a second), instant retries make the 429 storm worse, and a database move does not change the provider\'s quota.',
+    skills: ['rate-limiting'],
+  })),
   flashcard({
     slug: 'card-live-move',
     front: 'What are the four phases of moving a tenant to another shard without downtime?',
@@ -641,11 +694,11 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
     prompt: 'Interviewer: "Acme is now 40% of all requests on shard 1. Other tenants on shard 1 see p99 latency doubling. Walk me through it."',
     steps: [
       { text: 'Detect: per-tenant request share on shard 1 shows Acme at 40% of the fleet and about 70% of shard 1.',
-        question: 'What is the first action?', options: ['Cap Acme\'s concurrency on shard 1 so neighbors recover', 'Delete Acme\'s old data', 'Add a CDN'], answer: 0 },
+        question: 'What is the first action?', options: ['Cap Acme\'s concurrency on shard 1 so neighbors recover', 'Delete Acme\'s old data', 'Add a CDN in front of the API so repeated reads are served at the edge'], answer: 0 },
       { text: 'A per-tenant concurrency cap (say 40 in-flight queries) brings neighbors back within minutes. Acme sees some 429s, so you tell the account team. That buys time.',
         question: 'Acme is 500 GB, writes about 40 Mbps of changes, and the copier does 800 Mbps. Does a live move converge?', options: ['Yes: changes arrive slower than they can be applied', 'No: 40 Mbps is too much', 'It cannot be known'], answer: 0 },
       { text: 'Copy takes 500 x 8,000 / 800 = 5,000 s (83 min); the backlog is 40 x 5,000 = 200,000 Mb; catch-up runs at 800 - 40 = 760 Mbps, so about 263 s. It converges.',
-        question: 'When do you start the write freeze?', options: ['When the remaining lag can be applied within the freeze budget, e.g. a few seconds', 'Before starting the copy', 'Never; just flip'], answer: 0 },
+        question: 'When do you start the write freeze?', options: ['When the remaining lag can be applied within the freeze budget, e.g. a few seconds', 'Before starting the copy, so that no write can land on the old shard during the whole move', 'Never; just flip'], answer: 0 },
       { text: 'You freeze writes for Acme only when the lag is small enough to drain within, say, 5 seconds, apply it, flip routing, and unfreeze. Writes during the freeze get a retryable error. Senior extension: "Acme now lives on its own shard, which is a dedicated tier; that should be priced in their contract, and the shard map makes the next whale a routine move."' },
     ],
     hints: ['Protect, quantify, then move.'],
@@ -670,9 +723,10 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
     explanation: 'Share of the total is what matters, not raw units. Three equal tenants each have 33.3%, so all of them clear a 30% bar. Filtering on the rounded share instead of the raw one can flip a tenant right at the boundary.',
     skills: ['data-transformation'],
   }),
-  fnEx({
+  withFrozen(fnEx({
     slug: 'rebalance',
     title: 'Rebalance shards with a stated greedy rule',
+    tier: 'core',
     prompt:
       'Export `rebalance(shards, cap)`. `shards` is `[{ id, tenants: [{ tenant, load, pinned? }] }]`. Repeat:\n\n' +
       '1. Pick the most loaded shard whose load is over `cap` (ties by id). If none, stop with `ok: true`.\n' +
@@ -692,7 +746,7 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
     hints: ['Recompute loads after every move.', 'If the least loaded shard cannot take a tenant, no shard can.'],
     explanation: 'Finding the true minimum number of moves is a search problem; in an interview you state a **greedy rule** and its tie-breaks instead, then say its limits. A pinned whale never moves, because it gets a dedicated cell through a live move instead, and the third case shows the rule getting stuck when only the pinned tenant could fix the shard. Course 58 owns the initial placement; this drill handles drift after it.',
     skills: ['partitioning'],
-  }),
+  }), 'rebalance', rebalance, [[SHARDS, 80], [SHARDS, 60]]),
   fnEx({
     slug: 'move-plan',
     title: 'Will the live move converge?',
@@ -717,7 +771,7 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
       '- `withinBudget = freezeMs <= budgetMs`;\n' +
       '- `maxLagAtFreeze` is the largest lag you could start the freeze with and still fit the budget: `Math.floor((budgetMs - flipMs) / 1000 * applyPerSec)`, at least 0.',
     fn: 'freezeWindowMs',
-    cases: [[1200, 2000, 300, 2000], [9000, 2000, 300, 2000], [0, 500, 250, 1000], [100, 1000, 3000, 2000]].map((args) => ({ args, expect: freezeWindowMs(...args) })),
+    cases: [[1200, 2000, 300, 2000], [9000, 2000, 300, 2000], [0, 500, 250, 1000], [100, 1000, 3000, 2000], [1700, 1000, 300, 2000]].map((args) => ({ args, expect: freezeWindowMs(...args) })),
     starter: S('freezeWindowMs(lagEvents, applyPerSec, flipMs, budgetMs)'),
     solution: sol([freezeWindowMs]),
     hints: ['Convert seconds to milliseconds before adding the flip time.'],
@@ -780,16 +834,17 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
       'Cap their concurrency first. Then copy rows, replay changes captured since the copy began, and freeze writes only when the lag drains in seconds, then flip. 500 GB at 800 Mbps copies in ~83 minutes.',
       'Build a new multi-region active-active cluster for them with a custom replication layer, then run both systems in parallel for a quarter so we can compare every query result before we let them use it.',
       'Schedule a maintenance window on a weekend, take their part of the database offline, dump and restore it into a new database, and then point their account at the new connection string.',
-      'Use the database\'s built-in replication to make a copy of their data, and once the copy looks complete, update the routing table so all of their requests go to the new database from then on.',
+      'Use the database\'s built-in replication to make a copy of their data, and once the copy has caught up and the row counts match, update the routing table so all of their requests go to the new database.',
     ],
     answer: 0,
     hints: ['Look for protection now, a convergence check, and a bounded freeze.'],
-    explanation: 'The first answer protects neighbors, quantifies the copy, checks convergence, and bounds the freeze to seconds. The weekend dump works but costs hours of downtime for the biggest customer. The replication answer is close but never says how writes during the switch are handled. The multi-region build is over-engineered for a tenant move.',
+    explanation: 'The first answer protects neighbors, quantifies the copy, checks convergence, and bounds the freeze to seconds. The weekend dump works but costs hours of downtime for the biggest customer. The replication answer is a passing mid answer: it catches up and checks counts, but never protects the neighbours first, never checks that catch-up converges, and never says what happens to writes during the switch. The multi-region build is over-engineered for a tenant move.',
   }),
   writtenEx({
     slug: 'written-whale-week',
     title: 'Mock answer: the whale this week',
     difficulty: 2,
+    tier: 'core',
     prompt:
       '**Interviewer:** "Usage dashboards show one tenant went from 10% to 40% of all API calls in a month, all on shard 2. Shard 2 p99 latency is up 3x for everyone. What do you do this week, and what next month?"\n\n' +
       'Write your answer (6-10 sentences). Separate the immediate protection from the structural fix, and give at least two numbers.',
@@ -828,6 +883,22 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
     hints: ['Capture first, copy second.', 'How would you flip back on day two?'],
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. The senior signals are verification with evidence, naming specific failure modes, and a rollback that does not require another full migration. Course 60 goes deeper on cross-store moves and reverse sync; this answer is the interview-sized version.',
     skills: ['senior-signals', 'partitioning'],
+  }),
+  writtenEx({
+    slug: 'explain-protect-then-place',
+    title: 'Explain it back: protect, then place',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: one tenant is 40% of a shard and its neighbours time out. Why do per-tenant limits come before moving the tenant, and what makes the move itself safe?',
+    solution: 'Limits work in minutes and protect every other tenant now, while a move takes hours and is risky under load, so protection comes first and buys time. The move is safe only if catch-up converges, meaning changes arrive slower than they are applied, and the write freeze starts once the last lag drains in seconds.',
+    rubric: rubric([
+      ['why', 'Gives the why: limits act in minutes, a move takes hours and is risky under load.'],
+      ['converge', 'Checks that catch-up converges (change rate below apply rate).'],
+      ['freeze', 'Keeps the write freeze to the last seconds of lag.'],
+    ]),
+    hints: ['Minutes-scale protection, then a move you have proved will finish.'],
+    explanation: 'Containment and placement are different tools on different clocks; saying both, in that order, is the whale answer.',
+    skills: ['partitioning', 'rate-limiting'],
   }),
   codeEx({
     slug: 'live-move',
@@ -907,6 +978,11 @@ The live move below runs on **real SQLite** (two in-memory databases); the "shar
         assert.deepStrictEqual(rows(src, 'acme'), [{ id: 1, body: 'n1-v2' }, { id: 3, body: 'n3-v2' }, { id: 4, body: 'n4' }, { id: 5, body: 'n5' }, { id: 8, body: 'n8' }]);
         assert.deepStrictEqual(rows(dst, 'zeta'), [{ id: 100, body: 'z' }]);
         assert.deepStrictEqual(rows(dst, 'other'), []);`),
+      t('each copy batch continues after the last copied id', `${MOVE_PRELUDE} ${has('liveMove')}
+        for (let i = 1; i <= 6; i++) put(src, i, 'acme', 'n' + i);
+        const r = mod.liveMove(src, dst, 'acme', [{ op: 'copy' }, { op: 'copy' }], 2);
+        assert.equal(r.flipped, false);
+        assert.deepStrictEqual(rows(dst, 'acme').map((x) => x.id), [1, 2, 3, 4]);`),
       t('flip without a freeze is refused', `${MOVE_PRELUDE} ${has('liveMove')}
         put(src, 1, 'acme', 'a');
         assert.throws(() => mod.liveMove(src, dst, 'acme', [{ op: 'copy' }, { op: 'flip' }], 10), /freeze/);

@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, tsPureFnEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx, tsPureFnEx } from './_shared.mjs';
 
 export default lesson(
   'typed-reducers',
   'Discriminated-Union Reducers & Exhaustiveness',
   `
-${TS_CONVENTION}
-
 ## Actions as a discriminated union
 
 Type the WHOLE action vocabulary as one union; \`type\` is the discriminant:
@@ -56,7 +54,7 @@ default: {
       options: [
         'The full TodoAction union, until `action.text` is checked',
         "`{ type: 'add'; text: string }`",
-        '`{ type: string }`',
+        '`{ type: string }`, until the case body reads another field',
         '`any` — switch disables checking',
       ],
       answer: 1,
@@ -212,27 +210,6 @@ default: {
           sol: "export function add(id: number, text: string) {\n  return { type: 'add' as const, id, text };\n}",
           hint: "Return the literal; 'as const' keeps the type as the literal 'add', not string.",
           why: "Without `as const`, TypeScript infers `type: string` and the action no longer matches the union member. `'add' as const` pins the literal type — the single most common friction point when typing action creators.",
-        },
-        {
-          slug: 'creator-toggle',
-          fn: 'toggle',
-          sig: "toggle(id: number): { type: 'toggle'; id: number }",
-          cases: [
-            { args: [7], expect: { type: 'toggle', id: 7 } },
-            { args: [0], expect: { type: 'toggle', id: 0 } },
-          ],
-          sol: "export function toggle(id: number) {\n  return { type: 'toggle' as const, id };\n}",
-          hint: 'One payload field plus the as-const type tag.',
-          why: 'Creators give every dispatch site the compiler’s protection: `dispatch(toggle("7"))` fails because id must be a number. The creator is also the one place to change if the payload grows.',
-        },
-        {
-          slug: 'creator-clear',
-          fn: 'clearCompleted',
-          sig: "clearCompleted(): { type: 'clearCompleted' }",
-          cases: [{ args: [], expect: { type: 'clearCompleted' } }],
-          sol: "export function clearCompleted() {\n  return { type: 'clearCompleted' as const };\n}",
-          hint: 'No payload — just the tagged object.',
-          why: 'Payload-free actions still earn creators for uniformity: every dispatch in the codebase reads `dispatch(someCreator(...))`, greppable and typo-proof.',
         },
       ],
       (p) =>
@@ -521,7 +498,7 @@ default: {
       slug: 'quiz-action-constraint',
       prompt: 'withHistory is typed `<S, A extends { type: string }>`. What does the constraint on A buy?',
       options: [
-        'It makes actions serializable',
+        'It makes every action JSON-serializable, so history can be saved to storage',
         'The wrapper can read `action.type`, while A keeps the full action union',
         'It widens A to `{ type: string }`, so inner reducers lose their payload types',
         'It is required for switch statements',
@@ -674,8 +651,8 @@ default: {
       slug: 'quiz-union-vs-enum',
       prompt: "For action types, why do TS codebases prefer string-literal unions ('add' | 'remove') over `enum ActionType { Add, Remove }`?",
       options: [
-        'Enums are deprecated',
-        'Literal unions leave no runtime object and match plain `{ type: "add" }` data',
+        'Enums are deprecated in TypeScript 5 and fail to compile under `strict`',
+        'Unions leave no runtime object and match plain `{ type: "add" }` data',
         'Enum members do not narrow in a `switch`, so exhaustiveness checks fail',
         'Unions are faster at runtime',
       ],
@@ -686,43 +663,6 @@ default: {
     ...variants(
       [
         {
-          slug: 'can-undo-redo',
-          fn: 'historyFlags',
-          desc: "derives the toolbar state from a history wrapper `{ past: unknown[]; present: unknown; future: unknown[] }`: return `{ canUndo, canRedo }` — non-empty past / non-empty future.",
-          cases: [
-            { args: [{ past: [1], present: 2, future: [] }], expect: { canUndo: true, canRedo: false } },
-            { args: [{ past: [], present: 0, future: [1, 2] }], expect: { canUndo: false, canRedo: true } },
-            { args: [{ past: [], present: 0, future: [] }], expect: { canUndo: false, canRedo: false } },
-          ],
-          sol: code`
-            export function historyFlags(h: { past: unknown[]; present: unknown; future: unknown[] }) {
-              return { canUndo: h.past.length > 0, canRedo: h.future.length > 0 };
-            }
-          `,
-          hint: 'Two length checks.',
-          why: 'The Undo/Redo buttons’ disabled props are derivations of the history shape — never separate state. One selector keeps toolbar, keyboard shortcuts, and menu items agreeing.',
-          d: 1,
-        },
-        {
-          slug: 'history-label',
-          fn: 'undoLabel',
-          desc: "builds the menu caption: `undoLabel(pastLength: number)` returns 'Nothing to undo' for 0, 'Undo (1 step)' for 1, and 'Undo (<n> steps)' for more.",
-          cases: [
-            { args: [0], expect: 'Nothing to undo' },
-            { args: [1], expect: 'Undo (1 step)' },
-            { args: [7], expect: 'Undo (7 steps)' },
-          ],
-          sol: code`
-            export function undoLabel(pastLength: number): string {
-              if (pastLength === 0) return 'Nothing to undo';
-              return pastLength === 1 ? 'Undo (1 step)' : 'Undo (' + pastLength + ' steps)';
-            }
-          `,
-          hint: 'Three-way branch on the count.',
-          why: 'Another pluralization branch — UI copy derived from state depth. Pairing it with historyFlags shows how a rich undo menu is nothing but selectors over `{ past, present, future }`.',
-          d: 1,
-        },
-        {
           slug: 'squash-history',
           fn: 'squashHistory',
           desc: 'bounds memory: `squashHistory(h, maxPast)` returns a NEW history keeping only the LAST `maxPast` past entries (present and future untouched); if already within the limit, return `h` itself (same reference).',
@@ -732,6 +672,27 @@ default: {
               expect: { past: [3, 4], present: 5, future: [] },
             },
             { args: [{ past: [1], present: 2, future: [3] }, 5], expect: { past: [1], present: 2, future: [3] } },
+          ],
+          tests: [
+            {
+              name: 'keeps only the last maxPast entries in a new object',
+              code: `
+                assert.equal(typeof mod.squashHistory, 'function', 'export a function named squashHistory');
+                const h = { past: [1, 2, 3, 4], present: 5, future: [] };
+                const got = mod.squashHistory(h, 2);
+                assert.deepStrictEqual(got, { past: [3, 4], present: 5, future: [] });
+                assert.deepStrictEqual(h.past, [1, 2, 3, 4], 'do not change the input history');
+              `,
+            },
+            {
+              name: 'within the limit (below or exactly at it) returns h itself',
+              code: `
+                const below = { past: [1], present: 2, future: [3] };
+                assert.strictEqual(mod.squashHistory(below, 5), below, 'within budget: return the same reference');
+                const exact = { past: [1, 2], present: 3, future: [] };
+                assert.strictEqual(mod.squashHistory(exact, 2), exact, 'exactly maxPast entries is within budget');
+              `,
+            },
           ],
           sol: code`
             export function squashHistory<S>(
@@ -748,7 +709,8 @@ default: {
         },
       ],
       (p) =>
-        tsFnEx({
+        (p.tests ? tsCodeEx : tsFnEx)({
+          ...(p.tests ? { tests: p.tests } : {}),
           slug: p.slug,
           title: `History helper: ${p.fn}`,
           prompt: `Export \`${p.fn}\` that ${p.desc}`,

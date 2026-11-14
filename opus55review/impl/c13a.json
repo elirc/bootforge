@@ -1,0 +1,76 @@
+{
+  "meta": {
+    "courses": {
+      "testing-quality": {
+        "summary": "node:test suites with describe, it and fresh fixtures, precise assertions, boundary and class-based test design, suites graded by the bugs they catch, mock.fn and mock.timers, API tests over HTTP with a real SQLite database, React component tests with Testing Library, Playwright concepts, and reviewing suites.",
+        "outcomes": [
+          "Write node:test suites with describe, it, fresh fixtures and awaited async assertions",
+          "Choose assertions and inputs (boundaries, classes, error cases) that catch plausible bugs",
+          "Test time-dependent code with injected clocks, mock.fn and mock.timers",
+          "Write API integration tests against a fresh SQLite database and React component tests by role and label",
+          "Review a test suite or a Playwright test for the bug it lets through"
+        ],
+        "prerequisites": [
+          "engineering-practice"
+        ]
+      },
+      "debugging-craft": {
+        "summary": "The debugging loop, minimal repros that become regression tests, errors and stack traces, structured logs and bisection, an incident replay from JSON logs to rollback with SLO burn rate, async races and hangs, profiling slow endpoints and leaks, and bug reports, practised as tickets and step-by-step debugging sessions.",
+        "outcomes": [
+          "Debug with hypotheses and predictions, and turn the minimal repro into a regression test",
+          "Read errors, cause chains and stack traces back to the code that produced the bad value",
+          "Replay an incident from JSON logs: deploy marker, request-id trail, the flag that changed, rollback",
+          "Reproduce async races deterministically and fix the order, not the timing",
+          "Profile slow endpoints (N+1 first), spot leaks, and write bug reports others can act on"
+        ],
+        "prerequisites": [
+          "engineering-practice",
+          "testing-quality"
+        ]
+      }
+    },
+    "lessons": {
+      "testing-quality/assertions/warmup-bridge": "After this lesson you can recall the three earlier ideas this course builds on: inputs that catch bugs, checking a contract, and awaited rejections.",
+      "testing-quality/assertions/node-test-runner": "After this lesson you can group tests with describe and it, give each one a fresh fixture with beforeEach, and await async assertions.",
+      "testing-quality/assertions/strict-equality": "After this lesson you can choose between identity and deep equality so a test fails on a leaked field or a wrong type.",
+      "testing-quality/assertions/errors-and-helpers": "After this lesson you can check that code fails the right way, matching the error type and code, async rejections included.",
+      "testing-quality/test-design/boundaries": "After this lesson you can pick the edge inputs (empty, first, last, one past each end) that expose off-by-one bugs.",
+      "testing-quality/test-design/equivalence": "After this lesson you can split inputs into classes, invalid ones included, and cover each class with one named case.",
+      "testing-quality/test-design/arrange-act-assert": "After this lesson you can lay out each test as arrange, act, assert with an expected value worked out by hand.",
+      "testing-quality/test-writing/string-suites": "After this lesson you can build a suite from a contract that passes every correct version and fails every buggy one.",
+      "testing-quality/test-writing/array-suites": "After this lesson you can check order, a returned copy and an unchanged input, not only the values an array function returns.",
+      "testing-quality/test-writing/validator-suites": "After this lesson you can cover both verdicts of a validator with a table of named rows, one broken rule per row.",
+      "testing-quality/test-writing/cart-suites": "After this lesson you can pin money math with exact cents, quantities above one and a half-cent rounding case.",
+      "testing-quality/testable-design/pure-functions": "After this lesson you can check a decision core with a case table and no setup, and keep the I/O shell around it thin.",
+      "testing-quality/testable-design/injected-dependencies": "After this lesson you can pass in a clock and a recording sender so a test stands on the exact due instant.",
+      "testing-quality/testable-design/mock-fn-and-timers": "After this lesson you can record calls with mock.fn and move setTimeout and Date with mock.timers, resetting both after each test.",
+      "testing-quality/integration/http-sqlite": "After this lesson you can run API tests over HTTP against a fresh in-memory SQLite database and assert on the stored rows.",
+      "testing-quality/integration/component-tests": "After this lesson you can test a React component by role and label, act through events, and assert on what the user sees.",
+      "testing-quality/integration/e2e-playwright": "After this lesson you can choose the few journeys worth an end-to-end test and review a Playwright test for sleeps, brittle selectors and missing assertions.",
+      "testing-quality/quality-judgment/smells-and-myths": "After this lesson you can spot flaky and hollow tests (hidden clocks, shared state, sleeps, no assertions) in a review.",
+      "testing-quality/quality-judgment/reviewing-suites": "After this lesson you can review a suite by asking which plausible bug gets through, and add the missing case.",
+      "debugging-craft/debugging-loop/scientific-method": "After this lesson you can run the loop: make it fail on demand, hypothesize, predict, test one change at a time, then fix the cause.",
+      "debugging-craft/debugging-loop/minimal-repro": "After this lesson you can shrink a failure to a one-line reproduction and keep it as the regression test.",
+      "debugging-craft/errors-traces/error-anatomy": "After this lesson you can read an error's type, text and cause chain, and look earlier in the code for the value that went missing.",
+      "debugging-craft/errors-traces/stack-traces": "After this lesson you can open a stack trace at your first frame and walk back to the code that produced the bad value.",
+      "debugging-craft/logging-bisection/logging-strategies": "After this lesson you can log decisions as structured lines with ids, and keep secrets out of them in the logger.",
+      "debugging-craft/logging-bisection/bisection": "After this lesson you can bisect versions, inputs or config to the first bad change in about log2(n) tests.",
+      "debugging-craft/logging-bisection/incident-replay": "After this lesson you can replay an incident from JSON logs to switching a flag off, and turn a slow fraction into a burn rate.",
+      "debugging-craft/async-bugs/races-ordering": "After this lesson you can make an intermittent race fail every time by controlling the order, then fix the order itself.",
+      "debugging-craft/async-bugs/rejections-hangs": "After this lesson you can find the promise that never settles or the rejection nobody handles.",
+      "debugging-craft/perf-reports/perf-memory": "After this lesson you can trace a slow endpoint to its query count and recognise a leak in heap readings.",
+      "debugging-craft/perf-reports/bug-reports": "After this lesson you can file a bug report with steps, expected versus actual, the environment and a minimal repro."
+    }
+  },
+  "archive": {},
+  "paths": "testing-quality now sets track \"tooling\" in its spec (was the order fallback \"electives\"). It was renamed \"Testing in Practice\" (title only; id unchanged). Consider listing testing-quality and debugging-craft in the \"ship\" path (Ship CRUD features better) and debugging-craft in \"read\" if not already there.",
+  "ideaRenames": {
+    "testing-quality/test-design/arrange-act-assert": "testing-quality/test-design/equivalence-classes"
+  },
+  "requests": [
+    "course-meta prerequisites: testing-quality -> [\"engineering-practice\"] (its warm-up retrieves engineering-practice/practice/tests-that-catch-defects and reproduce-then-fix; until then key-ideas --check warns that two warm-up items do not map to a prerequisite course). debugging-craft -> [\"engineering-practice\", \"testing-quality\"].",
+    "ship-it-concepts (order 70) owns the deploy ideas the brief asked the debugging-craft incident replay (order 46) to retrieve. A retrieve() of a later course is an ideaErrors error, so the incident lesson links to /lesson/ship-it-concepts/deploys-ops/logs-incidents and lists it in laterCourses instead. The ship-it-concepts owner (c14) may add debugging-craft/logging-bisection/incident-replay/branch-slow-after-deploy and latency-by-flag to the pools of ship-it-concepts/deploys-ops/json-logs-with-request-ids and flags-decouple-release, or retrieve debugging-craft/logging-bisection/replay-incidents-from-logs from its logs-incidents lesson.",
+    "Client: testEx items with language jsx (testing-quality/integration/component-tests/test-todo-form-component) need the same Run-button note as other testEx items (Submit grades; Run cannot import the subject)."
+  ],
+  "guide": "### Test-writing items in testing-quality (c13a)\n\n- `suiteEx` in `content/src/19-testing-quality/_suite.mjs` now builds a real `node:test` exercise on top of `testEx`: the contract names the function (`Candidate signature: fn(...)`), candidates become `implementation` / `alsoCorrect` / `bugs`, and `showSource: false` keeps it black-box. Its `solution` must be a node:test file.\n- React component test-writing: build with `testEx` and override `language: 'jsx'` (`{ ...testEx({...}), language: 'jsx' }`). The subject is plain JS (`createElement`), the learner writes JSX and imports `render`, `screen`, `cleanup`, `fireEvent` from `@testing-library/react`. Do **not** import `@testing-library/user-event` in a learner suite: loading it from node_modules takes about 10 s per grade on Windows. Set `perTestMs: 5000`.\n- `mock.timers` works in learner suites (enable in beforeEach, reset in afterEach); avoid it in `outputEx` (its ExperimentalWarning goes to stderr and fails the build). `node:sqlite` works in testEx subjects."
+}

@@ -1,0 +1,110 @@
+{
+  "meta": {
+    "courses": {
+      "background-jobs": {
+        "summary": "Background work and live updates: job design, leases and atomic claims, workers that drain on shutdown, retry policies with budgets and breakers, dead letters, idempotency, cron, a transactional outbox, queue metrics, and job progress over SSE with reconnects, ordering and presence.",
+        "outcomes": [
+          "Decide which work belongs in a background job and model it as a state machine",
+          "Claim jobs atomically, bound concurrency, and drain workers on shutdown",
+          "Reschedule failures with a bounded policy, stop retry storms with budgets and breakers, and redrive dead letters",
+          "Make handlers idempotent and relay a transactional outbox over SQLite",
+          "Push job progress with SSE, reconnect with heartbeats, and apply ordered updates with resync"
+        ],
+        "prerequisites": [
+          "sql-data"
+        ]
+      },
+      "files-streams": {
+        "summary": "Node streams with backpressure and pipeline(), streaming CSV, multipart uploads, upload validation by magic bytes, content-addressed storage with SHA-256, range requests, and reading untrusted binary headers safely.",
+        "outcomes": [
+          "Build Readable, Writable and Transform streams that respect backpressure",
+          "Parse CSV files and multipart uploads as streams of bytes with limits",
+          "Validate uploads by size and magic bytes and store them under generated names",
+          "Store files by SHA-256 content address with reference-counted deletion",
+          "Serve partial content with range requests and read binary headers with bounds checks"
+        ],
+        "prerequisites": [
+          "http-rest"
+        ]
+      },
+      "api-integrations": {
+        "summary": "Third-party and LLM APIs: clients with injectable transports, auth, retries by outcome class, outbound idempotency keys, shared rate limits, pagination, webhooks received and sent without SSRF, DTO mapping, environments, and model features with streaming, validated output, cost caps and prompt-injection boundaries.",
+        "outcomes": [
+          "Design an API client around an injectable transport and keep credentials out of URLs and logs",
+          "Classify provider failures and retry safely with timeouts, deadlines and idempotency keys",
+          "Stay inside shared rate limits and page through provider APIs to completion",
+          "Verify incoming webhooks and deliver outgoing ones to customer URLs without SSRF",
+          "Add LLM features that stream, validate structured output, cap cost and keep authority out of model output"
+        ],
+        "prerequisites": [
+          "express-api",
+          "background-jobs"
+        ]
+      }
+    },
+    "lessons": {
+      "background-jobs/foundations/request-vs-job": "After this lesson you can decide which work belongs in a background job, enqueue it after the data is saved, and give it an id-only payload.",
+      "background-jobs/foundations/job-lifecycle": "After this lesson you can model a job as explicit states with one legal-transition table, count attempts on start, and replay events into the current job.",
+      "background-jobs/queues-workers/in-memory-queue": "After this lesson you can build a queue with delays, priorities and leases, and reject stale acks with per-delivery tokens.",
+      "background-jobs/queues-workers/worker-loop": "After this lesson you can write a worker loop that awaits handlers, claims jobs from SQLite in one atomic UPDATE … RETURNING, and drains in-flight work on shutdown.",
+      "background-jobs/queues-workers/concurrency-limits": "After this lesson you can bound job concurrency globally and per tenant with a semaphore whose permits are always released.",
+      "background-jobs/retries-failures/backoff": "After this lesson you can reschedule failed jobs with a bounded retry policy and stop retry storms with a retry budget and a circuit breaker.",
+      "background-jobs/retries-failures/dead-letters": "After this lesson you can classify failures, dead-letter permanent or exhausted jobs with their errors, and redrive them safely by error signature.",
+      "background-jobs/retries-failures/idempotent-handlers": "After this lesson you can make job handlers safe to run twice with stable keys, processed markers in the same transaction, or checks on current state.",
+      "background-jobs/scheduling/cron-parsing": "After this lesson you can parse and validate five-field cron expressions, including the day-of-month or day-of-week OR rule.",
+      "background-jobs/scheduling/next-run": "After this lesson you can compute next run times in UTC, apply a missed-run policy after downtime, and claim each run once across replicas.",
+      "background-jobs/outbox-observability/transactional-outbox": "After this lesson you can write a row and its event in one SQLite transaction and relay the outbox at least once with leases.",
+      "background-jobs/outbox-observability/job-observability": "After this lesson you can report queue age, wait time and run time per queue, and debug a growing backlog from those metrics.",
+      "background-jobs/live-updates/sse-streams": "After this lesson you can stream job progress over Server-Sent Events and resume a reconnecting client from Last-Event-ID, or tell it to reset.",
+      "background-jobs/live-updates/reconnect-heartbeats": "After this lesson you can detect dead connections with heartbeats and reconnect with jittered backoff that resets after a successful open.",
+      "background-jobs/live-updates/presence-ordering": "After this lesson you can apply streamed changes in sequence order with a bounded buffer and snapshot resync, and expire presence with a TTL.",
+      "background-jobs/live-updates/choosing-transports": "After this lesson you can choose polling, SSE or WebSockets for a feature and give every subscriber a bounded buffer with an overflow policy.",
+      "files-streams/streams-backpressure/readable-writable": "After this lesson you can build and consume in-memory Readables and Writables with for await, and stop early without leaking the source.",
+      "files-streams/streams-backpressure/backpressure": "After this lesson you can respect write() backpressure, connect stages with pipeline(), and debug a stream that grows memory or hangs.",
+      "files-streams/transforms/transform-basics": "After this lesson you can write Transforms that carry partial lines and characters across chunks and emit the rest in flush().",
+      "files-streams/transforms/csv-parsing": "After this lesson you can parse CSV with quotes, doubled quotes and embedded newlines as a stream, and map rows to validated records.",
+      "files-streams/multipart-uploads/multipart": "After this lesson you can parse multipart/form-data bodies as Buffers and extract an uploaded file with a safe base name.",
+      "files-streams/multipart-uploads/upload-validation": "After this lesson you can accept uploads by sniffed magic bytes against an allowlist and a size limit, never by filename or Content-Type.",
+      "files-streams/storage-hashing/hashing-streams": "After this lesson you can compute SHA-256 digests incrementally while data streams to storage, and verify integrity with them.",
+      "files-streams/storage-hashing/content-addressed": "After this lesson you can store blobs by content hash with dedupe, validated sharded keys and reference-counted deletion.",
+      "files-streams/ranges-metadata/range-requests": "After this lesson you can answer Range requests with 206 or 416 and inclusive byte ranges, and serve user files with safe headers.",
+      "files-streams/ranges-metadata/binary-metadata": "After this lesson you can read fields from untrusted binary headers with length and signature checks, and reject decompression bombs with a pixel budget.",
+      "api-integrations/client-design/transport-seam": "After this lesson you can wrap a provider in a client with domain methods and an injectable transport that tests replace with a fake.",
+      "api-integrations/client-design/auth-headers": "After this lesson you can send API keys and tokens in headers, keep secrets out of URLs and logs, and refresh tokens before they expire.",
+      "api-integrations/errors-retries/error-mapping": "After this lesson you can classify provider failures as permanent, transient or unknown-outcome before deciding whether to retry.",
+      "api-integrations/errors-retries/timeouts-retries": "After this lesson you can retry provider calls within a deadline and make retried POSTs safe with one idempotency key per operation.",
+      "api-integrations/limits-pagination/rate-limits": "After this lesson you can read rate-limit headers, pace calls with a token bucket below the limit, and share one limit across processes.",
+      "api-integrations/limits-pagination/pagination-clients": "After this lesson you can page through cursor and Link-header APIs to completion with loop guards and a checkpoint per page.",
+      "api-integrations/webhooks/signatures": "After this lesson you can verify webhook HMAC signatures over the raw body in constant time, including during secret rotation.",
+      "api-integrations/webhooks/replay-processing": "After this lesson you can reject replayed and duplicate webhooks, acknowledge fast, and process events idempotently in a job.",
+      "api-integrations/webhooks/outbound-webhooks": "After this lesson you can deliver signed webhooks to customer URLs without SSRF: a pinned vetted IP, no redirects, timeouts and auto-disable.",
+      "api-integrations/mapping-environments/dto-mapping": "After this lesson you can map provider DTOs into your own types at the edge, with safe defaults for unknown values.",
+      "api-integrations/mapping-environments/sandbox-production": "After this lesson you can keep sandbox and production keys, URLs and secrets apart, and test against fakes and recorded fixtures.",
+      "api-integrations/llm-features/stream-parser": "After this lesson you can consume a streamed model reply, detect truncation and mid-stream errors, and relay it to the browser with an abort on disconnect.",
+      "api-integrations/llm-features/structured-output": "After this lesson you can turn a model's JSON reply into validated values with one repair round and a recorded fallback.",
+      "api-integrations/llm-features/timeouts-costs": "After this lesson you can bound model calls with timeouts, retries by outcome class and a per-user daily budget, and estimate a feature's monthly cost.",
+      "api-integrations/llm-features/prompt-injection": "After this lesson you can keep SQL, URLs and permissions out of model output with declared tools, allowlisted queries and filtered output links."
+    }
+  },
+  "archive": {
+    "realtime-events": {
+      "reason": "Merged into Background Work & Live Updates (background-jobs): its SSE, reconnect and heartbeat, presence and ordering, and transport lessons now form the live-updates module there. Its job-queue module duplicated background-jobs, and its emitter and broker rebuilds are covered by node-core.",
+      "replacedBy": [
+        "background-jobs"
+      ]
+    }
+  },
+  "paths": "background-jobs is now titled \"Background Work & Live Updates\" and api-integrations \"Third-Party & LLM APIs\" (titles live in the course specs). realtime-events (27) is archived: remove it from PATHS / CORE_PHASES if listed. api-integrations now builds on background-jobs (its LLM streaming lesson retrieves background-jobs SSE, and outbound webhooks point at the job queue), so keep 40 before 42 in any path.",
+  "ideaRenames": {
+    "realtime-events/sse-polling/sse-resume": "background-jobs/live-updates/sse-resume",
+    "realtime-events/realtime-client/reconnect-with-backoff": "background-jobs/live-updates/reconnect-and-heartbeats",
+    "realtime-events/realtime-client/ordered-patches-resync": "background-jobs/live-updates/ordered-updates-resync",
+    "realtime-events/realtime-client/presence-ttl": "background-jobs/live-updates/presence-ttl",
+    "realtime-events/sse-polling/choose-transport": "background-jobs/live-updates/choose-transport",
+    "realtime-events/sse-polling/fan-out-cost": "background-jobs/live-updates/bounded-fan-out",
+    "files-streams/storage-hashing/temp-then-rename": "node-core/node-patterns/atomic-file-write"
+  },
+  "lessonMoves": {},
+  "metaRemove": {},
+  "guide": "LLM features without network (api-integrations/llm-features, c11): model calls are always an injected function. Tests script replies with a fakeModel(replies) helper (records each request in .calls; a reply may be a string, an Error to throw, or a function of the request) and streams as arrays of SSE text chunks or async generators of parsed events. Never import an SDK or read an API key in exercises."
+}

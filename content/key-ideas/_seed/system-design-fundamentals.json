@@ -1,0 +1,372 @@
+{
+  "course": "system-design-fundamentals",
+  "modules": {
+    "requirements-estimation": [
+      {
+        "id": "system-design-fundamentals/requirements-estimation/requirements-first",
+        "idea": "Start with functional and non-functional requirements and the read/write ratio before drawing boxes.",
+        "why": "Designs without requirements solve the wrong problem, the top interview failure.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/requirements-estimation/requirements"
+        ],
+        "exercises": [
+          "system-design-fundamentals/requirements-estimation/requirements/split-requirements",
+          "system-design-fundamentals/requirements-estimation/requirements/quiz-functional-vs-nonfunctional",
+          "system-design-fundamentals/requirements-estimation/requirements/output-ratio-trace",
+          "system-design-fundamentals/requirements-estimation/requirements/read-write-ratio",
+          "system-design-fundamentals/requirements-estimation/requirements/ratio-by-endpoint",
+          "system-design-fundamentals/requirements-estimation/requirements/quiz-read-heavy",
+          "system-design-fundamentals/requirements-estimation/requirements/review-requirements-doc"
+        ],
+        "laterCourses": [
+          "system-design-interview/framework/clarifying-questions",
+          "design-mock-loops"
+        ],
+        "sig": "non.functional|requirements|read.?write ratio"
+      },
+      {
+        "id": "system-design-fundamentals/requirements-estimation/estimate-to-decide",
+        "idea": "Estimate QPS, storage and bandwidth with round numbers, and say what the number decides (one database or many).",
+        "why": "Estimates that decide nothing are wasted interview minutes.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/requirements-estimation/estimation"
+        ],
+        "exercises": [
+          "system-design-fundamentals/requirements-estimation/estimation/qps-from-dau",
+          "system-design-fundamentals/requirements-estimation/estimation/estimate-chat-app",
+          "system-design-fundamentals/requirements-estimation/estimation/output-bits-bytes",
+          "system-design-fundamentals/requirements-estimation/estimation/storage-growth",
+          "system-design-fundamentals/requirements-estimation/estimation/bandwidth",
+          "system-design-fundamentals/requirements-estimation/estimation/servers-needed",
+          "system-design-fundamentals/requirements-estimation/estimation/estimate-system-challenge",
+          "system-design-fundamentals/requirements-estimation/estimation/quiz-seconds-per-day"
+        ],
+        "laterCourses": [
+          "system-design-interview/estimation/traffic-storage"
+        ],
+        "sig": "\\bQPS\\b|back.of.(the.)?envelope|estimate"
+      },
+      {
+        "id": "system-design-fundamentals/requirements-estimation/design-for-peak",
+        "idea": "Peak load is several times the average; size for peak with headroom.",
+        "why": "Systems sized for average fall over at lunch time.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/requirements-estimation/estimation"
+        ],
+        "exercises": [
+          "system-design-fundamentals/requirements-estimation/estimation/qps-from-dau",
+          "system-design-fundamentals/requirements-estimation/estimation/estimate-chat-app",
+          "system-design-fundamentals/requirements-estimation/estimation/servers-needed",
+          "system-design-fundamentals/requirements-estimation/estimation/estimate-system-challenge",
+          "system-design-fundamentals/requirements-estimation/estimation/review-estimate"
+        ],
+        "laterCourses": [
+          "production-architecture/capacity-autoscaling/headroom"
+        ],
+        "sig": "\\bpeak\\b"
+      }
+    ],
+    "scaling-reads": [
+      {
+        "id": "system-design-fundamentals/scaling-reads/stateless-behind-lb",
+        "idea": "Keep app servers stateless behind a load balancer and put sessions in a shared store, so you scale by adding servers.",
+        "why": "Sticky in-memory state blocks horizontal scaling and safe deploys.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-fundamentals/scaling-reads/load-balancing"
+        ],
+        "exercises": [
+          "system-design-fundamentals/scaling-reads/load-balancing/sticky-hash",
+          "system-design-fundamentals/scaling-reads/load-balancing/stateless-cart",
+          "system-design-fundamentals/scaling-reads/load-balancing/lb-challenge",
+          "system-design-fundamentals/scaling-reads/load-balancing/quiz-stateless",
+          "system-design-fundamentals/scaling-reads/load-balancing/review-sticky-design"
+        ],
+        "laterCourses": [
+          "deployment-ops/health-deploys/rollout-strategies"
+        ],
+        "sig": "stateless|load balancer|sticky"
+      },
+      {
+        "id": "system-design-fundamentals/scaling-reads/replica-lag",
+        "idea": "Read replicas lag behind the primary; route read-your-writes reads to the primary.",
+        "why": "\"I saved it but it is not there\" after adding replicas.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/scaling-reads/replicas-caches"
+        ],
+        "exercises": [
+          "system-design-fundamentals/scaling-reads/replicas-caches/replicated-store",
+          "system-design-fundamentals/scaling-reads/replicas-caches/quiz-replica-lag",
+          "system-design-fundamentals/scaling-reads/replicas-caches/output-replica-trace",
+          "system-design-fundamentals/scaling-reads/replicas-caches/read-your-writes",
+          "system-design-fundamentals/scaling-reads/replicas-caches/read-path-challenge",
+          "system-design-fundamentals/scaling-reads/replicas-caches/review-catalog-reads"
+        ],
+        "laterCourses": [
+          "distributed-data/consistency/session-guarantees",
+          "system-design-crud/side-effects/cache-invalidation"
+        ],
+        "sig": "replica(tion)? lag|read replica|read-your-writes"
+      },
+      {
+        "id": "system-design-fundamentals/scaling-reads/cache-tiers-and-cdn",
+        "idea": "Cache close to the user (CDN, then app cache), with keys and invalidation decided up front.",
+        "why": "Caching is the cheapest scale lever and the easiest correctness bug.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/scaling-reads/replicas-caches"
+        ],
+        "exercises": [
+          "system-design-fundamentals/scaling-reads/replicas-caches/versioned-cache-fill",
+          "system-design-fundamentals/scaling-reads/replicas-caches/quiz-replica-lag",
+          "system-design-fundamentals/scaling-reads/replicas-caches/cache-aside-tier",
+          "system-design-fundamentals/scaling-reads/replicas-caches/cdn-cache-key",
+          "system-design-fundamentals/scaling-reads/replicas-caches/vary-key",
+          "system-design-fundamentals/scaling-reads/replicas-caches/edge-ttl",
+          "system-design-fundamentals/scaling-reads/replicas-caches/read-path-challenge",
+          "system-design-fundamentals/scaling-reads/replicas-caches/quiz-cache-aside-write"
+        ],
+        "laterCourses": [
+          "performance-caching/caches/cache-patterns"
+        ],
+        "sig": "\\bCDN\\b|cache tier"
+      }
+    ],
+    "scaling-writes": [
+      {
+        "id": "system-design-fundamentals/scaling-writes/partition-key",
+        "idea": "Partition by a key that spreads load evenly and keeps related data together; consistent hashing limits data movement on resize.",
+        "why": "A bad partition key creates hot shards forever.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-fundamentals/scaling-writes/partitioning"
+        ],
+        "exercises": [
+          "system-design-fundamentals/scaling-writes/partitioning/quiz-range-vs-hash",
+          "system-design-fundamentals/scaling-writes/partitioning/output-mod-n-moves",
+          "system-design-fundamentals/scaling-writes/partitioning/assign-shards",
+          "system-design-fundamentals/scaling-writes/partitioning/range-shard",
+          "system-design-fundamentals/scaling-writes/partitioning/moved-keys",
+          "system-design-fundamentals/scaling-writes/partitioning/quiz-mod-n-movement",
+          "system-design-fundamentals/scaling-writes/partitioning/review-shard-plan"
+        ],
+        "laterCourses": [
+          "architecture-evolution/live-data/resharding"
+        ],
+        "sig": "partition key|shard key|consistent hash"
+      },
+      {
+        "id": "system-design-fundamentals/scaling-writes/hot-keys",
+        "idea": "Split or cache hot keys (a celebrity, a popular product) instead of scaling the whole store.",
+        "why": "One hot key can saturate a single shard.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-fundamentals/scaling-writes/data-modeling"
+        ],
+        "exercises": [
+          "system-design-fundamentals/scaling-writes/data-modeling/find-hot-keys",
+          "system-design-fundamentals/scaling-writes/data-modeling/output-hot-key",
+          "system-design-fundamentals/scaling-writes/data-modeling/salted-hot-key"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale/whale-tenant"
+        ],
+        "sig": "hot key|hot partition|celebrity"
+      },
+      {
+        "id": "system-design-fundamentals/scaling-writes/secondary-index-cost",
+        "idea": "Secondary indexes on partitioned data mean scatter-gather reads or extra write work; choose deliberately.",
+        "why": "Cross-shard queries surprise teams after sharding.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-fundamentals/scaling-writes/data-modeling"
+        ],
+        "exercises": [
+          "system-design-fundamentals/scaling-writes/data-modeling/quiz-sql-or-kv-cart",
+          "system-design-fundamentals/scaling-writes/data-modeling/local-index-query",
+          "system-design-fundamentals/scaling-writes/data-modeling/build-global-index",
+          "system-design-fundamentals/scaling-writes/data-modeling/sharded-store-challenge",
+          "system-design-fundamentals/scaling-writes/data-modeling/quiz-local-index",
+          "system-design-fundamentals/scaling-writes/data-modeling/review-denormalized-listings"
+        ],
+        "laterCourses": [],
+        "sig": "secondary index|scatter"
+      }
+    ],
+    "async-queues": [
+      {
+        "id": "system-design-fundamentals/async-queues/queues-absorb-bursts",
+        "idea": "Queues decouple producers from consumers and absorb bursts; apply back-pressure when consumers lag.",
+        "why": "Synchronous fan-out couples availability to the slowest service.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/async-queues/queues-backpressure"
+        ],
+        "exercises": [
+          "system-design-fundamentals/async-queues/queues-backpressure/depth-over-time",
+          "system-design-fundamentals/async-queues/queues-backpressure/quiz-why-queue",
+          "system-design-fundamentals/async-queues/queues-backpressure/bounded-queue",
+          "system-design-fundamentals/async-queues/queues-backpressure/drain-time",
+          "system-design-fundamentals/async-queues/queues-backpressure/visibility-queue",
+          "system-design-fundamentals/async-queues/queues-backpressure/admission-hysteresis",
+          "system-design-fundamentals/async-queues/queues-backpressure/queue-sim-challenge",
+          "system-design-fundamentals/async-queues/queues-backpressure/quiz-full-policy"
+        ],
+        "laterCourses": [
+          "background-jobs/foundations/request-vs-job"
+        ],
+        "sig": "queue.{0,30}(burst|decoupl|absorb)|message queue"
+      }
+    ],
+    "reliability": [
+      {
+        "id": "system-design-fundamentals/reliability/timeouts-retries-breakers",
+        "idea": "Every remote call gets a timeout, retries get backoff and a budget, and circuit breakers stop hammering a failing dependency.",
+        "why": "Missing timeouts turn one slow dependency into a full outage.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/reliability/failure-handling"
+        ],
+        "exercises": [
+          "system-design-fundamentals/reliability/failure-handling/replay-breaker",
+          "system-design-fundamentals/reliability/failure-handling/quiz-what-to-retry",
+          "system-design-fundamentals/reliability/failure-handling/classify-retryable",
+          "system-design-fundamentals/reliability/failure-handling/with-timeout",
+          "system-design-fundamentals/reliability/failure-handling/retry-budget",
+          "system-design-fundamentals/reliability/failure-handling/bulkhead",
+          "system-design-fundamentals/reliability/failure-handling/circuit-breaker-challenge",
+          "system-design-fundamentals/reliability/failure-handling/quiz-why-jitter"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries/timeouts-retries"
+        ],
+        "sig": "circuit breaker|retry budget|bulkhead"
+      },
+      {
+        "id": "system-design-fundamentals/reliability/slo-error-budget",
+        "idea": "An SLO sets the target (99.9% is about 43 minutes a month); the error budget decides when to slow releases.",
+        "why": "Reliability work is prioritized by budgets, not feelings.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-fundamentals/reliability/slos-availability"
+        ],
+        "exercises": [
+          "system-design-fundamentals/reliability/slos-availability/quiz-serial-dependencies",
+          "system-design-fundamentals/reliability/slos-availability/output-nines-table",
+          "system-design-fundamentals/reliability/slos-availability/allowed-downtime",
+          "system-design-fundamentals/reliability/slos-availability/error-budget",
+          "system-design-fundamentals/reliability/slos-availability/burn-rate",
+          "system-design-fundamentals/reliability/slos-availability/quiz-budget-spent",
+          "system-design-fundamentals/reliability/slos-availability/review-slo-proposal"
+        ],
+        "laterCourses": [
+          "production-architecture"
+        ],
+        "sig": "\\bSLO\\b|error budget"
+      },
+      {
+        "id": "system-design-fundamentals/reliability/isolate-failure",
+        "idea": "Isolate failures with bulkheads (separate pools and queues) so one tenant or feature cannot sink all.",
+        "why": "Shared pools spread failure.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "system-design-fundamentals/reliability/failure-handling"
+        ],
+        "exercises": [
+          "system-design-fundamentals/reliability/failure-handling/bulkhead",
+          "system-design-fundamentals/reliability/failure-handling/review-retry-storm"
+        ],
+        "laterCourses": [
+          "production-architecture/fault-isolation/cells"
+        ],
+        "sig": "bulkhead|isolat"
+      }
+    ],
+    "observability": [
+      {
+        "id": "system-design-fundamentals/observability/structured-logs-percentiles",
+        "idea": "Log structured events with a request id, and watch latency percentiles (p95, p99) rather than averages.",
+        "why": "Averages hide the slow requests users complain about.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-fundamentals/observability/logs-metrics"
+        ],
+        "exercises": [
+          "system-design-fundamentals/observability/logs-metrics/format-log-line",
+          "system-design-fundamentals/observability/logs-metrics/p95-by-route",
+          "system-design-fundamentals/observability/logs-metrics/quiz-average-hides-tail",
+          "system-design-fundamentals/observability/logs-metrics/output-mean-vs-percentiles",
+          "system-design-fundamentals/observability/logs-metrics/parse-log-lines",
+          "system-design-fundamentals/observability/logs-metrics/percentile-nearest-rank",
+          "system-design-fundamentals/observability/logs-metrics/histogram-percentile",
+          "system-design-fundamentals/observability/logs-metrics/latency-report-challenge"
+        ],
+        "laterCourses": [
+          "debugging-craft/logging-bisection/logging-strategies"
+        ],
+        "sig": "structured log|request id|\\bp9[59]\\b|percentile"
+      },
+      {
+        "id": "system-design-fundamentals/observability/traces-critical-path",
+        "idea": "Distributed traces show the critical path of a request across services.",
+        "why": "Without traces, latency hunts are guesswork.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "system-design-fundamentals/observability/traces-alerts"
+        ],
+        "exercises": [
+          "system-design-fundamentals/observability/traces-alerts/build-span-tree",
+          "system-design-fundamentals/observability/traces-alerts/critical-path",
+          "system-design-fundamentals/observability/traces-alerts/quiz-critical-path",
+          "system-design-fundamentals/observability/traces-alerts/output-print-trace",
+          "system-design-fundamentals/observability/traces-alerts/span-self-time",
+          "system-design-fundamentals/observability/traces-alerts/service-time",
+          "system-design-fundamentals/observability/traces-alerts/analyze-trace-challenge"
+        ],
+        "laterCourses": [],
+        "sig": "trace|span"
+      },
+      {
+        "id": "system-design-fundamentals/observability/alert-on-symptoms",
+        "idea": "Alert on user-facing symptoms (SLO burn rate), not on every cause.",
+        "why": "Cause-based alerts page people for nothing.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "system-design-fundamentals/observability/traces-alerts"
+        ],
+        "exercises": [
+          "system-design-fundamentals/observability/traces-alerts/threshold-alert",
+          "system-design-fundamentals/observability/traces-alerts/rate-of-change",
+          "system-design-fundamentals/observability/traces-alerts/burn-rate-alert",
+          "system-design-fundamentals/observability/traces-alerts/dedupe-alerts",
+          "system-design-fundamentals/observability/traces-alerts/quiz-burn-rate",
+          "system-design-fundamentals/observability/traces-alerts/review-alert-config"
+        ],
+        "laterCourses": [
+          "design-follow-ups/operability/three-am"
+        ],
+        "sig": "alert"
+      }
+    ]
+  }
+}

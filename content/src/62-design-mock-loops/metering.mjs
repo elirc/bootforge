@@ -1,19 +1,11 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases } from './_mock.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, workTheCase, arrange, clarifySteps } from './_mock.mjs';
 
 const M = 'metering';
 const H = 3600000;
 
 // ---------- solutions (also build-time references) ----------
-
-const SOL_LOAD = code`
-  export function meteringLoad(peakPerSec, avgShare, bytesPerEvent, retentionDays) {
-    const eventsPerDay = Math.round(peakPerSec * avgShare * 86400);
-    const gbPerDay = Math.round(((eventsPerDay * bytesPerEvent) / 1e9) * 10) / 10;
-    return { eventsPerDay, gbPerDay, retainedTb: Math.round(((gbPerDay * retentionDays) / 1000) * 10) / 10 };
-  }
-`;
-const loadRef = load(SOL_LOAD, 'meteringLoad');
 
 const SOL_AGG = code`
   export function aggregateUsage(events, period) {
@@ -90,20 +82,6 @@ const SOL_RATE = code`
 `;
 const rateRef = load(SOL_RATE, 'rateUsage');
 
-const SOL_DEDUPE = code`
-  export function dedupeWindow(eventsPerSec, bytesPerId, replicas, windowMin, memoryGb) {
-    const ids = eventsPerSec * windowMin * 60;
-    const bytes = ids * bytesPerId * replicas;
-    return {
-      ids,
-      gb: Math.round((bytes / 1e9) * 10) / 10,
-      fits: bytes <= memoryGb * 1e9,
-      maxWindowMin: Math.floor((memoryGb * 1e9) / (eventsPerSec * 60 * bytesPerId * replicas)),
-    };
-  }
-`;
-const dedupeRef = load(SOL_DEDUPE, 'dedupeWindow');
-
 const SOL_WARN = code`
   export function quotaWarnings(samples, limit, thresholds, alreadySent) {
     const sent = new Set(alreadySent);
@@ -128,43 +106,22 @@ const ev = (id, tenant, meter, qty, at, receivedAt) => ({ id, tenant, meter, qty
 
 // ---------- Lesson A ----------
 
-const meteringAnswer = lesson('metering-answer', 'Metering: the 45-minute answer', `
-## The prompt
+const REVEAL_ANSWER = `
 
-**Interviewer:** "Our API is billed per call and per GB processed. Design metering so customers see near-real-time usage, get warned or blocked at plan limits, and invoices are exactly right."
+**After your attempt: what this answer had to cover**
 
-**What you already know:** course 30 built a rate limiter (per-second admission control) and course 29 covered idempotent consumers. Metering is a different problem: **accurate aggregation for money** over a month, with late and duplicated events, plus **long-window quotas** that must be checked in milliseconds. Partitioned logs and consumer groups are course 27's territory; here the log is a given.
-
-### Hidden requirements
+#### Hidden requirements
 
 - Events arrive **late** (mobile SDKs, buffered edges) and **duplicated** (at-least-once delivery).
 - Quotas are monthly, not per second.
 - Billing accuracy beats dashboard freshness: the dashboard may lag, the invoice may not be wrong.
 - Customers dispute bills, so raw evidence must be kept and re-aggregatable.
 
-### Numbers
-
-50k events per second at peak; 30-day raw retention; 5k tenants; P99 quota check under 5 ms.
-
-### The answer in one paragraph
+#### The answer in one paragraph
 
 The edge emits usage events with a unique \`event_id\` into a durable log. An aggregator dedupes by id and rolls up per (tenant, meter, hour). A **period closes** at a cutoff some hours after month end; events for that month arriving after the cutoff become **adjustment lines** on the next invoice instead of silently changing a sent invoice. Quotas are enforced by in-memory counters on each API node, synced every few seconds (fast, slightly approximate), while billing reads only the authoritative rollups of closed periods.
 
-### Worked example: on time, late, duplicate
-
-\`\`\`js
-const period = { start: 0, end: 720, closedAt: 722 };     // hours: March, closes 2h after
-aggregateUsage([
-  { id: 'e1', tenant: 't1', meter: 'calls', qty: 5, at: 700, receivedAt: 701 },  // on time
-  { id: 'e2', tenant: 't1', meter: 'calls', qty: 3, at: 719, receivedAt: 730 },  // late
-  { id: 'e1', tenant: 't1', meter: 'calls', qty: 5, at: 700, receivedAt: 735 },  // duplicate
-], period);
-// totals { 't1|calls': 5 }, adjustments { 't1|calls': 3 }, duplicates 1
-\`\`\`
-
-Line by line: \`e1\` happened in March and arrived before the cutoff, so it is billed on the March invoice. \`e2\` also happened in March (event time 719) but arrived at 730, after the period closed, so it becomes a 3-call adjustment on April's invoice. The second \`e1\` is a redelivery: dedupe happens **before** the late check, so it counts as a duplicate, not as a late adjustment.
-
-### Mid vs senior
+#### Mid vs senior
 
 | a mid answer says | a senior answer adds |
 |---|---|
@@ -173,19 +130,56 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
 | "late events are added in" | a period cutoff; late events become adjustment lines, never edits |
 | "check the quota per call" | local counters with a stated worst-case overage, plus an authoritative hard stop |
 
-### Common mistakes
+#### Common mistakes
 
 - Bucketing by arrival time, so a delayed batch lands in the wrong month.
 - Re-opening a sent invoice when a late event arrives.
 - One global counter row every API call increments: a hot row and a 5 ms budget blown.
 - Deleting raw events right after aggregation, leaving nothing to show a disputing customer.
+`;
+
+const REVEAL_DEEP = `
+
+**After your attempt: what this answer had to cover**
+
+#### Mid vs senior
+
+| a mid answer says | a senior answer adds |
+|---|---|
+| "dedupe forever" | a short in-memory window sized from memory, plus re-dedupe at period close |
+| "we show the bill" | recompute the disputed period from raw events and explain line by line |
+| "replay is safe" | replay is safe because of ids; prove it with a closed-period recount |
+| "the region came back" | late events from the outage are adjustments; tell finance before the period closes |
+
+#### Common mistakes
+
+- Implementing volume pricing when product meant graduated, or the reverse.
+- Re-sending the 80% warning every time the job runs.
+- Sizing the dedupe window by "as long as possible" with no memory math.
+- During an outage, failing closed for paying customers on an approximate counter.
+`;
+
+const meteringAnswer = arrange(lesson('metering-answer', 'Metering: the 45-minute answer', `
+## The prompt
+
+**Interviewer:** "Our API is billed per call and per GB processed. Design metering so customers see near-real-time usage, get warned or blocked at plan limits, and invoices are exactly right."
+
+**What you already know:** per-second admission control is the API gateway's rate limiter (course 42 covers provider and gateway limits), and course 40 covered idempotent consumers. Metering is a different problem: **accurate aggregation for money** over a month, plus **long-window quotas** that must be checked in milliseconds. Partitioned logs and consumer groups are course 40's territory; here the log is a given.
+
+**Recap.** A durable queue or log between producers and consumers absorbs bursts, so a slow consumer delays work instead of dropping it ([queues and back-pressure](/lesson/system-design-fundamentals/async-queues/queues-backpressure)). The first item asks you to apply that to usage events before the case starts.
+
+### Numbers (the interviewer's answer when you ask about scale)
+
+50k usage events per second at peak, and the daily average is about 40% of peak; an event is about 200 bytes; raw events are kept 30 days; 5k tenants; the quota check has a P99 budget of 5 ms.
+
+${workTheCase('metering')}
 `, [
   quiz({
     slug: 'quiz-metering-clarify',
     title: 'The clarifying question that changes the design',
     prompt: 'Interviewer: "Questions before you start?" Which question changes the metering design the most?',
     options: [
-      'Must invoices match raw usage exactly, or is an approximate count acceptable for billing?',
+      'Must invoices match raw usage exactly?',
       'What color should the usage chart on the dashboard be?',
       'Should the usage page show raw numbers with thousands separators, or abbreviate them as 1.2k and 3.4M?',
       'How many people are on the API team today?',
@@ -202,41 +196,104 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
   }),
   stepsEx({
     slug: 'worked-metering-answer',
-    title: 'A complete metering answer',
-    prompt: 'Walk through a full 45-minute metering answer. Predict each move.',
+    title: 'Reveal: the model answer, step by step',
+    prompt: 'After your own mock answer: walk through the model 45-minute metering answer and compare it with yours. Predict each move.',
     steps: [
       { text: '**Requirements.** Per-call and per-GB billing, near-real-time dashboard, warnings and blocks at plan limits, exact invoices. Hidden: late and duplicate events, monthly quotas, accuracy over freshness, disputes need evidence.',
         question: 'Which requirement rules out "just increment a counter per call"?',
-        options: ['Exact invoices with duplicated and late events', 'A near-real-time dashboard', 'Warnings at plan limits'], answer: 0 },
+        options: ['Exact invoices despite duplicates', 'A near-real-time dashboard that updates within a minute', 'Warnings at plan limits'], answer: 0 },
       { text: '**Numbers.** 50k events per second at peak, roughly 1.7 billion events a day at a 40% average. At 200 bytes each that is about 350 GB a day, about 10 TB for 30 days of raw retention.',
         question: 'Where do raw events live for 30 days?',
-        options: ['A durable log plus cheap columnar or object storage', 'The primary Postgres database', 'Only in memory on the API nodes'], answer: 0 },
+        options: ['A durable log plus object storage', 'The primary Postgres database, partitioned by month', 'Only in memory on the API nodes'], answer: 0 },
       { text: '**Pipeline.** API nodes emit `{ event_id, tenant, meter, qty, at }` to a durable log. An aggregator dedupes by `event_id`, rolls up per (tenant, meter, hour), and writes hourly rollups to the billing store. The dashboard reads rollups plus the current partial hour.',
         question: 'A batch of March events shows up on April 1 at 05:00, three hours after the March cutoff. What does the aggregator do?',
-        options: ['Records them as adjustments billed on April\'s invoice', 'Adds them to the already-sent March invoice', 'Drops them'], answer: 0 },
+        options: ['Records them as adjustments on April\'s invoice', 'Adds them to the already-sent March invoice and emails a corrected PDF', 'Drops them, since the period is closed'], answer: 0 },
       { text: '**Periods.** A period closes at a cutoff (say 2 hours after month end, the watermark plus allowed lateness). Invoices use only closed periods. Late events become adjustment lines with their original period noted.',
         question: 'How do quota checks stay under 5 ms at 50k per second?',
         options: ['In-memory counters per API node, synced every few seconds', 'A transaction on one counter row per tenant', 'Ask the aggregator synchronously'], answer: 0 },
       { text: '**Quotas.** Each node keeps local counts and syncs with a central store every few seconds; the worst-case overage is roughly (nodes - 1) x per-node rate x sync interval, which you state and accept as the soft limit. A hard stop comes from the authoritative rollups (or a periodic exact check) for the strict-limit plans.',
         question: 'A customer disputes their bill. What do you show them?',
-        options: ['The closed-period rollups, reproducible from deduplicated raw events', 'The dashboard numbers', 'An apology and a refund'], answer: 0 },
+        options: ['Closed-period rollups, recomputable from raw events', 'The dashboard numbers for the month, exported as a CSV file', 'An apology and a refund'], answer: 0 },
       { text: '**Wrap-up, senior extension.** Hot tenants get their own log partitions; billing is re-runnable from raw events for any closed period, which is the dispute answer; the dedupe window is sized from memory (case deep dive); and enforcement fails open for short outages on paid plans but closed for free tiers.' },
     ],
     hints: ['Log, dedupe, roll up, close periods, and keep enforcement separate from billing.'],
     explanation: 'The design has two paths with different contracts: an exact, slow, re-runnable billing path and a fast, approximate enforcement path. Saying that out loud, with the overage bound, is the core of a strong metering answer.',
     skills: ['system-design', 'consistency'],
   }),
-  fnEx({
-    slug: 'metering-load',
-    title: 'Size the usage stream',
-    prompt: 'Export `meteringLoad(peakPerSec, avgShare, bytesPerEvent, retentionDays)` returning `{ eventsPerDay, gbPerDay, retainedTb }`: `eventsPerDay = Math.round(peakPerSec * avgShare * 86400)`; `gbPerDay` is that times `bytesPerEvent` in GB (1e9), rounded to one decimal; `retainedTb` is `gbPerDay * retentionDays / 1000`, rounded to one decimal.',
-    fn: 'meteringLoad',
-    cases: cases(loadRef, [[50000, 0.4, 200, 30], [50000, 0.25, 120, 90], [2000, 0.5, 300, 30]]),
-    starter: S('meteringLoad(peakPerSec, avgShare, bytesPerEvent, retentionDays)'),
-    solution: SOL_LOAD,
-    hints: ['The average rate, not the peak, determines the daily volume.'],
-    explanation: '50k per second at peak with a 40% average is 1.73 billion events and about 346 GB a day, so 30 days of raw retention is roughly 10 TB. That is too much for the primary database and comfortable for object storage, which is why raw evidence and hourly rollups live in different places.',
+  stepsEx({
+    slug: 'clarify-metering',
+    title: 'Clarifying questions',
+    prompt: 'You have five minutes for questions. At each step, pick the question you would ask next; the interviewer\'s answer appears only after you choose.',
+    steps: clarifySteps('**Interviewer:** "Our API is billed per call and per GB processed. Design metering so customers see near-real-time usage, get warned or blocked at plan limits, and invoices are exactly right. Questions?"', [
+      { options: ['What colour should the usage chart be?', 'How do usage events reach us: only from our API servers, or also from SDKs and edge nodes?', 'How many people are on the API team?'], answer: 1,
+        ask: 'How do usage events reach us: only from our API servers, or also from SDKs and edge nodes?',
+        reply: 'Both. Mobile SDKs and the edge buffer events and send them in batches, sometimes hours late, and every sender retries, so we see duplicates too.' },
+      { options: ['Are plan limits per second, per day or per month?', 'Should the usage page abbreviate large numbers as 1.2k and 3.4M, or print them in full?', 'Do customers export usage as CSV?'], answer: 0,
+        ask: 'Are plan limits per second, per day or per month?',
+        reply: 'Monthly: "100k calls per month" on the starter plan. Per-second limiting already exists in the gateway; this is about long-window quotas.' },
+      { options: ['Which cloud region hosts the dashboard?', 'Can the dashboard lag behind real usage for a minute or two?', 'Must invoices match raw usage exactly, or is an approximate count fine?'], answer: 2,
+        ask: 'Must invoices match raw usage exactly, or is an approximate count fine?',
+        reply: 'The invoice must be exactly right. The dashboard can lag a little, but a wrong invoice is a finance and trust problem.' },
+      { options: ['What happens when a customer says their bill is wrong?', 'Do we show usage in the customer\'s time zone or in UTC on the dashboard?', 'Is there a dark theme for the usage page?'], answer: 0,
+        ask: 'What happens when a customer says their bill is wrong?',
+        reply: 'They open a dispute, and support must show exactly which calls were counted, and recompute the period if we got it wrong.' },
+    ], '**What you surfaced:** events arrive late and duplicated, quotas are monthly, billing accuracy beats dashboard freshness, and disputes need the raw evidence. Each one becomes a part of the pipeline: ids and dedupe, long-window counters, closed periods, and kept raw events.'),
+    hints: ['Prefer questions about where events come from, what must be exact, and what happens when someone disagrees.'],
+    explanation: 'Delivery, accuracy and dispute questions change the pipeline; presentation questions do not. The timed [mock interview](/mock) scores which of these hidden requirements you find on your own.',
+    skills: ['system-design', 'requirements'],
+  }),
+  retrieve('system-design-fundamentals/async-queues/queues-absorb-bursts', quiz({
+    slug: 'retrieve-metering-burst',
+    title: 'A burst of buffered events',
+    tier: 'core',
+    prompt: 'At 09:00 a million phones come online and flush their buffered usage events at once, ten times the normal rate. The aggregator can only keep up with twice the normal rate. What should sit between the senders and the aggregator?',
+    options: [
+      'A durable log the senders append to; the aggregator consumes at its own pace and catches up',
+      'A direct insert into the rollups table from each request, so no event waits in a queue anywhere',
+      'An in-memory buffer on each API node, flushed to the aggregator every minute or two',
+      'A larger aggregator fleet, sized for ten times the normal rate',
+    ],
+    answer: 0,
+    hints: ['Which option survives both the burst and a crash in the middle of it?'],
+    explanation: 'A durable log absorbs the burst: senders append quickly, the aggregator falls behind for a few minutes and catches up, and nothing is lost. Direct inserts put the burst on the database; an in-memory buffer loses events when a node restarts; sizing the fleet for the peak pays for ten times the capacity all day.',
+    skills: ['system-design'],
+  })),
+  estimateEx({
+    slug: 'est-metering-storage',
+    title: 'Estimate raw usage storage',
+    tier: 'core',
+    prompt: 'From the numbers in the lesson: 50k usage events per second at peak, a daily average of 40% of peak, about 200 bytes per event, kept 30 days. **Estimate the raw storage for 30 days, in TB.**',
+    unit: 'TB',
+    answer: 10,
+    chain: '- Average rate: 50,000 × 0.4 = 20,000 events/s\n- Per day: 20,000 × 86,400 ≈ 1.7 billion events\n- × 200 bytes ≈ 350 GB a day\n- × 30 days ≈ 10 TB',
+    decides: 'Raw evidence goes to cheap columnar or object storage, not the primary database; invoices and dashboards read small hourly rollups instead.',
     skills: ['capacity-estimation'],
+  }),
+  diagramEx({
+    slug: 'diagram-metering',
+    title: 'Draw the metering design',
+    tier: 'core',
+    prompt: 'Draw metering with the parts below (not every part belongs). Quota checks stay inside the 5 ms budget, so the request path never waits on the pipeline. Every call emits a usage event to a durable log. Only the deduping aggregator writes rollups, and raw events are kept for disputes. The invoice job reads rollups of closed periods, never the approximate counters.',
+    parts: [['api', 'service', 'API nodes'], ['counters', 'cache', 'Local quota counters'], ['log', 'queue', 'Usage log'], ['agg', 'worker', 'Aggregator'],
+      ['rollups', 'db', 'Usage rollups'], ['raw', 'db', 'Raw events (30 days)'], ['invoicing', 'worker', 'Invoice job'], ['counterrow', 'db', 'Global counter row']],
+    constraints: [
+      { rule: 'edge', from: 'api', to: 'counters', label: 'Quota checks read local counters' },
+      { rule: 'edge', from: 'api', to: 'log', label: 'Every call emits a usage event to the durable log' },
+      { rule: 'noPath', from: 'api', to: 'agg', mode: 'sync', label: 'No request waits on the aggregation pipeline' },
+      { rule: 'before', from: 'log', first: 'agg', then: 'rollups', label: 'Rollups are written only through the deduping aggregator' },
+      { rule: 'path', from: 'log', to: 'raw', label: 'Raw events are kept for disputes' },
+      { rule: 'edge', from: 'invoicing', to: 'rollups', label: 'The invoice job reads closed-period rollups' },
+      { rule: 'noPath', from: 'invoicing', to: 'counters', label: 'Invoices never read the approximate counters' },
+      { rule: 'absent', node: 'counterrow', label: 'No single counter row sits on the hot path' },
+      { rule: 'acyclicSync' },
+    ],
+    reference: { elements: ['api', 'counters', 'log', 'agg', 'rollups', 'raw', 'invoicing'], flows: [
+      ['api', 'counters', 'sync', 'check and count'], ['api', 'log', 'async', 'emit usage event'], ['log', 'agg', 'async', 'consume'],
+      ['agg', 'rollups', 'sync', 'dedupe, roll up per hour'], ['agg', 'raw', 'sync', 'archive raw events'], ['agg', 'counters', 'async', 'sync totals every few seconds'],
+      ['invoicing', 'rollups', 'sync', 'read closed periods']] },
+    hints: ['Two paths with two contracts: a fast approximate one for enforcement and an exact one for money.'],
+    explanation: 'Enforcement and billing are separate paths. The API checks in-memory counters that the aggregator refreshes every few seconds (fast, with a stated overage bound), and every call appends an event to the log. The aggregator is the only writer of rollups, after deduping by event id, and it archives raw events so a disputed month can be recomputed. A global counter row would be a hot row at 50k writes per second and still double count retries.',
+    skills: ['system-design', 'consistency'],
   }),
   fnEx({
     slug: 'aggregate-usage',
@@ -247,6 +304,7 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
       [[ev('e1', 't1', 'calls', 5, 700 * H, 701 * H), ev('e2', 't1', 'calls', 3, 719 * H, 724 * H), ev('e1', 't1', 'calls', 5, 700 * H, 725 * H)], P],
       [[ev('a', 't1', 'calls', 10, 1 * H, 1 * H), ev('b', 't1', 'gb', 2, 2 * H, 3 * H), ev('c', 't2', 'calls', 7, 3 * H, 3 * H), ev('d', 't1', 'calls', 4, 5 * H, 5 * H), ev('b', 't1', 'gb', 2, 2 * H, 9 * H), ev('x', 't2', 'calls', 1, 721 * H, 721 * H)], P],
       [[ev('late', 't9', 'calls', 1, 10 * H, 800 * H), ev('pre', 't9', 'calls', 1, -5 * H, 1 * H)], P],
+      [[ev('first', 't1', 'calls', 2, P.start, 1 * H), ev('edge', 't1', 'calls', 3, P.end, P.end), ev('cutoff', 't1', 'calls', 4, 10 * H, P.closedAt)], P],
     ]),
     starter: S('aggregateUsage(events, period)'),
     solution: SOL_AGG,
@@ -266,6 +324,8 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
       [{ used: 995, requested: 10 }, { soft: 800, hard: 1000 }, 'overage'],
       [{ used: 500, requested: 500 }, { soft: null, hard: 1000 }, 'block'],
       [{ used: 1200, requested: 1 }, { soft: 800, hard: 1000 }, 'block'],
+      [{ used: 850, requested: 10 }, { soft: 800, hard: 1000 }, 'overage'],
+      [{ used: 990, requested: 10 }, { soft: 800, hard: 1000 }, 'block'],
     ]),
     starter: S('quotaDecision(usage, limits, policy)'),
     solution: SOL_QUOTA,
@@ -273,6 +333,7 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
     explanation: 'A request that would cross the hard limit is the interesting case: free plans block it, paid plans usually allow it and bill overage, because blocking a paying customer\'s production traffic is worse than an overage line. The decision is pure, so it can run in memory on every API node.',
     skills: ['rate-limiting'],
     reviewOf: ref(M, 'metering-answer', 'local-counter-drift'),
+    tier: 'core',
   }),
   outputEx({
     slug: 'output-two-clocks',
@@ -319,7 +380,7 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
     difficulty: 2,
     prompt: 'Interviewer: "Quota checks must take under 5 ms, and invoices must be exact. How?" Which answer is the senior one?',
     options: [
-      'Local counters synced every few seconds for enforcement, with a stated overage bound; invoices from deduped closed periods.',
+      'Local counters synced every few seconds, with a stated overage bound; invoices from deduped closed periods.',
       'Every API call increments the tenant\'s counter row inside a serializable transaction, and the monthly invoice reads that same row.',
       'A consensus-replicated global counter across all regions, updated synchronously on every single API call before it returns.',
       'Sketch-based approximate counts for both enforcement and invoices, since small errors average out monthly.',
@@ -370,7 +431,7 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
       ['senior-policy', 'Senior bar: Distinguishes block vs bill-overage by plan, or fail-open vs fail-closed, with a reason.'],
     ]),
     hints: ['Two paths, two contracts.'],
-    explanation: 'The answer is strong when the two paths are explicit: an exact, re-runnable billing path and a fast, bounded enforcement path. The senior items attach numbers and business policy to the approximation instead of hiding it.' + BAR,
+    explanation: 'The answer is strong when the two paths are explicit: an exact, re-runnable billing path and a fast, bounded enforcement path. The senior items attach numbers and business policy to the approximation instead of hiding it.' + BAR + REVEAL_ANSWER,
     skills: ['system-design', 'consistency'],
   }),
   codeEx({
@@ -402,14 +463,48 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
     explanation: 'With three nodes syncing every 5 ticks, each node independently admits up to the full remaining quota before it learns about the others, so the tenant gets 150 requests against a limit of 100. Syncing every tick cuts the overshoot to 20. The bound is roughly (nodes - 1) x per-node traffic per sync interval, and stating it is what makes the approximation an engineering decision instead of a bug.',
     skills: ['rate-limiting', 'consistency'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-metering-two-paths',
+    title: 'Explain it back: two paths, two contracts',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why does the design keep quota enforcement and billing aggregation on separate paths, and what does each path promise?',
+    solution: 'They need different accuracy and latency: enforcement must answer in 5 ms, so local counters synced every few seconds give a fast answer with a stated overage bound. Billing must be exact, so invoices come only from deduped rollups of closed periods, recomputable from the raw events.',
+    rubric: rubric([
+      ['why', 'Gives the why: enforcement and billing have different accuracy and latency needs.'],
+      ['fast-path', 'Describes the enforcement path: local counters, fast, approximate with a bound.'],
+      ['exact-path', 'Describes the billing path: deduped closed-period rollups from raw events.'],
+    ]),
+    hints: ['What does each path optimise for, and what does it give up?'],
+    explanation: 'One path for both would either blow the 5 ms budget (exact counting per call) or bill approximately (counters on invoices). Splitting them lets each be honest about its contract, and the overage bound is the number you state for the fast one.',
+    skills: ['consistency'],
+  }),
+]), ['retrieve-metering-burst', 'clarify-metering', 'est-metering-storage', 'diagram-metering', 'aggregate-usage', 'quota-decision', 'output-two-clocks', 'quiz-metering-clarify', 'match-metering-parts', 'quiz-metering-senior', 'spot-late-by-event-time', 'written-metering-mock', 'worked-metering-answer', 'explain-metering-two-paths', 'card-period-cutoff', 'local-counter-drift']);
 
 // ---------- Lesson B ----------
 
-const meteringDeepDive = lesson('metering-deep-dive', 'Metering: deep dive and follow-up gauntlet', `
+const meteringDeepDive = arrange(lesson('metering-deep-dive', 'Metering: deep dive and follow-up gauntlet', `
 ## After the 45 minutes
 
+If you have not yet run this case timed, do it first in the [mock interview](/mock): this lesson drills the seams that round probes.
+
 The design is on the board (Lesson A). Now the interviewer digs into pricing, dedupe cost, customer-facing warnings, and the gauntlet: a disputed bill, a consumer replay, a new meter, a region outage.
+
+**Recap.** A usage pipeline is at-least-once from end to end, so "exactly once" means deduping by event id and making each rollup write idempotent ([end-to-end semantics](/lesson/distributed-data/delivery-sagas/end-to-end-semantics)). The first item retrieves it before the replay and dispute follow-ups lean on it.
+
+### From the answer, worked: on time, late, duplicate
+
+\`\`\`js
+const period = { start: 0, end: 720, closedAt: 722 };     // hours: March, closes 2h after
+aggregateUsage([
+  { id: 'e1', tenant: 't1', meter: 'calls', qty: 5, at: 700, receivedAt: 701 },  // on time
+  { id: 'e2', tenant: 't1', meter: 'calls', qty: 3, at: 719, receivedAt: 730 },  // late
+  { id: 'e1', tenant: 't1', meter: 'calls', qty: 5, at: 700, receivedAt: 735 },  // duplicate
+], period);
+// totals { 't1|calls': 5 }, adjustments { 't1|calls': 3 }, duplicates 1
+\`\`\`
+
+Line by line: \`e1\` happened in March and arrived before the cutoff, so it is billed on the March invoice. \`e2\` also happened in March (event time 719) but arrived at 730, after the period closed, so it becomes a 3-call adjustment on April's invoice. The second \`e1\` is a redelivery: dedupe happens **before** the late check, so it counts as a duplicate, not as a late adjustment.
 
 ### Deep dive 1: rating tiers
 
@@ -435,22 +530,6 @@ rateUsage(12000, tiers, 'volume');    // 12,000 falls in tier 3: 12,000 x 1 = 12
 \`\`\`
 
 In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units are priced in tier 2 and only the last 2,000 in tier 3. In volume mode the total (12,000) selects tier 3 and every unit costs 1 cent, which is why volume pricing has a "cliff": 10,000 units cost 30,000 cents but 10,001 cost 10,001.
-
-### Mid vs senior
-
-| a mid answer says | a senior answer adds |
-|---|---|
-| "dedupe forever" | a short in-memory window sized from memory, plus re-dedupe at period close |
-| "we show the bill" | recompute the disputed period from raw events and explain line by line |
-| "replay is safe" | replay is safe because of ids; prove it with a closed-period recount |
-| "the region came back" | late events from the outage are adjustments; tell finance before the period closes |
-
-### Common mistakes
-
-- Implementing volume pricing when product meant graduated, or the reverse.
-- Re-sending the 80% warning every time the job runs.
-- Sizing the dedupe window by "as long as possible" with no memory math.
-- During an outage, failing closed for paying customers on an approximate counter.
 `, [
   quiz({
     slug: 'quiz-metering-dispute-senior',
@@ -458,7 +537,7 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     difficulty: 2,
     prompt: 'Interviewer: "A customer says their March invoice is 30% too high. What do you do?" Which answer is the senior one?',
     options: [
-      'Recompute March from the deduped raw events, diff against the invoice by meter and day, and show the lines.',
+      'Recompute March from the deduped raw events, diff it with the invoice, and show the lines.',
       'Show them the usage dashboard for March and explain that the dashboard and invoice match.',
       'Record every usage event on an immutable blockchain ledger so customers can audit the invoice themselves.',
       'Issue a 30% credit note right away, because a disputing customer is more valuable than the money.',
@@ -481,13 +560,13 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     steps: [
       { text: '**Interviewer:** "A bug made the aggregator re-read the last 6 hours of the log. Are customers double billed?" The in-memory dedupe window is 1 hour.',
         question: 'Which events can be counted twice in the live rollups?',
-        options: ['Events older than the 1-hour window, which the dedupe set has forgotten', 'None, because every event has an id', 'Only events from the busiest tenant'], answer: 0 },
+        options: ['Events older than the 1-hour window', 'None, because every event has an id and the aggregator checks it', 'Only events from the busiest tenant'], answer: 0 },
       { text: 'The live rollups may double count 5 of the 6 hours. But invoices are built at period close by **re-deduping the raw events** for the whole period, so the invoice is right; only the dashboard is temporarily high. You also detect it: compare live rollups with a recount for those hours and alert on a mismatch above 0.1%.',
         question: 'One tenant produces 30% of all events. What breaks first?',
         options: ['The log partition and aggregator for that tenant\'s key', 'The invoice email', 'The quota warning thresholds'], answer: 0 },
       { text: 'Partitioning by tenant puts 15k events per second on one partition. Split hot tenants by `tenant + meter + hash(event_id) % k` for ingestion, and merge their partial rollups when writing the hour. Dedupe still works because one event id always hashes to the same sub-partition.',
         question: 'What should the dashboard show while the replay is being fixed?',
-        options: ['The live number with a "recalculating" note, then the recount', 'Nothing until the month closes', 'The previous month\'s numbers'], answer: 0 },
+        options: ['The live number with a "recalculating" note, then the recount', 'Nothing until the month closes', 'The previous month\'s numbers, labelled as an estimate'], answer: 0 },
       { text: 'Honesty beats silence: mark the affected hours, recount them from raw events, and replace the rollups. Invoices never saw the bad numbers because they read only closed, re-deduped periods.' },
     ],
     hints: ['The window is shorter than the replay; the closed-period path re-dedupes everything.'],
@@ -506,16 +585,14 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     explanation: 'Graduated pricing is continuous: one more unit always costs that tier\'s price. Volume pricing has cliffs: 10,000 units cost 30,000 cents but 10,001 units cost 20,002, which is why product and finance must agree on the mode before anyone writes the rater.',
     skills: ['data-transformation'],
   }),
-  fnEx({
-    slug: 'dedupe-window',
-    title: 'Size the dedupe window',
-    prompt: 'Export `dedupeWindow(eventsPerSec, bytesPerId, replicas, windowMin, memoryGb)` returning `{ ids, gb, fits, maxWindowMin }`: `ids = eventsPerSec * windowMin * 60`; `gb` is `ids * bytesPerId * replicas` in GB (1e9) rounded to one decimal; `fits` compares those bytes with `memoryGb * 1e9`; `maxWindowMin` is the largest whole number of minutes that fits.',
-    fn: 'dedupeWindow',
-    cases: cases(dedupeRef, [[50000, 40, 3, 60, 64], [50000, 40, 3, 1440, 64], [5000, 64, 2, 120, 8]]),
-    starter: S('dedupeWindow(eventsPerSec, bytesPerId, replicas, windowMin, memoryGb)'),
-    solution: SOL_DEDUPE,
-    hints: ['Divide the memory budget by the bytes one minute of ids costs.'],
-    explanation: 'One hour of ids at 50k per second is 21.6 GB with 3 replicas; a day is over 500 GB. With 64 GB you can afford about 3 hours, which is plenty for redeliveries; anything older is caught by re-deduping the raw log at period close.',
+  estimateEx({
+    slug: 'est-dedupe-memory',
+    title: 'Estimate the dedupe window\'s memory',
+    prompt: 'The aggregator remembers recent event ids to drop redeliveries. At 50k events per second, with 40-byte ids kept on 3 replicas, **estimate the memory one hour of ids needs, in GB.**',
+    unit: 'GB',
+    answer: 21.6,
+    chain: '- 50,000 ids/s × 3,600 s = 180 million ids per hour\n- × 40 bytes = 7.2 GB\n- × 3 replicas ≈ 21.6 GB',
+    decides: 'A short in-memory window (an hour or a few) is affordable, a month (over 15 TB) is not; older duplicates are caught by re-deduping the raw log when the period closes.',
     skills: ['capacity-estimation', 'idempotency'],
   }),
   fnEx({
@@ -528,12 +605,14 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
       [[{ at: 1, used: 700 }, { at: 2, used: 1050 }], 1000, [80, 100], []],
       [[{ at: 5, used: 900 }, { at: 6, used: 990 }], 1000, [50, 80, 100], [50, 80]],
       [[{ at: 1, used: 799 }], 1000, [80], []],
+      [[{ at: 1, used: 800 }], 1000, [80], []],
     ]),
     starter: S('quotaWarnings(samples, limit, thresholds, alreadySent)'),
     solution: SOL_WARN,
     hints: ['Integer comparison (`used * 100 >= threshold * limit`) avoids floating-point surprises.', 'Keep a Set of sent thresholds seeded from `alreadySent`.'],
     explanation: 'A jump from 70% to 105% sends both the 80% and the 100% notice in order, and a re-run that passes `alreadySent` sends nothing twice. In production `alreadySent` is a row per (tenant, period, threshold) with a unique key, the same idempotency idea as the invoice run.',
     skills: ['idempotency'],
+    tier: 'core',
   }),
   outputEx({
     slug: 'output-tier-cliff',
@@ -560,6 +639,7 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
   }),
   parsonsEx({
     slug: 'parsons-graduated',
+    groups: [[2, 3]],
     title: 'Graduated rating',
     prompt: 'Arrange the lines into `graduated(qty, tiers)`, which prices each slice of usage in its own tier.',
     lines: [
@@ -580,16 +660,42 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     explanation: 'The slice is `cap - prev`, and `prev` must be updated after it is used. The distractor prices every unit up to the cap again in each tier, which double counts.',
     skills: ['data-transformation'],
   }),
-  fillEx({
-    slug: 'fill-metering-terms',
-    title: 'Metering vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with the metering term.',
-    template: 'The point in event time up to which we believe all events have arrived is the ___. Usage for a closed period that arrives late is billed as an ___ line on the next invoice. In-memory counters on each API node enforce a ___ limit, because they can overshoot between syncs.',
-    blanks: [['watermark'], ['adjustment'], ['soft', 'approximate']],
-    hints: ['Streaming term, invoice term, enforcement term.'],
-    explanation: 'The watermark (plus allowed lateness) defines when a period can close, adjustments carry late usage forward, and local counters give a soft limit with a known overshoot.',
-  }),
+  retrieve('distributed-data/delivery-sagas/exactly-once-is-dedupe', quiz({
+    slug: 'retrieve-metering-replay',
+    title: 'A replayed usage log',
+    tier: 'core',
+    prompt: 'A deploy bug makes the aggregator re-consume the last six hours of the usage log. Which design makes the replay harmless?',
+    options: [
+      'Consumer offsets are committed after every event, so a replay can never happen in the first place',
+      'Rollups are keyed by (tenant, meter, hour) and each event id is applied once, so a re-read changes nothing',
+      'The log is configured for exactly-once delivery, so the broker drops the second copy of each event',
+      'Replays are rare enough that finance can fix the affected invoices by hand',
+    ],
+    answer: 1,
+    hints: ['Replays will happen; which option makes the effect idempotent?'],
+    explanation: 'Offsets get rewound by deploys, rebalances and operators, so a replay is a when, not an if. The effect stays exactly-once when the aggregator dedupes by event id and writes rollups idempotently; then a closed-period recount from raw events proves the invoices were not double counted. Broker-level "exactly-once" covers the broker\'s own pipeline, not your side effects.',
+    skills: ['idempotency'],
+  })),
+  retrieve('design-follow-ups/scale/whale-tenant', stepsEx({
+    slug: 'followups-metering',
+    title: 'Three follow-ups: whale tenant, change, operability',
+    prompt: 'Three more follow-ups in the course 61 structures. Predict the strong first move for each.',
+    steps: [
+      { text: '**Follow-up 1, whale tenant.** "One tenant now produces 30% of all usage events. What breaks?"',
+        question: 'What breaks first?',
+        options: ['Its log partition and aggregator shard run hot', 'The invoice email for that tenant becomes too long to read', 'The monthly quota check for every other tenant'], answer: 0 },
+      { text: 'Partitioning by tenant puts 30% of 50k per second on one partition and one aggregator. Split that tenant\'s key (tenant plus a sub-key, merged at roll-up time) and cap its share of shared workers so the other 4,999 tenants keep their freshness. **Follow-up 2, change.** "Product wants a new \"AI tokens\" meter next month, billed from the 1st."',
+        question: 'What makes the first invoice for the new meter safe?',
+        options: ['A meter definition and a price version that exist before any event, then a full closed period', 'Back-fill last month with estimated token counts so the first invoice looks complete', 'Ship the meter, then decide the price after a month of data'], answer: 0 },
+      { text: 'Meters are data (a definition row and a versioned price), so the pipeline needs no migration; bill only periods that the meter fully covered, and show the meter on the dashboard for a period before it is billed. **Follow-up 3, operability.** "How would you notice that the SDK fleet stopped sending events?"',
+        question: 'Which alert catches it?',
+        options: ['Events per tenant per hour far below that tenant\'s usual rate', 'CPU on the aggregator', 'An error-rate alert on the usage log'], answer: 0 },
+      { text: 'Silence raises no errors, so alert on absence: compare each tenant\'s hourly event count with its own baseline and page when a large tenant goes quiet. A broken SDK release looks exactly like that.' },
+    ],
+    hints: ['Name the hot spot, make the change data rather than code, and alert on what is missing.'],
+    explanation: 'Whale tenants are a partitioning and fairness problem, new meters are a data change with a clean first period, and silent failures need absence alerts. The [mock interview](/mock) injects follow-ups like these mid-answer.',
+    skills: ['system-design', 'senior-signals'],
+  })),
   matchEx({
     slug: 'match-metering-gauntlet',
     title: 'Gauntlet: first move',
@@ -609,7 +715,7 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     title: 'Launching a new meter',
     prompt: 'Product wants to start billing a new "GB processed" meter next month. What must be true before the first invoice includes it?',
     options: [
-      'A definition and price version exist, and events have covered one full period that started after launch',
+      'A definition and price version exist, and events cover one full period after launch',
       'The dashboard shows a chart for it',
       'All events from before launch were back-filled with estimated GB values, so last month can be billed too',
       'The rate limiter counts GB per second',
@@ -634,7 +740,7 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
       ['senior-root-cause', 'Senior bar: Fixes the root cause, such as committing offsets atomically with rollups.'],
     ]),
     hints: ['Which path does the invoice use, and which path does the dashboard use?'],
-    explanation: 'The question tests whether you know which of your two paths is authoritative and how the other can drift. Detection by recount, plus a fix that makes the rewind impossible, is what moves the answer from "it should be fine" to evidence.' + BAR,
+    explanation: 'The question tests whether you know which of your two paths is authoritative and how the other can drift. Detection by recount, plus a fix that makes the rewind impossible, is what moves the answer from "it should be fine" to evidence.' + BAR + REVEAL_DEEP,
     skills: ['idempotency', 'observability'],
     reviewOf: ref(M, 'metering-deep-dive', 'written-metering-region'),
   }),
@@ -660,6 +766,22 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     explanation: 'A region outage touches every part of the design at once. The senior answer makes explicit business choices (fail-open for paid plans), protects the invoice with a per-region watermark, and treats communication as part of the system.' + BAR,
     skills: ['senior-signals', 'reliability'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-metering-late',
+    title: 'Explain it back: late usage',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: a March usage event arrives on April 1 after the March cutoff. What happens to it, and why is that the right rule?',
+    solution: 'Dedupe by event id first; if it is new, it is still billed, but as an adjustment line on the April invoice labelled with its March period. The March invoice is already sent and never edited, and every usage product sees late and duplicated events, so the cutoff keeps invoices stable without losing usage.',
+    rubric: rubric([
+      ['dedupe-first', 'Dedupes by event id before classifying the event as late.'],
+      ['adjustment', 'Bills it as an adjustment on the next invoice; the sent invoice is never edited.'],
+      ['why', 'Gives the why: events always arrive late and duplicated, so a cutoff is what keeps invoices stable.'],
+    ]),
+    hints: ['Two clocks: event time and arrival time.'],
+    explanation: 'Event time places the usage in March; arrival time after the cutoff makes it an adjustment. Deduping first stops a redelivered on-time event from being billed again as "late".',
+    skills: ['idempotency'],
+  }),
+]), ['retrieve-metering-replay', 'quiz-metering-dispute-senior', 'worked-metering-deep-dive', 'rate-usage', 'est-dedupe-memory', 'quota-warnings', 'output-tier-cliff', 'parsons-graduated', 'match-metering-gauntlet', 'followups-metering', 'quiz-new-meter', 'written-metering-replay', 'written-metering-region', 'explain-metering-late', 'card-graduated-volume']);
 
 export default module_(M, 'Case 2: Usage Metering & Quotas', [meteringAnswer, meteringDeepDive]);

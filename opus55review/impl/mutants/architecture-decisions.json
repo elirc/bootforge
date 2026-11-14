@@ -1,0 +1,261 @@
+{
+ "course": "architecture-decisions",
+ "generatedAt": "2026-11-14T15:36:31.405Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 201,
+ "mutable": 44,
+ "mutants": 250,
+ "killed": 227,
+ "survived": 23,
+ "exercisesWithSurvivors": 15,
+ "byClass": {
+  "constant-return": {
+   "generated": 39,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 44,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 63,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 19,
+   "survived": 1
+  },
+  "early-return-first": {
+   "generated": 22,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 57,
+   "survived": 18
+  },
+  "guard-order": {
+   "generated": 6,
+   "survived": 4
+  }
+ },
+ "survivors": {
+  "architecture-decisions/boundaries/choosing-structure/suggest-boundaries": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < groups.length`",
+    "line": 21,
+    "diff": "      for (let i = 0; i < groups.length; i++) {\n-       for (let j = i + 1; j < groups.length; j++) {\n+       for (let j = i + 1; j <= groups.length; j++) {\n          if (!best || weight[i][j] > best.w) best = { i, j, w: weight[i][j] };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x[0] < y[0]`",
+    "line": 28,
+    "diff": "      groups.push(merged);\n-     groups.sort((x, y) => (x[0] < y[0] ? -1 : 1));\n+     groups.sort((x, y) => (x[0] <= y[0] ? -1 : 1));\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "architecture-decisions/boundaries/module-boundaries/boundary-violations": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 2,
+    "diff": "  export function boundaryViolations(imports, rules) {\n-   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);\n+   const cmp = (a, b) => (a <= b ? -1 : a > b ? 1 : 0);\n    const out = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "architecture-decisions/boundaries/module-boundaries/extraction-candidates": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.module < b.module`",
+    "line": 40,
+    "diff": "    }\n-   candidates.sort((a, b) => a.ca - b.ca || a.ce - b.ce || (a.module < b.module ? -1 : 1));\n+   candidates.sort((a, b) => a.ca - b.ca || a.ce - b.ce || (a.module <= b.module ? -1 : 1));\n    return { candidates, blocked };",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "architecture-decisions/boundaries/module-boundaries/module-cycles": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `next < start`",
+    "line": 16,
+    "diff": "          if (next === start) { out.push([...path]); continue; }\n-         if (next < start || onPath.has(next)) continue;\n+         if (next <= start || onPath.has(next)) continue;\n          path.push(next);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.join(',') > b.join(',')`",
+    "line": 26,
+    "diff": "    }\n-   return out.sort((a, b) => (a.join(',') < b.join(',') ? -1 : a.join(',') > b.join(',') ? 1 : 0));\n+   return out.sort((a, b) => (a.join(',') < b.join(',') ? -1 : a.join(',') >= b.join(',') ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.join(',') < b.join(',')`",
+    "line": 26,
+    "diff": "    }\n-   return out.sort((a, b) => (a.join(',') < b.join(',') ? -1 : a.join(',') > b.join(',') ? 1 : 0));\n+   return out.sort((a, b) => (a.join(',') <= b.join(',') ? -1 : a.join(',') > b.join(',') ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "architecture-decisions/boundaries/module-boundaries/ownership-violations": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a > b`",
+    "line": 2,
+    "diff": "  export function ownershipViolations(queries, owners) {\n-   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);\n+   const cmp = (a, b) => (a < b ? -1 : a >= b ? 1 : 0);\n    const seen = new Set();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "architecture-decisions/communication/contracts/safe-deploy-order": [
+   {
+    "class": "guard-order",
+    "description": "guard `backward` and guard `forward` swapped",
+    "line": 14,
+    "diff": "    if (backward && forward) return 'either';\n-   if (backward) return 'consumer-first';\n-   if (forward) return 'producer-first';\n+   if (forward) return 'producer-first';\n+   if (backward) return 'consumer-first';\n    return 'unsafe';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "architecture-decisions/data-stores/key-design/query-items": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.sk > b.sk`",
+    "line": 4,
+    "diff": "      .filter((i) => i.pk === pk && i.sk.startsWith(skPrefix))\n-     .sort((a, b) => (a.sk < b.sk ? -1 : a.sk > b.sk ? 1 : 0));\n+     .sort((a, b) => (a.sk < b.sk ? -1 : a.sk >= b.sk ? 1 : 0));\n    if (opts.desc) rows.reverse();",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.sk < b.sk`",
+    "line": 4,
+    "diff": "      .filter((i) => i.pk === pk && i.sk.startsWith(skPrefix))\n-     .sort((a, b) => (a.sk < b.sk ? -1 : a.sk > b.sk ? 1 : 0));\n+     .sort((a, b) => (a.sk <= b.sk ? -1 : a.sk > b.sk ? 1 : 0));\n    if (opts.desc) rows.reverse();",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "architecture-decisions/data-stores/key-design/serves-query": [
+   {
+    "class": "guard-order",
+    "description": "guard `!query.eq.includes(ix.pk)` and guard `!query.eq.every((f) => f === ix.pk || (i` swapped",
+    "line": 4,
+    "diff": "    for (const ix of indexes) {\n-     if (!query.eq.includes(ix.pk)) continue;\n-     if (!query.eq.every((f) => f === ix.pk || (ix.sk && f === ix.sk))) continue;\n+     if (!query.eq.every((f) => f === ix.pk || (ix.sk && f === ix.sk))) continue;\n+     if (!query.eq.includes(ix.pk)) continue;\n      if (query.range && query.range !== ix.sk) continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!query.eq.every((f) => f === ix.pk || (i` and guard `query.range && query.range !== ix.sk` swapped",
+    "line": 5,
+    "diff": "      if (!query.eq.includes(ix.pk)) continue;\n-     if (!query.eq.every((f) => f === ix.pk || (ix.sk && f === ix.sk))) continue;\n-     if (query.range && query.range !== ix.sk) continue;\n+     if (query.range && query.range !== ix.sk) continue;\n+     if (!query.eq.every((f) => f === ix.pk || (ix.sk && f === ix.sk))) continue;\n      return ix.name;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "architecture-decisions/data-stores/sql-or-nosql/minimal-store-set": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `mask < 1 << stores.length`",
+    "line": 6,
+    "diff": "    let best = null;\n-   for (let mask = 0; mask < 1 << stores.length; mask++) {\n+   for (let mask = 0; mask <= 1 << stores.length; mask++) {\n      const set = stores.filter((_, i) => mask & (1 << i));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "architecture-decisions/edges/gateway-versioning/min-supported-version": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 4,
+    "diff": "    const y = b.split('.').map(Number);\n-   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);\n+   for (let i = 0; i <= 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "architecture-decisions/edges/gateway-versioning/route-by-version": [
+   {
+    "class": "guard-order",
+    "description": "guard `hit` and guard `cands.every((r) => compareVersions(req.v` swapped",
+    "line": 16,
+    "diff": "      (r.maxVersion === null || compareVersions(req.version, r.maxVersion) < 0));\n-   if (hit) return { status: 200, target: hit.target };\n-   if (cands.every((r) => compareVersions(req.version, r.minVersion) < 0)) return { status: 426, target: null };\n+   if (cands.every((r) => compareVersions(req.version, r.minVersion) < 0)) return { status: 426, target: null };\n+   if (hit) return { status: 200, target: hit.target };\n    return { status: 404, target: null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `compareVersions(req.version, r.minVersion) < 0`",
+    "line": 17,
+    "diff": "    if (hit) return { status: 200, target: hit.target };\n-   if (cands.every((r) => compareVersions(req.version, r.minVersion) < 0)) return { status: 426, target: null };\n+   if (cands.every((r) => compareVersions(req.version, r.minVersion) <= 0)) return { status: 426, target: null };\n    return { status: 404, target: null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `compareVersions(req.version, r.minVersion) < 0`",
+    "line": 17,
+    "diff": "    if (hit) return { status: 200, target: hit.target };\n-   if (cands.every((r) => compareVersions(req.version, r.minVersion) < 0)) return { status: 426, target: null };\n+   if (cands.every((r) => compareVersions(req.version, r.minVersion) < 1)) return { status: 426, target: null };\n    return { status: 404, target: null };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 4,
+    "diff": "    const y = b.split('.').map(Number);\n-   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);\n+   for (let i = 0; i <= 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "architecture-decisions/edges/gateway-versioning/sunset-impact": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < 3`",
+    "line": 4,
+    "diff": "    const y = b.split('.').map(Number);\n-   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);\n+   for (let i = 0; i <= 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);\n    return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "architecture-decisions/edges/rendering-client-data/budget-report": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 11,
+    "diff": "          .filter((c) => !shared.has(c))\n-         .sort((a, b) => chunks[b] - chunks[a] || (a < b ? -1 : 1));\n+         .sort((a, b) => chunks[b] - chunks[a] || (a <= b ? -1 : 1));\n        lazyLoad = own[0] ?? null;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "architecture-decisions/judgment/build-vs-buy/build-or-buy": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 15,
+    "diff": "      .map((o) => ({ name: o.name, total: cumulative[o.name][horizonMonths - 1] }))\n-     .sort((a, b) => a.total - b.total || (a.name < b.name ? -1 : 1));\n+     .sort((a, b) => a.total - b.total || (a.name <= b.name ? -1 : 1));\n    let breakeven = null;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "architecture-decisions/judgment/cost-models/allocate-shared": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.n < b.n`",
+    "line": 12,
+    "diff": "    let left = sharedCents - rows.reduce((s, r) => s + r.base, 0);\n-   const order = [...rows].sort((a, b) => b.rem - a.rem || (a.n < b.n ? -1 : 1));\n+   const order = [...rows].sort((a, b) => b.rem - a.rem || (a.n <= b.n ? -1 : 1));\n    for (const r of order) {",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 53
+}

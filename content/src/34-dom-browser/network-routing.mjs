@@ -1,5 +1,7 @@
 import { lesson, module_, quiz, outputEx, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested } from './_kit.mjs';
+import { drill, tested, withItems } from './_kit.mjs';
+import { FETCH, ROUTING } from './_real.mjs';
+import { fileInputs } from './file-inputs.mjs';
 
 const C = 'dom-browser/network-routing';
 
@@ -80,7 +82,7 @@ Typical uses: cancel the previous search when the user types again ("latest requ
   quiz({
     slug: 'quiz-fetch-404',
     prompt: '`await fetch("/api/missing")` gets a 404 response. What happens?',
-    options: ['The promise resolves with a Response whose ok is false', 'The promise rejects with a 404 error', 'fetch retries automatically', 'The promise never settles'],
+    options: ['It resolves with a Response whose `ok` is false', 'It rejects with an Error whose message is "404"', 'fetch retries once, then rejects with a TypeError', 'The promise never settles until a timeout fires'],
     answer: 0,
     hints: ['When does the fetch promise reject?'],
     explanation: 'fetch rejects only when no response arrives (network errors, aborts, CORS). An HTTP error status is still a successful round trip, so you must check `res.ok` or `res.status` yourself.',
@@ -103,16 +105,16 @@ Typical uses: cancel the previous search when the user types again ("latest requ
     skills: ['http-semantics'],
   }),
   stepsEx({
-    slug: 'worked-latest-wins',
+    slug: 'worked-latest-wins', tier: 'core',
     title: 'Latest search wins',
     prompt: 'A search box calls `search(q)` on every keystroke. Typing "ca" sends a request for "c" and then one for "ca". The "c" response is slower and arrives last.',
     steps: [
       { text: 'Without any coordination, whichever response arrives **last** gets rendered.',
-        question: 'What does the user see after typing "ca"?', options: ['Results for "ca"', 'Results for "c", because it finished last', 'Nothing'], answer: 1 },
+        question: 'What does the user see after typing "ca"?', options: ['Results for "ca", the newest query', 'Results for "c", which finished last', 'Nothing, the two responses cancel out'], answer: 1 },
       { text: 'The stale "c" results overwrite the correct ones: a race condition. The fix is to cancel the previous request when a new one starts. Keep the current `AbortController` in a closure variable.',
         question: 'What should `search` do first on each call?', options: ['Abort the previous controller, then create a new one', 'Wait for the previous request to finish', 'Create a new controller and keep both running'], answer: 0 },
       { text: 'Aborting makes the old `fetch` reject with an `AbortError`. That is not a real failure, so it should not show an error message.',
-        question: 'What should `search` return for an aborted (superseded) call?', options: ['Throw so the UI shows an error', 'A sentinel like `null` that the caller ignores', 'The stale data'], answer: 1 },
+        question: 'What should `search` return for an aborted (superseded) call?', options: ['Throw, so the UI shows an error banner', 'A sentinel like `null` the caller skips', 'The stale data, since it is still valid'], answer: 1 },
       { text: 'Final version:\n\n```js\nfunction createSearch(fetchFn) {\n  let current = null;\n  return async function search(q) {\n    current?.abort();\n    const controller = (current = new AbortController());\n    try {\n      const res = await fetchFn(\'/search?q=\' + encodeURIComponent(q), { signal: controller.signal });\n      return await res.json();\n    } catch (err) {\n      if (err.name === \'AbortError\') return null;\n      throw err;\n    }\n  };\n}\n```' },
     ],
     hints: ['Only one request should be in flight at a time.'],
@@ -241,6 +243,8 @@ assert.equal(calls[0].opts.signal.aborted, true);`],
       ['queries are URL-encoded', `routes['/search?q=rock%20%26%20roll'] = { body: [1] }; const search = mod.createSearch(fakeFetch); assert.deepStrictEqual(await search('rock & roll'), [1]);`],
       ['sequential searches both succeed', `routes['/search?q=a'] = { body: ['a'] }; routes['/search?q=b'] = { body: ['b'] }; const search = mod.createSearch(fakeFetch); assert.deepStrictEqual(await search('a'), ['a']); assert.deepStrictEqual(await search('b'), ['b']);`],
       ['network errors still reject', `routes['/search?q=x'] = { fail: true }; const search = mod.createSearch(fakeFetch); await assert.rejects(search('x'), TypeError);`],
+      ['an abort while reading the body also gives null', `const search = mod.createSearch(async () => ({ ok: true, json: () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')) }));
+assert.equal(await search('slow body'), null);`],
     ],
     hints: ['Keep the current controller in a variable shared by all calls.', 'Catch `AbortError` and return `null`; rethrow anything else.'],
     why: 'Aborting the previous request means a stale response can never resolve with data, so whichever request the user made last is the only one that renders. Aborting a request that already finished is harmless, which is why sequential searches are unaffected.',
@@ -338,6 +342,15 @@ assert.equal(await mod.fetchWithRetry(fakeFetch, '/rl', { sleep }), 7); assert.e
 await assert.rejects(mod.fetchWithRetry(fakeFetch, '/slow', { signal: c.signal, sleep }), (e) => e.name === 'AbortError'); assert.equal(calls.length, 1);`],
       ['an abort during the backoff stops before the next attempt', `routes['/flaky'] = { status: 502, body: {} }; const c = new AbortController(); const abortingSleep = async (ms) => { slept.push(ms); c.abort(); };
 await assert.rejects(mod.fetchWithRetry(fakeFetch, '/flaky', { signal: c.signal, sleep: abortingSleep }), (e) => e.name === 'AbortError'); assert.equal(calls.length, 1);`],
+      ['waits for sleep() before retrying', `let release; const seen = [];
+const slowSleep = () => new Promise((resolve) => { release = resolve; });
+const flaky = async (url) => { seen.push(url); return seen.length === 1 ? { ok: false, status: 503, json: async () => null } : { ok: true, status: 200, json: async () => 'done' }; };
+const pending = mod.fetchWithRetry(flaky, '/w', { retries: 1, sleep: slowSleep });
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(seen.length, 1, 'the retry must wait until sleep() resolves');
+release();
+assert.equal(await pending, 'done');
+assert.equal(seen.length, 2);`],
       ['the signal is passed to fetch', `routes['/s'] = { body: 1 }; const c = new AbortController(); await mod.fetchWithRetry(fakeFetch, '/s', { signal: c.signal, sleep }); assert.equal(calls[0].opts.signal, c.signal);`],
     ],
     hints: ['Loop over attempts; classify each outcome as success, retryable, or fatal.', 'Check for aborts both when fetch rejects and right after each sleep.', 'The n-th retry waits `100 * 2 ** (n - 1)` ms, so attempt index 0 is followed by 100.'],
@@ -361,6 +374,8 @@ await assert.rejects(mod.fetchWithRetry(fakeFetch, '/flaky', { signal: c.signal,
       }`,
     cases: [
       [[{ outcome: 'http', status: 503, method: 'GET', attempt: 1, maxAttempts: 3 }], true],
+      [[{ outcome: 'http', status: 500, method: 'GET', attempt: 1, maxAttempts: 3 }], true],
+      [[{ outcome: 'http', status: 499, method: 'GET', attempt: 1, maxAttempts: 3 }], false],
       [[{ outcome: 'http', status: 404, method: 'GET', attempt: 1, maxAttempts: 3 }], false],
       [[{ outcome: 'network', status: null, method: 'POST', attempt: 1, maxAttempts: 3 }], false],
       [[{ outcome: 'network', status: null, method: 'put', attempt: 2, maxAttempts: 3 }], true],
@@ -421,7 +436,7 @@ A router listens for clicks on \`<a>\` elements and calls \`pushState\` instead 
   quiz({
     slug: 'quiz-pushstate-popstate',
     prompt: 'Your router calls `history.pushState({}, "", "/settings")`. Does a `popstate` event fire?',
-    options: ['No. popstate fires when the user moves through history (back/forward), not on pushState', 'Yes, immediately', 'Yes, but only if the path changed', 'Only in Safari'],
+    options: ['No. It fires on Back and Forward, not on pushState', 'Yes, synchronously, right before pushState returns', 'Yes, but only when the new path differs from the old', 'Only in browsers that support the Navigation API'],
     answer: 0,
     hints: ['Who triggered the navigation?'],
     explanation: 'Your own code already knows it navigated, so `pushState` and `replaceState` fire nothing. `popstate` tells you that the user (or `history.back()`) moved to another entry, and your router should then render that entry.',
@@ -441,16 +456,16 @@ A router listens for clicks on \`<a>\` elements and calls \`pushState\` instead 
     explanation: '`URLSearchParams` decodes `+` as a space and `%26` as `&`, so `q` is "rock & roll". `getAll` returns every value of a repeated key. After editing, the URL re-serializes with correct encoding, including the new `page` parameter.',
   }),
   stepsEx({
-    slug: 'worked-intercept',
+    slug: 'worked-intercept', tier: 'core',
     title: 'Should the router take this click?',
     prompt: 'A router listens for clicks on links. Work out when it should call `preventDefault()` and `pushState`, and when it should let the browser handle the click.',
     steps: [
       { text: 'Start with the user\'s intent. A middle click (`button === 1`) or a Ctrl/Cmd click means "open in a new tab".',
-        question: 'Should the router intercept a Cmd-click on an internal link?', options: ['Yes, internal links always go through the router', 'No, let the browser open a new tab'], answer: 1 },
+        question: 'Should the router intercept a Cmd-click on an internal link?', options: ['Yes, internal links always go through the router', 'No, let the browser open a new tab', 'Yes, but open the route in a new window yourself'], answer: 1 },
       { text: 'Never intercept modified or non-primary clicks. Next, look at the link itself: `target="_blank"` and the `download` attribute both ask for browser behavior.',
-        question: 'A plain left click on `<a href="https://other.site/x">` from `https://app.example`. Intercept?', options: ['Yes', 'No, it is a different origin'], answer: 1 },
+        question: 'A plain left click on `<a href="https://other.site/x">` from `https://app.example`. Intercept?', options: ['Yes, every left click is routed', 'No, it is a different origin', 'Yes, if the path exists in the route table'], answer: 1 },
       { text: 'Resolve the href against the current page with `new URL(href, location.href)` and compare `origin`. Only same-origin links can be handled with `pushState`.',
-        question: 'Another listener already called `preventDefault()` on this click. Should the router act?', options: ['Yes, override it', 'No, respect `event.defaultPrevented`'], answer: 1 },
+        question: 'Another listener already called `preventDefault()` on this click. Should the router act?', options: ['Yes, the router runs last and overrides it', 'No, respect `event.defaultPrevented`', 'Yes, but only for links with `data-link`'], answer: 1 },
       { text: 'Final version:\n\n```js\nfunction shouldIntercept(e, link, origin) {\n  if (e.defaultPrevented || e.button !== 0) return false;\n  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;\n  if (link.target && link.target !== \'_self\') return false;\n  if (link.download) return false;\n  return new URL(link.href, origin).origin === origin;\n}\n```' },
     ],
     hints: ['List the cases where the user wants normal browser behavior.'],
@@ -738,4 +753,4 @@ A router listens for clicks on \`<a>\` elements and calls \`pushState\` instead 
   }),
 ]);
 
-export default module_('network-routing', 'Fetch, URLs and Routing', [fetchAbort, routing]);
+export default module_('network-routing', 'Fetch, URLs and Routing', [withItems(fetchAbort, FETCH), fileInputs, withItems(routing, ROUTING)]);

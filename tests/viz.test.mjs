@@ -92,6 +92,41 @@ sim.click('drop');
 console.log(sim.text());`.replace('KEY', 'i'));
     expect(r.output).toEqual(['dropa']);
   });
+
+  it('a changed key remounts a lone child, like React', async () => {
+    const r = await run(`import { useState } from 'react';
+function Editor({ name }) { const [draft] = useState(name); return <p>Editing: {draft}</p>; }
+function App() {
+  const [doc, setDoc] = useState({ id: 1, name: 'A' });
+  return <div><button onClick={() => setDoc({ id: 2, name: 'B' })}>next</button><Editor key={doc.id} name={doc.name} /></div>;
+}
+sim.render(<App />);
+sim.click('next');
+console.log(sim.text());`);
+    expect(r.output).toEqual(['nextEditing: B']);
+  });
+
+  it('refuses useLayoutEffect instead of diverging from React', async () => {
+    await expect(run(`import { useLayoutEffect } from 'react';
+function C() { useLayoutEffect(() => {}, []); return <p>x</p>; }
+sim.render(<C />);`)).rejects.toThrow(/useLayoutEffect is not simulated/);
+  });
+
+  it('refuses setState during render instead of showing stale state', async () => {
+    await expect(run(`import { useState } from 'react';
+function C({ v }) { const [prev, setPrev] = useState(v); if (prev !== v) setPrev(v); return <p>{prev}</p>; }
+sim.render(<C v={1} />);
+sim.render(<C v={2} />);`)).rejects.toThrow(/setState was called while C renders/);
+  });
+
+  it('still allows setState from effects and handlers', async () => {
+    const r = await run(`import { useState, useEffect } from 'react';
+function C() { const [n, setN] = useState(0); useEffect(() => { if (n === 0) setN(1); }, [n]); return <button onClick={() => setN(n + 1)}>n={n}</button>; }
+sim.render(<C />);
+sim.click('n=');
+console.log(sim.text());`);
+    expect(r.output).toEqual(['n=2']);
+  });
 });
 
 describe('static vizzes', () => {

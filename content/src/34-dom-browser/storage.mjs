@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested } from './_kit.mjs';
+import { drill, tested, withItems } from './_kit.mjs';
+import { STORAGE, PERSISTENCE } from './_real.mjs';
 
 const C = 'dom-browser/storage';
 
@@ -66,7 +67,7 @@ localStorage.setItem('visits', String(visits + 1));
   quiz({
     slug: 'quiz-string-values',
     prompt: 'After `localStorage.setItem("n", 5)`, what is `localStorage.getItem("n") + 1`?',
-    options: ['"51"', '6', '"6"', 'NaN'],
+    options: ['`"51"`, a string', '`6`, the number six', '`"6"`, the string six', '`NaN`, not a number'],
     answer: 0,
     hints: ['What type does storage hand back?'],
     explanation: 'Storage keeps strings only, so the 5 was stored as `"5"`. `"5" + 1` is string concatenation: `"51"`. Convert with `Number(...)` before doing arithmetic.',
@@ -91,7 +92,7 @@ localStorage.setItem('visits', String(visits + 1));
     explanation: 'The Date comes back as an ISO string, `undefined` properties are dropped, `NaN` becomes `null`, and a Map has no enumerable own properties, so it becomes `{}`. The last line shows what `setItem` stores if you forget `JSON.stringify`: `"[object Object]"`.',
   }),
   stepsEx({
-    slug: 'worked-storage-model',
+    slug: 'worked-storage-model', tier: 'core',
     title: 'Modeling the Storage API',
     prompt: 'Goal: write `createStorage()` that behaves like `localStorage` (without the quota) so code can be tested in Node.',
     steps: [
@@ -392,7 +393,7 @@ Each \`if\` upgrades exactly one version, and they are **not** \`else if\`, so v
   quiz({
     slug: 'quiz-storage-event',
     prompt: 'Tabs A and B are open on the same site. Tab A calls `localStorage.setItem("theme", "dark")` (it was "light"). Which tabs receive a `storage` event?',
-    options: ['Only tab B', 'Only tab A', 'Both tabs', 'Neither, storage events are for sessionStorage'],
+    options: ['Only tab B, the tab that did not write', 'Only tab A, the tab that wrote the value', 'Both tabs, the writer included', 'Neither: storage events fire only for sessionStorage'],
     answer: 0,
     hints: ['The event is meant for keeping *other* tabs in sync.'],
     explanation: 'The `storage` event fires in every other same-origin window that shares the storage area, not in the window that made the change. The writing tab already knows what it changed.',
@@ -405,14 +406,14 @@ Each \`if\` upgrades exactly one version, and they are **not** \`else if\`, so v
     explanation: 'Use `sessionStorage` for per-tab state like a wizard step, and `localStorage` for preferences that should follow the user across tabs and visits.',
   }),
   stepsEx({
-    slug: 'worked-ttl',
+    slug: 'worked-ttl', tier: 'core',
     title: 'Adding expiry to stored values',
     prompt: 'Goal: cache an API response in `localStorage` for 10 minutes. Storage has no expiry of its own.',
     steps: [
       { text: 'Store the value together with its expiry time: `{ v: data, exp: now + ttlMs }`, serialized with `JSON.stringify`.',
         question: 'When reading at time `now`, when is the entry expired?', options: ['When `now >= exp`', 'When `now < exp`', 'Never, storage handles it'], answer: 0 },
       { text: 'Treat `now >= exp` as expired. Pass `now` in as a parameter instead of calling `Date.now()` inside, so the function is easy to test.',
-        question: 'What should the reader return for an expired entry?', options: ['The stale value', 'The same thing as a missing entry, `null`', 'Throw an error'], answer: 1 },
+        question: 'What should the reader return for an expired entry?', options: ['The stale value, flagged as expired', 'The same as a missing entry: `null`', 'Throw an error so the caller notices'], answer: 1 },
       { text: 'Expired means missing: return `null`, and optionally remove the key. Corrupt JSON or a value without a numeric `exp` should be treated as missing as well.',
         question: 'Which inputs should also give `null`?', options: ['`null` raw values and unparseable strings', 'Only `null`', 'Only expired entries'], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction readWithTTL(raw, now) {\n  if (raw === null) return null;\n  try {\n    const e = JSON.parse(raw);\n    if (!e || typeof e.exp !== \'number\' || now >= e.exp) return null;\n    return e.v;\n  } catch {\n    return null;\n  }\n}\n```' },
@@ -710,4 +711,4 @@ const broken = { setItem() { const e = new Error('denied'); e.name = 'SecurityEr
   }),
 ]);
 
-export default module_('storage', 'Browser Storage', [semantics, patterns]);
+export default module_('storage', 'Browser Storage', [withItems(semantics, STORAGE), withItems(patterns, PERSISTENCE)]);

@@ -1,0 +1,413 @@
+{
+  "course": "dom-browser",
+  "modules": {
+    "dom-tree": [
+      {
+        "id": "dom-browser/dom-tree/text-vs-html",
+        "idea": "Set text with textContent; innerHTML parses markup and runs as code if data reaches it.",
+        "why": "innerHTML with user data is XSS.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/dom-tree/node-model"
+        ],
+        "exercises": [
+          "dom-browser/dom-tree/node-model/dom-summarize-list",
+          "dom-browser/dom-tree/node-model/spot-first-child-only",
+          "dom-browser/dom-tree/node-model/text-content",
+          "dom-browser/dom-tree/node-model/output-text-content"
+        ],
+        "laterCourses": [
+          "read-react/identity/keys"
+        ],
+        "sig": "textContent|innerHTML"
+      },
+      {
+        "id": "dom-browser/dom-tree/scoped-queries",
+        "idea": "Query within a container (container.querySelector, closest) rather than the whole document.",
+        "why": "Document-wide queries break when a component appears twice.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dom-browser/dom-tree/queries-traversal"
+        ],
+        "exercises": [
+          "dom-browser/dom-tree/queries-traversal/dom-selected-ids",
+          "dom-browser/dom-tree/queries-traversal/quiz-qsa-static",
+          "dom-browser/dom-tree/queries-traversal/worked-closest",
+          "dom-browser/dom-tree/queries-traversal/explain-closest",
+          "dom-browser/dom-tree/queries-traversal/query-all",
+          "dom-browser/dom-tree/queries-traversal/closest-id"
+        ],
+        "laterCourses": [],
+        "sig": "querySelector|closest"
+      },
+      {
+        "id": "dom-browser/dom-tree/live-vs-static-collections",
+        "idea": "getElementsBy* returns live collections; querySelectorAll returns a static snapshot.",
+        "why": "Loops over live collections skip elements while removing.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "dom-browser/dom-tree/queries-traversal"
+        ],
+        "exercises": [
+          "dom-browser/dom-tree/queries-traversal/quiz-qsa-static",
+          "dom-browser/dom-tree/queries-traversal/match-dom-apis"
+        ],
+        "laterCourses": [],
+        "sig": "live (collection|NodeList)|HTMLCollection"
+      }
+    ],
+    "events": [
+      {
+        "id": "dom-browser/events/propagation-phases",
+        "idea": "Events go capture, target, bubble; stop propagation only with a reason.",
+        "why": "stopPropagation breaks analytics and outside-click handlers.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/events/propagation"
+        ],
+        "exercises": [
+          "dom-browser/events/propagation/dom-outside-click",
+          "dom-browser/events/propagation/quiz-bubble-order",
+          "dom-browser/events/propagation/worked-firing-order",
+          "dom-browser/events/propagation/spot-stop-too-late",
+          "dom-browser/events/propagation/explain-stop-vs-prevent",
+          "dom-browser/events/propagation/phase-stops",
+          "dom-browser/events/propagation/firing-order",
+          "dom-browser/events/propagation/basic-dispatch"
+        ],
+        "laterCourses": [],
+        "sig": "bubbl|captur|stopPropagation"
+      },
+      {
+        "id": "dom-browser/events/delegate-from-container",
+        "idea": "Delegate events with one listener on a container and event.target.closest(selector).",
+        "why": "Dynamic lists keep working without rebinding.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/events/delegation"
+        ],
+        "exercises": [
+          "dom-browser/events/delegation/dom-delegated-todos",
+          "dom-browser/events/delegation/quiz-why-delegate",
+          "dom-browser/events/delegation/worked-delegated-actions",
+          "dom-browser/events/delegation/explain-delegation",
+          "dom-browser/events/delegation/delegable-type",
+          "dom-browser/events/delegation/delegate",
+          "dom-browser/events/delegation/delegate-many",
+          "dom-browser/events/delegation/card-target-vs-current"
+        ],
+        "laterCourses": [
+          "crud-lists/row-edits/inline-edit"
+        ],
+        "sig": "delegat|closest"
+      },
+      {
+        "id": "dom-browser/events/prevent-default-and-cleanup",
+        "idea": "Call preventDefault for forms and links you handle, and remove listeners (or pass an AbortSignal) when done.",
+        "why": "Full-page reloads on submit and leaked listeners.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "dom-browser/events/delegation"
+        ],
+        "exercises": [
+          "dom-browser/events/delegation/spot-remove-new-fn",
+          "dom-browser/events/delegation/abort-listeners"
+        ],
+        "laterCourses": [
+          "react-state/effects-and-data/cleanup-and-lifecycle"
+        ],
+        "sig": "preventDefault|removeEventListener|signal"
+      },
+      {
+        "id": "dom-browser/events/keyboard-and-focus",
+        "idea": "Native buttons handle Enter and Space; after dynamic changes, move focus deliberately.",
+        "why": "Keyboard users get lost after deletes and dialogs.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/events/keyboard-focus"
+        ],
+        "exercises": [
+          "dom-browser/events/keyboard-focus/dom-roving-toolbar",
+          "dom-browser/events/keyboard-focus/quiz-positive-tabindex",
+          "dom-browser/events/keyboard-focus/spot-div-button",
+          "dom-browser/events/keyboard-focus/worked-dialog-focus",
+          "dom-browser/events/keyboard-focus/explain-native-button",
+          "dom-browser/events/keyboard-focus/dom-dialog-focus"
+        ],
+        "laterCourses": [
+          "forms-ux/error-ux/accessible-errors"
+        ],
+        "sig": "keyboard|focus (management|trap|ring)|move focus"
+      }
+    ],
+    "rendering": [
+      {
+        "id": "dom-browser/rendering/build-nodes-not-strings",
+        "idea": "Build DOM with createElement and textContent, not HTML strings concatenated with data.",
+        "why": "String templates with data are the root of DOM XSS.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "dom-browser/rendering/building-nodes"
+        ],
+        "exercises": [
+          "dom-browser/rendering/building-nodes/dom-render-comments",
+          "dom-browser/rendering/building-nodes/quiz-textcontent-safe",
+          "dom-browser/rendering/building-nodes/explain-textcontent-safe"
+        ],
+        "laterCourses": [],
+        "sig": "createElement|HTML string"
+      },
+      {
+        "id": "dom-browser/rendering/keyed-batched-updates",
+        "idea": "Update lists by key, batch DOM writes (DocumentFragment, one append) and avoid layout thrash.",
+        "why": "Re-rendering whole lists loses focus and is slow.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/rendering/keyed-lists"
+        ],
+        "exercises": [
+          "dom-browser/rendering/keyed-lists/dom-keyed-render",
+          "dom-browser/rendering/keyed-lists/quiz-index-keys",
+          "dom-browser/rendering/keyed-lists/explain-keys",
+          "dom-browser/rendering/keyed-lists/duplicate-keys",
+          "dom-browser/rendering/keyed-lists/keyed-diff",
+          "dom-browser/rendering/keyed-lists/index-key-state",
+          "dom-browser/rendering/keyed-lists/keyed-patch",
+          "dom-browser/rendering/keyed-lists/reconcile-rows"
+        ],
+        "laterCourses": [
+          "react-fundamentals/lists-and-state-concepts/rendering-lists"
+        ],
+        "sig": "DocumentFragment|keyed (update|list)|layout thrash"
+      },
+      {
+        "id": "dom-browser/rendering/escape-by-context",
+        "idea": "Escape by output context: text, attribute, URL and script contexts need different handling, and URLs from users pass a scheme allowlist (no javascript:).",
+        "why": "One escaping function does not fit every context.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/rendering/escaping-contexts"
+        ],
+        "exercises": [
+          "dom-browser/rendering/escaping-contexts/dom-safe-profile-link",
+          "dom-browser/rendering/escaping-contexts/quiz-escaping-not-enough",
+          "dom-browser/rendering/escaping-contexts/spot-scheme-blocklist",
+          "dom-browser/rendering/escaping-contexts/quiz-csp-role",
+          "dom-browser/rendering/escaping-contexts/explain-escaping-contexts",
+          "dom-browser/rendering/escaping-contexts/escape-html",
+          "dom-browser/rendering/escaping-contexts/output-url-protocol"
+        ],
+        "laterCourses": [
+          "auth-flows/untrusted-input/escape-csp",
+          "read-react"
+        ],
+        "sig": "escap(e|ing) (by|for|per) (the )?(output )?context",
+        "aliases": [
+          "web-a11y-html/escaping/escape-text-attrs-sameas",
+          "security-auth/input-validation/escape-for-context"
+        ]
+      }
+    ],
+    "storage": [
+      {
+        "id": "dom-browser/storage/localstorage-semantics",
+        "idea": "localStorage is synchronous, string-only, per-origin and can throw (quota, private mode); wrap access in try/catch.",
+        "why": "Crashes in private windows and on full storage.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/storage/storage-semantics"
+        ],
+        "exercises": [
+          "dom-browser/storage/storage-semantics/dom-remember-draft",
+          "dom-browser/storage/storage-semantics/quiz-string-values",
+          "dom-browser/storage/storage-semantics/worked-storage-model",
+          "dom-browser/storage/storage-semantics/spot-visit-counter",
+          "dom-browser/storage/storage-semantics/explain-storage-strings",
+          "dom-browser/storage/storage-semantics/stored-strings",
+          "dom-browser/storage/storage-semantics/read-json",
+          "dom-browser/storage/storage-semantics/load-settings"
+        ],
+        "laterCourses": [],
+        "sig": "localStorage|quota|JSON\\.parse"
+      },
+      {
+        "id": "dom-browser/storage/version-persisted-data",
+        "idea": "Version persisted data, migrate old shapes and validate on read.",
+        "why": "Old saved shapes crash new code.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "dom-browser/storage/persistence-patterns"
+        ],
+        "exercises": [
+          "dom-browser/storage/persistence-patterns/spot-migration-chain",
+          "dom-browser/storage/persistence-patterns/explain-where-to-store",
+          "dom-browser/storage/persistence-patterns/migrate"
+        ],
+        "laterCourses": [],
+        "sig": "persist\\w*.{0,30}version|schema version|migrat\\w* (saved|stored|persisted)"
+      },
+      {
+        "id": "dom-browser/storage/no-tokens-in-storage",
+        "idea": "Do not keep auth tokens or secrets in localStorage; any XSS can read them.",
+        "why": "Token theft via XSS.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dom-browser/storage/storage-semantics",
+          "dom-browser/storage/persistence-patterns"
+        ],
+        "exercises": [
+          "dom-browser/storage/persistence-patterns/explain-where-to-store",
+          "dom-browser/storage/persistence-patterns/quiz-token-in-storage",
+          "dom-browser/storage/persistence-patterns/match-where-to-store",
+          "dom-browser/practice-lab/matching/match-storage-scope"
+        ],
+        "laterCourses": [
+          "auth-flows/sessions-cookies/cookie-headers"
+        ],
+        "sig": "token.{0,30}localStorage|localStorage.{0,30}token"
+      }
+    ],
+    "network-routing": [
+      {
+        "id": "dom-browser/network-routing/check-response-ok",
+        "idea": "In the UI a request ends four ways (data, HTTP error, network failure, abort): check res.ok, render each ending, and keep an aborted request silent.",
+        "why": "Error bodies rendered as data and \"Request aborted\" banners for superseded searches are the commonest fetch bugs in UI code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/network-routing/fetch-abort"
+        ],
+        "exercises": [
+          "dom-browser/network-routing/fetch-abort/dom-search-box",
+          "dom-browser/network-routing/fetch-abort/spot-only-5xx",
+          "dom-browser/network-routing/fetch-abort/explain-fetch-ok",
+          "dom-browser/network-routing/fetch-abort/get-json",
+          "dom-browser/network-routing/fetch-abort/parse-body",
+          "dom-browser/network-routing/fetch-abort/with-timeout",
+          "dom-browser/network-routing/fetch-abort/fetch-retry",
+          "dom-browser/network-routing/fetch-abort/should-retry"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries/error-mapping"
+        ],
+        "sig": "response\\.ok|res\\.ok|fetch (does not|doesn't) reject|resolves on (HTTP )?error"
+      },
+      {
+        "id": "dom-browser/network-routing/abort-stale-requests",
+        "idea": "Abort superseded requests with AbortController so stale responses never overwrite fresh state.",
+        "why": "Out-of-order search results.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/network-routing/fetch-abort"
+        ],
+        "exercises": [
+          "dom-browser/network-routing/fetch-abort/dom-search-box",
+          "dom-browser/network-routing/fetch-abort/explain-fetch-ok",
+          "dom-browser/network-routing/fetch-abort/with-timeout",
+          "dom-browser/network-routing/fetch-abort/latest-search",
+          "dom-browser/network-routing/fetch-abort/fetch-retry",
+          "dom-browser/network-routing/fetch-abort/should-retry",
+          "dom-browser/network-routing/fetch-abort/fill-abort"
+        ],
+        "laterCourses": [
+          "react-state/effects-and-data/fetch-lifecycle"
+        ],
+        "sig": "AbortController|abort"
+      },
+      {
+        "id": "dom-browser/network-routing/file-checks-are-courtesy",
+        "idea": "Check a chosen file's type, size and emptiness on the client for a fast, specific message; accept only filters the picker, so the server checks the bytes again.",
+        "why": "Uploads that fail after a minute, or servers that trust the browser's type guess, are both common.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "dom-browser/network-routing/file-inputs"
+        ],
+        "exercises": [
+          "dom-browser/network-routing/file-inputs/quiz-accept-not-validation",
+          "dom-browser/network-routing/file-inputs/dom-file-preview",
+          "dom-browser/network-routing/file-inputs/file-problem",
+          "dom-browser/network-routing/file-inputs/output-file-facts",
+          "dom-browser/network-routing/file-inputs/explain-file-inputs"
+        ],
+        "laterCourses": [
+          "files-streams",
+          "project:task-web/create"
+        ],
+        "sig": "file inputs?|upload(s|ing)? (on|in) the (client|browser)"
+      },
+      {
+        "id": "dom-browser/network-routing/object-urls-revoked",
+        "idea": "Preview a chosen file with URL.createObjectURL and revoke the previous URL whenever the preview changes or is cleared.",
+        "why": "Each unrevoked object URL pins a whole file in memory for the life of the page.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/network-routing/file-inputs"
+        ],
+        "exercises": [
+          "dom-browser/network-routing/file-inputs/dom-file-preview",
+          "dom-browser/network-routing/file-inputs/spot-object-url-leak",
+          "dom-browser/network-routing/file-inputs/explain-file-inputs"
+        ],
+        "laterCourses": [],
+        "sig": "createObjectURL|object URLs?"
+      },
+      {
+        "id": "dom-browser/network-routing/upload-progress-and-cancel",
+        "idea": "Upload progress comes from XHR upload events (fetch has none); give the upload an AbortSignal for Cancel and reset the form on every ending.",
+        "why": "Large uploads without progress or Cancel get abandoned or retried twice.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/network-routing/file-inputs"
+        ],
+        "exercises": [
+          "dom-browser/network-routing/file-inputs/dom-upload-progress",
+          "dom-browser/network-routing/file-inputs/quiz-upload-progress-api"
+        ],
+        "laterCourses": [
+          "files-streams"
+        ]
+      },
+      {
+        "id": "dom-browser/network-routing/history-routing",
+        "idea": "Client routing uses history.pushState and popstate, with the URL as the source of truth.",
+        "why": "Back buttons and deep links must work.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dom-browser/network-routing/urls-routing"
+        ],
+        "exercises": [
+          "dom-browser/network-routing/urls-routing/dom-history-router",
+          "dom-browser/network-routing/urls-routing/quiz-pushstate-popstate",
+          "dom-browser/network-routing/urls-routing/worked-intercept",
+          "dom-browser/network-routing/urls-routing/explain-pushstate-popstate",
+          "dom-browser/network-routing/urls-routing/history-sim",
+          "dom-browser/network-routing/urls-routing/history-after",
+          "dom-browser/network-routing/urls-routing/parsons-navigate",
+          "dom-browser/network-routing/urls-routing/match-history-api"
+        ],
+        "laterCourses": [
+          "react-state/app-patterns/routing-basics"
+        ],
+        "sig": "pushState|popstate"
+      }
+    ]
+  }
+}

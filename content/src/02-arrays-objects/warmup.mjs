@@ -1,8 +1,9 @@
-import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { retrieve, lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // ---------- Lesson: warmup bridge (re-tests js-fundamentals) ----------
 
-export default lesson(
+const warmupLesson = lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -64,7 +65,7 @@ Line by line: the accumulator starts at 0, the loop visits each item, \`??\` sup
       explanation:
         'For `0`, `??` keeps the 0 (it is not nullish) while `||` replaces it because 0 is falsy. For `2`, both keep it. For `null`, both fall back to `\'none\'`. When counts and quantities can legitimately be zero, `??` is the default operator you want.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'count-passing',
       title: 'Count with a loop',
       prompt:
@@ -92,7 +93,7 @@ Line by line: the accumulator starts at 0, the loop visits each item, \`??\` sup
       explanation:
         'This loop-with-a-condition is exactly what `filter(...).length` does. Writing it by hand once makes the method versions easy to read. The `>=` boundary matters: the last case shows that scores equal to `min` count.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'first-long-name',
       title: 'Early return from a loop',
       prompt:
@@ -119,7 +120,7 @@ Line by line: the accumulator starts at 0, the loop visits each item, \`??\` sup
       explanation:
         'Returning inside the loop ends the search at the first match. The fallback `return null` sits after the loop so it only runs when nothing matched. Putting it in an `else` would give up after checking just the first name. This is the hand-written version of `find`.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'stock-label',
       title: 'Guarded stock label',
       prompt:
@@ -132,6 +133,7 @@ Line by line: the accumulator starts at 0, the loop visits each item, \`??\` sup
         { args: ['7'], expect: 'unknown' },
         { args: [null], expect: 'unknown' },
         { args: [-2], expect: 'sold out' },
+        { args: [1], expect: 'low' },
       ],
       difficulty: 2,
       skills: ['type-narrowing', 'crud-validation'],
@@ -203,3 +205,23 @@ Line by line: the accumulator starts at 0, the loop visits each item, \`??\` sup
     }),
   ]
 );
+
+// Every warm-up item retrieves a key idea of an earlier course (owner rule, opus55review/r2/rv-reinforce-a.md 4.8).
+// The core items keep their place in the warm-up core; the rest are optional.
+const RETRIEVES = {
+  'quiz-array-check': 'js-fundamentals/values/null-undefined-typeof',
+  'output-defaults-in-loop': 'js-fundamentals/control-flow/nullish-vs-or',
+  'count-passing': 'js-fundamentals/control-flow/single-pass-accumulators',
+  'first-long-name': 'js-fundamentals/control-flow/single-pass-accumulators',
+  'stock-label': 'js-fundamentals/control-flow/guard-clauses',
+  'output-functions-in-array': 'js-fundamentals/functions/pass-dont-call',
+  'make-tally': 'js-fundamentals/functions/block-scope-closure'
+};
+const CORE = new Set(['quiz-array-check','count-passing','make-tally']);
+export default {
+  ...warmupLesson,
+  exercises: warmupLesson.exercises.map((ex) => {
+    if (!RETRIEVES[ex.id]) throw new Error(`warm-up item ${ex.id} has no key idea to retrieve`);
+    return retrieve(RETRIEVES[ex.id], CORE.has(ex.id) ? { ...ex, tier: 'core' } : ex);
+  }),
+};

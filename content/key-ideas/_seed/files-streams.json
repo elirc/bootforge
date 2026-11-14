@@ -1,0 +1,337 @@
+{
+  "course": "files-streams",
+  "modules": {
+    "streams-backpressure": [
+      {
+        "id": "files-streams/streams-backpressure/respect-backpressure",
+        "idea": "When write() returns false, wait for \"drain\"; stream.pipeline() does this for you and also propagates errors and cleans up.",
+        "why": "Ignoring backpressure is how exports OOM the server.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/streams-backpressure/backpressure"
+        ],
+        "exercises": [
+          "files-streams/streams-backpressure/backpressure/simulate-write-results",
+          "files-streams/streams-backpressure/backpressure/concat-sources",
+          "files-streams/streams-backpressure/backpressure/quiz-write-false",
+          "files-streams/streams-backpressure/backpressure/spot-pipe-hang",
+          "files-streams/streams-backpressure/backpressure/write-all",
+          "files-streams/streams-backpressure/backpressure/polite-source"
+        ],
+        "laterCourses": [
+          "read-node/events-streams"
+        ]
+      },
+      {
+        "id": "files-streams/streams-backpressure/stream-large-payloads",
+        "idea": "Stream large files and query results instead of buffering them, so memory stays flat whatever the size.",
+        "why": "CSV exports and uploads are where memory incidents come from.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "files-streams/streams-backpressure/readable-writable",
+          "files-streams/streams-backpressure/backpressure"
+        ],
+        "exercises": [
+          "files-streams/streams-backpressure/readable-writable/collect-buffer",
+          "files-streams/streams-backpressure/readable-writable/cursor-source",
+          "files-streams/streams-backpressure/backpressure/simulate-write-results",
+          "files-streams/streams-backpressure/backpressure/concat-sources",
+          "files-streams/streams-backpressure/readable-writable/quiz-readable-from",
+          "files-streams/streams-backpressure/readable-writable/spot-missing-callback"
+        ],
+        "laterCourses": [
+          "design-mock-loops/bulk-io",
+          "project:inventory-api/csv-import"
+        ]
+      },
+      {
+        "id": "files-streams/streams-backpressure/stream-errors-and-cleanup",
+        "idea": "Every stream needs error handling and destruction on failure; an unhandled stream error crashes the process and leaks file handles.",
+        "why": "Partial uploads and crashed workers.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/streams-backpressure/readable-writable",
+          "files-streams/streams-backpressure/backpressure"
+        ],
+        "exercises": [
+          "files-streams/streams-backpressure/readable-writable/cursor-source",
+          "files-streams/streams-backpressure/backpressure/concat-sources",
+          "files-streams/streams-backpressure/readable-writable/spot-missing-callback",
+          "files-streams/streams-backpressure/backpressure/spot-pipe-hang",
+          "files-streams/streams-backpressure/readable-writable/stream-from-buffer",
+          "files-streams/streams-backpressure/readable-writable/take-first"
+        ],
+        "laterCourses": [
+          "read-node/events-streams"
+        ]
+      }
+    ],
+    "transforms": [
+      {
+        "id": "files-streams/transforms/chunks-are-not-records",
+        "idea": "A chunk is not a line or record: transforms carry partial data across chunk boundaries, including split multi-byte characters.",
+        "why": "The classic streaming parser bug that only shows on big files.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "files-streams/transforms/transform-basics",
+          "files-streams/transforms/csv-parsing"
+        ],
+        "exercises": [
+          "files-streams/transforms/transform-basics/upper-case-transform",
+          "files-streams/transforms/transform-basics/needle-counter",
+          "files-streams/transforms/transform-basics/quiz-flush",
+          "files-streams/transforms/transform-basics/spot-lost-last-line",
+          "files-streams/transforms/transform-basics/line-splitter-transform",
+          "files-streams/transforms/transform-basics/batcher-transform"
+        ],
+        "laterCourses": [
+          "read-node/events-streams"
+        ]
+      },
+      {
+        "id": "files-streams/transforms/csv-needs-a-parser",
+        "idea": "CSV needs a real parser (quoted fields, doubled quotes, newlines in fields, CRLF) and per-row errors with line numbers; split(\",\") is wrong.",
+        "why": "Import features break on the first real customer file.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/transforms/csv-parsing"
+        ],
+        "exercises": [
+          "files-streams/transforms/csv-parsing/csv-field",
+          "files-streams/transforms/csv-parsing/csv-to-objects",
+          "files-streams/transforms/csv-parsing/quiz-split-commas",
+          "files-streams/transforms/csv-parsing/spot-escaped-quote",
+          "files-streams/transforms/csv-parsing/to-csv",
+          "files-streams/transforms/csv-parsing/parse-csv-line"
+        ],
+        "laterCourses": [
+          "project:inventory-api/csv-import",
+          "design-mock-loops/bulk-io"
+        ]
+      },
+      {
+        "id": "files-streams/transforms/records-in-object-mode",
+        "idea": "Transforms that emit records use object mode and validate each record, reporting bad rows without stopping the stream.",
+        "why": "Import pipelines must survive one bad line.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/transforms/transform-basics",
+          "files-streams/transforms/csv-parsing"
+        ],
+        "exercises": [
+          "files-streams/transforms/csv-parsing/csv-to-objects",
+          "files-streams/transforms/transform-basics/spot-lost-last-line",
+          "files-streams/transforms/csv-parsing/spot-escaped-quote",
+          "files-streams/transforms/transform-basics/line-splitter-transform",
+          "files-streams/transforms/transform-basics/batcher-transform",
+          "files-streams/transforms/transform-basics/ndjson-parser"
+        ],
+        "laterCourses": [
+          "project:inventory-api/csv-import"
+        ]
+      }
+    ],
+    "multipart-uploads": [
+      {
+        "id": "files-streams/multipart-uploads/validate-by-content",
+        "idea": "Validate uploads with a size limit enforced while streaming, magic-byte sniffing and a type allowlist; never trust the filename or Content-Type.",
+        "why": "Unchecked uploads are a malware and DoS vector.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/multipart-uploads/upload-validation"
+        ],
+        "exercises": [
+          "files-streams/multipart-uploads/upload-validation/detect-type",
+          "files-streams/multipart-uploads/upload-validation/check-upload-stream",
+          "files-streams/multipart-uploads/upload-validation/quiz-trust",
+          "files-streams/multipart-uploads/upload-validation/extension-of",
+          "files-streams/multipart-uploads/upload-validation/sanitize-filename",
+          "files-streams/multipart-uploads/upload-validation/validate-upload"
+        ],
+        "laterCourses": [
+          "auth-flows/untrusted-input",
+          "security-architecture/abuse-edge"
+        ]
+      },
+      {
+        "id": "files-streams/multipart-uploads/generated-storage-names",
+        "idea": "Store uploads under generated names outside the web root; never build a path from the user's filename (path traversal).",
+        "why": "Path traversal via \"../\" filenames still appears in real code reviews.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/multipart-uploads/multipart",
+          "files-streams/multipart-uploads/upload-validation"
+        ],
+        "exercises": [
+          "files-streams/multipart-uploads/multipart/extract-file",
+          "files-streams/multipart-uploads/upload-validation/quiz-trust",
+          "files-streams/multipart-uploads/multipart/content-disposition",
+          "files-streams/multipart-uploads/multipart/parse-multipart",
+          "files-streams/multipart-uploads/multipart/build-multipart",
+          "files-streams/multipart-uploads/multipart/parse-form-challenge"
+        ],
+        "laterCourses": [
+          "read-node",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "files-streams/multipart-uploads/stream-multipart-with-limits",
+        "idea": "Parse multipart bodies as streams with per-field and per-file limits; never buffer the whole body.",
+        "why": "Buffered uploads are a memory DoS.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/multipart-uploads/multipart"
+        ],
+        "exercises": [
+          "files-streams/multipart-uploads/multipart/get-boundary",
+          "files-streams/multipart-uploads/multipart/extract-file",
+          "files-streams/multipart-uploads/multipart/quiz-delimiter",
+          "files-streams/multipart-uploads/multipart/spot-utf8-body",
+          "files-streams/multipart-uploads/multipart/content-disposition",
+          "files-streams/multipart-uploads/multipart/split-parts"
+        ],
+        "laterCourses": [
+          "design-mock-loops/bulk-io"
+        ]
+      }
+    ],
+    "storage-hashing": [
+      {
+        "id": "files-streams/storage-hashing/hash-while-streaming",
+        "idea": "Hash a file in the same pass that stores it and name blobs by SHA-256, which gives dedupe and integrity checks for free.",
+        "why": "Content addressing underlies caches, CDNs, git and artifact stores.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/storage-hashing/hashing-streams",
+          "files-streams/storage-hashing/content-addressed"
+        ],
+        "exercises": [
+          "files-streams/storage-hashing/hashing-streams/hash-stream",
+          "files-streams/storage-hashing/hashing-streams/multi-digest",
+          "files-streams/storage-hashing/content-addressed/shard-path",
+          "files-streams/storage-hashing/content-addressed/dedupe-report",
+          "files-streams/storage-hashing/hashing-streams/quiz-incremental",
+          "files-streams/storage-hashing/hashing-streams/spot-digest-in-loop"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/containers-ci"
+        ]
+      },
+      {
+        "id": "files-streams/storage-hashing/temp-then-rename",
+        "idea": "Write to a temp file and rename it into place, so readers never see a partial file.",
+        "why": "The same atomic-publish pattern as node-core's JSON store; prevents corrupted downloads.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "files-streams/storage-hashing/content-addressed"
+        ],
+        "exercises": [
+          "files-streams/storage-hashing/content-addressed/put-stream",
+          "files-streams/storage-hashing/content-addressed/worked-upload-to-cas"
+        ],
+        "laterCourses": [
+          "read-node/events-streams"
+        ]
+      },
+      {
+        "id": "files-streams/storage-hashing/shared-blobs-need-references",
+        "idea": "Content-addressed blobs are shared, so deleting a file removes a reference; the blob goes only when nothing references it.",
+        "why": "Naive deletes break other users' files.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "files-streams/storage-hashing/content-addressed"
+        ],
+        "exercises": [
+          "files-streams/storage-hashing/content-addressed/dedupe-report",
+          "files-streams/storage-hashing/content-addressed/spot-name-as-key",
+          "files-streams/storage-hashing/content-addressed/blob-store",
+          "files-streams/storage-hashing/content-addressed/put-stream",
+          "files-streams/storage-hashing/content-addressed/ref-counted-store",
+          "files-streams/storage-hashing/content-addressed/cas-files-challenge"
+        ],
+        "laterCourses": [
+          "crud-relations/parent-child"
+        ]
+      }
+    ],
+    "ranges-metadata": [
+      {
+        "id": "files-streams/ranges-metadata/range-206-416",
+        "idea": "Range requests answer 206 with Content-Range, or 416 for an unsatisfiable range; they make media seeking and resumable downloads work.",
+        "why": "Needed for any file-serving endpoint; also an HTTP-semantics interview question.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/ranges-metadata/range-requests"
+        ],
+        "exercises": [
+          "files-streams/ranges-metadata/range-requests/parse-range",
+          "files-streams/ranges-metadata/range-requests/if-range",
+          "files-streams/ranges-metadata/range-requests/quiz-suffix-range",
+          "files-streams/ranges-metadata/range-requests/spot-range-off-by-one",
+          "files-streams/ranges-metadata/range-requests/parse-content-range",
+          "files-streams/ranges-metadata/range-requests/serve-range"
+        ],
+        "laterCourses": [
+          "interview-concepts/http-apis"
+        ]
+      },
+      {
+        "id": "files-streams/ranges-metadata/bounds-check-binary",
+        "idea": "Binary headers from untrusted files are read with bounds checks; a file can claim any length.",
+        "why": "Out-of-range reads crash workers on malformed files.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/ranges-metadata/binary-metadata"
+        ],
+        "exercises": [
+          "files-streams/ranges-metadata/binary-metadata/png-size",
+          "files-streams/ranges-metadata/binary-metadata/png-text-chunks",
+          "files-streams/ranges-metadata/binary-metadata/quiz-endianness",
+          "files-streams/ranges-metadata/binary-metadata/gif-size",
+          "files-streams/ranges-metadata/binary-metadata/bmp-size",
+          "files-streams/ranges-metadata/binary-metadata/png-chunks"
+        ],
+        "laterCourses": [
+          "read-node/events-streams",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "files-streams/ranges-metadata/serve-user-files-safely",
+        "idea": "Serve user files with an explicit Content-Type, `Content-Disposition: attachment` for risky types and `nosniff`, ideally from a separate domain.",
+        "why": "Uploaded HTML served inline is stored XSS.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "files-streams/ranges-metadata/range-requests"
+        ],
+        "exercises": [
+          "files-streams/ranges-metadata/range-requests/parse-range",
+          "files-streams/ranges-metadata/range-requests/if-range",
+          "files-streams/ranges-metadata/range-requests/spot-range-off-by-one",
+          "files-streams/ranges-metadata/range-requests/parse-content-range",
+          "files-streams/ranges-metadata/range-requests/serve-range",
+          "files-streams/ranges-metadata/range-requests/next-range"
+        ],
+        "laterCourses": [
+          "auth-flows/untrusted-input"
+        ]
+      }
+    ]
+  }
+}

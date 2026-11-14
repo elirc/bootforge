@@ -94,45 +94,13 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       options: [
         'Nothing changes: Node keeps one Map per machine, and all four instances share it',
         'Users are randomly logged out when a request hits another instance',
-        'The load balancer copies the Map to every instance',
+        'The load balancer replicates the Map to every instance on each request',
         'Sessions become faster because they are spread out',
       ],
       answer: 1,
       hints: ['Each instance is a separate process with its own memory.'],
       explanation:
         'Process memory is per instance. Moving sessions to a shared store (or using signed tokens, as in Auth & Tokens) makes instances interchangeable, which is what lets you scale horizontally and replace failed instances.',
-    }),
-    quiz({
-      slug: 'quiz-tx-vs-queue',
-      title: 'Transaction or queue?',
-      skills: [SD, 'sql-transactions'],
-      prompt: 'Placing an order must decrement stock, insert the order, and send a confirmation email. Which design is correct?',
-      options: [
-        'Do all three inside one database transaction, sending the email before COMMIT',
-        'Send the email first, then run the transaction',
-        'One transaction writes stock, the order, and an outbox row; a relay emails after commit',
-        'Run stock and order in separate transactions, then send the email once both have committed',
-      ],
-      answer: 2,
-      hints: ['Which steps live in your database, and which talk to the outside world?'],
-      explanation:
-        'Stock and order must be atomic, so they share a transaction. The email is external and cannot be rolled back, so it goes through a queue; writing the outbox row in the same transaction guarantees the message exists if and only if the order does.',
-    }),
-    quiz({
-      slug: 'quiz-cache-write-order',
-      title: 'Cache-aside on writes',
-      skills: [SD, 'caching'],
-      prompt: 'With a cache-aside cache in front of the database, what should a successful `PUT /todos/7` do?',
-      options: [
-        'Write the new value into the cache, then into the database',
-        'Write the database, then delete the cache key `todo:7`',
-        'Only write the cache; a background job syncs the database',
-        'Write the database and leave the cache alone until its TTL expires',
-      ],
-      answer: 1,
-      hints: ['What happens if the process crashes between the two steps?'],
-      explanation:
-        'The database is the source of truth, so it is written first. Deleting the cache key makes the next read miss and reload the fresh row, and (unlike writing the key) it avoids races where two writers leave the cache holding the older value. Waiting for the TTL shows stale data to everyone for up to the TTL.',
     }),
     quiz({
       slug: 'quiz-read-your-writes',
@@ -143,42 +111,12 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
         'Add more replicas',
         'Read from the primary for that user for a short time after a write',
         'Make the redirect wait 2 seconds so the replica has time to catch up',
-        'Stop using replicas entirely',
+        'Stop using replicas entirely and send every read to the primary instead',
       ],
       answer: 1,
       hints: ['Only the user who just wrote needs to see the new value immediately.'],
       explanation:
         'Read-your-writes routing keeps the scaling benefit of replicas for everyone else while guaranteeing a writer sees their own change. Sleeping is fragile (lag varies) and dropping replicas sacrifices the read capacity you added them for.',
-    }),
-    outputEx({
-      slug: 'output-latency-budget',
-      title: 'Predict the output: a request latency budget',
-      skills: [SD, 'scalability'],
-      code: code`
-        const hops = [
-          { name: 'cdn', ms: 5 },
-          { name: 'lb', ms: 1 },
-          { name: 'auth', ms: 3 },
-          { parallel: [{ name: 'db', ms: 40 }, { name: 'cache', ms: 2 }, { name: 'flags', ms: 15 }] },
-          { name: 'render', ms: 6 },
-        ];
-        let total = 0;
-        const path = [];
-        for (const h of hops) {
-          if (h.parallel) {
-            const slow = h.parallel.reduce((a, b) => (b.ms > a.ms ? b : a));
-            total += slow.ms;
-            path.push(slow.name);
-          } else {
-            total += h.ms;
-            path.push(h.name);
-          }
-        }
-        console.log(total, path.join(' > '));
-      `,
-      hints: ['A parallel group costs only its slowest member.'],
-      explanation:
-        'Sequential hops add up: 5 + 1 + 3 + 6 = 15, and the parallel group costs its slowest member, the 40 ms database query, for 55 ms total. The critical path shows where optimization pays: shaving the cache from 2 ms to 1 ms changes nothing; caching the database query changes everything.',
     }),
     outputEx({
       slug: 'output-outbox-rollback',
@@ -211,221 +149,6 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       hints: ['The CHECK constraint rejects a negative quantity; what happens to the outbox row inserted before it?'],
       explanation:
         'The first order inserts an outbox row, then the stock update violates the CHECK constraint, so ROLLBACK removes the outbox row too: no message about an order that never happened. The second order commits both. One message, stock 0: the database guarantees message and state agree.',
-    }),
-    fnEx({
-      slug: 'critical-path',
-      title: 'Compute a request\'s critical path',
-      skills: [SD, 'scalability'],
-      prompt: code`
-        Export \`criticalPath(hops)\`. Each hop is either \`{ name, ms }\` (sequential) or \`{ parallel: [{ name, ms }, ...] }\`
-        (calls made concurrently, e.g. with \`Promise.all\` from Asynchronous JavaScript). A parallel group costs its slowest member;
-        if two tie, the first listed is on the path. Return \`{ total, path }\` where \`path\` is the names along the critical path.
-      `,
-      fn: 'criticalPath',
-      cases: [
-        { args: [[{ name: 'lb', ms: 1 }, { name: 'db', ms: 30 }]], expect: { total: 31, path: ['lb', 'db'] } },
-        {
-          args: [[{ name: 'auth', ms: 4 }, { parallel: [{ name: 'user', ms: 10 }, { name: 'orders', ms: 25 }] }, { name: 'json', ms: 1 }]],
-          expect: { total: 30, path: ['auth', 'orders', 'json'] },
-        },
-        { args: [[{ parallel: [{ name: 'a', ms: 5 }, { name: 'b', ms: 5 }] }]], expect: { total: 5, path: ['a'] } },
-        { args: [[]], expect: { total: 0, path: [] } },
-      ],
-      starter: code`
-        export function criticalPath(hops) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function criticalPath(hops) {
-          let total = 0;
-          const path = [];
-          for (const h of hops) {
-            const step = h.parallel ? h.parallel.reduce((a, b) => (b.ms > a.ms ? b : a)) : h;
-            total += step.ms;
-            path.push(step.name);
-          }
-          return { total, path };
-        }
-      `,
-      hints: ['Reduce a parallel group to its slowest member, keeping the first on ties (`>` not `>=`).', 'Then treat every hop as sequential.'],
-      explanation:
-        'Latency budgets are additive along the critical path and only the slowest branch of a parallel fan-out matters. This is the first calculation in any performance review: before caching anything, find which hop dominates.',
-    }),
-    fnEx({
-      slug: 'read-tiers',
-      title: 'Read through a stack of cache tiers',
-      skills: [SD, 'caching'],
-      prompt: code`
-        Export \`readTiers(tiers, key)\`. \`tiers\` is ordered fastest first, e.g. \`[{ name: 'memory', data }, { name: 'redis', data }, { name: 'db', data }]\`,
-        where each \`data\` is a plain object. This is \`get-or-compute\` from **Caching & Idempotency** stretched across machines.
-        Return \`{ value, source, fill }\`: the value from the FIRST tier that has the key (\`key in data\`), that tier's name,
-        and the names of the faster tiers that missed (they should be back-filled). If no tier has it: \`{ value: null, source: null, fill: [] }\`.
-      `,
-      fn: 'readTiers',
-      cases: [
-        { args: [[{ name: 'memory', data: { a: 1 } }, { name: 'db', data: { a: 2 } }], 'a'], expect: { value: 1, source: 'memory', fill: [] } },
-        { args: [[{ name: 'memory', data: {} }, { name: 'redis', data: {} }, { name: 'db', data: { a: 3 } }], 'a'], expect: { value: 3, source: 'db', fill: ['memory', 'redis'] } },
-        { args: [[{ name: 'memory', data: {} }, { name: 'redis', data: { a: 0 } }, { name: 'db', data: { a: 9 } }], 'a'], expect: { value: 0, source: 'redis', fill: ['memory'] } },
-        { args: [[{ name: 'memory', data: {} }, { name: 'db', data: {} }], 'z'], expect: { value: null, source: null, fill: [] } },
-      ],
-      starter: code`
-        export function readTiers(tiers, key) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function readTiers(tiers, key) {
-          for (let i = 0; i < tiers.length; i++) {
-            if (key in tiers[i].data) {
-              return { value: tiers[i].data[key], source: tiers[i].name, fill: tiers.slice(0, i).map((t) => t.name) };
-            }
-          }
-          return { value: null, source: null, fill: [] };
-        }
-      `,
-      hints: ['Use `key in data`, not truthiness: 0 is a real cached value.', 'The faster tiers that missed are `tiers.slice(0, i)`.'],
-      explanation:
-        'Each tier trades capacity for speed; a miss falls through to the next one and the result is copied back up so the next read is fast. Using `in` rather than truthiness matters: caching a falsy value (0, empty string) is still a hit.',
-    }),
-    fnEx({
-      slug: 'cache-aside-write',
-      title: 'Cache-aside write: database first, then invalidate',
-      skills: [SD, 'caching'],
-      prompt: code`
-        Export \`applyWrite(state, write)\` where \`state = { db, cache }\` (plain objects keyed by id) and \`write = { id, value }\`.
-        Return a NEW state where \`db[id]\` is the new value and the cache entry for \`id\` is **removed** (not updated).
-        Do not mutate the input state.
-      `,
-      fn: 'applyWrite',
-      cases: [
-        { args: [{ db: { 1: 'a' }, cache: { 1: 'a', 2: 'b' } }, { id: 1, value: 'A' }], expect: { db: { 1: 'A' }, cache: { 2: 'b' } } },
-        { args: [{ db: {}, cache: {} }, { id: 5, value: 'new' }], expect: { db: { 5: 'new' }, cache: {} } },
-        { args: [{ db: { 2: 'b' }, cache: { 2: 'b' } }, { id: 3, value: 'c' }], expect: { db: { 2: 'b', 3: 'c' }, cache: { 2: 'b' } } },
-      ],
-      starter: code`
-        export function applyWrite(state, write) {
-          // your code here
-          return state;
-        }
-      `,
-      solution: code`
-        export function applyWrite(state, { id, value }) {
-          const db = { ...state.db, [id]: value };
-          const { [id]: _dropped, ...cache } = state.cache;
-          return { db, cache };
-        }
-      `,
-      hints: ['Spread db and set the key.', 'Remove a key immutably with rest destructuring: `const { [id]: _, ...rest } = obj`.'],
-      explanation:
-        'Deleting rather than updating the cache is the safe default: if two writes race, the next read reloads whatever the database committed last, instead of keeping whichever cache write happened to land second.',
-    }),
-    fnEx({
-      slug: 'route-read',
-      title: 'Read-your-writes routing',
-      skills: [SD, 'consistency'],
-      prompt: code`
-        Export \`routeRead(req, lastWriteAt, now, lagMs)\` returning \`'primary'\` or \`'replica'\`.
-        - \`req = { method, userId }\`. Any method other than GET goes to \`'primary'\`.
-        - \`lastWriteAt\` is an object mapping userId to the time of that user's last write (absent if none).
-        - A GET from a user who wrote less than \`lagMs\` ago (\`now - lastWriteAt[userId] < lagMs\`) goes to the primary; otherwise the replica.
-      `,
-      fn: 'routeRead',
-      cases: [
-        { args: [{ method: 'POST', userId: 'u1' }, {}, 100, 2000], expect: 'primary' },
-        { args: [{ method: 'GET', userId: 'u1' }, {}, 100, 2000], expect: 'replica' },
-        { args: [{ method: 'GET', userId: 'u1' }, { u1: 9000 }, 10000, 2000], expect: 'primary' },
-        { args: [{ method: 'GET', userId: 'u1' }, { u1: 8000 }, 10000, 2000], expect: 'replica' },
-        { args: [{ method: 'GET', userId: 'u2' }, { u1: 9999 }, 10000, 2000], expect: 'replica' },
-        { args: [{ method: 'DELETE', userId: 'u2' }, {}, 0, 0], expect: 'primary' },
-      ],
-      starter: code`
-        export function routeRead(req, lastWriteAt, now, lagMs) {
-          // your code here
-          return 'replica';
-        }
-      `,
-      solution: code`
-        export function routeRead(req, lastWriteAt, now, lagMs) {
-          if (req.method !== 'GET') return 'primary';
-          const t = lastWriteAt[req.userId];
-          return t !== undefined && now - t < lagMs ? 'primary' : 'replica';
-        }
-      `,
-      hints: ['Writes always go to the primary.', 'Look up the user\'s last write time; absent means replica.'],
-      explanation:
-        'Replicas add read capacity at the cost of lag. Routing only recent writers to the primary keeps nearly all reads on replicas while making sure nobody sees their own save disappear.',
-    }),
-    fnEx({
-      slug: 'pick-backend',
-      title: 'Round-robin over healthy instances',
-      skills: [SD, 'scalability'],
-      prompt: code`
-        Export \`pickBackend(backends, counter)\`: \`backends\` is \`[{ id, healthy }]\`, \`counter\` is the load balancer's position.
-        Start at index \`counter % backends.length\` and scan forward (wrapping) for the first healthy backend.
-        Return \`{ id, next }\` where \`next\` is the index after the chosen one (not wrapped: \`chosenIndex + 1\`).
-        If none are healthy, return \`{ id: null, next: counter }\`.
-      `,
-      fn: 'pickBackend',
-      cases: [
-        { args: [[{ id: 'a', healthy: true }, { id: 'b', healthy: true }], 0], expect: { id: 'a', next: 1 } },
-        { args: [[{ id: 'a', healthy: true }, { id: 'b', healthy: true }], 3], expect: { id: 'b', next: 2 } },
-        { args: [[{ id: 'a', healthy: true }, { id: 'b', healthy: false }, { id: 'c', healthy: true }], 1], expect: { id: 'c', next: 3 } },
-        { args: [[{ id: 'a', healthy: true }, { id: 'b', healthy: false }, { id: 'c', healthy: false }], 2], expect: { id: 'a', next: 1 } },
-        { args: [[{ id: 'a', healthy: false }], 4], expect: { id: null, next: 4 } },
-      ],
-      starter: code`
-        export function pickBackend(backends, counter) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function pickBackend(backends, counter) {
-          const n = backends.length;
-          for (let step = 0; step < n; step++) {
-            const i = (counter + step) % n;
-            if (backends[i].healthy) return { id: backends[i].id, next: i + 1 };
-          }
-          return { id: null, next: counter };
-        }
-      `,
-      hints: ['Try at most n positions: `(counter + step) % n`.', 'Return the chosen index + 1 as the next counter.'],
-      explanation:
-        'Round robin works only because instances are stateless: any healthy one can serve any request. Skipping unhealthy instances (found by health checks) is what turns many copies into availability rather than many places to fail.',
-    }),
-    fnEx({
-      slug: 'token-bucket',
-      title: 'A token-bucket rate limiter',
-      skills: [SD, 'rate-limiting'],
-      prompt: code`
-        Export \`take(bucket, now, opts)\` with \`bucket = { tokens, at }\` (time in ms) and \`opts = { capacity, perSecond }\`.
-        First refill: \`tokens = min(capacity, tokens + (now - at) / 1000 * perSecond)\`, \`at = now\`.
-        If tokens >= 1, spend one: \`{ allowed: true, bucket: { tokens: tokens - 1, at: now } }\`; else \`{ allowed: false, bucket: { tokens, at: now } }\`.
-        (Behind a load balancer this bucket must live in a shared store keyed by user, not in instance memory.)
-      `,
-      fn: 'take',
-      cases: [
-        { args: [{ tokens: 2, at: 0 }, 0, { capacity: 2, perSecond: 1 }], expect: { allowed: true, bucket: { tokens: 1, at: 0 } } },
-        { args: [{ tokens: 0, at: 0 }, 500, { capacity: 2, perSecond: 1 }], expect: { allowed: false, bucket: { tokens: 0.5, at: 500 } } },
-        { args: [{ tokens: 0.5, at: 500 }, 1000, { capacity: 2, perSecond: 1 }], expect: { allowed: true, bucket: { tokens: 0, at: 1000 } } },
-        { args: [{ tokens: 1, at: 0 }, 60000, { capacity: 3, perSecond: 2 }], expect: { allowed: true, bucket: { tokens: 2, at: 60000 } } },
-      ],
-      starter: code`
-        export function take(bucket, now, { capacity, perSecond }) {
-          // your code here
-          return { allowed: true, bucket };
-        }
-      `,
-      solution: code`
-        export function take(bucket, now, { capacity, perSecond }) {
-          const tokens = Math.min(capacity, bucket.tokens + ((now - bucket.at) / 1000) * perSecond);
-          if (tokens >= 1) return { allowed: true, bucket: { tokens: tokens - 1, at: now } };
-          return { allowed: false, bucket: { tokens, at: now } };
-        }
-      `,
-      hints: ['Refill from elapsed time first, capped at capacity.', 'Then decide; always return a new bucket with `at: now`.'],
-      explanation:
-        'A token bucket allows short bursts (up to capacity) while enforcing an average rate. The function is pure over `{ tokens, at }`, which is exactly what makes it easy to store in a shared cache so every app instance enforces the same limit.',
     }),
     fnEx({
       slug: 'idempotent-consumer',
@@ -585,6 +308,17 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
             "assert.deepStrictEqual(got, [['order.placed', 1], ['order.placed', 2], ['order.placed', 3]]);\n" +
             "assert.equal(mod.relay(db, () => { throw new Error('should not be called'); }), 0);",
         },
+        {
+          name: 'relay order does not depend on how the database happens to scan the table',
+          code:
+            "assert.equal(typeof mod.relay, 'function', 'export relay');\n" +
+            OPEN_DB +
+            "db.exec('CREATE INDEX outbox_unsent ON outbox (sent, id DESC)');\n" +
+            "mod.placeOrder(db, { item: 'pen', qty: 1 }); mod.placeOrder(db, { item: 'ink', qty: 1 }); mod.placeOrder(db, { item: 'pen', qty: 1 });\n" +
+            "const seen = [];\n" +
+            "assert.equal(mod.relay(db, (topic, payload) => seen.push(payload.orderId)), 3);\n" +
+            "assert.deepStrictEqual(seen, [1, 2, 3], 'publish in id order: say ORDER BY id, because an index can change the scan order');",
+        },
       ],
       hints: [
         'Wrap placeOrder in BEGIN / COMMIT with ROLLBACK in a catch that rethrows.',
@@ -593,44 +327,6 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
       ],
       explanation:
         'The outbox row is written in the same transaction as the business change, so a message exists exactly when the order does, even if the process crashes right after COMMIT. The relay marks rows sent only after a successful publish; a crash between publish and update re-sends a message, which is safe because consumers are idempotent.',
-    }),
-    fnEx({
-      slug: 'health-aggregate',
-      title: 'Aggregate dependency health checks',
-      skills: [SD, 'reliability'],
-      prompt: code`
-        A load balancer polls \`GET /health\` on every instance. Export \`health(checks)\` where \`checks\` is \`[{ name, ok, critical }]\`.
-        Return \`{ status, code, failing }\`:
-        - any failing critical check: \`status: 'down'\`, \`code: 503\` (take this instance out of rotation)
-        - otherwise any failing non-critical check: \`status: 'degraded'\`, \`code: 200\` (keep serving, e.g. without the cache)
-        - otherwise \`status: 'up'\`, \`code: 200\`
-        \`failing\` lists the names of all failing checks in input order.
-      `,
-      fn: 'health',
-      cases: [
-        { args: [[{ name: 'db', ok: true, critical: true }, { name: 'cache', ok: true, critical: false }]], expect: { status: 'up', code: 200, failing: [] } },
-        { args: [[{ name: 'db', ok: true, critical: true }, { name: 'cache', ok: false, critical: false }]], expect: { status: 'degraded', code: 200, failing: ['cache'] } },
-        { args: [[{ name: 'cache', ok: false, critical: false }, { name: 'db', ok: false, critical: true }]], expect: { status: 'down', code: 503, failing: ['cache', 'db'] } },
-        { args: [[]], expect: { status: 'up', code: 200, failing: [] } },
-      ],
-      starter: code`
-        export function health(checks) {
-          // your code here
-          return { status: 'up', code: 200, failing: [] };
-        }
-      `,
-      solution: code`
-        export function health(checks) {
-          const bad = checks.filter((c) => !c.ok);
-          const failing = bad.map((c) => c.name);
-          if (bad.some((c) => c.critical)) return { status: 'down', code: 503, failing };
-          if (bad.length) return { status: 'degraded', code: 200, failing };
-          return { status: 'up', code: 200, failing };
-        }
-      `,
-      hints: ['Collect failing checks first.', 'Critical failures win over non-critical ones.'],
-      explanation:
-        'Distinguishing critical from non-critical dependencies is graceful degradation: losing the cache makes an instance slower, not useless, so it should keep serving. Returning 503 only when it truly cannot serve stops the load balancer from pulling every instance at once over a cache blip.',
     }),
     writtenEx({
       slug: 'review-checkout-design',
@@ -825,6 +521,10 @@ some messages **again**, which is why every consumer must be idempotent (dedupe 
             { t: 2, user: 'w', id: 'q', value: null, source: 'primary' },
             { t: 3, user: 'u', id: 'q', value: null, source: 'cache' },
           ],
+        },
+        {
+          args: [[{ t: 0, method: 'PUT', user: 'a', id: 'x', value: 7 }, { t: 5, method: 'GET', user: 'a', id: 'x' }], { ttl: 10, lag: 5, seed: {} }],
+          expect: [{ t: 5, user: 'a', id: 'x', value: 7, source: 'replica' }],
         },
         { args: [[], { ttl: 1, lag: 1, seed: {} }], expect: [] },
       ],

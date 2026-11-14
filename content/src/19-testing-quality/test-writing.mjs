@@ -11,25 +11,27 @@ const stringSuites = lesson(
   `
 ## The suite is the deliverable
 
-These exercises flip the usual arrangement: you write the TEST SUITE, and implementations are the test data. You export \`verify(candidate)\`, and the grader runs it against several correct implementations of the contract — your suite must accept all of them — and several deliberately defective ones — your suite must reject each with a failing assertion.
+These exercises flip the usual arrangement: you write the TEST FILE, and implementations are the test data. You get a contract (not the code) and write ordinary \`node:test\` tests that import the function. The grader runs your file against several correct implementations of the contract (every test must pass for each) and against several deliberately defective ones (at least one test must fail for each). This is mutation testing, the same check \`tools/mutate.mjs\` runs on BootForge's own tests.
 
-That double requirement is what makes a suite strong. A suite that always throws rejects the bugs but also rejects working software; a suite that never asserts accepts everything. Neither can pass here.
+That double requirement is what makes a suite strong. A suite that always fails rejects the bugs but also blocks working software; a suite that never asserts accepts everything. Neither can pass here.
 
 ### Worked example
 
 Suppose the contract is \`repeatTwice(s)\` returns s concatenated with itself.
 
 ~~~js
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { repeatTwice } from './repeatTwice.js';
 
-export function verify(candidate) {
-  assert.equal(candidate('ab'), 'abab'); // happy path first
-  assert.equal(candidate(''), '');       // the empty class
-  assert.equal(candidate('x'), 'xx');    // single char: catches off-by-one slicing
-}
+describe('repeatTwice', () => {
+  it('doubles an ordinary string', () => assert.equal(repeatTwice('ab'), 'abab'));
+  it('keeps the empty string empty', () => assert.equal(repeatTwice(''), ''));
+  it('doubles a single character', () => assert.equal(repeatTwice('x'), 'xx'));
+});
 ~~~
 
-Line 1 imports strict assert — your assertions are what throw. The first assertion anchors ordinary behavior, so an always-throwing suite fails immediately against a correct candidate. The second probes the empty string, a class where sloppy implementations misbehave. The third uses the shortest nonempty input, where index arithmetic bugs surface. Each input was chosen because some PLAUSIBLE wrong implementation disagrees with the contract on it.
+The first test anchors ordinary behavior, so a suite that always fails is caught at once by the correct implementation. The second probes the empty string, a class where sloppy implementations misbehave. The third uses the shortest nonempty input, where index arithmetic bugs surface. Each input was chosen because some PLAUSIBLE wrong implementation disagrees with the contract on it, and each test name says which behaviour broke when it goes red.
 
 ### Common mistakes
 
@@ -41,18 +43,18 @@ Line 1 imports strict assert — your assertions are what throw. The first asser
     quiz({
       slug: 'quiz-why-correct-candidates',
       title: 'Why run correct candidates at all?',
-      prompt: 'The grader runs your suite against correct implementations as well as defective ones. What does the correct-candidate requirement prevent?',
+      prompt: 'The grader runs your suite against correct implementations as well as defective ones. What does the correct-implementation requirement prevent?',
       options: [
-        'Suites that run too slowly',
-        'A suite that rejects everything — e.g. one that always throws — from counting as a strong suite',
-        'Suites written in TypeScript',
-        'Nothing; it is only a convention',
+        'A suite slower than the two-second limit per test',
+        'A suite that fails everything counting as strong',
+        'A suite that imports the function under a different name',
+        'A suite that uses describe blocks instead of plain test calls',
       ],
       answer: 1,
       skills: ['testing', 'test-design'],
-      hints: ['Imagine verify() containing only: throw new assert.AssertionError(...).'],
+      hints: ["Imagine a file whose only test is test('x', () => assert.fail())."],
       explanation:
-        'Rejecting defective candidates is trivially achieved by failing everything, and accepting correct ones is trivially achieved by asserting nothing. Only the combination forces real discrimination: assertions tight enough to catch bugs, accurate enough to pass working code. One side without the other proves nothing.',
+        'Rejecting defective implementations is trivially achieved by failing everything, and accepting correct ones is trivially achieved by asserting nothing. Only the combination forces real discrimination: assertions tight enough to catch bugs, accurate enough to pass working code. One side without the other proves nothing.',
     }),
     suiteEx({
       slug: 'tw-capitalize',
@@ -60,15 +62,18 @@ Line 1 imports strict assert — your assertions are what throw. The first asser
       contract:
         "Candidate signature: capitalize(s). Returns s with its FIRST character uppercased and every other character UNCHANGED. capitalize('') returns ''. The input is always a string.",
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate('hello'), 'Hello');
-          assert.equal(candidate(''), '');
-          assert.equal(candidate('a'), 'A');
-          assert.equal(candidate('hello world'), 'Hello world');
-          assert.equal(candidate('hello World'), 'Hello World');
-          assert.equal(candidate('Already'), 'Already');
-        }
+        import { capitalize } from './capitalize.js';
+
+        describe('capitalize', () => {
+          it('uppercases the first letter of a word', () => assert.equal(capitalize('hello'), 'Hello'));
+          it('returns an empty string unchanged', () => assert.equal(capitalize(''), ''));
+          it('handles a single character', () => assert.equal(capitalize('a'), 'A'));
+          it('changes only the first word', () => assert.equal(capitalize('hello world'), 'Hello world'));
+          it('leaves the rest of the string untouched', () => assert.equal(capitalize('hello World'), 'Hello World'));
+          it('keeps an already capitalized string', () => assert.equal(capitalize('Already'), 'Already'));
+        });
       `,
       candidates: [
         ['accepts the charAt implementation', "(s) => s.charAt(0).toUpperCase() + s.slice(1)", true],
@@ -93,14 +98,20 @@ Line 1 imports strict assert — your assertions are what throw. The first asser
       contract:
         "Candidate signature: truncate(s, max) with max >= 1. When s.length <= max, returns s unchanged. Otherwise returns the first max - 1 characters of s followed by the single character '…' (U+2026), so the result length is exactly max.",
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate('ab', 5), 'ab');
-          assert.equal(candidate('abcd', 4), 'abcd');
-          assert.equal(candidate('abcdef', 4), 'abc…');
-          assert.equal(candidate('abcdef', 4).length, 4);
-          assert.equal(candidate('', 3), '');
-        }
+        import { truncate } from './truncate.js';
+
+        describe('truncate', () => {
+          it('returns a short string unchanged', () => assert.equal(truncate('ab', 5), 'ab'));
+          it('keeps a string of exactly max characters', () => assert.equal(truncate('abcd', 4), 'abcd'));
+          it('cuts to max - 1 characters plus an ellipsis', () => {
+            const result = truncate('abcdef', 4);
+            assert.equal(result, 'abc…');
+            assert.equal(result.length, 4);
+          });
+          it('returns an empty string unchanged', () => assert.equal(truncate('', 3), ''));
+        });
       `,
       candidates: [
         ['accepts the slice implementation', "(s, max) => (s.length <= max ? s : s.slice(0, max - 1) + '…')", true],
@@ -125,15 +136,18 @@ Line 1 imports strict assert — your assertions are what throw. The first asser
       contract:
         "Candidate signature: slugify(s). Lowercases s, replaces every maximal run of characters that are not a-z or 0-9 with a single '-', then strips leading and trailing '-'. Examples: ' Hello,  World! ' → 'hello-world', 'JS 101' → 'js-101', '' → ''.",
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate('hi'), 'hi');
-          assert.equal(candidate('JS 101'), 'js-101');
-          assert.equal(candidate('a & b'), 'a-b');
-          assert.equal(candidate(' Hello,  World! '), 'hello-world');
-          assert.equal(candidate(''), '');
-          assert.equal(candidate('already-fine'), 'already-fine');
-        }
+        import { slugify } from './slugify.js';
+
+        describe('slugify', () => {
+          it('keeps a plain lowercase word', () => assert.equal(slugify('hi'), 'hi'));
+          it('lowercases and hyphenates', () => assert.equal(slugify('JS 101'), 'js-101'));
+          it('collapses a run of separators into one hyphen', () => assert.equal(slugify('a & b'), 'a-b'));
+          it('strips leading and trailing separators', () => assert.equal(slugify(' Hello,  World! '), 'hello-world'));
+          it('returns an empty string for empty input', () => assert.equal(slugify(''), ''));
+          it('keeps hyphens that are already in place', () => assert.equal(slugify('already-fine'), 'already-fine'));
+        });
       `,
       candidates: [
         ['accepts the replace implementation', "(s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')", true],
@@ -167,19 +181,21 @@ Array contracts have three dimensions that string contracts do not. First, ORDER
 ### Worked example
 
 ~~~js
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { unique } from './unique.js';
 
-export function verify(candidate) {
+test('unique keeps first occurrences in order and leaves the input alone', () => {
   const input = ['b', 'a', 'b'];
-  const snapshot = [...input];
-  const result = candidate(input);        // act once
+  const snapshot = [...input];               // arrange, and record the input
+  const result = unique(input);              // act once
   assert.deepStrictEqual(result, ['b', 'a']); // value AND order
-  assert.notStrictEqual(result, input);   // a new array, not the input
-  assert.deepStrictEqual(input, snapshot); // input untouched
-}
+  assert.notStrictEqual(result, input);      // a new array, not the input
+  assert.deepStrictEqual(input, snapshot);   // input untouched
+});
 ~~~
 
-The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs from its sorted form ['a', 'b'], so a candidate that sorts its result gets caught by the very same assertion that checks the values. The snapshot is taken BEFORE the act — copying afterwards would happily snapshot the damage and compare it to itself.
+The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs from its sorted form ['a', 'b'], so an implementation that sorts its result gets caught by the very same assertion that checks the values. (\`Object.freeze(input)\` is a stricter alternative: an in-place change then throws a TypeError inside the call.) The snapshot is taken BEFORE the act — copying afterwards would happily snapshot the damage and compare it to itself.
 
 ### Common mistakes
 
@@ -193,16 +209,16 @@ The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs
       title: 'Catching a mutating sort',
       prompt: 'Which test design detects that a "sortedCopy" function secretly mutates its input array?',
       options: [
-        'Assert that the result is sorted',
-        'Assert that the result has the same length as the input',
-        'Copy the input before the call, then deepStrictEqual the input against the copy after the call',
-        'Call the function twice and compare the two results',
+        'Assert that the result is in ascending order and has the same length as the input',
+        'Copy the input before the call, then compare the input with the copy',
+        'Call the function twice on the same array and assert both results are equal',
+        'Assert that the result is a new array with assert.notStrictEqual(result, input)',
       ],
-      answer: 2,
+      answer: 1,
       skills: ['testing', 'test-design'],
       hints: ['You need a record of what the input looked like before the act.'],
       explanation:
-        'Mutation can only be observed against a record of the prior state, so the snapshot must be taken before the call and compared after. The other checks all pass for a mutating implementation: the result is sorted and right-sized, and a second call on the now-sorted input returns the same answer.',
+        'Mutation can only be observed against a record of the prior state, so the snapshot must be taken before the call and compared after. The other checks all pass for a mutating implementation: the result is sorted and right-sized, a second call on the now-sorted input returns the same answer, and `items.sort(); return [...items]` returns a new array while still sorting the caller\'s array in place.',
     }),
     suiteEx({
       slug: 'tw-unique',
@@ -212,19 +228,28 @@ The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs
       contract:
         'Candidate signature: unique(items). Returns a NEW array with duplicates removed, keeping the FIRST occurrence of each value, in original order. Never mutates items, and returns a new array even when items already has no duplicates.',
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          const input = ['b', 'a', 'b', 'c', 'a'];
-          const snapshot = [...input];
-          const result = candidate(input);
-          assert.deepStrictEqual(result, ['b', 'a', 'c']);
-          assert.deepStrictEqual(input, snapshot);
-          const clean = ['x', 'y'];
-          const cleanResult = candidate(clean);
-          assert.deepStrictEqual(cleanResult, ['x', 'y']);
-          assert.notStrictEqual(cleanResult, clean);
-          assert.deepStrictEqual(candidate([]), []);
-        }
+        import { unique } from './unique.js';
+
+        describe('unique', () => {
+          it('keeps the first occurrence of each value, in order', () => {
+            assert.deepStrictEqual(unique(['b', 'a', 'b', 'c', 'a']), ['b', 'a', 'c']);
+          });
+          it('does not change the input', () => {
+            const input = ['b', 'a', 'b', 'c', 'a'];
+            const snapshot = [...input];
+            unique(input);
+            assert.deepStrictEqual(input, snapshot);
+          });
+          it('returns a new array even without duplicates', () => {
+            const clean = ['x', 'y'];
+            const result = unique(clean);
+            assert.deepStrictEqual(result, ['x', 'y']);
+            assert.notStrictEqual(result, clean);
+          });
+          it('returns [] for an empty array', () => assert.deepStrictEqual(unique([]), []));
+        });
       `,
       candidates: [
         ['accepts the Set implementation', '(items) => [...new Set(items)]', true],
@@ -248,16 +273,22 @@ The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs
       contract:
         'Candidate signature: sortedNumbers(items). Returns a NEW array of the numbers sorted in ascending numeric order. Never mutates items. Must handle negative numbers and multi-digit numbers correctly.',
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          const input = [10, 2, -5, 1];
-          const snapshot = [...input];
-          const result = candidate(input);
-          assert.deepStrictEqual(result, [-5, 1, 2, 10]);
-          assert.notStrictEqual(result, input);
-          assert.deepStrictEqual(input, snapshot);
-          assert.deepStrictEqual(candidate([]), []);
-        }
+        import { sortedNumbers } from './sortedNumbers.js';
+
+        describe('sortedNumbers', () => {
+          it('sorts numerically, negatives and multi-digit numbers included', () => {
+            assert.deepStrictEqual(sortedNumbers([10, 2, -5, 1]), [-5, 1, 2, 10]);
+          });
+          it('returns a new array and leaves the input in its order', () => {
+            const input = [10, 2, -5, 1];
+            const result = sortedNumbers(input);
+            assert.notStrictEqual(result, input);
+            assert.deepStrictEqual(input, [10, 2, -5, 1]);
+          });
+          it('returns [] for an empty array', () => assert.deepStrictEqual(sortedNumbers([]), []));
+        });
       `,
       candidates: [
         ['accepts the spread-and-compare implementation', '(items) => [...items].sort((a, b) => a - b)', true],
@@ -280,17 +311,20 @@ The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs
       contract:
         'Candidate signature: chunk(items, size) with size >= 1. Splits items into consecutive subarrays of length size, in order; the final chunk may be shorter. chunk([], size) returns []. Never mutates items.',
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          const input = [1, 2, 3, 4, 5];
-          const snapshot = [...input];
-          assert.deepStrictEqual(candidate(input, 2), [[1, 2], [3, 4], [5]]);
-          assert.deepStrictEqual(input, snapshot);
-          assert.deepStrictEqual(candidate([1, 2, 3, 4], 2), [[1, 2], [3, 4]]);
-          assert.deepStrictEqual(candidate([], 3), []);
-          assert.deepStrictEqual(candidate([1, 2], 5), [[1, 2]]);
-          assert.deepStrictEqual(candidate([7], 1), [[7]]);
-        }
+        import { chunk } from './chunk.js';
+
+        describe('chunk', () => {
+          it('keeps a shorter final chunk', () => {
+            const input = Object.freeze([1, 2, 3, 4, 5]);
+            assert.deepStrictEqual(chunk(input, 2), [[1, 2], [3, 4], [5]]);
+          });
+          it('splits an exact multiple evenly', () => assert.deepStrictEqual(chunk([1, 2, 3, 4], 2), [[1, 2], [3, 4]]));
+          it('returns [] for an empty array', () => assert.deepStrictEqual(chunk([], 3), []));
+          it('returns one chunk when size exceeds the length', () => assert.deepStrictEqual(chunk([1, 2], 5), [[1, 2]]));
+          it('makes singleton chunks for size 1', () => assert.deepStrictEqual(chunk([7], 1), [[7]]));
+        });
       `,
       candidates: [
         ['accepts the slice-loop implementation', '(items, size) => { const out = []; for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size)); return out; }', true],
@@ -326,18 +360,23 @@ A validator has two jobs: accept the good and reject the bad. Suites routinely c
 Contract: a PIN is a string of exactly 4 digits.
 
 ~~~js
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { isPin } from './isPin.js';
 
-export function verify(candidate) {
-  assert.equal(candidate('0412'), true);   // accepts a valid PIN
-  assert.equal(candidate('041'), false);   // too short — length rule only
-  assert.equal(candidate('04123'), false); // too long — length rule only
-  assert.equal(candidate('04a2'), false);  // non-digit — charset rule only
-  assert.equal(candidate(''), false);      // empty, the degenerate class
+const cases = [
+  ['accepts a valid PIN', '0412', true],
+  ['rejects 3 digits (length rule only)', '041', false],
+  ['rejects 5 digits (length rule only)', '04123', false],
+  ['rejects a letter (charset rule only)', '04a2', false],
+  ['rejects the empty string', '', false],
+];
+for (const [name, input, expected] of cases) {
+  test(name, () => assert.equal(isPin(input), expected));
 }
 ~~~
 
-Each rejection input violates exactly one rule, so a candidate missing that one check fails exactly that one assertion — failures point straight at the missing rule. If an input violated two rules at once (say 'a'), a candidate missing the length check would still reject it for the charset, and the gap would slip through.
+This is a **table-driven** suite: one named row per case, one \`test()\` per row, so the runner reports exactly which row failed. Each rejection input violates exactly one rule, so an implementation missing that one check fails exactly that one row — failures point straight at the missing rule. If an input violated two rules at once (say 'a'), an implementation missing the length check would still reject it for the charset, and the gap would slip through.
 
 For validators returning structured verdicts like { valid, reason }, assert with deepStrictEqual so the reason is checked too: callers branch on it.
 
@@ -370,16 +409,22 @@ For validators returning structured verdicts like { valid, reason }, assert with
       contract:
         'Candidate signature: isValidUsername(s). Returns true exactly when s is 3 to 16 characters long (inclusive) and every character is a lowercase letter a-z, a digit 0-9, or an underscore. Returns false otherwise. Input is always a string.',
       solution: code`
+        import { test } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate('abc'), true);
-          assert.equal(candidate('ab'), false);
-          assert.equal(candidate('a'.repeat(16)), true);
-          assert.equal(candidate('a'.repeat(17)), false);
-          assert.equal(candidate('user_42'), true);
-          assert.equal(candidate('User42'), false);
-          assert.equal(candidate('user 42'), false);
-          assert.equal(candidate(''), false);
+        import { isValidUsername } from './isValidUsername.js';
+
+        const cases = [
+          ['accepts the 3-character minimum', 'abc', true],
+          ['rejects 2 characters', 'ab', false],
+          ['accepts the 16-character maximum', 'a'.repeat(16), true],
+          ['rejects 17 characters', 'a'.repeat(17), false],
+          ['accepts digits and underscores', 'user_42', true],
+          ['rejects an uppercase letter', 'User42', false],
+          ['rejects a space inside a valid run', 'user 42', false],
+          ['rejects the empty string', '', false],
+        ];
+        for (const [name, input, expected] of cases) {
+          test(name, () => assert.equal(isValidUsername(input), expected));
         }
       `,
       candidates: [
@@ -405,14 +450,20 @@ For validators returning structured verdicts like { valid, reason }, assert with
       contract:
         'Candidate signature: meetsPolicy(s). Returns true exactly when s is at least 10 characters long, contains at least one digit (0-9), and contains at least one letter (a-z or A-Z). Returns false otherwise. Input is always a string.',
       solution: code`
+        import { test } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate('abcdefghi1'), true);
-          assert.equal(candidate('abcdefgh1'), false);
-          assert.equal(candidate('abcdefghij'), false);
-          assert.equal(candidate('1234567890'), false);
-          assert.equal(candidate('pass word 1'), true);
-          assert.equal(candidate(''), false);
+        import { meetsPolicy } from './meetsPolicy.js';
+
+        const cases = [
+          ['accepts exactly 10 characters with a digit and a letter', 'abcdefghi1', true],
+          ['rejects 9 characters', 'abcdefgh1', false],
+          ['rejects letters without a digit', 'abcdefghij', false],
+          ['rejects digits without a letter', '1234567890', false],
+          ['allows spaces, which the policy does not forbid', 'pass word 1', true],
+          ['rejects the empty string', '', false],
+        ];
+        for (const [name, input, expected] of cases) {
+          test(name, () => assert.equal(meetsPolicy(input), expected));
         }
       `,
       candidates: [
@@ -439,16 +490,24 @@ For validators returning structured verdicts like { valid, reason }, assert with
       contract:
         "Candidate signature: validateAge(value). Returns a verdict object, checking rules in this order: if value is not a finite number (wrong type, NaN, or infinite) return { valid: false, reason: 'not-a-number' }; else if it is not an integer return { valid: false, reason: 'not-an-integer' }; else if it is below 0 return { valid: false, reason: 'negative' }; else if it is above 130 return { valid: false, reason: 'too-large' }; otherwise return { valid: true }.",
       solution: code`
+        import { test } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.deepStrictEqual(candidate(30), { valid: true });
-          assert.deepStrictEqual(candidate(0), { valid: true });
-          assert.deepStrictEqual(candidate(130), { valid: true });
-          assert.deepStrictEqual(candidate(131), { valid: false, reason: 'too-large' });
-          assert.deepStrictEqual(candidate(-1), { valid: false, reason: 'negative' });
-          assert.deepStrictEqual(candidate(3.5), { valid: false, reason: 'not-an-integer' });
-          assert.deepStrictEqual(candidate('42'), { valid: false, reason: 'not-a-number' });
-          assert.deepStrictEqual(candidate(NaN), { valid: false, reason: 'not-a-number' });
+        import { validateAge } from './validateAge.js';
+
+        const ok = { valid: true };
+        const no = (reason) => ({ valid: false, reason });
+        const cases = [
+          ['an ordinary age', 30, ok],
+          ['0 is the lowest valid age', 0, ok],
+          ['130 is the highest valid age', 130, ok],
+          ['131 is too large', 131, no('too-large')],
+          ['-1 is negative', -1, no('negative')],
+          ['3.5 is not an integer', 3.5, no('not-an-integer')],
+          ['a numeric string is not a number', '42', no('not-a-number')],
+          ['NaN is not a number', NaN, no('not-a-number')],
+        ];
+        for (const [name, input, expected] of cases) {
+          test(name, () => assert.deepStrictEqual(validateAge(input), expected));
         }
       `,
       candidates: [
@@ -483,16 +542,17 @@ Cart logic concentrates three testing problems. MONEY: amounts live in integer c
 ### Worked example
 
 ~~~js
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { cartTotal } from './cartTotal.js';
 
-export function verify(candidate) {
-  const items = [{ name: 'pen', priceCents: 150, qty: 2 }];
-  assert.equal(candidate(items), 300);  // qty multiplies
-  assert.equal(candidate([]), 0);       // empty cart
-}
+test('multiplies price by quantity', () => {
+  assert.equal(cartTotal([{ name: 'pen', priceCents: 150, qty: 2 }]), 300);
+});
+test('an empty cart totals 0', () => assert.equal(cartTotal([]), 0));
 ~~~
 
-The single-item cart with qty 2 is the smallest input proving multiplication happens — a candidate summing only prices returns 150, not 300. The empty cart pins the identity element: implementations that reduce without an initial value throw on it, and ones initialized wrong return NaN or undefined. Two assertions, two classes, two real bug families.
+The single-item cart with qty 2 is the smallest input proving multiplication happens — an implementation summing only prices returns 150, not 300. The empty cart pins the identity element: implementations that reduce without an initial value throw on it, and ones initialized wrong return NaN or undefined. Two assertions, two classes, two real bug families.
 
 Hand-compute every expected value. If the suite computes 150 * 2 the same way the implementation does, a shared misunderstanding passes both.
 
@@ -508,10 +568,10 @@ Hand-compute every expected value. If the suite computes 150 * 2 the same way th
       title: 'Why integer cents?',
       prompt: 'Why do money-handling functions (and their tests) prefer integer cents over floating-point dollars?',
       options: [
-        'Integers use less memory',
-        'Binary floating point cannot represent most decimal fractions exactly, so sums like 0.1 + 0.2 drift and equality assertions become unreliable',
-        'JavaScript cannot multiply decimals at all',
-        'Currency symbols only work with integers',
+        'Integer arithmetic is faster, and test suites over large carts finish sooner',
+        'Most decimal fractions have no exact binary form, so dollar sums drift',
+        'JSON cannot serialize decimal numbers, so API responses would lose the cents',
+        'Intl.NumberFormat only formats integers, so dollars could not be displayed',
       ],
       answer: 1,
       skills: ['testing'],
@@ -525,12 +585,17 @@ Hand-compute every expected value. If the suite computes 150 * 2 the same way th
       contract:
         'Candidate signature: cartTotal(items) where each item is { priceCents, qty }. Returns the sum of priceCents * qty over all items. An empty cart totals 0.',
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate([]), 0);
-          assert.equal(candidate([{ priceCents: 500, qty: 2 }]), 1000);
-          assert.equal(candidate([{ priceCents: 199, qty: 1 }, { priceCents: 250, qty: 3 }]), 949);
-        }
+        import { cartTotal } from './cartTotal.js';
+
+        describe('cartTotal', () => {
+          it('totals an empty cart as 0', () => assert.equal(cartTotal([]), 0));
+          it('multiplies price by quantity', () => assert.equal(cartTotal([{ priceCents: 500, qty: 2 }]), 1000));
+          it('sums every line, the first included', () => {
+            assert.equal(cartTotal([{ priceCents: 199, qty: 1 }, { priceCents: 250, qty: 3 }]), 949);
+          });
+        });
       `,
       candidates: [
         ['accepts the reduce implementation', '(items) => items.reduce((sum, it) => sum + it.priceCents * it.qty, 0)', true],
@@ -553,13 +618,19 @@ Hand-compute every expected value. If the suite computes 150 * 2 the same way th
       contract:
         'Candidate signature: applyDiscount(totalCents, percent) with percent an integer 0-100. Returns Math.round(totalCents * (100 - percent) / 100) — the discounted total in cents, rounded half-up to the nearest cent. percent 0 returns the total unchanged; percent 100 returns 0.',
       solution: code`
+        import { test } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate(1000, 0), 1000);
-          assert.equal(candidate(1000, 100), 0);
-          assert.equal(candidate(1000, 10), 900);
-          assert.equal(candidate(150, 33), 101);
-          assert.equal(candidate(999, 5), 949);
+        import { applyDiscount } from './applyDiscount.js';
+
+        const cases = [
+          ['0% keeps the total', 1000, 0, 1000],
+          ['100% makes it free', 1000, 100, 0],
+          ['10% off 1000 cents', 1000, 10, 900],
+          ['rounds half a cent up (100.5 → 101)', 150, 33, 101],
+          ['rounds 949.05 down to 949', 999, 5, 949],
+        ];
+        for (const [name, total, percent, expected] of cases) {
+          test(name, () => assert.equal(applyDiscount(total, percent), expected));
         }
       `,
       candidates: [
@@ -585,30 +656,39 @@ Hand-compute every expected value. If the suite computes 150 * 2 the same way th
       contract:
         'Candidate signature: receipt(items) where each item is { name, priceCents, qty }. Returns { lines, totalCents }: lines holds { name, lineTotal } per item in INPUT ORDER with lineTotal = priceCents * qty, and totalCents is the sum of the line totals. An empty cart returns { lines: [], totalCents: 0 }. Must not mutate items or the item objects.',
       solution: code`
+        import { describe, it, beforeEach } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          const items = [
-            { name: 'pen', priceCents: 150, qty: 2 },
-            { name: 'book', priceCents: 900, qty: 1 },
-            { name: 'apple', priceCents: 50, qty: 3 },
-          ];
-          const snapshot = structuredClone(items);
-          const result = candidate(items);
-          assert.deepStrictEqual(result, {
-            lines: [
-              { name: 'pen', lineTotal: 300 },
-              { name: 'book', lineTotal: 900 },
-              { name: 'apple', lineTotal: 150 },
-            ],
-            totalCents: 1350,
+        import { receipt } from './receipt.js';
+
+        describe('receipt', () => {
+          let items;
+          beforeEach(() => {
+            items = [
+              { name: 'pen', priceCents: 150, qty: 2 },
+              { name: 'book', priceCents: 900, qty: 1 },
+              { name: 'apple', priceCents: 50, qty: 3 },
+            ];
           });
-          assert.deepStrictEqual(items, snapshot);
-          assert.deepStrictEqual(candidate([]), { lines: [], totalCents: 0 });
-          assert.deepStrictEqual(candidate([{ name: 'pen', priceCents: 150, qty: 2 }]), {
-            lines: [{ name: 'pen', lineTotal: 300 }],
-            totalCents: 300,
+          it('lists lines in input order with their totals', () => {
+            assert.deepStrictEqual(receipt(items), {
+              lines: [
+                { name: 'pen', lineTotal: 300 },
+                { name: 'book', lineTotal: 900 },
+                { name: 'apple', lineTotal: 150 },
+              ],
+              totalCents: 1350,
+            });
           });
-        }
+          it('leaves the item objects untouched', () => {
+            const snapshot = structuredClone(items);
+            receipt(items);
+            assert.deepStrictEqual(items, snapshot);
+          });
+          it('handles an empty cart', () => assert.deepStrictEqual(receipt([]), { lines: [], totalCents: 0 }));
+          it('totals a single line', () => {
+            assert.deepStrictEqual(receipt([{ name: 'pen', priceCents: 150, qty: 2 }]), { lines: [{ name: 'pen', lineTotal: 300 }], totalCents: 300 });
+          });
+        });
       `,
       candidates: [
         ['accepts the map-plus-reduce implementation', "(items) => { const lines = items.map((it) => ({ name: it.name, lineTotal: it.priceCents * it.qty })); return { lines, totalCents: lines.reduce((s, l) => s + l.lineTotal, 0) }; }", true],

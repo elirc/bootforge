@@ -1,5 +1,6 @@
-import { lesson, module_, quiz, matchEx, stepsEx, code } from '../_lib.mjs';
-import { hunt, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { lesson, module_, quiz, matchEx, stepsEx, retrieve, code } from '../_lib.mjs';
+import { hunt, huntTest, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-ts';
 const M = 'typed-crud';
@@ -54,6 +55,8 @@ const dated: TaskRow = { ...row, due_at: '2026-03-01T17:00:00.000Z' };`;
 const mapperMd = `
 ## Mappers: where the database shape becomes the app's shape
 
+> **Recap** from [API types](/lesson/ts-apps/modeling/api-types): rows, domain objects and DTOs get separate types, and a mapper copies them field by field. This lesson reads such a mapper pair and hunts for the empty values that cross the boundary in the wrong form.
+
 Most typed CRUD backends keep **two** types for every table: the **row** (exactly what the database stores: snake_case, \`0/1\` for booleans, \`null\` for "no value", dates as strings) and the **domain object** (camelCase, real booleans, \`Date\`, empty string instead of null). Small mapper functions convert between them, and patch helpers apply partial updates. These functions are short, run on every request, and carry a surprising number of bugs. Read them with three questions:
 
 1. **Does every conversion have an inverse?** \`toRow(toTask(row))\` should give back the same row.
@@ -96,7 +99,16 @@ ${await traceViz({
 - Writing \`''\` where the database expects \`NULL\`, which breaks \`WHERE due_at IS NULL\`.
 `;
 
-const mapperHunts = await hunt(MAPPER, { lang: 'ts', prelude: ROW, skills: ['data-transformation'] }, [
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const MAPPER_DECOYS = [
+  { from: 'id: row.id,\n    title: row.title,', to: 'title: row.title,\n    id: row.id,' },
+  { from: "notes: task.notes === '' ? null : task.notes,", to: "notes: task.notes !== '' ? task.notes : null," },
+  { rename: ['next', 'copy'] },
+  { from: 'owner_id: task.ownerId,\n    version: task.version,', to: 'version: task.version,\n    owner_id: task.ownerId,' },
+  { from: 'a.title === b.title && a.notes === b.notes', to: 'a.notes === b.notes && a.title === b.title' },
+];
+
+const mapperHunts = await hunt(MAPPER, { lang: 'ts', prelude: ROW, skills: ['data-transformation'], decoys: MAPPER_DECOYS }, [
   { slug: 'spot-new-date-null', title: 'Undated tasks are due in 1970',
     from: 'dueAt: row.due_at ? new Date(row.due_at) : null,', to: 'dueAt: new Date(row.due_at as string),',
     prompt: 'Tasks without a due date show "Due 1 Jan 1970" and sort to the top of "overdue". Click the line that causes it.',
@@ -130,7 +142,75 @@ const mapperHunts = await hunt(MAPPER, { lang: 'ts', prelude: ROW, skills: ['dat
 ]);
 
 const mappers = lesson('mappers', 'DTOs, Mappers & Partial Updates', mapperMd, [
-  ...mapperHunts,
+  retrieve('ts-apps/modeling/row-domain-dto', mapperHunts.find((e) => e.id === 'spot-new-date-null')),
+  ...mapperHunts.filter((e) => e.id !== 'spot-new-date-null'),
+  await huntTest(mapperHunts, {
+    slug: 'test-mapper-empty-values', title: 'Write the tests: empty values across the boundary', difficulty: 2, tier: 'core', subject: 'mapper.js', exports: ['toTask', 'toRow'],
+    retrieves: 'testing-quality/test-design/test-boundaries',
+    bugs: [
+      { variant: 'spot-new-date-null', name: 'turns a missing due date into 1970' },
+      { variant: 'spot-empty-not-null', name: 'writes an empty string for no due date' },
+      { variant: 'spot-string-zero', name: 'reads the string "0" as done' },
+      { name: 'writes empty notes as an empty string', replace: ["notes: task.notes === '' ? null : task.notes,", 'notes: task.notes,'], hidden: true },
+    ],
+    prompt: 'The mapper\'s bugs live at the "empty" end of each column: `null` dates and notes, `0` and `"0"` flags. Write tests that feed `toTask` and `toRow` rows at those edges and check both directions. A row is `{ id, title, notes, done, due_at, owner_id, version }` with `notes` and `due_at` nullable and `done` stored as 0 or 1.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { toTask, toRow } from './mapper.js';
+
+      const row = { id: 7, title: 'Ship', notes: null, done: 0, due_at: null, owner_id: 3, version: 1 };
+
+      test('null columns read as empty and write back as null', () => {
+        const task = toTask(row);
+        assert.equal(task.dueAt, null);
+        assert.equal(task.notes, '');
+        assert.deepEqual(toRow(task), row);
+      });
+
+      test('done is true only for 1', () => {
+        assert.equal(toTask({ ...row, done: 1 }).done, true);
+        assert.equal(toTask({ ...row, done: '0' }).done, false);
+      });
+
+      test('a dated row round-trips exactly', () => {
+        const dated = { ...row, due_at: '2026-03-01T17:00:00.000Z' };
+        assert.deepEqual(toRow(toTask(dated)), dated);
+      });
+    `,
+    hints: ['What should `toTask` make of `due_at: null`, and what should `toRow` write back?', 'A round trip `toRow(toTask(row))` must give the same row.', 'Old rows store `done` as the string "0". Try it.'],
+    explanation: 'Every bug here is an "empty value" crossing the boundary in the wrong form: `null` becoming 1970, `""` instead of `null`, a truthy `"0"`. The round-trip test catches most of them at once, because a mapper pair must be an exact inverse; the edge rows make sure the round trip is tried where it breaks.',
+  }),
+  await huntTest(mapperHunts, {
+    slug: 'test-apply-patch', title: 'Write the tests: patches and dates', difficulty: 2, subject: 'mapper.js', exports: ['toTask', 'applyPatch', 'sameContent'],
+    retrieves: 'testing-quality/test-writing/suites-judged-by-bugs-caught',
+    bugs: [
+      { variant: 'spot-patch-undefined', name: 'writes undefined over a field' },
+      { variant: 'spot-date-identity', name: 'compares dates by identity' },
+      { name: 'does not bump the version', replace: ['return { ...next, version: task.version + 1 };', 'return next;'], hidden: true },
+    ],
+    prompt: 'Write tests for `applyPatch(task, patch)` and `sameContent(a, b)`: a patch whose fields may be present with the value `undefined` (the edit form sends every field), the version a patched task gets, and two tasks whose due dates are equal but are different `Date` objects. Build tasks with `toTask(row)`.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { toTask, applyPatch, sameContent } from './mapper.js';
+
+      const task = toTask({ id: 7, title: 'Ship', notes: null, done: 0, due_at: '2026-03-01T17:00:00.000Z', owner_id: 3, version: 1 });
+
+      test('an undefined field leaves the value alone, and the version moves', () => {
+        const next = applyPatch(task, { title: undefined, done: true });
+        assert.equal(next.title, 'Ship');
+        assert.equal(next.done, true);
+        assert.equal(next.version, 2);
+      });
+
+      test('equal dates in different objects are the same content', () => {
+        assert.equal(sameContent(task, { ...task, dueAt: new Date(task.dueAt.getTime()) }), true);
+      });
+    `,
+    hints: ['Send `{ title: undefined, done: true }`. What should the title be afterwards?', 'Compare a task with a copy whose `dueAt` is a new `Date` for the same instant.'],
+    explanation: 'The tests use the inputs the real callers produce: a form that sends every key, and a draft rebuilt from the server with fresh `Date` objects. Each assertion is cheap and names one promise (absent means unchanged, a write bumps the version, content compares instants), so each plausible bug fails one of them.',
+  }),
   fixEx({
     slug: 'fix-audit-diff', title: 'Fix: the audit log is noisy and wrong', difficulty: 3, language: 'ts', skills: ['code-reading', 'data-transformation'],
     prompt: 'Every task change is written to an audit log via `diffTask(before, after)`, which returns one entry per **changed content field**: `{ field, from, to }`. Users complain that the log lists `dueAt` as changed on every save, always shows a `version` entry, and once logged a field that had not changed at all. Fix `diffTask` so that:\n\n- only `title`, `notes`, `done` and `dueAt` are compared (never `id`, `ownerId` or `version`), in that order;\n- dates compare by instant, and `from`/`to` show dates as ISO strings (`null` stays `null`);\n- other values are shown as they are;\n- unchanged fields produce no entry.',
@@ -181,7 +261,7 @@ assert.deepStrictEqual(mod.diffTask(base, { ...base, ownerId: 9 }), []);`),
     slug: 'quiz-roundtrip', title: 'Is it a true inverse?', difficulty: 2, skills: ['code-reading', 'data-transformation'],
     reviewOf: ref('mappers', 'fix-audit-diff'),
     prompt: 'In the **original** mapper, which row does **not** survive `toRow(toTask(row))` unchanged?',
-    options: ['`notes: ""`: it comes back as `null`', '`notes: null`: it comes back as `""`', '`done: 1`: it comes back as `true`', '`due_at: null`: it comes back as 1970'],
+    options: ['`notes: ""`: it comes back as `null`', '`notes: null`: it comes back as the empty string', '`done: 1`: it comes back as the boolean `true`', '`due_at: null`: it comes back as 1970'],
     answer: 0,
     hints: ['`toTask` turns `null` notes into `""`. What does `toRow` turn `""` into?'],
     explanation: 'Both `null` and `""` notes map to the domain value `""`, and `toRow` writes `""` back as `null`. So a row that stored an empty string comes back as `NULL`. This is usually intended (one canonical "empty"), but it means the mapping is not a perfect round trip for that row. Reading mappers as a pair is how you find such cases.',
@@ -198,6 +278,7 @@ assert.deepStrictEqual(mod.diffTask(base, { ...base, ownerId: 9 }), []);`),
     ],
     explanation: 'These five are behind most mapper bugs. None of them is caught by TypeScript, because each one is a valid operation on the declared types.',
   }),
+  EXPLAIN_BACKS['typed-crud/mappers'],
 ]);
 
 // ---------------------------------------------------------------- lesson: validators
@@ -252,6 +333,8 @@ const RUN = `const run = (input: unknown) => console.log(JSON.stringify(createTa
 const validatorsMd = `
 ## Reading a schema library from the inside
 
+> **Recap** from [The validation pipeline](/lesson/fullstack-crud/integration/validation-pipeline): input is validated once, at the edge, against one spec that also yields the type. This lesson opens the validators themselves to see how each check, path and parsed value is produced.
+
 Many teams use a schema library (zod, valibot, yup) or a small home-grown one like the one below. Either way, the ideas are the same: small **validators** of type \`(input: unknown, path) => Result<T>\`, and **combinators** (\`optional\`, \`object\`, \`array\`) that build bigger validators out of smaller ones. Reading the inside of one makes every schema you read afterwards clearer:
 
 - Each validator **narrows** \`unknown\` to a real type and may **transform** it (\`str\` trims).
@@ -293,7 +376,15 @@ ${await traceViz({
 - Returning the **input** instead of the rebuilt value, which leaks unknown fields and skips transformations.
 `;
 
-const schemaHunts = await hunt(SCHEMA, { lang: 'ts', prelude: RUN, skills: ['crud-validation'] }, [
+const SCHEMA_DECOYS = [
+  { from: 'if (opts.min !== undefined && v < opts.min) return fail(path, `must be >= ${opts.min}`);\n  if (opts.max !== undefined && v > opts.max) return fail(path, `must be <= ${opts.max}`);',
+    to: 'if (opts.max !== undefined && v > opts.max) return fail(path, `must be <= ${opts.max}`);\n  if (opts.min !== undefined && v < opts.min) return fail(path, `must be >= ${opts.min}`);' },
+  { from: 'const errors: Record<string, string> = {};\n  const value: Record<string, unknown> = {};', to: 'const value: Record<string, unknown> = {};\n  const errors: Record<string, string> = {};' },
+  { from: 'v === undefined ? ok(undefined) : inner(v, path);', to: 'v !== undefined ? inner(v, path) : ok(undefined);' },
+  { from: "if (typeof v !== 'object' || v === null || Array.isArray(v))", to: "if (v === null || typeof v !== 'object' || Array.isArray(v))" },
+];
+
+const schemaHunts = await hunt(SCHEMA, { lang: 'ts', prelude: RUN, skills: ['crud-validation'], decoys: SCHEMA_DECOYS }, [
   { slug: 'spot-int-decimal', title: 'Priority 2.5',
     from: "if (typeof v !== 'number' || !Number.isInteger(v)) return fail(path, 'must be an integer');", to: "if (typeof v !== 'number') return fail(path, 'must be an integer');",
     prompt: 'The board crashes when it renders a task with `priority: 2.5`, which the API accepted. Click the line that causes it.',
@@ -321,7 +412,42 @@ const schemaHunts = await hunt(SCHEMA, { lang: 'ts', prelude: RUN, skills: ['cru
 ]);
 
 const validators = lesson('validators', 'Reading a Validation Library', validatorsMd, [
-  ...schemaHunts,
+  retrieve('fullstack-crud/integration/validate-at-the-edge', schemaHunts.find((e) => e.id === 'spot-return-input')),
+  ...schemaHunts.filter((e) => e.id !== 'spot-return-input'),
+  await huntTest(schemaHunts, {
+    slug: 'test-schema-errors', title: 'Write the tests: exact errors from a schema', difficulty: 2, tier: 'core', subject: 'validate.js', exports: ['createTask'],
+    retrieves: 'testing-quality/assertions/assert-the-error',
+    bugs: [
+      { variant: 'spot-int-decimal', name: 'accepts a decimal priority' },
+      { variant: 'spot-trim-before-length', name: 'length-checks the untrimmed title' },
+      { variant: 'spot-error-path', name: 'drops the dot from nested error paths' },
+      { variant: 'spot-return-input', name: 'returns the input instead of the parsed value', hidden: true },
+    ],
+    prompt: '`createTask(input, path)` (call it with `\'\'` as the path) returns `{ ok: true, value }` or `{ ok: false, errors }`, where `errors` maps a field path such as `assignee.id` to a message. Write tests that assert the **exact** result: which path, which message, and what the parsed value looks like. "It failed" is not enough: the form needs the right path to light up the right input.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { createTask } from './validate.js';
+
+      test('a decimal priority is a field error', () => {
+        assert.deepEqual(createTask({ title: 'A', priority: 2.5 }, ''), { ok: false, errors: { priority: 'must be an integer' } });
+      });
+
+      test('a blank title fails the minimum length', () => {
+        assert.deepEqual(createTask({ title: '   ' }, ''), { ok: false, errors: { title: 'at least 1 characters' } });
+      });
+
+      test('nested errors carry the full path', () => {
+        assert.deepEqual(createTask({ title: 'A', assignee: { id: 0 } }, ''), { ok: false, errors: { 'assignee.id': 'must be >= 1' } });
+      });
+
+      test('valid input comes back parsed and trimmed', () => {
+        assert.deepEqual(createTask({ title: '  Ship ', assignee: { id: 2, note: ' hi ' } }, ''), { ok: true, value: { title: 'Ship', assignee: { id: 2, note: 'hi' } } });
+      });
+    `,
+    hints: ['Use `assert.deepEqual` on the whole result, errors included.', 'Which inputs are just past each rule: 2.5, three spaces, a nested id of 0?', 'Check the success value too: is it the parsed (trimmed) data?'],
+    explanation: 'Asserting the whole result pins three things at once: that the input failed, under which path, and with which message. Checking only `ok === false` passes against the path bug, and checking only the status of a valid input passes against "return the input". Exact expected objects are short here, so there is no reason to assert less.',
+  }),
   await tracedOut({
     slug: 'trace-schema-results', title: 'Four bodies, four results', difficulty: 2, language: 'ts', skills: ['code-reading', 'crud-validation'],
     prompt: 'Using a trimmed copy of the lesson\'s library, predict the four results.',
@@ -389,7 +515,7 @@ const validators = lesson('validators', 'Reading a Validation Library', validato
       t('valid items are transformed', has('array') + `assert.deepStrictEqual(mod.array(mod.str())([' a ', 'b'], 'tags'), { ok: true, value: ['a', 'b'] });`),
       t('not an array', `assert.deepStrictEqual(mod.array(mod.str())('a,b', 'tags'), { ok: false, errors: { tags: 'must be an array' } }); assert.deepStrictEqual(mod.array(mod.str())({}, ''), { ok: false, errors: { '(root)': 'must be an array' } });`),
       t('every item error, with index paths', `assert.deepStrictEqual(mod.array(mod.str())(['ok', '', 3], 'tags'), { ok: false, errors: { 'tags.1': 'must be a non-empty string', 'tags.2': 'must be a non-empty string' } }); assert.deepStrictEqual(mod.array(mod.str())([''], ''), { ok: false, errors: { '0': 'must be a non-empty string' } });`),
-      t('max items', `assert.deepStrictEqual(mod.array(mod.str(), { max: 2 })(['a', 'b', 'c'], 'tags'), { ok: false, errors: { tags: 'at most 2 items' } }); assert.equal(mod.array(mod.str(), { max: 2 })([], 'tags').ok, true);`),
+      t('max items', `assert.deepStrictEqual(mod.array(mod.str(), { max: 2 })(['a', 'b', 'c'], 'tags'), { ok: false, errors: { tags: 'at most 2 items' } }); assert.equal(mod.array(mod.str(), { max: 2 })([], 'tags').ok, true); assert.deepStrictEqual(mod.array(mod.str(), { max: 2 })(['a', 'b'], 'tags'), { ok: true, value: ['a', 'b'] });`),
     ],
     hints: ['Follow the style of `object`: check the container, then run the inner validator per element and collect errors.', 'Collect the inner **values** into a new array, so trimming applies.'],
     explanation: 'Combinators all have the same shape: check the container type, delegate to the inner validator with an extended path, collect every error, and rebuild the value from the inner results. Once you can write one, you can read any schema library\'s source.',
@@ -398,11 +524,12 @@ const validators = lesson('validators', 'Reading a Validation Library', validato
     slug: 'quiz-optional-null', title: 'optional() and null', difficulty: 2, skills: ['code-reading', 'crud-validation'],
     reviewOf: ref('validators', 'fix-array-validator'),
     prompt: 'A client sends `{ "title": "x", "priority": null }` to the lesson\'s `createTask` schema. What is the result?',
-    options: ['An error: `priority` "must be an integer"', '`ok`, with no `priority` key, since `optional` treats `null` as absent', '`ok`, with `priority: null`', 'An error: unknown field `priority`'],
+    options: ['An error: `priority` "must be an integer"', '`ok`, with no `priority` key, since `optional` treats `null` as absent', '`ok`, with `priority: null` kept in the value', 'An error: unknown field `priority`'],
     answer: 0,
     hints: ['Which values does `optional` treat as absent?'],
     explanation: '`optional` short-circuits only on `undefined`, so `null` is passed to `int()`, which rejects it. Whether `null` should mean "absent", "clear" or "invalid" is an API design decision. The code tells you which one this API made.',
   }),
+  EXPLAIN_BACKS['typed-crud/validators'],
 ]);
 
 // ---------------------------------------------------------------- lesson: service layer
@@ -454,6 +581,8 @@ const outsider: User = { id: 200, role: 'member', teamId: 20 };`;
 const serviceMd = `
 ## The service layer: where authorization actually lives
 
+> **Recap** from [The service layer](/lesson/fullstack-crud/integration/service-layer): services hold the business rules and return domain codes for expected failures. Here you read a typed service and check the order and the mapping of those failures.
+
 In a well-structured CRUD backend, HTTP handlers stay thin. They parse the request, call a **service function**, and turn its result into a status code. The service is where the rules live: *who can see this, who can change it, which states allow which changes.* With typed \`Result\`s, every way a call can fail is visible in its signature, and one function (\`toHttp\`) maps failures to HTTP statuses.
 
 When you read a service, check the **order** of the guards:
@@ -497,7 +626,14 @@ ${await traceViz({
 - Checking the state (archived) before the permission, which tells unauthorized users about the record's state.
 `;
 
-const serviceHunts = await hunt(SERVICE, { lang: 'ts', prelude: USERS, skills: ['authorization'] }, [
+const SERVICE_DECOYS = [
+  { from: "if (user.role === 'admin') return user.teamId === task.teamId;", to: "if (user.role === 'admin') return task.teamId === user.teamId;" },
+  { from: 'tasks.set(id, next);', to: 'tasks.set(next.id, next);' },
+  { from: '{ not_found: 404, forbidden: 403, conflict: 409 }', to: '{ forbidden: 403, not_found: 404, conflict: 409 }' },
+  { from: 'return r.ok ? { status: 200, body: r.value } : { status: STATUS[r.error.code], body: { error: r.error } };', to: 'return !r.ok ? { status: STATUS[r.error.code], body: { error: r.error } } : { status: 200, body: r.value };' },
+];
+
+const serviceHunts = await hunt(SERVICE, { lang: 'ts', prelude: USERS, skills: ['authorization'], decoys: SERVICE_DECOYS }, [
   { slug: 'spot-tenant-scope', title: 'Other teams can read our tasks',
     from: 'if (!task || task.teamId !== user.teamId) return', to: 'if (!task) return',
     prompt: 'A penetration test shows that a user from team 20 can **read** team 10\'s task 1 (`GET /tasks/1` → 200), and gets 403 rather than 404 when trying to rename it. Click the line that causes it.',
@@ -525,15 +661,77 @@ const serviceHunts = await hunt(SERVICE, { lang: 'ts', prelude: USERS, skills: [
 ]);
 
 const services = lesson('services', 'Service Layer: Authorization & Typed Errors', serviceMd, [
-  ...serviceHunts,
+  retrieve('fullstack-crud/integration/service-layer', serviceHunts.find((e) => e.id === 'spot-forbidden-401')),
+  ...serviceHunts.filter((e) => e.id !== 'spot-forbidden-401'),
+  await huntTest(serviceHunts, {
+    slug: 'test-service-errors', title: 'Write the tests: typed errors and their statuses', difficulty: 2, tier: 'core', subject: 'service.js', exports: ['getTask', 'renameTask', 'toHttp'],
+    retrieves: 'testing-quality/assertions/assert-the-error',
+    bugs: [
+      { variant: 'spot-tenant-scope', name: 'lets other teams read a task' },
+      { variant: 'spot-member-edit', name: 'lets any teammate rename' },
+      { variant: 'spot-forbidden-401', name: 'maps forbidden to 401' },
+      { name: 'renames archived tasks', replace: ["  if (found.value.archived) return { ok: false, error: { code: 'conflict', message: 'archived tasks are read-only' } };\n", ''], hidden: true },
+    ],
+    prompt: 'The service returns typed failures (`{ ok: false, error: { code, message } }`) and `toHttp` maps each code to a status. The module starts with task 1 (team 10, owner 100, "Q3 plan"), task 2 (team 10, owner 101, archived) and task 3 (team 20); every test in your file shares that state. Users are `{ id, role: "member" | "admin", teamId }`. Write tests that assert **which** error each case produces: its code and its HTTP status.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { getTask, renameTask, toHttp } from './service.js';
+
+      const lee = { id: 101, role: 'member', teamId: 10 };
+      const outsider = { id: 200, role: 'member', teamId: 20 };
+
+      test('another team gets not_found, never the task', () => {
+        assert.deepEqual(getTask(outsider, 1), { ok: false, error: { code: 'not_found', message: 'task 1 not found' } });
+      });
+
+      test('a teammate who does not own the task is forbidden: 403', () => {
+        const res = toHttp(renameTask(lee, 1, 'x'));
+        assert.equal(res.status, 403);
+        assert.equal(res.body.error.code, 'forbidden');
+      });
+
+      test('an archived task is a conflict: 409', () => {
+        assert.equal(toHttp(renameTask(lee, 2, 'x')).status, 409);
+      });
+    `,
+    hints: ['Which user may see task 1 but not rename it?', 'Assert the error code and the status, not just `ok: false`.', 'Task 2 is archived and owned by user 101.'],
+    explanation: 'Each failure has a precise identity (`not_found`, `forbidden`, `conflict`) and a status the client acts on, so the tests assert both. A test that only checks `ok === false` would pass if a teammate got `not_found` instead of `forbidden`, or if `forbidden` became a 401 that logs the user out.',
+  }),
+  await huntTest(serviceHunts, {
+    slug: 'test-rename-result', title: 'Write the tests: what a rename returns', difficulty: 2, subject: 'service.js', exports: ['getTask', 'renameTask'],
+    retrieves: 'testing-quality/test-writing/suites-judged-by-bugs-caught',
+    bugs: [
+      { variant: 'spot-mutate-found', name: 'writes into the task that getTask returned' },
+      { name: 'stores the title untrimmed', replace: ['title: title.trim()', 'title'], hidden: true },
+    ],
+    prompt: 'The audit log compares the task before a rename with the task after it. Write tests that pin what `renameTask` returns and what it leaves alone: an earlier `getTask` result keeps the old title, the stored title is trimmed, and a later `getTask` sees the new one. User `{ id: 100, role: "member", teamId: 10 }` owns task 1 ("Q3 plan").',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { getTask, renameTask } from './service.js';
+
+      const kim = { id: 100, role: 'member', teamId: 10 };
+
+      test('a rename leaves earlier reads untouched and stores the trimmed title', () => {
+        const before = getTask(kim, 1);
+        const after = renameTask(kim, 1, '  Q4 plan ');
+        assert.equal(before.value.title, 'Q3 plan');
+        assert.equal(after.value.title, 'Q4 plan');
+        assert.equal(getTask(kim, 1).value.title, 'Q4 plan');
+      });
+    `,
+    hints: ['Keep the result of `getTask` from before the rename and look at it afterwards.', 'Rename with surrounding spaces.'],
+    explanation: 'The aliasing bug never shows in the rename\'s own result, only in a value read earlier, so the test must hold on to that earlier read. One scenario with a before/after comparison and a padded title catches both bugs; a suite that only checks "the rename returned ok" catches neither.',
+  }),
   stepsEx({
     slug: 'walk-guard-order', title: 'Why the guard order matters', skills: ['code-reading', 'authorization'],
     prompt: 'A teammate proposes moving the archived check in `renameTask` **above** the permission check, "because it is cheaper". Evaluate the change by reading.',
     steps: [
       { text: 'With the proposed order, Lee (not the owner) renames archived task 2, which belongs to a teammate.',
-        question: 'What does Lee get back with the new order?', options: ['409 "archived tasks are read-only"', '403', '404', '200'], answer: 0 },
+        question: 'What does Lee get back with the new order?', options: ['409 "archived tasks are read-only"', '403 "you cannot edit this task", as before', '404 "task 2 not found"', '200, and the title is changed'], answer: 0 },
       { text: 'Lee now learns that task 2 is archived, a fact about a record they are not allowed to edit. With the original order they get 403, which reveals nothing about state.',
-        question: 'Which principle does the original order follow?', options: ['Check existence (scoped), then permission, then state', 'Cheapest check first', 'State first, so the error is most specific', 'Order does not matter in pure functions'], answer: 0 },
+        question: 'Which principle does the original order follow?', options: ['Check existence (scoped), then permission, then state', 'Cheapest check first, so most requests stop early', 'State first, so the error message is as specific as possible', 'Order does not matter in pure functions'], answer: 0 },
       { text: 'Guards go from "may you know it exists?" to "may you act on it?" to "can it be acted on now?". Each step leaks only what the caller is entitled to learn. Here, "cheaper" is not a reason to reorder: both checks are field reads.' },
     ],
     explanation: 'Guard order is a security decision disguised as code style. Reading a service, check that each failure reveals only information the caller is already allowed to have.',
@@ -547,6 +745,7 @@ const services = lesson('services', 'Service Layer: Authorization & Typed Errors
     hints: ['Admins are scoped to their own team too.', 'Kim does not own task 2, and the permission check comes before the archived check.'],
     explanation: 'The admin of team 10 can\'t see team 20\'s task 3 (404), but can rename team 10\'s task 1 (200). Kim fails the permission check on Lee\'s task 2 before the archived check is reached (403). The outsider owns task 3 (200), and task 99 does not exist (404).',
   }),
+  EXPLAIN_BACKS['typed-crud/services'],
 ]);
 
 export default module_(M, 'Typed CRUD: Mappers, Validators & Services', [mappers, validators, services]);

@@ -12,21 +12,25 @@ import liftingState from './13-react-state/lifting-state.mjs';
 import systemsView from './13-react-state/systems-view.mjs';
 import practiceLab from './13-react-state/practice-lab.mjs';
 import components from './13-react-state/components.mjs';
+import explain from './13-react-state/explain.mjs';
+import appPatterns from './13-react-state/app-patterns.mjs';
+import refsAndFocus from './13-react-state/refs-and-focus.mjs';
+import { applyR2 } from './13-react-state/r2.mjs';
 
-/** Appends each lesson's real-component exercises (components.mjs) after its existing ones. */
-function withComponents(spec) {
+/** Appends each lesson's real-component exercises (components.mjs), then its explain-back item (explain.mjs). */
+function withComponents(spec, maps = [components, explain]) {
   const used = new Set();
   const modules = spec.modules.map((m) => ({
     ...m,
     lessons: m.lessons.map((l) => {
-      const extra = components[l.id];
-      if (!extra) return l;
+      const extra = maps.flatMap((map) => map[l.id] ?? []);
+      if (!extra.length) return l;
       used.add(l.id);
       for (const ex of extra) if (l.exercises.some((e) => e.id === ex.id)) throw new Error(`components.mjs: duplicate slug ${l.id}/${ex.id}`);
       return { ...l, exercises: [...l.exercises, ...extra] };
     }),
   }));
-  for (const id of Object.keys(components)) if (!used.has(id)) throw new Error(`components.mjs: unknown lesson ${id}`);
+  for (const map of maps) for (const id of Object.keys(map)) if (!used.has(id)) throw new Error(`unknown lesson ${id} in a per-lesson exercise map`);
   return { ...spec, modules };
 }
 
@@ -35,7 +39,7 @@ const course = withComponents({
   order: 13,
   title: 'React State & Effects',
   description:
-    'How state updates really work — immutable updates, reducers, derived data, effects with cleanup, fetch lifecycles, and lifting state for one-way data flow.',
+    'How state updates really work: immutable updates, reducers, derived data, effects with cleanup, fetch lifecycles and lifting state, then routing with React Router, server state with TanStack Query, and React 19 form actions.',
   modules: [
     module_('state-mechanics', 'State Mechanics', [
       warmupBridge,
@@ -49,43 +53,42 @@ const course = withComponents({
       cleanupLifecycle,
       fetchLifecycle,
       liftingState,
-      systemsView,
+      refsAndFocus,
     ]),
+    module_('app-patterns', 'Routing, Server State & React 19', [...appPatterns, systemsView]),
     practiceLab,
   ],
 });
 
 // Concept-skill tags (cross-course review threads) and designated review alternates.
 // Every difficulty-3 challenge has exactly one alternate in its own lesson.
-export default applyMeta(course, {
+export default applyR2(applyMeta(course, {
   skills: {
     'usestate-semantics': {
       closures: ['quiz-double-set', 'quiz-stale-interval', 'quiz-not-immediate', 'output-stale-closure-sim', 'updater-append-factory', 'updater-cap-factory'],
-      immutability: ['quiz-replace-not-merge', 'updater-append-factory', 'merge-patch', 'set-field', 'updater-mark-seen', 'updater-push-recent'],
+      immutability: ['quiz-replace-not-merge', 'updater-append-factory', 'merge-patch', 'set-field', 'updater-push-recent'],
       reducers: ['resolve-update', 'apply-updaters', 'simulate-batch-challenge'],
     },
     'immutable-updates': {
       immutability: [
-        'quiz-why-new-ref', 'quiz-mutators', 'output-shallow-spread', 'add-item', 'prepend-item', 'remove-by-id', 'update-by-id',
-        'toggle-done', 'update-nested', 'remove-key', 'insert-at', 'replace-at', 'move-item', 'toggle-tag', 'increment-qty',
-        'sorted-view', 'add-unique', 'mark-all-done', 'clear-done', 'increment-matching', 'rename-project', 'keep-last-n',
-        'reversed-view', 'merge-server-items', 'spot-the-mutation', 'quiz-memo-skip', 'immutable-challenge',
+        'quiz-why-new-ref', 'quiz-mutators', 'output-shallow-spread', 'add-item', 'remove-by-id', 'update-by-id',
+        'update-nested', 'move-item', 'toggle-tag', 'increment-qty',
+        'rename-project', 'merge-server-items', 'spot-the-mutation', 'quiz-memo-skip', 'immutable-challenge',
       ],
-      'data-transformation': ['merge-server-items', 'increment-matching'],
+      'data-transformation': ['merge-server-items'],
       reducers: ['spot-the-mutation'],
     },
     reducers: {
       reducers: [
         'quiz-reducer-signature', 'quiz-unknown-action', 'output-dispatch-trace', 'cart-add', 'cart-full', 'wizard-reducer',
-        'init-state', 'quiz-mutate-return-state', 'fix-broken-reducer', 'run-actions', 'counter-reducer', 'modal-reducer',
-        'tabs-reducer', 'quiz-action-shape', 'output-reducer-identity', 'quiz-when-usereducer', 'undo-challenge',
+        'init-state', 'quiz-mutate-return-state', 'fix-broken-reducer', 'run-actions', 'counter-reducer', 'quiz-action-shape', 'output-reducer-identity', 'quiz-when-usereducer', 'undo-challenge',
       ],
       immutability: ['cart-add', 'cart-full', 'fix-broken-reducer', 'quiz-mutate-return-state', 'undo-challenge'],
     },
     'derived-state': {
       'data-transformation': [
         'select-cart-total', 'select-overdue', 'select-group-by-status', 'select-totals-by-cat', 'select-cheapest-in-stock',
-        'select-week-max', 'select-breadcrumbs', 'select-completion', 'visible-todos', 'sorted-filtered-view', 'derived-challenge',
+        'select-breadcrumbs', 'select-completion', 'visible-todos', 'sorted-filtered-view', 'derived-challenge',
       ],
       memoization: ['quiz-usememo-is-cache', 'memoize-last', 'quiz-memo-defeated'],
       pagination: ['derived-challenge'],
@@ -96,18 +99,16 @@ export default applyMeta(course, {
       'async-control-flow': ['quiz-cleanup-fetch', 'quiz-async-effect'],
     },
     'fetch-lifecycle': {
-      reducers: ['output-fetch-trace', 'fetch-request', 'fetch-retry', 'fetch-success', 'fetch-failure', 'fetch-reset', 'fetch-unknown', 'keep-previous-data'],
-      'discriminated-unions': ['quiz-union-vs-booleans', 'fetch-success', 'render-status', 'can-fetch', 'data-or-default', 'keep-previous-data'],
+      reducers: ['output-fetch-trace', 'fetch-request', 'keep-previous-data'],
+      'discriminated-unions': ['quiz-union-vs-booleans', 'render-status', 'can-fetch', 'data-or-default', 'keep-previous-data'],
       'async-control-flow': ['quiz-race-fix', 'async-load-success', 'latest-guard', 'race-challenge', 'with-timeout', 'quiz-effect-cleanup-ignore'],
       caching: ['dedupe-key'],
     },
     'lifting-state': {
       'react-rendering': [
-        'output-callback-up', 'labeled-counter-el', 'badge-component', 'list-view', 'user-card-conditional', 'layout-slots',
-        'quiz-keys', 'todo-item-callback', 'find-first-by-type', 'stepper-component', 'temperature-pair', 'find-element',
-        'filterable-list-challenge',
+        'output-callback-up', 'quiz-keys', 'todo-item-callback', 'stepper-component', 'temperature-pair', 'filterable-list-challenge',
       ],
-      recursion: ['find-first-by-type', 'find-element'],
+      recursion: [],
       reducers: ['filterable-list-challenge'],
     },
   },
@@ -122,4 +123,4 @@ export default applyMeta(course, {
     'systems-view': { 'plan-fetches': 'client-timeline-challenge' },
     'lifting-state': { 'temperature-pair': 'filterable-list-challenge', 'fix-presence-effect': 'review-component-refactor' },
   },
-});
+}));

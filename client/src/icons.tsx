@@ -61,6 +61,7 @@ export function Icon({ name, size = 20, className }: { name: IconName; size?: nu
 const METHOD_ICONS: Record<string, IconName> = {
   code: 'code', quiz: 'quiz', output: 'output', flashcard: 'flashcard', parsons: 'parsons',
   fill: 'fill', spot: 'spot', match: 'match', steps: 'steps', written: 'written',
+  trace: 'output', estimate: 'progress', review: 'written', branch: 'path', diagram: 'projects',
 };
 
 export function MethodIcon({ type, size = 18, className }: { type: string; size?: number; className?: string }) {

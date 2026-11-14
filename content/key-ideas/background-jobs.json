@@ -1,0 +1,584 @@
+{
+  "course": "background-jobs",
+  "modules": {
+    "foundations": [
+      {
+        "id": "background-jobs/foundations/when-to-background",
+        "idea": "Move work out of the request when it is slow, can fail independently or must retry (email, exports, webhooks); the request answers 202 with a job id.",
+        "why": "Synchronous email and export calls are a top cause of slow, flaky endpoints.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/foundations/request-vs-job"
+        ],
+        "exercises": [
+          "background-jobs/foundations/request-vs-job/where-to-run",
+          "background-jobs/foundations/request-vs-job/jobs-for-event",
+          "background-jobs/foundations/request-vs-job/quiz-what-to-defer",
+          "background-jobs/foundations/request-vs-job/spot-enqueue-before-insert",
+          "background-jobs/foundations/request-vs-job/worked-defer-email",
+          "background-jobs/foundations/request-vs-job/make-job",
+          "background-jobs/foundations/request-vs-job/signup-handler",
+          "background-jobs/foundations/request-vs-job/parsons-signup-enqueue"
+        ],
+        "laterCourses": [
+          "design-mock-loops/bulk-io",
+          "architecture-decisions/communication"
+        ]
+      },
+      {
+        "id": "background-jobs/foundations/payload-carries-ids",
+        "idea": "A job payload carries ids and a version, not copies of records, so the handler acts on current state when it runs.",
+        "why": "Stale payloads send emails about data that already changed.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "background-jobs/foundations/request-vs-job"
+        ],
+        "exercises": [
+          "background-jobs/foundations/request-vs-job/explain-when-to-background",
+          "background-jobs/foundations/request-vs-job/to-job-payload",
+          "background-jobs/foundations/request-vs-job/signup-handler",
+          "background-jobs/foundations/request-vs-job/card-ids-not-objects",
+          "background-jobs/foundations/request-vs-job/deduping-queue",
+          "background-jobs/foundations/request-vs-job/job-registry"
+        ],
+        "laterCourses": [
+          "read-node/handlers-workers"
+        ]
+      },
+      {
+        "id": "background-jobs/foundations/job-state-machine",
+        "idea": "A job is a record with explicit states (queued, running, succeeded, failed, dead), allowed transitions, attempts and timestamps.",
+        "why": "Without states you cannot answer \"where is my export?\" or retry safely.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/foundations/job-lifecycle"
+        ],
+        "exercises": [
+          "background-jobs/foundations/job-lifecycle/can-transition",
+          "background-jobs/foundations/job-lifecycle/trace-job-events",
+          "background-jobs/foundations/job-lifecycle/apply-event",
+          "background-jobs/foundations/job-lifecycle/spot-attempts-on-success",
+          "background-jobs/foundations/job-lifecycle/output-status-trace",
+          "background-jobs/foundations/job-lifecycle/worked-trace-attempts",
+          "background-jobs/foundations/job-lifecycle/match-states",
+          "background-jobs/foundations/job-lifecycle/job-store",
+          "background-jobs/foundations/job-lifecycle/explain-job-states"
+        ],
+        "laterCourses": [
+          "crud-updates/json-patch",
+          "read-node/handlers-workers"
+        ]
+      }
+    ],
+    "queues-workers": [
+      {
+        "id": "background-jobs/queues-workers/leases-mean-twice",
+        "idea": "Workers claim jobs with a lease (visibility timeout); an expired lease returns the job to the queue, so any handler can run twice.",
+        "why": "At-least-once is the real-world default (SQS, BullMQ, pg-boss).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/queues-workers/in-memory-queue"
+        ],
+        "exercises": [
+          "background-jobs/queues-workers/in-memory-queue/lease-queue",
+          "background-jobs/queues-workers/in-memory-queue/review-lease-queue",
+          "background-jobs/queues-workers/in-memory-queue/worked-lease-tokens",
+          "background-jobs/queues-workers/in-memory-queue/parsons-reserve",
+          "background-jobs/queues-workers/in-memory-queue/job-queue",
+          "background-jobs/queues-workers/in-memory-queue/explain-leases",
+          "background-jobs/practice-lab/spot-the-bug/spot-lab-late-ack"
+        ],
+        "laterCourses": [
+          "read-node/handlers-workers",
+          "distributed-data/delivery-sagas"
+        ]
+      },
+      {
+        "id": "background-jobs/queues-workers/atomic-claim",
+        "idea": "Claim a job in one atomic statement (UPDATE ... WHERE status = 'queued' ... RETURNING, or SKIP LOCKED) so two workers never take the same job.",
+        "why": "Check-then-claim races double-send emails.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/queues-workers/worker-loop"
+        ],
+        "exercises": [
+          "background-jobs/queues-workers/worker-loop/claim-next-job",
+          "background-jobs/queues-workers/worker-loop/explain-atomic-claim",
+          "background-jobs/outbox-observability/transactional-outbox/claim-batch",
+          "background-jobs/outbox-observability/transactional-outbox/fill-claim-sql",
+          "background-jobs/scheduling/next-run/claim-run-sql"
+        ],
+        "laterCourses": [
+          "distributed-data/isolation-locking",
+          "read-node/handlers-workers"
+        ]
+      },
+      {
+        "laterCourses": [
+          "read-node/handlers-workers"
+        ],
+        "id": "background-jobs/queues-workers/drain-on-shutdown",
+        "idea": "On shutdown a worker stops claiming, lets in-flight jobs finish within a deadline, then exits, so a deploy neither double-runs nor strands leased jobs.",
+        "why": "Killed workers leave jobs leased until timeout, then run them again; every deploy becomes a burst of duplicates.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/queues-workers/worker-loop"
+        ],
+        "exercises": [
+          "background-jobs/queues-workers/worker-loop/graceful-worker",
+          "background-jobs/queues-workers/worker-loop/poll-loop",
+          "background-jobs/queues-workers/worker-loop/parsons-poll-loop",
+          "background-jobs/queues-workers/worker-loop/card-graceful-shutdown",
+          "background-jobs/practice-lab/spot-the-bug/spot-lab-exit-when-idle"
+        ]
+      },
+      {
+        "id": "background-jobs/queues-workers/bounded-fair-concurrency",
+        "idea": "Bound concurrency per worker and per tenant so one large customer cannot starve the rest.",
+        "why": "Noisy-neighbour queues are a standard SaaS incident.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/queues-workers/concurrency-limits"
+        ],
+        "exercises": [
+          "background-jobs/queues-workers/concurrency-limits/semaphore",
+          "background-jobs/queues-workers/concurrency-limits/schedule-with-limits",
+          "background-jobs/queues-workers/concurrency-limits/spot-release-not-finally",
+          "background-jobs/queues-workers/concurrency-limits/pick-next-per-key",
+          "background-jobs/queues-workers/concurrency-limits/round-robin",
+          "background-jobs/queues-workers/concurrency-limits/keyed-pool",
+          "background-jobs/queues-workers/concurrency-limits/worked-pool-timing",
+          "background-jobs/queues-workers/concurrency-limits/map-limit",
+          "background-jobs/queues-workers/concurrency-limits/explain-concurrency-limits"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale",
+          "design-mock-loops/bulk-io"
+        ],
+        "aliases": [
+          "realtime-events/job-queues/concurrency-and-priority"
+        ]
+      }
+    ],
+    "retries-failures": [
+      {
+        "id": "background-jobs/retries-failures/retry-transient-with-jitter",
+        "idea": "A job retry is data on the job: record the failure and reschedule it (runAt from backoff) instead of sleeping, bounded by max attempts and a deadline.",
+        "why": "A sleeping worker holds a slot and loses the retry on deploy; without a deadline, jobs retry long after they stopped mattering.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "background-jobs/retries-failures/backoff"
+        ],
+        "exercises": [
+          "background-jobs/retries-failures/backoff/spot-backoff-exponent",
+          "background-jobs/retries-failures/backoff/worked-retry-window",
+          "background-jobs/retries-failures/backoff/parsons-next-delay",
+          "background-jobs/retries-failures/backoff/retry-with-backoff",
+          "background-jobs/retries-failures/backoff/retry-policy",
+          "background-jobs/retries-failures/dead-letters/handle-failure"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries",
+          "design-follow-ups/failure"
+        ]
+      },
+      {
+        "laterCourses": [
+          "api-integrations/errors-retries",
+          "design-follow-ups/failure"
+        ],
+        "id": "background-jobs/retries-failures/breakers-stop-retry-storms",
+        "idea": "Backoff spreads retries but does not reduce them: a retry budget or circuit breaker cuts total retry volume when a dependency is down.",
+        "why": "In an outage every job fails at once, and per-job retries alone keep the provider down.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/retries-failures/backoff"
+        ],
+        "exercises": [
+          "background-jobs/retries-failures/backoff/circuit-breaker",
+          "background-jobs/retries-failures/backoff/retry-budget",
+          "background-jobs/retries-failures/backoff/explain-retry-storm",
+          "background-jobs/retries-failures/dead-letters/branch-dlq-spike"
+        ]
+      },
+      {
+        "id": "background-jobs/retries-failures/dead-letter-replayable",
+        "idea": "After max attempts a job moves to a dead-letter queue with its error, where it can be inspected and replayed.",
+        "why": "Silent drops lose customer work; DLQs make failure visible.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/retries-failures/dead-letters"
+        ],
+        "exercises": [
+          "background-jobs/retries-failures/dead-letters/classify-error",
+          "background-jobs/retries-failures/dead-letters/quiz-poison",
+          "background-jobs/retries-failures/dead-letters/spot-redrive-attempts",
+          "background-jobs/retries-failures/dead-letters/match-error-actions",
+          "background-jobs/retries-failures/dead-letters/dead-letter-queue",
+          "background-jobs/retries-failures/dead-letters/group-dead-letters",
+          "background-jobs/retries-failures/dead-letters/plan-redrive",
+          "background-jobs/retries-failures/dead-letters/worked-poison-triage",
+          "background-jobs/retries-failures/dead-letters/explain-dead-letters"
+        ],
+        "laterCourses": [
+          "design-follow-ups/operability"
+        ],
+        "aliases": [
+          "realtime-events/job-queues/retry-then-dead-letter"
+        ]
+      },
+      {
+        "id": "background-jobs/retries-failures/idempotent-handlers",
+        "idea": "Because delivery is at-least-once, handlers are idempotent: dedupe on a key or make the effect conditional on current state.",
+        "why": "The core correctness rule for any queue consumer. (Owner of idempotency: see the audit.)",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/retries-failures/idempotent-handlers"
+        ],
+        "exercises": [
+          "background-jobs/retries-failures/idempotent-handlers/stable-key",
+          "background-jobs/retries-failures/idempotent-handlers/quiz-at-least-once",
+          "background-jobs/retries-failures/idempotent-handlers/spot-mark-before-effect",
+          "background-jobs/retries-failures/idempotent-handlers/with-idempotency",
+          "background-jobs/retries-failures/idempotent-handlers/process-once-sql",
+          "background-jobs/retries-failures/idempotent-handlers/apply-in-order",
+          "background-jobs/retries-failures/idempotent-handlers/output-double-credit",
+          "background-jobs/retries-failures/idempotent-handlers/reconcile-charges",
+          "background-jobs/retries-failures/idempotent-handlers/worked-idempotent-charge",
+          "background-jobs/retries-failures/idempotent-handlers/explain-idempotent-handler"
+        ],
+        "laterCourses": [
+          "api-integrations/errors-retries",
+          "read-node/crud-ops",
+          "design-follow-ups/correctness",
+          "system-design-fundamentals/async-queues/delivery-outbox"
+        ],
+        "aliases": [
+          "realtime-events/job-queues/at-least-once-idempotent",
+          "system-design-fundamentals/async-queues/idempotent-consumers"
+        ]
+      }
+    ],
+    "scheduling": [
+      {
+        "laterCourses": [],
+        "id": "background-jobs/scheduling/cron-fields",
+        "idea": "A cron expression is minute, hour, day of month, month and day of week; two restricted day fields match with OR, and expressions are validated when saved.",
+        "why": "Misread cron fires on the wrong days, and an invalid schedule fails silently until someone notices a missing report.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/scheduling/cron-parsing"
+        ],
+        "exercises": [
+          "background-jobs/scheduling/cron-parsing/parse-field",
+          "background-jobs/scheduling/cron-parsing/quiz-cron-meaning",
+          "background-jobs/scheduling/cron-parsing/spot-range-exclusive",
+          "background-jobs/scheduling/cron-parsing/match-cron",
+          "background-jobs/scheduling/cron-parsing/output-expand-field",
+          "background-jobs/scheduling/cron-parsing/parse-cron",
+          "background-jobs/scheduling/cron-parsing/validate-cron",
+          "background-jobs/scheduling/cron-parsing/matches-cron",
+          "background-jobs/scheduling/cron-parsing/worked-parse-cron",
+          "background-jobs/scheduling/cron-parsing/explain-cron"
+        ]
+      },
+      {
+        "id": "background-jobs/scheduling/missed-overlap-zone",
+        "idea": "A schedule defines what happens on missed runs (skip or catch up), on overlap (lock or skip), and in which time zone, including DST gaps.",
+        "why": "Billing-on-the-1st and nightly jobs fail exactly on these edges.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/scheduling/next-run"
+        ],
+        "exercises": [
+          "background-jobs/scheduling/next-run/next-run",
+          "background-jobs/scheduling/next-run/quiz-utc-schedules",
+          "background-jobs/scheduling/next-run/missed-runs",
+          "background-jobs/scheduling/next-run/plan-restart",
+          "background-jobs/scheduling/next-run/spot-late-by-one-tick",
+          "background-jobs/scheduling/next-run/worked-next-run",
+          "background-jobs/scheduling/next-run/card-missed-run-policies"
+        ],
+        "laterCourses": [
+          "design-mock-loops/billing",
+          "dates-formatting"
+        ]
+      },
+      {
+        "id": "background-jobs/scheduling/enqueue-by-run-key",
+        "idea": "A scheduler only enqueues a job keyed by (schedule, run time), so duplicate scheduler instances still create one job.",
+        "why": "Two pods each running the cron is a common duplicate-charge bug.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "background-jobs/scheduling/next-run"
+        ],
+        "exercises": [
+          "background-jobs/scheduling/next-run/review-scheduler",
+          "background-jobs/scheduling/next-run/claim-run-sql",
+          "background-jobs/scheduling/next-run/cron-scheduler",
+          "background-jobs/practice-lab/worked-examples/worked-lab-replicas"
+        ],
+        "laterCourses": [
+          "design-mock-loops/billing"
+        ]
+      },
+      {
+        "id": "background-jobs/scheduling/persist-next-run",
+        "idea": "A reliable scheduler stores the next run time and survives restarts; in-memory timers vanish on deploy.",
+        "why": "setInterval schedules silently stop after a restart.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "background-jobs/scheduling/next-run"
+        ],
+        "exercises": [
+          "background-jobs/scheduling/next-run/explain-reliable-scheduler",
+          "background-jobs/scheduling/next-run/review-scheduler",
+          "background-jobs/scheduling/next-run/parsons-scheduler-tick",
+          "background-jobs/scheduling/next-run/plan-restart",
+          "background-jobs/scheduling/next-run/cron-scheduler"
+        ],
+        "laterCourses": [
+          "design-mock-loops/approvals"
+        ]
+      }
+    ],
+    "outbox-observability": [
+      {
+        "id": "background-jobs/outbox-observability/outbox-same-transaction",
+        "idea": "Write the business row and its outbox row in one transaction; a relay publishes afterwards, so no event is lost or invented.",
+        "why": "Dual writes (DB then broker) lose events on crash. (Owner of the outbox: see the audit.)",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/outbox-observability/transactional-outbox"
+        ],
+        "exercises": [
+          "background-jobs/outbox-observability/transactional-outbox/place-order-outbox",
+          "background-jobs/outbox-observability/transactional-outbox/quiz-dual-write",
+          "background-jobs/outbox-observability/transactional-outbox/spot-publish-before-commit",
+          "background-jobs/outbox-observability/transactional-outbox/output-dual-write",
+          "background-jobs/outbox-observability/transactional-outbox/explain-outbox",
+          "background-jobs/practice-lab/worked-examples/worked-lab-outbox-outage"
+        ],
+        "laterCourses": [
+          "distributed-data/cdc-derived",
+          "design-mock-loops/audit-platform",
+          "crud-updates/change-history",
+          "project:inventory-api/alerts-outbox",
+          "system-design-fundamentals/async-queues/delivery-outbox",
+          "system-design-crud/side-effects/webhooks-jobs"
+        ],
+        "aliases": [
+          "system-design-fundamentals/async-queues/transactional-outbox",
+          "system-design-crud/side-effects/outbox-for-side-effects"
+        ]
+      },
+      {
+        "id": "background-jobs/outbox-observability/relay-is-at-least-once",
+        "idea": "An outbox relay can crash after sending and before marking the row, so it publishes at least once and consumers still dedupe.",
+        "why": "The outbox removes lost events, not duplicates.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/outbox-observability/transactional-outbox"
+        ],
+        "exercises": [
+          "background-jobs/outbox-observability/transactional-outbox/plan-publish",
+          "background-jobs/outbox-observability/transactional-outbox/relay-once",
+          "background-jobs/outbox-observability/transactional-outbox/claim-batch",
+          "background-jobs/outbox-observability/transactional-outbox/mark-published",
+          "background-jobs/outbox-observability/transactional-outbox/worked-outbox-relay",
+          "background-jobs/outbox-observability/transactional-outbox/prune-outbox",
+          "background-jobs/practice-lab/spot-the-bug/spot-lab-mark-before-publish"
+        ],
+        "laterCourses": [
+          "distributed-data/delivery-sagas"
+        ]
+      },
+      {
+        "id": "background-jobs/outbox-observability/watch-oldest-age",
+        "idea": "Watch queue depth, age of the oldest job, failure rate and DLQ size; age, not count, tells you users are waiting.",
+        "why": "Stuck queues are found by customers unless you alert on age.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "background-jobs/outbox-observability/job-observability"
+        ],
+        "exercises": [
+          "background-jobs/outbox-observability/job-observability/quiz-lag-vs-depth",
+          "background-jobs/outbox-observability/job-observability/queue-metrics",
+          "background-jobs/outbox-observability/job-observability/branch-queue-age-alert",
+          "background-jobs/outbox-observability/job-observability/spot-run-time-from-enqueue",
+          "background-jobs/outbox-observability/job-observability/match-metrics",
+          "background-jobs/outbox-observability/job-observability/latency-report",
+          "background-jobs/outbox-observability/job-observability/evaluate-alerts",
+          "background-jobs/outbox-observability/job-observability/detect-stuck",
+          "background-jobs/outbox-observability/job-observability/worked-lag-alert",
+          "background-jobs/outbox-observability/job-observability/explain-queue-age"
+        ],
+        "laterCourses": [
+          "design-follow-ups/operability",
+          "design-mock-loops/bulk-io"
+        ]
+      }
+    ],
+    "live-updates": [
+      {
+        "laterCourses": [],
+        "id": "background-jobs/live-updates/sse-resume",
+        "idea": "SSE frames are text lines (id, event, data) ended by a blank line; clients resume with Last-Event-ID and the server replays after it or sends a reset.",
+        "why": "Without ids and resume, every reconnect silently drops the events sent while the client was away.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/live-updates/sse-streams"
+        ],
+        "exercises": [
+          "background-jobs/live-updates/sse-streams/events-since",
+          "background-jobs/live-updates/sse-streams/quiz-blank-line",
+          "background-jobs/live-updates/sse-streams/quiz-last-event-id",
+          "background-jobs/live-updates/sse-streams/output-format-frame",
+          "background-jobs/live-updates/sse-streams/format-sse",
+          "background-jobs/live-updates/sse-streams/review-progress-stream",
+          "background-jobs/live-updates/sse-streams/spot-sse-no-blank-line",
+          "background-jobs/live-updates/sse-streams/sse-parser",
+          "background-jobs/live-updates/sse-streams/worked-sse-resume",
+          "background-jobs/live-updates/sse-streams/event-source-client",
+          "background-jobs/live-updates/sse-streams/sse-endpoint-challenge",
+          "background-jobs/live-updates/sse-streams/explain-sse-resume"
+        ],
+        "aliases": [
+          "realtime-events/sse-polling/sse-resume"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "background-jobs/live-updates/reconnect-and-heartbeats",
+        "idea": "Detect dead connections with a heartbeat timeout, reconnect with jittered backoff, reset the attempt count after a successful open, and cancel pending reconnects on stop.",
+        "why": "Half-open connections never fire close events, and a stale attempt count makes a one-second blip take the maximum delay.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/live-updates/reconnect-heartbeats"
+        ],
+        "exercises": [
+          "background-jobs/live-updates/reconnect-heartbeats/heartbeat-monitor",
+          "background-jobs/live-updates/reconnect-heartbeats/quiz-half-open",
+          "background-jobs/live-updates/reconnect-heartbeats/spot-heartbeat-sign",
+          "background-jobs/live-updates/reconnect-heartbeats/heartbeat-pinger",
+          "background-jobs/live-updates/reconnect-heartbeats/connection-state",
+          "background-jobs/live-updates/reconnect-heartbeats/reconnector-challenge",
+          "background-jobs/live-updates/reconnect-heartbeats/card-half-open",
+          "background-jobs/live-updates/reconnect-heartbeats/explain-reconnect"
+        ],
+        "aliases": [
+          "realtime-events/realtime-client/reconnect-with-backoff"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "background-jobs/live-updates/ordered-updates-resync",
+        "idea": "Apply streamed changes in sequence order: drop seq <= last, apply last + 1 and drain the buffer, buffer gaps, and resync from a snapshot when the buffer overflows.",
+        "why": "Reconnects replay and reorder messages; applying in arrival order double-counts, and a gap that never fills leaves state stale forever.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/live-updates/presence-ordering"
+        ],
+        "exercises": [
+          "background-jobs/live-updates/presence-ordering/sequencer",
+          "background-jobs/live-updates/presence-ordering/quiz-seq-decision",
+          "background-jobs/live-updates/presence-ordering/output-seq-buffer",
+          "background-jobs/live-updates/presence-ordering/seq-decision",
+          "background-jobs/live-updates/presence-ordering/spot-seq-boundary",
+          "background-jobs/live-updates/presence-ordering/worked-sequencer",
+          "background-jobs/live-updates/presence-ordering/apply-patch",
+          "background-jobs/live-updates/presence-ordering/sync-client-challenge",
+          "background-jobs/live-updates/presence-ordering/explain-ordering-resync"
+        ],
+        "aliases": [
+          "realtime-events/realtime-client/ordered-patches-resync"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "background-jobs/live-updates/presence-ttl",
+        "idea": "Presence is a heartbeat with a TTL, not a connect/leave flag; per-user versions stop a late message from overwriting newer status.",
+        "why": "A closed laptop never sends \"leave\", so flag-based presence shows people online forever.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/live-updates/presence-ordering"
+        ],
+        "exercises": [
+          "background-jobs/live-updates/presence-ordering/expire-presence",
+          "background-jobs/live-updates/presence-ordering/apply-presence",
+          "background-jobs/live-updates/presence-ordering/ordered-presence"
+        ],
+        "aliases": [
+          "realtime-events/realtime-client/presence-ttl"
+        ]
+      },
+      {
+        "laterCourses": [
+          "design-mock-loops/fresh-prompts/presence"
+        ],
+        "id": "background-jobs/live-updates/choose-transport",
+        "idea": "Choose the transport by traffic direction and rate: poll (with ETags) for rare changes, SSE for server push, WebSockets for frequent two-way messages.",
+        "why": "WebSockets where SSE would do adds infrastructure and a hand-built resume; polling every second wastes requests.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "background-jobs/live-updates/choosing-transports"
+        ],
+        "exercises": [
+          "background-jobs/live-updates/choosing-transports/quiz-transport-ticker",
+          "background-jobs/live-updates/choosing-transports/choose-transport",
+          "background-jobs/live-updates/choosing-transports/quiz-transport-game",
+          "background-jobs/live-updates/choosing-transports/quiz-transport-report",
+          "background-jobs/live-updates/choosing-transports/output-adaptive-poll",
+          "background-jobs/live-updates/choosing-transports/explain-choose-transport"
+        ],
+        "aliases": [
+          "realtime-events/sse-polling/choose-transport"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "background-jobs/live-updates/bounded-fan-out",
+        "idea": "A broadcaster gives every subscriber a bounded buffer with an overflow policy (drop oldest, coalesce by key, or disconnect) and reports what each one lost.",
+        "why": "One slow client with an unbounded buffer grows server memory without limit.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "background-jobs/live-updates/choosing-transports"
+        ],
+        "exercises": [
+          "background-jobs/live-updates/choosing-transports/room-hub",
+          "background-jobs/live-updates/choosing-transports/fanout-drop-oldest",
+          "background-jobs/live-updates/choosing-transports/fanout-disconnect",
+          "background-jobs/live-updates/choosing-transports/coalesce-buffer",
+          "background-jobs/live-updates/choosing-transports/broadcaster-challenge"
+        ],
+        "aliases": [
+          "realtime-events/sse-polling/fan-out-cost"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "courses": {
+      "design-follow-ups": {
+        "summary": "The follow-up bank: six answer structures (10x, the biggest customer, failure and recovery, correctness, rollout and testing, operability) that mock mode injects and the Case Library reuses.",
+        "outcomes": [
+          "Answer \"what happens at 10x?\" with numbers per component, the first wall, the cheapest lever and a deliberate \"not yet\"",
+          "Contain a whale tenant with per-tenant limits, then move it live with a convergence check and a seconds-long freeze",
+          "Walk dead, slow and wrong for every dependency, and plan the drain, the herd and the warm-up after recovery",
+          "Prove the data is right with invariants, reconciliation and capped repairs, and state an exactly-once claim with its condition",
+          "Present a rollout with risk-ordered cohorts and a late point of no return, a test per risk, journey SLIs and a 3am triage order"
+        ],
+        "prerequisites": ["system-design-fundamentals", "system-design-crud", "design-leveling"]
+      }
+    },
+    "lessons": {
+      "design-follow-ups/scale/growth-stages": "After this lesson you can answer \"what happens at 10x?\" with per-component numbers, the first wall, the cheapest lever, the next wall and what you would not do yet.",
+      "design-follow-ups/scale/whale-tenant": "After this lesson you can protect other tenants from a whale within minutes and plan a live move that provably converges.",
+      "design-follow-ups/failure/failure-mode-walk": "After this lesson you can walk dead, slow and wrong for every dependency and rank which failures to discuss first.",
+      "design-follow-ups/failure/recovery": "After this lesson you can size a backlog drain from spare capacity and plan jittered reconnects and a warm-up ramp.",
+      "design-follow-ups/correctness/invariants-repair": "After this lesson you can state a design's invariants, check them continuously, reconcile with providers and repair safely.",
+      "design-follow-ups/correctness/exactly-once": "After this lesson you can answer \"is it exactly-once?\" hop by hop, choose the dedupe keys and state the window the claim depends on.",
+      "design-follow-ups/change/rollout-plan": "After this lesson you can present a rollout with risk-ordered cohorts, written abort criteria and irreversible steps last.",
+      "design-follow-ups/change/testing-a-design": "After this lesson you can map each design risk to the test that exposes it, with targets and a chaos hypothesis.",
+      "design-follow-ups/operability/signals-for-a-design": "After this lesson you can choose journey SLIs and business alarms for a design and route each signal to page, ticket or dashboard.",
+      "design-follow-ups/operability/three-am": "After this lesson you can mitigate first at 3am, find the first signal that moved, and state each action with its evidence."
+    }
+  },
+  "archive": {},
+  "paths": "No change. Course 61 stays the follow-up reference after 62 in the interview path; its description now names 29, 31 and 55 as prerequisites (30, 32 and 54 are archived).",
+  "ideaRenames": {},
+  "mocks": {
+    "cases": 18,
+    "new": ["orders", "bookings", "ledger", "tracker", "webhooks", "shortener", "flash-sale", "notifications", "presence", "task-sharing", "inventory-reservations", "comment-moderation"],
+    "midLevel": ["task-sharing", "inventory-reservations", "comment-moderation"]
+  },
+  "requests": {
+    "c16a / lead (content/src/62-design-mock-loops/_mock.mjs, not mine)": "Add the nine new case ids (orders, bookings, ledger, tracker, webhooks, shortener, flash-sale, notifications, presence) to MOCK_CASES so their lesson text links to the timed /mock run like the six original cases.",
+    "engine (server/mock.ts, server/mock-core.mjs, client/src/pages/MockPage.tsx)": "Case files may now carry `level: 'mid'` and `minutes: 25` (the three mid-level API rounds). Today they are ignored: publicCase drops them and the picker defaults to 45 minutes. Wanted: show a Mid-level badge, default the clock to `minutes`, and sort or group the mid rounds first. `source` of a mid case points at a non-62 lesson (project-task-api, fullstack-crud, crud-lists); MockPage's lesson link already works for any course. Optional: redirects could carry `idea` like follow-ups do."
+  },
+  "readme": "Mock interview mode (/mock) now has 18 cases: the 15 Case Library cases of course 62 (prompt, numbers, hidden requirements, model answer and rubric extracted from the lessons) and three 25-minute mid-level API and data-model rounds (task tracker with sharing, inventory reservations, comments with moderation) whose clarifying answers reveal the task-api house conventions. Every case carries key ideas that a self-grade credits.",
+  "guide": "### Mock cases (content/mocks)\n\nA case source is `content/mocks/src/<id>.mjs`. A Case Library case sets `source: { module, answerLesson, written }`; the build extracts the prompt and raw numbers from the lesson text and the hidden requirements (`#### Hidden requirements ...`), the mid/senior table (`#### Mid vs senior`) and the mistakes (`#### Common mistakes`) from the written mock's explanation, plus the model answer and rubric from that written. The `hidden` ids in the source must match the extracted bullets in order and count. A case without `source` authors `prompt`, `hidden[].text`, `numbers`, `modelAnswer`, `rubric`, `midSenior` and `mistakes` and names its study lesson in `lesson: { course, module, lesson }`; mid-level rounds add `level: 'mid'` and `minutes: 25`. `keyIdeas` lists every idea the case retrieves, each follow-up and delta carries an `idea`, and `rubricIdeas: { <rubric id>: <idea id> }` tags extracted rubric items; every id must exist in a live key-ideas file (or the seed of a course without one) and every `idea` must appear in `keyIdeas`. Contrast `mid` answers are passing but shallower, never wrong. Run `node content/mocks/build.mjs` (`--check`, `--check --only <id> --print`)."
+}

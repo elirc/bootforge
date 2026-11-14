@@ -1,0 +1,120 @@
+{
+  "meta": {
+    "courses": {
+      "interview-coding": {
+        "summary": "Hash maps, pointers, windows, stacks, binary search, intervals, graphs, trees, heaps and DP, planned aloud before coding, then mixed and unlabelled under a clock.",
+        "outcomes": [
+          "Say a plan aloud before coding: clarify, brute force and its cost, the pattern and why it fits, complexity",
+          "Recognize the pattern an unlabelled problem needs from its signals, its preconditions and its input size",
+          "Apply hash maps, prefix sums, two pointers, sliding windows and stacks, including nesting and monotonic stacks",
+          "Use binary search on the answer and lower bounds, and sort-then-sweep intervals",
+          "Traverse grids, graphs and trees with BFS, DFS, recursion and topological order",
+          "Solve top-K problems with heaps and define DP states, and reject greedy rules with a counterexample"
+        ],
+        "prerequisites": ["performance-caching"]
+      },
+      "interview-concepts": {
+        "summary": "Implement-it classics and timed 60-second speaking drills on JavaScript, TypeScript, HTTP, SQL, React, security and performance, retrieving the courses that teach them.",
+        "outcomes": [
+          "Implement classics such as debounce, memoize, Promise.all and an LRU cache",
+          "Answer the classic \"explain it\" questions aloud in 60 seconds and self-check them against a rubric",
+          "Explain the event loop, closures and TypeScript narrowing, and predict what code does",
+          "Defend HTTP status, caching, index and transaction choices in an API design answer",
+          "Review React, SQL and API code for the bugs interviewers probe most"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      },
+      "project-task-api": {
+        "summary": "The lessons behind the real task-api project: domain rules, SQLite schema and repository, handlers, auth, ownership, lists, tests and projects with ordered tasks.",
+        "outcomes": [
+          "Keep task rules in pure functions and validate input once, reporting every field error",
+          "Enforce invariants in a SQLite schema and build a repository with bound parameters",
+          "Write handlers that follow the house status codes and guard updates with a version",
+          "Authenticate once in middleware and scope every query by owner",
+          "Build filtered, cursor-paginated lists, test the unhappy paths, and preview restricted deletes"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      },
+      "read-codebase": {
+        "summary": "Work in code you did not write: entry points, data shapes, one-sentence contracts, invariants, tests as spec, house-style changes, refactors under green and diff review.",
+        "outcomes": [
+          "Start at the entry points, follow one request and map the code before editing",
+          "Track data shapes through a pipeline instead of trusting names",
+          "Write a function's one-sentence contract, including its side effects, and check its invariants",
+          "Learn a module from its tests and pin untested behaviour with characterization tests",
+          "Add a feature in the house style, refactor in small steps under green tests, and review diffs for behaviour changes"
+        ],
+        "prerequisites": ["read-js"]
+      }
+    },
+    "lessons": {
+      "interview-coding/hashing-pointers/interview-method": "After this lesson you can talk through a problem aloud: clarify, brute force with its cost, the faster idea, a test and the complexity.",
+      "interview-coding/hashing-pointers/hash-maps": "After this lesson you can replace a repeated scan with a hash map, count prefix sums, and group values by a canonical key.",
+      "interview-coding/hashing-pointers/two-pointers": "After this lesson you can solve sorted-pair and in-place problems with two pointers and argue why the move rule is safe.",
+      "interview-coding/windows-stacks/window-patterns": "After this lesson you can keep a sliding-window invariant over a contiguous range in O(n), fixed or variable size.",
+      "interview-coding/windows-stacks/monotonic-stack": "After this lesson you can answer next-greater questions with a monotonic stack and nesting questions with a plain stack, and explain why both are O(n).",
+      "interview-coding/search-intervals/binary-search-patterns": "After this lesson you can binary search on a monotone predicate, including the answer itself and lower bounds.",
+      "interview-coding/search-intervals/intervals": "After this lesson you can merge, insert and sweep intervals after sorting them, and count overlaps with events.",
+      "interview-coding/graphs-grids/grid-search": "After this lesson you can treat a grid as a graph and find shortest paths with BFS and regions with DFS.",
+      "interview-coding/graphs-grids/graph-search": "After this lesson you can build an adjacency list, count components and order dependencies with Kahn's algorithm.",
+      "interview-coding/graphs-grids/trees": "After this lesson you can write tree functions as base case, recursive calls and combine, traverse level by level, and validate a BST with ranges.",
+      "interview-coding/heaps-dp/heaps": "After this lesson you can build a binary heap and keep the top k with a size-k heap.",
+      "interview-coding/heaps-dp/dp-basics": "After this lesson you can define a DP state, recurrence and base case, and show why greedy fails with a counterexample.",
+      "interview-coding/mixed-set/set-a": "After this lesson you can pick the pattern for an unlabelled problem from its signals and say why it fits before coding.",
+      "interview-coding/mixed-set/set-b": "After this lesson you can check a pattern's precondition before committing to it and name the input that would break it.",
+      "interview-coding/mixed-set/set-c": "After this lesson you can turn the input size into a step budget and choose the complexity it allows.",
+      "interview-coding/mixed-set/set-d": "After this lesson you can solve mixed problems under a clock and reject an unsafe greedy rule with a counterexample.",
+      "interview-concepts/js-async/core-js": "After this lesson you can implement curry and memoize and explain closures with a real use and a pitfall in 60 seconds.",
+      "interview-concepts/js-async/async": "After this lesson you can implement Promise.all and a concurrency limit and explain the event loop's order aloud.",
+      "interview-concepts/typescript/ts-types": "After this lesson you can type generic helpers and explain any, unknown and never with a use for each.",
+      "interview-concepts/typescript/ts-narrowing": "After this lesson you can model state as a discriminated union, predict compiler errors, and validate data that types cannot.",
+      "interview-concepts/http-apis/http-semantics": "After this lesson you can explain method semantics and HTTP caching with ETags and 304, and why user data is private.",
+      "interview-concepts/http-apis/api-design": "After this lesson you can give a REST design answer covering status codes, PATCH, pagination, idempotency and rate limits.",
+      "interview-concepts/databases/sql-queries": "After this lesson you can solve classic SQL interview queries and explain the logical order a SELECT is evaluated in.",
+      "interview-concepts/databases/db-concepts": "After this lesson you can explain composite indexes, transactions and N+1 queries and fix a slow query by measuring first.",
+      "interview-concepts/react-browser/react-core": "After this lesson you can explain rendering, reconciliation and keys, and review a component for effect and state bugs.",
+      "interview-concepts/react-browser/browser": "After this lesson you can explain event propagation and delegation and how you would make a long list fast.",
+      "interview-concepts/security-perf/security": "After this lesson you can name each web vulnerability with its defence and explain XSS versus CSRF in 60 seconds.",
+      "interview-concepts/security-perf/performance": "After this lesson you can build an LRU cache, compute percentiles, and answer \"the page is slow\" by measuring first.",
+      "project-task-api/domain-model/task-model": "After this lesson you can keep the task rules in pure functions that take an injected clock and return new objects.",
+      "project-task-api/domain-model/validation": "After this lesson you can validate a request body once and return every field error in one 400.",
+      "project-task-api/domain-model/status-rules": "After this lesson you can drive status changes from a transition table and answer 409 for an illegal move.",
+      "project-task-api/persistence/schema": "After this lesson you can put the task invariants in a SQLite schema with NOT NULL, CHECK and foreign keys.",
+      "project-task-api/persistence/repository": "After this lesson you can write a task repository with bound parameters that returns domain objects.",
+      "project-task-api/handlers/create-read": "After this lesson you can write create and read handlers that follow the house status codes.",
+      "project-task-api/handlers/update-delete": "After this lesson you can guard an update with the client's version and turn a stale save into a 409.",
+      "project-task-api/handlers/routing-errors": "After this lesson you can route requests, answer 405 with Allow, and map every error in one layer.",
+      "project-task-api/auth-ownership/authentication": "After this lesson you can authenticate a Bearer token once in middleware against hashed sessions.",
+      "project-task-api/auth-ownership/ownership": "After this lesson you can scope every query by owner or share and answer 404 for someone else's task.",
+      "project-task-api/lists-tests/list-queries": "After this lesson you can build an allowlisted, capped list endpoint with an opaque keyset cursor.",
+      "project-task-api/lists-tests/api-tests": "After this lesson you can test an endpoint's status, body and side effects, including its unhappy paths.",
+      "project-task-api/lists-tests/projects-ordering": "After this lesson you can scope nested project routes through the parent and preview a restricted delete.",
+      "read-codebase/strategies/entry-points": "After this lesson you can start at an entry point, follow one request and sketch a call graph before editing.",
+      "read-codebase/strategies/names-and-data-flow": "After this lesson you can track the shape of data through a pipeline and check it against real values.",
+      "read-codebase/summarizing/summarize-function": "After this lesson you can write a one-sentence contract for a function, including every side effect, and spot a comment that lies.",
+      "read-codebase/summarizing/invariants": "After this lesson you can state a module's invariant and check every write path against it.",
+      "read-codebase/tests-and-features/reading-tests": "After this lesson you can learn a module from its tests and pin untested behaviour with characterization tests.",
+      "read-codebase/tests-and-features/extending-modules": "After this lesson you can add a feature at the module's existing seam, in its house style, with a failing test first.",
+      "read-codebase/refactor-review/refactor-safely": "After this lesson you can refactor legacy code in small steps under green tests and keep refactors in their own commits.",
+      "read-codebase/refactor-review/reviewing-diffs": "After this lesson you can review a diff for behaviour changes and weakened tests before style."
+    }
+  },
+  "archive": {
+    "code-reading": {
+      "reason": "Its strategy modules (entry points and call graphs, data flow, summaries and contracts, learning from tests, extending a module, refactoring and diff review) moved to Reading a Codebase in the code-reading track; its tracing module duplicated Reading JavaScript. Its id also collided with the code-reading track id.",
+      "replacedBy": ["read-codebase", "read-js"]
+    },
+    "project-inventory": {
+      "reason": "A simulated project of single functions with no real build. The real inventory-api project (/projects/inventory-api, with bf check) covers the same domain: stock ledger, reservations, CSV import, low-stock reports, an outbox worker and supplier webhooks. Its lessons map to the CRUD craft and SQL courses.",
+      "replacedBy": ["crud-updates", "crud-lists", "sql-advanced", "system-design-crud"]
+    },
+    "project-expenses": {
+      "reason": "It claimed React + API but simulated React with element trees. The real task-web project (/projects/task-web) builds a React client against the task-api with real React grading; budgets, forms and optimistic sync are covered by the React and full-stack courses.",
+      "replacedBy": ["react-patterns", "react-state", "forms-ux", "fullstack-crud"]
+    }
+  },
+  "paths": "shared/tracks.ts PATHS.read: replace 'code-reading' with 'read-codebase' (after read-node, before or after debugging-craft). PATHS.interview: keep interview-coding and interview-concepts; interview-concepts is now retrieval practice, so it fits late in the path (after fullstack-crud). CORE_PHASES: no change from c18. Archived courses 53, 48, 50 should leave any path lists they appear in.",
+  "ideaRenames": {},
+  "projectLinks": "content/projects/task-api/project.json step 'projects-ordering' should add the lesson /lesson/project-task-api/lists-tests/projects-ordering (pj2 owns the file; c18 did not edit it). Course 47's lessons now link their steps with /projects/task-api?step=<id>.",
+  "readme": "- **Task API: lesson pack (47)** is the reading list for the real task-api project: every lesson ends with a link to its project step, and its practice lab is gone.\n- **Reading a Codebase (72)** replaces Reading Unfamiliar Code (53, archived) in the code-reading track; tracing is in Reading JavaScript.\n- **Coding Interview Patterns (51)** has a Timed Mixed Set of 12 unlabelled problems (pick the approach, then code; run it as a Practice timed round) and asks for a spoken plan before each lesson's code.\n- **Web Concepts Interview Drill (52)** turns its explain-it questions into 60-second speaking drills."
+}

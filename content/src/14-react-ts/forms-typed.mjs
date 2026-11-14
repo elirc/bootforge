@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, tsPureFnEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx, tsPureFnEx } from './_shared.mjs';
 
 export default lesson(
   'forms-typed',
   'Typed Forms: FormState<T>, Validators, Submit Gates',
   `
-${TS_CONVENTION}
-
 ## One generic shape for every form
 
 A form over values \`T\` tracks three parallel records:
@@ -186,45 +184,6 @@ const minLength = (n: number): Validator =>
       explanation:
         'The form version of the nested-update catalog entry: two spreads along the changed path, computed key for the dynamic field. `T[keyof T]` types the value as "whatever this form’s fields hold" — precise enough without per-field overloads.',
     }),
-    tsPureFnEx({
-      slug: 'touch-field',
-      title: 'touchField',
-      prompt: code`
-        Export \`touchField(state, field)\` returning a NEW FormState with \`touched[field] = true\` (new touched object), values and errors passed through. Touching an already-touched field is fine (same result). No mutation.
-      `,
-      fn: 'touchField',
-      cases: [
-        {
-          args: [{ values: { a: '' }, errors: {}, touched: {} }, 'a'],
-          expect: { values: { a: '' }, errors: {}, touched: { a: true } },
-          freshRef: 0,
-        },
-        {
-          args: [{ values: { a: '' }, errors: {}, touched: { a: true } }, 'a'],
-          expect: { values: { a: '' }, errors: {}, touched: { a: true } },
-        },
-      ],
-      difficulty: 1,
-      starter: code`
-        export function touchField(state, field) {
-          // spread state; spread touched; set [field]: true
-        }
-      `,
-      solution: code`
-        interface AnyForm {
-          values: object;
-          errors: object;
-          touched: Record<string, boolean>;
-        }
-
-        export function touchField<T extends AnyForm>(state: T, field: string): T {
-          return { ...state, touched: { ...state.touched, [field]: true } };
-        }
-      `,
-      hints: ['Same two-spread shape as setFieldValue, aimed at touched.'],
-      explanation:
-        'Wired to the input’s blur event: leaving a field marks it visited, which is what finally lets its (already-computed) error show. Idempotent by construction — spreading `true` over `true` changes nothing.',
-    }),
     ...variants(
       [
         {
@@ -293,40 +252,6 @@ const minLength = (n: number): Validator =>
           `,
           hint: 'indexOf for the first @, indexOf from at+1 for a second one, then look for a dot in the tail.',
           why: 'Front-end email validation should be a cheap sanity gate — the real verification is the confirmation email. Three string checks catch the common typos without the infamous 400-character RFC regex that still gets it wrong.',
-        },
-        {
-          slug: 'validator-range',
-          fn: 'numberBetween',
-          sig: "numberBetween(min: number, max: number): (value: string) => string | null",
-          desc: "is a factory: the returned validator parses the string with Number(...) and returns 'Must be a number' when NaN (or the string is empty), 'Must be between <min> and <max>' when out of range (inclusive bounds), else null.",
-          cases: [],
-          custom: [
-            {
-              name: 'valid number in range',
-              codeStr: `assert.equal(typeof mod.numberBetween, 'function', 'export numberBetween'); assert.equal(mod.numberBetween(1, 10)('5'), null); assert.equal(mod.numberBetween(1, 10)('1'), null); assert.equal(mod.numberBetween(1, 10)('10'), null);`,
-            },
-            {
-              name: 'non-numbers rejected',
-              codeStr: `assert.equal(mod.numberBetween(1, 10)('abc'), 'Must be a number'); assert.equal(mod.numberBetween(1, 10)(''), 'Must be a number');`,
-            },
-            {
-              name: 'out of range message carries the bounds',
-              codeStr: `assert.equal(mod.numberBetween(18, 99)('12'), 'Must be between 18 and 99'); assert.equal(mod.numberBetween(18, 99)('120'), 'Must be between 18 and 99');`,
-            },
-          ],
-          sol: code`
-            export function numberBetween(min: number, max: number): (value: string) => string | null {
-              return (value: string) => {
-                if (value.trim() === '') return 'Must be a number';
-                const n = Number(value);
-                if (Number.isNaN(n)) return 'Must be a number';
-                if (n < min || n > max) return 'Must be between ' + min + ' and ' + max;
-                return null;
-              };
-            }
-          `,
-          hint: "Empty-string guard first (Number('') is 0!), then NaN, then the range.",
-          why: 'Two distinct failure messages from one validator: WHAT is wrong (not a number) vs WHERE it falls (out of range) — users fix different mistakes differently. The empty-string guard dodges the `Number("") === 0` trap yet again; it will bite every form that forgets it.',
         },
       ],
       (p) =>
@@ -470,55 +395,6 @@ const minLength = (n: number): Validator =>
     }),
     ...variants(
       [
-        {
-          slug: 'validator-maxlength',
-          fn: 'maxLength',
-          factory: true,
-          sig: 'maxLength(n: number): (value: string) => string | null',
-          desc: "is a factory: the validator returns 'Must be at most <n> characters' for longer values, else null.",
-          custom: [
-            {
-              name: 'rejects long values',
-              codeStr: `assert.equal(typeof mod.maxLength, 'function', 'export maxLength'); assert.equal(mod.maxLength(5)('toolong'), 'Must be at most 5 characters');`,
-            },
-            {
-              name: 'accepts at and under the limit',
-              codeStr: `assert.equal(mod.maxLength(5)('12345'), null); assert.equal(mod.maxLength(5)(''), null);`,
-            },
-          ],
-          sol: code`
-            export function maxLength(n: number): (value: string) => string | null {
-              return (value: string) =>
-                value.length > n ? 'Must be at most ' + n + ' characters' : null;
-            }
-          `,
-          hint: 'Mirror minLength with > and "at most".',
-          why: 'Min and max pair into range constraints declaratively: `[minLength(3), maxLength(20)]`. Note maxLength ACCEPTS empty — emptiness is required’s job; validators stay single-purpose so rule arrays compose without overlap.',
-        },
-        {
-          slug: 'validator-matches',
-          fn: 'matches',
-          factory: true,
-          sig: 'matches(pattern: RegExp, message: string): (value: string) => string | null',
-          desc: 'is a factory: the validator returns `message` when the value does NOT match the pattern, else null.',
-          custom: [
-            {
-              name: 'rejects non-matching values with the custom message',
-              codeStr: `assert.equal(typeof mod.matches, 'function', 'export matches'); const v = mod.matches(/^[a-z0-9-]+$/, 'Lowercase letters, digits and dashes only'); assert.equal(v('Bad Slug!'), 'Lowercase letters, digits and dashes only');`,
-            },
-            {
-              name: 'accepts matching values',
-              codeStr: `const v = mod.matches(/^[a-z0-9-]+$/, 'nope'); assert.equal(v('good-slug-42'), null);`,
-            },
-          ],
-          sol: code`
-            export function matches(pattern: RegExp, message: string): (value: string) => string | null {
-              return (value: string) => (pattern.test(value) ? null : message);
-            }
-          `,
-          hint: 'pattern.test(value); the message comes from the factory.',
-          why: 'Taking the message as a parameter keeps the factory generic: the same `matches` builds slug, zip-code, and username validators, each with copy written for ITS field. Validators are configuration; `matches` is the engine.',
-        },
       ],
       (p) =>
         tsCodeEx({
@@ -609,37 +485,6 @@ const minLength = (n: number): Validator =>
       hints: ['Union the key sets with a Set, compare each; missing keys read as undefined and differ naturally.'],
       explanation:
         'isDirty powers "unsaved changes" warnings and disabled Save buttons — and it is a DERIVATION over values + the remembered initial snapshot, never a flag toggled by handlers (which drifts the first time code mutates values some other way). The key-union handles added/removed dynamic fields.',
-    }),
-    tsFnEx({
-      slug: 'reset-form',
-      title: 'resetForm',
-      prompt: code`
-        Export \`resetForm(initial)\`: return a fresh FormState — \`{ values: { ...initial }, errors: {}, touched: {} }\`.
-        The values must be a COPY of initial (so later edits cannot corrupt the snapshot used by isDirty).
-      `,
-      fn: 'resetForm',
-      cases: [
-        {
-          args: [{ email: 'a@b.c', name: 'Ada' }],
-          expect: { values: { email: 'a@b.c', name: 'Ada' }, errors: {}, touched: {} },
-          freshRef: 0,
-        },
-        { args: [{}], expect: { values: {}, errors: {}, touched: {} } },
-      ],
-      difficulty: 1,
-      starter: code`
-        export function resetForm(initial: Record<string, string>) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function resetForm(initial: Record<string, string>) {
-          return { values: { ...initial }, errors: {}, touched: {} };
-        }
-      `,
-      hints: ['Like makeFormState, but spread initial into a fresh copy.'],
-      explanation:
-        'The copy is the point: if reset shared the initial reference, the next keystroke’s setFieldValue would... actually be safe (it copies) — but any code that mutates values in place would silently rewrite the comparison baseline and break isDirty forever. Defensive copies at ownership boundaries are cheap insurance.',
     }),
     tsPureFnEx({
       slug: 'form-reducer',
@@ -811,47 +656,6 @@ const minLength = (n: number): Validator =>
           why: 'Focus must land on the first error THE USER SEES — visual order — which only the explicit fieldOrder knows. Iterating the errors object instead would focus whatever key insertion order happened to produce: a classic subtle a11y bug.',
           d: 2,
         },
-        {
-          slug: 'count-problems',
-          fn: 'errorSummary',
-          desc: `builds the submit-banner text: \`errorSummary(errors: Record<string, string>)\` returns null for no errors, \`'1 field needs attention'\` for one, and \`'<n> fields need attention'\` for more.`,
-          cases: [
-            { args: [{}], expect: null },
-            { args: [{ a: 'x' }], expect: '1 field needs attention' },
-            { args: [{ a: 'x', b: 'y', c: 'z' }], expect: '3 fields need attention' },
-          ],
-          sol: code`
-            export function errorSummary(errors: Record<string, string>): string | null {
-              const n = Object.keys(errors).length;
-              if (n === 0) return null;
-              return n === 1 ? '1 field needs attention' : n + ' fields need attention';
-            }
-          `,
-          hint: 'Count the keys; three-way branch for 0 / 1 / many.',
-          why: 'Pluralization is a real branch, not string concatenation with an "s" — and returning null (rather than an empty string) lets the component decide between rendering a banner or nothing with a plain truthiness check.',
-          d: 1,
-        },
-        {
-          slug: 'trim-on-submit',
-          fn: 'trimValues',
-          desc: 'normalizes before validation: `trimValues(values: Record<string, string>)` returns a NEW record with every value trimmed (keys unchanged).',
-          cases: [
-            { args: [{ email: '  a@b.c ', name: 'Ada' }], expect: { email: 'a@b.c', name: 'Ada' } },
-            { args: [{}], expect: {} },
-          ],
-          sol: code`
-            export function trimValues(values: Record<string, string>): Record<string, string> {
-              const out: Record<string, string> = {};
-              for (const key of Object.keys(values)) {
-                out[key] = values[key].trim();
-              }
-              return out;
-            }
-          `,
-          hint: 'Rebuild the record, trimming each value.',
-          why: 'Run once at submit (validate the trimmed values, send the trimmed payload) so " a@b.c " never fails email validation or reaches the API with padding. Trimming on every keystroke instead would fight users typing multi-word values.',
-          d: 1,
-        },
       ],
       (p) =>
         tsFnEx({
@@ -973,6 +777,15 @@ const minLength = (n: number): Validator =>
             assert.deepStrictEqual(errors, { confirm: 'Passwords do not match' });
             const blank = mod.validateRegistration({ email: 'a@b.co', password: 'longenough', confirm: '' });
             assert.deepStrictEqual(blank, { confirm: 'Passwords do not match' });
+          `,
+        },
+        {
+          name: 'an email that starts with @ is invalid; one error alone blocks submit',
+          code: `
+            const errors = mod.validateRegistration({ email: '@b.co', password: 'longenough', confirm: 'longenough' });
+            assert.deepStrictEqual(errors, { email: 'Invalid email' });
+            const res = mod.submitRegistration({ email: 'a@b.co', password: 'longenough', confirm: 'other' });
+            assert.deepStrictEqual(res, { ok: false, errors: { confirm: 'Passwords do not match' } });
           `,
         },
         {

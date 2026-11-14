@@ -47,7 +47,7 @@ JSX rules worth knowing before you ever install React: an expression must return
       prompt: 'What does JSX like `<h1 className="big">Hi</h1>` actually become after compilation?',
       options: [
         "A function call returning a plain object, roughly h('h1', { className: 'big' }, 'Hi')",
-        `An HTML string, '<h1 class="big">Hi</h1>', that React writes into the page with innerHTML`,
+        `An HTML string, '<h1 class="big">Hi</h1>', set with innerHTML`,
         "A live DOM node, created right away with document.createElement('h1')",
         'Nothing — browsers execute JSX natively',
       ],
@@ -61,7 +61,7 @@ JSX rules worth knowing before you ever install React: an expression must return
         'Why can\'t a component return `<h1>Title</h1><p>Body</p>` (two top-level elements)?',
       options: [
         'A component returns one value; wrap both in one parent or a fragment',
-        'Because browsers only allow one h1 per page',
+        'React keeps one DOM node per component, so a second top-level tag has nowhere to go',
         'HTML forbids a p element directly after an h1, and React enforces HTML nesting rules',
         'You can — JSX merges them automatically',
       ],
@@ -75,7 +75,7 @@ JSX rules worth knowing before you ever install React: an expression must return
       options: [
         '`class` is a reserved JavaScript keyword, so JSX uses the DOM property name className',
         'React renames class to className so its styles do not collide with global CSS class rules',
-        'class only works on divs',
+        'JSX copies HTML attribute names exactly, and the HTML attribute itself is spelled className',
         'It is purely stylistic; both work identically',
       ],
       answer: 0,
@@ -99,7 +99,7 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-self-closing',
       prompt: 'JSX requires `<img src={url} />` — with the slash. Why does plain HTML\'s `<img src="...">` not parse in JSX?',
       options: [
-        'JSX is stricter than HTML: every element must be explicitly closed',
+        'JSX requires every tag to be closed',
         'Images are special-cased for performance',
         'The slash tells React to cache the image',
         'It does parse: the slash is optional in JSX, and Babel adds it for void elements like img',
@@ -138,58 +138,6 @@ JSX rules worth knowing before you ever install React: an expression must return
     outputElementTree,
     ...variants(
       [
-        {
-          slug: 'make-heading',
-          fn: 'makeHeading',
-          desc: "takes text and returns an `h1` element with empty props and the text as its only child: `makeHeading('Welcome')` → `{ type: 'h1', props: {}, children: ['Welcome'] }`.",
-          cases: [
-            { args: ['Welcome'], expect: el('h1', {}, ['Welcome']) },
-            { args: ['Dashboard'], expect: el('h1', {}, ['Dashboard']) },
-          ],
-          sol: "export function makeHeading(text) {\n  return { type: 'h1', props: {}, children: [text] };\n}",
-          d: 1,
-          hint: 'Return the object literal directly — type, props, children.',
-          why: 'The simplest possible element: a tag and one text child. Writing the object by hand once makes `<h1>{text}</h1>` forever transparent — it is exactly this value.',
-        },
-        {
-          slug: 'make-link',
-          fn: 'makeLink',
-          desc: "takes `href` and `text`, returning an `a` element whose props carry the href: `makeLink('/docs', 'Docs')` → `{ type: 'a', props: { href: '/docs' }, children: ['Docs'] }`.",
-          cases: [
-            { args: ['/docs', 'Docs'], expect: el('a', { href: '/docs' }, ['Docs']) },
-            { args: ['https://example.com', 'Site'], expect: el('a', { href: 'https://example.com' }, ['Site']) },
-          ],
-          sol: "export function makeLink(href, text) {\n  return { type: 'a', props: { href }, children: [text] };\n}",
-          d: 1,
-          hint: 'The href goes in props; the label is a child.',
-          why: 'Attributes vs content, as data: configuration of the tag itself (href) lives in props; what appears *inside* the tag lives in children. `<a href={href}>{text}</a>` is this object.',
-        },
-        {
-          slug: 'make-image',
-          fn: 'makeImage',
-          desc: "takes `src` and `alt`, returning an `img` element with both in props and **no children** (void elements have an empty children array): `makeImage('/cat.png', 'A cat')` → `{ type: 'img', props: { src: '/cat.png', alt: 'A cat' }, children: [] }`.",
-          cases: [
-            { args: ['/cat.png', 'A cat'], expect: el('img', { src: '/cat.png', alt: 'A cat' }, []) },
-            { args: ['/logo.svg', 'Logo'], expect: el('img', { src: '/logo.svg', alt: 'Logo' }, []) },
-          ],
-          sol: "export function makeImage(src, alt) {\n  return { type: 'img', props: { src, alt }, children: [] };\n}",
-          d: 1,
-          hint: 'Two props, empty children array.',
-          why: 'Void tags like img and input carry everything in props and never have children — in JSX they are self-closing (`<img src={src} alt={alt} />`). The empty array keeps the element shape uniform so code walking trees never special-cases them.',
-        },
-        {
-          slug: 'make-badge',
-          fn: 'makeBadge',
-          desc: "takes a label and returns a `span` with `className: 'badge'` and the label as child.",
-          cases: [
-            { args: ['New'], expect: el('span', { className: 'badge' }, ['New']) },
-            { args: ['Beta'], expect: el('span', { className: 'badge' }, ['Beta']) },
-          ],
-          sol: "export function makeBadge(label) {\n  return { type: 'span', props: { className: 'badge' }, children: [label] };\n}",
-          d: 2,
-          hint: "className (not class) is the prop name.",
-          why: "A fixed className plus dynamic content is the bread-and-butter styled element — `<span className=\"badge\">{label}</span>`. The prop is literally named className in the object, which is why JSX had to rename it.",
-        },
         {
           slug: 'make-card',
           fn: 'makeCard',
@@ -249,93 +197,6 @@ JSX rules worth knowing before you ever install React: an expression must return
           d: 2,
           hint: 'htmlFor is the JSX spelling of the for attribute — same reason as className.',
           why: '`for` is also a JavaScript keyword, so JSX renames it htmlFor — the second and last of the famous renames. The same id appearing in two props is what links label and input for accessibility.',
-        },
-        {
-          slug: 'make-button',
-          fn: 'makeButton',
-          desc: 'takes `label` and a boolean `disabled`, returning a button element with props `{ disabled }` and the label as its child.',
-          cases: [
-            { args: ['Save', false], expect: el('button', { disabled: false }, ['Save']) },
-            { args: ['Save', true], expect: el('button', { disabled: true }, ['Save']) },
-          ],
-          sol: "export function makeButton(label, disabled) {\n  return { type: 'button', props: { disabled }, children: [label] };\n}",
-          d: 2,
-          hint: 'Booleans are ordinary prop values.',
-          why: 'Props carry any JavaScript value — booleans here, later functions (onClick) and objects. `<button disabled={disabled}>{label}</button>`: the brace syntax exists precisely so non-string values can flow into props.',
-        },
-        {
-          slug: 'classed-element',
-          fn: 'classed',
-          desc: "a generic helper taking `type`, `className`, and `text`, returning that element with the class and single text child: `classed('p', 'hint', 'Try again')` → `{ type: 'p', props: { className: 'hint' }, children: ['Try again'] }`.",
-          cases: [
-            { args: ['p', 'hint', 'Try again'], expect: el('p', { className: 'hint' }, ['Try again']) },
-            { args: ['span', 'tag', 'js'], expect: el('span', { className: 'tag' }, ['js']) },
-            { args: ['h3', 'subtle', 'Note'], expect: el('h3', { className: 'subtle' }, ['Note']) },
-          ],
-          sol: "export function classed(type, className, text) {\n  return { type, props: { className }, children: [text] };\n}",
-          d: 2,
-          hint: 'All three parts are parameters — nothing is hard-coded.',
-          why: 'Even the tag name is just data, so helpers can be generic over it. This is why React components can render dynamic tags: `{ type }` works the same whether type came from a literal or a variable.',
-        },
-        {
-          slug: 'make-pair-list',
-          fn: 'makePairList',
-          desc: 'takes two strings and returns a `ul` containing two `li` elements, one per string: `makePairList("a", "b")` → ul with children `[li>["a"], li>["b"]]`.',
-          cases: [
-            { args: ['a', 'b'], expect: el('ul', {}, [el('li', {}, ['a']), el('li', {}, ['b'])]) },
-            { args: ['yes', 'no'], expect: el('ul', {}, [el('li', {}, ['yes']), el('li', {}, ['no'])]) },
-          ],
-          sol: code`
-            export function makePairList(first, second) {
-              return {
-                type: 'ul',
-                props: {},
-                children: [
-                  { type: 'li', props: {}, children: [first] },
-                  { type: 'li', props: {}, children: [second] },
-                ],
-              };
-            }
-          `,
-          d: 2,
-          hint: 'A ul whose children array holds two li elements.',
-          why: 'Lists are just parents with repeated child shapes. Building two by hand makes the upcoming .map() version (the lists lesson) feel like the obvious shortcut it is.',
-        },
-        {
-          slug: 'compile-nav',
-          fn: 'compiledNav',
-          desc: `takes no arguments and returns exactly the tree this JSX compiles to:
-
-\`\`\`jsx
-<nav className="main">
-  <a href="/">Home</a>
-  <a href="/about">About</a>
-</nav>
-\`\`\``,
-          cases: [
-            {
-              args: [],
-              expect: el('nav', { className: 'main' }, [
-                el('a', { href: '/' }, ['Home']),
-                el('a', { href: '/about' }, ['About']),
-              ]),
-            },
-          ],
-          sol: code`
-            export function compiledNav() {
-              return {
-                type: 'nav',
-                props: { className: 'main' },
-                children: [
-                  { type: 'a', props: { href: '/' }, children: ['Home'] },
-                  { type: 'a', props: { href: '/about' }, children: ['About'] },
-                ],
-              };
-            }
-          `,
-          d: 2,
-          hint: 'Translate tag by tag: attributes → props, nesting → children, text → string children.',
-          why: 'Hand-compiling JSX is the fastest way to internalize it: nav wraps two anchors, each attribute lands in props, each text node is a string in children. When JSX errors confuse you later, mentally compiling to this form usually dissolves the confusion.',
         },
         {
           slug: 'compile-profile',
@@ -426,6 +287,7 @@ JSX rules worth knowing before you ever install React: an expression must return
           cases: [
             { args: [3], expect: el('p', { className: 'positive' }, [6]) },
             { args: [0], expect: el('p', { className: 'zero' }, [0]) },
+            { args: [1], expect: el('p', { className: 'positive' }, [2]) },
           ],
           sol: code`
             export function compiledCounter(count) {

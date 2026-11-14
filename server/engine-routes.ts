@@ -58,11 +58,18 @@ const FORWARDER = `(function () {
   window.addEventListener('unhandledrejection', function (e) { var r = e.reason; send('error', 'Unhandled promise rejection: ' + ((r && r.stack) || String(r))); });
 })();`;
 
+// The preview follows the app theme (the client mirrors it in the bootforge-theme cookie), not the OS:
+// the frame is white in light mode, so a 'light dark' scheme made text invisible on a dark OS (E-17).
+const LIGHT_SCHEME = ':root{color-scheme:light}html{background:#ffffff;color:#1f2328}';
+const DARK_SCHEME = ':root{color-scheme:dark}html{background:#0d1117;color:#e6edf3}';
+const previewTheme = (req: Request) => (/(?:^|;\s*)bootforge-theme=dark(?:;|$)/.test(String(req.headers.cookie ?? '')) ? 'dark' : 'light');
+const themed = (html: string, theme: 'dark' | 'light') => (theme === 'dark' ? html.replace(LIGHT_SCHEME, DARK_SCHEME) : html);
+
 function page(body: string, script = ''): string {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:">
-<style>:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;margin:12px;line-height:1.45}.bf-error{color:#c0262d;white-space:pre-wrap;font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:0}</style>
+<style>${LIGHT_SCHEME}body{font-family:system-ui,sans-serif;margin:12px;line-height:1.45}.bf-error{color:#c0262d;white-space:pre-wrap;font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:0}</style>
 <script>${inlineScript(FORWARDER)}</script>
 </head><body>${body}${script ? `<script>${inlineScript(script)}</script>` : ''}</body></html>`;
 }
@@ -174,11 +181,11 @@ export function registerEngineRoutes(app: Express): void {
   app.post('/api/preview', async (req: Request, res: Response) => {
     const { code, language, exerciseId } = readBody(req);
     if (typeof code !== 'string') return res.status(400).json({ error: 'code required' });
-    if (code.length > MAX_CODE) return res.json({ html: errorPage('The code is too long to preview.') });
+    if (code.length > MAX_CODE) return res.json({ html: themed(errorPage('The code is too long to preview.'), previewTheme(req)) });
     const ex = exerciseFor(exerciseId);
     const lang = language ?? ex?.language ?? 'jsx';
     if (!LOADERS[lang]) return res.status(400).json({ error: 'language must be js, jsx, ts or tsx' });
-    res.json({ html: await buildPreview(code, lang, ex?.previewEntry) });
+    res.json({ html: themed(await buildPreview(code, lang, ex?.previewEntry), previewTheme(req)) });
   });
 
   app.post('/api/typecheck', async (req: Request, res: Response) => {

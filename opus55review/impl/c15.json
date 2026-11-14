@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "courses": {
+      "system-design-fundamentals": {
+        "summary": "Requirements and estimates that decide something, stateless tiers, replicas and caches, partitioning and hot keys, queues and the outbox on the diagram, retry budgets, breakers and SLOs, logs, percentiles and traces: practised with estimates, diagrams, design reviews and real drills.",
+        "outcomes": [
+          "Turn wishes into numbered requirements and estimate QPS, storage and bandwidth, then say what each number decides",
+          "Draw a stateless tier behind a load balancer and a read path with replicas and a cache, and critique one with planted flaws",
+          "Choose a partition key, size resharding cost, and split or cache hot keys",
+          "Size consumers with Little's law and place the outbox on a design diagram, with its costs",
+          "Retry at one layer within a budget, use breakers and bulkheads, and set SLOs with an error budget",
+          "Read latency percentiles and traces, and page on symptoms rather than causes"
+        ],
+        "prerequisites": ["fullstack-crud"]
+      },
+      "system-design-crud": {
+        "summary": "Soft deletes and audit history, ids, tenant scoping and policies, races and version checks, expand/contract migrations and backfills, keyset lists and reports, cache invalidation, webhooks and direct-to-storage uploads, with a design review or diagram in every lesson.",
+        "outcomes": [
+          "Model soft deletes, audit history and public ids that survive growth, and estimate what history costs",
+          "Scope every query to a tenant, express authorization as one policy function, and critique a design for tenant leaks",
+          "Prevent races and lost updates with constraints, atomic statements and version checks, and review a PR that breaks them",
+          "Change a schema without downtime using expand/contract and resumable backfills",
+          "Serve large lists with keyset pages and summary tables, and price a deep OFFSET page",
+          "Draw cache invalidation, signed webhook delivery and direct-to-storage uploads with scanning and orphan cleanup"
+        ],
+        "prerequisites": ["system-design-fundamentals"]
+      }
+    },
+    "lessons": {
+      "system-design-fundamentals/requirements-estimation/requirements": "After this lesson you can rewrite vague requirements as measurable targets, measure a read/write ratio and size capacity for the peak with growth and headroom.",
+      "system-design-fundamentals/requirements-estimation/estimation": "After this lesson you can estimate QPS, storage, bandwidth and server counts with round numbers and say what each estimate decides.",
+      "system-design-fundamentals/scaling-reads/load-balancing": "After this lesson you can draw a stateless app tier behind a load balancer and spot the single points of failure that remain.",
+      "system-design-fundamentals/scaling-reads/replicas-caches": "After this lesson you can route read-your-writes around replica lag and critique a cached read path for missing invalidation.",
+      "system-design-fundamentals/scaling-writes/partitioning": "After this lesson you can choose a partition key and explain why consistent hashing moves about 1/N of keys where mod N moves most of them.",
+      "system-design-fundamentals/scaling-writes/data-modeling": "After this lesson you can split or cache a hot key, weigh local against global secondary indexes, and pick a store by access pattern.",
+      "system-design-fundamentals/async-queues/queues-backpressure": "After this lesson you can size consumers with Little's law, bound a queue with a full policy and estimate how long a backlog takes to drain.",
+      "system-design-fundamentals/async-queues/delivery-outbox": "After this lesson you can place the outbox on a design diagram, name what it costs, and choose fan-out on write or on read.",
+      "system-design-fundamentals/reliability/failure-handling": "After this lesson you can keep retries to one layer within a budget, add a circuit breaker and bulkheads, and critique a call graph for cycles and slow third parties.",
+      "system-design-fundamentals/reliability/slos-availability": "After this lesson you can turn an SLO into a downtime budget, compose availability in series and in parallel, and find the single instances that bound it.",
+      "system-design-fundamentals/observability/logs-metrics": "After this lesson you can report latency percentiles per route from structured events and estimate what the telemetry costs.",
+      "system-design-fundamentals/observability/traces-alerts": "After this lesson you can follow a trace's critical path to the slow span and page on SLO burn rate instead of causes.",
+      "system-design-crud/data-modeling/deletes-history": "After this lesson you can soft-delete with a partial unique index, write an audit row in the same transaction, and estimate how fast history grows.",
+      "system-design-crud/data-modeling/ids-json": "After this lesson you can choose between sequential and sortable random ids and decide what belongs in a JSON column.",
+      "system-design-crud/multi-tenancy/tenant-scoping": "After this lesson you can enforce the tenant in one scoped repository and find the jobs and tools that bypass it.",
+      "system-design-crud/multi-tenancy/authz-quotas": "After this lesson you can write one deny-by-default policy function and protect tenants from each other with quotas.",
+      "system-design-crud/concurrency/races-atomic": "After this lesson you can replace read-modify-write and check-then-insert with atomic statements and constraints, and catch them in review.",
+      "system-design-crud/concurrency/versions-double-submit": "After this lesson you can reject stale edits with a version check and make retried creates safe with a stored idempotency key.",
+      "system-design-crud/schema-evolution/expand-contract": "After this lesson you can split a breaking schema change into expand/contract steps that each work with the old and new code.",
+      "system-design-crud/schema-evolution/backfills-flags": "After this lesson you can run a resumable batched backfill and release the change behind a deterministic feature flag.",
+      "system-design-crud/lists-search/keyset-counts": "After this lesson you can serve deep list pages with keyset pagination and an index that matches the sort, and avoid exact counts at scale.",
+      "system-design-crud/lists-search/search-reporting": "After this lesson you can move search to an inverted index and dashboards to summary tables kept in step with the writes.",
+      "system-design-crud/side-effects/cache-invalidation": "After this lesson you can invalidate cached records and lists on the write path, after the commit, and give writers read-your-writes.",
+      "system-design-crud/side-effects/webhooks-jobs": "After this lesson you can sign and verify webhooks and deliver them from the outbox through retried, dead-lettered jobs.",
+      "system-design-crud/side-effects/direct-uploads": "After this lesson you can design direct-to-storage uploads with a metadata row first, a presigned grant, a scan before serving and an orphan sweep."
+    }
+  },
+  "archive": {},
+  "ideaRenames": {},
+  "lessonTitles": {
+    "system-design-fundamentals/requirements-estimation/estimation": "Quick Estimation: Numbers Before Boxes (was \"Back-of-Envelope Estimation\"; the old title tripped the re-teach detector on http-rest's \"envelope\")",
+    "system-design-fundamentals/async-queues/delivery-outbox": "Reliable Events and Fan-out: the Design View (was \"Outbox, Idempotent Consumers and Fan-out\")"
+  },
+  "newLessons": ["system-design-crud/side-effects/direct-uploads"],
+  "paths": "C-10/R9: put system-design-fundamentals (core only) at the start of PATHS.interview, before system-design-crud. Suggested order: system-design-fundamentals -> system-design-crud -> the method course -> the case library -> critique-design, with interview-coding and interview-concepts interleaved.",
+  "requests": {
+    "background-jobs (c11 or lead)": "content/key-ideas/background-jobs.json laterCourses name lessons that do not exist: system-design-fundamentals/async-queues/idempotent-consumers, system-design-fundamentals/async-queues/transactional-outbox and system-design-crud/side-effects/outbox-for-side-effects. The real lessons are system-design-fundamentals/async-queues/delivery-outbox and system-design-crud/side-effects/webhooks-jobs.",
+    "lead (order conflict)": "The brief asks 29 and 31 to retrieve background-jobs' outbox and idempotent-consumer ideas, but background-jobs is order 40 and ideas-core rejects a retrieves that is taught later in the path (by course order). Those lessons therefore open with a two-sentence recap that links the background-jobs lessons and keep only the design angle; no retrieve() item points at background-jobs or api-integrations. If the path should run background-jobs before 29, renumbering is the lead's call; the recaps then become retrievals with a one-line change in each design-core.mjs RETRIEVE table."
+  },
+  "guide": "### Design courses: core shape (c15, wave 15)\n\nIn system-design courses the lesson's design item replaces the second code item: one retrieval quiz, at most one engineering code item, one design item (an `estimateEx`, a `diagramEx` build or critique, a `reviewEx` diff review or the lesson's PR/incident `writtenEx`) and an explain-back, all `tier: 'core'` except the derived quiz. Courses 29 and 31 keep these picks in `<course>/design-core.mjs` (`ADDED`, `CORE`, `RETRIEVE`, `EXTRA_TESTS`, `EXPLAIN_BACKS`) applied by `applyDesignCore(course)` in the course spec.\n\n**Critique diagrams:** give every box that is not a planted flaw `replicas: 2` (clients excepted) and say in the prompt which shared parts are intended, because a flag on a healthy part counts as a false alarm. A sync cycle has two arrows; plant the one that points back and hint at it.\n\n**SQLite tests that kill mutants:** to prove a multi-statement write is one transaction, add a trigger that aborts the second statement (`CREATE TRIGGER t BEFORE INSERT ON outbox WHEN ... BEGIN SELECT RAISE(ABORT, 'down'); END;`) and assert the first write is gone. To prove an `ORDER BY` matters, add an index whose order differs from the rowid order (for example `CREATE INDEX ON projects(tenant_id, name)` with names in reverse id order); a plain table scan returns rowid order and hides the missing `ORDER BY`."
+}

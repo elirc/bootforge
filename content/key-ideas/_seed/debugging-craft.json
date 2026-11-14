@@ -1,0 +1,336 @@
+{
+  "course": "debugging-craft",
+  "modules": {
+    "debugging-loop": [
+      {
+        "id": "debugging-craft/debugging-loop/hypothesis-predict-test",
+        "idea": "Debug by stating a hypothesis, predicting what an experiment will show, running it, and changing one thing at a time.",
+        "why": "Separates hours of flailing from a 20-minute fix.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/debugging-loop/scientific-method"
+        ],
+        "exercises": [
+          "debugging-craft/debugging-loop/scientific-method/best-experiment",
+          "debugging-craft/debugging-loop/scientific-method/quiz-after-hypothesis",
+          "debugging-craft/debugging-loop/scientific-method/evaluate-hypotheses",
+          "debugging-craft/debugging-loop/scientific-method/diagnose",
+          "debugging-craft/debugging-loop/scientific-method/worked-wrong-average",
+          "debugging-craft/debugging-loop/scientific-method/match-loop-steps"
+        ],
+        "laterCourses": [
+          "read-js",
+          "read-node",
+          "design-follow-ups/operability"
+        ]
+      },
+      {
+        "id": "debugging-craft/debugging-loop/repro-becomes-test",
+        "idea": "Shrink a failure to the smallest input and code that still fail; the minimal repro becomes the regression test.",
+        "why": "A fix without a failing test comes back.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/debugging-loop/minimal-repro"
+        ],
+        "exercises": [
+          "debugging-craft/debugging-loop/minimal-repro/reduce-list",
+          "debugging-craft/debugging-loop/minimal-repro/shrink-object",
+          "debugging-craft/debugging-loop/minimal-repro/quiz-why-minimal",
+          "debugging-craft/debugging-loop/minimal-repro/token-status-fix",
+          "debugging-craft/debugging-loop/minimal-repro/find-divergence",
+          "debugging-craft/debugging-loop/minimal-repro/ddmin"
+        ],
+        "laterCourses": [
+          "read-codebase/tests-and-features",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "debugging-craft/debugging-loop/observe-before-changing",
+        "idea": "Gather facts first (logs, inputs, recent changes) and write down what you know before changing code.",
+        "why": "Changing code first destroys the evidence.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "debugging-craft/debugging-loop/scientific-method"
+        ],
+        "exercises": [
+          "debugging-craft/debugging-loop/scientific-method/evaluate-hypotheses",
+          "debugging-craft/debugging-loop/scientific-method/worked-wrong-average"
+        ],
+        "laterCourses": [
+          "design-follow-ups/operability"
+        ]
+      }
+    ],
+    "errors-traces": [
+      {
+        "id": "debugging-craft/errors-traces/read-the-whole-error",
+        "idea": "Read the whole error: type, message, the first stack frame in your own code, and the cause chain.",
+        "why": "Most \"mystery\" bugs are explained by the second half of the message.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/errors-traces/error-anatomy",
+          "debugging-craft/errors-traces/stack-traces"
+        ],
+        "exercises": [
+          "debugging-craft/errors-traces/error-anatomy/classify-error",
+          "debugging-craft/errors-traces/error-anatomy/error-chain",
+          "debugging-craft/errors-traces/stack-traces/parse-frame",
+          "debugging-craft/errors-traces/stack-traces/format-frame",
+          "debugging-craft/errors-traces/error-anatomy/quiz-which-undefined",
+          "debugging-craft/errors-traces/error-anatomy/spot-swallowed-parse"
+        ],
+        "laterCourses": [
+          "read-ts/types-as-docs",
+          "read-node/handlers-workers"
+        ]
+      },
+      {
+        "id": "debugging-craft/errors-traces/undefined-came-from-earlier",
+        "idea": "\"Cannot read properties of undefined\" points at where a missing value was used; the bug is where it should have been set, one step earlier.",
+        "why": "Looking upstream instead of at the crash line saves the most time.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/errors-traces/error-anatomy"
+        ],
+        "exercises": [
+          "debugging-craft/errors-traces/error-anatomy/classify-error",
+          "debugging-craft/errors-traces/error-anatomy/error-chain",
+          "debugging-craft/errors-traces/error-anatomy/quiz-which-undefined",
+          "debugging-craft/errors-traces/error-anatomy/spot-swallowed-parse",
+          "debugging-craft/errors-traces/error-anatomy/load-config-fix",
+          "debugging-craft/errors-traces/error-anatomy/get-user-name-fix"
+        ],
+        "laterCourses": [
+          "read-js"
+        ]
+      },
+      {
+        "id": "debugging-craft/errors-traces/reconnect-async-traces",
+        "idea": "Async traces are cut at awaits and callbacks; error causes (`{ cause }`) and request ids reconnect them.",
+        "why": "The trace often ends inside a library, not your code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/errors-traces/stack-traces"
+        ],
+        "exercises": [
+          "debugging-craft/errors-traces/stack-traces/parse-frame",
+          "debugging-craft/errors-traces/stack-traces/format-frame",
+          "debugging-craft/errors-traces/stack-traces/quiz-top-frame",
+          "debugging-craft/errors-traces/stack-traces/spot-app-frame-or",
+          "debugging-craft/errors-traces/stack-traces/parse-stack",
+          "debugging-craft/errors-traces/stack-traces/first-app-frame"
+        ],
+        "laterCourses": [
+          "read-node/handlers-workers"
+        ]
+      }
+    ],
+    "logging-bisection": [
+      {
+        "id": "debugging-craft/logging-bisection/log-decisions-with-context",
+        "idea": "Log at decision points with structured context (ids, inputs, the branch taken), not \"here 1\".",
+        "why": "Good logs let you debug production without a debugger.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/logging-bisection/logging-strategies"
+        ],
+        "exercises": [
+          "debugging-craft/logging-bisection/logging-strategies/parse-logfmt",
+          "debugging-craft/logging-bisection/logging-strategies/trace-request",
+          "debugging-craft/logging-bisection/logging-strategies/quiz-useful-log",
+          "debugging-craft/logging-bisection/logging-strategies/spot-level-inverted",
+          "debugging-craft/logging-bisection/logging-strategies/filter-logs",
+          "debugging-craft/logging-bisection/logging-strategies/create-logger"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/deploys-ops",
+          "project:ship-it/ops-endpoints"
+        ]
+      },
+      {
+        "id": "debugging-craft/logging-bisection/bisect-anything",
+        "idea": "Bisect over commits, inputs, config or data to find the first bad change.",
+        "why": "Turns \"it broke sometime\" into one commit.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/logging-bisection/bisection"
+        ],
+        "exercises": [
+          "debugging-craft/logging-bisection/bisection/max-bisect-steps",
+          "debugging-craft/logging-bisection/bisection/bisect-versions",
+          "debugging-craft/logging-bisection/bisection/quiz-bisect-count",
+          "debugging-craft/logging-bisection/bisection/spot-mid-float",
+          "debugging-craft/logging-bisection/bisection/first-bad",
+          "debugging-craft/logging-bisection/bisection/blame-build-fix"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/git-history",
+          "project:ship-it/bisect"
+        ]
+      },
+      {
+        "id": "debugging-craft/logging-bisection/redact-at-the-logger",
+        "idea": "Logs never contain secrets or full PII; redaction happens in the logger, not at each call site.",
+        "why": "Log leaks are a common compliance finding.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "debugging-craft/logging-bisection/logging-strategies"
+        ],
+        "exercises": [
+          "debugging-craft/logging-bisection/logging-strategies/redact-fix",
+          "debugging-craft/logging-bisection/logging-strategies/first-divergence"
+        ],
+        "laterCourses": [
+          "security-architecture/governance",
+          "api-integrations/client-design"
+        ]
+      }
+    ],
+    "async-bugs": [
+      {
+        "id": "debugging-craft/async-bugs/races-from-interleavings",
+        "idea": "Races come from interleavings across awaits; reproduce them by controlling timing (deferred promises, fake timers) rather than adding sleeps.",
+        "why": "Flaky tests and double submits are race bugs.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "debugging-craft/async-bugs/races-ordering"
+        ],
+        "exercises": [
+          "debugging-craft/async-bugs/races-ordering/save-all-fix",
+          "debugging-craft/async-bugs/races-ordering/lost-updates",
+          "debugging-craft/async-bugs/races-ordering/quiz-foreach-async",
+          "debugging-craft/async-bugs/races-ordering/spot-stale-check",
+          "debugging-craft/async-bugs/races-ordering/latest-only",
+          "debugging-craft/async-bugs/races-ordering/seat-service-fix"
+        ],
+        "laterCourses": [
+          "read-js/async-order",
+          "read-react/crud-ui",
+          "crud-lists/row-edits"
+        ]
+      },
+      {
+        "id": "debugging-craft/async-bugs/hangs-and-lost-rejections",
+        "idea": "A hang is usually a promise that never settles or a missing await or return; an unhandled rejection loses the error entirely.",
+        "why": "Requests that never answer are a common production mystery.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/async-bugs/rejections-hangs"
+        ],
+        "exercises": [
+          "debugging-craft/async-bugs/rejections-hangs/read-config-fix",
+          "debugging-craft/async-bugs/rejections-hangs/pending-tracker",
+          "debugging-craft/async-bugs/rejections-hangs/quiz-unhandled",
+          "debugging-craft/async-bugs/rejections-hangs/spot-floating-promise",
+          "debugging-craft/async-bugs/rejections-hangs/with-timeout",
+          "debugging-craft/async-bugs/rejections-hangs/cart-total-fix"
+        ],
+        "laterCourses": [
+          "read-js/async-order",
+          "read-node/handlers-workers"
+        ]
+      },
+      {
+        "id": "debugging-craft/async-bugs/fix-order-not-timing",
+        "idea": "Fix a race by making the order explicit (await, a queue, a version check), never by adding a delay.",
+        "why": "Sleeps hide races until production load.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/async-bugs/races-ordering"
+        ],
+        "exercises": [
+          "debugging-craft/async-bugs/races-ordering/save-all-fix",
+          "debugging-craft/async-bugs/races-ordering/lost-updates",
+          "debugging-craft/async-bugs/races-ordering/seat-service-fix",
+          "debugging-craft/async-bugs/races-ordering/create-mutex",
+          "debugging-craft/async-bugs/races-ordering/fetch-all-order-fix",
+          "debugging-craft/async-bugs/races-ordering/find-race"
+        ],
+        "laterCourses": [
+          "crud-lists/row-edits"
+        ]
+      }
+    ],
+    "perf-reports": [
+      {
+        "id": "debugging-craft/perf-reports/profile-before-fixing",
+        "idea": "Profile before optimizing; a leak shows as a heap that keeps growing because of retained listeners, caches or closures.",
+        "why": "Guess-optimizing wastes days.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/perf-reports/perf-memory"
+        ],
+        "exercises": [
+          "debugging-craft/perf-reports/perf-memory/aggregate-profile",
+          "debugging-craft/perf-reports/perf-memory/quiz-heap-growth",
+          "debugging-craft/perf-reports/perf-memory/detect-leak",
+          "debugging-craft/perf-reports/perf-memory/memo-cache-fix",
+          "debugging-craft/perf-reports/perf-memory/widget-listener-fix",
+          "debugging-craft/perf-reports/perf-memory/unique-ids-fix"
+        ],
+        "laterCourses": [
+          "read-node/events-streams",
+          "performance-caching"
+        ]
+      },
+      {
+        "id": "debugging-craft/perf-reports/actionable-bug-report",
+        "idea": "A useful bug report states steps, expected versus actual, environment, and the smallest repro.",
+        "why": "Your reports and tickets are how seniors judge you.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/perf-reports/bug-reports"
+        ],
+        "exercises": [
+          "debugging-craft/perf-reports/bug-reports/lint-bug-report",
+          "debugging-craft/perf-reports/bug-reports/format-bug-report",
+          "debugging-craft/perf-reports/bug-reports/quiz-best-title",
+          "debugging-craft/perf-reports/bug-reports/spot-count-words",
+          "debugging-craft/perf-reports/bug-reports/regression-test",
+          "debugging-craft/perf-reports/bug-reports/triage"
+        ],
+        "laterCourses": [
+          "read-codebase",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "debugging-craft/perf-reports/database-first",
+        "idea": "In CRUD backends check query count, missing indexes and synchronous I/O before micro-optimizing code.",
+        "why": "Most slow endpoints are database-bound.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "debugging-craft/perf-reports/perf-memory"
+        ],
+        "exercises": [
+          "debugging-craft/perf-reports/perf-memory/slowest-spans",
+          "debugging-craft/perf-reports/perf-memory/widget-listener-fix",
+          "debugging-craft/perf-reports/perf-memory/unique-ids-fix",
+          "debugging-craft/perf-reports/perf-memory/lag-spikes",
+          "debugging-craft/perf-reports/perf-memory/detect-n-plus-one",
+          "debugging-craft/perf-reports/perf-memory/worked-read-profile"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one",
+          "interview-concepts/databases"
+        ]
+      }
+    ]
+  }
+}

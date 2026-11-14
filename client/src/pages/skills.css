@@ -1,0 +1,102 @@
+/* k3 (wave 15, round 2): key ideas: state dots and chips (course page, lesson card, /skills, Progress), the /skills page. */
+
+/* ---- Idea state: a dot whose shape and fill differ per state, always next to (or labelled with) its text ---- */
+.idea-dot { display: inline-block; flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent; vertical-align: middle; }
+.idea-dot.is-learning { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
+.idea-dot.is-verified { border-color: var(--accent); background: var(--accent); }
+.idea-dot.is-mastered { border-color: var(--green); background: var(--green); box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--green); }
+/* Slipping: a diamond, so it reads apart from the round states without colour. */
+.idea-dot.is-slipping { border-radius: 1px; border-color: var(--red); background: var(--red); transform: rotate(45deg) scale(0.85); }
+
+.idea-state { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; white-space: nowrap; }
+.idea-state.is-mastered { color: var(--green); }
+.idea-state.is-slipping { color: var(--red); }
+.idea-tag { display: inline-block; font-size: 0.72rem; line-height: 1.4; padding: 0 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.idea-tag.is-p1 { border-color: var(--gold); color: var(--gold); }
+.idea-tag.is-transfer { border-color: var(--green); color: var(--green); }
+.idea-tag.is-mastered-module { border-color: var(--green); color: var(--green); }
+
+/* ---- Course page: "Key ideas (n)" under each module header, checkpoint and course review rows ---- */
+.module-ideas { margin: -2px 0 8px; }
+.module-ideas > summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; cursor: pointer; font-size: 0.85rem; color: var(--muted); padding: 2px 0; border-radius: 4px; max-width: 100%; }
+.module-ideas > summary::-webkit-details-marker { display: none; }
+.module-ideas > summary::before { content: '▸'; font-size: 0.75rem; transition: transform 0.15s; }
+.module-ideas[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .module-ideas > summary::before { transition: none; } }
+@media (hover: hover) { .module-ideas > summary:hover { color: var(--text); } }
+.module-ideas-dots { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.module-ideas-list { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 6px; }
+.module-ideas-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; font-size: 0.9rem; padding: 6px 10px; border-left: 2px solid var(--border); }
+.module-ideas-list li > a, .module-ideas-list li > span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.module-ideas-list .idea-state { justify-self: end; }
+
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 0; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--bg2); }
+.set-row.is-passed { border-style: solid; border-color: color-mix(in srgb, var(--green) 55%, var(--border)); }
+.set-row.is-failed { border-style: solid; border-color: color-mix(in srgb, var(--gold) 55%, var(--border)); }
+.set-row-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.set-row-title { font-weight: 600; }
+.set-row-state { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.set-row-state strong { color: var(--text); font-weight: 600; }
+.set-row.is-passed .set-row-state strong { color: var(--green); }
+.set-row-revisit { margin: 2px 0 0; padding: 0; list-style: none; font-size: 0.85rem; display: grid; gap: 2px; }
+.set-row-revisit a { overflow-wrap: anywhere; }
+.set-row-icon { flex-shrink: 0; color: var(--muted); display: inline-flex; }
+.set-row .btn { flex-shrink: 0; }
+.course-review-section { margin-top: 18px; }
+
+/* ---- Lesson page: the key ideas card above the text, and the lesson-complete "Why this matters at work" ---- */
+.lesson-ideas { margin: 12px 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--bg2); }
+.lesson-ideas h2 { font-size: 0.95rem; margin: 0 0 8px; }
+.lesson-ideas h2 .muted { font-weight: 400; }
+.lesson-ideas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lesson-ideas li { display: grid; gap: 2px; }
+.lesson-idea-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lesson-idea-text { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.lesson-idea-why > summary { cursor: pointer; font-size: 0.8rem; color: var(--accent); width: fit-content; padding: 2px 0; }
+.lesson-idea-why p { margin: 4px 0 0; font-size: 0.88rem; color: var(--muted); }
+.lesson-idea.is-other .lesson-idea-text { color: var(--muted); }
+.lesson-complete-why { margin: 6px 0 8px; font-size: 0.9rem; }
+.lesson-complete-why strong { display: block; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 2px; }
+
+/* ---- /skills page ---- */
+.skills-page { max-width: 980px; }
+.skills-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 14px; }
+.skills-head-count { font-size: 1.05rem; }
+.skills-head .xpbar { flex: 1 1 160px; max-width: 320px; }
+.skills-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; padding: 12px 14px; margin-bottom: 10px; }
+.skills-filters > div { display: flex; flex-direction: column; gap: 4px; }
+.skills-filters label.skills-check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.skills-filters .skills-drill { margin-left: auto; }
+.skills-track { margin: 18px 0 8px; }
+.skills-track > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 1.1rem; margin: 0 0 8px; }
+.skills-course { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); margin: 0 0 8px; }
+.skills-course > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.skills-course > summary::-webkit-details-marker { display: none; }
+.skills-course > summary::before { content: '▸'; font-size: 0.8rem; color: var(--muted); transition: transform 0.15s; }
+.skills-course[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .skills-course > summary::before { transition: none; } }
+.skills-course > summary h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.skills-course-body { padding: 0 12px 10px; }
+.skills-module { margin: 8px 0 4px; }
+.skills-module > h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0 4px; font-size: 0.92rem; }
+.skills-ideas { list-style: none; margin: 0; padding: 0; }
+.skills-idea { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--border); }
+.skills-idea:first-child { border-top: 0; }
+.skills-idea-text { min-width: 0; overflow-wrap: anywhere; }
+.skills-idea-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; align-items: baseline; }
+.skills-idea-due { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+.skills-idea-due.is-overdue { color: var(--gold); }
+.skills-empty { padding: 16px; }
+.skills-progress-link { margin: 4px 0 12px; }
+@media (max-width: 640px) {
+  .skills-idea { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .skills-idea-meta { justify-content: flex-start; }
+  .skills-filters .skills-drill { margin-left: 0; }
+  .module-ideas-list li { grid-template-columns: minmax(0, 1fr); }
+  .module-ideas-list .idea-state { justify-self: start; }
+}
+@media (pointer: coarse) {
+  .module-ideas > summary, .lesson-idea-why > summary, .skills-course > summary { min-height: 44px; }
+  .module-ideas > summary, .lesson-idea-why > summary { display: inline-flex; align-items: center; }
+  .skills-filters label.skills-check { min-height: 44px; }
+}

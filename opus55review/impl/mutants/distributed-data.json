@@ -1,0 +1,419 @@
+{
+ "course": "distributed-data",
+ "generatedAt": "2026-11-14T15:19:49.920Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 216,
+ "mutable": 70,
+ "mutants": 418,
+ "killed": 381,
+ "survived": 37,
+ "exercisesWithSurvivors": 24,
+ "byClass": {
+  "constant-return": {
+   "generated": 46,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 70,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 97,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 74,
+   "survived": 23
+  },
+  "off-by-one": {
+   "generated": 35,
+   "survived": 1
+  },
+  "early-return-first": {
+   "generated": 42,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 4,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 15,
+   "survived": 2
+  },
+  "no-transaction": {
+   "generated": 3,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 19,
+   "survived": 10
+  },
+  "sql-no-order": {
+   "generated": 3,
+   "survived": 1
+  },
+  "sql-compare-flip": {
+   "generated": 4,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 3,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 3,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "distributed-data/cdc-derived/cdc-vs-outbox/slot-alerts": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 7,
+    "diff": "    }\n-   return out.sort((a, b) => b.retainedBytes - a.retainedBytes || (a.name < b.name ? -1 : 1));\n+   return out.sort((a, b) => b.retainedBytes - a.retainedBytes || (a.name <= b.name ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/consistency/cap-pacelc-clocks/compare-vc": [
+   {
+    "class": "guard-order",
+    "description": "guard `less` and guard `more` swapped",
+    "line": 6,
+    "diff": "    if (less && more) return 'concurrent';\n-   if (less) return 'before';\n-   if (more) return 'after';\n+   if (more) return 'after';\n+   if (less) return 'before';\n    return 'equal';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "distributed-data/consistency/cap-pacelc-clocks/lww-losers": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `w.node > cur.node`",
+    "line": 6,
+    "diff": "      const cur = winners[w.key];\n-     if (!cur || stamp(w) > stamp(cur) || (stamp(w) === stamp(cur) && w.node > cur.node)) winners[w.key] = w;\n+     if (!cur || stamp(w) > stamp(cur) || (stamp(w) === stamp(cur) && w.node >= cur.node)) winners[w.key] = w;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/consistency/session-guarantees/causal-violations": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `at > i`",
+    "line": 6,
+    "diff": "        const at = visibleOrder.indexOf(parent);\n-       if (at === -1 || at > i) out.push({ id, missing: parent });\n+       if (at === -1 || at >= i) out.push({ id, missing: parent });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/consistency/session-guarantees/pick-replica": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 3,
+    "diff": "    const fresh = replicas.filter((r) => r.appliedLsn >= session.minLsn);\n-   const sorted = [...fresh].sort((a, b) => a.latencyMs - b.latencyMs || (a.id < b.id ? -1 : 1));\n+   const sorted = [...fresh].sort((a, b) => a.latencyMs - b.latencyMs || (a.id <= b.id ? -1 : 1));\n    if (sorted.length === 0) return 'primary';",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/consistency/session-guarantees/route-session": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 3,
+    "diff": "    const fresh = replicas.filter((r) => r.appliedLsn >= session.minLsn);\n-   const sorted = [...fresh].sort((a, b) => a.latencyMs - b.latencyMs || (a.id < b.id ? -1 : 1));\n+   const sorted = [...fresh].sort((a, b) => a.latencyMs - b.latencyMs || (a.id <= b.id ? -1 : 1));\n    if (sorted.length === 0) return 'primary';",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...session, … }` → `Object.assign(session, …)` (writes into the input)",
+    "line": 16,
+    "diff": "    const reps = replicas.map((r) => ({ ...r, appliedLsn: 0 }));\n-   let s = { ...session };\n+   let s = Object.assign(session, {  });\n    const log = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "distributed-data/delivery-sagas/sagas-2pc/saga-reducer": [
+   {
+    "class": "guard-order",
+    "description": "guard `plan.action === 'retry'` and guard `plan.action === 'stuck'` swapped",
+    "line": 22,
+    "diff": "    const plan = compensationsFor(state.steps, state.next);\n-   if (plan.action === 'retry') return { state, commands: ['do:' + step.name] };\n-   if (plan.action === 'stuck') return { state: { ...state, status: 'stuck' }, commands: ['alert:' + step.name] };\n+   if (plan.action === 'stuck') return { state: { ...state, status: 'stuck' }, commands: ['alert:' + step.name] };\n+   if (plan.action === 'retry') return { state, commands: ['do:' + step.name] };\n    const undo = event.type === 'timedOut' ? [step.name, ...plan.undo] : plan.undo;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "distributed-data/delivery-sagas/sagas-2pc/two-phase-commit": [
+   {
+    "class": "guard-order",
+    "description": "guard `crashAt === 'after-votes'` and guard `crashAt === 'after-decision'` swapped",
+    "line": 7,
+    "diff": "    if (crashAt === 'before-prepare') return { now: each(() => 'aborted'), afterRecovery: each(() => 'aborted') };\n-   if (crashAt === 'after-votes') return { now: each(prepared), afterRecovery: each(() => 'aborted') };\n-   if (crashAt === 'after-decision') return { now: each(prepared), afterRecovery: each(() => decision) };\n+   if (crashAt === 'after-decision') return { now: each(prepared), afterRecovery: each(() => decision) };\n+   if (crashAt === 'after-votes') return { now: each(prepared), afterRecovery: each(() => 'aborted') };\n    return { now: each(() => decision), afterRecovery: each(() => decision) };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `crashAt === 'before-prepare'` and guard `crashAt === 'after-votes'` swapped",
+    "line": 6,
+    "diff": "    const prepared = (n) => (votes[n] === 'yes' ? 'in-doubt' : 'aborted');\n-   if (crashAt === 'before-prepare') return { now: each(() => 'aborted'), afterRecovery: each(() => 'aborted') };\n-   if (crashAt === 'after-votes') return { now: each(prepared), afterRecovery: each(() => 'aborted') };\n+   if (crashAt === 'after-votes') return { now: each(prepared), afterRecovery: each(() => 'aborted') };\n+   if (crashAt === 'before-prepare') return { now: each(() => 'aborted'), afterRecovery: each(() => 'aborted') };\n    if (crashAt === 'after-decision') return { now: each(prepared), afterRecovery: each(() => decision) };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "distributed-data/event-sourcing-workflows/durable-workflows/fire-due": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 3,
+    "diff": "    const pending = timers.filter((x) => x.status === 'pending');\n-   const fire = pending.filter((x) => x.dueAt <= now).sort((a, b) => a.dueAt - b.dueAt || (a.id < b.id ? -1 : 1)).map((x) => x.id);\n+   const fire = pending.filter((x) => x.dueAt <= now).sort((a, b) => a.dueAt - b.dueAt || (a.id <= b.id ? -1 : 1)).map((x) => x.id);\n    const future = pending.filter((x) => x.dueAt > now).map((x) => x.dueAt);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/event-sourcing-workflows/durable-workflows/order-process": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'awaiting-payment' && e` and guard `state.status === 'awaiting-payment' && e` swapped",
+    "line": 3,
+    "diff": "    const to = (status, commands) => ({ state: { ...state, status }, commands });\n-   if (state.status === 'awaiting-payment' && event.type === 'paid') return to('paid', ['cancel-timer', 'ship']);\n-   if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n+   if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n+   if (state.status === 'awaiting-payment' && event.type === 'paid') return to('paid', ['cancel-timer', 'ship']);\n    if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'cancelled' && event.ty` and guard `state.status === 'refunding' && event.ty` swapped",
+    "line": 5,
+    "diff": "    if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n-   if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);\n-   if (state.status === 'refunding' && event.type === 'refunded') return to('refunded', ['notify-refunded']);\n+   if (state.status === 'refunding' && event.type === 'refunded') return to('refunded', ['notify-refunded']);\n+   if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);\n    return { state, commands: [] };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'awaiting-payment' && e` and guard `state.status === 'cancelled' && event.ty` swapped",
+    "line": 4,
+    "diff": "    if (state.status === 'awaiting-payment' && event.type === 'paid') return to('paid', ['cancel-timer', 'ship']);\n-   if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n-   if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);\n+   if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);\n+   if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n    if (state.status === 'refunding' && event.type === 'refunded') return to('refunded', ['notify-refunded']);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "distributed-data/event-sourcing-workflows/durable-workflows/run-order-process": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'awaiting-payment' && e` and guard `state.status === 'awaiting-payment' && e` swapped",
+    "line": 3,
+    "diff": "    const to = (status, commands) => ({ state: { ...state, status }, commands });\n-   if (state.status === 'awaiting-payment' && event.type === 'paid') return to('paid', ['cancel-timer', 'ship']);\n-   if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n+   if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n+   if (state.status === 'awaiting-payment' && event.type === 'paid') return to('paid', ['cancel-timer', 'ship']);\n    if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.orderId < b.orderId`",
+    "line": 24,
+    "diff": "          .filter((tm) => !tm.fired && !tm.cancelled && (inclusive ? tm.dueAt <= limit : tm.dueAt < limit))\n-         .sort((a, b) => a.dueAt - b.dueAt || (a.orderId < b.orderId ? -1 : 1))[0];\n+         .sort((a, b) => a.dueAt - b.dueAt || (a.orderId <= b.orderId ? -1 : 1))[0];\n        if (!due) return;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'cancelled' && event.ty` and guard `state.status === 'refunding' && event.ty` swapped",
+    "line": 5,
+    "diff": "    if (state.status === 'awaiting-payment' && event.type === 'timeout') return to('cancelled', ['release-stock', 'notify-cancelled']);\n-   if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);\n-   if (state.status === 'refunding' && event.type === 'refunded') return to('refunded', ['notify-refunded']);\n+   if (state.status === 'refunding' && event.type === 'refunded') return to('refunded', ['notify-refunded']);\n+   if (state.status === 'cancelled' && event.type === 'paid') return to('refunding', ['refund']);\n    return { state, commands: [] };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `tm.dueAt <= limit`",
+    "line": 23,
+    "diff": "        const due = timers\n-         .filter((tm) => !tm.fired && !tm.cancelled && (inclusive ? tm.dueAt <= limit : tm.dueAt < limit))\n+         .filter((tm) => !tm.fired && !tm.cancelled && (inclusive ? tm.dueAt < limit : tm.dueAt < limit))\n          .sort((a, b) => a.dueAt - b.dueAt || (a.orderId < b.orderId ? -1 : 1))[0];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/create-event-store": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY version` removed",
+    "line": 7,
+    "diff": "    const readAfter = (id, after) => db\n-     .prepare('SELECT version, type, data FROM events WHERE stream_id = ? AND version > ? ORDER BY version')\n+     .prepare('SELECT version, type, data FROM events WHERE stream_id = ? AND version > ?')\n      .all(id, after)",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/projection-lag": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 4,
+    "diff": "      .map(([name, pos]) => ({ name, lag: head - pos, alert: head - pos > maxLag }))\n-     .sort((a, b) => b.lag - a.lag || (a.name < b.name ? -1 : 1));\n+     .sort((a, b) => b.lag - a.lag || (a.name <= b.name ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/upcast-event": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...event, … }` → `Object.assign(event, …)` (writes into the input)",
+    "line": 2,
+    "diff": "  export function upcast(event) {\n-   let e = { ...event };\n+   let e = Object.assign(event, {  });\n    if (e.schema === 1) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "distributed-data/isolation-locking/isolation-anomalies/classify-anomaly": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `r1 < c`",
+    "line": 41,
+    "diff": "        const c = end(o);\n-       if (rs.some((r1) => rs.some((r2) => r1 < c && c < r2))) return 'non-repeatable read';\n+       if (rs.some((r1) => rs.some((r2) => r1 <= c && c < r2))) return 'non-repeatable read';\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `c < r2`",
+    "line": 41,
+    "diff": "        const c = end(o);\n-       if (rs.some((r1) => rs.some((r2) => r1 < c && c < r2))) return 'non-repeatable read';\n+       if (rs.some((r1) => rs.some((r2) => r1 < c && c <= r2))) return 'non-repeatable read';\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/isolation-locking/isolation-anomalies/serializable-run": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `c.at > tx.start`",
+    "line": 20,
+    "diff": "        const mine = Object.keys(tx.writes);\n-       const concurrent = committedLog.filter((c) => c.at > tx.start);\n+       const concurrent = committedLog.filter((c) => c.at >= tx.start);\n        const writeConflict = concurrent.some((c) => mine.some((k) => c.keys.includes(k)));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/isolation-locking/isolation-anomalies/snapshot-run": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `c.at > tx.start`",
+    "line": 19,
+    "diff": "        const mine = Object.keys(tx.writes);\n-       const conflict = committedLog.some((c) => c.at > tx.start && mine.some((k) => c.keys.includes(k)));\n+       const conflict = committedLog.some((c) => c.at >= tx.start && mine.some((k) => c.keys.includes(k)));\n        if (conflict) aborted.push(op.tx);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/isolation-locking/locks-deadlocks/can-deadlock": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < a.length`",
+    "line": 2,
+    "diff": "  export function canDeadlock(a, b) {\n-   for (let i = 0; i < a.length; i++) {\n+   for (let i = 0; i <= a.length; i++) {\n      for (let j = i + 1; j < a.length; j++) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < a.length`",
+    "line": 3,
+    "diff": "    for (let i = 0; i < a.length; i++) {\n-     for (let j = i + 1; j < a.length; j++) {\n+     for (let j = i + 1; j <= a.length; j++) {\n        const bi = b.indexOf(a[i]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `bi !== -1`",
+    "line": 6,
+    "diff": "        const bj = b.indexOf(a[j]);\n-       if (bi !== -1 && bj !== -1 && bj < bi) return [a[i], a[j]];\n+       if (bi !== -0 && bj !== -1 && bj < bi) return [a[i], a[j]];\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "distributed-data/isolation-locking/locks-deadlocks/choose-victim": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 3,
+    "diff": "    return [...cycle].sort((a, b) =>\n-     txns[b].startedAt - txns[a].startedAt || txns[a].writes - txns[b].writes || (a < b ? -1 : 1))[0];\n+     txns[b].startedAt - txns[a].startedAt || txns[a].writes - txns[b].writes || (a <= b ? -1 : 1))[0];\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/isolation-locking/locks-deadlocks/resolve-deadlocks": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 46,
+    "diff": "          .filter((tx) => w[tx] === r)\n-         .sort((a, b) => txns[a].startedAt - txns[b].startedAt || (a < b ? -1 : 1));\n+         .sort((a, b) => txns[a].startedAt - txns[b].startedAt || (a <= b ? -1 : 1));\n        if (waiters.length) {",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x < m`",
+    "line": 18,
+    "diff": "        const cycle = path.slice(path.indexOf(cur));\n-       const min = cycle.reduce((m, x) => (x < m ? x : m));\n+       const min = cycle.reduce((m, x) => (x <= m ? x : m));\n        const at = cycle.indexOf(min);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/isolation-locking/locks-deadlocks/wait-for-cycles": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x < m`",
+    "line": 18,
+    "diff": "        const cycle = path.slice(path.indexOf(cur));\n-       const min = cycle.reduce((m, x) => (x < m ? x : m));\n+       const min = cycle.reduce((m, x) => (x <= m ? x : m));\n        const at = cycle.indexOf(min);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x[0] < y[0]`",
+    "line": 24,
+    "diff": "    }\n-   return cycles.sort((x, y) => (x[0] < y[0] ? -1 : 1));\n+   return cycles.sort((x, y) => (x[0] <= y[0] ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/replication-failover/failover-fencing/promote-replica": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.id < b.id`",
+    "line": 4,
+    "diff": "    if (healthy.length === 0) return { chosen: null, lostWrites: null };\n-   healthy.sort((a, b) => b.lsn - a.lsn || b.priority - a.priority || (a.id < b.id ? -1 : 1));\n+   healthy.sort((a, b) => b.lsn - a.lsn || b.priority - a.priority || (a.id <= b.id ? -1 : 1));\n    return { chosen: healthy[0].id, lostWrites: leaderLsn - healthy[0].lsn };",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "distributed-data/replication-failover/failover-fencing/split-brain-intervals": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x.nodes.join() < y.nodes.join()`",
+    "line": 13,
+    "diff": "    }\n-   return out.sort((x, y) => x.from - y.from || (x.nodes.join() < y.nodes.join() ? -1 : 1));\n+   return out.sort((x, y) => x.from - y.from || (x.nodes.join() <= y.nodes.join() ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < beliefs.length`",
+    "line": 3,
+    "diff": "    const out = [];\n-   for (let i = 0; i < beliefs.length; i++) {\n+   for (let i = 0; i <= beliefs.length; i++) {\n      for (let j = i + 1; j < beliefs.length; j++) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "distributed-data/replication-failover/quorums-repair/read-target": [
+   {
+    "class": "guard-order",
+    "description": "guard `policy === 'primary'` and guard `typeof policy === 'object' && req.lastWr` swapped",
+    "line": 3,
+    "diff": "    const policy = policies[req.endpoint] ?? 'replica';\n-   if (policy === 'primary') return 'primary';\n-   if (typeof policy === 'object' && req.lastWriteAt !== null && now - req.lastWriteAt < policy.pinMs) return 'primary';\n+   if (typeof policy === 'object' && req.lastWriteAt !== null && now - req.lastWriteAt < policy.pinMs) return 'primary';\n+   if (policy === 'primary') return 'primary';\n    return 'replica';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 132
+}

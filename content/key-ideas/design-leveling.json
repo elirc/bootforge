@@ -1,0 +1,660 @@
+{
+  "course": "design-leveling",
+  "modules": {
+    "framework": [
+      {
+        "id": "design-leveling/framework/phases-with-budgets",
+        "idea": "Run the round in phases with time budgets (requirements, estimates, API and data, high level, deep dive, wrap-up) and say where you are.",
+        "why": "Running out of time before the deep dive is the commonest failure.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/framework/phases-timing"
+        ],
+        "exercises": [
+          "design-leveling/framework/phases-timing/quiz-first-move",
+          "design-leveling/framework/phases-timing/branch-running-late",
+          "design-leveling/framework/phases-timing/worked-pastebin-timeline",
+          "design-leveling/framework/phases-timing/output-checkpoints",
+          "design-leveling/framework/phases-timing/spot-phase-boundary",
+          "design-leveling/framework/phases-timing/match-phase-output",
+          "design-leveling/framework/phases-timing/explain-phases",
+          "design-leveling/framework/phases-timing/upgrade-phases"
+        ],
+        "laterCourses": [
+          "mock:*",
+          "design-mock-loops"
+        ],
+        "senior": "Re-plans out loud when redirected and protects the last 5 minutes for failure modes and evolution."
+      },
+      {
+        "id": "design-leveling/framework/questions-that-change-the-design",
+        "idea": "Ask clarifying questions whose answers change the design (scale, read/write mix, consistency needs, tenancy, latency), not trivia.",
+        "why": "Mock scoring rewards hidden requirements found by asking.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/framework/clarifying-questions"
+        ],
+        "exercises": [
+          "design-leveling/framework/clarifying-questions/quiz-non-functional",
+          "design-leveling/framework/clarifying-questions/worked-clarify-photo-app",
+          "design-leveling/framework/clarifying-questions/match-vague-question",
+          "design-leveling/framework/clarifying-questions/spot-scale-suffix",
+          "design-leveling/framework/clarifying-questions/written-clarify-delivery",
+          "design-leveling/framework/clarifying-questions/explain-clarify",
+          "design-leveling/framework/clarifying-questions/upgrade-clarify"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "States a default assumption with each question so the round keeps moving, and ties each answer to a decision."
+      },
+      {
+        "id": "design-leveling/framework/summarize-each-phase",
+        "idea": "Close each phase with a one-sentence summary of decisions and a check with the interviewer.",
+        "why": "Keeps the round aligned and is direct communication evidence.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-leveling/framework/phases-timing"
+        ],
+        "exercises": [
+          "design-leveling/framework/phases-timing/worked-pastebin-timeline",
+          "design-leveling/framework/phases-timing/match-phase-output",
+          "design-leveling/framework/phases-timing/quiz-first-move",
+          "design-leveling/framework/phases-timing/upgrade-summarize"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Uses the summary to flag a known weakness and the plan for it."
+      }
+    ],
+    "estimation": [
+      {
+        "id": "design-leveling/estimation/estimate-to-decide",
+        "idea": "In the round, estimate only the numbers that pick between designs, say the decision each one makes, and move on within a few minutes.",
+        "why": "Numbers without a decision waste five minutes of a 45-minute round.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/estimation/traffic-storage"
+        ],
+        "exercises": [
+          "design-leveling/estimation/traffic-storage/est-peak-writes",
+          "design-leveling/estimation/traffic-storage/quiz-100m-per-day",
+          "design-leveling/estimation/traffic-storage/worked-ticket-estimates",
+          "design-leveling/estimation/traffic-storage/est-yearly-storage",
+          "design-leveling/estimation/traffic-storage/output-powers",
+          "design-leveling/estimation/traffic-storage/explain-estimate",
+          "design-leveling/estimation/traffic-storage/upgrade-estimate"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale",
+          "mock:billing",
+          "mock:metering"
+        ],
+        "senior": "Names the number that would change the design and what it changes."
+      },
+      {
+        "id": "design-leveling/estimation/capacity-with-headroom",
+        "idea": "Capacity is peak load divided by per-node throughput, plus headroom for losing a zone and for growth.",
+        "why": "Turns hand-waving into a node count.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/estimation/capacity-planning"
+        ],
+        "exercises": [
+          "design-leveling/estimation/capacity-planning/est-servers",
+          "design-leveling/estimation/capacity-planning/quiz-target-utilization",
+          "design-leveling/estimation/capacity-planning/worked-cache-sizing",
+          "design-leveling/estimation/capacity-planning/spot-utilization",
+          "design-leveling/estimation/capacity-planning/est-cache-memory",
+          "design-leveling/estimation/capacity-planning/output-binding",
+          "design-leveling/estimation/capacity-planning/explain-capacity",
+          "design-leveling/estimation/capacity-planning/upgrade-capacity"
+        ],
+        "laterCourses": [
+          "production-architecture/capacity-autoscaling"
+        ],
+        "senior": "Checks the estimate against a known benchmark and gives the growth runway in months."
+      },
+      {
+        "id": "design-leveling/estimation/round-numbers",
+        "idea": "Use round numbers and powers of ten (a day is about 10^5 seconds) so estimates take seconds, then sanity-check the magnitude.",
+        "why": "Slow arithmetic eats the clock.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "design-leveling/estimation/traffic-storage"
+        ],
+        "exercises": [
+          "design-leveling/estimation/traffic-storage/quiz-100m-per-day",
+          "design-leveling/estimation/traffic-storage/output-powers",
+          "design-leveling/estimation/traffic-storage/spot-qps-hour",
+          "design-leveling/estimation/traffic-storage/fill-conversions",
+          "design-leveling/estimation/traffic-storage/upgrade-round-numbers"
+        ],
+        "laterCourses": [
+          "design-mock-loops/fresh-prompts"
+        ],
+        "senior": "States the error margin and why it does not change the decision."
+      }
+    ],
+    "api-data-model": [
+      {
+        "id": "design-leveling/api-data-model/api-before-boxes",
+        "idea": "Write the core API (resources, methods, idempotency, pagination) before drawing boxes; it pins the requirements down.",
+        "why": "Mid-level rounds are often API and data model rounds.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/api-data-model/api-sketch"
+        ],
+        "exercises": [
+          "design-leveling/api-data-model/api-sketch/review-api-sketch",
+          "design-leveling/api-data-model/api-sketch/quiz-hold-seat",
+          "design-leveling/api-data-model/api-sketch/worked-library-api",
+          "design-leveling/api-data-model/api-sketch/match-operation-endpoint",
+          "design-leveling/api-data-model/api-sketch/fill-booking-contract",
+          "design-leveling/api-data-model/api-sketch/route-conflicts",
+          "design-leveling/api-data-model/api-sketch/explain-api-first",
+          "design-leveling/api-data-model/api-sketch/upgrade-api-first"
+        ],
+        "laterCourses": [
+          "crud-updates",
+          "interview-concepts/http-apis"
+        ],
+        "senior": "Calls out the one endpoint with a correctness risk (double submit, concurrent edit) and designs it explicitly."
+      },
+      {
+        "id": "design-leveling/api-data-model/model-from-access-patterns",
+        "idea": "Derive tables, keys and indexes from the access patterns, including the unique constraints that enforce invariants.",
+        "why": "The data model is where most design mistakes are made.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "design-leveling/api-data-model/data-model-sketch"
+        ],
+        "exercises": [
+          "design-leveling/api-data-model/data-model-sketch/index-serves",
+          "design-leveling/api-data-model/data-model-sketch/quiz-index-order",
+          "design-leveling/api-data-model/data-model-sketch/output-prefix",
+          "design-leveling/api-data-model/data-model-sketch/worked-comments-model",
+          "design-leveling/api-data-model/data-model-sketch/uncovered-patterns",
+          "design-leveling/api-data-model/data-model-sketch/spot-orderby-position",
+          "design-leveling/api-data-model/data-model-sketch/match-pattern-key",
+          "design-leveling/api-data-model/data-model-sketch/explain-data-model",
+          "design-leveling/api-data-model/data-model-sketch/upgrade-data-model"
+        ],
+        "laterCourses": [
+          "architecture-decisions/data-stores",
+          "crud-relations"
+        ],
+        "senior": "Uses a constraint (unique, exclusion) to make an invariant impossible to break, not just checked."
+      },
+      {
+        "id": "design-leveling/api-data-model/ids-cursors-errors-early",
+        "idea": "Fix id format, cursor pagination and error shape in the API sketch; they are hard to change later.",
+        "why": "The details mid-level rounds probe.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/api-data-model/api-sketch"
+        ],
+        "exercises": [
+          "design-leveling/api-data-model/api-sketch/worked-library-api",
+          "design-leveling/api-data-model/api-sketch/spot-path-depth",
+          "design-leveling/api-data-model/api-sketch/fill-booking-contract",
+          "design-leveling/api-data-model/api-sketch/upgrade-ids-cursors",
+          "design-leveling/api-data-model/data-model-sketch/worked-comments-model"
+        ],
+        "laterCourses": [
+          "crud-lists",
+          "project-task-api/lists-tests"
+        ],
+        "senior": "Explains why opaque cursors and stable ids matter for mobile clients."
+      }
+    ],
+    "tradeoffs": [
+      {
+        "id": "design-leveling/tradeoffs/tradeoff-sentence",
+        "idea": "State a trade-off as: option A vs B, the cost of each, the deciding factor here, and what would make you switch.",
+        "why": "This sentence shape is what interviewers write down as evidence.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/tradeoffs/articulating-tradeoffs"
+        ],
+        "exercises": [
+          "design-leveling/tradeoffs/articulating-tradeoffs/quiz-best-tradeoff",
+          "design-leveling/tradeoffs/articulating-tradeoffs/est-chain-downtime",
+          "design-leveling/tradeoffs/articulating-tradeoffs/worked-consistency-choice",
+          "design-leveling/tradeoffs/articulating-tradeoffs/output-chain",
+          "design-leveling/tradeoffs/articulating-tradeoffs/match-choice-cost",
+          "design-leveling/tradeoffs/articulating-tradeoffs/written-inventory-store",
+          "design-leveling/tradeoffs/articulating-tradeoffs/explain-tradeoff",
+          "design-leveling/tradeoffs/articulating-tradeoffs/upgrade-tradeoff"
+        ],
+        "laterCourses": [
+          "architecture-decisions/adrs",
+          "mock:*"
+        ],
+        "senior": "Quantifies the deciding factor and names the reversal trigger as a metric."
+      },
+      {
+        "id": "design-leveling/tradeoffs/deep-dive-the-risk",
+        "idea": "Choose the deep dive at the bottleneck or the correctness risk, not at the component you know best.",
+        "why": "Depth on the wrong part reads as avoidance.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/tradeoffs/deep-dives"
+        ],
+        "exercises": [
+          "design-leveling/tradeoffs/deep-dives/quiz-deep-dive-pick",
+          "design-leveling/tradeoffs/deep-dives/critical-path",
+          "design-leveling/tradeoffs/deep-dives/worked-bottleneck-10x",
+          "design-leveling/tradeoffs/deep-dives/spot-fanout-ignored",
+          "design-leveling/tradeoffs/deep-dives/match-symptom-fix",
+          "design-leveling/tradeoffs/deep-dives/simulate-backlog",
+          "design-leveling/tradeoffs/deep-dives/explain-deep-dive",
+          "design-leveling/tradeoffs/deep-dives/upgrade-deep-dive"
+        ],
+        "laterCourses": [
+          "design-follow-ups",
+          "mock:*"
+        ],
+        "senior": "Proposes the deep dive before being asked and explains why that part is the risk."
+      },
+      {
+        "id": "design-leveling/tradeoffs/name-the-rejected-option",
+        "idea": "Name the option you rejected and why; the comparison earns the credit, not the choice.",
+        "why": "Choosing without alternatives reads as pattern-matching.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/tradeoffs/articulating-tradeoffs"
+        ],
+        "exercises": [
+          "design-leveling/tradeoffs/articulating-tradeoffs/worked-consistency-choice",
+          "design-leveling/tradeoffs/articulating-tradeoffs/spot-parallel",
+          "design-leveling/tradeoffs/articulating-tradeoffs/match-choice-cost",
+          "design-leveling/tradeoffs/articulating-tradeoffs/upgrade-rejected-option"
+        ],
+        "laterCourses": [
+          "architecture-decisions/adrs"
+        ],
+        "senior": "Says what evidence would make the rejected option right."
+      }
+    ],
+    "scorecard": [
+      {
+        "id": "design-leveling/scorecard/evidence-per-dimension",
+        "idea": "Interviewers record evidence per dimension (problem exploration, design, trade-offs, depth, communication), so reasoning has to be said out loud to count.",
+        "why": "Silent good thinking scores as no evidence.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/scorecard/the-scorecard"
+        ],
+        "exercises": [
+          "design-leveling/scorecard/the-scorecard/quiz-evidence-notes",
+          "design-leveling/scorecard/the-scorecard/branch-debrief",
+          "design-leveling/scorecard/the-scorecard/worked-notes-to-level",
+          "design-leveling/scorecard/the-scorecard/spot-gate-check",
+          "design-leveling/scorecard/the-scorecard/match-signal-dimension",
+          "design-leveling/scorecard/the-scorecard/quiz-gating",
+          "design-leveling/scorecard/the-scorecard/written-evidence-note",
+          "design-leveling/scorecard/the-scorecard/explain-evidence",
+          "design-leveling/scorecard/the-scorecard/upgrade-evidence"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Signposts which dimension each part of the answer is evidence for."
+      },
+      {
+        "id": "design-leveling/scorecard/down-level-patterns",
+        "idea": "Answers are down-levelled for naming tools without reasons, skipping requirements, ignoring failure, and waiting to be led.",
+        "why": "Knowing the patterns is the fastest way to avoid them.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/scorecard/down-level-patterns"
+        ],
+        "exercises": [
+          "design-leveling/scorecard/down-level-patterns/quiz-diagnose-boxes",
+          "design-leveling/scorecard/down-level-patterns/worked-rewrite-paragraph",
+          "design-leveling/scorecard/down-level-patterns/match-pattern-habit",
+          "design-leveling/scorecard/down-level-patterns/quiz-which-senior-queue",
+          "design-leveling/scorecard/down-level-patterns/fill-rewrite-sentence",
+          "design-leveling/scorecard/down-level-patterns/written-rewrite",
+          "design-leveling/scorecard/down-level-patterns/explain-down-level",
+          "design-leveling/scorecard/down-level-patterns/upgrade-down-level"
+        ],
+        "laterCourses": [
+          "design-leveling/calibration"
+        ],
+        "senior": "Self-corrects mid-answer when they notice one of the patterns."
+      },
+      {
+        "id": "design-leveling/scorecard/structure-not-volume",
+        "idea": "Communication is scored on structure and checked assumptions, not on talking more.",
+        "why": "Rambling costs time and evidence.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/scorecard/the-scorecard"
+        ],
+        "exercises": [
+          "design-leveling/scorecard/the-scorecard/worked-notes-to-level",
+          "design-leveling/scorecard/the-scorecard/quiz-which-senior-cache",
+          "design-leveling/scorecard/the-scorecard/quiz-gating",
+          "design-leveling/scorecard/the-scorecard/upgrade-structure"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Keeps a visible agenda and returns to it after detours."
+      }
+    ],
+    "driving": [
+      {
+        "id": "design-leveling/driving/propose-scope-and-phases",
+        "idea": "Propose scope and assumptions and phase the design (v1, then what changes at scale) instead of asking the interviewer to decide.",
+        "why": "Driving is the clearest senior signal.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/driving/scoping-phasing"
+        ],
+        "exercises": [
+          "design-leveling/driving/scoping-phasing/quiz-propose-assumptions",
+          "design-leveling/driving/scoping-phasing/worked-scope-notion",
+          "design-leveling/driving/scoping-phasing/match-assumption-decision",
+          "design-leveling/driving/scoping-phasing/quiz-which-senior-scope",
+          "design-leveling/driving/scoping-phasing/worked-offline-rescope",
+          "design-leveling/driving/scoping-phasing/written-scope-vague",
+          "design-leveling/driving/scoping-phasing/explain-scope",
+          "design-leveling/driving/scoping-phasing/upgrade-scope"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Gives the v1 that would ship in a quarter and the trigger for v2."
+      },
+      {
+        "id": "design-leveling/driving/handle-pushback",
+        "idea": "On pushback, restate the concern, weigh it, then adjust or defend with a reason; neither cave nor dig in.",
+        "why": "Interviewers push to see judgment, not to signal you are wrong.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/driving/redirects-pushback"
+        ],
+        "exercises": [
+          "design-leveling/driving/redirects-pushback/quiz-skip-that",
+          "design-leveling/driving/redirects-pushback/branch-redirect",
+          "design-leveling/driving/redirects-pushback/worked-queue-pushback",
+          "design-leveling/driving/redirects-pushback/match-redirect-response",
+          "design-leveling/driving/redirects-pushback/quiz-which-senior-pushback",
+          "design-leveling/driving/redirects-pushback/quiz-what-if-100x",
+          "design-leveling/driving/redirects-pushback/written-respond-pushback",
+          "design-leveling/driving/redirects-pushback/explain-pushback",
+          "design-leveling/driving/redirects-pushback/upgrade-pushback"
+        ],
+        "laterCourses": [
+          "architecture-decisions/adrs",
+          "mock:*"
+        ],
+        "senior": "Uses the pushback to surface a hidden requirement and updates the design visibly."
+      },
+      {
+        "id": "design-leveling/driving/time-checks-and-cuts",
+        "idea": "Check time out loud at phase boundaries and cut scope deliberately when behind.",
+        "why": "Running out of time is the commonest failed round.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/driving/scoping-phasing",
+          "design-leveling/framework/phases-timing"
+        ],
+        "exercises": [
+          "design-leveling/driving/scoping-phasing/worked-scope-notion",
+          "design-leveling/driving/scoping-phasing/worked-offline-rescope",
+          "design-leveling/driving/scoping-phasing/upgrade-time-cuts",
+          "design-leveling/framework/phases-timing/branch-running-late"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Chooses what to cut by risk, not by order."
+      }
+    ],
+    "project-deep-dive": [
+      {
+        "id": "design-leveling/project-deep-dive/architecture-story-shape",
+        "idea": "Tell a project story as context, constraints, the decision and its alternatives, your role, the outcome with numbers, and what you would change.",
+        "why": "Past-project rounds decide level for many companies.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/project-deep-dive/project-story"
+        ],
+        "exercises": [
+          "design-leveling/project-deep-dive/project-story/quiz-choose-project",
+          "design-leveling/project-deep-dive/project-story/worked-model-story",
+          "design-leveling/project-deep-dive/project-story/match-story-section",
+          "design-leveling/project-deep-dive/project-story/quiz-which-senior-story",
+          "design-leveling/project-deep-dive/project-story/fill-story-template",
+          "design-leveling/project-deep-dive/project-story/written-story-from-build-log",
+          "design-leveling/project-deep-dive/project-story/written-own-story",
+          "design-leveling/project-deep-dive/project-story/explain-story",
+          "design-leveling/project-deep-dive/project-story/upgrade-story"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc",
+          "project:task-api/readme"
+        ],
+        "senior": "Owns a mistake and what they learned, with the metric that showed it."
+      },
+      {
+        "id": "design-leveling/project-deep-dive/two-levels-deeper",
+        "idea": "Know every layer of your story two levels deeper: why that database, what failed, how you measured.",
+        "why": "Drill-down exposes borrowed stories quickly.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/project-deep-dive/drill-down"
+        ],
+        "exercises": [
+          "design-leveling/project-deep-dive/drill-down/quiz-probe-tests",
+          "design-leveling/project-deep-dive/drill-down/worked-cache-drill",
+          "design-leveling/project-deep-dive/drill-down/est-implied-qps",
+          "design-leveling/project-deep-dive/drill-down/spot-probe-case",
+          "design-leveling/project-deep-dive/drill-down/match-probe-test",
+          "design-leveling/project-deep-dive/drill-down/quiz-which-senior-broke",
+          "design-leveling/project-deep-dive/drill-down/written-three-probes",
+          "design-leveling/project-deep-dive/drill-down/explain-drill-down",
+          "design-leveling/project-deep-dive/drill-down/upgrade-drill-down"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc",
+          "project:task-api/readme",
+          "mock:*"
+        ],
+        "senior": "Volunteers the failure and the trade-off they would revisit."
+      },
+      {
+        "id": "design-leveling/project-deep-dive/checkable-numbers",
+        "idea": "A project story carries numbers the listener can check (traffic, latency, error rate, cost, team size).",
+        "why": "Stories without numbers sound borrowed.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/project-deep-dive/project-story",
+          "design-leveling/project-deep-dive/drill-down"
+        ],
+        "exercises": [
+          "design-leveling/project-deep-dive/drill-down/est-implied-qps",
+          "design-leveling/project-deep-dive/drill-down/worked-numbers-add-up",
+          "design-leveling/project-deep-dive/project-story/written-story-from-build-log",
+          "design-leveling/project-deep-dive/project-story/quiz-which-senior-story",
+          "design-leveling/project-deep-dive/project-story/upgrade-numbers"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc"
+        ],
+        "senior": "Shows before-and-after numbers for the decision."
+      }
+    ],
+    "tech-leadership": [
+      {
+        "id": "design-leveling/tech-leadership/alternatives-with-criteria",
+        "idea": "Present alternatives with explicit criteria and a recommendation, as a design doc would.",
+        "why": "Shows you can lead a decision, not just make one.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-leveling/tech-leadership/design-docs-out-loud"
+        ],
+        "exercises": [
+          "design-leveling/tech-leadership/design-docs-out-loud/quiz-options-shape",
+          "design-leveling/tech-leadership/design-docs-out-loud/worked-options-out-loud",
+          "design-leveling/tech-leadership/design-docs-out-loud/match-doc-section",
+          "design-leveling/tech-leadership/design-docs-out-loud/match-criterion-option",
+          "design-leveling/tech-leadership/design-docs-out-loud/quiz-strawman",
+          "design-leveling/tech-leadership/design-docs-out-loud/written-present-alternatives",
+          "design-leveling/tech-leadership/design-docs-out-loud/explain-alternatives",
+          "design-leveling/tech-leadership/design-docs-out-loud/upgrade-alternatives"
+        ],
+        "laterCourses": [
+          "architecture-decisions/adrs"
+        ],
+        "senior": "Names who must agree and how the decision gets revisited."
+      },
+      {
+        "id": "design-leveling/tech-leadership/influence-with-evidence",
+        "idea": "Resolve disagreement with data, prototypes and agreed criteria, and run cross-team migrations with owners, milestones and a sunset date.",
+        "why": "Staff and senior behavioural rounds probe this.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/tech-leadership/influence-migrations"
+        ],
+        "exercises": [
+          "design-leveling/tech-leadership/influence-migrations/quiz-disagree-shape",
+          "design-leveling/tech-leadership/influence-migrations/est-migration-weeks",
+          "design-leveling/tech-leadership/influence-migrations/worked-disagreement-story",
+          "design-leveling/tech-leadership/influence-migrations/worked-burndown-forecast",
+          "design-leveling/tech-leadership/influence-migrations/quiz-migration-first-step",
+          "design-leveling/tech-leadership/influence-migrations/match-lever-blocker",
+          "design-leveling/tech-leadership/influence-migrations/written-disagreed",
+          "design-leveling/tech-leadership/influence-migrations/explain-influence",
+          "design-leveling/tech-leadership/influence-migrations/upgrade-influence"
+        ],
+        "laterCourses": [
+          "production-architecture/legacy-strategy"
+        ],
+        "senior": "Describes how they changed their own mind."
+      },
+      {
+        "id": "design-leveling/tech-leadership/decide-in-writing",
+        "idea": "A short design doc with named reviewers and a decision date moves a team faster than meetings.",
+        "why": "Senior roles are judged on how decisions get made.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-leveling/tech-leadership/design-docs-out-loud"
+        ],
+        "exercises": [
+          "design-leveling/tech-leadership/design-docs-out-loud/match-doc-section",
+          "design-leveling/tech-leadership/design-docs-out-loud/worked-doc-walkthrough",
+          "design-leveling/tech-leadership/design-docs-out-loud/quiz-which-senior-options",
+          "design-leveling/tech-leadership/design-docs-out-loud/written-doc-out-loud",
+          "design-leveling/tech-leadership/design-docs-out-loud/upgrade-decide-in-writing"
+        ],
+        "laterCourses": [
+          "architecture-decisions/adrs"
+        ],
+        "senior": "Names the decision owner up front."
+      }
+    ],
+    "calibration": [
+      {
+        "id": "design-leveling/calibration/mid-vs-senior-delta",
+        "idea": "A mid answer is correct but shallow; a senior answer quantifies, anticipates failure, plans operation, and says when to switch approach.",
+        "why": "Learners must recognise the bar to reach it.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/calibration/grade-transcripts"
+        ],
+        "exercises": [
+          "design-leveling/calibration/grade-transcripts/quiz-level-search-weak",
+          "design-leveling/calibration/grade-transcripts/branch-grade-transcript",
+          "design-leveling/calibration/grade-transcripts/worked-grade-cms",
+          "design-leveling/calibration/grade-transcripts/match-excerpt-dimension",
+          "design-leveling/calibration/grade-transcripts/quiz-level-cms-mid",
+          "design-leveling/calibration/grade-transcripts/quiz-level-coupon-senior",
+          "design-leveling/calibration/grade-transcripts/written-grade-coupon",
+          "design-leveling/calibration/grade-transcripts/explain-mid-senior",
+          "design-leveling/calibration/grade-transcripts/upgrade-mid-senior"
+        ],
+        "laterCourses": [
+          "mock:*",
+          "design-follow-ups"
+        ],
+        "senior": "Can grade their own transcript against the rubric and name the missing evidence."
+      },
+      {
+        "id": "design-leveling/calibration/upgrade-an-answer",
+        "idea": "Upgrade a mid answer by adding numbers, failure modes, operability and an evolution path; length is not depth.",
+        "why": "The exact skill a mock reveal should train.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "design-leveling/calibration/upgrade-answers"
+        ],
+        "exercises": [
+          "design-leveling/calibration/upgrade-answers/quiz-not-a-delta",
+          "design-leveling/calibration/upgrade-answers/worked-upgrade-numbers-cost",
+          "design-leveling/calibration/upgrade-answers/match-gap-delta",
+          "design-leveling/calibration/upgrade-answers/worked-upgrade-failure-ops",
+          "design-leveling/calibration/upgrade-answers/fill-upgrade-sentence",
+          "design-leveling/calibration/upgrade-answers/written-upgrade-search",
+          "design-leveling/calibration/upgrade-answers/explain-upgrade",
+          "design-leveling/calibration/upgrade-answers/upgrade-upgrade"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Cuts weak content while upgrading, keeping the answer within the time budget."
+      },
+      {
+        "id": "design-leveling/calibration/grade-in-rubric-language",
+        "idea": "Self-grade in the rubric's own terms (requirements, trade-offs, failure modes, operability), citing lines of your answer.",
+        "why": "Self-grading drifts without shared vocabulary.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "design-leveling/calibration/grade-transcripts"
+        ],
+        "exercises": [
+          "design-leveling/calibration/grade-transcripts/worked-grade-cms",
+          "design-leveling/calibration/grade-transcripts/quiz-which-senior-search",
+          "design-leveling/calibration/grade-transcripts/match-case-hard-part",
+          "design-leveling/calibration/grade-transcripts/written-feedback-search",
+          "design-leveling/calibration/grade-transcripts/upgrade-rubric-language"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Grades a transcript in under 5 minutes with cited lines."
+      }
+    ]
+  }
+}

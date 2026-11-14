@@ -1,0 +1,3113 @@
+{
+ "id": "critique-design",
+ "order": 71,
+ "track": "architecture",
+ "title": "Critique this design",
+ "description": "The \"here is our design, what concerns you?\" round, and the weekly senior duty behind it. Prerequisites: System Design Fundamentals (29) and System Design for CRUD Apps (31); Production and evolution (58) and Security Architecture (59) help. Read a design like a reviewer: single points of failure, unbounded things, failure handling, data ownership and operability, judged against the stated scale; write findings with evidence, impact, a fix and a blocking label; find planted flaws on design diagrams (a synchronous vendor call on the request path, a single point of failure, a sync cycle, publish before persist, a cache nothing invalidates, a shared database) and in real pull requests; then review your own inventory-api design document. Practice is diagram critiques, diff reviews, small deterministic graph analyzers and written reviews graded against a checklist.",
+ "modules": [
+  {
+   "id": "review-lens",
+   "title": "Reading a Design Like a Reviewer",
+   "lessons": [
+    {
+     "id": "review-lens",
+     "title": "Reading a design like a reviewer",
+     "explanation": "\n## The review round\n\n**What you already know.** Availabilities multiply along a chain of required boxes ([System Design Fundamentals: SLOs and availability](/lesson/system-design-fundamentals/reliability/slos-availability)), and every arrow that crosses a trust boundary needs its controls ([Security Architecture: trust boundaries](/lesson/security-architecture/threat-modeling/trust-boundaries)). Both assumed you already knew which component to worry about. A design review is the step before: you are handed someone else's design and must find the weak points yourself.\n\n> **How this comes up in the interview**\n> - \"Here is our design doc. What concerns you?\" (often a senior round, sometimes a stretch question in a mid loop)\n> - \"What is the single biggest risk here, and what would you do first?\"\n> - \"Walk me through what fails if this box goes down.\"\n\nA reviewer reads with a fixed set of lenses, in roughly this order:\n\n1. **Requirements traceability.** Every requirement is delivered by some component, and every component exists for some requirement. Untraced requirements are missing work; orphan components are cost.\n2. **Single points of failure.** Remove one thing at a time. Does every user journey still reach the data it needs? A *redundancy group* (three app servers behind a balancer) survives while any member is up, but a whole availability zone can take a group down together.\n3. **Unbounded things.** Queues with no max depth, fan-out with no cap, request bodies with no limit, list endpoints with no page size, retries with no attempt cap or backoff. Each one turns a traffic spike into an outage.\n4. **Missing sections.** Failure modes, rollout and rollback, data ownership, operability (what pages someone, and how they would know).\n5. **A risk register.** Score each risk as likelihood x impact, sort, and make the unmitigated high ones your headline.\n\nA rule-table \"checklist linter\" over a design (no backups, secrets in env files and so on) is drilled in course 61 (`designLint`). Here the drills are graph and coverage analyses that a checklist cannot do.\n\n### Worked example: finding SPOFs by removal\n\n```js\nconst up = (n) => (groups[n] ? groups[n].some((m) => !failed.has(m)) : !failed.has(n));\nconst seen = new Set(up(entry) ? [entry] : []);\nconst queue = [...seen];\nwhile (queue.length) {\n  const n = queue.shift();\n  for (const m of next.get(n) ?? []) {\n    if (!seen.has(m) && up(m)) { seen.add(m); queue.push(m); }\n  }\n}\n```\n\nLine by line: `up` says a group name is up while **some** member has not failed, and a plain node is up unless it failed. The search starts at the entry only if the entry itself is up. It is a breadth-first search over the edges that only steps onto nodes that are up, and the `seen` set both records reachability and stops the walk from looping when two services call each other. After the walk, any required sink missing from `seen` is a broken journey. Repeat with each node failed in turn: every node whose failure breaks a journey is a SPOF. Repeat with every node in one zone failed together to find zone-level SPOFs.\n\n### Common mistakes\n\n- Counting replicas instead of failure domains: two replicas in one zone are one failure.\n- Reviewing only the request path and forgetting the async path (the worker that drains the queue is also on a journey).\n- Listing twenty findings with equal weight. Rank them; lead with the unmitigated high risk.\n- Treating an external dependency (a payment provider) like an internal SPOF. You cannot add a replica of Stripe; you need a fallback or a degraded mode.\n",
+     "exercises": [
+      {
+       "id": "critique-design/review-lens/review-lens/quiz-chain-availability",
+       "type": "quiz",
+       "title": "Retrieve: A chain of single instances",
+       "prompt": "A request needs the gateway (99.9%), the API (99.95%) and the database (99.9%), each one instance. What availability can it offer at best?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "About 99.75%; make the weakest required box redundant",
+        "About 99.95%, because the best component sets the total for the chain",
+        "About 99.9%, the average of the three",
+        "About 99.99%, since the nines add up"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "In series, availabilities multiply."
+       ],
+       "explanation": "0.999 × 0.9995 × 0.999 ≈ 0.9975. Every required single instance bounds the chain, which is why a review starts by asking which boxes have no partner.",
+       "skills": [
+        "critique-design/review-lens",
+        "resilience"
+       ],
+       "retrieves": "system-design-fundamentals/reliability/compose-availability",
+       "tier": "extra"
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/quiz-review-security-first",
+       "type": "quiz",
+       "title": "Retrieve: Where security gaps hide",
+       "prompt": "In a design review, where do you look first for security gaps?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "At every arrow that crosses a trust boundary",
+        "At the boxes with the most code in them",
+        "At the database schema",
+        "At the list of third-party libraries each service depends on"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Where does untrusted data enter?"
+       ],
+       "explanation": "Each crossing arrow needs authentication, authorization, validation and encryption; the missing ones are the findings. The same walk works on any diagram you are handed.",
+       "skills": [
+        "critique-design/review-lens",
+        "threat-modeling"
+       ],
+       "retrieves": "security-architecture/threat-modeling/boundaries-on-the-diagram",
+       "tier": "extra"
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/quiz-spot-spof",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "A design has one load balancer, three app servers behind it, one Postgres primary with no replica, and a Redis cache the app can run without. Which components are single points of failure for the \"place order\" journey?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The load balancer and the Postgres primary",
+        "Only the Redis cache, because it has one node",
+        "Each of the three app servers",
+        "Nothing, because the app tier is replicated"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Remove one component at a time and ask whether an order can still be written."
+       ],
+       "explanation": "Removing any single app server leaves two more, and the app can run without the cache, so neither breaks the journey. The lone balancer and the lone primary each stop every order on their own.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "reliability"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/card-correlated-replicas",
+       "title": "Recall",
+       "prompt": "Why can a component with two replicas still be a single point of failure?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Redundancy math assumes independent failures. Zones and deploys are where that assumption breaks.",
+       "type": "flashcard",
+       "back": "If both replicas share a failure domain (same zone, same host, same bad config push, same deploy), one event takes both down. Review failure domains, not replica counts.",
+       "skills": [
+        "critique-design/review-lens"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/worked-review-invites",
+       "title": "Reviewing a team-invitations design",
+       "prompt": "A design doc for team invitations lists: requirements R1 \"send invite email\", R2 \"accept invite\", R3 \"expire after 7 days\"; components api (2 servers), invites-db (single primary), email-queue (no max depth), mailer worker (1 instance, retries forever). Work through the review.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Use the lenses in order: traceability, SPOFs, unbounded things."
+       ],
+       "explanation": "A fixed order of lenses keeps a review from becoming a list of whatever you noticed first. Each lens produced exactly one class of finding, and the summary ranks them by impact rather than by discovery order.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "Start with traceability. The api serves R1 and R2, the mailer serves R1. Nothing in the component list mentions expiry.",
+         "question": "What is the first finding?",
+         "options": [
+          "R3 (expiry) is untraced: no component or job implements it",
+          "The api should be rewritten as two services with their own databases",
+          "The email provider should be replaced"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Finding 1: **R3 is untraced.** Either a scheduled job or an expires_at check on accept is missing. Next lens: SPOFs. Remove one component at a time from the \"accept invite\" journey (api, invites-db).",
+         "question": "Which single failure breaks \"accept invite\"?",
+         "options": [
+          "The invites-db primary",
+          "One of the two api servers",
+          "The mailer worker"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Finding 2: **invites-db is a SPOF** for accept and send. The mailer is a single instance too, but it sits on the async path: if it dies, emails are delayed, not lost, as long as the queue holds them. Next lens: unbounded things.",
+         "question": "Which items are unbounded?",
+         "options": [
+          "The email queue (no max depth) and the mailer retries (no attempt cap)",
+          "The api servers",
+          "The 7-day expiry, which keeps every invite row in the table for a whole week"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Finding 3: **the queue and the retries are unbounded.** A provider outage would grow the queue forever while every worker retries the same messages. Cap attempts with exponential backoff, add a dead-letter queue, and alert on queue age.",
+         "question": "How should the review summary open?",
+         "options": [
+          "With the highest-impact unmitigated risk and a concrete fix",
+          "With a list of every finding, in the order the reviewers found them",
+          "With praise for the choice of email provider"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Summary as you would say it: \"Two blocking items: expiry is not implemented anywhere, and the single invites-db primary is a SPOF for both journeys; I would add a replica with automated failover. Non-blocking: cap mailer retries with backoff and a dead-letter queue, and alert on queue age.\" Rank first, then detail."
+        }
+       ],
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/broken-pairs",
+       "type": "code",
+       "title": "Which journeys break when these fail?",
+       "prompt": "Export `brokenPairs(topology, down)`. A topology is `{ entries, sinks, edges, groups }`: `edges` are `[from, to]` call edges; `groups` maps a group name to its member nodes (edges refer to the group name). `down` lists failed node names.\n\nA group name is up while **at least one** member is not in `down`; any other name is up unless it is in `down`. For each entry, walk the edges breadth-first from the entry (only if the entry is up), stepping only onto names that are up and keeping a visited set so cycles terminate. Every sink not reached from an entry is a broken pair `entry + '->' + sink`. Return all broken pairs sorted.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function brokenPairs(topology, down) {\n  // your code here\n}\n",
+       "solution": "export function brokenPairs(topology, down) {\n  const groups = topology.groups ?? {};\n  const failed = new Set(down);\n  const up = (n) => (groups[n] ? groups[n].some((m) => !failed.has(m)) : !failed.has(n));\n  const next = new Map();\n  for (const [from, to] of topology.edges) {\n    if (!next.has(from)) next.set(from, []);\n    next.get(from).push(to);\n  }\n  const broken = [];\n  for (const entry of topology.entries) {\n    const seen = new Set(up(entry) ? [entry] : []);\n    const queue = [...seen];\n    while (queue.length) {\n      const n = queue.shift();\n      for (const m of next.get(n) ?? []) {\n        if (!seen.has(m) && up(m)) { seen.add(m); queue.push(m); }\n      }\n    }\n    for (const sink of topology.sinks) if (!seen.has(sink)) broken.push(entry + '->' + sink);\n  }\n  return broken.sort();\n}",
+       "tests": [
+        {
+         "name": "brokenPairs({\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}}, []) → []",
+         "input": [
+          {
+           "entries": [
+            "web"
+           ],
+           "sinks": [
+            "db"
+           ],
+           "edges": [
+            [
+             "web",
+             "lb"
+            ],
+            [
+             "lb",
+             "app"
+            ],
+            [
+             "app",
+             "db"
+            ],
+            [
+             "app",
+             "cache"
+            ],
+            [
+             "cache",
+             "app"
+            ]
+           ],
+           "groups": {
+            "app": [
+             "app1",
+             "app2"
+            ]
+           }
+          },
+          []
+         ],
+         "code": "\n      assert.equal(typeof mod.brokenPairs, 'function', 'export a function named brokenPairs');\n      const got = mod.brokenPairs(...[{\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}},[]]);\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "brokenPairs({\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}}, [\"app1\"]) → []",
+         "input": [
+          {
+           "entries": [
+            "web"
+           ],
+           "sinks": [
+            "db"
+           ],
+           "edges": [
+            [
+             "web",
+             "lb"
+            ],
+            [
+             "lb",
+             "app"
+            ],
+            [
+             "app",
+             "db"
+            ],
+            [
+             "app",
+             "cache"
+            ],
+            [
+             "cache",
+             "app"
+            ]
+           ],
+           "groups": {
+            "app": [
+             "app1",
+             "app2"
+            ]
+           }
+          },
+          [
+           "app1"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.brokenPairs, 'function', 'export a function named brokenPairs');\n      const got = mod.brokenPairs(...[{\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}},[\"app1\"]]);\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "brokenPairs({\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}}, [\"app1\",\"app2\"]) → [\"web->db\"]",
+         "input": [
+          {
+           "entries": [
+            "web"
+           ],
+           "sinks": [
+            "db"
+           ],
+           "edges": [
+            [
+             "web",
+             "lb"
+            ],
+            [
+             "lb",
+             "app"
+            ],
+            [
+             "app",
+             "db"
+            ],
+            [
+             "app",
+             "cache"
+            ],
+            [
+             "cache",
+             "app"
+            ]
+           ],
+           "groups": {
+            "app": [
+             "app1",
+             "app2"
+            ]
+           }
+          },
+          [
+           "app1",
+           "app2"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.brokenPairs, 'function', 'export a function named brokenPairs');\n      const got = mod.brokenPairs(...[{\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}},[\"app1\",\"app2\"]]);\n      assert.deepStrictEqual(got, [\"web->db\"]);\n    "
+        },
+        {
+         "name": "brokenPairs({\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}}, [\"web\"]) → [\"web->db\"]",
+         "input": [
+          {
+           "entries": [
+            "web"
+           ],
+           "sinks": [
+            "db"
+           ],
+           "edges": [
+            [
+             "web",
+             "lb"
+            ],
+            [
+             "lb",
+             "app"
+            ],
+            [
+             "app",
+             "db"
+            ],
+            [
+             "app",
+             "cache"
+            ],
+            [
+             "cache",
+             "app"
+            ]
+           ],
+           "groups": {
+            "app": [
+             "app1",
+             "app2"
+            ]
+           }
+          },
+          [
+           "web"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.brokenPairs, 'function', 'export a function named brokenPairs');\n      const got = mod.brokenPairs(...[{\"entries\":[\"web\"],\"sinks\":[\"db\"],\"edges\":[[\"web\",\"lb\"],[\"lb\",\"app\"],[\"app\",\"db\"],[\"app\",\"cache\"],[\"cache\",\"app\"]],\"groups\":{\"app\":[\"app1\",\"app2\"]}},[\"web\"]]);\n      assert.deepStrictEqual(got, [\"web->db\"]);\n    "
+        },
+        {
+         "name": "brokenPairs({\"entries\":[\"public-lb\",\"admin-lb\"],\"sinks\":[\"orders-db\",\"search\"],\"edges\":[[\"public-lb\",\"api\"],[\"admin-lb\",\"admin\"],[\"admin\",\"orders-db\"],[\"api\",\"orders-db\"],[\"api\",\"indexer\"],[\"indexer\",\"search\"]],\"groups\":{\"api\":[\"api-1\",\"api-2\",\"api-3\"]}}, [\"indexer\"]) → [\"admin-lb->search\",\"public-lb->search\"]",
+         "input": [
+          {
+           "entries": [
+            "public-lb",
+            "admin-lb"
+           ],
+           "sinks": [
+            "orders-db",
+            "search"
+           ],
+           "edges": [
+            [
+             "public-lb",
+             "api"
+            ],
+            [
+             "admin-lb",
+             "admin"
+            ],
+            [
+             "admin",
+             "orders-db"
+            ],
+            [
+             "api",
+             "orders-db"
+            ],
+            [
+             "api",
+             "indexer"
+            ],
+            [
+             "indexer",
+             "search"
+            ]
+           ],
+           "groups": {
+            "api": [
+             "api-1",
+             "api-2",
+             "api-3"
+            ]
+           }
+          },
+          [
+           "indexer"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.brokenPairs, 'function', 'export a function named brokenPairs');\n      const got = mod.brokenPairs(...[{\"entries\":[\"public-lb\",\"admin-lb\"],\"sinks\":[\"orders-db\",\"search\"],\"edges\":[[\"public-lb\",\"api\"],[\"admin-lb\",\"admin\"],[\"admin\",\"orders-db\"],[\"api\",\"orders-db\"],[\"api\",\"indexer\"],[\"indexer\",\"search\"]],\"groups\":{\"api\":[\"api-1\",\"api-2\",\"api-3\"]}},[\"indexer\"]]);\n      assert.deepStrictEqual(got, [\"admin-lb->search\",\"public-lb->search\"]);\n    "
+        },
+        {
+         "name": "brokenPairs({\"entries\":[\"public-lb\",\"admin-lb\"],\"sinks\":[\"orders-db\",\"search\"],\"edges\":[[\"public-lb\",\"api\"],[\"admin-lb\",\"admin\"],[\"admin\",\"orders-db\"],[\"api\",\"orders-db\"],[\"api\",\"indexer\"],[\"indexer\",\"search\"]],\"groups\":{\"api\":[\"api-1\",\"api-2\",\"api-3\"]}}, [\"orders-db\",\"api-2\"]) → [\"admin-lb->orders-db\",\"admin-lb->search\",\"public-lb->orders-db\"]",
+         "input": [
+          {
+           "entries": [
+            "public-lb",
+            "admin-lb"
+           ],
+           "sinks": [
+            "orders-db",
+            "search"
+           ],
+           "edges": [
+            [
+             "public-lb",
+             "api"
+            ],
+            [
+             "admin-lb",
+             "admin"
+            ],
+            [
+             "admin",
+             "orders-db"
+            ],
+            [
+             "api",
+             "orders-db"
+            ],
+            [
+             "api",
+             "indexer"
+            ],
+            [
+             "indexer",
+             "search"
+            ]
+           ],
+           "groups": {
+            "api": [
+             "api-1",
+             "api-2",
+             "api-3"
+            ]
+           }
+          },
+          [
+           "orders-db",
+           "api-2"
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.brokenPairs, 'function', 'export a function named brokenPairs');\n      const got = mod.brokenPairs(...[{\"entries\":[\"public-lb\",\"admin-lb\"],\"sinks\":[\"orders-db\",\"search\"],\"edges\":[[\"public-lb\",\"api\"],[\"admin-lb\",\"admin\"],[\"admin\",\"orders-db\"],[\"api\",\"orders-db\"],[\"api\",\"indexer\"],[\"indexer\",\"search\"]],\"groups\":{\"api\":[\"api-1\",\"api-2\",\"api-3\"]}},[\"orders-db\",\"api-2\"]]);\n      assert.deepStrictEqual(got, [\"admin-lb->orders-db\",\"admin-lb->search\",\"public-lb->orders-db\"]);\n    "
+        }
+       ],
+       "hints": [
+        "Write an `up(name)` helper first: groups use `some`, plain nodes check `down`.",
+        "Run one breadth-first search per entry and compare the visited set with the sinks."
+       ],
+       "explanation": "Losing one of two app servers breaks nothing, losing both breaks the journey, and the cache cycle (app to cache to app) terminates because of the visited set. In the second topology a dead indexer only breaks the path to search, while a dead orders database breaks both entries. Reachability per failure set is the core of every SPOF review.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "problem-solving"
+       ],
+       "reviewOf": "critique-design/review-lens/review-lens/find-spofs"
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/unbounded-lint",
+       "type": "code",
+       "title": "Find the unbounded things",
+       "prompt": "Export `unboundedLint(design)`. `design` may have `queues: [{ name, maxDepth? }]`, `fanouts: [{ name, maxTargets? }]`, `endpoints: [{ method, path, maxBodyBytes?, list?, pageSize? }]`, and `retries: [{ name, maxAttempts?, backoff? }]` (missing arrays count as empty). Return findings `{ kind, name, issue }` in this order: queues, fanouts, endpoints, retries, each in input order.\n\n- queue without `maxDepth`: `{ kind: 'queue', name, issue: 'no max depth' }`\n- fanout without `maxTargets`: kind `'fanout'`, issue `'no target cap'`\n- endpoint (name is `method + ' ' + path`): a POST, PUT or PATCH without `maxBodyBytes` gives `'no body limit'`; then `list: true` without `pageSize` gives `'unpaginated list'`\n- retry without `maxAttempts` gives `'unbounded attempts'`; then without `backoff` gives `'no backoff'`",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function unboundedLint(design) {\n  // your code here\n}\n",
+       "solution": "export function unboundedLint(design) {\n  const out = [];\n  for (const q of design.queues ?? []) {\n    if (q.maxDepth === undefined) out.push({ kind: 'queue', name: q.name, issue: 'no max depth' });\n  }\n  for (const f of design.fanouts ?? []) {\n    if (f.maxTargets === undefined) out.push({ kind: 'fanout', name: f.name, issue: 'no target cap' });\n  }\n  for (const e of design.endpoints ?? []) {\n    const name = e.method + ' ' + e.path;\n    if (['POST', 'PUT', 'PATCH'].includes(e.method) && e.maxBodyBytes === undefined)\n      out.push({ kind: 'endpoint', name, issue: 'no body limit' });\n    if (e.list && e.pageSize === undefined) out.push({ kind: 'endpoint', name, issue: 'unpaginated list' });\n  }\n  for (const r of design.retries ?? []) {\n    if (r.maxAttempts === undefined) out.push({ kind: 'retry', name: r.name, issue: 'unbounded attempts' });\n    if (r.backoff === undefined) out.push({ kind: 'retry', name: r.name, issue: 'no backoff' });\n  }\n  return out;\n}",
+       "tests": [
+        {
+         "name": "unboundedLint({\"queues\":[{\"name\":\"emails\"},{\"name\":\"webhooks\",\"maxDepth\":10000}],\"fanouts\":[{\"name\":\"notify-followers\"}],\"endpoints\":[{\"method\":\"POST\",\"path\":\"/imports\"},{\"method\":\"GET\",\"path\":\"/orders\",\"list\":true},{\"method\":\"GET\",\"path\":\"/audit\",\"list\":true,\"pageSize\":100}],\"retries\":[{\"name\":\"charge\",\"maxAttempts\":3,\"backoff\":\"exponential\"},{\"name\":\"mailer\"}]}) → [{\"kind\":\"queue\",\"name\":\"emails\",\"issue\":\"no max depth\"},{\"kind\":\"fanout\",\"name\":\"notify-followers\",\"issue\":\"no target cap\"},{\"kind\":\"endpoint\",\"name\":\"POST /imports\",\"issue\":\"no body limit\"},{\"kind\":\"endpoint\",\"name\":\"GET /orders\",\"issue\":\"unpaginated list\"},{\"kind\":\"retry\",\"name\":\"mailer\",\"issue\":\"unbounded attempts\"},{\"kind\":\"retry\",\"name\":\"mailer\",\"issue\":\"no backoff\"}]",
+         "input": [
+          {
+           "queues": [
+            {
+             "name": "emails"
+            },
+            {
+             "name": "webhooks",
+             "maxDepth": 10000
+            }
+           ],
+           "fanouts": [
+            {
+             "name": "notify-followers"
+            }
+           ],
+           "endpoints": [
+            {
+             "method": "POST",
+             "path": "/imports"
+            },
+            {
+             "method": "GET",
+             "path": "/orders",
+             "list": true
+            },
+            {
+             "method": "GET",
+             "path": "/audit",
+             "list": true,
+             "pageSize": 100
+            }
+           ],
+           "retries": [
+            {
+             "name": "charge",
+             "maxAttempts": 3,
+             "backoff": "exponential"
+            },
+            {
+             "name": "mailer"
+            }
+           ]
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.unboundedLint, 'function', 'export a function named unboundedLint');\n      const got = mod.unboundedLint(...[{\"queues\":[{\"name\":\"emails\"},{\"name\":\"webhooks\",\"maxDepth\":10000}],\"fanouts\":[{\"name\":\"notify-followers\"}],\"endpoints\":[{\"method\":\"POST\",\"path\":\"/imports\"},{\"method\":\"GET\",\"path\":\"/orders\",\"list\":true},{\"method\":\"GET\",\"path\":\"/audit\",\"list\":true,\"pageSize\":100}],\"retries\":[{\"name\":\"charge\",\"maxAttempts\":3,\"backoff\":\"exponential\"},{\"name\":\"mailer\"}]}]);\n      assert.deepStrictEqual(got, [{\"kind\":\"queue\",\"name\":\"emails\",\"issue\":\"no max depth\"},{\"kind\":\"fanout\",\"name\":\"notify-followers\",\"issue\":\"no target cap\"},{\"kind\":\"endpoint\",\"name\":\"POST /imports\",\"issue\":\"no body limit\"},{\"kind\":\"endpoint\",\"name\":\"GET /orders\",\"issue\":\"unpaginated list\"},{\"kind\":\"retry\",\"name\":\"mailer\",\"issue\":\"unbounded attempts\"},{\"kind\":\"retry\",\"name\":\"mailer\",\"issue\":\"no backoff\"}]);\n    "
+        },
+        {
+         "name": "unboundedLint({\"endpoints\":[{\"method\":\"PATCH\",\"path\":\"/users/:id\",\"maxBodyBytes\":65536},{\"method\":\"PUT\",\"path\":\"/avatars/:id\",\"list\":true}]}) → [{\"kind\":\"endpoint\",\"name\":\"PUT /avatars/:id\",\"issue\":\"no body limit\"},{\"kind\":\"endpoint\",\"name\":\"PUT /avatars/:id\",\"issue\":\"unpaginated list\"}]",
+         "input": [
+          {
+           "endpoints": [
+            {
+             "method": "PATCH",
+             "path": "/users/:id",
+             "maxBodyBytes": 65536
+            },
+            {
+             "method": "PUT",
+             "path": "/avatars/:id",
+             "list": true
+            }
+           ]
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.unboundedLint, 'function', 'export a function named unboundedLint');\n      const got = mod.unboundedLint(...[{\"endpoints\":[{\"method\":\"PATCH\",\"path\":\"/users/:id\",\"maxBodyBytes\":65536},{\"method\":\"PUT\",\"path\":\"/avatars/:id\",\"list\":true}]}]);\n      assert.deepStrictEqual(got, [{\"kind\":\"endpoint\",\"name\":\"PUT /avatars/:id\",\"issue\":\"no body limit\"},{\"kind\":\"endpoint\",\"name\":\"PUT /avatars/:id\",\"issue\":\"unpaginated list\"}]);\n    "
+        },
+        {
+         "name": "unboundedLint({\"queues\":[{\"name\":\"jobs\",\"maxDepth\":500}],\"retries\":[{\"name\":\"webhook\",\"maxAttempts\":8}]}) → [{\"kind\":\"retry\",\"name\":\"webhook\",\"issue\":\"no backoff\"}]",
+         "input": [
+          {
+           "queues": [
+            {
+             "name": "jobs",
+             "maxDepth": 500
+            }
+           ],
+           "retries": [
+            {
+             "name": "webhook",
+             "maxAttempts": 8
+            }
+           ]
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.unboundedLint, 'function', 'export a function named unboundedLint');\n      const got = mod.unboundedLint(...[{\"queues\":[{\"name\":\"jobs\",\"maxDepth\":500}],\"retries\":[{\"name\":\"webhook\",\"maxAttempts\":8}]}]);\n      assert.deepStrictEqual(got, [{\"kind\":\"retry\",\"name\":\"webhook\",\"issue\":\"no backoff\"}]);\n    "
+        },
+        {
+         "name": "unboundedLint({}) → []",
+         "input": [
+          {}
+         ],
+         "code": "\n      assert.equal(typeof mod.unboundedLint, 'function', 'export a function named unboundedLint');\n      const got = mod.unboundedLint(...[{}]);\n      assert.deepStrictEqual(got, []);\n    "
+        }
+       ],
+       "hints": [
+        "Use `?? []` so a missing section is simply empty.",
+        "Check `=== undefined` so a deliberate limit of 0 still counts as a limit."
+       ],
+       "explanation": "Each finding is a resource that grows with load and has no ceiling: a queue that fills memory, a fan-out that turns one post into a million writes, a body that lets one request exhaust a server, a list that returns a whole table, or retries that multiply traffic during an outage. Bounding them is cheap at design time and very expensive during an incident.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "reliability"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/trace-requirements",
+       "type": "code",
+       "title": "Trace requirements to components",
+       "prompt": "Export `traceRequirements(reqs, components)`. `reqs` is `[{ id, text }]`; `components` is `[{ name, serves }]` where `serves` lists requirement ids. Return `{ untraced, orphans, unknown }`:\n\n- `untraced`: requirement ids no component serves, in `reqs` order\n- `orphans`: names of components that serve no **known** requirement, sorted\n- `unknown`: `name + ':' + id` for every served id that is not a known requirement, sorted",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function traceRequirements(reqs, components) {\n  // your code here\n}\n",
+       "solution": "export function traceRequirements(reqs, components) {\n  const known = new Set(reqs.map((r) => r.id));\n  const served = new Set();\n  const orphans = [];\n  const unknown = [];\n  for (const c of components) {\n    let useful = false;\n    for (const id of c.serves) {\n      if (known.has(id)) { served.add(id); useful = true; }\n      else unknown.push(c.name + ':' + id);\n    }\n    if (!useful) orphans.push(c.name);\n  }\n  return {\n    untraced: reqs.filter((r) => !served.has(r.id)).map((r) => r.id),\n    orphans: orphans.sort(),\n    unknown: unknown.sort(),\n  };\n}",
+       "tests": [
+        {
+         "name": "traceRequirements([{\"id\":\"R1\",\"text\":\"send invite\"},{\"id\":\"R2\",\"text\":\"accept invite\"},{\"id\":\"R3\",\"text\":\"expire after 7 days\"}], [{\"name\":\"api\",\"serves\":[\"R1\",\"R2\"]},{\"name\":\"mailer\",\"serves\":[\"R1\"]},{\"name\":\"analytics\",\"serves\":[]}]) → {\"untraced\":[\"R3\"],\"orphans\":[\"analytics\"],\"unknown\":[]}",
+         "input": [
+          [
+           {
+            "id": "R1",
+            "text": "send invite"
+           },
+           {
+            "id": "R2",
+            "text": "accept invite"
+           },
+           {
+            "id": "R3",
+            "text": "expire after 7 days"
+           }
+          ],
+          [
+           {
+            "name": "api",
+            "serves": [
+             "R1",
+             "R2"
+            ]
+           },
+           {
+            "name": "mailer",
+            "serves": [
+             "R1"
+            ]
+           },
+           {
+            "name": "analytics",
+            "serves": []
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.traceRequirements, 'function', 'export a function named traceRequirements');\n      const got = mod.traceRequirements(...[[{\"id\":\"R1\",\"text\":\"send invite\"},{\"id\":\"R2\",\"text\":\"accept invite\"},{\"id\":\"R3\",\"text\":\"expire after 7 days\"}],[{\"name\":\"api\",\"serves\":[\"R1\",\"R2\"]},{\"name\":\"mailer\",\"serves\":[\"R1\"]},{\"name\":\"analytics\",\"serves\":[]}]]);\n      assert.deepStrictEqual(got, {\"untraced\":[\"R3\"],\"orphans\":[\"analytics\"],\"unknown\":[]});\n    "
+        },
+        {
+         "name": "traceRequirements([{\"id\":\"R1\",\"text\":\"upload\"},{\"id\":\"R2\",\"text\":\"virus scan\"}], [{\"name\":\"uploads\",\"serves\":[\"R1\"]},{\"name\":\"scanner\",\"serves\":[\"R2\",\"R9\"]},{\"name\":\"legacy-ftp\",\"serves\":[\"R7\"]}]) → {\"untraced\":[],\"orphans\":[\"legacy-ftp\"],\"unknown\":[\"legacy-ftp:R7\",\"scanner:R9\"]}",
+         "input": [
+          [
+           {
+            "id": "R1",
+            "text": "upload"
+           },
+           {
+            "id": "R2",
+            "text": "virus scan"
+           }
+          ],
+          [
+           {
+            "name": "uploads",
+            "serves": [
+             "R1"
+            ]
+           },
+           {
+            "name": "scanner",
+            "serves": [
+             "R2",
+             "R9"
+            ]
+           },
+           {
+            "name": "legacy-ftp",
+            "serves": [
+             "R7"
+            ]
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.traceRequirements, 'function', 'export a function named traceRequirements');\n      const got = mod.traceRequirements(...[[{\"id\":\"R1\",\"text\":\"upload\"},{\"id\":\"R2\",\"text\":\"virus scan\"}],[{\"name\":\"uploads\",\"serves\":[\"R1\"]},{\"name\":\"scanner\",\"serves\":[\"R2\",\"R9\"]},{\"name\":\"legacy-ftp\",\"serves\":[\"R7\"]}]]);\n      assert.deepStrictEqual(got, {\"untraced\":[],\"orphans\":[\"legacy-ftp\"],\"unknown\":[\"legacy-ftp:R7\",\"scanner:R9\"]});\n    "
+        },
+        {
+         "name": "traceRequirements([{\"id\":\"R1\",\"text\":\"login\"}], [{\"name\":\"auth\",\"serves\":[\"R1\"]}]) → {\"untraced\":[],\"orphans\":[],\"unknown\":[]}",
+         "input": [
+          [
+           {
+            "id": "R1",
+            "text": "login"
+           }
+          ],
+          [
+           {
+            "name": "auth",
+            "serves": [
+             "R1"
+            ]
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.traceRequirements, 'function', 'export a function named traceRequirements');\n      const got = mod.traceRequirements(...[[{\"id\":\"R1\",\"text\":\"login\"}],[{\"name\":\"auth\",\"serves\":[\"R1\"]}]]);\n      assert.deepStrictEqual(got, {\"untraced\":[],\"orphans\":[],\"unknown\":[]});\n    "
+        }
+       ],
+       "hints": [
+        "Collect the set of served known ids while walking the components.",
+        "A component is an orphan when none of its ids is known, including when its list is empty."
+       ],
+       "explanation": "Untraced requirements are missing work (often the unglamorous ones like expiry or deletion), orphan components are cost nobody asked for, and unknown references usually mean the doc and the design drifted apart. Saying \"R3 is not implemented anywhere\" is one of the most valuable sentences in a review.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/risk-register",
+       "type": "code",
+       "title": "Rank a risk register",
+       "prompt": "Export `riskRegister(risks)`. Each risk is `{ id, likelihood, impact, mitigation? }` with likelihood and impact from 1 to 5. Return `[{ id, score, band, mitigated }]` where `score = likelihood * impact`, `band` is `'high'` for score 15 or more, `'medium'` for 8 or more, else `'low'`, and `mitigated` is true when `mitigation` is a nonempty string. Sort by score descending, then id ascending.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function riskRegister(risks) {\n  // your code here\n}\n",
+       "solution": "export function riskRegister(risks) {\n  const band = (s) => (s >= 15 ? 'high' : s >= 8 ? 'medium' : 'low');\n  return risks\n    .map((r) => {\n      const score = r.likelihood * r.impact;\n      return { id: r.id, score, band: band(score), mitigated: Boolean(r.mitigation) };\n    })\n    .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));\n}",
+       "tests": [
+        {
+         "name": "riskRegister([{\"id\":\"single-db\",\"likelihood\":3,\"impact\":5},{\"id\":\"retry-storm\",\"likelihood\":4,\"impact\":3,\"mitigation\":\"cap attempts and add jitter\"},{\"id\":\"cert-expiry\",\"likelihood\":2,\"impact\":4,\"mitigation\":\"auto-renew plus alert\"},{\"id\":\"log-volume\",\"likelihood\":2,\"impact\":2}]) → [{\"id\":\"single-db\",\"score\":15,\"band\":\"high\",\"mitigated\":false},{\"id\":\"retry-storm\",\"score\":12,\"band\":\"medium\",\"mitigated\":true},{\"id\":\"cert-expiry\",\"score\":8,\"band\":\"medium\",\"mitigated\":true},{\"id\":\"log-volume\",\"score\":4,\"band\":\"low\",\"mitigated\":false}]",
+         "input": [
+          [
+           {
+            "id": "single-db",
+            "likelihood": 3,
+            "impact": 5
+           },
+           {
+            "id": "retry-storm",
+            "likelihood": 4,
+            "impact": 3,
+            "mitigation": "cap attempts and add jitter"
+           },
+           {
+            "id": "cert-expiry",
+            "likelihood": 2,
+            "impact": 4,
+            "mitigation": "auto-renew plus alert"
+           },
+           {
+            "id": "log-volume",
+            "likelihood": 2,
+            "impact": 2
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.riskRegister, 'function', 'export a function named riskRegister');\n      const got = mod.riskRegister(...[[{\"id\":\"single-db\",\"likelihood\":3,\"impact\":5},{\"id\":\"retry-storm\",\"likelihood\":4,\"impact\":3,\"mitigation\":\"cap attempts and add jitter\"},{\"id\":\"cert-expiry\",\"likelihood\":2,\"impact\":4,\"mitigation\":\"auto-renew plus alert\"},{\"id\":\"log-volume\",\"likelihood\":2,\"impact\":2}]]);\n      assert.deepStrictEqual(got, [{\"id\":\"single-db\",\"score\":15,\"band\":\"high\",\"mitigated\":false},{\"id\":\"retry-storm\",\"score\":12,\"band\":\"medium\",\"mitigated\":true},{\"id\":\"cert-expiry\",\"score\":8,\"band\":\"medium\",\"mitigated\":true},{\"id\":\"log-volume\",\"score\":4,\"band\":\"low\",\"mitigated\":false}]);\n    "
+        },
+        {
+         "name": "riskRegister([{\"id\":\"b\",\"likelihood\":4,\"impact\":4},{\"id\":\"a\",\"likelihood\":4,\"impact\":4,\"mitigation\":\"\"},{\"id\":\"c\",\"likelihood\":1,\"impact\":5}]) → [{\"id\":\"a\",\"score\":16,\"band\":\"high\",\"mitigated\":false},{\"id\":\"b\",\"score\":16,\"band\":\"high\",\"mitigated\":false},{\"id\":\"c\",\"score\":5,\"band\":\"low\",\"mitigated\":false}]",
+         "input": [
+          [
+           {
+            "id": "b",
+            "likelihood": 4,
+            "impact": 4
+           },
+           {
+            "id": "a",
+            "likelihood": 4,
+            "impact": 4,
+            "mitigation": ""
+           },
+           {
+            "id": "c",
+            "likelihood": 1,
+            "impact": 5
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.riskRegister, 'function', 'export a function named riskRegister');\n      const got = mod.riskRegister(...[[{\"id\":\"b\",\"likelihood\":4,\"impact\":4},{\"id\":\"a\",\"likelihood\":4,\"impact\":4,\"mitigation\":\"\"},{\"id\":\"c\",\"likelihood\":1,\"impact\":5}]]);\n      assert.deepStrictEqual(got, [{\"id\":\"a\",\"score\":16,\"band\":\"high\",\"mitigated\":false},{\"id\":\"b\",\"score\":16,\"band\":\"high\",\"mitigated\":false},{\"id\":\"c\",\"score\":5,\"band\":\"low\",\"mitigated\":false}]);\n    "
+        }
+       ],
+       "hints": [
+        "Compute the score once and derive the band from it.",
+        "`Boolean('')` is false, so an empty mitigation does not count."
+       ],
+       "explanation": "The single database scores 15 (high) and has no mitigation, so it heads the review even though the retry storm is more likely. Sorting by likelihood times impact turns a pile of worries into an ordered agenda, and the `mitigated` flag shows which high risks are still open.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/find-spofs",
+       "type": "code",
+       "title": "Challenge: SPOFs, zones, and external dependencies",
+       "prompt": "Export `findSpofs(topology)`. The topology has the `brokenPairs` shape (`entries`, `sinks`, `edges`, `groups`) plus optional `zones` (zone name to the node names in it) and `external` (names of third-party dependencies). Use the same rules: a group is up while any member is up, BFS per entry with a visited set, every entry must reach every sink.\n\nThe **nodes** are every name that appears in `entries`, `sinks` or `edges` and is not a group name, plus every group member. Return `{ spofs, external, zones }`, each sorted:\n\n1. `spofs`: non-external nodes whose failure alone breaks at least one entry-sink pair.\n2. `external`: external nodes whose failure alone breaks at least one pair (they need a fallback, not a replica).\n3. `zones`: zone names whose members, failed together, break at least one pair.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function findSpofs(topology) {\n  // your code here\n}\n",
+       "solution": "export function findSpofs(topology) {\n  const groups = topology.groups ?? {};\n  const external = new Set(topology.external ?? []);\n  const next = new Map();\n  for (const [from, to] of topology.edges) {\n    if (!next.has(from)) next.set(from, []);\n    next.get(from).push(to);\n  }\n  const breaks = (down) => {\n    const failed = new Set(down);\n    const up = (n) => (groups[n] ? groups[n].some((m) => !failed.has(m)) : !failed.has(n));\n    for (const entry of topology.entries) {\n      const seen = new Set(up(entry) ? [entry] : []);\n      const queue = [...seen];\n      while (queue.length) {\n        const n = queue.shift();\n        for (const m of next.get(n) ?? []) {\n          if (!seen.has(m) && up(m)) { seen.add(m); queue.push(m); }\n        }\n      }\n      if (topology.sinks.some((s) => !seen.has(s))) return true;\n    }\n    return false;\n  };\n  const names = new Set([...topology.entries, ...topology.sinks, ...topology.edges.flat()]);\n  const nodes = new Set([...names].filter((n) => !groups[n]));\n  for (const members of Object.values(groups)) for (const m of members) nodes.add(m);\n  const spofs = [];\n  const ext = [];\n  for (const n of nodes) {\n    if (!breaks([n])) continue;\n    if (external.has(n)) ext.push(n);\n    else spofs.push(n);\n  }\n  const zones = Object.entries(topology.zones ?? {}).filter(([, members]) => breaks(members)).map(([z]) => z);\n  return { spofs: spofs.sort(), external: ext.sort(), zones: zones.sort() };\n}",
+       "tests": [
+        {
+         "name": "single balancer, single db, one-zone group, external payment provider",
+         "code": "assert.equal(typeof mod.findSpofs, 'function', 'export a function named findSpofs');\n\n        const topo = {\n          entries: ['lb'], sinks: ['db', 'stripe'],\n          edges: [['lb', 'app'], ['app', 'db'], ['app', 'stripe'], ['app', 'cache'], ['cache', 'app']],\n          groups: { app: ['app1', 'app2'] },\n          zones: { 'az-a': ['lb', 'app1', 'db', 'cache'], 'az-b': ['app2'] },\n          external: ['stripe'],\n        };\n        assert.deepStrictEqual(mod.findSpofs(topo), { spofs: ['db', 'lb'], external: ['stripe'], zones: ['az-a'] });"
+        },
+        {
+         "name": "fully redundant across two zones (the cycle must terminate)",
+         "code": "assert.equal(typeof mod.findSpofs, 'function', 'export a function named findSpofs');\n\n        const topo = {\n          entries: ['lb'], sinks: ['db'],\n          edges: [['lb', 'app'], ['app', 'db'], ['app', 'queue'], ['queue', 'worker'], ['worker', 'app']],\n          groups: { lb: ['lb1', 'lb2'], app: ['app1', 'app2'], db: ['db1', 'db2'] },\n          zones: { a: ['lb1', 'app1', 'db1'], b: ['lb2', 'app2', 'db2', 'queue', 'worker'] },\n        };\n        assert.deepStrictEqual(mod.findSpofs(topo), { spofs: [], external: [], zones: [] });\n        const oneZone = { ...topo, zones: { a: ['lb1', 'lb2', 'app1'], b: ['app2', 'db1', 'db2'] } };\n        assert.deepStrictEqual(mod.findSpofs(oneZone).zones, ['a', 'b']);"
+        },
+        {
+         "name": "two entries, a group of one, nodes off the required path",
+         "code": "assert.equal(typeof mod.findSpofs, 'function', 'export a function named findSpofs');\n\n        const topo = {\n          entries: ['web-lb', 'mobile-lb'], sinks: ['orders-db'],\n          edges: [['web-lb', 'gateway'], ['mobile-lb', 'gateway'], ['gateway', 'orders'], ['orders', 'orders-db'], ['orders', 'search'], ['orders', 'maps'], ['web-lb', 'cdn']],\n          groups: { orders: ['orders-1'] },\n          external: ['maps'],\n        };\n        assert.deepStrictEqual(mod.findSpofs(topo), { spofs: ['gateway', 'mobile-lb', 'orders-1', 'orders-db', 'web-lb'], external: [], zones: [] });"
+        }
+       ],
+       "hints": [
+        "Reuse your `brokenPairs` walk as a `breaks(downList)` helper that returns true when any pair breaks.",
+        "Build the node set from entries, sinks and edge endpoints, drop group names, then add every group member.",
+        "Zones are just bigger failure sets: pass all of a zone's members to the same helper."
+       ],
+       "explanation": "One reachability helper answers three review questions: which single box, which zone, and which third party can stop a journey. The redundant design survives any one node and either zone, but moving both balancers into zone a makes each zone a SPOF even though no single node is one. External dependencies are reported separately because the fix is different: a fallback or a degraded mode, not another replica.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "reliability"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/output-removal",
+       "type": "output",
+       "title": "Remove one, then two",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const groups = { app: ['app1', 'app2'] };\nconst edges = { lb: ['app'], app: ['db'] };\nconst up = (n, down) => (groups[n] ? groups[n].some((m) => !down.includes(m)) : !down.includes(n));\nfunction reaches(down) {\n  const seen = new Set(up('lb', down) ? ['lb'] : []);\n  const queue = [...seen];\n  while (queue.length) {\n    const n = queue.shift();\n    for (const m of edges[n] ?? []) if (!seen.has(m) && up(m, down)) { seen.add(m); queue.push(m); }\n  }\n  return seen.has('db');\n}\nfor (const down of [[], ['app1'], ['app1', 'app2'], ['db']]) {\n  console.log(JSON.stringify(down), reaches(down) ? 'ok' : 'BROKEN');\n}",
+       "expected": "[] ok\n[\"app1\"] ok\n[\"app1\",\"app2\"] BROKEN\n[\"db\"] BROKEN",
+       "hints": [
+        "The app group is up while either member is up."
+       ],
+       "explanation": "Nothing failed and one app server failed both reach the database. Both app servers failing takes the group down, and a failed database breaks the journey directly. Only the last two lines are breakages, which is why app1 alone is not a SPOF but db is.",
+       "skills": [
+        "critique-design/review-lens"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/parsons-reach",
+       "title": "Reachability with a visited set",
+       "prompt": "Arrange the lines into `reach(start, next, up)`, which returns the set of names reachable from `start` through names that are up.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "The queue is seeded from the visited set."
+       ],
+       "explanation": "The visited set is seeded first (empty if the start itself is down), the queue copies it, and each step only enqueues names that are up and unseen. The distractor drops the visited check, so two services that call each other would be enqueued forever.",
+       "type": "parsons",
+       "lines": [
+        "function reach(start, next, up) {",
+        "  const seen = new Set(up(start) ? [start] : []);",
+        "  const queue = [...seen];",
+        "  while (queue.length) {",
+        "    const n = queue.shift();",
+        "    for (const m of next.get(n) ?? []) {",
+        "      if (!seen.has(m) && up(m)) { seen.add(m); queue.push(m); }",
+        "    }",
+        "  }",
+        "  return seen;",
+        "}"
+       ],
+       "distractors": [
+        "      if (up(m)) { seen.add(m); queue.push(m); }"
+       ],
+       "skills": [
+        "critique-design/review-lens",
+        "problem-solving"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/spot-group-every",
+       "title": "Every replica is a SPOF",
+       "prompt": "With `groups = { app: ['app1', 'app2'] }`, the SPOF report lists both `app1` and `app2`, even though either server alone can serve traffic. Click the buggy line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "When should a redundancy group count as up?"
+       ],
+       "explanation": "Line 3 says the group is up only if every member is up, so losing any one replica takes the whole group down and each replica looks like a SPOF. A redundancy group is up while **some** member is up: `groups[name].some((m) => !failed.has(m))`.",
+       "type": "spot",
+       "code": "function isUp(name, groups, failed) {\n  if (groups[name]) {\n    return groups[name].every((m) => !failed.has(m));\n  }\n  return !failed.has(name);\n}",
+       "bugLines": [
+        3
+       ],
+       "format": "debugging",
+       "skills": [
+        "critique-design/review-lens",
+        "debugging",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/match-review-lens",
+       "title": "Lens and its question",
+       "prompt": "Match each review lens with the question it makes you ask.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Each lens targets one class of finding."
+       ],
+       "explanation": "Running the same questions in the same order on every design is what makes a review thorough rather than lucky. The questions are also good to say out loud in the interview, because they show the interviewer your method.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Requirements traceability",
+         "right": "Which component delivers each requirement?"
+        },
+        {
+         "left": "SPOF review",
+         "right": "What single failure stops a user journey?"
+        },
+        {
+         "left": "Unbounded resources",
+         "right": "What grows without a limit under load?"
+        },
+        {
+         "left": "Rollout section",
+         "right": "How does this ship and how does it roll back?"
+        },
+        {
+         "left": "Data ownership",
+         "right": "Who is the only writer of each table?"
+        },
+        {
+         "left": "Operability",
+         "right": "How would on-call know it is broken?"
+        }
+       ],
+       "skills": [
+        "critique-design/review-lens"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/critique-invitations",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: team invitations",
+       "prompt": "A team-invitations feature: admins invite people by email, invites expire after 7 days. The design doc expects 50 invites a minute, with bursts of 20,000 when a large customer onboards.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which box has no partner?",
+        "What does the queue look like during a 20,000-invite burst?"
+       ],
+       "explanation": "The redundant tiers (two balancers, three API servers, two mailers) are fine; the database is the single point of failure. Using the doc's own numbers (bursts of 20,000) is what turns \"the queue is unbounded\" into a finding with an impact.",
+       "tier": "core",
+       "skills": [
+        "critique-design/review-lens",
+        "design-review",
+        "resilience"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Admin browser"
+         },
+         {
+          "id": "lb",
+          "kind": "service",
+          "label": "Load balancer",
+          "replicas": 2
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Invitations API",
+          "replicas": 3
+         },
+         {
+          "id": "db",
+          "kind": "db",
+          "label": "Invites DB (one instance, no replica)"
+         },
+         {
+          "id": "jobs",
+          "kind": "queue",
+          "label": "Invite emails (no max depth, no age alarm)"
+         },
+         {
+          "id": "mailer",
+          "kind": "worker",
+          "label": "Mailer",
+          "replicas": 2
+         },
+         {
+          "id": "email",
+          "kind": "third-party",
+          "label": "Email provider"
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "lb",
+          "mode": "sync"
+         },
+         {
+          "id": "f2",
+          "from": "lb",
+          "to": "api",
+          "mode": "sync"
+         },
+         {
+          "id": "f3",
+          "from": "api",
+          "to": "db",
+          "mode": "sync",
+          "label": "insert invite"
+         },
+         {
+          "id": "f4",
+          "from": "api",
+          "to": "jobs",
+          "mode": "async",
+          "label": "enqueue invite email"
+         },
+         {
+          "id": "f5",
+          "from": "jobs",
+          "to": "mailer",
+          "mode": "async"
+         },
+         {
+          "id": "f6",
+          "from": "mailer",
+          "to": "email",
+          "mode": "sync",
+          "label": "send"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "db",
+         "tag": "spof",
+         "why": "Every request needs the one database instance, with no replica or failover: a disk or host failure is a full outage and possibly lost invites. Add a standby with automated failover, and backups with a tested restore."
+        },
+        {
+         "target": "jobs",
+         "tag": "unbounded-queue",
+         "why": "A 20,000-invite burst or an email-provider outage grows the queue without limit and without anyone noticing; invites arrive hours late. Alert on the age of the oldest job, and rate-limit or batch large onboardings."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/written-review-checkout",
+       "type": "written",
+       "title": "Mock answer: what concerns you?",
+       "prompt": "Interviewer: **\"Here is our checkout design. What concerns you?\"**\n\n- Everything runs in one availability zone.\n- Three app servers behind one load balancer.\n- One Postgres primary, nightly backups, no replica.\n- Sessions in a single Redis node; if it is down, users are logged out.\n- Checkout calls the payment provider synchronously and retries until it succeeds.\n- Order emails go on an in-memory queue with no limit.\n- The doc has no rollout or failure-modes section.\n\nGive your spoken review (8 to 12 sentences): rank your findings, say what each one breaks, and propose a fix for the top two.",
+       "solution": "My top concern is that everything is in one availability zone with a single Postgres primary: one zone outage or one disk failure stops every checkout, and nightly backups mean we could lose up to a day of orders. I would add a synchronous or semi-synchronous replica in a second zone with automated failover and spread the app servers across both zones. Second, the payment call retries until it succeeds: during a provider brownout that turns every checkout into a hung request and multiplies load on the provider, and without an idempotency key a retry can double-charge. I would cap attempts with exponential backoff and jitter, send an idempotency key, and fail the checkout clearly or queue it for later after the cap. Next, the email queue is in memory and unbounded: a mail outage grows memory until the app servers fall over, and a restart loses the emails, so I would move it to a durable queue with a max depth and a dead-letter queue. The single Redis node logs everyone out when it fails; replicate it or make sessions survive a cache loss. The single load balancer is also a SPOF, though managed balancers usually span zones, so I would confirm that. Finally, the missing rollout and failure-modes sections are a process gap: I would ask for both before approval. If I could only do one thing this quarter it is the database replica and multi-zone app tier, because it removes the largest blast radius.",
+       "rubric": [
+        {
+         "id": "mid-ranked",
+         "label": "Mid bar: ranks the findings instead of listing them in the order given."
+        },
+        {
+         "id": "mid-db-spof",
+         "label": "Mid bar: names the single zone and single database primary as SPOFs and what they break."
+        },
+        {
+         "id": "mid-retry",
+         "label": "Mid bar: flags retry-until-success as unbounded and proposes a cap with backoff."
+        },
+        {
+         "id": "mid-queue",
+         "label": "Mid bar: flags the unbounded in-memory queue (memory growth and loss on restart)."
+        },
+        {
+         "id": "senior-rpo",
+         "label": "Senior bar: quantifies data loss (nightly backups mean up to a day of orders) and ties the fix to it."
+        },
+        {
+         "id": "senior-double-charge",
+         "label": "Senior bar: connects retries to double charging and asks for an idempotency key."
+        },
+        {
+         "id": "senior-first-step",
+         "label": "Senior bar: says which single change to make first and why (largest blast radius)."
+        }
+       ],
+       "starter": "Top risk:\n\nSecond:\n\nOther findings (ranked):\n\nWhat I would do first:\n",
+       "difficulty": 2,
+       "hints": [
+        "Lens order: SPOFs, unbounded things, missing sections. Then rank."
+       ],
+       "explanation": "Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. The difference is rarely the list of findings, which most candidates get. It is the ranking, the numbers (how much data could be lost), and the second-order effect (retries cause double charges).",
+       "xp": 20,
+       "format": "pr-review",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "reliability"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-lens/explain-review-checklist",
+       "type": "written",
+       "title": "Explain: the review checklist",
+       "prompt": "In 2–3 sentences, name what you check when you review someone's design, and why the findings must be ranked.",
+       "solution": "Check for single points of failure, unbounded things (queues, fan-out, retries, request and list sizes), missing failure handling, unclear data ownership and missing operability. Rank the findings by impact and likelihood, because a flat list of twenty concerns hides the two that can actually take the system down.",
+       "rubric": [
+        {
+         "id": "checklist",
+         "label": "Names at least four checklist areas: SPOFs, unbounded resources, failure handling, data ownership, operability."
+        },
+        {
+         "id": "rank",
+         "label": "Ranks findings by impact and likelihood."
+        },
+        {
+         "id": "why-weekly",
+         "label": "Says design review is a regular senior duty and an interview round, where an unranked list is not useful."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What do you look at first on someone else's diagram?"
+       ],
+       "explanation": "A checklist makes the review complete; the ranking makes it useful.",
+       "xp": 20,
+       "skills": [
+        "critique-design/review-lens",
+        "design-review"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "review-feedback",
+     "title": "Review feedback that lands",
+     "explanation": "\n## From findings to feedback\n\n**What you already know.** The previous lesson produced findings: SPOFs, unbounded resources, untraced requirements. A finding is useless if the author ignores it or the review stalls on nits. This lesson is about **how you say it**, which interviewers probe when they role-play the doc author. This round mostly appears in senior loops; mid candidates can skim it and focus on the written answer.\n\n> **How this comes up in the interview**\n> - \"You found five problems. Which ones would you block the launch on?\"\n> - Interviewer, playing the author: \"We don't have time for that. Can we ship anyway?\"\n> - \"How would you phrase that comment so the team acts on it?\"\n\nFour habits make feedback land:\n\n1. **Blocking vs non-blocking.** Block only on things that are high impact *and* that you are confident about. Everything else is a suggestion or a nit, labeled as such.\n2. **Questions vs directives.** When you are not sure (\"is the hit rate really 95%?\"), ask. A question invites evidence; a directive on a guess invites a fight.\n3. **Offer an alternative.** \"This will double-charge on retry\" is a complaint. \"Accept an Idempotency-Key and store it with the order\" is a review.\n4. **Weight by reversibility.** A one-way door (dropping a column, a public API shape, a data format written to millions of rows) deserves more scrutiny than a two-way door (a log format, a queue name). Same impact, higher severity.\n\n### Worked example: triage\n\n```js\nconst sev = (f) => f.impact + (f.reversible ? 0 : 1);\nfor (const f of sorted) {\n  if (f.confidence === 'low') out.questions.push(f.id);\n  else if (sev(f) >= 3) out.blocking.push(f.id);\n  else out.suggestions.push(f.id);\n}\n```\n\nLine by line: severity starts at the impact (1 to 3) and adds one when the change is hard to undo. Low confidence always becomes a question, whatever the severity, because you cannot block on a guess. Confident findings with severity 3 or more block; the rest are suggestions. With the sample findings, \"drop the column in the same deploy\" (impact 2, irreversible) blocks, while \"log format\" (impact 2, reversible) does not: same impact, different door.\n\n### Common mistakes\n\n- Blocking on style or naming. It spends trust you need for the real issue.\n- Writing every comment as a directive, including guesses.\n- Pointing at a problem without a path forward.\n- Treating all impact-2 findings alike, ignoring which ones can be undone next week.\n",
+     "exercises": [
+      {
+       "id": "critique-design/review-lens/review-feedback/quiz-blocking",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Which finding should block approval of a design doc?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The migration drops the old column in the same deploy that stops writing it, so a rollback loses data",
+        "The queue is named \"jobs2\" instead of something descriptive",
+        "You suspect, without data, that the cache hit rate assumption in the capacity section is too optimistic",
+        "The doc uses a different diagram tool than the team usually does"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Block on high impact, high confidence, and hard to undo."
+       ],
+       "explanation": "Dropping the column early is irreversible and loses data on rollback: that is exactly what blocking is for. The name and the diagram tool are nits, and the hit-rate doubt should be raised as a question because you have no evidence yet.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/card-one-way-door",
+       "title": "Recall",
+       "prompt": "What is a one-way-door decision, and how should it change your review?",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Reversibility is the multiplier that turns \"worth a comment\" into \"worth blocking\".",
+       "type": "flashcard",
+       "back": "A change that is expensive or impossible to undo (dropped data, a public API shape, a stored data format). Give it higher severity than a reversible change of the same impact, and ask for a rollback plan or a smaller first step.",
+       "skills": [
+        "critique-design/review-lens"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/worked-feedback-webhooks",
+       "title": "Turning findings into comments",
+       "prompt": "You reviewed a webhook-delivery design and found: (a) deliveries are sent inside the request transaction, (b) you think 10 workers may be too few but have no load numbers, (c) the table name is \"wh\". Write the comments.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Label, area, the concern, and a way forward."
+       ],
+       "explanation": "The same three findings could stall a review if all were phrased as demands. Labeling each one, backing the question with arithmetic, and giving the blocking item an alternative makes the review short to act on.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "Finding (a): sending inside the transaction means a slow customer endpoint holds a database transaction open, and a rollback after a successful send leaves the customer with an event that never happened. High impact, and you are confident.",
+         "question": "How should (a) be labeled?",
+         "options": [
+          "Blocking, with an alternative",
+          "A question",
+          "A nit"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Comment (a): \"Blocking (data): webhooks are sent inside the order transaction, so a rollback after a send tells the customer about an order that does not exist. Alternative: write the event to an outbox row in the same transaction and deliver it from a worker.\"",
+         "question": "Finding (b) has no data behind it. How should it be phrased?",
+         "options": [
+          "As a question asking for the expected load",
+          "As a blocking directive to use 50 workers instead of 10",
+          "Leave it out entirely"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Comment (b): \"Question (capacity): what peak delivery rate do we expect? With 10 workers and a 2 s endpoint timeout we cap at about 5 deliveries per second; is that enough for month-end?\" A question with the arithmetic invites evidence instead of an argument.",
+         "question": "And (c), the table name?",
+         "options": [
+          "A clearly labeled nit, or skip it",
+          "Blocking, names matter",
+          "A question about the team naming policy for tables"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Comment (c): \"Nit: consider webhook_deliveries instead of wh.\" The final review leads with the one blocking item, then the question, then the nit. The author knows exactly what must change before approval."
+        }
+       ],
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/triage-findings",
+       "type": "code",
+       "title": "Triage review findings",
+       "prompt": "Export `triageFindings(findings)`. Each finding is `{ id, area, impact, reversible, confidence }` with impact 1 to 3 and confidence `'high'` or `'low'`. Severity is `impact + (reversible ? 0 : 1)`.\n\nLow confidence goes to `questions` (whatever the severity). Otherwise severity 3 or more goes to `blocking`, the rest to `suggestions`. Return `{ blocking, questions, suggestions }` as id lists, each sorted by severity descending, then id ascending.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function triageFindings(findings) {\n  // your code here\n}\n",
+       "solution": "export function triageFindings(findings) {\n  const sev = (f) => f.impact + (f.reversible ? 0 : 1);\n  const out = { blocking: [], questions: [], suggestions: [] };\n  const sorted = [...findings].sort((a, b) => sev(b) - sev(a) || (a.id < b.id ? -1 : 1));\n  for (const f of sorted) {\n    if (f.confidence === 'low') out.questions.push(f.id);\n    else if (sev(f) >= 3) out.blocking.push(f.id);\n    else out.suggestions.push(f.id);\n  }\n  return out;\n}",
+       "tests": [
+        {
+         "name": "triageFindings([{\"id\":\"no-idempotency\",\"area\":\"data\",\"impact\":3,\"reversible\":true,\"confidence\":\"high\"},{\"id\":\"drop-column-early\",\"area\":\"schema\",\"impact\":2,\"reversible\":false,\"confidence\":\"high\"},{\"id\":\"cache-hit-rate\",\"area\":\"perf\",\"impact\":2,\"reversible\":true,\"confidence\":\"low\"},{\"id\":\"queue-name\",\"area\":\"naming\",\"impact\":1,\"reversible\":true,\"confidence\":\"high\"},{\"id\":\"log-format\",\"area\":\"ops\",\"impact\":2,\"reversible\":true,\"confidence\":\"high\"}]) → {\"blocking\":[\"drop-column-early\",\"no-idempotency\"],\"questions\":[\"cache-hit-rate\"],\"suggestions\":[\"log-format\",\"queue-name\"]}",
+         "input": [
+          [
+           {
+            "id": "no-idempotency",
+            "area": "data",
+            "impact": 3,
+            "reversible": true,
+            "confidence": "high"
+           },
+           {
+            "id": "drop-column-early",
+            "area": "schema",
+            "impact": 2,
+            "reversible": false,
+            "confidence": "high"
+           },
+           {
+            "id": "cache-hit-rate",
+            "area": "perf",
+            "impact": 2,
+            "reversible": true,
+            "confidence": "low"
+           },
+           {
+            "id": "queue-name",
+            "area": "naming",
+            "impact": 1,
+            "reversible": true,
+            "confidence": "high"
+           },
+           {
+            "id": "log-format",
+            "area": "ops",
+            "impact": 2,
+            "reversible": true,
+            "confidence": "high"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.triageFindings, 'function', 'export a function named triageFindings');\n      const got = mod.triageFindings(...[[{\"id\":\"no-idempotency\",\"area\":\"data\",\"impact\":3,\"reversible\":true,\"confidence\":\"high\"},{\"id\":\"drop-column-early\",\"area\":\"schema\",\"impact\":2,\"reversible\":false,\"confidence\":\"high\"},{\"id\":\"cache-hit-rate\",\"area\":\"perf\",\"impact\":2,\"reversible\":true,\"confidence\":\"low\"},{\"id\":\"queue-name\",\"area\":\"naming\",\"impact\":1,\"reversible\":true,\"confidence\":\"high\"},{\"id\":\"log-format\",\"area\":\"ops\",\"impact\":2,\"reversible\":true,\"confidence\":\"high\"}]]);\n      assert.deepStrictEqual(got, {\"blocking\":[\"drop-column-early\",\"no-idempotency\"],\"questions\":[\"cache-hit-rate\"],\"suggestions\":[\"log-format\",\"queue-name\"]});\n    "
+        },
+        {
+         "name": "triageFindings([{\"id\":\"b\",\"area\":\"x\",\"impact\":1,\"reversible\":false,\"confidence\":\"low\"},{\"id\":\"a\",\"area\":\"x\",\"impact\":3,\"reversible\":false,\"confidence\":\"high\"},{\"id\":\"c\",\"area\":\"y\",\"impact\":2,\"reversible\":false,\"confidence\":\"high\"}]) → {\"blocking\":[\"a\",\"c\"],\"questions\":[\"b\"],\"suggestions\":[]}",
+         "input": [
+          [
+           {
+            "id": "b",
+            "area": "x",
+            "impact": 1,
+            "reversible": false,
+            "confidence": "low"
+           },
+           {
+            "id": "a",
+            "area": "x",
+            "impact": 3,
+            "reversible": false,
+            "confidence": "high"
+           },
+           {
+            "id": "c",
+            "area": "y",
+            "impact": 2,
+            "reversible": false,
+            "confidence": "high"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.triageFindings, 'function', 'export a function named triageFindings');\n      const got = mod.triageFindings(...[[{\"id\":\"b\",\"area\":\"x\",\"impact\":1,\"reversible\":false,\"confidence\":\"low\"},{\"id\":\"a\",\"area\":\"x\",\"impact\":3,\"reversible\":false,\"confidence\":\"high\"},{\"id\":\"c\",\"area\":\"y\",\"impact\":2,\"reversible\":false,\"confidence\":\"high\"}]]);\n      assert.deepStrictEqual(got, {\"blocking\":[\"a\",\"c\"],\"questions\":[\"b\"],\"suggestions\":[]});\n    "
+        },
+        {
+         "name": "triageFindings([{\"id\":\"only\",\"area\":\"ops\",\"impact\":1,\"reversible\":true,\"confidence\":\"high\"}]) → {\"blocking\":[],\"questions\":[],\"suggestions\":[\"only\"]}",
+         "input": [
+          [
+           {
+            "id": "only",
+            "area": "ops",
+            "impact": 1,
+            "reversible": true,
+            "confidence": "high"
+           }
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.triageFindings, 'function', 'export a function named triageFindings');\n      const got = mod.triageFindings(...[[{\"id\":\"only\",\"area\":\"ops\",\"impact\":1,\"reversible\":true,\"confidence\":\"high\"}]]);\n      assert.deepStrictEqual(got, {\"blocking\":[],\"questions\":[],\"suggestions\":[\"only\"]});\n    "
+        }
+       ],
+       "hints": [
+        "Sort a copy once, then bucket in that order so every list comes out sorted.",
+        "Check confidence before severity."
+       ],
+       "explanation": "The irreversible column drop and the missing idempotency key block; the hit-rate doubt becomes a question; the queue name and log format are suggestions. A small rule like this keeps you from blocking on guesses or letting a one-way door through as a nit.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ],
+       "reviewOf": "critique-design/review-lens/review-feedback/review-summary",
+       "tier": "core"
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/feedback-line",
+       "type": "code",
+       "title": "Phrase one review comment",
+       "prompt": "Export `feedbackLine(f)` where `f` is `{ kind, area, text, alternative? }`. Build the comment with string concatenation:\n\n- `'blocking'`: throws `Error('blocking feedback needs an alternative')` when `alternative` is missing; otherwise `'Blocking (' + area + '): ' + text + ' Alternative: ' + alternative`\n- `'question'`: `'Question (' + area + '): ' + text`, adding `'?'` at the end if `text` does not already end with one\n- `'suggestion'`: `'Suggestion (' + area + '): ' + text`, plus `' Consider: ' + alternative` when there is one\n- anything else throws `Error('unknown kind: ' + kind)`",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function feedbackLine(f) {\n  // your code here\n}\n",
+       "solution": "export function feedbackLine(f) {\n  if (f.kind === 'blocking') {\n    if (!f.alternative) throw new Error('blocking feedback needs an alternative');\n    return 'Blocking (' + f.area + '): ' + f.text + ' Alternative: ' + f.alternative;\n  }\n  if (f.kind === 'question') {\n    return 'Question (' + f.area + '): ' + f.text + (f.text.endsWith('?') ? '' : '?');\n  }\n  if (f.kind === 'suggestion') {\n    return 'Suggestion (' + f.area + '): ' + f.text + (f.alternative ? ' Consider: ' + f.alternative : '');\n  }\n  throw new Error('unknown kind: ' + f.kind);\n}",
+       "tests": [
+        {
+         "name": "blocking comments carry an alternative",
+         "code": "assert.equal(typeof mod.feedbackLine, 'function', 'export a function named feedbackLine');\n\n        assert.equal(mod.feedbackLine({ kind: 'blocking', area: 'data', text: 'Retries can double-charge.', alternative: 'Store an Idempotency-Key with the order.' }),\n          'Blocking (data): Retries can double-charge. Alternative: Store an Idempotency-Key with the order.');\n        assert.throws(() => mod.feedbackLine({ kind: 'blocking', area: 'data', text: 'This is wrong.' }), /needs an alternative/);"
+        },
+        {
+         "name": "questions end with a question mark",
+         "code": "assert.equal(typeof mod.feedbackLine, 'function', 'export a function named feedbackLine');\n\n        assert.equal(mod.feedbackLine({ kind: 'question', area: 'capacity', text: 'What peak rate do we expect' }), 'Question (capacity): What peak rate do we expect?');\n        assert.equal(mod.feedbackLine({ kind: 'question', area: 'ops', text: 'Who gets paged?' }), 'Question (ops): Who gets paged?');"
+        },
+        {
+         "name": "suggestions and unknown kinds",
+         "code": "assert.equal(typeof mod.feedbackLine, 'function', 'export a function named feedbackLine');\n\n        assert.equal(mod.feedbackLine({ kind: 'suggestion', area: 'naming', text: 'The table name is cryptic.', alternative: 'webhook_deliveries' }), 'Suggestion (naming): The table name is cryptic. Consider: webhook_deliveries');\n        assert.equal(mod.feedbackLine({ kind: 'suggestion', area: 'docs', text: 'Add a sequence diagram.' }), 'Suggestion (docs): Add a sequence diagram.');\n        assert.throws(() => mod.feedbackLine({ kind: 'rant', area: 'x', text: 'y' }), /unknown kind: rant/);"
+        }
+       ],
+       "hints": [
+        "Handle each kind in its own branch and return early.",
+        "`text.endsWith('?')` decides whether to add the question mark."
+       ],
+       "explanation": "Encoding the shape makes the habit concrete: a blocking comment cannot exist without a way forward, a question reads as a question, and a suggestion is clearly optional. Reviews written this way are faster to act on because the author never has to guess what is required.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/review-summary",
+       "type": "code",
+       "title": "Challenge: summarize a review from several reviewers",
+       "prompt": "Export `reviewSummary(findings)`. Findings have the `triageFindings` shape, but several reviewers may report the same `id`.\n\n1. **Merge** findings with the same id, keeping the first one's `area`: `impact` is the maximum, `reversible` is true only if every report says reversible, and `confidence` is `'high'` if any report is high.\n2. **Triage** the merged findings with the `triageFindings` rules (severity = impact + 1 if irreversible; low confidence is a question; severity 3+ blocks; lists sorted by severity desc, then id).\n3. `verdict`: `'changes-requested'` if anything blocks, else `'approve-with-questions'` if there are questions, else `'approve'`.\n4. `headline`: for changes-requested, `count + ' blocking: ' + areas.join(', ')` where `areas` are the distinct areas of the blocking findings in blocking order; for approve-with-questions, `n + ' open question'` plus `'s'` when n is not 1; for approve, `'no blocking concerns'`.\n5. `top`: the first 3 ids of blocking followed by questions. `nits`: the number of suggestions.\n\nReturn `{ verdict, headline, top, nits }`. Do not mutate the input.",
+       "difficulty": 3,
+       "xp": 35,
+       "language": "js",
+       "starter": "export function reviewSummary(findings) {\n  // your code here\n}\n",
+       "solution": "export function reviewSummary(findings) {\n  const byId = new Map();\n  for (const f of findings) {\n    const prev = byId.get(f.id);\n    if (!prev) { byId.set(f.id, { ...f }); continue; }\n    prev.impact = Math.max(prev.impact, f.impact);\n    prev.reversible = prev.reversible && f.reversible;\n    if (f.confidence === 'high') prev.confidence = 'high';\n  }\n  const sev = (f) => f.impact + (f.reversible ? 0 : 1);\n  const merged = [...byId.values()].sort((a, b) => sev(b) - sev(a) || (a.id < b.id ? -1 : 1));\n  const blocking = [], questions = [], suggestions = [];\n  for (const f of merged) {\n    if (f.confidence === 'low') questions.push(f);\n    else if (sev(f) >= 3) blocking.push(f);\n    else suggestions.push(f);\n  }\n  let verdict, headline;\n  if (blocking.length) {\n    verdict = 'changes-requested';\n    const areas = [...new Set(blocking.map((f) => f.area))];\n    headline = blocking.length + ' blocking: ' + areas.join(', ');\n  } else if (questions.length) {\n    verdict = 'approve-with-questions';\n    headline = questions.length + ' open question' + (questions.length === 1 ? '' : 's');\n  } else {\n    verdict = 'approve';\n    headline = 'no blocking concerns';\n  }\n  const top = [...blocking, ...questions].slice(0, 3).map((f) => f.id);\n  return { verdict, headline, top, nits: suggestions.length };\n}",
+       "tests": [
+        {
+         "name": "two reviewers, merged findings block",
+         "code": "assert.equal(typeof mod.reviewSummary, 'function', 'export a function named reviewSummary');\n\n        const findings = [\n          { id: 'no-idempotency', area: 'data', impact: 2, reversible: true, confidence: 'low' },\n          { id: 'drop-column-early', area: 'schema', impact: 2, reversible: false, confidence: 'high' },\n          { id: 'no-idempotency', area: 'payments', impact: 3, reversible: true, confidence: 'high' },\n          { id: 'cache-hit-rate', area: 'perf', impact: 2, reversible: true, confidence: 'low' },\n          { id: 'queue-name', area: 'naming', impact: 1, reversible: true, confidence: 'high' },\n          { id: 'single-db', area: 'data', impact: 3, reversible: true, confidence: 'high' },\n        ];\n        const copy = JSON.parse(JSON.stringify(findings));\n        assert.deepStrictEqual(mod.reviewSummary(findings), {\n          verdict: 'changes-requested', headline: '3 blocking: schema, data',\n          top: ['drop-column-early', 'no-idempotency', 'single-db'], nits: 1 });\n        assert.deepStrictEqual(findings, copy);"
+        },
+        {
+         "name": "irreversibility from any reviewer wins",
+         "code": "assert.equal(typeof mod.reviewSummary, 'function', 'export a function named reviewSummary');\n\n        const findings = [\n          { id: 'format', area: 'storage', impact: 2, reversible: true, confidence: 'high' },\n          { id: 'format', area: 'storage', impact: 1, reversible: false, confidence: 'high' },\n        ];\n        assert.deepStrictEqual(mod.reviewSummary(findings), { verdict: 'changes-requested', headline: '1 blocking: storage', top: ['format'], nits: 0 });"
+        },
+        {
+         "name": "questions only, and a clean review",
+         "code": "assert.equal(typeof mod.reviewSummary, 'function', 'export a function named reviewSummary');\n\n        assert.deepStrictEqual(mod.reviewSummary([\n          { id: 'q1', area: 'perf', impact: 3, reversible: false, confidence: 'low' },\n          { id: 'n1', area: 'docs', impact: 1, reversible: true, confidence: 'high' },\n        ]), { verdict: 'approve-with-questions', headline: '1 open question', top: ['q1'], nits: 1 });\n        assert.deepStrictEqual(mod.reviewSummary([\n          { id: 'q1', area: 'perf', impact: 1, reversible: true, confidence: 'low' },\n          { id: 'q2', area: 'ops', impact: 2, reversible: true, confidence: 'low' },\n        ]).headline, '2 open questions');\n        assert.deepStrictEqual(mod.reviewSummary([{ id: 'n', area: 'docs', impact: 1, reversible: true, confidence: 'high' }]),\n          { verdict: 'approve', headline: 'no blocking concerns', top: [], nits: 1 });"
+        }
+       ],
+       "hints": [
+        "Merge into a Map of copies first, so the input is untouched.",
+        "After merging, the triage step is exactly `triageFindings`, but keep the finding objects instead of ids.",
+        "A Set over the blocking areas keeps first-seen order and drops duplicates."
+       ],
+       "explanation": "Merging is where reviews from several people go wrong: one reviewer saw a low-confidence hint, another confirmed it with data, and the merged finding should block. Irreversibility is sticky for the same reason. The verdict and headline are what the author reads first, so they must reflect the merged, ranked picture rather than whoever commented loudest.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/output-triage",
+       "type": "output",
+       "title": "Same impact, different door",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const sev = (f) => f.impact + (f.reversible ? 0 : 1);\nconst findings = [\n  { id: 'log-format', impact: 2, reversible: true, confidence: 'high' },\n  { id: 'drop-column', impact: 2, reversible: false, confidence: 'high' },\n  { id: 'hit-rate', impact: 3, reversible: false, confidence: 'low' },\n];\nfor (const f of findings) {\n  const kind = f.confidence === 'low' ? 'question' : sev(f) >= 3 ? 'blocking' : 'suggestion';\n  console.log(f.id, sev(f), kind);\n}",
+       "expected": "log-format 2 suggestion\ndrop-column 3 blocking\nhit-rate 4 question",
+       "hints": [
+        "Irreversible adds one; low confidence always asks."
+       ],
+       "explanation": "The log format scores 2 and is a suggestion; the column drop also has impact 2 but is irreversible, so it scores 3 and blocks. The hit-rate concern scores 4 but is low confidence, so it becomes a question: you cannot block on a guess.",
+       "skills": [
+        "critique-design/review-lens"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/parsons-merge-finding",
+       "title": "Merge a duplicate finding",
+       "prompt": "Arrange the lines into `mergeInto(byId, f)`, which merges finding `f` into the map of findings already seen.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "The first report is stored as a copy; later reports only strengthen it."
+       ],
+       "explanation": "A new id is stored as a copy and the function returns. Later reports raise the impact and make the finding irreversible if any reviewer says so. The distractor uses `||`, which would let one optimistic reviewer turn a one-way door back into a two-way one.",
+       "type": "parsons",
+       "lines": [
+        "function mergeInto(byId, f) {",
+        "  const prev = byId.get(f.id);",
+        "  if (!prev) {",
+        "    byId.set(f.id, { ...f });",
+        "    return;",
+        "  }",
+        "  prev.impact = Math.max(prev.impact, f.impact);",
+        "  prev.reversible = prev.reversible && f.reversible;",
+        "}"
+       ],
+       "distractors": [
+        "  prev.reversible = prev.reversible || f.reversible;"
+       ],
+       "skills": [
+        "critique-design/review-lens",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/spot-door-inverted",
+       "title": "The column drop is a nit",
+       "prompt": "An irreversible impact-2 finding (dropping a column) is triaged as a suggestion, while a reversible impact-2 finding (log format) blocks. Click the buggy line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which kind of change deserves the extra point?"
+       ],
+       "explanation": "Line 2 gives the bonus to reversible changes, which is backwards: the extra severity belongs to one-way doors. It should be `f.reversible ? 0 : 1`. The classification on line 7 is correct; it just receives inverted scores.",
+       "type": "spot",
+       "code": "function severity(f) {\n  const doorBonus = f.reversible ? 1 : 0;\n  return f.impact + doorBonus;\n}\nfunction kindOf(f) {\n  if (f.confidence === 'low') return 'question';\n  return severity(f) >= 3 ? 'blocking' : 'suggestion';\n}",
+       "bugLines": [
+        2
+       ],
+       "format": "debugging",
+       "skills": [
+        "critique-design/review-lens",
+        "debugging",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/match-comment-kind",
+       "title": "Comment and its label",
+       "prompt": "Match each review comment with how it should be labeled.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [
+        "Ask: how sure am I, and can this be undone?"
+       ],
+       "explanation": "Two blocking comments for two different reasons: one is high impact and certain, the other is moderate impact but irreversible. Labels let the author separate what must change from what may.",
+       "type": "match",
+       "pairs": [
+        {
+         "left": "Client retries can create duplicate orders; store an idempotency key",
+         "right": "Blocking: confident, high impact"
+        },
+        {
+         "left": "Do we have numbers for the 95% cache hit rate?",
+         "right": "Question: no evidence yet"
+        },
+        {
+         "left": "Rename \"wh\" to \"webhook_deliveries\"",
+         "right": "Nit: cosmetic"
+        },
+        {
+         "left": "A read replica could take the reporting load later",
+         "right": "Suggestion: optional improvement"
+        },
+        {
+         "left": "Dropping the column in the same deploy loses data on rollback",
+         "right": "Blocking: one-way door"
+        }
+       ],
+       "skills": [
+        "critique-design/review-lens"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/quiz-senior-review",
+       "type": "quiz",
+       "title": "Which answer is senior?",
+       "prompt": "Interviewer: **\"You are reviewing a teammate's design for a CSV export that runs inside the HTTP request. What is your top comment?\"** Which answer is the strongest senior-level comment?",
+       "difficulty": 2,
+       "xp": 15,
+       "options": [
+        "Blocking: at 2M rows this passes the 30 s request timeout. Run it as a background job with a progress row and a download link.",
+        "Exports should be async. Please move this to a job before we ship it, since synchronous work in requests is a known anti-pattern.",
+        "Blocking: build an export microservice fed by a Kafka topic of order events, with its own datastore, so exports scale independently later.",
+        "Looks good overall. Maybe consider performance at some point, but it is fine to ship as is and revisit it after launch if needed."
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Look for a number, a concrete alternative, and a proportionate fix."
+       ],
+       "explanation": "The first comment quantifies the failure (2M rows against a 30 s timeout), labels it blocking, and offers a proportionate fix. The second is right but unquantified. The third over-engineers a new service and event pipeline for a job queue problem, and the fourth waves it through.",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/written-review-doc",
+       "type": "written",
+       "title": "Review a one-page design doc",
+       "prompt": "Interviewer: **\"Here is a one-page design doc from a teammate. Write the review you would leave.\"**\n\n> **Design: invoice webhooks.** Goal: notify customer endpoints when an invoice is paid. On payment, the billing API, inside the payment transaction, POSTs the invoice JSON to each registered endpoint (customers may register up to 50). Failures are retried 3 times immediately. Payloads include the full invoice with line items and the customer's billing address. There is no signature on requests. We expect 2,000 payments per hour at peak. Rollout: enable for all customers on launch day.\n\nWrite 3 to 6 comments, each labeled blocking, question, or suggestion, with an area and an alternative where you block. End with a one-line verdict.",
+       "solution": "Blocking (reliability): webhooks are sent inside the payment transaction, so a slow customer endpoint holds the transaction open, and a rollback after a send tells the customer about a payment that did not commit. Alternative: write a webhook_event row in the same transaction (an outbox) and deliver it from a worker.\nBlocking (security): requests are unsigned, so customers cannot tell our webhooks from forged ones. Alternative: sign each body with a per-endpoint secret (HMAC over timestamp plus body) and document verification.\nBlocking (reliability): 3 immediate retries hammer a struggling endpoint and give up within a second. Alternative: exponential backoff with jitter over about a day, then mark the endpoint failing and surface it in the dashboard.\nQuestion (privacy): do subscribers need the billing address and every line item? Could we send the invoice id and status and let them fetch details with their API key?\nQuestion (capacity): 2,000 payments per hour times up to 50 endpoints is up to 100,000 deliveries per hour, about 28 per second; how many workers and what per-endpoint timeout do we plan?\nSuggestion (rollout): enable for a few beta customers first behind a flag, with delivery success rate on a dashboard.\nVerdict: changes requested, three blocking items (outbox, signatures, retry policy).",
+       "rubric": [
+        {
+         "id": "mid-transaction",
+         "label": "Mid bar: blocks on delivery inside the payment transaction and proposes an outbox or job."
+        },
+        {
+         "id": "mid-signature",
+         "label": "Mid bar: flags unsigned requests and proposes request signing."
+        },
+        {
+         "id": "mid-retries",
+         "label": "Mid bar: flags immediate retries and proposes backoff over a longer window."
+        },
+        {
+         "id": "mid-labels",
+         "label": "Mid bar: labels every comment and gives an alternative for each blocking one."
+        },
+        {
+         "id": "senior-fanout-math",
+         "label": "Senior bar: computes the fan-out load (payments x endpoints) and asks a capacity question with the number."
+        },
+        {
+         "id": "senior-data-minimization",
+         "label": "Senior bar: questions the PII in the payload and proposes a thin event plus fetch."
+        },
+        {
+         "id": "senior-rollout",
+         "label": "Senior bar: replaces launch-day-for-everyone with a flagged, observable rollout."
+        }
+       ],
+       "starter": "Comment 1:\n\nComment 2:\n\nComment 3:\n\nVerdict:\n",
+       "difficulty": 2,
+       "hints": [
+        "Transaction boundary, authenticity, retries, payload, load, rollout."
+       ],
+       "explanation": "Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. Mid answers find the transaction, signature and retry problems. Senior answers also do the fan-out arithmetic, notice the payload leaks more data than subscribers need, and change the rollout.",
+       "xp": 20,
+       "format": "pr-review",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "background-jobs"
+       ],
+       "reviewOf": "critique-design/review-lens/review-feedback/written-author-pushback",
+       "tier": "core"
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/written-author-pushback",
+       "type": "written",
+       "title": "Senior follow-up: the author pushes back",
+       "prompt": "Interviewer, playing the doc author: **\"We don't have time for an outbox before launch. We'll add it next quarter. Can you approve?\"**\n\nYour blocking comment was that webhooks are sent inside the payment transaction. Respond as you would in the meeting (6 to 10 sentences). Decide whether you still block, and say what would change your mind.",
+       "solution": "I would start by separating the two risks, because they have different costs. The data risk is that a rollback after a send tells customers about a payment that never committed, and that is a one-way door: once a customer has shipped goods on our webhook we cannot take it back. The latency risk is that a slow endpoint holds a payment transaction open, which at 28 deliveries a second could exhaust the connection pool during a customer outage. A full outbox with a delivery service might be a week of work, but the minimum safe step is much smaller: send after the transaction commits, from an after-commit hook that enqueues a job on our existing job queue, which I estimate at a day or two. That loses an event if the process crashes between commit and enqueue, which is a reversible gap we can close next quarter with the real outbox, and I would say so in the doc. So I would approve with that change, record the crash gap as a known risk with an owner and a date, and add a tripwire: an alert if webhook enqueue failures exceed a small threshold, or a reconciliation job that resends any paid invoice without a delivered event. If the team cannot make even that change, I would not approve alone; I would raise it with the tech lead as a disagreement about a data-correctness risk, not a style preference, and ask for the launch to be limited to beta customers.",
+       "rubric": [
+        {
+         "id": "mid-holds-line",
+         "label": "Mid bar: keeps the core concern (events for uncommitted payments) and explains it in user terms."
+        },
+        {
+         "id": "mid-smaller-step",
+         "label": "Mid bar: offers a smaller change that fits the deadline (send after commit via the existing job queue)."
+        },
+        {
+         "id": "mid-states-decision",
+         "label": "Mid bar: states clearly whether they approve and on what condition."
+        },
+        {
+         "id": "senior-door-split",
+         "label": "Senior bar: separates the irreversible risk from the reversible one and only holds the line on the irreversible part."
+        },
+        {
+         "id": "senior-tripwire",
+         "label": "Senior bar: records the residual risk with an owner and date and adds a tripwire (alert or reconciliation)."
+        },
+        {
+         "id": "senior-escalation",
+         "label": "Senior bar: names a respectful escalation path and a limited launch if no agreement is reached."
+        }
+       ],
+       "starter": "What is actually at risk:\n\nA smaller step that fits the deadline:\n\nWhat I would accept, and the tripwire:\n",
+       "difficulty": 3,
+       "hints": [
+        "Which part is a one-way door? What is the cheapest change that closes it?"
+       ],
+       "explanation": "Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. The senior move is to negotiate on reversibility: insist only on what cannot be undone, find the smallest change that closes it, and make the remaining risk visible with a tripwire instead of a vague promise.",
+       "xp": 35,
+       "format": "pr-review",
+       "skills": [
+        "critique-design/review-lens",
+        "architecture-review",
+        "senior-signals"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/review-feedback/explain-feedback-lands",
+       "type": "written",
+       "title": "Explain: feedback that lands",
+       "prompt": "In 2–3 sentences, explain what a review comment needs so the author acts on it, and when it should block approval.",
+       "solution": "A comment names the risk, the evidence, the impact and a proposed fix, so the author can act on it without a meeting. It blocks only when the impact is high, or the change is a one-way door, and you are confident; when you lack evidence, ask a question instead, and mark nits as nits.",
+       "rubric": [
+        {
+         "id": "shape",
+         "label": "Includes risk, evidence, impact and a proposed fix."
+        },
+        {
+         "id": "blocking",
+         "label": "Blocks on high impact or one-way doors with confidence; asks a question when unsure; labels nits."
+        },
+        {
+         "id": "why-ignored",
+         "label": "Says unactionable or unlabeled comments get ignored or start arguments."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What can the author do with \"this worries me\"?"
+       ],
+       "explanation": "The format respects the author's time and your credibility.",
+       "xp": 20,
+       "skills": [
+        "critique-design/review-lens",
+        "design-review"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "own-design",
+     "title": "Review your own design",
+     "explanation": "\n## The hardest design to review is yours\n\nYou know why every choice was made, so the gaps are invisible: the missing backup feels obvious, the unbounded import \"never happens\", the alert you did not write \"would be easy to add\". Reviewing your own design means reading it as a stranger would: only what is written counts.\n\nUse the same checklist as for anyone else's design, and **start from the scale your Context section states**. Many \"flaws\" are fine at tens of writes per minute; say so, and say at what load they stop being fine.\n\n1. **Single points of failure**: one process, one file, one worker. What happens when it dies, and what is the restore plan?\n2. **Unbounded things**: request bodies, CSV imports, list sizes, queues and retry loops, tables that only grow (sent outbox rows, webhook inboxes).\n3. **Failure handling**: a crash in the middle of each multi-step operation; a dependency that is slow, down or answers twice.\n4. **Data ownership**: who writes each table, and what keeps derived numbers consistent.\n5. **Operability**: what you would page on, and what you would look at first.\n\n### Worked example: one finding, written well\n\nA design says \"the outbox worker retries transient failures and dead-letters a row after 8 attempts\". A useful finding:\n\n```text\nRisk: dead-lettered alerts are silent.\nEvidence: \"dead-letters a row after 8 attempts\"; no alert is mentioned.\nImpact: at a few alerts a day, a supplier outage of a weekend means the buyer never hears about low stock.\nFix: alert when any row is dead or the oldest pending row is older than 30 minutes; add a replay endpoint.\nLabel: non-blocking (cheap, but before launch).\n```\n\nLine by line: the risk names the failure, the evidence quotes the document (not your memory of it), the impact uses the stated load, the fix is the cheapest change that removes the risk, and the label tells the author whether it blocks.\n\n### Common mistakes\n\n- Reviewing what you meant to write instead of what the document says.\n- Listing every possible improvement with no ranking: two blocking findings get lost among ten nits.\n- Judging against a scale the document never claims (\"this will not survive a million users\").\n- Skipping the parts you are proud of; that is where your blind spots are.\n",
+     "exercises": [
+      {
+       "id": "critique-design/review-lens/own-design/quiz-scale-first",
+       "type": "quiz",
+       "title": "Before calling it a flaw",
+       "prompt": "A design doc runs the product catalog on one Postgres instance with no cache. What do you ask before calling that a flaw?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The expected reads per second, data size and latency target",
+        "Which ORM the team uses for queries",
+        "Whether the team has run Postgres in production before at this company",
+        "How many engineers work on the catalog and how often they deploy it"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Is one instance wrong at 20 reads a second?"
+       ],
+       "explanation": "Scale decides whether a single instance without a cache is fine or a problem. Separate \"wrong now\" from \"wrong at 10×\", and say at what load the design must change.",
+       "skills": [
+        "critique-design/review-lens",
+        "design-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/own-design/quiz-label-finding",
+       "type": "quiz",
+       "title": "Blocking or not?",
+       "prompt": "Your own design keeps every sent outbox row forever. At tens of alerts a day, how do you label the finding?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Non-blocking: add a cleanup of sent rows older than a few weeks",
+        "Blocking: an unbounded table always stops the launch, whatever the load",
+        "Not a finding: storage is cheap",
+        "Blocking until the outbox moves to Kafka with a retention policy"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "How many rows a year is that?"
+       ],
+       "explanation": "A few thousand rows a year is no risk at launch, so the finding is real but non-blocking, with the cheap fix attached. The same table at 500 inserts a second would be a blocking finding.",
+       "skills": [
+        "critique-design/review-lens",
+        "design-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/own-design/worked-review-notes-doc",
+       "title": "Reviewing a short design doc",
+       "prompt": "A one-page doc for a team notes API says: \"One Express process and one SQLite file. About 200 users, a few writes a minute. Attachments up to any size are stored in the database. Search runs `LIKE '%term%'` over all notes. Backups: none yet.\" Predict each step of the review.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Judge each finding at 200 users first."
+       ],
+       "explanation": "Scale turns a long list of possible concerns into a short, ranked one: one finding blocks at any scale, the others are cheap now or matter only later. That ranking is what makes a review useful to the author.",
+       "type": "steps",
+       "steps": [
+        {
+         "text": "Start from the stated scale: 200 users and a few writes a minute. One process and one SQLite file are fine for that load.",
+         "question": "Which finding is blocking at this scale?",
+         "options": [
+          "There are no backups, so a lost disk loses every note",
+          "One process cannot serve 200 users, so a second instance is needed now",
+          "SQLite should be replaced with a cluster"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "No backups is blocking whatever the scale: one disk failure loses everything. The fix is a scheduled backup copied off the machine, plus one timed restore.",
+         "question": "What about attachments of any size in the database?",
+         "options": [
+          "Non-blocking now, but cap the size: one 2 GB upload fills memory and the file",
+          "Blocking: every attachment must move to object storage before anything else ships",
+          "Fine, SQLite handles large blobs"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "Unbounded uploads are a cheap fix (a size limit) and a real risk; moving to object storage can wait until attachments grow.",
+         "question": "And search with LIKE over all notes?",
+         "options": [
+          "Fine at 200 users; note the load at which it needs a full-text index",
+          "Blocking: LIKE is always too slow",
+          "Replace it with a search cluster now"
+         ],
+         "answerIndex": 0
+        },
+        {
+         "text": "A full scan of a few thousand notes takes milliseconds. Name the threshold (for example 100,000 notes or a 200 ms p95) and the fix (SQLite FTS5) so the author knows when to act. The review ends with one blocking finding, two non-blocking ones, and the order to fix them."
+        }
+       ],
+       "skills": [
+        "critique-design/review-lens",
+        "design-review"
+       ]
+      },
+      {
+       "id": "critique-design/review-lens/own-design/review-own-design",
+       "type": "written",
+       "title": "Review your own DESIGN.md",
+       "prompt": "Open the `DESIGN.md` you wrote in the [inventory-api project](/projects/inventory-api) (step 12, \"A one-page design doc\"). If you have not written it yet, do that step first.\n\nReview it as a senior colleague would, using this lesson's checklist: single points of failure, unbounded things, failure handling, data ownership and operability. Start from the load your Context section states. Write **3 to 6 findings**, each with the risk, the evidence (quote the line, or say what is missing), the impact at your stated load, the cheapest fix, and a label: blocking or non-blocking. End with what you would change first.\n\nThe app cannot read your repository or check your document: paste the lines you quote into your answer, grade yourself honestly against the checklist, and leave a criterion unchecked when your review does not show it.",
+       "solution": "A model review of the reference DESIGN.md (yours will differ):\n\nLoad: \"tens of writes per minute\", one Node process and one SQLite file.\n\n1. Risk: the SQLite file is the only copy. Evidence: no backup or restore is mentioned. Impact: a lost disk loses the ledger, which is the only record of stock. Fix: a nightly backup (`VACUUM INTO`) copied off the machine plus one timed restore. Blocking.\n2. Risk: one process is a single point of failure. Evidence: \"One Node process ... serve all of them\". Impact: at this load a restart costs seconds and the outbox resumes from its leases, so the risk is low. Fix: run it under a supervisor that restarts it, and note that a second instance would need Postgres (SQLite has one writer). Non-blocking.\n3. Risk: tables that only grow. Evidence: sent outbox rows, webhook inbox rows and idempotency keys are never removed. Impact: a few thousand rows a year, harmless now. Fix: a cleanup of sent and processed rows older than 30 days. Non-blocking.\n4. Risk: the CSV import has no size limit. Evidence: the import section names per-row errors but no cap. Impact: one huge file can hold the single write lock for minutes and block checkout reservations. Fix: cap rows per request and import in batches. Non-blocking, before launch.\n5. Risk: failures are visible only if someone looks. Evidence: `GET /jobs/stats` shows the oldest pending age, but nothing alerts on it. Fix: alert when the oldest pending alert is older than 30 minutes or any row is dead. Non-blocking.\n\nFirst: the backup (finding 1), because it is the only finding that can lose data.",
+       "rubric": [
+        {
+         "id": "scale",
+         "label": "States the load from the Context section and judges each finding against it (\"fine at this load\", \"matters at 10×\")."
+        },
+        {
+         "id": "spof-recovery",
+         "label": "Covers single points of failure and recovery: the one process and the one file, with a backup and restore plan."
+        },
+        {
+         "id": "unbounded",
+         "label": "Names at least one unbounded thing (import size, growing tables, retries, list sizes) with a cap or cleanup."
+        },
+        {
+         "id": "failure-ownership",
+         "label": "Covers failure handling or data ownership in a multi-step operation (outbox worker, webhooks, transfers, the ledger)."
+        },
+        {
+         "id": "operability",
+         "label": "Names what would be alerted on (oldest pending age, dead rows, errors), not only what is logged."
+        },
+        {
+         "id": "finding-shape",
+         "label": "Each finding has evidence quoted from the document, a concrete fix and a blocking or non-blocking label, ranked by impact."
+        }
+       ],
+       "starter": "Load from my Context section:\n\nFindings (risk / evidence / impact / fix / blocking?):\n1.\n2.\n3.\n\nWhat I would change first:\n",
+       "difficulty": 2,
+       "hints": [
+        "Read only what the document says; list what it does not say as well.",
+        "Which finding could lose data?"
+       ],
+       "explanation": "Applying the checklist to your own work is the transfer step: it is the same review you give a colleague, and the one an interviewer asks for when they say \"what would you change about this design?\". Self-review is not proof that the document is good; it is practice in finding what a stranger would.",
+       "xp": 20,
+       "format": "project",
+       "skills": [
+        "critique-design/review-lens",
+        "design-review",
+        "technical-writing"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "critique-design/review-lens/own-design/explain-scale-first",
+       "type": "written",
+       "title": "Explain: scale before judging",
+       "prompt": "In 2–3 sentences, explain why you ask for the load, the data size and the targets before judging a design, and how that changes a finding.",
+       "solution": "Many \"flaws\" are fine at the stated scale: one database instance with no cache is right for 20 reads a second and wrong for 20,000. So a finding says whether it is wrong now or only at 10× the load, and names the threshold at which the design must change, instead of advice for a system nobody is building.",
+       "rubric": [
+        {
+         "id": "ask",
+         "label": "Asks for load, data size and targets (latency, availability) first."
+        },
+        {
+         "id": "now-or-later",
+         "label": "Separates \"wrong now\" from \"wrong at 10×\" and names the threshold."
+        },
+        {
+         "id": "why-wrong-advice",
+         "label": "Says reviews that ignore scale give wrong or wasteful advice."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Is a single instance always a flaw?"
+       ],
+       "explanation": "Scale is the context every finding is judged against.",
+       "xp": 20,
+       "skills": [
+        "critique-design/review-lens",
+        "design-review"
+       ],
+       "tier": "core"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "planted-flaws",
+   "title": "Critique This Design: Planted Flaws",
+   "lessons": [
+    {
+     "id": "request-path",
+     "title": "Flaws on the request path",
+     "explanation": "\n**What you already know.** Retries belong at one layer, within a budget, behind a circuit breaker ([System Design Fundamentals: failure handling](/lesson/system-design-fundamentals/reliability/failure-handling)), and a data plane keeps serving with what it has when a control plane is down ([Production and evolution: static stability](/lesson/production-architecture/fault-isolation/static-stability)). This lesson applies both to someone else's diagram.\n\n## Follow one request from the client\n\nA critique starts at the client and follows the **synchronous** arrows: every box the request waits on is in its availability and latency chain. Three flaws hide there most often:\n\n1. **A synchronous call to a third party.** The fraud vendor, the geo-IP API or a customer's webhook endpoint now decides your latency and availability. Fixes: a short timeout with a fallback, a cache, or moving the call off the path behind a queue. A worker that calls a vendor *after* the response is fine.\n2. **A single point of failure.** One instance of a gateway, an auth proxy or a database on the path. Fix: redundancy, or make the path work without it.\n3. **A synchronous cycle.** A calls B while B calls back into A: under load both thread pools fill with requests waiting on each other, and neither service deploys alone. Fix: pass the data in the request, or let B keep its own copy.\n\nTwo flaws are not visible as boxes but sit on arrows: **retries at every layer** (3 × 3 × 3 = 27 calls to a dying dependency) and **retried writes without an idempotency key**.\n\n### Worked example: finding the risky arrows mechanically\n\n```js\nfunction syncThirdPartyArrows(graph, entry) {\n  const kind = new Map(graph.elements.map((e) => [e.id, e.kind]));\n  const reached = new Set([entry]);\n  const queue = [entry];\n  while (queue.length) {                       // breadth-first over sync arrows only\n    const at = queue.shift();\n    for (const f of graph.flows) {\n      if (f.from !== at || f.mode !== 'sync' || reached.has(f.to)) continue;\n      reached.add(f.to);\n      queue.push(f.to);\n    }\n  }\n  return graph.flows                           // sync arrows into a vendor, from a box the request waits on\n    .filter((f) => f.mode === 'sync' && reached.has(f.from) && kind.get(f.to) === 'third-party')\n    .map((f) => f.id);\n}\n```\n\nThe walk follows only sync arrows, so a worker behind a queue is never \"reached\" and its vendor call is not flagged. The `reached` set also stops the walk from looping on a sync cycle. What remains is exactly the list a reviewer should comment on.\n\n### Common mistakes\n\n- Flagging every vendor call, including the ones a worker makes after a queue.\n- Calling a box with two instances a single point of failure.\n- Proposing a rewrite instead of the smallest change that removes the risk (a timeout, a queue, a second instance).\n- Judging without the scale: one instance of an internal admin tool is not the same finding as one instance of the checkout gateway.\n",
+     "exercises": [
+      {
+       "id": "critique-design/planted-flaws/request-path/quiz-retry-layers",
+       "type": "quiz",
+       "title": "Retrieve: Three layers of retries",
+       "prompt": "The browser, the gateway and the checkout service each retry failed calls 3 times. The database is down. Which change helps most?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Retry at one layer, within a budget, behind a breaker",
+        "Raise every timeout to 60 seconds",
+        "Add retries to the database client as well, so the last layer tries hardest",
+        "Retry faster, with no delay between attempts"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "How many calls does one click cause today?"
+       ],
+       "explanation": "Retries multiply across layers (27 calls per click here). One layer retries, within a budget, and a breaker fails fast while the dependency is down.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "resilience"
+       ],
+       "retrieves": "system-design-fundamentals/reliability/timeouts-retries-breakers",
+       "tier": "extra"
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/quiz-flags-down",
+       "type": "quiz",
+       "title": "Retrieve: The flag service is down",
+       "prompt": "The feature-flag service is down. What should the checkout service do?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Keep serving with its last-known-good flags and alert on staleness",
+        "Fail every request until the flag service is back",
+        "Turn every flag off, because that is the safest default for a payment path",
+        "Restart to force a fresh fetch"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What does the data plane already have?"
+       ],
+       "explanation": "A statically stable service keeps its last-known-good config and reports staleness; a control-plane outage must not become a checkout outage.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "resilience"
+       ],
+       "retrieves": "production-architecture/fault-isolation/static-stability",
+       "tier": "extra"
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/quiz-which-vendor-call",
+       "type": "quiz",
+       "title": "Which vendor call is a flaw?",
+       "prompt": "Which third-party call is a flaw on the request path?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Checkout waits for the fraud vendor before answering",
+        "An email worker sends receipts through the email provider",
+        "A nightly job uploads database backups to object storage in another region",
+        "The CDN fetches images from the origin on a miss"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Who is waiting for the answer?"
+       ],
+       "explanation": "Only the fraud call puts a vendor in the user's wait: its latency and outages become checkout's. The email worker runs after a queue, and the backup job has no user waiting at all.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "system-design"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/card-request-path-flaws",
+       "title": "Recall",
+       "prompt": "Name the five flaws a reviewer looks for on a request path.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Follow the sync arrows from the client and check each box and arrow against the list.",
+       "type": "flashcard",
+       "back": "A synchronous third-party call, a single point of failure, a synchronous cycle, retries at more than one layer, and a retried write without an idempotency key.",
+       "skills": [
+        "critique-design/planted-flaws"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/sync-vendor-arrows",
+       "type": "code",
+       "title": "Find the vendor calls the request waits on",
+       "prompt": "A design is a graph `{ elements: [{ id, kind }], flows: [{ id, from, to, mode }] }`, with kinds such as `client`, `service`, `worker`, `queue`, `db` and `third-party`, and modes `'sync'` or `'async'`. Export `syncThirdPartyArrows(graph, entry)`.\n\nStarting at `entry`, follow **sync** arrows only to find every box the request waits on (including `entry`). Return the ids of the sync arrows that go from one of those boxes into a `third-party` box, in the order they appear in `flows`. Async arrows are never followed, and cycles must not loop forever. Do not change the input.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function syncThirdPartyArrows(graph, entry) {\n  // your code here\n}\n",
+       "solution": "export function syncThirdPartyArrows(graph, entry) {\n  const kind = new Map(graph.elements.map((e) => [e.id, e.kind]));\n  const reached = new Set([entry]);\n  const queue = [entry];\n  while (queue.length) {\n    const at = queue.shift();\n    for (const f of graph.flows) {\n      if (f.from !== at || f.mode !== 'sync' || reached.has(f.to)) continue;\n      reached.add(f.to);\n      queue.push(f.to);\n    }\n  }\n  return graph.flows\n    .filter((f) => f.mode === 'sync' && reached.has(f.from) && kind.get(f.to) === 'third-party')\n    .map((f) => f.id);\n}",
+       "tests": [
+        {
+         "name": "a worker behind a queue is off the path",
+         "code": "assert.equal(typeof mod.syncThirdPartyArrows, 'function', 'export a function named syncThirdPartyArrows');\n\n        const g = { elements: [{ id: 'web', kind: 'client' }, { id: 'api', kind: 'service' }, { id: 'fraud', kind: 'third-party' }, { id: 'jobs', kind: 'queue' }, { id: 'mailer', kind: 'worker' }, { id: 'email', kind: 'third-party' }],\n          flows: [{ id: 'f1', from: 'web', to: 'api', mode: 'sync' }, { id: 'f2', from: 'api', to: 'fraud', mode: 'sync' }, { id: 'f3', from: 'api', to: 'jobs', mode: 'async' }, { id: 'f4', from: 'jobs', to: 'mailer', mode: 'async' }, { id: 'f5', from: 'mailer', to: 'email', mode: 'sync' }] };\n        assert.deepStrictEqual(mod.syncThirdPartyArrows(g, 'web'), ['f2']);\n        assert.deepStrictEqual(mod.syncThirdPartyArrows(g, 'mailer'), ['f5'], 'from the worker, its own call is on its path');"
+        },
+        {
+         "name": "a vendor deep in a sync chain, and an async call to a vendor",
+         "code": "assert.equal(typeof mod.syncThirdPartyArrows, 'function', 'export a function named syncThirdPartyArrows');\n\n        const g = { elements: [{ id: 'web', kind: 'client' }, { id: 'gw', kind: 'service' }, { id: 'orders', kind: 'service' }, { id: 'tax', kind: 'third-party' }, { id: 'crm', kind: 'third-party' }],\n          flows: [{ id: 'a', from: 'web', to: 'gw', mode: 'sync' }, { id: 'b', from: 'gw', to: 'orders', mode: 'sync' }, { id: 'c', from: 'orders', to: 'crm', mode: 'async' }, { id: 'd', from: 'orders', to: 'tax', mode: 'sync' }] };\n        assert.deepStrictEqual(mod.syncThirdPartyArrows(g, 'web'), ['d']);"
+        },
+        {
+         "name": "a sync cycle terminates; arrows keep input order",
+         "code": "assert.equal(typeof mod.syncThirdPartyArrows, 'function', 'export a function named syncThirdPartyArrows');\n\n        const g = { elements: [{ id: 'a', kind: 'service' }, { id: 'b', kind: 'service' }, { id: 'v1', kind: 'third-party' }, { id: 'v2', kind: 'third-party' }],\n          flows: [{ id: 'x9', from: 'b', to: 'v2', mode: 'sync' }, { id: 'x1', from: 'a', to: 'b', mode: 'sync' }, { id: 'x2', from: 'b', to: 'a', mode: 'sync' }, { id: 'x3', from: 'a', to: 'v1', mode: 'sync' }] };\n        assert.deepStrictEqual(mod.syncThirdPartyArrows(g, 'a'), ['x9', 'x3']);"
+        },
+        {
+         "name": "nothing reachable, and frozen input",
+         "code": "assert.equal(typeof mod.syncThirdPartyArrows, 'function', 'export a function named syncThirdPartyArrows');\n\n        const g = Object.freeze({ elements: Object.freeze([Object.freeze({ id: 'web', kind: 'client' }), Object.freeze({ id: 'v', kind: 'third-party' })]), flows: Object.freeze([Object.freeze({ id: 'f1', from: 'web', to: 'v', mode: 'async' })]) });\n        assert.deepStrictEqual(mod.syncThirdPartyArrows(g, 'web'), []);"
+        },
+        {
+         "name": "the entry itself may call a vendor",
+         "code": "assert.equal(typeof mod.syncThirdPartyArrows, 'function', 'export a function named syncThirdPartyArrows');\n\n        const g = { elements: [{ id: 'api', kind: 'service' }, { id: 'geo', kind: 'third-party' }, { id: 'db', kind: 'db' }],\n          flows: [{ id: 'f1', from: 'api', to: 'db', mode: 'sync' }, { id: 'f2', from: 'api', to: 'geo', mode: 'sync' }] };\n        assert.deepStrictEqual(mod.syncThirdPartyArrows(g, 'api'), ['f2']);"
+        }
+       ],
+       "hints": [
+        "A breadth-first walk with a visited set, over sync arrows only.",
+        "Then filter the arrows: sync, from a reached box, into a third party."
+       ],
+       "explanation": "Following only sync arrows is what separates \"the user waits for the vendor\" from \"a worker calls the vendor later\". The visited set makes the walk safe on cyclic designs, which are themselves a flaw worth flagging.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "system-design",
+        "resilience"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/spot-async-followed",
+       "title": "Every vendor call is flagged",
+       "prompt": "On the checkout diagram, the analyzer flags the call from the email worker to the email provider as a request-path risk, although the worker runs after a queue. Click the buggy line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which arrows may the walk follow?"
+       ],
+       "explanation": "Line 8 follows every arrow, async ones included, so the walk reaches the queue, the worker and the vendor it calls. The request does not wait on anything behind a queue: the walk must skip every arrow that is not sync.",
+       "type": "spot",
+       "code": "function syncThirdPartyArrows(graph, entry) {\n  const kind = new Map(graph.elements.map((e) => [e.id, e.kind]));\n  const reached = new Set([entry]);\n  const queue = [entry];\n  while (queue.length) {\n    const at = queue.shift();\n    for (const f of graph.flows) {\n      if (f.from !== at || reached.has(f.to)) continue;\n      reached.add(f.to);\n      queue.push(f.to);\n    }\n  }\n  return graph.flows\n    .filter((f) => f.mode === 'sync' && reached.has(f.from) && kind.get(f.to) === 'third-party')\n    .map((f) => f.id);\n}",
+       "bugLines": [
+        8
+       ],
+       "format": "debugging",
+       "skills": [
+        "critique-design/planted-flaws",
+        "debugging",
+        "system-design"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/critique-signup-flow",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: the signup flow",
+       "prompt": "Signup creates the account, scores it with a fraud vendor, creates a profile and sends a welcome email.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which arrow out of the API leaves your system while the user waits?",
+        "Which arrow points back the way the request came?"
+       ],
+       "explanation": "The email path is fine: the API enqueues and returns, and the worker's synchronous call to the provider is off the request path. The two flaws are both about what the user waits for: a vendor and a call that loops back.",
+       "tier": "core",
+       "skills": [
+        "critique-design/planted-flaws",
+        "system-design",
+        "resilience"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Browser"
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Accounts API",
+          "replicas": 2
+         },
+         {
+          "id": "users",
+          "kind": "db",
+          "label": "Users DB",
+          "replicas": 2
+         },
+         {
+          "id": "fraud",
+          "kind": "third-party",
+          "label": "Fraud-scoring vendor"
+         },
+         {
+          "id": "profile",
+          "kind": "service",
+          "label": "Profile service",
+          "replicas": 2
+         },
+         {
+          "id": "pdb",
+          "kind": "db",
+          "label": "Profiles DB",
+          "replicas": 2
+         },
+         {
+          "id": "jobs",
+          "kind": "queue",
+          "label": "Email jobs",
+          "replicas": 2
+         },
+         {
+          "id": "mailer",
+          "kind": "worker",
+          "label": "Email worker",
+          "replicas": 2
+         },
+         {
+          "id": "email",
+          "kind": "third-party",
+          "label": "Email provider"
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "api",
+          "mode": "sync",
+          "label": "POST /signup"
+         },
+         {
+          "id": "f2",
+          "from": "api",
+          "to": "users",
+          "mode": "sync",
+          "label": "insert user"
+         },
+         {
+          "id": "f3",
+          "from": "api",
+          "to": "fraud",
+          "mode": "sync",
+          "label": "score every signup before responding (10 s timeout)"
+         },
+         {
+          "id": "f4",
+          "from": "api",
+          "to": "profile",
+          "mode": "sync",
+          "label": "create profile"
+         },
+         {
+          "id": "f5",
+          "from": "profile",
+          "to": "api",
+          "mode": "sync",
+          "label": "GET /users/:id to read the email"
+         },
+         {
+          "id": "f6",
+          "from": "profile",
+          "to": "pdb",
+          "mode": "sync"
+         },
+         {
+          "id": "f7",
+          "from": "api",
+          "to": "jobs",
+          "mode": "async",
+          "label": "enqueue welcome email"
+         },
+         {
+          "id": "f8",
+          "from": "jobs",
+          "to": "mailer",
+          "mode": "async"
+         },
+         {
+          "id": "f9",
+          "from": "mailer",
+          "to": "email",
+          "mode": "sync",
+          "label": "send"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "f3",
+         "tag": "sync-third-party",
+         "why": "Every signup waits up to 10 s on an outside vendor, so a vendor slowdown is a signup outage. Score with a short timeout and a fallback (accept and review later), or score asynchronously before the account can transact."
+        },
+        {
+         "target": "f5",
+         "tag": "sync-cycle",
+         "why": "The profile service calls back into the accounts API while the accounts API is waiting on it: under load both pools fill with requests waiting on each other. Pass the email in the create-profile request."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/critique-checkout-retries",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: the checkout call path",
+       "prompt": "Last Friday the payment provider slowed from 300 ms to 20 s and the whole shop went down. This is the request path for checkout, search and product pages.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which box has no partner?",
+        "Which arrow leaves your system with no timeout?"
+       ],
+       "explanation": "Search and checkout are redundant tiers, but they share one gateway. The retries on the first two arrows amplify the problem too (up to 4 × 4 × 4 = 64 provider calls per click): in the written review you would fix them by retrying at one layer only.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "resilience",
+        "system-design"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Browser"
+         },
+         {
+          "id": "gw",
+          "kind": "service",
+          "label": "API gateway (one instance)"
+         },
+         {
+          "id": "checkout",
+          "kind": "service",
+          "label": "Checkout service",
+          "replicas": 3
+         },
+         {
+          "id": "psp",
+          "kind": "third-party",
+          "label": "Payment provider"
+         },
+         {
+          "id": "orders",
+          "kind": "db",
+          "label": "Orders DB",
+          "replicas": 2
+         },
+         {
+          "id": "search",
+          "kind": "service",
+          "label": "Search service",
+          "replicas": 2
+         },
+         {
+          "id": "index",
+          "kind": "db",
+          "label": "Search index",
+          "replicas": 2
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "gw",
+          "mode": "sync",
+          "label": "retries 3× on any error"
+         },
+         {
+          "id": "f2",
+          "from": "gw",
+          "to": "checkout",
+          "mode": "sync",
+          "label": "30 s timeout, retries 3×"
+         },
+         {
+          "id": "f3",
+          "from": "checkout",
+          "to": "psp",
+          "mode": "sync",
+          "label": "no timeout, 3 retries, no idempotency key"
+         },
+         {
+          "id": "f4",
+          "from": "checkout",
+          "to": "orders",
+          "mode": "sync"
+         },
+         {
+          "id": "f5",
+          "from": "gw",
+          "to": "search",
+          "mode": "sync"
+         },
+         {
+          "id": "f6",
+          "from": "search",
+          "to": "index",
+          "mode": "sync"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "gw",
+         "tag": "spof",
+         "why": "One gateway instance fronts checkout, search and product pages: when it fails or its connections fill with slow checkouts, the whole shop is down. Run several instances and give each upstream its own connection limit."
+        },
+        {
+         "target": "f3",
+         "tag": "sync-third-party",
+         "why": "Checkout waits on the provider with no timeout and retries without an idempotency key: a slow provider holds every worker, and a retried charge can bill twice. Set a timeout below the caller's, add a breaker and send an idempotency key."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/critique-public-webhooks",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: public API and webhooks",
+       "prompt": "A public API lets 3,000 customer integrations update orders; every update notifies the customer's webhook endpoints. Mobile clients retry on timeouts.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "What does the integration wait for?",
+        "What happens to the retry queue during a long receiver outage?"
+       ],
+       "explanation": "The worker calling the endpoints synchronously is fine: it is off the request path. The same call made by the API before responding is the flaw.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "api-design",
+        "resilience"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "app",
+          "kind": "client",
+          "label": "Customer integration"
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Public API",
+          "replicas": 3
+         },
+         {
+          "id": "db",
+          "kind": "db",
+          "label": "Orders DB",
+          "replicas": 2
+         },
+         {
+          "id": "hooks",
+          "kind": "third-party",
+          "label": "Customer webhook endpoints"
+         },
+         {
+          "id": "jobs",
+          "kind": "queue",
+          "label": "Webhook retries (no size limit, no dead letter)"
+         },
+         {
+          "id": "worker",
+          "kind": "worker",
+          "label": "Retry worker",
+          "replicas": 2
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "app",
+          "to": "api",
+          "mode": "sync",
+          "label": "PUT /orders/:id (retried on timeout, no idempotency key)"
+         },
+         {
+          "id": "f2",
+          "from": "api",
+          "to": "db",
+          "mode": "sync",
+          "label": "update order"
+         },
+         {
+          "id": "f3",
+          "from": "api",
+          "to": "hooks",
+          "mode": "sync",
+          "label": "POST every subscription before responding"
+         },
+         {
+          "id": "f4",
+          "from": "api",
+          "to": "jobs",
+          "mode": "async",
+          "label": "failed deliveries"
+         },
+         {
+          "id": "f5",
+          "from": "jobs",
+          "to": "worker",
+          "mode": "async"
+         },
+         {
+          "id": "f6",
+          "from": "worker",
+          "to": "hooks",
+          "mode": "sync",
+          "label": "retry delivery"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "f3",
+         "tag": "sync-third-party",
+         "why": "The response waits for every customer endpoint: one slow receiver slows the API for that customer, and a crash after the update loses the notifications. Write a delivery row with the update (an outbox) and deliver from the worker."
+        },
+        {
+         "target": "jobs",
+         "tag": "unbounded-queue",
+         "why": "Retries pile up without a cap or a dead-letter state: a customer whose endpoint is down for a day fills the queue and delays everyone's deliveries. Cap attempts with backoff, then dead-letter with a redrive button and per-subscription limits."
+        },
+        {
+         "target": "f1",
+         "tag": "missing-idempotency",
+         "why": "Clients retry the update on timeout with no idempotency key, so a retried request applies twice and fires duplicate webhooks. Accept an Idempotency-Key and return the stored result for a repeat."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/review-public-api-pr",
+       "title": "Review: the public API and webhooks PR",
+       "prompt": "This PR launches the public API for 3,000 customer integrations on six servers. Flag each line with a defect and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Read the auth middleware as an attacker would.",
+        "What happens to a delivery when the process restarts?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** Raw API keys are stored and looked up directly, so a leaked backup hands out working keys. Store a public prefix plus a hash of the secret and compare with timingSafeEqual.\n- **Line 3 · Security.** The 401 echoes the presented key into the response and probably the logs. Return a generic error and log only the key prefix.\n- **Line 6 · Security.** The update is not scoped to the key's owner (or checked for an orders:write scope), so any key can change any order by id.\n- **Line 9 · Performance.** Webhooks are delivered inline, one after another: each slow receiver adds up to its timeout to the API response. Write deliveries with the update and send them from a worker.\n- **Line 11 · Bug.** The only retry is a timer in memory: lost on deploy or crash, with no backoff, no cap and no record. Persist deliveries with attempts and a next-attempt time.\n\nThis is the course 32 PR review as a diff: three security defects in twelve lines, and a delivery design that couples the API to its customers' endpoints.",
+       "type": "review",
+       "code": "// auth middleware\nconst row = await db.get('SELECT * FROM api_keys WHERE key = ?', req.get('x-api-key'));\nif (!row) return res.status(401).json({ error: 'invalid key ' + req.get('x-api-key') });\n\n// order update handler\nawait db.run('UPDATE orders SET status = ? WHERE id = ?', req.body.status, req.params.id);\nfor (const sub of await db.all('SELECT * FROM webhooks WHERE owner_id = ?', row.owner_id)) {\n  try {\n    await fetch(sub.url, { method: 'POST', body: JSON.stringify(order) });\n  } catch (e) {\n    setTimeout(() => fetch(sub.url, { method: 'POST', body: JSON.stringify(order) }), 1000);\n  }\n}\nres.json(order);",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "Raw API keys are stored and looked up directly, so a leaked backup hands out working keys. Store a public prefix plus a hash of the secret and compare with timingSafeEqual."
+        },
+        {
+         "from": 3,
+         "to": 3,
+         "category": "security",
+         "note": "The 401 echoes the presented key into the response and probably the logs. Return a generic error and log only the key prefix."
+        },
+        {
+         "from": 6,
+         "to": 6,
+         "category": "security",
+         "note": "The update is not scoped to the key's owner (or checked for an orders:write scope), so any key can change any order by id."
+        },
+        {
+         "from": 9,
+         "to": 9,
+         "category": "performance",
+         "note": "Webhooks are delivered inline, one after another: each slow receiver adds up to its timeout to the API response. Write deliveries with the update and send them from a worker."
+        },
+        {
+         "from": 11,
+         "to": 11,
+         "category": "bug",
+         "note": "The only retry is a timer in memory: lost on deploy or crash, with no backoff, no cap and no record. Persist deliveries with attempts and a next-attempt time."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "critique-design/planted-flaws",
+        "api-design",
+        "security"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/request-path/explain-request-path",
+       "type": "written",
+       "title": "Explain: flaws on the request path",
+       "prompt": "In 2–3 sentences, explain why a synchronous third-party call on the request path is a flaw, and what replaces it.",
+       "solution": "Every box the request waits on is in its latency and availability chain, so a synchronous vendor call makes the vendor's slowness and outages yours. Give it a short timeout with a fallback or a cache, or move it after the response behind a queue; a worker that calls the vendor later is fine.",
+       "rubric": [
+        {
+         "id": "chain",
+         "label": "Says the request's latency and availability include every box it waits on."
+        },
+        {
+         "id": "fix",
+         "label": "Gives a fix: short timeout and fallback, a cache, or a queue with a worker."
+        },
+        {
+         "id": "why-common",
+         "label": "Says this couples your availability to the provider and is the most common real-world flaw."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Who waits for the vendor?"
+       ],
+       "explanation": "Follow the sync arrows from the client; each one leaving your system is a question for the review.",
+       "xp": 20,
+       "skills": [
+        "critique-design/planted-flaws",
+        "system-design"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "data-path",
+     "title": "Flaws on the data path",
+     "explanation": "\n**What you already know.** An event is published reliably only when the path from the request to the broker runs through a saved outbox row ([System Design Fundamentals: the outbox on the diagram](/lesson/system-design-fundamentals/async-queues/delivery-outbox)), and every table has exactly one owning service ([Production and evolution: shared databases](/lesson/production-architecture/smells/data-smells)). This lesson finds where a design breaks those rules.\n\n## Follow one write\n\nA data-path critique follows a write from the request to every copy of it: the database, the events, the caches, the search index, the reports. The planted flaws are the places where the copies can disagree:\n\n1. **Publish before persist.** The API publishes `order.placed` and then saves the order, or saves and publishes as two steps. A crash between them leaves an event with no order, or an order nobody hears about. Fix: an outbox row in the same transaction, published by a relay.\n2. **A cache with no invalidation.** Something writes the data (an admin tool, an import, another service) and nothing tells the cache. Fix: name the writer that deletes the key after its commit, or the TTL the product accepts.\n3. **A shared database.** Two services write the same tables, so neither owns the rules or can migrate alone, and the cache owner never hears about the other's writes.\n\nConsumers add two more: **at-least-once delivery without deduplication** (a redelivered top-up credits twice) and **unbounded queues**.\n\n### Worked example: which stores have more than one writer?\n\n```js\nfunction sharedStores(graph) {\n  const kind = new Map(graph.elements.map((e) => [e.id, e.kind]));\n  const writers = new Map();\n  for (const f of graph.flows) {\n    if (kind.get(f.to) !== 'db') continue;           // only arrows into a store\n    const k = kind.get(f.from);\n    if (k !== 'service' && k !== 'worker') continue; // replication between stores is not a writer\n    if (!writers.has(f.to)) writers.set(f.to, new Set());\n    writers.get(f.to).add(f.from);\n  }\n  return [...writers].filter(([, set]) => set.size > 1)\n    .map(([store, set]) => ({ store, writers: [...set].sort() }));\n}\n```\n\nA set per store counts each writer once, however many arrows it draws. The output is the list of ownership questions to ask in the review: \"who owns this table, and how does the other service change it?\"\n\n### Common mistakes\n\n- Treating \"we publish right after the commit\" as safe: the crash window is still there.\n- Flagging a cache that has an eviction arrow from the only writer, or a search index fed from a change stream (that is eventual consistency by design).\n- Calling replication between a primary and its replica a shared database.\n- Fixing a double credit in the producer instead of making the consumer idempotent.\n",
+     "exercises": [
+      {
+       "id": "critique-design/planted-flaws/data-path/quiz-outbox-path",
+       "type": "quiz",
+       "title": "Retrieve: Reliable events on a diagram",
+       "prompt": "On a design diagram, how do you check that events are published reliably?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The only path from the request to the broker goes through the saved outbox row",
+        "The API publishes to the broker right after its commit, inside the same request handler",
+        "The broker is replicated across three zones",
+        "Consumers poll the database instead of the broker, so nothing is ever published twice"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What can a crash between two steps leave behind?"
+       ],
+       "explanation": "Publishing after the commit still has a crash window. When the event is a row in the same transaction and a relay publishes it, an event exists exactly when the order does.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "event-driven"
+       ],
+       "retrieves": "system-design-fundamentals/async-queues/outbox-on-the-diagram",
+       "tier": "extra"
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/quiz-owner-fix",
+       "type": "quiz",
+       "title": "Retrieve: A table with two writers",
+       "prompt": "Payments sets `orders.paid` directly in the orders database. Which fix keeps the two teams independent?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Only orders writes the table; payments calls its API or sends an event",
+        "Give payments its own copy of the orders table, kept in sync by replication",
+        "Add a database trigger that checks the payments team wrote it",
+        "Merge payments into the orders service"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Who should own the rules for a paid order?"
+       ],
+       "explanation": "One owner writes the table and enforces its rules; other services ask through its API or an event. Copies are for readers, not for a second writer.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "architecture-smells"
+       ],
+       "retrieves": "production-architecture/smells/one-owner-per-table",
+       "tier": "extra"
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/quiz-stale-prices",
+       "type": "quiz",
+       "title": "Old prices after an edit",
+       "prompt": "Merchandisers change prices in an admin tool that writes the catalog database directly. The product cache has a one-hour TTL. What is the flaw?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Nothing tells the cache, so shoppers see old prices for up to an hour",
+        "The cache TTL is too short, so the database gets more reads than needed",
+        "The database should be sharded",
+        "Admins should change prices less often"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Follow the price change to the cache."
+       ],
+       "explanation": "The admin tool is a second writer the cache owner never hears from. Route admin writes through the API that evicts the key, or publish a change event the cache owner consumes.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "caching"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/card-data-path-flaws",
+       "title": "Recall",
+       "prompt": "Name the five flaws a reviewer looks for on a data path.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Follow one write to every copy of it and ask how each copy learns about the change.",
+       "type": "flashcard",
+       "back": "Publish before persist, a cache with no invalidation, a database with two writing services, a consumer that is not idempotent under at-least-once delivery, and an unbounded queue.",
+       "skills": [
+        "critique-design/planted-flaws"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/shared-stores",
+       "type": "code",
+       "title": "Stores with more than one writer",
+       "prompt": "Using the same graph shape as `syncThirdPartyArrows` (`{ elements: [{ id, kind }], flows: [{ id, from, to, mode }] }`), export `sharedStores(graph)`.\n\nA **writer** of a store is a `service` or `worker` box with an arrow (any mode) into a `db` box; arrows from clients, queues or other stores do not count, and a writer with several arrows counts once. Return `[{ store, writers }]` for every store with **two or more** writers, sorted by store id, with `writers` sorted. Do not change the input.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function sharedStores(graph) {\n  // your code here\n}\n",
+       "solution": "export function sharedStores(graph) {\n  const kind = new Map(graph.elements.map((e) => [e.id, e.kind]));\n  const writers = new Map();\n  for (const f of graph.flows) {\n    if (kind.get(f.to) !== 'db') continue;\n    const k = kind.get(f.from);\n    if (k !== 'service' && k !== 'worker') continue;\n    if (!writers.has(f.to)) writers.set(f.to, new Set());\n    writers.get(f.to).add(f.from);\n  }\n  return [...writers]\n    .filter(([, set]) => set.size > 1)\n    .map(([store, set]) => ({ store, writers: [...set].sort() }))\n    .sort((a, b) => (a.store < b.store ? -1 : 1));\n}",
+       "tests": [
+        {
+         "name": "the orders table has two writers",
+         "code": "assert.equal(typeof mod.sharedStores, 'function', 'export a function named sharedStores');\n\n        const g = { elements: [{ id: 'orders', kind: 'service' }, { id: 'payments', kind: 'service' }, { id: 'odb', kind: 'db' }, { id: 'pdb', kind: 'db' }],\n          flows: [{ id: 'f1', from: 'orders', to: 'odb', mode: 'sync' }, { id: 'f2', from: 'payments', to: 'odb', mode: 'sync' }, { id: 'f3', from: 'payments', to: 'pdb', mode: 'sync' }] };\n        assert.deepStrictEqual(mod.sharedStores(g), [{ store: 'odb', writers: ['orders', 'payments'] }]);"
+        },
+        {
+         "name": "clients, replication and repeated arrows do not add writers",
+         "code": "assert.equal(typeof mod.sharedStores, 'function', 'export a function named sharedStores');\n\n        const g = { elements: [{ id: 'web', kind: 'client' }, { id: 'api', kind: 'service' }, { id: 'db', kind: 'db' }, { id: 'replica', kind: 'db' }, { id: 'q', kind: 'queue' }],\n          flows: [{ id: 'a', from: 'web', to: 'db', mode: 'sync' }, { id: 'b', from: 'api', to: 'db', mode: 'sync' }, { id: 'c', from: 'api', to: 'db', mode: 'async' }, { id: 'd', from: 'db', to: 'replica', mode: 'async' }, { id: 'e', from: 'q', to: 'replica', mode: 'async' }] };\n        assert.deepStrictEqual(mod.sharedStores(g), []);"
+        },
+        {
+         "name": "workers count, and both lists are sorted",
+         "code": "assert.equal(typeof mod.sharedStores, 'function', 'export a function named sharedStores');\n\n        const g = { elements: [{ id: 'zeta', kind: 'service' }, { id: 'alpha', kind: 'worker' }, { id: 'mid', kind: 'service' }, { id: 'sdb', kind: 'db' }, { id: 'adb', kind: 'db' }],\n          flows: [{ id: 'f1', from: 'zeta', to: 'sdb', mode: 'sync' }, { id: 'f2', from: 'alpha', to: 'sdb', mode: 'async' }, { id: 'f3', from: 'mid', to: 'adb', mode: 'sync' }, { id: 'f4', from: 'zeta', to: 'adb', mode: 'sync' }, { id: 'f5', from: 'mid', to: 'sdb', mode: 'sync' }] };\n        assert.deepStrictEqual(mod.sharedStores(g), [{ store: 'adb', writers: ['mid', 'zeta'] }, { store: 'sdb', writers: ['alpha', 'mid', 'zeta'] }]);"
+        },
+        {
+         "name": "works on frozen input",
+         "code": "assert.equal(typeof mod.sharedStores, 'function', 'export a function named sharedStores');\n\n        const g = Object.freeze({ elements: Object.freeze([Object.freeze({ id: 'b', kind: 'service' }), Object.freeze({ id: 'a', kind: 'service' }), Object.freeze({ id: 'd', kind: 'db' })]),\n          flows: Object.freeze([Object.freeze({ id: 'x', from: 'b', to: 'd', mode: 'sync' }), Object.freeze({ id: 'y', from: 'a', to: 'd', mode: 'sync' })]) });\n        assert.deepStrictEqual(mod.sharedStores(g), [{ store: 'd', writers: ['a', 'b'] }]);"
+        }
+       ],
+       "hints": [
+        "A Map from store id to a Set of writer ids.",
+        "Keep only arrows from a service or worker into a db."
+       ],
+       "explanation": "A set per store makes the count about services, not arrows, and the kind checks keep replication and clients out. Each entry in the result is an ownership question for the review.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "architecture-smells",
+        "system-design"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/output-crash-window",
+       "type": "output",
+       "title": "A crash between two writes",
+       "prompt": "The handler saves the order, then publishes the event. A crash happens after the save for order 2. What does this print?",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const db = [];\nconst events = [];\nfunction placeOrder(id, crashAfterSave) {\n  db.push(id);\n  if (crashAfterSave) return 'crashed';\n  events.push('order.placed:' + id);\n  return 'ok';\n}\nconsole.log(placeOrder(1, false), placeOrder(2, true), placeOrder(3, false));\nconsole.log('orders', db.join(','), '| events', events.join(','));",
+       "expected": "ok crashed ok\norders 1,2,3 | events order.placed:1,order.placed:3",
+       "hints": [
+        "Order 2 is saved; does its event exist?"
+       ],
+       "explanation": "Order 2 exists with no event: nobody downstream (warehouse, email) will ever hear about it. Publishing first would invert the bug (an event for an order that failed). An outbox row written in the same transaction as the order removes the window.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "event-driven"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/critique-task-integrations",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: task creation with integrations",
+       "prompt": "Creating a task in a project tracker announces it to other services and to customer webhooks. Customers report slow task creation when one of their endpoints is down, and events for tasks that do not exist.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which happens first, the publish or the commit?",
+        "What does the user wait for?"
+       ],
+       "explanation": "This is the course 31 \"side effects in the request handler\" review as a diagram. The email worker is fine: it consumes events off the request path. Both flaws disappear with one design: the task and its outbox row in one transaction, everything else from the relay.",
+       "tier": "core",
+       "skills": [
+        "critique-design/planted-flaws",
+        "event-driven",
+        "system-design"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Browser"
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Tasks API",
+          "replicas": 2
+         },
+         {
+          "id": "db",
+          "kind": "db",
+          "label": "Tasks DB",
+          "replicas": 2
+         },
+         {
+          "id": "events",
+          "kind": "queue",
+          "label": "Task events",
+          "replicas": 2
+         },
+         {
+          "id": "mailer",
+          "kind": "worker",
+          "label": "Assignment email worker",
+          "replicas": 2
+         },
+         {
+          "id": "email",
+          "kind": "third-party",
+          "label": "Email provider"
+         },
+         {
+          "id": "hooks",
+          "kind": "third-party",
+          "label": "Customer webhook endpoints"
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "api",
+          "mode": "sync",
+          "label": "POST /tasks"
+         },
+         {
+          "id": "f2",
+          "from": "api",
+          "to": "events",
+          "mode": "async",
+          "label": "publish task.created, then commit"
+         },
+         {
+          "id": "f3",
+          "from": "api",
+          "to": "db",
+          "mode": "sync",
+          "label": "insert task (commits after the publish)"
+         },
+         {
+          "id": "f4",
+          "from": "events",
+          "to": "mailer",
+          "mode": "async"
+         },
+         {
+          "id": "f5",
+          "from": "mailer",
+          "to": "email",
+          "mode": "sync",
+          "label": "send"
+         },
+         {
+          "id": "f6",
+          "from": "api",
+          "to": "hooks",
+          "mode": "sync",
+          "label": "POST each webhook before responding"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "f2",
+         "tag": "publish-before-persist",
+         "why": "The event goes out before the task is committed: if the insert fails or the process crashes, consumers and the email describe a task that does not exist. Write an outbox row in the same transaction and let a relay publish it."
+        },
+        {
+         "target": "f6",
+         "tag": "sync-third-party",
+         "why": "Task creation waits on every customer endpoint, so one dead endpoint slows the whole tenant. Deliver webhooks from the outbox through a worker with retries and a dead-letter state."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/critique-task-boards",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: stale task boards",
+       "prompt": "Users rename a task and the board shows the old name; a task moved to another project shows on both boards for up to 10 minutes. A nightly import adds tasks from a partner tool.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "What tells the board cache that a task moved?",
+        "Who writes the primary besides the API?"
+       ],
+       "explanation": "This is the course 31 \"my changes disappear\" bug report as a diagram. Replica lag is the other cause of the old name after a save; it is not a planted flaw here, but the written review would add read-your-writes routing for the user who just saved.",
+       "tier": "core",
+       "skills": [
+        "critique-design/planted-flaws",
+        "caching",
+        "system-design"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Browser"
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Tasks API",
+          "replicas": 6
+         },
+         {
+          "id": "primary",
+          "kind": "db",
+          "label": "Postgres primary",
+          "replicas": 2
+         },
+         {
+          "id": "replica",
+          "kind": "db",
+          "label": "Read replicas",
+          "replicas": 2
+         },
+         {
+          "id": "boards",
+          "kind": "cache",
+          "label": "Board cache (10-min TTL)",
+          "replicas": 2
+         },
+         {
+          "id": "import",
+          "kind": "service",
+          "label": "Partner import service",
+          "replicas": 2
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "api",
+          "mode": "sync"
+         },
+         {
+          "id": "f2",
+          "from": "api",
+          "to": "primary",
+          "mode": "sync",
+          "label": "UPDATE task"
+         },
+         {
+          "id": "f3",
+          "from": "primary",
+          "to": "replica",
+          "mode": "async",
+          "label": "replication"
+         },
+         {
+          "id": "f4",
+          "from": "api",
+          "to": "replica",
+          "mode": "sync",
+          "label": "read task and board"
+         },
+         {
+          "id": "f5",
+          "from": "api",
+          "to": "boards",
+          "mode": "sync",
+          "label": "read board:<projectId>, fill on miss"
+         },
+         {
+          "id": "f6",
+          "from": "import",
+          "to": "primary",
+          "mode": "sync",
+          "label": "nightly INSERT of tasks, directly"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "boards",
+         "tag": "cache-no-invalidation",
+         "why": "Nothing removes a board entry when a task changes, so renames and moves stay invisible until the 10-minute TTL, and a move affects two boards. Delete both boards' keys after the commit (or bump a per-project generation in the key)."
+        },
+        {
+         "target": "primary",
+         "tag": "shared-db",
+         "why": "The nightly partner import writes task rows straight into the database, bypassing the API that owns the tasks, their rules and their cache keys. Import through the API (or a service method that also invalidates)."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/critique-admin-dashboard",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: the admin dashboard",
+       "prompt": "The store takes 1.5 million orders a day. A new admin dashboard refreshes every 15 s for about 150 admins, and refunds can change yesterday's totals.\n\nFlag each box or arrow that puts users or data at risk and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which database work competes with checkout?",
+        "What happens to cached totals after a refund?"
+       ],
+       "explanation": "This is the course 32 dashboard review as a diagram. Read load from reporting and correctness of derived numbers are the two data-path questions every dashboard design must answer.",
+       "skills": [
+        "critique-design/planted-flaws",
+        "caching",
+        "scalability"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "admin",
+          "kind": "client",
+          "label": "Admin browser"
+         },
+         {
+          "id": "dash",
+          "kind": "service",
+          "label": "Dashboard API",
+          "replicas": 2
+         },
+         {
+          "id": "checkout",
+          "kind": "service",
+          "label": "Checkout API",
+          "replicas": 3
+         },
+         {
+          "id": "db",
+          "kind": "db",
+          "label": "Orders DB (checkout primary)",
+          "replicas": 2
+         },
+         {
+          "id": "totals",
+          "kind": "cache",
+          "label": "Daily totals cache (24 h TTL)",
+          "replicas": 2
+         },
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Shoppers"
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "admin",
+          "to": "dash",
+          "mode": "sync",
+          "label": "refresh every 15 s"
+         },
+         {
+          "id": "f2",
+          "from": "dash",
+          "to": "totals",
+          "mode": "sync",
+          "label": "read totals, fill on miss"
+         },
+         {
+          "id": "f3",
+          "from": "dash",
+          "to": "db",
+          "mode": "sync",
+          "label": "year-long GROUP BY on every miss"
+         },
+         {
+          "id": "f4",
+          "from": "web",
+          "to": "checkout",
+          "mode": "sync"
+         },
+         {
+          "id": "f5",
+          "from": "checkout",
+          "to": "db",
+          "mode": "sync",
+          "label": "write orders and refunds"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "db",
+         "tag": "shared-db",
+         "why": "Dashboard queries run on the checkout primary next to checkout's writes, owned by another service: a year-long aggregate every few seconds competes with checkout. Serve reports from a summary table or a replica, owned and fed by the orders side."
+        },
+        {
+         "target": "totals",
+         "tag": "cache-no-invalidation",
+         "why": "Refunds change past days, but nothing updates or evicts the cached totals, so the dashboard shows wrong revenue for up to a day. Adjust the summary row in the refund transaction, or evict the affected day."
+        }
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/review-wallet-topups-pr",
+       "title": "Review: the wallet top-up PR",
+       "prompt": "A wallet service handles card top-ups; the broker delivers at least once, and mobile clients retry `POST /topups` on timeouts. Flag every line that can leave a user with a wrong balance or a duplicate SMS, and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "What happens on a retry, a crash and a redelivery?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Bug.** A retried POST creates a second top-up with a fresh uuid. Accept an Idempotency-Key, store it with a unique constraint, and return the original result for a repeat.\n- **Line 3 · Bug.** Two writes with a crash window between them: the top-up is saved and the balance never credited. The event also has no id to deduplicate on. Write an outbox row (id = top-up id) in the same transaction and let a relay publish it.\n- **Line 8 · Bug.** At-least-once delivery means a redelivered message credits the balance twice. Record the message id in a processed table in the same transaction as the update, and skip repeats.\n- **Line 9 · Bug.** If the SMS call throws after the update, the message is redelivered and the balance is credited again. Commit the credit first, then send the SMS as its own step, deduplicated by message id.\n\nThis is the course 29 design review as a diff. Each bug is a different duplicate or a different gap; the fix is the standard trio: idempotency key at the API, outbox for publishing, idempotent consumer.",
+       "type": "review",
+       "code": "app.post('/topups', async (req, res) => {\n  const topup = await db.run('INSERT INTO topups (id, user_id, amount) VALUES (?, ?, ?)', [uuid(), req.user.id, req.body.amount]);\n  await broker.publish('topup.completed', { userId: req.user.id, amount: req.body.amount });\n  res.status(201).json(topup);\n});\n\nbroker.subscribe('topup.completed', async (msg) => {\n  await db.run('UPDATE balances SET amount = amount + ? WHERE user_id = ?', [msg.amount, msg.userId]);\n  await sms.send(msg.userId, 'Your wallet was topped up');\n});",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "bug",
+         "note": "A retried POST creates a second top-up with a fresh uuid. Accept an Idempotency-Key, store it with a unique constraint, and return the original result for a repeat."
+        },
+        {
+         "from": 3,
+         "to": 3,
+         "category": "bug",
+         "note": "Two writes with a crash window between them: the top-up is saved and the balance never credited. The event also has no id to deduplicate on. Write an outbox row (id = top-up id) in the same transaction and let a relay publish it."
+        },
+        {
+         "from": 8,
+         "to": 8,
+         "category": "bug",
+         "note": "At-least-once delivery means a redelivered message credits the balance twice. Record the message id in a processed table in the same transaction as the update, and skip repeats."
+        },
+        {
+         "from": 9,
+         "to": 9,
+         "category": "bug",
+         "note": "If the SMS call throws after the update, the message is redelivered and the balance is credited again. Commit the credit first, then send the SMS as its own step, deduplicated by message id."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "critique-design/planted-flaws",
+        "event-driven",
+        "data-integrity"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/review-flash-sale-pr",
+       "title": "Review: the flash-sale checkout PR",
+       "prompt": "A PR adds checkout for next week's flash sale (about 300 stock writes per second on 20 SKUs). The mobile app retries on timeout and users double-tap Buy. Flag each defect and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Run two buyers of the last unit through the code at once.",
+        "Who decides the price?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 4 · Bug.** Check-then-act: two buyers of the last unit both pass the check. Use a conditional `UPDATE ... SET stock = stock - ? WHERE sku = ? AND stock >= ?` inside one transaction for all lines.\n- **Line 6 · Security.** The total comes from the client, and the order is marked paid before the card is charged. Price lines from the catalog and start the order as pending.\n- **Line 9 · Bug.** Absolute writes of a value computed in JS lose concurrent sales (two requests read 10, both write 9). Decrement in SQL.\n- **Line 11 · Bug.** Retries and double taps charge again: there is no idempotency key, stored with the order and passed to the payment provider.\n\nThis is the course 32 checkout review as a diff: concurrency, trust and duplicate-request defects. Each has a standard database-level fix, which is what a reviewer should ask for.",
+       "type": "review",
+       "code": "app.post('/checkout', async (req, res) => {\n  for (const item of req.body.items) {\n    const p = await db.get('SELECT stock FROM products WHERE sku = ?', item.sku);\n    if (p.stock < item.qty) return res.status(409).json({ error: 'out of stock' });\n  }\n  const orderId = await db.insert('orders', { status: 'paid', total: req.body.total });\n  for (const item of req.body.items) {\n    const p = await db.get('SELECT stock FROM products WHERE sku = ?', item.sku);\n    await db.run('UPDATE products SET stock = ? WHERE sku = ?', p.stock - item.qty, item.sku);\n  }\n  await chargeCard(req.body.cardToken, req.body.total);\n  res.json({ orderId });\n});",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 4,
+         "to": 4,
+         "category": "bug",
+         "note": "Check-then-act: two buyers of the last unit both pass the check. Use a conditional `UPDATE ... SET stock = stock - ? WHERE sku = ? AND stock >= ?` inside one transaction for all lines."
+        },
+        {
+         "from": 6,
+         "to": 6,
+         "category": "security",
+         "note": "The total comes from the client, and the order is marked paid before the card is charged. Price lines from the catalog and start the order as pending."
+        },
+        {
+         "from": 9,
+         "to": 9,
+         "category": "bug",
+         "note": "Absolute writes of a value computed in JS lose concurrent sales (two requests read 10, both write 9). Decrement in SQL."
+        },
+        {
+         "from": 11,
+         "to": 11,
+         "category": "bug",
+         "note": "Retries and double taps charge again: there is no idempotency key, stored with the order and passed to the payment provider."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "critique-design/planted-flaws",
+        "data-integrity",
+        "concurrency"
+       ]
+      },
+      {
+       "id": "critique-design/planted-flaws/data-path/explain-data-path",
+       "type": "written",
+       "title": "Explain: flaws on the data path",
+       "prompt": "In 2–3 sentences, explain the two ways a write's copies disagree in the designs of this lesson: publishing before persisting, and a cache nothing invalidates.",
+       "solution": "Publishing an event before the write commits can announce changes that never happened, and publishing after it can lose the event in a crash; an outbox row in the same transaction fixes both. A cache with no invalidation path serves stale data until its TTL, so name the writer that evicts it.",
+       "rubric": [
+        {
+         "id": "publish",
+         "label": "Explains publish-before-persist and the outbox fix."
+        },
+        {
+         "id": "cache",
+         "label": "Explains a cache without invalidation and names the evicting writer or the accepted TTL."
+        },
+        {
+         "id": "why-silent",
+         "label": "Says these bugs are silent: wrong data, not errors, so they are found late."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Follow one write to every copy of it."
+       ],
+       "explanation": "Every copy of a write needs a way to learn about it, in the right order.",
+       "xp": 20,
+       "skills": [
+        "critique-design/planted-flaws",
+        "event-driven",
+        "caching"
+       ],
+       "tier": "core"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

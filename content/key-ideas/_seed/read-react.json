@@ -1,0 +1,258 @@
+{
+  "course": "read-react",
+  "modules": {
+    "render-model": [
+      {
+        "id": "read-react/render-model/state-is-a-snapshot",
+        "idea": "State is a snapshot per render: calling setCount(count + 1) twice adds one, the updater form adds two, and updates are batched.",
+        "why": "Explains most \"why is my state old?\" bugs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/render-model/renders-and-state"
+        ],
+        "exercises": [
+          "read-react/render-model/renders-and-state/quiz-double-set",
+          "read-react/render-model/renders-and-state/card-snapshot"
+        ],
+        "laterCourses": [
+          "react-patterns/hook-runtime",
+          "interview-concepts/react-browser"
+        ]
+      },
+      {
+        "id": "read-react/render-model/effects-run-after-and-clean-up",
+        "idea": "Effects run after commit, their cleanup runs before the next run and on unmount, and Strict Mode runs them twice in development to expose missing cleanup.",
+        "why": "Double fetches and leaked subscriptions.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/render-model/effects"
+        ],
+        "exercises": [
+          "read-react/render-model/effects/walk-fetch-effect",
+          "read-react/render-model/effects/spot-stale-interval",
+          "read-react/render-model/effects/spot-object-deps",
+          "read-react/render-model/effects/quiz-effect-order",
+          "read-react/render-model/effects/spot-missing-cleanup"
+        ],
+        "laterCourses": [
+          "react-patterns/hook-runtime",
+          "project:task-web/list"
+        ]
+      },
+      {
+        "id": "read-react/render-model/derive-during-render",
+        "idea": "Values derivable from props or state are computed during render, not synced into state with an effect.",
+        "why": "Effect-synced state causes extra renders and stale UI.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-react/render-model/renders-and-state",
+          "read-react/render-model/effects"
+        ],
+        "exercises": [
+          "read-react/render-model/renders-and-state/walk-render-order",
+          "read-react/render-model/effects/walk-fetch-effect",
+          "read-react/render-model/effects/spot-stale-interval",
+          "read-react/render-model/effects/spot-object-deps",
+          "read-react/render-model/effects/quiz-effect-order",
+          "read-react/render-model/effects/spot-missing-cleanup"
+        ],
+        "laterCourses": [
+          "react-patterns/state-kinds"
+        ]
+      }
+    ],
+    "crud-ui": [
+      {
+        "id": "read-react/crud-ui/fetch-hooks-race",
+        "idea": "Data hooks must handle the race when inputs change faster than responses: abort, or ignore stale results.",
+        "why": "Retrieves the superseded-response idea in real code.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/crud-ui/data-hooks"
+        ],
+        "exercises": [
+          "read-react/crud-ui/data-hooks/spot-no-ignore",
+          "read-react/crud-ui/data-hooks/spot-missing-id-dep",
+          "read-react/crud-ui/data-hooks/quiz-resource-timeline",
+          "read-react/crud-ui/data-hooks/spot-stale-retry"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state",
+          "project:task-web/filters"
+        ]
+      },
+      {
+        "id": "read-react/crud-ui/draft-from-server-state",
+        "idea": "An edit form copies server data into a draft once, tracks dirty fields, and resets when the record id changes.",
+        "why": "Forms that do not reset show the previous record's data.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/crud-ui/edit-forms"
+        ],
+        "exercises": [
+          "read-react/crud-ui/edit-forms/walk-form-after-save",
+          "read-react/crud-ui/edit-forms/spot-draft-overwrite",
+          "read-react/crud-ui/edit-forms/spot-dirty-types",
+          "read-react/crud-ui/edit-forms/spot-blank-title",
+          "read-react/crud-ui/edit-forms/review-edit-form",
+          "read-react/crud-ui/edit-forms/spot-stale-error"
+        ],
+        "laterCourses": [
+          "crud-updates/patch-semantics",
+          "project:task-web/edit"
+        ]
+      },
+      {
+        "id": "read-react/crud-ui/optimistic-list-code",
+        "idea": "Optimistic list code must snapshot, apply, roll back on error, and reconcile with the response.",
+        "why": "Retrieves react-patterns' optimistic idea.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/crud-ui/list-screens"
+        ],
+        "exercises": [
+          "read-react/crud-ui/list-screens/spot-snapshot-rollback",
+          "read-react/crud-ui/list-screens/quiz-optimistic-sequence"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state",
+          "project:task-web/toggle"
+        ]
+      }
+    ],
+    "crud-search": [
+      {
+        "id": "read-react/crud-search/url-is-the-source",
+        "idea": "Search and filter state lives in the URL as the single source of truth; the input is debounced and history entries are used deliberately (push vs replace).",
+        "why": "Shareable, back-button-safe list screens.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-react/crud-search/search-url"
+        ],
+        "exercises": [
+          "read-react/crud-search/search-url/spot-debounce-no-clear",
+          "read-react/crud-search/search-url/spot-results-memo",
+          "read-react/crud-search/search-url/spot-ignore-url",
+          "read-react/crud-search/search-url/quiz-search-history",
+          "read-react/crud-search/search-url/spot-normalize-search",
+          "read-react/crud-search/search-url/spot-navigate-always"
+        ],
+        "laterCourses": [
+          "react-patterns/state-kinds",
+          "project:task-web/filters"
+        ]
+      },
+      {
+        "id": "read-react/crud-search/debounce-with-cleanup",
+        "idea": "Debounce in an effect whose cleanup clears the timer, so only the last keystroke fires a request.",
+        "why": "Uncleared timers fire stale searches.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/crud-search/search-url"
+        ],
+        "exercises": [
+          "read-react/crud-search/search-url/spot-debounce-no-clear",
+          "read-react/crud-search/search-url/spot-results-memo",
+          "read-react/crud-search/search-url/spot-ignore-url",
+          "read-react/crud-search/search-url/quiz-search-history",
+          "read-react/crud-search/search-url/spot-normalize-search",
+          "read-react/crud-search/search-url/spot-navigate-always"
+        ],
+        "laterCourses": [
+          "interview-concepts/js-async"
+        ]
+      },
+      {
+        "id": "read-react/crud-search/filter-resets-page",
+        "idea": "Changing a filter resets pagination to the first page and cursor, or users land on an empty page.",
+        "why": "Empty \"page 7 of 2\" screens.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/crud-search/search-url"
+        ],
+        "exercises": [
+          "read-react/crud-search/search-url/spot-debounce-no-clear",
+          "read-react/crud-search/search-url/spot-results-memo",
+          "read-react/crud-search/search-url/spot-ignore-url",
+          "read-react/crud-search/search-url/quiz-search-history",
+          "read-react/crud-search/search-url/spot-normalize-search",
+          "read-react/crud-search/search-url/spot-navigate-always"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states"
+        ]
+      }
+    ],
+    "identity": [
+      {
+        "id": "read-react/identity/keys-tie-state-to-rows",
+        "idea": "Keys tie component state to a row; index keys move state when rows are inserted, removed or sorted, and a changed key resets a component on purpose.",
+        "why": "Retrieves react-patterns' keys idea in a bug hunt.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/identity/keys"
+        ],
+        "exercises": [
+          "read-react/identity/keys/spot-index-key-drafts",
+          "read-react/identity/keys/quiz-key-reset",
+          "read-react/identity/keys/spot-stale-callback",
+          "read-react/identity/keys/match-identity",
+          "read-react/identity/keys/quiz-memo-inline-callback"
+        ],
+        "laterCourses": [
+          "react-patterns/render-performance",
+          "crud-lists/selection"
+        ]
+      },
+      {
+        "id": "read-react/identity/form-bug-hunt",
+        "idea": "Hunt form bugs by checking the submit path: preventDefault, a disabled state while submitting, the error display, and which state the submit actually reads.",
+        "why": "Double submits and stale values are the commonest form bugs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/identity/checkout-hunt"
+        ],
+        "exercises": [
+          "read-react/identity/checkout-hunt/walk-submit-flow",
+          "read-react/identity/checkout-hunt/spot-errors-overwritten",
+          "read-react/identity/checkout-hunt/spot-coupon-memo-deps",
+          "read-react/identity/checkout-hunt/quiz-nan-range",
+          "read-react/identity/checkout-hunt/review-checkout",
+          "read-react/identity/checkout-hunt/spot-double-submit"
+        ],
+        "laterCourses": [
+          "project:task-web/create"
+        ]
+      },
+      {
+        "id": "read-react/identity/key-resets-on-purpose",
+        "idea": "Changing a key deliberately remounts a component, the clean way to reset a form when the record changes.",
+        "why": "Avoids effect-based reset bugs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-react/identity/keys"
+        ],
+        "exercises": [
+          "read-react/identity/keys/spot-index-key-drafts",
+          "read-react/identity/keys/quiz-key-reset",
+          "read-react/identity/keys/match-identity"
+        ],
+        "laterCourses": [
+          "read-react/crud-ui"
+        ]
+      }
+    ]
+  }
+}

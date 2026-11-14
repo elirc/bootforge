@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. A handler is a function of (req, res); create it from a factory that receives its store so it can be tested with a fake res. [Handlers & the Fake res](/lesson/express-api/handlers/handler-basics)
+2. Inject clocks, random sources and loggers (or use mock.timers) so tests are deterministic. [Injecting clocks and loggers](/lesson/testing-quality/testable-design/injected-dependencies)
+3. Move logic into pure functions and keep the I/O shell thin, so most tests need no mocks. [Pure functions & pure cores](/lesson/testing-quality/testable-design/pure-functions)
+
 ## Goal
 
 Get the project running on your machine and add the first route. By the end you have an Express app

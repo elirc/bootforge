@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Link, Navigate, isRouteErrorResponse, useLocation, useRouteError } from 'react-router-dom';
 import { Layout } from './App';
 import { TodayPage } from './pages/TodayPage';
-import { CoursesPage } from './pages/CoursesPage';
+import { CoursesPage, ArchivePage } from './pages/CoursesPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { ProjectsPage, ProjectPage } from './pages/ProjectsPage';
 import { CoursePage } from './pages/CoursePage';
@@ -15,6 +15,8 @@ import './styles.css';
 const LessonPage = lazy(() => import('./pages/LessonPage').then((m) => ({ default: m.LessonPage })));
 const PracticePage = lazy(() => import('./pages/PracticePage').then((m) => ({ default: m.PracticePage })));
 const Playground = lazy(() => import('./pages/Playground').then((m) => ({ default: m.Playground })));
+const MockPage = lazy(() => import('./pages/MockPage').then((m) => ({ default: m.MockPage }))); // m-mock
+const KeySkillsPage = lazy(() => import('./pages/KeySkillsPage').then((m) => ({ default: m.KeySkillsPage }))); // k3
 const loading = <p className="muted" role="status">Loading…</p>;
 
 // A lazy route chunk that 404s because a rebuild replaced its hashed filename.
@@ -70,12 +72,15 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <TodayPage /> },
           { path: 'courses', element: <CoursesPage /> },
+          { path: 'archive', element: <ArchivePage /> },
           { path: 'progress', element: <ProgressPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/:projectId', element: <ProjectPage /> },
           { path: 'course/:courseId', element: <CoursePage /> },
           { path: 'lesson/:courseId/:moduleId/:lessonId', element: <Suspense fallback={loading}><LessonPage /></Suspense> },
           { path: 'playground', element: <Suspense fallback={loading}><Playground /></Suspense> },
+          { path: 'mock', element: <Suspense fallback={loading}><MockPage /></Suspense> },
+          { path: 'skills', element: <Suspense fallback={loading}><KeySkillsPage /></Suspense> }, // k3
           // Old addresses keep working: each lands on the matching Progress tab.
           { path: 'learning', element: <LearningRedirect /> },
           { path: 'practice', element: <Suspense fallback={loading}><PracticePage /></Suspense> },

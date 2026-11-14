@@ -1,0 +1,346 @@
+{
+  "course": "data-access",
+  "modules": {
+    "repositories": [
+      {
+        "id": "data-access/repositories/repository-hides-sql",
+        "idea": "A repository exposes domain methods (findById, listByOwner) and hides SQL, so handlers never build queries.",
+        "why": "Keeps handlers testable and SQL reviewable in one place.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/repositories/repository-basics"
+        ],
+        "exercises": [
+          "data-access/repositories/repository-basics/find-user-by-id",
+          "data-access/repositories/repository-basics/tag-repository",
+          "data-access/repositories/repository-basics/quiz-repository-role",
+          "data-access/repositories/repository-basics/spot-interpolated-email",
+          "data-access/repositories/repository-basics/create-user",
+          "data-access/repositories/repository-basics/update-display-name"
+        ],
+        "laterCourses": [
+          "read-node/crud-api",
+          "project:task-api/create-read"
+        ]
+      },
+      {
+        "id": "data-access/repositories/one-mapper-per-shape",
+        "idea": "Rows are mapped to domain objects in one place (snake_case to camelCase, 0/1 to booleans, JSON columns), never ad hoc in handlers.",
+        "why": "Inconsistent mapping produces the \"sometimes it is created_at, sometimes createdAt\" API.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/repositories/data-mappers"
+        ],
+        "exercises": [
+          "data-access/repositories/data-mappers/snake-to-camel",
+          "data-access/repositories/data-mappers/mapper-roundtrip-test",
+          "data-access/repositories/data-mappers/quiz-sqlite-boolean",
+          "data-access/repositories/data-mappers/spot-boolean-mapper",
+          "data-access/repositories/data-mappers/row-to-post",
+          "data-access/repositories/data-mappers/to-row-patch"
+        ],
+        "laterCourses": [
+          "read-ts/typed-crud",
+          "read-node/crud-api"
+        ]
+      },
+      {
+        "id": "data-access/repositories/test-against-real-sqlite",
+        "idea": "Repositories are tested against a real database (in-memory SQLite or a test Postgres), not mocks of the driver.",
+        "why": "Mocked SQL tests pass while the real query is wrong.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "data-access/repositories/repository-basics",
+          "data-access/repositories/data-mappers"
+        ],
+        "exercises": [
+          "data-access/repositories/repository-basics/find-user-by-id",
+          "data-access/repositories/repository-basics/tag-repository",
+          "data-access/repositories/repository-basics/create-user",
+          "data-access/repositories/repository-basics/update-display-name",
+          "data-access/repositories/repository-basics/find-users-by-ids",
+          "data-access/repositories/repository-basics/user-repository"
+        ],
+        "laterCourses": [
+          "testing-quality",
+          "project:task-api/tests"
+        ]
+      }
+    ],
+    "query-builders": [
+      {
+        "id": "data-access/query-builders/immutable-builder",
+        "idea": "A query builder is immutable: every call returns a new builder, so a shared base query is never changed by one caller.",
+        "why": "Mutable shared base queries leak filters between requests.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/query-builders/builder-core"
+        ],
+        "exercises": [
+          "data-access/query-builders/builder-core/update-builder",
+          "data-access/query-builders/builder-core/quiz-why-immutable",
+          "data-access/query-builders/builder-core/select-builder",
+          "data-access/query-builders/builder-core/query-builder-allowlist",
+          "data-access/query-builders/builder-core/worked-build-select"
+        ],
+        "laterCourses": [
+          "read-ts"
+        ]
+      },
+      {
+        "id": "data-access/query-builders/bind-values-allowlist-names",
+        "idea": "Builders bind every value as a parameter and accept column names only from an allowlist.",
+        "why": "The same injection rule as auth-flows, applied where it is easiest to forget.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/query-builders/builder-core",
+          "data-access/query-builders/builder-advanced"
+        ],
+        "exercises": [
+          "data-access/query-builders/builder-core/compile-condition",
+          "data-access/query-builders/builder-core/update-builder",
+          "data-access/query-builders/builder-advanced/compile-expr",
+          "data-access/query-builders/builder-advanced/compile-upsert",
+          "data-access/query-builders/builder-core/quiz-why-immutable",
+          "data-access/query-builders/builder-core/spot-order-direction"
+        ],
+        "laterCourses": [
+          "auth-flows/web-attacks",
+          "read-node/crud-api"
+        ]
+      },
+      {
+        "id": "data-access/query-builders/predict-the-sql",
+        "idea": "Before trusting a builder or ORM call, predict the SQL it emits (joins, WHERE, LIMIT) and read it in the query log.",
+        "why": "Most ORM performance bugs are invisible until you read the generated SQL.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "data-access/query-builders/builder-advanced"
+        ],
+        "exercises": [
+          "data-access/query-builders/builder-advanced/compile-query-spec",
+          "data-access/query-builders/builder-advanced/worked-compile-tree"
+        ],
+        "laterCourses": [
+          "interview-concepts/databases"
+        ]
+      }
+    ],
+    "orm-concepts": [
+      {
+        "id": "data-access/orm-concepts/identity-map",
+        "idea": "An identity map returns the same object for the same row within one unit of work, so two loads never diverge.",
+        "why": "Explains surprising ORM behaviour (stale entity after an update in another session).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/orm-concepts/identity-map"
+        ],
+        "exercises": [
+          "data-access/orm-concepts/identity-map/identity-map-class",
+          "data-access/orm-concepts/identity-map/deduping-loader",
+          "data-access/orm-concepts/identity-map/quiz-two-copies",
+          "data-access/orm-concepts/identity-map/cached-finder",
+          "data-access/orm-concepts/identity-map/find-many-cached",
+          "data-access/orm-concepts/identity-map/write-through-rename"
+        ],
+        "laterCourses": [
+          "react-patterns/state-kinds",
+          "read-ts/typed-cache"
+        ]
+      },
+      {
+        "id": "data-access/orm-concepts/unit-of-work-flush",
+        "idea": "A unit of work tracks new, dirty and deleted objects and flushes them in one transaction at commit.",
+        "why": "How Prisma/TypeORM/Hibernate-style ORMs actually write; explains flush-order bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/orm-concepts/unit-of-work"
+        ],
+        "exercises": [
+          "data-access/orm-concepts/unit-of-work/batch-writer",
+          "data-access/orm-concepts/unit-of-work/quiz-snapshot",
+          "data-access/orm-concepts/unit-of-work/spot-snapshot-alias",
+          "data-access/orm-concepts/unit-of-work/change-tracker",
+          "data-access/orm-concepts/unit-of-work/update-for-changes",
+          "data-access/orm-concepts/unit-of-work/unit-of-work-basic"
+        ],
+        "laterCourses": [
+          "distributed-data/isolation-locking"
+        ],
+        "aliases": [
+          "design-patterns/data-access/unit-of-work"
+        ]
+      },
+      {
+        "id": "data-access/orm-concepts/lazy-loading-hides-queries",
+        "idea": "A lazy relation runs a query on first access; inside a loop that becomes N+1.",
+        "why": "The commonest ORM performance trap.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/orm-concepts/lazy-loading"
+        ],
+        "exercises": [
+          "data-access/orm-concepts/lazy-loading/lazy-value",
+          "data-access/orm-concepts/lazy-loading/lazy-object",
+          "data-access/orm-concepts/lazy-loading/quiz-lazy-when",
+          "data-access/orm-concepts/lazy-loading/attach-lazy-author",
+          "data-access/orm-concepts/lazy-loading/lazy-session-closed",
+          "data-access/orm-concepts/lazy-loading/eager-or-lazy"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one"
+        ]
+      }
+    ],
+    "n-plus-one": [
+      {
+        "id": "data-access/n-plus-one/detect-by-query-count",
+        "idea": "N+1 shows up as a query count that grows with result size; assert the count in a test or watch it in logs.",
+        "why": "Catching it in CI beats finding it in a slow-page incident.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/n-plus-one/detecting-n-plus-one"
+        ],
+        "exercises": [
+          "data-access/n-plus-one/detecting-n-plus-one/identity-cache-test",
+          "data-access/n-plus-one/detecting-n-plus-one/detect-n-plus-one",
+          "data-access/n-plus-one/detecting-n-plus-one/query-budget",
+          "data-access/n-plus-one/detecting-n-plus-one/n-plus-one-test",
+          "data-access/n-plus-one/detecting-n-plus-one/worked-find-the-loop",
+          "data-access/n-plus-one/detecting-n-plus-one/parsons-with-log"
+        ],
+        "laterCourses": [
+          "read-node/crud-api",
+          "interview-concepts/databases",
+          "performance-caching"
+        ]
+      },
+      {
+        "id": "data-access/n-plus-one/fix-with-join-or-batch",
+        "idea": "Fix N+1 with a join or one batched `IN (...)` query (DataLoader-style), keeping input order and handling missing ids.",
+        "why": "The fix is routine but easy to get wrong (lost order, duplicates).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/n-plus-one/batching-eager-loading"
+        ],
+        "exercises": [
+          "data-access/n-plus-one/batching-eager-loading/top-comments-per-post",
+          "data-access/n-plus-one/batching-eager-loading/posts-with-authors-preload",
+          "data-access/n-plus-one/batching-eager-loading/posts-with-comment-counts",
+          "data-access/n-plus-one/batching-eager-loading/batch-loader-challenge",
+          "data-access/n-plus-one/batching-eager-loading/worked-preload",
+          "data-access/n-plus-one/batching-eager-loading/card-join-fanout"
+        ],
+        "laterCourses": [
+          "read-node/crud-api",
+          "crud-relations"
+        ]
+      },
+      {
+        "id": "data-access/n-plus-one/n1-from-api-shape",
+        "idea": "N+1 often comes from the API shape (nested data per item); list endpoints fetch related data in bulk or expose it separately.",
+        "why": "Fixing one query without the contract leaves the pattern in place.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/n-plus-one/batching-eager-loading",
+          "data-access/n-plus-one/detecting-n-plus-one"
+        ],
+        "exercises": [
+          "data-access/n-plus-one/batching-eager-loading/stitch-has-many",
+          "data-access/n-plus-one/detecting-n-plus-one/normalize-sql",
+          "data-access/n-plus-one/batching-eager-loading/quiz-which-fix",
+          "data-access/n-plus-one/batching-eager-loading/spot-wrong-stitch-key",
+          "data-access/n-plus-one/detecting-n-plus-one/quiz-count-queries",
+          "data-access/n-plus-one/batching-eager-loading/posts-with-authors-preload"
+        ],
+        "laterCourses": [
+          "crud-relations/parent-child",
+          "interview-concepts/databases"
+        ]
+      }
+    ],
+    "transactions-lifecycle": [
+      {
+        "id": "data-access/transactions-lifecycle/use-case-owns-transaction",
+        "idea": "A transaction belongs to the use case, not the repository: one transaction is passed to every repository the operation touches.",
+        "why": "Per-repository transactions leave half-written state when the second write fails.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "data-access/transactions-lifecycle/cross-repo-transactions"
+        ],
+        "exercises": [
+          "data-access/transactions-lifecycle/cross-repo-transactions/nested-tx-runner",
+          "data-access/transactions-lifecycle/cross-repo-transactions/kv-transaction",
+          "data-access/transactions-lifecycle/cross-repo-transactions/quiz-repo-transactions",
+          "data-access/transactions-lifecycle/cross-repo-transactions/spot-async-transaction",
+          "data-access/transactions-lifecycle/cross-repo-transactions/merge-accounts",
+          "data-access/transactions-lifecycle/cross-repo-transactions/transactional-decorator"
+        ],
+        "laterCourses": [
+          "read-node/crud-api",
+          "project:inventory-api/transfers",
+          "distributed-data"
+        ]
+      },
+      {
+        "id": "data-access/transactions-lifecycle/migrations-append-only",
+        "idea": "Migrations are ordered, recorded and applied once; an applied migration is never edited, a new one is added.",
+        "why": "Edited migrations make environments silently diverge.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/transactions-lifecycle/migrations-seeding"
+        ],
+        "exercises": [
+          "data-access/transactions-lifecycle/migrations-seeding/migration-checksum",
+          "data-access/transactions-lifecycle/migrations-seeding/upgrade-documents",
+          "data-access/transactions-lifecycle/migrations-seeding/quiz-transactional-ddl",
+          "data-access/transactions-lifecycle/migrations-seeding/spot-commit-on-error",
+          "data-access/transactions-lifecycle/migrations-seeding/plan-rollback",
+          "data-access/transactions-lifecycle/migrations-seeding/migrate-runner"
+        ],
+        "laterCourses": [
+          "production-architecture/deploy-safety",
+          "project:task-api/schema",
+          "project:inventory-api/schema"
+        ]
+      },
+      {
+        "id": "data-access/transactions-lifecycle/soft-delete-needs-scopes",
+        "idea": "Soft deletes need a default scope on every read and unique indexes that ignore deleted rows (partial index).",
+        "why": "Deleted rows reappearing in lists or blocking re-creation are classic soft-delete bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "data-access/transactions-lifecycle/soft-deletes-scopes"
+        ],
+        "exercises": [
+          "data-access/transactions-lifecycle/soft-deletes-scopes/soft-delete-repo",
+          "data-access/transactions-lifecycle/soft-deletes-scopes/undo-trash",
+          "data-access/transactions-lifecycle/soft-deletes-scopes/quiz-partial-unique",
+          "data-access/transactions-lifecycle/soft-deletes-scopes/spot-deleted-login",
+          "data-access/transactions-lifecycle/soft-deletes-scopes/compose-scopes",
+          "data-access/transactions-lifecycle/soft-deletes-scopes/partial-unique-ddl"
+        ],
+        "laterCourses": [
+          "read-node/crud-ops",
+          "crud-lists/row-edits",
+          "project:task-api/delete"
+        ]
+      }
+    ]
+  }
+}

@@ -2,7 +2,32 @@ import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
 
 // Warmup bridge: re-tests the async/await, objects/JSON and string skills HTTP & REST builds on.
 
-export default lesson(
+/** Each warm-up item retrieves an idea owned by an earlier course (key ideas, wave 15). Tiers stay derived. */
+const RETRIEVES = {
+  'quiz-stringify-undefined': 'arrays-objects/objects/json-at-boundaries',
+  'quiz-missing-await': 'async-js/patterns/floating-promises',
+  'output-parallel-await': 'async-js/patterns/parallel-when-independent',
+  'split-once': 'js-fundamentals/values/strings-template-methods',
+  'parse-json-or': 'arrays-objects/objects/json-at-boundaries',
+  'merge-without-undefined': 'arrays-objects/objects/missing-vs-undefined',
+  'fetch-both': 'async-js/patterns/parallel-when-independent',
+};
+/** Extra tests the case table cannot express (undefined values, frozen inputs). */
+const EXTRA_TESTS = {
+  'merge-without-undefined': {
+    name: 'skips undefined values and leaves frozen inputs untouched',
+    code: "const record = Object.freeze({ id: 1, name: 'Ada' });\nconst updates = Object.freeze({ name: undefined, bio: 'b' });\nconst got = mod.applyUpdates(record, updates);\nassert.deepStrictEqual(got, { id: 1, name: 'Ada', bio: 'b' });\nassert.notStrictEqual(got, record, 'return a new object');\nassert.deepStrictEqual(record, { id: 1, name: 'Ada' });",
+  },
+};
+const finish = (l) => {
+  for (const ex of l.exercises) {
+    if (RETRIEVES[ex.id]) ex.retrieves = RETRIEVES[ex.id];
+    if (EXTRA_TESTS[ex.id]) ex.tests = [...ex.tests, EXTRA_TESTS[ex.id]];
+  }
+  return l;
+};
+
+export default finish(lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -198,4 +223,4 @@ The exercises below re-test these three skills.
         'Calling both API functions inside the `Promise.all` array starts both requests at once, and the second test checks this by holding both behind a gate. Two sequential `await`s would double the latency. `Promise.all` also rejects as soon as either promise rejects, which gives you the propagation the prompt asks for.',
     }),
   ]
-);
+));

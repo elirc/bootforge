@@ -1,0 +1,204 @@
+{
+  "course": "react-fundamentals",
+  "modules": {
+    "components": [
+      {
+        "id": "react-fundamentals/components/jsx-is-expressions",
+        "idea": "JSX compiles to createElement calls that build element objects; only expressions go inside {}.",
+        "why": "Knowing what JSX is explains why if/for cannot go inline and how keys and props work.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "react-fundamentals/components/elements-and-jsx"
+        ],
+        "exercises": [
+          "react-fundamentals/components/elements-and-jsx/quiz-jsx-compiles",
+          "react-fundamentals/components/elements-and-jsx/explain-jsx-compiles",
+          "react-fundamentals/components/elements-and-jsx/compile-profile",
+          "react-fundamentals/components/elements-and-jsx/compile-mixed-children",
+          "react-fundamentals/components/elements-and-jsx/compile-computed",
+          "react-fundamentals/components/elements-and-jsx/challenge-h-flat",
+          "react-fundamentals/components/elements-and-jsx/quiz-one-root",
+          "react-fundamentals/components/elements-and-jsx/quiz-classname"
+        ],
+        "laterCourses": [
+          "read-react/render-model/renders-and-state"
+        ],
+        "sig": "createElement|JSX compiles"
+      },
+      {
+        "id": "react-fundamentals/components/pure-function-of-props",
+        "idea": "A component is a pure function of its props and state; never mutate props or rely on render-time side effects.",
+        "why": "Impure renders cause double-render surprises in StrictMode and stale UIs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-fundamentals/components/components-and-props"
+        ],
+        "exercises": [
+          "react-fundamentals/components/components-and-props/badge-default-prop",
+          "react-fundamentals/components/components-and-props/quiz-props-readonly",
+          "react-fundamentals/components/components-and-props/output-component-defaults",
+          "react-fundamentals/components/components-and-props/explain-props-readonly",
+          "react-fundamentals/components/components-and-props/badge-default-color",
+          "react-fundamentals/components/components-and-props/greeting-conditional",
+          "react-fundamentals/components/components-and-props/user-card-nested",
+          "react-fundamentals/components/components-and-props/progress-bar"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/derived-state",
+          "react-patterns/render-performance/memo-rules"
+        ],
+        "sig": "pure (function|component)|mutat\\w* props"
+      },
+      {
+        "id": "react-fundamentals/components/compose-with-children",
+        "idea": "Compose components with children and small props instead of growing boolean configuration flags.",
+        "why": "Flag-heavy components become unmaintainable; composition keeps them small.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-fundamentals/components/composition-and-children"
+        ],
+        "exercises": [
+          "react-fundamentals/components/composition-and-children/card-children-component",
+          "react-fundamentals/components/composition-and-children/card-actions-slot",
+          "react-fundamentals/components/composition-and-children/quiz-children-prop",
+          "react-fundamentals/components/composition-and-children/output-children-slot",
+          "react-fundamentals/components/composition-and-children/explain-children-slot",
+          "react-fundamentals/components/composition-and-children/list-wraps-items",
+          "react-fundamentals/components/composition-and-children/panel-slots",
+          "react-fundamentals/components/composition-and-children/modal-three-slots"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/children-and-composition",
+          "react-patterns/component-apis/compound-components"
+        ],
+        "sig": "children prop|\\{children\\}|props\\.children"
+      },
+      {
+        "id": "react-fundamentals/components/conditional-render-zero",
+        "idea": "Render conditionally with a ternary or early return; with &&, a count of 0 renders \"0\".",
+        "why": "The stray 0 and broken empty states are classic UI bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-fundamentals/components/conditional-rendering"
+        ],
+        "exercises": [
+          "react-fundamentals/components/conditional-rendering/task-list-states",
+          "react-fundamentals/components/conditional-rendering/quiz-zero-and",
+          "react-fundamentals/components/conditional-rendering/output-zero-and",
+          "react-fundamentals/components/conditional-rendering/explain-zero-and",
+          "react-fundamentals/components/conditional-rendering/safe-count-line",
+          "react-fundamentals/components/conditional-rendering/quiz-ternary-vs-and",
+          "react-fundamentals/components/conditional-rendering/review-task-list-pr"
+        ],
+        "laterCourses": [
+          "read-react/render-model/renders-and-state",
+          "crud-lists/list-states/view-states"
+        ],
+        "sig": "renders? (a )?[\"'`]?0\\b|\\.length &&|count &&"
+      }
+    ],
+    "lists-and-state-concepts": [
+      {
+        "id": "react-fundamentals/lists-and-state-concepts/stable-keys",
+        "idea": "Give list items stable keys from data ids, never array indexes, for lists that reorder, insert or edit.",
+        "why": "Index keys move input values and state to the wrong row.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-fundamentals/lists-and-state-concepts/rendering-lists"
+        ],
+        "exercises": [
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/contact-list-keys",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/contact-list-filter",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/quiz-index-key",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/output-sort-mutates",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/explain-stable-keys",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/render-users",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/active-users-only",
+          "react-fundamentals/lists-and-state-concepts/rendering-lists/top-n",
+          "react-fundamentals/components/conditional-rendering/review-task-list-pr"
+        ],
+        "laterCourses": [
+          "read-react/identity/keys",
+          "crud-lists/row-edits/inline-edit",
+          "dom-browser/rendering/keyed-lists"
+        ],
+        "sig": "\\bkeys?\\b.{0,30}(index|stable|list|row)|key=\\{|index as (a )?key"
+      },
+      {
+        "id": "react-fundamentals/lists-and-state-concepts/minimal-state",
+        "idea": "Store the minimal source of truth and derive everything else (filtered lists, totals, flags) during render.",
+        "why": "Duplicated state drifts out of sync, the most common React design bug.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "react-fundamentals/lists-and-state-concepts/state-thinking"
+        ],
+        "exercises": [
+          "react-fundamentals/lists-and-state-concepts/state-thinking/filtered-todos",
+          "react-fundamentals/lists-and-state-concepts/state-thinking/quiz-what-is-state",
+          "react-fundamentals/lists-and-state-concepts/state-thinking/explain-minimal-state",
+          "react-fundamentals/lists-and-state-concepts/state-thinking/challenge-view-model",
+          "react-fundamentals/lists-and-state-concepts/state-thinking/cart-total",
+          "react-fundamentals/lists-and-state-concepts/state-thinking/quiz-selected-id"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/derived-state",
+          "forms-ux/form-state/form-reducer"
+        ],
+        "sig": "source of truth|minimal state|redundant state|duplicated state"
+      },
+      {
+        "id": "react-fundamentals/lists-and-state-concepts/new-objects-to-rerender",
+        "idea": "Event handlers compute the next state from the previous one with new arrays and objects; mutating state does not re-render.",
+        "why": "Mutated state shows as \"the click does nothing\" bugs.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-fundamentals/lists-and-state-concepts/events-and-updates"
+        ],
+        "exercises": [
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/counter-component",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/counter-lock-toggle",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/explain-new-reference",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/merge-settings",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/undoable-set",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/quiz-handler-payload",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/trace-same-reference",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates/quiz-why-not-push"
+        ],
+        "laterCourses": [
+          "react-state/state-mechanics/immutable-updates"
+        ],
+        "sig": "mutat\\w* state|does not re-render|same reference"
+      },
+      {
+        "id": "react-fundamentals/lists-and-state-concepts/controlled-inputs",
+        "idea": "A controlled input takes its value from state and sends every change through onChange; form logic is a pure function of that state.",
+        "why": "Controlled forms make validation, reset and submit predictable.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic"
+        ],
+        "exercises": [
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/email-form-controlled",
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/signup-form-touched",
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/quiz-controlled-meaning",
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/explain-controlled-input",
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/quiz-single-handler",
+          "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/quiz-errors-derived"
+        ],
+        "laterCourses": [
+          "forms-ux/form-state/form-reducer",
+          "react-ts/typed-logic/forms-typed"
+        ],
+        "sig": "controlled (input|component|form)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+{
+ "course": "react-fundamentals",
+ "generatedAt": "2026-11-14T13:52:26.533Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 254,
+ "mutable": 92,
+ "mutants": 333,
+ "killed": 328,
+ "survived": 5,
+ "exercisesWithSurvivors": 4,
+ "byClass": {
+  "constant-return": {
+   "generated": 74,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 37,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 94,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 28,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 47,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 19,
+   "survived": 3
+  },
+  "off-by-one": {
+   "generated": 28,
+   "survived": 1
+  },
+  "guard-order": {
+   "generated": 6,
+   "survived": 1
+  }
+ },
+ "survivors": {
+  "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/email-error": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `email.slice(first + 1)`",
+    "line": 5,
+    "diff": "    if (first < 1 || first !== last) return 'Invalid email';\n-   const domain = email.slice(first + 1);\n+   const domain = email.slice(first + 0);\n    if (!domain.includes('.')) return 'Invalid email';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "react-fundamentals/lists-and-state-concepts/rendering-lists/challenge-leaderboard": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 8,
+    "diff": "    const top = [...players]\n-     .sort((a, b) => b.score - a.score || (a.name < b.name ? -1 : 1))\n+     .sort((a, b) => b.score - a.score || (a.name <= b.name ? -1 : 1))\n      .slice(0, 3);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "react-fundamentals/lists-and-state-concepts/state-thinking/filtered-todos": [
+   {
+    "class": "guard-order",
+    "description": "guard `filter === 'active'` and guard `filter === 'completed'` swapped",
+    "line": 2,
+    "diff": "  export function visibleTodos(todos, filter) {\n-   if (filter === 'active') return todos.filter((t) => !t.done);\n-   if (filter === 'completed') return todos.filter((t) => t.done);\n+   if (filter === 'completed') return todos.filter((t) => t.done);\n+   if (filter === 'active') return todos.filter((t) => !t.done);\n    return [...todos];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-fundamentals/lists-and-state-concepts/state-thinking/visible-sorted": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.name < b.name`",
+    "line": 5,
+    "diff": "    matching.sort((a, b) => {\n-     if (sortBy === 'name') return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;\n+     if (sortBy === 'name') return a.name <= b.name ? -1 : a.name > b.name ? 1 : 0;\n      return a.cents - b.cents;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.name > b.name`",
+    "line": 5,
+    "diff": "    matching.sort((a, b) => {\n-     if (sortBy === 'name') return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;\n+     if (sortBy === 'name') return a.name < b.name ? -1 : a.name >= b.name ? 1 : 0;\n      return a.cents - b.cents;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 126
+}

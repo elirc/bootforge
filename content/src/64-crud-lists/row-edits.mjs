@@ -1,5 +1,5 @@
-import { lesson, module_, codeEx, fnEx, quiz, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, reviewEx, retrieve, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, USABLE, HOUSE_LINK } from '../_crud.mjs';
 import { ticketReviewUndo } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
@@ -38,6 +38,10 @@ Line by line: \`start\` copies the stored value into the draft. \`commit\` with 
 
 A user can edit the title, Tab to the status and change it before the first save returns. Sending both requests at once lets responses arrive out of order: the older response lands last and overwrites the newer value on screen. A **per-row save queue** fixes it: one request in flight per row; later edits wait and are **merged** into one follow-up patch.
 
+### When someone else saved first
+
+Inline saves carry the row's version, as an ETag in \`If-Match\` (*Full-Stack CRUD*, [Caching & Idempotency](/lesson/fullstack-crud/api-patterns/caching-idempotency)) or as \`version\` in the body. A stale one comes back as **412** or **409** \`version_conflict\` (${HOUSE_LINK}). The cell then goes to \`error\` with the draft kept and a message such as "Changed by Ana: now *Ship v3*", offering to overwrite or discard. Never re-send automatically with the new version: that is a lost update with extra steps.
+
 ### Common mistakes
 
 - Dropping the draft when a save fails.
@@ -45,6 +49,21 @@ A user can edit the title, Tab to the status and change it before the first save
 - Concurrent saves for the same row, so an older response overwrites a newer edit.
 - Accepting \`input\` while \`saving\`, so the text changes underneath the request that is already sending it.
 `, [
+  retrieve('fullstack-crud/api-patterns/etags-and-idempotency-keys', quiz({
+    slug: 'retrieve-inline-412',
+    title: 'An inline save loses the race',
+    prompt: 'An inline title save sends `If-Match: "v7"`. A colleague saved the same task a moment earlier, so the server answers **412**. What should the cell do?',
+    options: [
+      'Keep the draft, show the newer value, and let the user overwrite or discard',
+      'Re-send the same patch with the new ETag so the user\'s edit wins',
+      'Replace the draft with the colleague\'s value and close the editor',
+      'Show a generic "Save failed" and reload the whole list',
+    ],
+    answer: 0,
+    hints: ['Whose edit should silently disappear?'],
+    explanation: '412 means "your copy is stale". The user decides: their draft stays, and they see what changed. Re-sending with the new ETag throws away the colleague\'s save without anyone deciding, and dropping the draft or reloading throws away the user\'s typing.',
+    skills: ['consistency', 'state-management'],
+  })),
   quiz({
     slug: 'quiz-escape',
     prompt: 'A user is editing a cell (draft "Ship v2", stored "Ship") and presses Escape. What should happen?',
@@ -61,6 +80,7 @@ A user can edit the title, Tab to the status and change it before the first save
   }),
   pureFnEx({
     slug: 'cell-reducer',
+    tier: 'core',
     title: 'The cell state machine',
     prompt: `Export \`cellReducer(state, event)\` for state \`{ mode, value, draft, error }\`. Return a NEW state, or the state unchanged when the event is not accepted in the current mode:
 
@@ -133,6 +153,7 @@ A user can edit the title, Tab to the status and change it before the first save
   }),
   pureFnEx({
     slug: 'merge-pending',
+    tier: 'core',
     title: 'Merge queued edits per row',
     prompt: 'Export `mergePending(queue)`. `queue` is a list of `{ rowId, patch }` edits in the order they were made. Return one `{ rowId, patch }` per row, rows in first-seen order, where each patch merges that row\'s patches in order (later keys win). Do not modify the input.',
     fn: 'mergePending',
@@ -263,6 +284,45 @@ A user can edit the title, Tab to the status and change it before the first save
     explanation: 'The queue sends exactly what has not been saved yet, in order, as few requests as possible.',
     skills: ['async-control-flow'],
   }),
+  reviewEx({
+    slug: 'review-inline-commit',
+    tier: 'core',
+    title: 'Review: committing an inline edit',
+    prompt: 'This PR replaces the cell reducer with a direct save function for the task table. `setCell` re-renders the cell; `api.patch(rowId, patch)` resolves to the saved row or rejects with an error. Flag each problem and tag it.',
+    code: code`
+      export async function commitCell(cell, api, setCell) {
+        setCell({ ...cell, mode: 'saving' });
+        try {
+          const saved = await api.patch(cell.rowId, { [cell.field]: cell.draft });
+          setCell({ mode: 'view', value: saved[cell.field], draft: null, error: null });
+        } catch (error) {
+          setCell({ mode: 'view', value: cell.value, draft: null, error: error.message });
+        }
+      }
+    `,
+    issues: [
+      { match: "setCell({ ...cell, mode: 'saving' });", category: 'performance', note: 'It saves even when the draft equals the stored value. An unchanged commit goes straight back to `view` without a request.' },
+      { match: 'const saved = await api.patch(', category: 'bug', note: 'Each commit sends its own request, so two quick edits on one row are two requests in flight and the older response can land last, overwriting the newer value. Send through the per-row queue.' },
+      { match: "setCell({ mode: 'view', value: cell.value, draft: null, error: error.message });", category: 'bug', note: 'A failed save throws the user\'s draft away. Go to `error` and keep the draft, so the user can fix it, retry or cancel; for a version conflict, show the newer value too.' },
+    ],
+    explanation: 'The reducer the PR removes existed for exactly these three rules: no request for an unchanged value, one request in flight per row, and a failure keeps the draft.',
+    skills: ['state-management', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-inline-edit',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: safe inline edits',
+    prompt: 'In 2–3 sentences, explain how an inline-editable cell handles a failed save, and why saves for one row go through a queue.',
+    solution: 'The cell is a small state machine: a failed save moves it to error with the draft kept, and an unchanged commit sends nothing. Saves for one row go through a queue with one request in flight and later edits merged, because two concurrent requests can answer out of order and an older value would overwrite a newer one.',
+    rubric: [
+      { id: 'keep-draft', label: 'A failure keeps the draft (error mode); an unchanged commit sends no request.' },
+      { id: 'queue-why', label: 'One request in flight per row, later edits merged, because out-of-order responses overwrite newer values.' },
+    ],
+    hints: ['What happens on failure, and what goes wrong with two requests at once?'],
+    explanation: 'Inline editing feels fast only when it never loses typing and never flickers back to an older value.',
+    skills: ['state-management', 'async-control-flow'],
+  }),
 ]);
 
 // ---------- Lesson 8: undoable deletes ----------
@@ -296,6 +356,8 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
 - No flush on page close, so deferred deletes silently never happen.
 - Soft-deleted rows still appearing in counts, search or unique-name checks.
 - A restore endpoint that ignores ownership, or that works forever.
+
+**House note:** \`POST /tasks/:id/restore\` is an action endpoint, so it follows the ${HOUSE_LINK}: restoring a task that is already live is a 200 (a retry), a task that is missing or not yours is a 404, and a restore after the window is a 409 with a stable code.
 `, [
   quiz({
     slug: 'quiz-which-undo',
@@ -405,22 +467,24 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
   pureFnEx({
     slug: 'restore-response',
     title: 'Restore outcome → HTTP response',
-    prompt: 'Export `restoreResponse(result)`. Map the result of a restore attempt to `{ status, body }`: `{ ok: true }` → `200` with body `{ restored: true }`; `not_found` → `404`; `not_deleted` and `expired` → `409`. Error bodies are `{ error: { code } }` with the error string as the code. (The window check itself is practised in *Data Access Layers*.)',
+    prompt: 'Export `restoreResponse(result)`. Map the result of a restore attempt to `{ status, body }` by the house conventions: `{ ok: true }` → `200` with body `{ restored: true }`; `not_deleted` → also `200` with `{ restored: true }` (a retried restore that already took effect); `not_found` → `404`; `expired` → `409`. Error bodies are `{ error: { code } }` with the error string as the code; any other error → `500` with `{ error: { code: "internal" } }`. (The window check itself is practised in *Data Access Layers*.)',
     fn: 'restoreResponse',
     starter: S('restoreResponse(result)'),
     solution: `export function restoreResponse(result) {
-  if (result.ok) return { status: 200, body: { restored: true } };
-  const status = result.error === 'not_found' ? 404 : 409;
-  return { status, body: { error: { code: result.error } } };
+  if (result.ok || result.error === 'not_deleted') return { status: 200, body: { restored: true } };
+  if (result.error === 'not_found') return { status: 404, body: { error: { code: 'not_found' } } };
+  if (result.error === 'expired') return { status: 409, body: { error: { code: 'expired' } } };
+  return { status: 500, body: { error: { code: 'internal' } } };
 }`,
     cases: [
       { args: [{ ok: true }], expect: { status: 200, body: { restored: true } } },
       { args: [{ ok: false, error: 'not_found' }], expect: { status: 404, body: { error: { code: 'not_found' } } } },
       { args: [{ ok: false, error: 'expired' }], expect: { status: 409, body: { error: { code: 'expired' } } } },
-      { args: [{ ok: false, error: 'not_deleted' }], expect: { status: 409, body: { error: { code: 'not_deleted' } } } },
+      { args: [{ ok: false, error: 'not_deleted' }], expect: { status: 200, body: { restored: true } } },
+      { args: [{ ok: false, error: 'disk_full' }], expect: { status: 500, body: { error: { code: 'internal' } } } },
     ],
-    hints: ['Only one failure is a missing resource; the others conflict with the current state of the row.', 'Return the success response first. For failures, compute the status from `result.error` and put the same string into the body as the code.', 'Shape: `const status = result.error === \'not_found\' ? 404 : 409; return { status, body: { error: { code: result.error } } };`.'],
-    explanation: 'A task of another tenant and a missing task both answer 404, so restores cannot be used to probe ids. "Already restored" and "too late" are conflicts with current state, and the stable code lets the UI show the right message ("This task was already restored" or "The undo window has passed").',
+    hints: ['A restore is an action: if the task is already live, the action already took effect.', 'One branch per known result, in the order of the prompt, and a final 500 for anything unexpected.', 'Shape: `if (result.ok || result.error === \'not_deleted\') return { status: 200, body: { restored: true } };` then the 404, the 409 and the 500.'],
+    explanation: 'Restore is an action endpoint, so the house rule for actions applies: a retry that finds the task already live answers 200, which keeps a double-clicked Undo harmless. A task of another tenant and a missing task both answer 404, so restores cannot be used to probe ids. "Too late" is a conflict with the current state (409 with a stable code, so the UI can say "The undo window has passed"), and an outcome nobody planned is a plain 500.',
     skills: ['http-semantics'],
     reviewOf: ref(M, 'undo-delete', 'restore-task'),
   }),
@@ -452,6 +516,7 @@ export function purgeExpired(db, now, windowMs) {
       t('restore errors', `${has('restoreTask')} ${DB} ${TRASH_SQL} assert.deepStrictEqual(mod.restoreTask(db, 2, 1, 10000, 5000), { ok: false, error: 'expired' }); assert.deepStrictEqual(mod.restoreTask(db, 1, 1, 10000, 5000), { ok: false, error: 'not_deleted' }); assert.deepStrictEqual(mod.restoreTask(db, 4, 1, 10000, 5000), { ok: false, error: 'not_found' }); assert.deepStrictEqual(mod.restoreTask(db, 99, 1, 10000, 5000), { ok: false, error: 'not_found' }); assert.equal(db.prepare('SELECT deleted_at FROM tasks WHERE id = 4').get().deleted_at, 9500);`),
       t('the write re-checks the window (race with purge or expiry)', `${has('restoreTask')} ${DB} ${TRASH_SQL} const orig = db.prepare.bind(db); let fired = false; db.prepare = (sql) => { if (/^\\s*UPDATE/i.test(sql) && !fired) { fired = true; orig('UPDATE tasks SET deleted_at = 1 WHERE id = 3').run(); } return orig(sql); }; assert.deepStrictEqual(mod.restoreTask(db, 3, 1, 10000, 5000), { ok: false, error: 'expired' }); assert.equal(db.prepare('SELECT deleted_at FROM tasks WHERE id = 3').get().deleted_at, 1, 'the expired row must stay deleted');`),
       t('the write is owner-scoped', `${has('restoreTask')} ${DB} ${TRASH_SQL} const orig = db.prepare.bind(db); let fired = false; db.prepare = (sql) => { if (/^\\s*UPDATE/i.test(sql) && !fired) { fired = true; orig('UPDATE tasks SET owner_id = 2 WHERE id = 3').run(); } return orig(sql); }; const out = mod.restoreTask(db, 3, 1, 10000, 5000); assert.equal(out.ok, false); assert.equal(db.prepare('SELECT deleted_at FROM tasks WHERE id = 3').get().deleted_at, 9000);`),
+      t('the window edge is still inside the window', `${has('restoreTask')} ${DB} ${TRASH_SQL} assert.equal(mod.purgeExpired(db, 14000, 5000), 1, 'a row deleted exactly one window ago is not purged yet'); assert.deepStrictEqual(mod.restoreTask(db, 3, 1, 14000, 5000), { ok: true }); assert.equal(db.prepare('SELECT deleted_at FROM tasks WHERE id = 3').get().deleted_at, null);`),
       t('purge removes only expired rows', `assert.equal(typeof mod.purgeExpired, 'function', 'export purgeExpired'); ${DB} ${TRASH_SQL} assert.equal(mod.purgeExpired(db, 10000, 5000), 1); assert.deepStrictEqual(plain(db.prepare('SELECT id FROM tasks ORDER BY id').all()).map((r) => r.id), [1, 3, 4]); assert.equal(mod.purgeExpired(db, 10000, 5000), 0); ${USABLE}`),
     ],
     hints: ['Look the row up by id AND owner, so other owners\' rows are simply not found.', 'Put the same conditions in the UPDATE\'s WHERE clause and check `changes`.', '`run(...).changes` tells you how many rows a DELETE removed.'],
@@ -519,6 +584,21 @@ Cross-cutting: one repository scope ("not deleted") used by every query, tests t
     skills: ['data-integrity'],
   }),
   ticketReviewUndo,
+  writtenEx({
+    slug: 'explain-undo-delete',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: undo instead of confirm',
+    prompt: 'In 2–3 sentences, explain why a list deletes immediately and offers Undo, and what a server-side restore must check.',
+    solution: 'A confirmation on every delete slows people down and gets clicked through anyway, so the list deletes at once and offers Undo. With a server-side soft delete every device hides the row immediately, and the restore re-checks in its UPDATE that the row is the caller\'s, still deleted and inside the window, so it cannot race the purge.',
+    rubric: [
+      { id: 'undo-over-confirm', label: 'Delete immediately with Undo, because dialogs are friction that users click through.' },
+      { id: 'conditional-restore', label: 'The restore write re-checks owner, still deleted and the window, so it cannot cross owners or race the purge.' },
+    ],
+    hints: ['Why not a dialog, and what does the restore\'s UPDATE check?'],
+    explanation: 'Undo is friendlier than confirmation only when the server makes it correct for every device and every race.',
+    skills: ['data-integrity'],
+  }),
 ]);
 
 export default module_(M, 'Inline Edits & Undoable Deletes', [inlineEdit, undoDelete]);

@@ -1,10 +1,11 @@
-import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { retrieve, lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // ---------- Lesson: warmup-bridge ----------
 // Re-tests async error handling (Asynchronous JavaScript) and data shaping
 // (Arrays & Objects) before this course builds error layers and validators on top.
 
-export default lesson(
+const warmupLesson = lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -151,7 +152,7 @@ Line 1 starts every fetch in parallel and waits for all of them, recording each 
       explanation:
         '`return await` keeps the function suspended inside `try` until `load()` settles, so a rejection lands in `catch`. Checking for failure with try/catch instead of truthiness keeps legitimate falsy values like `0` and `\'\'`, a distinction this course returns to when it compares `??` with `||`.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'summarize-orders',
       title: 'Shape an order summary',
       difficulty: 2,
@@ -190,3 +191,23 @@ Line 1 starts every fetch in parallel and waits for all of them, recording each 
     }),
   ]
 );
+
+// Every warm-up item retrieves a key idea of an earlier course (owner rule, opus55review/r2/rv-reinforce-a.md 4.8).
+// The core items keep their place in the warm-up core; the rest are optional.
+const RETRIEVES = {
+  'quiz-await-in-try': 'async-js/foundations/await-inside-try',
+  'output-async-catch': 'async-js/foundations/return-in-then',
+  'output-reduce-group': 'arrays-objects/data-shaping/index-by-id',
+  'group-ids-by-status': 'arrays-objects/data-shaping/index-by-id',
+  'load-or-default': 'async-js/foundations/await-inside-try',
+  'summarize-orders': 'js-fundamentals/control-flow/single-pass-accumulators',
+  'quiz-allsettled-for-reports': 'async-js/patterns/pick-the-combinator'
+};
+const CORE = new Set(['quiz-await-in-try','group-ids-by-status','summarize-orders']);
+export default {
+  ...warmupLesson,
+  exercises: warmupLesson.exercises.map((ex) => {
+    if (!RETRIEVES[ex.id]) throw new Error(`warm-up item ${ex.id} has no key idea to retrieve`);
+    return retrieve(RETRIEVES[ex.id], CORE.has(ex.id) ? { ...ex, tier: 'core' } : ex);
+  }),
+};

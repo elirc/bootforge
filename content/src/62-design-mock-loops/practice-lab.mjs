@@ -224,16 +224,6 @@ Reasoning: this is the approval decision from case 6. Two clicks race; only one 
     explanation: 'Any delta that does not start exactly at the SDK\'s version means something was missed, so the check is `!==`. `finally` clears the shared promise after success or failure, so one error cannot wedge the client.'
   }),
   fillEx({
-    slug: 'fill-lab-import-terms',
-    title: 'Bulk import: the vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with the term.',
-    template: 'Uploads go straight to object storage using a ___ URL. Each chunk\'s checkpoint is written in the ___ transaction as its rows. Exports page through rows with a ___ cursor instead of OFFSET.',
-    blanks: [['signed', 'presigned', 'pre-signed'], ['same'], ['keyset']],
-    hints: ['Upload path, atomicity, pagination.'],
-    explanation: 'Signed URLs keep large files off the API servers, same-transaction checkpoints make resume exact, and keyset cursors stop exports from skipping or duplicating rows as data changes.',
-  }),
-  fillEx({
     slug: 'fill-lab-merkle',
     title: 'Audit: carry and prune',
     prompt: 'Complete the Merkle level builder (an odd last node is carried up) and the partition overlap test.',

@@ -4,12 +4,24 @@ import testWriting from './19-testing-quality/test-writing.mjs';
 import testableDesign from './19-testing-quality/testable-design.mjs';
 import qualityJudgment from './19-testing-quality/quality-judgment.mjs';
 import practiceLab from './19-testing-quality/practice-lab.mjs';
+import integration from './19-testing-quality/integration.mjs';
+import { warmupLesson, nodeTestLesson, mocksLesson } from './19-testing-quality/node-test.mjs';
+import { applyWave15 } from './19-testing-quality/wave15.mjs';
 
-export default {
+export default applyWave15({
   id: 'testing-quality',
   order: 19,
-  title: 'Testing & Code Quality',
+  track: 'tooling',
+  title: 'Testing in Practice',
   description:
-    'Master strict assertions, design test cases that catch real defects, author suites graded against correct and faulty implementations, and build code that is easy to test.',
-  modules: [assertions, testDesign, testWriting, testableDesign, qualityJudgment, practiceLab],
-};
+    'Write the tests teams actually run: node:test with describe, it and fresh fixtures, precise assertions and error checks, boundary and class-based test design, suites graded by the bugs they catch, mock.fn and mock.timers, API tests over HTTP with a real SQLite database, React component tests with Testing Library, Playwright end-to-end tests as concepts, and reviewing a suite for the bug it lets through.',
+  modules: [
+    { ...assertions, title: 'node:test and Assertions', lessons: [warmupLesson, nodeTestLesson, ...assertions.lessons] },
+    testDesign,
+    testWriting,
+    { ...testableDesign, lessons: [...testableDesign.lessons, mocksLesson] },
+    integration,
+    qualityJudgment,
+    practiceLab,
+  ],
+});

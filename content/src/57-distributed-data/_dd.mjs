@@ -45,3 +45,17 @@ export const withSchema = (sql) => DB + 'db.exec(' + JSON.stringify(sql) + '); '
 
 /** Proves the connection is not stuck inside a transaction. */
 export const USABLE = "db.exec('BEGIN'); db.exec('ROLLBACK');";
+
+/**
+ * Wave 15 (c17a): append a test that deep-freezes one call's inputs, for exercises whose prompt promises not to
+ * mutate them. Writing into a frozen object throws in an ES module, so a mutating solution fails the test.
+ */
+export function withFrozenInputs(ex, fn, args, { await: awaited = false } = {}) {
+  const test = t(`${fn} leaves its inputs untouched`, has(fn) + `
+    const deepFreeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
+    const args = deepFreeze(${JSON.stringify(args)});
+    const before = JSON.stringify(args);
+    ${awaited ? 'await ' : ''}mod.${fn}(...args);
+    assert.equal(JSON.stringify(args), before, 'the inputs are unchanged');`);
+  return { ...ex, tests: [...ex.tests, test] };
+}

@@ -3,7 +3,7 @@
  "order": 41,
  "track": "backend",
  "title": "Files, Uploads & Streams",
- "description": "Go past stream basics: real node:stream Readables, Writables, and Transforms with backpressure and pipeline(), a streaming CSV parser, multipart/form-data parsing, upload validation by size and magic bytes, content-addressed storage with SHA-256, HTTP range requests, and reading image dimensions straight from Buffers. Everything runs in memory: streams are built from arrays and generators, and files are Buffers, so no exercise touches a real file system.",
+ "description": "Go past stream basics: real node:stream Readables, Writables, and Transforms with backpressure and pipeline(), a streaming CSV parser, multipart/form-data parsing, upload validation by size and magic bytes, content-addressed storage with SHA-256, HTTP range requests, and reading untrusted binary headers with bounds checks and a pixel budget. Everything runs in memory: streams are built from arrays and generators, and files are Buffers, so no exercise touches a real file system.",
  "modules": [
   {
    "id": "streams-backpressure",
@@ -14,6 +14,25 @@
      "title": "Readable and Writable Streams in Memory",
      "explanation": "\n## Real streams, no files\n\nThe Node.js Core course modeled streams as arrays of chunks. Here you use the real classes from `node:stream`. You never need a file to do that: a Readable can be built from any iterable, and a Writable can push its chunks into an array. That is also how you test stream code in a real project.\n\n### Making a Readable\n\n```js\nimport { Readable } from 'node:stream';\n\nconst r = Readable.from([Buffer.from('he'), Buffer.from('llo')]);\nfor await (const chunk of r) console.log(chunk.length);   // 2, then 3\n```\n\n`Readable.from(iterable)` emits each element as one chunk. It accepts arrays, generators, and async generators, and it defaults to **object mode**, so chunks can be any value. (A plain string passed as the whole iterable is emitted as **one** chunk, not character by character.) `for await` is the simplest way to consume a Readable. If you `break` out of the loop, the stream is destroyed and a generator's `finally` block runs.\n\nFor full control, implement `read()` and call `this.push(value)`. Pushing `null` ends the stream.\n\n### Making a Writable\n\n```js\nimport { Writable } from 'node:stream';\n\nfunction createSink(chunks) {\n  return new Writable({\n    write(chunk, encoding, callback) {\n      chunks.push(chunk);\n      callback();\n    },\n  });\n}\n```\n\nWalk through it: Node calls `write` once per chunk. The chunk arrives as a Buffer (strings are converted unless you set `decodeStrings: false`). Calling `callback()` says \"done with this one, send the next\". `callback(err)` fails the stream.\n\n### Worked example: collect a stream into one Buffer\n\n```js\nasync function collectBuffer(readable) {\n  const parts = [];\n  for await (const chunk of readable) parts.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));\n  return Buffer.concat(parts);\n}\n```\n\nEach chunk is normalized to a Buffer, so a mix of strings and Buffers works. `Buffer.concat` builds the result once at the end, which is cheaper than concatenating on every chunk.\n\n### Common mistakes\n\n- Forgetting to call the `write` callback. The stream stalls after the first chunk and never finishes.\n- Calling `push` after `push(null)`. That throws `ERR_STREAM_PUSH_AFTER_EOF`.\n- Pushing numbers or objects into a stream that is not in object mode. Byte streams only take strings, Buffers, and typed arrays.\n",
      "exercises": [
+      {
+       "id": "files-streams/streams-backpressure/readable-writable/output-for-await",
+       "type": "output",
+       "title": "Retrieve: Consuming with for await",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "import { Readable } from 'node:stream';\n\nconst r = Readable.from([Buffer.from('hey'), Buffer.from('there')]);\nlet total = 0;\nfor await (const chunk of r) {\n  total += chunk.length;\n  console.log(Buffer.isBuffer(chunk), chunk.toString());\n}\nconsole.log('bytes:', total);\nconsole.log('ended:', r.readableEnded);",
+       "expected": "true hey\ntrue there\nbytes: 8\nended: true",
+       "hints": [
+        "Each array element is one chunk."
+       ],
+       "explanation": "Each Buffer in the array arrives as one chunk, so the loop runs twice. After the loop finishes normally, the stream has emitted `end`, so `readableEnded` is true.",
+       "retrieves": "node-core/node-patterns/stream-pipeline",
+       "tier": "extra",
+       "skills": [
+        "files-streams/streams-backpressure"
+       ]
+      },
       {
        "id": "files-streams/streams-backpressure/readable-writable/quiz-readable-from",
        "type": "quiz",
@@ -37,23 +56,6 @@
        ]
       },
       {
-       "id": "files-streams/streams-backpressure/readable-writable/output-for-await",
-       "type": "output",
-       "title": "Consuming with for await",
-       "prompt": "Read the code below and predict exactly what it prints.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "import { Readable } from 'node:stream';\n\nconst r = Readable.from([Buffer.from('hey'), Buffer.from('there')]);\nlet total = 0;\nfor await (const chunk of r) {\n  total += chunk.length;\n  console.log(Buffer.isBuffer(chunk), chunk.toString());\n}\nconsole.log('bytes:', total);\nconsole.log('ended:', r.readableEnded);",
-       "expected": "true hey\ntrue there\nbytes: 8\nended: true",
-       "hints": [
-        "Each array element is one chunk."
-       ],
-       "explanation": "Each Buffer in the array arrives as one chunk, so the loop runs twice. After the loop finishes normally, the stream has emitted `end`, so `readableEnded` is true.",
-       "skills": [
-        "files-streams/streams-backpressure"
-       ]
-      },
-      {
        "id": "files-streams/streams-backpressure/readable-writable/worked-collect-text",
        "title": "Collecting a stream as text",
        "prompt": "Build `collectText(readable)`, which reads a whole byte stream and returns it as a UTF-8 string.",
@@ -69,9 +71,9 @@
          "text": "Start with a loop that gathers chunks: `const parts = []; for await (const chunk of readable) parts.push(chunk);`",
          "question": "Why not `text += chunk.toString()` inside the loop?",
          "options": [
-          "A multi-byte character may be split across two chunks",
-          "Strings cannot be concatenated in a loop",
-          "toString is async"
+          "A multi-byte character may be split across chunks",
+          "Strings cannot be concatenated inside a loop body",
+          "toString is async and must be awaited for each chunk"
          ],
          "answerIndex": 0
         },
@@ -90,8 +92,8 @@
          "question": "What is the last line?",
          "options": [
           "`return Buffer.concat(parts).toString(\"utf8\");`",
-          "`return parts;`",
-          "`return readable.read();`"
+          "`return parts;` and let the caller join the Buffers",
+          "`return readable.read();` once the loop has ended"
          ],
          "answerIndex": 0
         },
@@ -159,6 +161,10 @@
         {
          "name": "rejects bad chunk sizes",
          "code": "assert.equal(typeof mod.streamFromBuffer, 'function', 'export a function named streamFromBuffer');\n\n        assert.throws(() => mod.streamFromBuffer(Buffer.from('a'), 0), RangeError);\n        assert.throws(() => mod.streamFromBuffer(Buffer.from('a'), 1.5), RangeError);"
+        },
+        {
+         "name": "a chunk size of 1 is valid",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n    assert.deepStrictEqual((await collect(mod.streamFromBuffer(Buffer.from('ab'), 1))).map(String), ['a', 'b']);"
         }
        ],
        "hints": [
@@ -303,6 +309,10 @@
         {
          "name": "short streams and zero",
          "code": "assert.equal(typeof mod.takeFirst, 'function', 'export a function named takeFirst');\n\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n        assert.deepStrictEqual(await mod.takeFirst(Readable.from(['a', 'b']), 5), ['a', 'b']);\n        assert.deepStrictEqual(await mod.takeFirst(Readable.from(['a', 'b']), 0), []);"
+        },
+        {
+         "name": "n = 1 takes exactly one chunk",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n    assert.deepStrictEqual((await mod.takeFirst(Readable.from(['a', 'b', 'c']), 1)).map(String), ['a']);"
         }
        ],
        "hints": [
@@ -415,14 +425,79 @@
         "error-handling"
        ],
        "reviewOf": "files-streams/streams-backpressure/readable-writable/paged-source-challenge"
+      },
+      {
+       "id": "files-streams/streams-backpressure/readable-writable/explain-stream-large",
+       "type": "written",
+       "title": "Explain: stream instead of buffering",
+       "prompt": "In 2–3 sentences, explain when a server should stream data instead of buffering it, and what consuming a Readable with `for await` gives you.",
+       "solution": "Large files and query results are streamed in chunks so memory stays flat whatever the size; buffering a 2 GB upload into one Buffer can take the process down. for await reads chunk by chunk, waits for each, and destroys the stream if you break out early, so the source can close its cursor or file.",
+       "rubric": [
+        {
+         "id": "when",
+         "label": "Streams large files or results so memory stays flat."
+        },
+        {
+         "id": "why",
+         "label": "Says buffering the whole payload can exhaust memory."
+        },
+        {
+         "id": "for-await",
+         "label": "Says for await reads chunk by chunk and an early break destroys the stream (cleanup)."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What is the memory cost of a 2 GB upload read with collectBuffer?"
+       ],
+       "explanation": "Streaming turns \"memory proportional to the file\" into \"memory proportional to one chunk\", which is the difference between a server that survives a large upload and one that does not.",
+       "xp": 20,
+       "skills": [
+        "files-streams/streams-backpressure",
+        "streams"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "backpressure",
      "title": "Backpressure and pipeline()",
-     "explanation": "\n## When the producer is faster\n\nA Writable has an internal buffer. `highWaterMark` (16 KiB by default for byte streams, 16 objects in object mode) is the level at which it asks you to slow down. **`write()` returns `false` once the buffered amount reaches the highWaterMark.** That is a request, not an error: the chunk was accepted, but you should stop writing until the stream emits `'drain'`.\n\nIf you ignore the signal, nothing breaks right away. Memory just grows. Pipe a fast in-memory source into a slow network socket and the whole response ends up buffered in RAM. Backpressure is the handshake that prevents it.\n\n### Worked example: writing with backpressure\n\n```js\nimport { once } from 'node:events';\n\nasync function writeAll(writable, chunks) {\n  for (const chunk of chunks) {\n    if (!writable.write(chunk)) await once(writable, 'drain');\n  }\n  writable.end();\n  await once(writable, 'finish');\n}\n```\n\nLine by line: write a chunk; if `write` returned `false`, wait for `'drain'` before writing the next one. After the last chunk, `end()` says \"no more data\", and `'finish'` fires when everything has been processed. The buffer never holds much more than one highWaterMark.\n\n### pipeline() does this for you\n\n```js\nimport { pipeline } from 'node:stream/promises';\nawait pipeline(source, transform, destination);\n```\n\n`pipeline` connects the streams, respects backpressure, waits until the destination finishes, and, most importantly, **destroys every stream and rejects if any of them fails**. The older `source.pipe(dest)` handles backpressure but does not forward errors: if the source fails, the destination is left open and a promise waiting for `'finish'` waits forever.\n\nOn the readable side, `push()` returns `false` when the readable buffer is full. A custom `read()` should stop pushing and wait for Node to call `read()` again.\n\n### Common mistakes\n\n- Treating `write() === false` as a failure and dropping the chunk. The chunk was accepted.\n- Writing in a tight loop and never checking the return value.\n- Using `.pipe()` without error handling, which leaks streams when something fails.\n- Waiting for `'end'` on a Writable. Writables emit `'finish'`; Readables emit `'end'`.\n",
+     "explanation": "\n## When the producer is faster\n\n**Retrieve from course 8:** connect streams with `stream.pipeline`, which forwards errors from every stage and respects backpressure ([Streams](/lesson/node-core/node-patterns/streams-concepts)). One item checks that; this lesson opens up what pipeline does for you, so you can write the stages it connects.\n\nA Writable has an internal buffer. `highWaterMark` (16 KiB by default for byte streams, 16 objects in object mode) is the level at which it asks you to slow down. **`write()` returns `false` once the buffered amount reaches the highWaterMark.** That is a request, not an error: the chunk was accepted, but you should stop writing until the stream emits `'drain'`.\n\nIf you ignore the signal, nothing breaks right away. Memory just grows. Pipe a fast in-memory source into a slow network socket and the whole response ends up buffered in RAM. Backpressure is the handshake that prevents it.\n\n### Worked example: writing with backpressure\n\n```js\nimport { once } from 'node:events';\n\nasync function writeAll(writable, chunks) {\n  for (const chunk of chunks) {\n    if (!writable.write(chunk)) await once(writable, 'drain');\n  }\n  writable.end();\n  await once(writable, 'finish');\n}\n```\n\nLine by line: write a chunk; if `write` returned `false`, wait for `'drain'` before writing the next one. After the last chunk, `end()` says \"no more data\", and `'finish'` fires when everything has been processed. The buffer never holds much more than one highWaterMark.\n\n### pipeline() does this for you\n\n```js\nimport { pipeline } from 'node:stream/promises';\nawait pipeline(source, transform, destination);\n```\n\n`pipeline` connects the streams, respects backpressure, waits until the destination finishes, and, most importantly, **destroys every stream and rejects if any of them fails**. The older `source.pipe(dest)` handles backpressure but does not forward errors: if the source fails, the destination is left open and a promise waiting for `'finish'` waits forever.\n\nOn the readable side, `push()` returns `false` when the readable buffer is full. A custom `read()` should stop pushing and wait for Node to call `read()` again.\n\n### Common mistakes\n\n- Treating `write() === false` as a failure and dropping the chunk. The chunk was accepted.\n- Writing in a tight loop and never checking the return value.\n- Using `.pipe()` without error handling, which leaks streams when something fails.\n- Waiting for `'end'` on a Writable. Writables emit `'finish'`; Readables emit `'end'`.\n",
      "exercises": [
+      {
+       "id": "files-streams/streams-backpressure/backpressure/parsons-safe-copy",
+       "title": "Retrieve: Copy with pipeline and a result",
+       "prompt": "Arrange the lines into `safeCopy(source, dest)`, which resolves to `{ ok: true }` or `{ ok: false, error }` and never throws.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Only one of the two ways to connect streams rejects when a stream fails."
+       ],
+       "explanation": "`await pipeline(...)` either resolves after the destination finishes or rejects with the first error, which the `catch` turns into a result object. The `.pipe()` distractor neither waits nor reports errors.",
+       "type": "parsons",
+       "lines": [
+        "async function safeCopy(source, dest) {",
+        "  try {",
+        "    await pipeline(source, dest);",
+        "    return { ok: true };",
+        "  } catch (err) {",
+        "    return { ok: false, error: err.message };",
+        "  }",
+        "}"
+       ],
+       "distractors": [
+        "    source.pipe(dest);"
+       ],
+       "skills": [
+        "files-streams/streams-backpressure",
+        "streams",
+        "error-handling"
+       ],
+       "retrieves": "node-core/node-patterns/stream-pipeline",
+       "tier": "extra"
+      },
       {
        "id": "files-streams/streams-backpressure/backpressure/quiz-write-false",
        "type": "quiz",
@@ -431,9 +506,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Stop writing and wait for the `drain` event before writing more",
-        "Write the same chunk again",
-        "Call `end()` because the stream failed",
+        "Stop and wait for the `drain` event before writing more",
+        "Write the same chunk again, because this one was rejected",
+        "Call `end()`, because the stream has failed and cannot continue",
         "Nothing; the return value is informational only"
        ],
        "answerIndex": 0,
@@ -513,8 +588,8 @@
          "question": "After the loop, how do you know all data was handled?",
          "options": [
           "Call `end()`, then `await once(writable, 'finish')`",
-          "Return immediately",
-          "Wait for `'drain'` once more"
+          "Return right away, since every write call was accepted",
+          "Wait for `'drain'` once more, then return"
          ],
          "answerIndex": 0
         },
@@ -634,7 +709,8 @@
         "files-streams/streams-backpressure",
         "streams",
         "async-control-flow"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "files-streams/streams-backpressure/backpressure/polite-source",
@@ -686,36 +762,6 @@
         "files-streams/streams-backpressure",
         "debugging",
         "streams"
-       ]
-      },
-      {
-       "id": "files-streams/streams-backpressure/backpressure/parsons-safe-copy",
-       "title": "Copy with pipeline and a result",
-       "prompt": "Arrange the lines into `safeCopy(source, dest)`, which resolves to `{ ok: true }` or `{ ok: false, error }` and never throws.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Only one of the two ways to connect streams rejects when a stream fails."
-       ],
-       "explanation": "`await pipeline(...)` either resolves after the destination finishes or rejects with the first error, which the `catch` turns into a result object. The `.pipe()` distractor neither waits nor reports errors.",
-       "type": "parsons",
-       "lines": [
-        "async function safeCopy(source, dest) {",
-        "  try {",
-        "    await pipeline(source, dest);",
-        "    return { ok: true };",
-        "  } catch (err) {",
-        "    return { ok: false, error: err.message };",
-        "  }",
-        "}"
-       ],
-       "distractors": [
-        "    source.pipe(dest);"
-       ],
-       "skills": [
-        "files-streams/streams-backpressure",
-        "streams",
-        "error-handling"
        ]
       },
       {
@@ -901,6 +947,10 @@
         {
          "name": "error cleans up the rest",
          "code": "assert.equal(typeof mod.concatInto, 'function', 'export a function named concatInto');\n\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n        async function* failing() { yield Buffer.from('a'); throw new Error('part 1 broke'); }\n        const later = Readable.from([Buffer.from('z')]);\n        const w = sink();\n        w.on('error', () => {});\n        await assert.rejects(mod.concatInto([Readable.from(failing()), later], w), /part 1 broke/);\n        assert.ok(w.destroyed);\n        assert.ok(later.destroyed, 'unread sources should be destroyed');"
+        },
+        {
+         "name": "resolves only after the destination has finished",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n    let finished = false;\n    const dest = new Writable({ write(c, e, cb) { cb(); }, final(cb) { setImmediate(() => { finished = true; cb(); }); } });\n    await mod.concatInto([Readable.from(['a']), Readable.from(['b'])], dest);\n    assert.equal(finished, true, 'await the finish event');"
         }
        ],
        "hints": [
@@ -914,6 +964,123 @@
         "error-handling"
        ],
        "reviewOf": "files-streams/streams-backpressure/backpressure/tee-challenge"
+      },
+      {
+       "id": "files-streams/streams-backpressure/backpressure/branch-export-memory",
+       "title": "Debug: the export that eats memory",
+       "prompt": "Since the \"export all orders\" button shipped, the API process grows to **3 GB** during exports of large accounts and is killed by the container limit.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **Look at how the handler writes rows to the response** The handler loops `for (const row of rows) res.write(toCsvLine(row));` and ignores what write() returns.\n2. **Stream rows through a CSV Transform into res with pipeline()** Memory stays under 60 MB: the cursor pauses whenever the response buffer is full.\n3. **Rely on pipeline: a destroyed response destroys the source, which closes the cursor** Closing the tab now ends the query within a second.\n\nReplaced the write loop with pipeline(rowStream, toCsv(), res): backpressure pauses the cursor, and a closed connection destroys the whole chain.\n\nUnbounded memory during a download is almost always ignored backpressure. pipeline() fixes it and adds the cleanup on disconnect that a hand-written loop forgets.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "A heap snapshot during an export shows hundreds of thousands of CSV line Buffers queued inside the HTTP response.",
+         "options": [
+          {
+           "id": "a",
+           "text": "Look at how the handler writes rows to the response",
+           "result": "The handler loops `for (const row of rows) res.write(toCsvLine(row));` and ignores what write() returns.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Raise the container memory limit to 8 GB",
+           "result": "The next large account needs 9 GB."
+          },
+          {
+           "id": "c",
+           "text": "Add an index to the orders table",
+           "result": "The query gets faster, which fills the response buffer even faster."
+          }
+         ]
+        },
+        {
+         "text": "The client downloads at 2 MB/s while the database produces rows at 80 MB/s. write() has been returning false since the first second.",
+         "question": "What is the fix?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Stream rows through a CSV Transform into res with pipeline()",
+           "result": "Memory stays under 60 MB: the cursor pauses whenever the response buffer is full.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Collect the whole CSV into one string, then send it in one write",
+           "result": "Memory now spikes even higher, all at once."
+          },
+          {
+           "id": "c",
+           "text": "Add a sleep of 10 ms after every write",
+           "result": "Slower on fast clients, still unbounded on slow ones."
+          }
+         ]
+        },
+        {
+         "text": "Exports are flat now. When a user closes the tab mid-export, the database cursor stays open for minutes.",
+         "options": [
+          {
+           "id": "a",
+           "text": "Rely on pipeline: a destroyed response destroys the source, which closes the cursor",
+           "result": "Closing the tab now ends the query within a second.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Add a nightly job that kills long queries",
+           "result": "Cursors still pile up all day."
+          },
+          {
+           "id": "c",
+           "text": "Ignore it: the cursor finishes eventually",
+           "result": "Under load, open cursors exhaust the connection pool."
+          }
+         ]
+        }
+       ],
+       "resolution": "Replaced the write loop with pipeline(rowStream, toCsv(), res): backpressure pauses the cursor, and a closed connection destroys the whole chain.",
+       "format": "debugging",
+       "skills": [
+        "files-streams/streams-backpressure",
+        "streams",
+        "debugging"
+       ]
+      },
+      {
+       "id": "files-streams/streams-backpressure/backpressure/explain-backpressure",
+       "type": "written",
+       "title": "Explain: backpressure and pipeline()",
+       "prompt": "In 2–3 sentences, explain what backpressure is and why `pipeline()` is the default way to connect streams.",
+       "solution": "When write() returns false the destination's buffer is full, and the producer must wait for drain or memory grows without bound. pipeline() does that waiting, forwards an error from any stage, and destroys every stream on failure, so nothing hangs or leaks file handles.",
+       "rubric": [
+        {
+         "id": "false",
+         "label": "Says write() returning false means wait for drain."
+        },
+        {
+         "id": "why-memory",
+         "label": "Says ignoring it lets buffered data grow without bound."
+        },
+        {
+         "id": "pipeline",
+         "label": "Says pipeline waits, forwards errors and destroys all streams on failure."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does .pipe() do when the source errors?"
+       ],
+       "explanation": "Backpressure is flow control between stages. pipeline() is flow control plus error handling plus cleanup, which is why hand-written write loops are the exception.",
+       "xp": 20,
+       "skills": [
+        "files-streams/streams-backpressure",
+        "streams"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -936,9 +1103,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Once, after the last chunk was transformed and before the readable side ends",
-        "After every chunk",
-        "Whenever the highWaterMark is reached",
+        "Once, after the last chunk, before the readable side ends",
+        "After every chunk, so each transform call can emit leftovers",
+        "Whenever the highWaterMark is reached on the writable side",
         "Only when the stream errors"
        ],
        "answerIndex": 0,
@@ -1004,7 +1171,7 @@
          "question": "What makes \"blue\" come out?",
          "options": [
           "flush pushes the non-empty partial",
-          "The next transform call",
+          "The next transform call emits it later",
           "Nothing; it is lost"
          ],
          "answerIndex": 0
@@ -1079,7 +1246,8 @@
        "skills": [
         "files-streams/transforms",
         "streams"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "files-streams/transforms/transform-basics/parsons-batcher",
@@ -1375,6 +1543,100 @@
         "streams"
        ],
        "reviewOf": "files-streams/transforms/transform-basics/search-replace-challenge"
+      },
+      {
+       "id": "files-streams/transforms/transform-basics/trace-line-splitter",
+       "title": "Trace: carrying a partial line",
+       "prompt": "Step through a line splitter that receives three chunks. Give the values at each checkpoint.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "After each chunk the last piece of the split is unfinished, so it waits in the buffer. The final \"blue\" is emitted only after the loop: that is the job flush() does in a Transform.\n\n**The recorded values**\n\n1. Before line 8: `buffer` = `'gr'`, `lines.length` = `0`\n2. Before line 8 (2nd time): `buffer` = `'blu'`, `lines.length` = `1`\n3. Before line 8 (3rd time): `buffer` = `'blue'`, `lines.length` = `2`\n\nStep through the whole run:\n\n~~~viz\n{\"kind\":\"trace\",\"title\":\"Step through the run\",\"lang\":\"js\",\"code\":\"const chunks = ['red\\\\ngr', 'een\\\\nblu', 'e'];\\nlet buffer = '';\\nconst lines = [];\\nfor (const chunk of chunks) {\\n  buffer += chunk;\\n  const parts = buffer.split('\\\\n');\\n  buffer = parts.pop();\\n  lines.push(...parts);\\n}\\nif (buffer) lines.push(buffer);\\nconsole.log(lines.join('|'));\",\"steps\":[{\"line\":8,\"vars\":[[\"buffer\",\"'gr'\"],[\"lines.length\",\"0\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":8,\"vars\":[[\"buffer\",\"'blu'\"],[\"lines.length\",\"1\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":8,\"vars\":[[\"buffer\",\"'blue'\"],[\"lines.length\",\"2\"]],\"stack\":[\"(anonymous)\"],\"out\":0},{\"line\":null,\"vars\":[],\"stack\":[],\"out\":1,\"note\":\"The program has finished.\"}],\"output\":[\"red|green|blue\"]}\n~~~\n",
+       "tier": "core",
+       "type": "trace",
+       "code": "const chunks = ['red\\ngr', 'een\\nblu', 'e'];\nlet buffer = '';\nconst lines = [];\nfor (const chunk of chunks) {\n  buffer += chunk;\n  const parts = buffer.split('\\n');\n  buffer = parts.pop();\n  lines.push(...parts);\n}\nif (buffer) lines.push(buffer);\nconsole.log(lines.join('|'));",
+       "lang": "js",
+       "checkpoints": [
+        {
+         "line": 8,
+         "visit": 1,
+         "vars": [
+          {
+           "name": "buffer",
+           "value": "'gr'"
+          },
+          {
+           "name": "lines.length",
+           "value": "0"
+          }
+         ]
+        },
+        {
+         "line": 8,
+         "visit": 2,
+         "vars": [
+          {
+           "name": "buffer",
+           "value": "'blu'"
+          },
+          {
+           "name": "lines.length",
+           "value": "1"
+          }
+         ]
+        },
+        {
+         "line": 8,
+         "visit": 3,
+         "vars": [
+          {
+           "name": "buffer",
+           "value": "'blue'"
+          },
+          {
+           "name": "lines.length",
+           "value": "2"
+          }
+         ]
+        }
+       ],
+       "skills": [
+        "files-streams/transforms",
+        "streams"
+       ]
+      },
+      {
+       "id": "files-streams/transforms/transform-basics/explain-chunks-not-lines",
+       "type": "written",
+       "title": "Explain: chunks are not records",
+       "prompt": "In 2–3 sentences, explain why a Transform cannot treat each chunk as a line or record, and what `flush()` is for.",
+       "solution": "Chunks break wherever the network or file system decides, even inside a line or a multi-byte character, so a transform keeps the unfinished tail in a buffer and joins it with the next chunk. flush() runs after the last chunk to emit what is still buffered, otherwise the final line is lost.",
+       "rubric": [
+        {
+         "id": "boundaries",
+         "label": "Says chunk boundaries fall anywhere, including mid-line or mid-character."
+        },
+        {
+         "id": "carry",
+         "label": "Carries the partial tail over to the next chunk."
+        },
+        {
+         "id": "why-flush",
+         "label": "Says flush emits the leftover at the end, or the last line is lost."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Where does \"red\\ngr\" end?"
+       ],
+       "explanation": "Every text-processing Transform is a small state machine over a buffer. Tests that feed one character at a time are how you prove it.",
+       "xp": 20,
+       "skills": [
+        "files-streams/transforms",
+        "streams"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -1392,8 +1654,8 @@
        "xp": 5,
        "options": [
         "3",
-        "4",
-        "5",
+        "4: the comma inside the quotes splits the name",
+        "5: one field per comma plus one per quote pair",
         "6"
        ],
        "answerIndex": 0,
@@ -1561,9 +1823,9 @@
          "text": "Chunk 1 is the three characters `\"`, `x`, `\"`. The first quote is at the start of a field, so the parser enters quotes. `x` is added to the field. Then another quote arrives while inside quotes.",
          "question": "What should the parser do with that quote?",
          "options": [
-          "Remember it as a possible closing quote and wait for the next character",
-          "Close the field immediately",
-          "Add a quote to the field"
+          "Remember it as a possible closing quote and wait",
+          "Close the field immediately and start the next one",
+          "Add a quote character to the field right away"
          ],
          "answerIndex": 0
         },
@@ -1571,9 +1833,9 @@
          "text": "It sets `pendingQuote = true`. The chunk ends here. Because the state lives in an object, nothing is lost. Chunk 2 starts with `\"`.",
          "question": "What does the next quote mean?",
          "options": [
-          "It was an escaped quote: add one `\"` to the field and stay inside quotes",
-          "The field ended and a new quoted field starts",
-          "It is a syntax error"
+          "An escaped quote: add one `\"` and stay inside quotes",
+          "The field ended, and a new quoted field starts right here",
+          "It is a syntax error in the CSV"
          ],
          "answerIndex": 0
         },
@@ -1581,8 +1843,8 @@
          "text": "Two quotes in a row inside a quoted field is an escaped quote, so the field becomes `x\"`. Then `y` is added, giving `x\"y`. Then `\"` arrives inside quotes: pending again.",
          "question": "The next character is a comma. What happens?",
          "options": [
-          "The pending quote closed the field; the comma ends the field `x\"y`",
-          "The comma is added to the field",
+          "The pending quote closed the field; the comma ends `x\"y`",
+          "The comma is added to the field, because it is still quoted",
           "The comma is ignored"
          ],
          "answerIndex": 0
@@ -1703,6 +1965,10 @@
           ""
          ],
          "code": "\n      assert.equal(typeof mod.parseCsv, 'function', 'export a function named parseCsv');\n      const got = mod.parseCsv(...[\"\"]);\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "rows with a single field are rows too",
+         "code": "assert.deepStrictEqual(mod.parseCsv(...[\"a\\nb\"]), [[\"a\"],[\"b\"]]);"
         }
        ],
        "hints": [
@@ -1738,6 +2004,10 @@
         {
          "name": "closing quote at the very end is fine",
          "code": "assert.equal(typeof mod.safeParseCsv, 'function', 'export a function named safeParseCsv');\n\n        assert.deepStrictEqual(mod.safeParseCsv('\"done\"'), { ok: true, rows: [['done']] });"
+        },
+        {
+         "name": "single-field rows and a trailing newline",
+         "code": "assert.deepStrictEqual(mod.safeParseCsv(...[\"x\\ny\"]), {\"ok\":true,\"rows\":[[\"x\"],[\"y\"]]});\nassert.deepStrictEqual(mod.safeParseCsv(...[\"a\\n\"]), {\"ok\":true,\"rows\":[[\"a\"]]});"
         }
        ],
        "hints": [
@@ -1827,6 +2097,10 @@
         {
          "name": "unterminated quote fails the stream",
          "code": "assert.equal(typeof mod.createCsvParser, 'function', 'export a function named createCsvParser');\n\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n        await assert.rejects(pipeline(Readable.from([Buffer.from('a,\"b\\n')]), mod.createCsvParser(), sink({ objectMode: true })), /unterminated quoted field/);"
+        },
+        {
+         "name": "rows with a single field are emitted",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n    const out = [];\n    await pipeline(Readable.from([Buffer.from('a\\nb')]), mod.createCsvParser(), new Writable({ objectMode: true, write(r, e, cb) { out.push(r); cb(); } }));\n    assert.deepStrictEqual(out, [['a'], ['b']]);"
         }
        ],
        "hints": [
@@ -2038,6 +2312,39 @@
        "skills": [
         "files-streams/transforms"
        ]
+      },
+      {
+       "id": "files-streams/transforms/csv-parsing/explain-csv",
+       "type": "written",
+       "title": "Explain: why CSV needs a parser",
+       "prompt": "In 2–3 sentences, explain why CSV needs a real parser rather than `split(\",\")`, and how an import should report bad rows.",
+       "solution": "CSV fields can be quoted and contain commas, doubled quotes and newlines, so split(\",\") shifts columns as soon as one name has a comma. A streaming parser tracks quote state across chunks, and the import validates each record and reports bad rows with line numbers instead of stopping the whole file.",
+       "rubric": [
+        {
+         "id": "quotes",
+         "label": "Names quoted fields with commas, doubled quotes or newlines."
+        },
+        {
+         "id": "state",
+         "label": "Says the parser tracks quote state (across chunks)."
+        },
+        {
+         "id": "why-rows",
+         "label": "Validates per row and reports bad rows with line numbers rather than failing everything."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "How many fields does \"Smith, Jr.\",42 have?"
+       ],
+       "explanation": "CSV looks trivial and is not. The parser handles the format; the import handles the data, one row at a time, with errors a person can act on.",
+       "xp": 20,
+       "skills": [
+        "files-streams/transforms",
+        "streams"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -2061,8 +2368,8 @@
        "xp": 5,
        "options": [
         "`--abc123--`",
-        "`abc123`",
-        "`--abc123`",
+        "`abc123` on its own line",
+        "`--abc123` followed by a blank line",
         "`abc123--`"
        ],
        "answerIndex": 0,
@@ -2254,8 +2561,8 @@
          "question": "How do you separate the part headers from the content?",
          "options": [
           "Find the first `\\r\\n\\r\\n` in the part",
-          "Split the part on `\\r\\n`",
-          "Take the first 100 bytes"
+          "Split the part on every `\\r\\n` and take line 1",
+          "Take the first 100 bytes as headers"
          ],
          "answerIndex": 0
         },
@@ -2289,6 +2596,10 @@
         {
          "name": "malformed bodies",
          "code": "assert.equal(typeof mod.splitParts, 'function', 'export a function named splitParts');\n\n        assert.throws(() => mod.splitParts(Buffer.from('no delimiter here'), 'xx'), /malformed body/);\n        assert.throws(() => mod.splitParts(Buffer.from('--xx\\r\\nContent-Disposition: form-data; name=\"a\"\\r\\n\\r\\ntruncated'), 'xx'), /malformed body/);\n        assert.throws(() => mod.splitParts(Buffer.from('--xxGARBAGE'), 'xx'), /malformed body/);"
+        },
+        {
+         "name": "a missing closing delimiter or a bad delimiter suffix is malformed",
+         "code": "const noClose = Buffer.from('--B\\r\\nContent-Disposition: form-data; name=\"a\"\\r\\n\\r\\nxyz');\n    assert.throws(() => mod.splitParts(noClose, 'B'), { message: 'malformed body' });\n    assert.throws(() => mod.splitParts(Buffer.from('--B-X\\r\\n'), 'B'), { message: 'malformed body' });\n    assert.throws(() => mod.splitParts(Buffer.from('--B\\rX\\r\\n--B--\\r\\n'), 'B'), { message: 'malformed body' });"
         }
        ],
        "hints": [
@@ -2358,6 +2669,12 @@
        ],
        "distractors": [
         "  const data = Buffer.from(part.toString('utf8').slice(sep + 4));"
+       ],
+       "groups": [
+        [
+         4,
+         5
+        ]
        ],
        "skills": [
         "files-streams/multipart-uploads",
@@ -2479,6 +2796,10 @@
         {
          "name": "bad requests",
          "code": "assert.equal(typeof mod.parseForm, 'function', 'export a function named parseForm');\n\n        assert.throws(() => mod.parseForm(Buffer.from('{}'), 'application/json', { maxParts: 5, maxFileBytes: 5 }), /missing boundary/);\n        assert.throws(() => mod.parseForm(Buffer.from('--q\\r\\nhello'), 'multipart/form-data; boundary=q', { maxParts: 5, maxFileBytes: 5 }), /malformed/);"
+        },
+        {
+         "name": "a part without a blank line is malformed",
+         "code": "\n    const body = Buffer.from('--B\\r\\nContent-Disposition: form-data; name=\"a\"\\r\\nxyz\\r\\n--B--\\r\\n');\n    assert.throws(() => mod.parseForm(body, 'multipart/form-data; boundary=B', { maxParts: 5, maxFileBytes: 100 }), { message: 'malformed part' });"
         }
        ],
        "hints": [
@@ -2511,6 +2832,10 @@
         {
          "name": "path traversal, empty names, defaults, missing",
          "code": "assert.equal(typeof mod.extractFile, 'function', 'export a function named extractFile');\nconst mp = (boundary, parts, { preamble = '' } = {}) => {\n  const out = [Buffer.from(preamble)];\n  for (const p of parts) {\n    out.push(Buffer.from('--' + boundary + '\\r\\n'));\n    let h = 'Content-Disposition: form-data; name=\"' + p.name + '\"';\n    if (p.filename !== undefined) h += '; filename=\"' + p.filename + '\"';\n    out.push(Buffer.from(h + '\\r\\n'));\n    if (p.type) out.push(Buffer.from('Content-Type: ' + p.type + '\\r\\n'));\n    out.push(Buffer.from('\\r\\n'));\n    out.push(Buffer.isBuffer(p.data) ? p.data : Buffer.from(p.data));\n    out.push(Buffer.from('\\r\\n'));\n  }\n  out.push(Buffer.from('--' + boundary + '--\\r\\n'));\n  return Buffer.concat(out);\n};\n        const body = mp('e', [{ name: 'doc', filename: '../../etc/passwd', data: 'x' }, { name: 'blank', filename: 'dir/', data: 'y' }]);\n        const ct = 'multipart/form-data; boundary=e';\n        assert.deepStrictEqual({ ...mod.extractFile(body, ct, 'doc'), data: null }, { filename: 'passwd', contentType: 'application/octet-stream', data: null });\n        assert.equal(mod.extractFile(body, ct, 'blank').filename, 'upload');\n        assert.equal(mod.extractFile(body, ct, 'nope'), null);\n        assert.throws(() => mod.extractFile(body, 'text/plain', 'doc'), /missing boundary/);"
+        },
+        {
+         "name": "a missing closing delimiter is an error",
+         "code": "const noClose = Buffer.from('--B\\r\\nContent-Disposition: form-data; name=\"a\"\\r\\n\\r\\nxyz');\n    assert.throws(() => mod.extractFile(noClose, 'multipart/form-data; boundary=B', 'a'));"
         }
        ],
        "hints": [
@@ -2524,6 +2849,40 @@
         "injection-defense"
        ],
        "reviewOf": "files-streams/multipart-uploads/multipart/parse-form-challenge"
+      },
+      {
+       "id": "files-streams/multipart-uploads/multipart/explain-multipart",
+       "type": "written",
+       "title": "Explain: parsing multipart uploads",
+       "prompt": "In 2–3 sentences, explain how a multipart/form-data body is structured, and why an upload parser must work on bytes with limits.",
+       "solution": "Parts are separated by --boundary lines; each has headers, a blank line, then content up to the CRLF before the next delimiter. Files are binary, so the parser works on Buffers, never strings, and enforces part counts and per-file size limits while reading, because the client controls every byte.",
+       "rubric": [
+        {
+         "id": "structure",
+         "label": "Describes boundary delimiters, part headers, a blank line and the content."
+        },
+        {
+         "id": "bytes",
+         "label": "Parses Buffers, not decoded strings (binary files)."
+        },
+        {
+         "id": "why-limits",
+         "label": "Enforces part and size limits while reading because the client controls the body."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does toString(\"utf8\") do to a PNG?"
+       ],
+       "explanation": "The format is simple; the discipline is in treating it as hostile bytes with a budget.",
+       "xp": 20,
+       "skills": [
+        "files-streams/multipart-uploads",
+        "streams",
+        "uploads"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -2604,6 +2963,10 @@
         {
          "name": "unknown, short, and near misses",
          "code": "assert.equal(typeof mod.detectType, 'function', 'export a function named detectType');\n\nconst PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');\nconst JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');\nconst GIF = Buffer.from('474946383961010001', 'hex');\nconst PDF = Buffer.from('%PDF-1.7\\n%', 'latin1');\nconst ZIP = Buffer.from('504b0304140000000800', 'hex');\nconst WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);\nconst TEXT = Buffer.from('<?php echo 1; ?>');\n\n        assert.equal(mod.detectType(TEXT), null);\n        assert.equal(mod.detectType(Buffer.alloc(0)), null);\n        assert.equal(mod.detectType(PNG.subarray(0, 4)), null, 'a truncated PNG signature is not a PNG');\n        assert.equal(mod.detectType(Buffer.from('GIF88a')), null);\n        assert.equal(mod.detectType(Buffer.from('RIFF\\x00\\x00\\x00\\x00WAVE')), null, 'RIFF alone is not WebP');\n        assert.equal(mod.detectType(Buffer.from([0xff, 0xd8])), null);"
+        },
+        {
+         "name": "a buffer exactly as long as a signature matches it",
+         "code": "const JPEG3 = Buffer.from('ffd8ff', 'hex'); const WEBP12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]); const WAVE12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]);\n    assert.equal(mod.detectType(JPEG3), 'jpeg');\n    assert.equal(mod.detectType(WEBP12), 'webp');\n    assert.equal(mod.detectType(WAVE12), null);"
         }
        ],
        "hints": [
@@ -2615,7 +2978,8 @@
        "skills": [
         "files-streams/multipart-uploads",
         "crud-validation"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "files-streams/multipart-uploads/upload-validation/extension-of",
@@ -2676,6 +3040,10 @@
           "trailing."
          ],
          "code": "\n      assert.equal(typeof mod.extensionOf, 'function', 'export a function named extensionOf');\n      const got = mod.extensionOf(...[\"trailing.\"]);\n      assert.deepStrictEqual(got, \"\");\n    "
+        },
+        {
+         "name": "a one-letter stem still has an extension",
+         "code": "assert.deepStrictEqual(mod.extensionOf(...[\"a.png\"]), \"png\");"
         }
        ],
        "hints": [
@@ -2777,8 +3145,8 @@
          "question": "What do you check next?",
          "options": [
           "The first bytes against the signature table",
-          "The filename extension",
-          "The Content-Type header"
+          "The filename extension, lowercased and trimmed",
+          "The Content-Type header the browser sent"
          ],
          "answerIndex": 0
         },
@@ -2796,9 +3164,9 @@
          "text": "The allowlist is `pdf` and `png`; `zip` is not on it. Reject with a clear message such as \"unsupported file type\". (Office documents are ZIP files too, so a renamed `.docx` would land here.)",
          "question": "If the bytes had been `%PDF-` but the filename `invoice.png`, what then?",
          "options": [
-          "Type is allowed, but the extension mismatch should be reported",
-          "Accept silently",
-          "Reject because the header said pdf"
+          "Allowed type, but report the extension mismatch",
+          "Accept silently, since the bytes are a valid PDF",
+          "Reject it because the header said application/pdf"
          ],
          "answerIndex": 0
         },
@@ -2829,6 +3197,10 @@
         {
          "name": "rejects lies and limits",
          "code": "assert.equal(typeof mod.validateUpload, 'function', 'export a function named validateUpload');\n\nconst PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');\nconst JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');\nconst GIF = Buffer.from('474946383961010001', 'hex');\nconst PDF = Buffer.from('%PDF-1.7\\n%', 'latin1');\nconst ZIP = Buffer.from('504b0304140000000800', 'hex');\nconst WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);\nconst TEXT = Buffer.from('<?php echo 1; ?>');\n\n        const policy = { maxBytes: 12, allowed: ['png', 'jpeg'] };\n        assert.deepStrictEqual(mod.validateUpload({ filename: 'shell.png', declaredType: 'image/png', data: TEXT }, policy), { ok: false, errors: ['too large', 'unsupported type'] });\n        assert.deepStrictEqual(mod.validateUpload({ filename: 'doc.png', declaredType: 'image/png', data: PDF }, policy), { ok: false, errors: ['unsupported type'] });\n        assert.deepStrictEqual(mod.validateUpload({ filename: 'pic.gif', declaredType: 'image/gif', data: JPEG }, policy), { ok: false, errors: ['extension mismatch', 'declared type mismatch'] });\n        assert.deepStrictEqual(mod.validateUpload({ filename: 'big.png', declaredType: 'image/png', data: PNG }, policy), { ok: false, errors: ['too large'] });\n        assert.deepStrictEqual(mod.validateUpload({ filename: 'e.png', declaredType: 'image/png', data: Buffer.alloc(0) }, policy), { ok: false, errors: ['empty file'] });"
+        },
+        {
+         "name": "a file exactly at maxBytes with an exact-length signature passes",
+         "code": "const JPEG3 = Buffer.from('ffd8ff', 'hex'); const WEBP12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]); const WAVE12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]);\n    assert.deepStrictEqual(mod.validateUpload({ filename: 'a.jpg', declaredType: 'image/jpeg', data: JPEG3 }, { maxBytes: 3, allowed: ['jpeg'] }), { ok: true, type: 'jpeg' });\n    assert.deepStrictEqual(mod.validateUpload({ filename: 'a.webp', declaredType: 'image/webp', data: WEBP12 }, { maxBytes: 12, allowed: ['webp'] }), { ok: true, type: 'webp' });"
         }
        ],
        "hints": [
@@ -3035,6 +3407,10 @@
         {
          "name": "short inputs are decided at the end",
          "code": "assert.equal(typeof mod.createTypeGuard, 'function', 'export a function named createTypeGuard');\n\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\nconst PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');\nconst JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');\nconst GIF = Buffer.from('474946383961010001', 'hex');\nconst PDF = Buffer.from('%PDF-1.7\\n%', 'latin1');\nconst ZIP = Buffer.from('504b0304140000000800', 'hex');\nconst WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);\nconst TEXT = Buffer.from('<?php echo 1; ?>');\n\n        const g = mod.createTypeGuard(['jpeg']);\n        const w = sink();\n        await pipeline(Readable.from([JPEG.subarray(0, 4)]), g, w);\n        assert.equal(g.detectedType, 'jpeg');\n        assert.equal(Buffer.concat(w.chunks).length, 4);\n        await assert.rejects(pipeline(Readable.from([Buffer.from('ab')]), mod.createTypeGuard(['jpeg']), sink()), /unsupported/);"
+        },
+        {
+         "name": "a 12-byte WEBP passes; RIFF without WEBP does not",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\nconst JPEG3 = Buffer.from('ffd8ff', 'hex'); const WEBP12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]); const WAVE12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]);\n    const guard = mod.createTypeGuard(['webp']);\n    const out = [];\n    await pipeline(Readable.from([WEBP12]), guard, new Writable({ write(c, e, cb) { out.push(c); cb(); } }));\n    assert.equal(guard.detectedType, 'webp');\n    assert.deepStrictEqual(Buffer.concat(out), WEBP12);\n    await assert.rejects(pipeline(Readable.from([WAVE12]), mod.createTypeGuard(['webp']), new Writable({ write(c, e, cb) { cb(); } })), { message: 'unsupported file type' });"
         }
        ],
        "hints": [
@@ -3071,6 +3447,10 @@
         {
          "name": "stops early when too large",
          "code": "assert.equal(typeof mod.inspectUpload, 'function', 'export a function named inspectUpload');\n\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\nconst PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');\nconst JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');\nconst GIF = Buffer.from('474946383961010001', 'hex');\nconst PDF = Buffer.from('%PDF-1.7\\n%', 'latin1');\nconst ZIP = Buffer.from('504b0304140000000800', 'hex');\nconst WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);\nconst TEXT = Buffer.from('<?php echo 1; ?>');\n\n        let produced = 0;\n        async function* huge() { yield PNG; while (true) { produced++; yield Buffer.alloc(10); } }\n        await assert.rejects(mod.inspectUpload(Readable.from(huge()), { allowed: ['png'], maxBytes: 50 }), /file too large/);\n        assert.ok(produced <= 6);"
+        },
+        {
+         "name": "12 bytes are enough to decide; exactly maxBytes is allowed",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\nconst JPEG3 = Buffer.from('ffd8ff', 'hex'); const WEBP12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]); const WAVE12 = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]);\n    assert.deepStrictEqual(await mod.inspectUpload(Readable.from([WEBP12]), { allowed: ['webp'], maxBytes: 12 }), { type: 'webp', size: 12 });"
         }
        ],
        "hints": [
@@ -3084,6 +3464,82 @@
         "crud-validation"
        ],
        "reviewOf": "files-streams/multipart-uploads/upload-validation/type-guard-challenge"
+      },
+      {
+       "id": "files-streams/multipart-uploads/upload-validation/review-avatar-upload",
+       "title": "Review: the avatar upload handler",
+       "prompt": "A teammate wrote the avatar upload endpoint. Flag the lines that trust the client or put the server at risk, and tag them.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "For each value, ask who chose it."
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Performance.** Buffers the whole body with no size limit: one 5 GB request takes the process down. Stream it with a byte limit enforced while reading.\n- **Line 4 · Security.** The part's Content-Type is written by the client. Sniff the magic bytes and check them against an allowlist (png, jpeg).\n- **Line 5 · Security.** The client's filename becomes a path inside the web root: ../ escapes the folder and a .html file is served as a page. Store under a generated name outside the web root.\n\nThree classic upload holes in three lines: unbounded buffering, trusting the declared type, and paths built from user input. The fixes are the lesson's rules: limits while streaming, sniff and allowlist, generated names.",
+       "tier": "core",
+       "type": "review",
+       "code": "export async function uploadAvatar(req, res, { storage }) {\n  const body = await readAll(req);\n  const file = parseMultipart(body, getBoundary(req.headers['content-type']))[0];\n  if (!file.contentType.startsWith('image/')) return res.status(415).end();\n  const path = 'public/avatars/' + file.filename;\n  await storage.write(path, file.data);\n  res.json({ url: '/' + path });\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "performance",
+         "note": "Buffers the whole body with no size limit: one 5 GB request takes the process down. Stream it with a byte limit enforced while reading."
+        },
+        {
+         "from": 4,
+         "to": 4,
+         "category": "security",
+         "note": "The part's Content-Type is written by the client. Sniff the magic bytes and check them against an allowlist (png, jpeg)."
+        },
+        {
+         "from": 5,
+         "to": 5,
+         "category": "security",
+         "note": "The client's filename becomes a path inside the web root: ../ escapes the folder and a .html file is served as a page. Store under a generated name outside the web root."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "files-streams/multipart-uploads",
+        "uploads",
+        "security"
+       ]
+      },
+      {
+       "id": "files-streams/multipart-uploads/upload-validation/explain-validate-upload",
+       "type": "written",
+       "title": "Explain: what decides an upload",
+       "prompt": "In 2–3 sentences, explain what should decide whether an uploaded file is accepted, and why.",
+       "solution": "The bytes decide: a size limit enforced while streaming, magic-byte sniffing against an allowlist of types, and a generated storage name. The filename and Content-Type are chosen by the client, so trusting them lets a script named photo.png through or a path like ../../app.js escape the upload folder.",
+       "rubric": [
+        {
+         "id": "bytes",
+         "label": "Sniffs magic bytes against an allowlist and limits size while streaming."
+        },
+        {
+         "id": "name",
+         "label": "Stores under a generated name, never the client's filename."
+        },
+        {
+         "id": "why",
+         "label": "Says filename and Content-Type are client-controlled, so trusting them is unsafe."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Who wrote filename=\"photo.png\"?"
+       ],
+       "explanation": "Every upload field except the bytes is a claim. Validation reads the bytes, bounds them, and keeps the client's strings out of paths.",
+       "xp": 20,
+       "skills": [
+        "files-streams/multipart-uploads",
+        "uploads",
+        "security"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -3096,34 +3552,12 @@
     {
      "id": "hashing-streams",
      "title": "Hashing While Streaming",
-     "explanation": "\n## One pass, constant memory\n\nThe Node.js Core course hashed whole strings. Uploads are streams, and you do not want to hold a 4 GB video in memory just to hash it. A hash object from `node:crypto` is **incremental**: feed it chunks with `update()` as they arrive, and call `digest()` once at the end.\n\n```js\nimport { createHash } from 'node:crypto';\n\nconst h = createHash('sha256');\nh.update('ab');\nh.update('c');\nh.digest('hex') === createHash('sha256').update('abc').digest('hex');  // true\n```\n\nThe result depends only on the bytes, not on how they were chunked. That is what lets you hash data **while** it streams to storage, instead of reading it twice.\n\n### Worked example: hash a stream\n\n```js\nasync function hashStream(readable) {\n  const h = createHash('sha256');\n  for await (const chunk of readable) h.update(chunk);\n  return h.digest('hex');\n}\n```\n\nOne hash object lives for the whole stream. Each chunk updates it. `digest` is called once, after the loop, and returns 64 hex characters (32 bytes). Calling `digest` a second time, or `update` after it, throws, because the hash is finalized.\n\n### Where digests show up\n\n- **Storage keys**: the next lesson stores files under their SHA-256.\n- **Integrity checks**: compare the digest of what you received with the one the client or manifest promised.\n- **ETags**: an HTTP response can carry `ETag: \"<hash>\"`. When the client sends it back in `If-None-Match` and it still matches, reply `304 Not Modified` with no body.\n- **Subresource Integrity**: `sha256-<base64 digest>`, as used in `<script integrity>`.\n\n### Common mistakes\n\n- Hashing each chunk separately and combining the results. That gives a different value for every chunking.\n- Calling `digest()` inside the loop.\n- Decoding chunks to strings before hashing. Binary data changes, so the hash changes.\n- Mixing up encodings: hex is 64 characters, base64 is 44 (with `=` padding), base64url has no padding.\n",
+     "explanation": "\n## One pass, constant memory\n\n**Retrieve from course 8:** SHA-256 is for fingerprints, cache keys and integrity checks, never for passwords ([Crypto and ids](/lesson/node-core/node-patterns/crypto-and-ids)). One item checks that; this lesson feeds the hash from a stream.\n\nThe Node.js Core course hashed whole strings. Uploads are streams, and you do not want to hold a 4 GB video in memory just to hash it. A hash object from `node:crypto` is **incremental**: feed it chunks with `update()` as they arrive, and call `digest()` once at the end.\n\n```js\nimport { createHash } from 'node:crypto';\n\nconst h = createHash('sha256');\nh.update('ab');\nh.update('c');\nh.digest('hex') === createHash('sha256').update('abc').digest('hex');  // true\n```\n\nThe result depends only on the bytes, not on how they were chunked. That is what lets you hash data **while** it streams to storage, instead of reading it twice.\n\n### Worked example: hash a stream\n\n```js\nasync function hashStream(readable) {\n  const h = createHash('sha256');\n  for await (const chunk of readable) h.update(chunk);\n  return h.digest('hex');\n}\n```\n\nOne hash object lives for the whole stream. Each chunk updates it. `digest` is called once, after the loop, and returns 64 hex characters (32 bytes). Calling `digest` a second time, or `update` after it, throws, because the hash is finalized.\n\n### Where digests show up\n\n- **Storage keys**: the next lesson stores files under their SHA-256.\n- **Integrity checks**: compare the digest of what you received with the one the client or manifest promised.\n- **ETags**: an HTTP response can carry `ETag: \"<hash>\"`. When the client sends it back in `If-None-Match` and it still matches, reply `304 Not Modified` with no body.\n- **Subresource Integrity**: `sha256-<base64 digest>`, as used in `<script integrity>`.\n\n### Common mistakes\n\n- Hashing each chunk separately and combining the results. That gives a different value for every chunking.\n- Calling `digest()` inside the loop.\n- Decoding chunks to strings before hashing. Binary data changes, so the hash changes.\n- Mixing up encodings: hex is 64 characters, base64 is 44 (with `=` padding), base64url has no padding.\n",
      "exercises": [
-      {
-       "id": "files-streams/storage-hashing/hashing-streams/quiz-incremental",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "A 3-chunk upload is hashed with one `createHash(\"sha256\")` object, calling `update(chunk)` per chunk and `digest()` once. A second server receives the same bytes in 7 chunks. Do the digests match?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "Yes, the digest depends only on the bytes and their order",
-        "No, the chunk count changes the digest",
-        "Only if the chunks have equal sizes",
-        "Only with base64 output"
-       ],
-       "answerIndex": 0,
-       "hints": [
-        "`update` appends to the same running computation."
-       ],
-       "explanation": "Incremental hashing is defined to equal hashing the concatenated input, so chunk boundaries never matter. Hashing chunks separately and combining the digests is a different, chunking-dependent function.",
-       "skills": [
-        "files-streams/storage-hashing"
-       ]
-      },
       {
        "id": "files-streams/storage-hashing/hashing-streams/output-incremental-hash",
        "type": "output",
-       "title": "Incremental digests",
+       "title": "Retrieve: Incremental digests",
        "prompt": "Read the code below and predict exactly what it prints.",
        "difficulty": 1,
        "xp": 10,
@@ -3134,6 +3568,30 @@
         "A hash object can only be finalized once."
        ],
        "explanation": "The chunked and whole digests are identical. A SHA-256 digest is 32 bytes: 64 hex characters, or 44 base64 characters with padding. Calling `digest` again on a finalized hash throws an error with the code `ERR_CRYPTO_HASH_FINALIZED`.",
+       "retrieves": "node-core/node-patterns/hash-ids-passwords",
+       "tier": "extra",
+       "skills": [
+        "files-streams/storage-hashing"
+       ]
+      },
+      {
+       "id": "files-streams/storage-hashing/hashing-streams/quiz-incremental",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "A 3-chunk upload is hashed with one `createHash(\"sha256\")` object, calling `update(chunk)` per chunk and `digest()` once. A second server receives the same bytes in 7 chunks. Do the digests match?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Yes, the digest depends only on the bytes and their order",
+        "No, the number of update() calls is mixed into the final digest",
+        "Only if every chunk has the same size, such as 64 KiB blocks",
+        "Only with base64 output"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "`update` appends to the same running computation."
+       ],
+       "explanation": "Incremental hashing is defined to equal hashing the concatenated input, so chunk boundaries never matter. Hashing chunks separately and combining the digests is a different, chunking-dependent function.",
        "skills": [
         "files-streams/storage-hashing"
        ]
@@ -3357,7 +3815,7 @@
          "question": "Where can the hash be computed instead?",
          "options": [
           "In a Transform between the upload and the storage writer",
-          "In the storage writer after `finish`",
+          "In the storage writer, after its `finish` event has fired",
           "From the Content-Length header"
          ],
          "answerIndex": 0
@@ -3367,7 +3825,7 @@
          "question": "When is the digest available?",
          "options": [
           "After the pipeline resolves, because flush has run",
-          "After the first chunk",
+          "As soon as the first chunk has been hashed by update()",
           "Before the upload starts"
          ],
          "answerIndex": 0
@@ -3376,8 +3834,8 @@
          "text": "The hasher finalizes in `flush`, which runs after the last chunk. Once `await pipeline(...)` resolves, `hasher.digest` holds the hex digest.",
          "question": "The client sent a header `X-Checksum-SHA256`. What do you do with it?",
          "options": [
-          "Compare it with the computed digest and reject on mismatch",
-          "Store it as the digest without checking",
+          "Compare it with the computed digest; reject on mismatch",
+          "Store it as the digest without checking, since the client sent it",
           "Ignore it"
          ],
          "answerIndex": 0
@@ -3603,14 +4061,73 @@
         "streams"
        ],
        "reviewOf": "files-streams/storage-hashing/hashing-streams/verifier-challenge"
+      },
+      {
+       "id": "files-streams/storage-hashing/hashing-streams/explain-hash-while-streaming",
+       "type": "written",
+       "title": "Explain: hashing while streaming",
+       "prompt": "In 2–3 sentences, explain how to compute a file's SHA-256 while storing it, and what the hash is good for.",
+       "solution": "Feed every chunk to one hash object with update() as it flows to storage and call digest() once at the end, so the data is read only once. The hash identifies the content: it verifies integrity on download, detects duplicates and can serve as the storage key.",
+       "rubric": [
+        {
+         "id": "incremental",
+         "label": "Uses one hash object, update per chunk, digest once at the end."
+        },
+        {
+         "id": "one-pass",
+         "label": "Hashes in the same pass that stores the data."
+        },
+        {
+         "id": "why",
+         "label": "Names a use: integrity checks, dedupe or content-addressed keys."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What happens if you call digest() inside the loop?"
+       ],
+       "explanation": "Hashing is free when it rides along with the copy you were doing anyway, and the result answers \"is this the same file?\" forever after.",
+       "xp": 20,
+       "skills": [
+        "files-streams/storage-hashing",
+        "streams"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "content-addressed",
      "title": "Content-Addressed Storage",
-     "explanation": "\n## Name the file by what is in it\n\nIn **content-addressed storage** (CAS), the key of a stored object is the hash of its bytes. Git stores every file this way, and so do many artifact stores, image caches, and backup tools.\n\n```text\nput(bytes)  -> key = sha256(bytes)  -> blobs[key] = bytes\nget(key)    -> blobs[key]\n```\n\nSeveral useful properties follow:\n\n- **Deduplication is free.** The same bytes always produce the same key, so a file uploaded by 1,000 users is stored once.\n- **Blobs are immutable.** Changing the content changes the key, so an object at a key never changes. Responses can be cached forever (`Cache-Control: public, max-age=31536000, immutable`).\n- **Integrity is checkable.** Re-hash a blob and compare with its key to detect corruption.\n\nHuman-facing names live in a separate **metadata** layer: `{ path: \"reports/q3.pdf\", key: \"9f86...\" }`. Many paths can point to one blob, so deleting a path must not delete the blob until nothing references it. That is **reference counting** plus **garbage collection**.\n\n### Worked example: a tiny blob store\n\n```js\nfunction createBlobStore() {\n  const blobs = new Map();\n  return {\n    put(buf) {\n      const key = createHash('sha256').update(buf).digest('hex');\n      if (!blobs.has(key)) blobs.set(key, Buffer.from(buf));\n      return key;\n    },\n    get(key) {\n      const b = blobs.get(key);\n      return b ? Buffer.from(b) : null;\n    },\n  };\n}\n```\n\n`put` hashes the bytes and stores a **copy** only if the key is new; a second identical upload just returns the same key. `get` returns a copy too, so a caller who modifies the returned Buffer cannot corrupt the stored blob and break the key-equals-hash rule.\n\nOn disk, keys are usually **sharded** into folders such as `9f/86/9f86d0...`, so no single directory holds millions of files.\n\n### Common mistakes\n\n- Using the client's filename as the key, so two different `logo.png` uploads overwrite each other.\n- Deleting a blob when one path is removed, while other paths still point to it.\n- Handing out the stored Buffer itself, which lets callers mutate stored content.\n- Forgetting that identical content from two users is now one object: access control belongs on the metadata, not the blob.\n",
+     "explanation": "\n## Name the file by what is in it\n\n**Retrieve from course 8:** a file that readers may open while it is being written goes to a temp file in the same folder first and is renamed into place ([Files and JSON](/lesson/node-core/node-patterns/files-and-json)). A blob store does the same, with a second reason: the key is the hash, which is known only after the last byte.\n\nIn **content-addressed storage** (CAS), the key of a stored object is the hash of its bytes. Git stores every file this way, and so do many artifact stores, image caches, and backup tools.\n\n```text\nput(bytes)  -> key = sha256(bytes)  -> blobs[key] = bytes\nget(key)    -> blobs[key]\n```\n\nSeveral useful properties follow:\n\n- **Deduplication is free.** The same bytes always produce the same key, so a file uploaded by 1,000 users is stored once.\n- **Blobs are immutable.** Changing the content changes the key, so an object at a key never changes. Responses can be cached forever (`Cache-Control: public, max-age=31536000, immutable`).\n- **Integrity is checkable.** Re-hash a blob and compare with its key to detect corruption.\n\nHuman-facing names live in a separate **metadata** layer: `{ path: \"reports/q3.pdf\", key: \"9f86...\" }`. Many paths can point to one blob, so deleting a path must not delete the blob until nothing references it. That is **reference counting** plus **garbage collection**.\n\n### Worked example: a tiny blob store\n\n```js\nfunction createBlobStore() {\n  const blobs = new Map();\n  return {\n    put(buf) {\n      const key = createHash('sha256').update(buf).digest('hex');\n      if (!blobs.has(key)) blobs.set(key, Buffer.from(buf));\n      return key;\n    },\n    get(key) {\n      const b = blobs.get(key);\n      return b ? Buffer.from(b) : null;\n    },\n  };\n}\n```\n\n`put` hashes the bytes and stores a **copy** only if the key is new; a second identical upload just returns the same key. `get` returns a copy too, so a caller who modifies the returned Buffer cannot corrupt the stored blob and break the key-equals-hash rule.\n\nOn disk, keys are usually **sharded** into folders such as `9f/86/9f86d0...`, so no single directory holds millions of files.\n\n### Common mistakes\n\n- Using the client's filename as the key, so two different `logo.png` uploads overwrite each other.\n- Deleting a blob when one path is removed, while other paths still point to it.\n- Handing out the stored Buffer itself, which lets callers mutate stored content.\n- Forgetting that identical content from two users is now one object: access control belongs on the metadata, not the blob.\n",
      "exercises": [
+      {
+       "id": "files-streams/storage-hashing/content-addressed/quiz-temp-then-rename",
+       "type": "quiz",
+       "title": "Retrieve: Quick check",
+       "prompt": "A blob store writes each upload straight to `blobs/<hash>`. During a large upload, a download of the same key returns half a file. Which pattern from course 8 fixes it?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Write to a temp file in the same folder, then rename it into place",
+        "Lock the whole blobs folder for as long as any upload is in progress",
+        "Check the file size before every download and retry when it is short",
+        "Store uploads in memory"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Which file-system operation replaces a file in one step?"
+       ],
+       "explanation": "A rename within one folder (one volume) is atomic: readers see the old file or the complete new one, never a partial write. Here it also solves the naming problem: the hash is known only after the last byte.",
+       "skills": [
+        "files-streams/storage-hashing",
+        "streams",
+        "storage"
+       ],
+       "retrieves": "node-core/node-patterns/atomic-file-write",
+       "tier": "extra"
+      },
       {
        "id": "files-streams/storage-hashing/content-addressed/quiz-dedup",
        "type": "quiz",
@@ -3619,9 +4136,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "20 MB, because both uploads have the same key",
-        "40 MB, one copy per user",
-        "0 MB until someone downloads it",
+        "20 MB: both uploads have the same key",
+        "40 MB: one copy per user, because each user owns a file",
+        "0 MB until someone downloads it and it is materialized",
         "It depends on the filenames"
        ],
        "answerIndex": 0,
@@ -3692,6 +4209,10 @@
           "abcdef"
          ],
          "code": "\n      assert.equal(typeof mod.shardPath, 'function', 'export a function named shardPath');\n      const got = mod.shardPath(...[\"abcdef\"]);\n      assert.deepStrictEqual(got, \"ab/cd/abcdef\");\n    "
+        },
+        {
+         "name": "the shortest valid key is depth * width + 1 characters",
+         "code": "\n    assert.equal(mod.shardPath('abcde', 2, 2), 'ab/cd/abcde');\n    assert.throws(() => mod.shardPath('abcd', 2, 2), { message: 'invalid key' });"
         }
        ],
        "hints": [
@@ -3699,6 +4220,7 @@
         "Validate with `/^[0-9a-f]+$/`."
        ],
        "explanation": "Two levels of two hex characters give 65,536 folders, so even a billion blobs average about 15,000 per folder. Validating the key also blocks path tricks like `../`, since only hex characters can reach the file system.",
+       "tier": "core",
        "skills": [
         "files-streams/storage-hashing"
        ]
@@ -3779,7 +4301,7 @@
          "question": "The store already has a blob with key `9f86d0...`. What happens to the uploaded bytes?",
          "options": [
           "They are discarded; the existing blob is reused",
-          "They overwrite the existing blob",
+          "They overwrite the existing blob with the new copy",
           "They are stored under a new random key"
          ],
          "answerIndex": 0
@@ -3788,8 +4310,8 @@
          "text": "Same key means same bytes, so nothing new is stored. (If the upload went to a temporary location first, that temporary copy is deleted.)",
          "question": "What record ties the user's file name to the blob?",
          "options": [
-          "A metadata row: owner, path q3.pdf, key 9f86d0..., size",
-          "The blob key itself",
+          "A metadata row: owner, path q3.pdf, key, size",
+          "The blob key itself, as the user-visible file name",
           "The shard folder name"
          ],
          "answerIndex": 0
@@ -3798,8 +4320,8 @@
          "text": "A metadata row `{ owner: 42, path: \"reports/q3.pdf\", key: \"9f86d0...\", size: 3145728 }` is inserted, and the blob's reference count goes from 1 to 2.",
          "question": "The other user deletes their copy. Should the blob be deleted?",
          "options": [
-          "No; the reference count drops to 1, so it is still in use",
-          "Yes, immediately",
+          "No; its reference count drops to 1, so it stays",
+          "Yes, immediately, since one of its owners deleted it",
           "Only if the paths match"
          ],
          "answerIndex": 0
@@ -4059,6 +4581,59 @@
         "data-transformation"
        ],
        "reviewOf": "files-streams/storage-hashing/content-addressed/cas-files-challenge"
+      },
+      {
+       "id": "files-streams/storage-hashing/content-addressed/est-dedupe-savings",
+       "title": "Estimate: what does deduplication save?",
+       "prompt": "A document app stores **2 million uploads a month**, averaging **3 MB** each. About **40%** are exact copies of files that are already stored (the same contract sent to many people). **Estimate the storage content addressing saves per month, in GB.**",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**Reference estimate:** about 2,400 GB/month.\n\n**How to get there**\n\n- 2,000,000 × 3 MB = 6,000,000 MB = 6,000 GB uploaded per month\n- 40% are duplicates: 0.4 × 6,000 GB ≈ 2,400 GB not stored again\n- About 2.4 TB a month, growing every month the data is kept\n\n**What does this number decide?** Worth the reference counting: at object-storage prices the saving pays for the extra bookkeeping within the first month.",
+       "tier": "core",
+       "type": "estimate",
+       "unit": "GB/month",
+       "answer": 2400,
+       "chain": "- 2,000,000 × 3 MB = 6,000,000 MB = 6,000 GB uploaded per month\n- 40% are duplicates: 0.4 × 6,000 GB ≈ 2,400 GB not stored again\n- About 2.4 TB a month, growing every month the data is kept",
+       "decides": "Worth the reference counting: at object-storage prices the saving pays for the extra bookkeeping within the first month.",
+       "skills": [
+        "files-streams/storage-hashing",
+        "storage",
+        "estimation"
+       ]
+      },
+      {
+       "id": "files-streams/storage-hashing/content-addressed/explain-cas",
+       "type": "written",
+       "title": "Explain: content-addressed storage",
+       "prompt": "In 2–3 sentences, explain how content-addressed storage names blobs, what it gives you, and when a blob may be deleted.",
+       "solution": "Each blob is stored under the hash of its bytes, so identical uploads share one blob and a key never points at changed content, which allows immutable caching. Because blobs are shared, deleting a file only drops a reference; the blob is garbage-collected when no file references it.",
+       "rubric": [
+        {
+         "id": "key",
+         "label": "Names blobs by the hash of their bytes."
+        },
+        {
+         "id": "gives",
+         "label": "Mentions dedupe and immutable caching (or integrity)."
+        },
+        {
+         "id": "why-refs",
+         "label": "Deletes a blob only when no file references it, because blobs are shared."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Two users upload the same PDF; one deletes it. What happens to the other?"
+       ],
+       "explanation": "Content addressing moves identity from names to bytes. Names become pointers, which is exactly why deletion becomes reference counting.",
+       "xp": 20,
+       "skills": [
+        "files-streams/storage-hashing",
+        "streams"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -4066,7 +4641,7 @@
   },
   {
    "id": "ranges-metadata",
-   "title": "Range Requests & Binary Metadata",
+   "title": "Range Requests & Binary Headers",
    "lessons": [
     {
      "id": "range-requests",
@@ -4083,8 +4658,8 @@
        "options": [
         "800 to 999",
         "0 to 200",
-        "0 to 199",
-        "200 to 999"
+        "0 to 199, the first 200 bytes",
+        "200 to 999, everything after byte 200"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4193,6 +4768,10 @@
           1000
          ],
          "code": "\n      assert.equal(typeof mod.parseRange, 'function', 'export a function named parseRange');\n      const got = mod.parseRange(...[null,1000]);\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "single-byte ranges, a 1-byte resource, end before start",
+         "code": "assert.deepStrictEqual(mod.parseRange(...[\"bytes=5-5\",10]), {\"start\":5,\"end\":5});\nassert.deepStrictEqual(mod.parseRange(...[\"bytes=0-0\",1]), {\"start\":0,\"end\":0});\nassert.deepStrictEqual(mod.parseRange(...[\"bytes=1500-1000\",1000]), null);"
         }
        ],
        "hints": [
@@ -4205,7 +4784,8 @@
         "files-streams/ranges-metadata",
         "http-semantics",
         "regex-basics"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "files-streams/ranges-metadata/range-requests/parse-content-range",
@@ -4266,6 +4846,10 @@
           "bytes=0-10"
          ],
          "code": "\n      assert.equal(typeof mod.parseContentRange, 'function', 'export a function named parseContentRange');\n      const got = mod.parseContentRange(...[\"bytes=0-10\"]);\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "a one-byte range",
+         "code": "assert.deepStrictEqual(mod.parseContentRange(...[\"bytes 5-5/10\"]), {\"start\":5,\"end\":5,\"size\":10});"
         }
        ],
        "hints": [
@@ -4296,6 +4880,10 @@
         {
          "name": "200 and 416",
          "code": "assert.equal(typeof mod.serveRange, 'function', 'export a function named serveRange');\n\n        const buf = Buffer.from('0123456789');\n        const full = mod.serveRange(buf, undefined);\n        assert.equal(full.status, 200);\n        assert.deepStrictEqual(full.headers, { 'Accept-Ranges': 'bytes', 'Content-Length': '10' });\n        assert.equal(full.body.toString(), '0123456789');\n        assert.equal(mod.serveRange(buf, 'bytes=abc').status, 200);\n        const bad = mod.serveRange(buf, 'bytes=10-');\n        assert.equal(bad.status, 416);\n        assert.deepStrictEqual(bad.headers, { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes */10' });\n        assert.equal(bad.body.length, 0);"
+        },
+        {
+         "name": "one-byte ranges and a one-byte suffix",
+         "code": "const buf = Buffer.from('0123456789');\n    assert.equal(mod.serveRange(buf, 'bytes=5-5').body.toString(), '5');\n    assert.equal(mod.serveRange(buf, 'bytes=-1').body.toString(), '9');\n    assert.equal(mod.serveRange(buf, 'bytes=8-3').status, 200, 'end < start is not a usable range');"
         }
        ],
        "hints": [
@@ -4335,7 +4923,7 @@
          "question": "What status and Content-Range come back?",
          "options": [
           "206 with `bytes 24000000-47999999/48000000`",
-          "200 with the whole file",
+          "200 with the whole file, which the player then skips",
           "416 with `bytes */48000000`"
          ],
          "answerIndex": 0
@@ -4345,7 +4933,7 @@
          "question": "Meanwhile the video file is replaced by a re-encoded version. How can the player avoid mixing old and new bytes on its next range request?",
          "options": [
           "Send `If-Range` with the ETag it saw first",
-          "Send a smaller range",
+          "Send a smaller range so less data can change",
           "Retry until it works"
          ],
          "answerIndex": 0
@@ -4407,6 +4995,10 @@
         {
          "name": "rejects impossible ranges",
          "code": "assert.equal(typeof mod.rangeStream, 'function', 'export a function named rangeStream');\n\n        const buf = Buffer.from('abc');\n        assert.throws(() => mod.rangeStream(buf, 2, 1, 4), RangeError);\n        assert.throws(() => mod.rangeStream(buf, 0, 3, 4), RangeError);\n        assert.throws(() => mod.rangeStream(buf, -1, 1, 4), RangeError);"
+        },
+        {
+         "name": "start 0 is valid",
+         "code": "\nconst { Readable, Writable, Transform, PassThrough } = await import('node:stream');\nconst { pipeline } = await import('node:stream/promises');\nconst { once } = await import('node:events');\nconst collect = async (r) => { const out = []; for await (const c of r) out.push(c); return out; };\nconst text = async (r) => { const out = []; for await (const c of r) out.push(Buffer.isBuffer(c) ? c : Buffer.from(String(c))); return Buffer.concat(out).toString('utf8'); };\nconst sink = (opts = {}) => { const chunks = []; const { delay, ...rest } = opts; const w = new Writable({ ...rest, write(c, e, cb) { chunks.push(c); if (delay) setTimeout(cb, delay); else cb(); } }); w.chunks = chunks; return w; };\n\n    assert.deepStrictEqual((await collect(mod.rangeStream(Buffer.from('abc'), 0, 1, 1))).map(String), ['a', 'b']);"
         }
        ],
        "hints": [
@@ -4629,6 +5221,10 @@
         {
          "name": "malformed headers and limits",
          "code": "assert.equal(typeof mod.parseRanges, 'function', 'export a function named parseRanges');\n\n        assert.equal(mod.parseRanges('bytes=0-10, x-5', 1000), null);\n        assert.equal(mod.parseRanges('bytes=10-5', 1000), null);\n        assert.equal(mod.parseRanges('chars=0-5', 1000), null);\n        assert.equal(mod.parseRanges(undefined, 1000), null);\n        const many = 'bytes=' + Array.from({ length: 11 }, (_, i) => i * 10 + '-' + (i * 10 + 1)).join(',');\n        assert.throws(() => mod.parseRanges(many, 1000), /too many ranges/);\n        assert.equal(mod.parseRanges(many, 1000, 20).length, 11);"
+        },
+        {
+         "name": "one-byte parts and an empty resource",
+         "code": "\n    assert.deepStrictEqual(mod.parseRanges('bytes=5-5', 10), [{ start: 5, end: 5 }]);\n    assert.deepStrictEqual(mod.parseRanges('bytes=0-1', 0), { unsatisfiable: true });\n    assert.equal(mod.parseRanges('bytes=6-2', 10), null);"
         }
        ],
        "hints": [
@@ -4665,6 +5261,10 @@
         {
          "name": "no If-Range behaves like serveRange",
          "code": "assert.equal(typeof mod.serveConditional, 'function', 'export a function named serveConditional');\n\n        const buf = Buffer.from('abcdef');\n        assert.equal(mod.serveConditional(buf, { range: 'bytes=-2' }, '\"x\"').body.toString(), 'ef');\n        assert.equal(mod.serveConditional(buf, { range: 'bytes=10-' }, '\"x\"').status, 416);\n        assert.equal(mod.serveConditional(buf, {}, '\"x\"').status, 200);"
+        },
+        {
+         "name": "a start exactly at the size is unsatisfiable; one-byte ranges work",
+         "code": "const buf = Buffer.from('0123456789');\n    assert.equal(mod.serveConditional(buf, { range: 'bytes=10-' }, '\"v\"').status, 416);\n    assert.equal(mod.serveConditional(buf, { range: 'bytes=-1' }, '\"v\"').body.toString(), '9');\n    assert.equal(mod.serveConditional(buf, { range: 'bytes=4-4' }, '\"v\"').body.toString(), '4');\n    assert.equal(mod.serveConditional(Buffer.from('x'), { range: 'bytes=0-0' }, '\"v\"').status, 206);"
         }
        ],
        "hints": [
@@ -4678,13 +5278,96 @@
         "caching"
        ],
        "reviewOf": "files-streams/ranges-metadata/range-requests/multi-range-challenge"
+      },
+      {
+       "id": "files-streams/ranges-metadata/range-requests/review-file-download",
+       "title": "Review: a download endpoint with ranges",
+       "prompt": "This handler serves user-uploaded files and adds Range support for video seeking. Flag the lines that are wrong or unsafe, and tag them.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "How many bytes is bytes=0-499, and what does subarray(0, 499) return?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Bug.** A missing key crashes on file.declaredType. Answer 404 first.\n- **Line 3 · Security.** The type the uploader declared is served as is: an \"image\" that is really HTML runs in your origin. Use the sniffed type, add nosniff, and attachment for risky types.\n- **Line 7 · Bug.** No checks: a start past the end should be 416 with bytes */size, an end past the file must be clamped, and end < start is not a valid range.\n- **Line 9 · Bug.** Range ends are inclusive; subarray's end is exclusive, so the last byte of every range is dropped. Use end + 1.\n\nServing files mixes two contracts: HTTP ranges (inclusive ends, 206 and 416) and the browser's willingness to execute what you serve. Both fail quietly until a video skips or a \"PNG\" runs script.",
+       "tier": "core",
+       "type": "review",
+       "code": "export function downloadHandler(req, res, files) {\n  const file = files.get(req.params.key);\n  res.setHeader('Content-Type', file.declaredType);\n  const m = /^bytes=(\\d+)-(\\d+)$/.exec(req.headers.range ?? '');\n  if (m) {\n    const start = Number(m[1]);\n    const end = Number(m[2]);\n    res.status(206).setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + file.data.length);\n    return res.end(file.data.subarray(start, end));\n  }\n  res.end(file.data);\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "bug",
+         "note": "A missing key crashes on file.declaredType. Answer 404 first."
+        },
+        {
+         "from": 3,
+         "to": 3,
+         "category": "security",
+         "note": "The type the uploader declared is served as is: an \"image\" that is really HTML runs in your origin. Use the sniffed type, add nosniff, and attachment for risky types."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "No checks: a start past the end should be 416 with bytes */size, an end past the file must be clamped, and end < start is not a valid range."
+        },
+        {
+         "from": 9,
+         "to": 9,
+         "category": "bug",
+         "note": "Range ends are inclusive; subarray's end is exclusive, so the last byte of every range is dropped. Use end + 1."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "files-streams/ranges-metadata",
+        "http-semantics",
+        "uploads",
+        "security"
+       ]
+      },
+      {
+       "id": "files-streams/ranges-metadata/range-requests/explain-ranges",
+       "type": "written",
+       "title": "Explain: serving ranges and user files",
+       "prompt": "In 2–3 sentences, explain how a server answers a Range request, and what headers it sends with user-uploaded files.",
+       "solution": "A satisfiable range gets 206 with Content-Range: bytes start-end/size and only those bytes (end inclusive); a start past the end gets 416 with bytes */size. User files also get an explicit Content-Type, nosniff and Content-Disposition: attachment for risky types, because browsers would otherwise run them.",
+       "rubric": [
+        {
+         "id": "206",
+         "label": "Answers 206 with Content-Range and the inclusive byte range."
+        },
+        {
+         "id": "416",
+         "label": "Answers 416 (bytes */size) for an unsatisfiable range."
+        },
+        {
+         "id": "why-headers",
+         "label": "Sends explicit type, nosniff or attachment for user files, because browsers may execute them."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "How many bytes is bytes=0-499?"
+       ],
+       "explanation": "Ranges make seeking and resumable downloads work; the safety headers make serving strangers' files survivable.",
+       "xp": 20,
+       "skills": [
+        "files-streams/ranges-metadata",
+        "http-semantics",
+        "uploads"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "binary-metadata",
-     "title": "Reading Image Metadata from Buffers",
-     "explanation": "\n## Width and height without decoding pixels\n\nBefore you accept an image, you often need its dimensions: to reject a 50,000 x 50,000 \"decompression bomb\", to build an `<img width height>` tag, or to choose a thumbnail size. You do not need an image library for that. Every format stores the dimensions in its header at a known place, and a Buffer can read numbers straight out of bytes.\n\n### Reading numbers from bytes\n\n```js\nconst b = Buffer.from([0x01, 0x02, 0x03, 0x04]);\nb.readUInt8(0)       // 1\nb.readUInt16BE(0)    // 0x0102 = 258    (big-endian: first byte is most significant)\nb.readUInt16LE(0)    // 0x0201 = 513    (little-endian: first byte is least significant)\nb.readUInt32BE(0)    // 0x01020304 = 16909060\n```\n\n**Endianness** is part of each format's spec: PNG and JPEG are big-endian, GIF and BMP are little-endian. Reading with the wrong one gives plausible-looking but wrong numbers. Reading past the end throws a `RangeError` (`ERR_OUT_OF_RANGE`), so check lengths first.\n\n### Worked example: PNG dimensions\n\n```text\noffset  0-7   signature 89 50 4E 47 0D 0A 1A 0A\noffset  8-11  length of the first chunk (13)       UInt32BE\noffset 12-15  chunk type \"IHDR\"\noffset 16-19  width                                UInt32BE\noffset 20-23  height                               UInt32BE\n```\n\n```js\nfunction pngSize(buf) {\n  if (buf.length < 24 || !isPngSignature(buf)) return null;\n  if (buf.toString('latin1', 12, 16) !== 'IHDR') return null;\n  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };\n}\n```\n\nThe length check comes before any read. The `IHDR` check confirms the structure before trusting the numbers. `latin1` decoding maps each byte to one character, so it is safe for 4-character ASCII tags.\n\n### Formats with segments\n\nJPEG and the rest of PNG are sequences of **segments** (chunks), each with a type and a length. To find something, read a header, then skip ahead by the length, repeating until you find the type you want. Every length comes from the file, so every skip must be bounds-checked: a malicious file can claim a length of 4 GB.\n\n### Common mistakes\n\n- Using the wrong endianness (GIF is little-endian).\n- Reading before checking `buf.length`, which throws on short or truncated uploads.\n- Trusting a segment length without checking it fits in the Buffer.\n- Forgetting that a BMP height can be negative (rows stored top-down).\n",
+     "title": "Reading binary headers safely",
+     "explanation": "\n## Untrusted bytes, trusted code\n\nBefore you accept an image you often need its dimensions: to reject a 50,000 x 50,000 \"decompression bomb\" before a decoder allocates gigabytes, or to choose a thumbnail size. Formats store such fields in their header at known offsets, and a Buffer reads numbers straight out of bytes. The skill that carries over to every binary format (images, archives, protocol frames) is not the offsets, which you look up, but **reading untrusted bytes without trusting them**: check the length before every read, check the signature before believing the structure, and bound every number the file gives you.\n\n### Reading numbers from bytes\n\n```js\nconst b = Buffer.from([0x01, 0x02, 0x03, 0x04]);\nb.readUInt8(0)       // 1\nb.readUInt16BE(0)    // 0x0102 = 258    (big-endian: first byte is most significant)\nb.readUInt16LE(0)    // 0x0201 = 513    (little-endian: first byte is least significant)\nb.readUInt32BE(0)    // 0x01020304 = 16909060\n```\n\n**Endianness** is part of each format's spec: PNG and JPEG are big-endian, GIF and BMP are little-endian. Reading with the wrong one gives plausible-looking but wrong numbers. Reading past the end throws a `RangeError` (`ERR_OUT_OF_RANGE`), so check lengths first.\n\n### Worked example: PNG dimensions\n\n```text\noffset  0-7   signature 89 50 4E 47 0D 0A 1A 0A\noffset  8-11  length of the first chunk (13)       UInt32BE\noffset 12-15  chunk type \"IHDR\"\noffset 16-19  width                                UInt32BE\noffset 20-23  height                               UInt32BE\n```\n\n```js\nfunction pngSize(buf) {\n  if (buf.length < 24 || !isPngSignature(buf)) return null;\n  if (buf.toString('latin1', 12, 16) !== 'IHDR') return null;\n  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };\n}\n```\n\nThe length check comes before any read. The `IHDR` check confirms the structure before trusting the numbers. `latin1` decoding maps each byte to one character, so it is safe for 4-character ASCII tags.\n\n### Numbers from the file are claims\n\nMost formats are sequences of **segments** (chunks), each with a type and a length. Every length and every dimension comes from the file, so a malicious upload can claim a 4 GB chunk or 50,000 x 50,000 pixels. Check that each skip fits in the Buffer, and check that declared dimensions fit a **pixel budget** before anything decodes them. For real image work use a maintained library; this lesson is about the checks you still own around it.\n\n### Common mistakes\n\n- Reading before checking `buf.length`, which throws on short or truncated uploads.\n- Using the wrong endianness for the format.\n- Trusting a segment length or a declared size without checking it.\n- Decoding first and checking dimensions afterwards, when the memory is already gone.\n",
      "exercises": [
       {
        "id": "files-streams/ranges-metadata/binary-metadata/quiz-endianness",
@@ -4758,6 +5441,10 @@
         {
          "name": "rejects other data safely",
          "code": "assert.equal(typeof mod.pngSize, 'function', 'export a function named pngSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.equal(mod.pngSize(Buffer.alloc(0)), null);\n        assert.equal(mod.pngSize(png(10, 10).subarray(0, 20)), null, 'truncated');\n        const wrong = png(10, 10); wrong.write('tEXt', 12, 'latin1');\n        assert.equal(mod.pngSize(wrong), null);\n        assert.equal(mod.pngSize(gif(10, 10)), null);"
+        },
+        {
+         "name": "a 24-byte PNG header is enough",
+         "code": "const png24 = (w, h) => { const b = Buffer.alloc(24); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };\n    assert.deepStrictEqual(mod.pngSize(png24(640, 480)), { width: 640, height: 480 });\n    assert.equal(mod.pngSize(png24(640, 480).subarray(0, 23)), null);"
         }
        ],
        "hints": [
@@ -4765,84 +5452,7 @@
         "`buf.readUInt32BE(16)` is the width."
        ],
        "explanation": "Validating length, signature, and chunk type before reading keeps the function safe on truncated or disguised input. The PNG spec requires IHDR to be the first chunk, so its position is fixed.",
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/gif-size",
-       "type": "code",
-       "title": "GIF dimensions",
-       "prompt": "Export `gifSize(buf)` returning `{ width, height }` for a GIF, or `null`. A GIF starts with `GIF87a` or `GIF89a`; the logical screen width and height follow as **little-endian** 16-bit numbers at offsets 6 and 8.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function gifSize(buf) {\n  // your code here\n}\n",
-       "solution": "export function gifSize(buf) {\n  if (buf.length < 10) return null;\n  const head = buf.toString('latin1', 0, 6);\n  if (head !== 'GIF87a' && head !== 'GIF89a') return null;\n  return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };\n}",
-       "tests": [
-        {
-         "name": "reads little-endian dimensions",
-         "code": "assert.equal(typeof mod.gifSize, 'function', 'export a function named gifSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.deepStrictEqual(mod.gifSize(gif(10, 20)), { width: 10, height: 20 });\n        assert.deepStrictEqual(mod.gifSize(gif(500, 65535)), { width: 500, height: 65535 });\n        const old = gif(3, 4); old.write('GIF87a', 0, 'latin1');\n        assert.deepStrictEqual(mod.gifSize(old), { width: 3, height: 4 });"
-        },
-        {
-         "name": "rejects non-GIF and short input",
-         "code": "assert.equal(typeof mod.gifSize, 'function', 'export a function named gifSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.equal(mod.gifSize(Buffer.from('GIF89a')), null);\n        assert.equal(mod.gifSize(png(1, 1)), null);\n        assert.equal(mod.gifSize(Buffer.from('GIF90a\\x01\\x00\\x01\\x00')), null);"
-        }
-       ],
-       "hints": [
-        "Use `readUInt16LE`, not `BE`.",
-        "Ten bytes are needed to read both numbers."
-       ],
-       "explanation": "GIF comes from the PC world and stores numbers little-endian. Reading them big-endian turns a 10-pixel width into 2,560, a classic bug the next spot-the-bug item shows.",
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/spot-gif-endianness",
-       "title": "Giant GIFs",
-       "prompt": "A 10 x 20 pixel GIF is reported as 2560 x 5120, and the upload is rejected as too large. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "2560 is 10 x 256."
-       ],
-       "explanation": "Line 5 reads the dimensions big-endian, but GIF stores them little-endian, so the bytes `0A 00` become 0x0A00 = 2560 instead of 10. Use `readUInt16LE`.",
-       "type": "spot",
-       "code": "function gifSize(buf) {\n  if (buf.length < 10) return null;\n  const head = buf.toString('latin1', 0, 6);\n  if (head !== 'GIF87a' && head !== 'GIF89a') return null;\n  return { width: buf.readUInt16BE(6), height: buf.readUInt16BE(8) };\n}",
-       "bugLines": [
-        5
-       ],
-       "format": "debugging",
-       "skills": [
-        "files-streams/ranges-metadata",
-        "debugging"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/bmp-size",
-       "type": "code",
-       "title": "BMP dimensions and row order",
-       "prompt": "Export `bmpSize(buf)` returning `{ width, height, topDown }` or `null`. A BMP starts with `BM`; width and height are **signed** little-endian 32-bit integers at offsets 18 and 22. A negative height means the rows are stored top-down: report `height` as a positive number and `topDown: true`. Return `null` if the Buffer is shorter than 26 bytes, lacks `BM`, or the width is not positive.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function bmpSize(buf) {\n  // your code here\n}\n",
-       "solution": "export function bmpSize(buf) {\n  if (buf.length < 26 || buf.toString('latin1', 0, 2) !== 'BM') return null;\n  const width = buf.readInt32LE(18);\n  const height = buf.readInt32LE(22);\n  if (width <= 0 || height === 0) return null;\n  return { width, height: Math.abs(height), topDown: height < 0 };\n}",
-       "tests": [
-        {
-         "name": "bottom-up and top-down",
-         "code": "assert.equal(typeof mod.bmpSize, 'function', 'export a function named bmpSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.deepStrictEqual(mod.bmpSize(bmp(800, 600)), { width: 800, height: 600, topDown: false });\n        assert.deepStrictEqual(mod.bmpSize(bmp(32, -16)), { width: 32, height: 16, topDown: true });"
-        },
-        {
-         "name": "invalid input",
-         "code": "assert.equal(typeof mod.bmpSize, 'function', 'export a function named bmpSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.equal(mod.bmpSize(bmp(-5, 10)), null);\n        assert.equal(mod.bmpSize(bmp(5, 10).subarray(0, 25)), null);\n        assert.equal(mod.bmpSize(Buffer.alloc(54)), null);"
-        }
-       ],
-       "hints": [
-        "`readInt32LE` (signed) reads negative values correctly; `readUInt32LE` would return about 4.29 billion."
-       ],
-       "explanation": "Signedness matters as much as endianness: the bytes for -16 read unsigned are 4,294,967,280. Normalizing to a positive height plus a flag gives callers one simple shape.",
+       "tier": "core",
        "skills": [
         "files-streams/ranges-metadata"
        ]
@@ -4871,85 +5481,12 @@
        "distractors": [
         "  const width = buf.readUInt32LE(16);"
        ],
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/worked-jpeg-segments",
-       "title": "Walking JPEG segments",
-       "prompt": "Find the dimensions in this JPEG header (hex): `FF D8 | FF E0 00 10 <14 bytes> | FF DB 00 43 <65 bytes> | FF C0 00 11 08 01 E0 02 80 03 ...`",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Next marker = current + 2 (marker) + length."
+       "groups": [
+        [
+         4,
+         5
+        ]
        ],
-       "explanation": "Segment walking is: read the marker, read the length, either use this segment or jump ahead by the length. Every jump must stay inside the Buffer, which the challenge requires.",
-       "type": "steps",
-       "steps": [
-        {
-         "text": "`FF D8` is the start-of-image marker. The next marker starts at offset 2: `FF E0` (an APP0 segment), followed by a big-endian length `00 10` = 16.",
-         "question": "Does the length 16 include the 2 marker bytes?",
-         "options": [
-          "No; it counts itself (2 bytes) plus the payload",
-          "Yes, it counts the marker too",
-          "It counts only the payload"
-         ],
-         "answerIndex": 0
-        },
-        {
-         "text": "A JPEG segment length counts the two length bytes plus the payload, but not the `FF xx` marker. So the next marker is at 2 + 2 + 16 = 20. There we find `FF DB` (a quantization table) with length `00 43` = 67.",
-         "question": "Where is the next marker?",
-         "options": [
-          "20 + 2 + 67 = 89",
-          "20 + 67 = 87",
-          "20 + 4 + 67 = 91"
-         ],
-         "answerIndex": 0
-        },
-        {
-         "text": "At offset 89: `FF C0`, a start-of-frame (SOF0) segment with length 17. Its payload is: precision (1 byte), height (2 bytes), width (2 bytes), components.",
-         "question": "What are the dimensions?",
-         "options": [
-          "height 0x01E0 = 480, width 0x0280 = 640",
-          "width 480, height 640",
-          "width 0x01E0, height 0x0280 little-endian"
-         ],
-         "answerIndex": 0
-        },
-        {
-         "text": "After the precision byte `08`, height is `01 E0` = 480 and width is `02 80` = 640, both big-endian. Note the order: JPEG stores height first. The other SOF markers (C1, C2, ...) share this layout, except C4, C8, and CC, which are not frames."
-        }
-       ],
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/png-chunks",
-       "type": "code",
-       "title": "List the chunks in a PNG",
-       "prompt": "Export `pngChunks(buf)` returning `[{ type, length }]` for every chunk of a PNG, in order. After the 8-byte signature, each chunk is: length (UInt32BE), type (4 ASCII bytes), `length` bytes of data, and a 4-byte CRC. Stop after the `IEND` chunk. Throw `Error(\"not a png\")` for a bad signature and `Error(\"truncated\")` if a chunk header or its data plus CRC would run past the end of the Buffer, or if the data ends without `IEND`.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function pngChunks(buf) {\n  // your code here\n}\n",
-       "solution": "export function pngChunks(buf) {\n  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];\n  if (buf.length < 8 || !sig.every((b, i) => buf[i] === b)) throw new Error('not a png');\n  const out = [];\n  let pos = 8;\n  while (true) {\n    if (pos + 8 > buf.length) throw new Error('truncated');\n    const length = buf.readUInt32BE(pos);\n    const type = buf.toString('latin1', pos + 4, pos + 8);\n    if (pos + 12 + length > buf.length) throw new Error('truncated');\n    out.push({ type, length });\n    pos += 12 + length;\n    if (type === 'IEND') return out;\n  }\n}",
-       "tests": [
-        {
-         "name": "walks every chunk",
-         "code": "assert.equal(typeof mod.pngChunks, 'function', 'export a function named pngChunks');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const file = Buffer.concat([png(4, 4), chunk('tEXt', Buffer.from('Author\\0Ada')), chunk('IDAT', Buffer.alloc(20)), chunk('IEND', Buffer.alloc(0))]);\n        assert.deepStrictEqual(mod.pngChunks(file), [{ type: 'IHDR', length: 13 }, { type: 'tEXt', length: 10 }, { type: 'IDAT', length: 20 }, { type: 'IEND', length: 0 }]);"
-        },
-        {
-         "name": "detects truncation and lies",
-         "code": "assert.equal(typeof mod.pngChunks, 'function', 'export a function named pngChunks');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const good = Buffer.concat([png(4, 4), chunk('IEND', Buffer.alloc(0))]);\n        assert.throws(() => mod.pngChunks(good.subarray(0, good.length - 2)), /truncated/);\n        const liar = Buffer.concat([png(4, 4), chunk('IDAT', Buffer.alloc(8))]);\n        liar.writeUInt32BE(0xfffffff0, 33);\n        assert.throws(() => mod.pngChunks(liar), /truncated/);\n        assert.throws(() => mod.pngChunks(Buffer.concat([png(4, 4)])), /truncated/);\n        assert.throws(() => mod.pngChunks(gif(1, 1)), /not a png/);"
-        }
-       ],
-       "hints": [
-        "Each chunk occupies `12 + length` bytes in total.",
-        "Check `pos + 8` before reading the header and `pos + 12 + length` before accepting the chunk."
-       ],
-       "explanation": "The second check is the important one: a crafted file can claim a chunk length of nearly 4 GB, and code that trusts it will read out of bounds or allocate huge buffers. Bounds-checking every jump is the core habit of safe binary parsing.",
        "skills": [
         "files-streams/ranges-metadata"
        ]
@@ -4972,6 +5509,10 @@
         {
          "name": "rejects bombs and junk",
          "code": "assert.equal(typeof mod.checkPixelBudget, 'function', 'export a function named checkPixelBudget');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.deepStrictEqual(mod.checkPixelBudget(png(50000, 50000), 25_000_000), { ok: false, reason: 'too many pixels' });\n        assert.deepStrictEqual(mod.checkPixelBudget(gif(100, 101), 10_000), { ok: false, reason: 'too many pixels' });\n        assert.deepStrictEqual(mod.checkPixelBudget(png(0, 10), 100), { ok: false, reason: 'zero dimension' });\n        assert.deepStrictEqual(mod.checkPixelBudget(Buffer.from('hello'), 100), { ok: false, reason: 'unknown format' });"
+        },
+        {
+         "name": "a 1-pixel-high image is valid; a 24-byte header is enough",
+         "code": "const png24 = (w, h) => { const b = Buffer.alloc(24); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };\n    assert.deepStrictEqual(mod.checkPixelBudget(png24(10, 1), 100), { ok: true, width: 10, height: 1 });"
         }
        ],
        "hints": [
@@ -4982,161 +5523,42 @@
        "skills": [
         "files-streams/ranges-metadata",
         "crud-validation"
-       ]
+       ],
+       "tier": "core"
       },
       {
-       "id": "files-streams/ranges-metadata/binary-metadata/image-info",
-       "type": "code",
-       "title": "One entry point for image headers",
-       "prompt": "Export `imageInfo(buf)` returning `{ type, width, height }` for PNG, GIF, or BMP data (`type` is `\"png\"`, `\"gif\"`, or `\"bmp\"`), or `null` for anything else. Use the header layouts from this lesson: PNG IHDR (UInt32BE at 16 and 20), GIF (UInt16LE at 6 and 8), BMP (`BM`, signed Int32LE at 18 and 22, report the absolute height). Every format check must be safe on short input.",
+       "id": "files-streams/ranges-metadata/binary-metadata/explain-binary-headers",
+       "type": "written",
+       "title": "Explain: reading untrusted binary headers",
+       "prompt": "In 2–3 sentences, explain how to read dimensions from an untrusted image header safely.",
+       "solution": "Check that the Buffer is long enough and the signature matches before reading, then read the fields with the format's endianness. The values come from the file, so they are bounded too: a tiny PNG can declare 50,000 × 50,000 pixels, and decoding it would allocate gigabytes.",
+       "rubric": [
+        {
+         "id": "length",
+         "label": "Checks length and signature before any read."
+        },
+        {
+         "id": "endian",
+         "label": "Reads with the format's endianness."
+        },
+        {
+         "id": "why-budget",
+         "label": "Bounds declared sizes (pixel budget) because the file can claim anything."
+        }
+       ],
+       "starter": "",
        "difficulty": 2,
+       "hints": [
+        "What does a 200-byte decompression bomb claim?"
+       ],
+       "explanation": "Offsets are looked up; the habit of distrusting every number in a file is what you keep.",
        "xp": 20,
-       "language": "js",
-       "starter": "export function imageInfo(buf) {\n  // your code here\n}\n",
-       "solution": "function pngSize(buf) {\n  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];\n  if (buf.length < 24 || !sig.every((b, i) => buf[i] === b)) return null;\n  if (buf.toString('latin1', 12, 16) !== 'IHDR') return null;\n  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };\n}\n\nfunction gifSize(buf) {\n  if (buf.length < 10) return null;\n  const head = buf.toString('latin1', 0, 6);\n  if (head !== 'GIF87a' && head !== 'GIF89a') return null;\n  return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };\n}\n\nfunction bmpSize(buf) {\n  if (buf.length < 26 || buf.toString('latin1', 0, 2) !== 'BM') return null;\n  const width = buf.readInt32LE(18);\n  const height = buf.readInt32LE(22);\n  if (width <= 0 || height === 0) return null;\n  return { width, height: Math.abs(height) };\n}\n\nexport function imageInfo(buf) {\n  const parsers = [['png', pngSize], ['gif', gifSize], ['bmp', bmpSize]];\n  for (const [type, parse] of parsers) {\n    const dims = parse(buf);\n    if (dims) return { type, width: dims.width, height: dims.height };\n  }\n  return null;\n}",
-       "tests": [
-        {
-         "name": "identifies each format",
-         "code": "assert.equal(typeof mod.imageInfo, 'function', 'export a function named imageInfo');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.deepStrictEqual(mod.imageInfo(png(300, 200)), { type: 'png', width: 300, height: 200 });\n        assert.deepStrictEqual(mod.imageInfo(gif(16, 16)), { type: 'gif', width: 16, height: 16 });\n        assert.deepStrictEqual(mod.imageInfo(bmp(64, -48)), { type: 'bmp', width: 64, height: 48 });"
-        },
-        {
-         "name": "unknown and short input",
-         "code": "assert.equal(typeof mod.imageInfo, 'function', 'export a function named imageInfo');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        assert.equal(mod.imageInfo(Buffer.from('%PDF-1.7')), null);\n        assert.equal(mod.imageInfo(Buffer.alloc(0)), null);\n        assert.equal(mod.imageInfo(Buffer.from('BM')), null);\n        assert.equal(mod.imageInfo(png(1, 1).subarray(0, 23)), null);"
-        }
-       ],
-       "hints": [
-        "Write one small parser per format, each returning `null` when it does not recognize the data.",
-        "Try them in turn and return the first match."
-       ],
-       "explanation": "A list of independent, defensive parsers is easy to extend with new formats. Because each parser checks its own signature and length, the order does not affect correctness, and short or unknown input falls through to `null`.",
        "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/fill-buffer-reads",
-       "title": "Pick the read method",
-       "prompt": "Fill in the Buffer method for each format's 16-bit or 32-bit dimension fields.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "The method name encodes size, signedness, and endianness."
+        "files-streams/ranges-metadata",
+        "binary-data",
+        "security"
        ],
-       "explanation": "Buffer read methods spell out everything that matters: `UInt` vs `Int`, the bit width, and `BE` vs `LE`. Matching them to the format spec is most of the work of binary parsing.",
-       "type": "fill",
-       "template": "// PNG width: 32-bit big-endian at 16\nconst pngW = buf.___(16);\n// GIF width: 16-bit little-endian at 6\nconst gifW = buf.___(6);\n// JPEG SOF height: 16-bit big-endian\nconst jpgH = buf.___(sofOffset + 5);",
-       "blanks": [
-        [
-         "readUInt32BE"
-        ],
-        [
-         "readUInt16LE"
-        ],
-        [
-         "readUInt16BE"
-        ]
-       ],
-       "mode": "code",
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/match-dimension-locations",
-       "title": "Where do the dimensions live?",
-       "prompt": "Match each format with how its width and height are stored.",
-       "difficulty": 1,
-       "xp": 5,
-       "hints": [
-        "Only one of them needs a segment walk."
-       ],
-       "explanation": "Three formats keep dimensions at fixed offsets; JPEG requires walking segments until a start-of-frame marker, because the segments before it vary in number and size.",
-       "type": "match",
-       "pairs": [
-        {
-         "left": "PNG",
-         "right": "IHDR chunk, UInt32BE at offsets 16 and 20"
-        },
-        {
-         "left": "GIF",
-         "right": "UInt16LE at offsets 6 and 8"
-        },
-        {
-         "left": "BMP",
-         "right": "signed Int32LE at offsets 18 and 22"
-        },
-        {
-         "left": "JPEG",
-         "right": "inside the first SOF segment, height before width"
-        }
-       ],
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/jpeg-size-challenge",
-       "type": "code",
-       "title": "Challenge: JPEG dimensions",
-       "prompt": "Export `jpegSize(buf)` returning `{ width, height }` or `null`:\n\n- The data must start with `FF D8`.\n- Then walk markers: each starts with `FF`; extra `FF` fill bytes before a marker are allowed and skipped. Markers `D0`-`D7` and `01` stand alone (no length). If you reach `D9` (end of image) or `DA` (start of scan) before a frame, return `null`.\n- Every other marker is followed by a UInt16BE length that counts itself plus the payload. Markers `C0`-`CF`, **except** `C4`, `C8`, and `CC`, are start-of-frame: the payload is precision (1 byte), height (UInt16BE), width (UInt16BE).\n- Return `null` (never throw) if a byte that should be `FF` is not, or if any length is below 2 or runs past the end of the Buffer.",
-       "difficulty": 3,
-       "xp": 35,
-       "language": "js",
-       "starter": "export function jpegSize(buf) {\n  // your code here\n}\n",
-       "solution": "export function jpegSize(buf) {\n  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;\n  let i = 2;\n  while (i < buf.length) {\n    if (buf[i] !== 0xff) return null;\n    while (i < buf.length && buf[i] === 0xff) i++;\n    if (i >= buf.length) return null;\n    const marker = buf[i++];\n    if (marker === 0xd9 || marker === 0xda) return null;\n    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) continue;\n    if (i + 2 > buf.length) return null;\n    const len = buf.readUInt16BE(i);\n    if (len < 2 || i + len > buf.length) return null;\n    const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;\n    if (isFrame) {\n      if (len < 7) return null;\n      return { height: buf.readUInt16BE(i + 3), width: buf.readUInt16BE(i + 5) };\n    }\n    i += len;\n  }\n  return null;\n}",
-       "tests": [
-        {
-         "name": "finds SOF after other segments",
-         "code": "assert.equal(typeof mod.jpegSize, 'function', 'export a function named jpegSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const file = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe0, Buffer.from('JFIF\\0\\x01\\x01\\0\\0\\x01\\0\\x01\\0\\0')), seg(0xdb, Buffer.alloc(65)), seg(0xc4, Buffer.alloc(30)), sof(0xc0, 640, 480), Buffer.from([0xff, 0xd9])]);\n        assert.deepStrictEqual(mod.jpegSize(file), { width: 640, height: 480 });"
-        },
-        {
-         "name": "progressive frames, fill bytes, standalone markers",
-         "code": "assert.equal(typeof mod.jpegSize, 'function', 'export a function named jpegSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const file = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe1, Buffer.alloc(10)), Buffer.from([0xff, 0xff, 0xff]), Buffer.from([0xd0]), Buffer.from([0xff, 0x01]), sof(0xc2, 3000, 2000)]);\n        assert.deepStrictEqual(mod.jpegSize(file), { width: 3000, height: 2000 });"
-        },
-        {
-         "name": "returns null on bad or truncated data",
-         "code": "assert.equal(typeof mod.jpegSize, 'function', 'export a function named jpegSize');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const good = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe0, Buffer.alloc(14)), sof(0xc0, 10, 10)]);\n        for (let cut = 0; cut < good.length; cut++) {\n          assert.equal(mod.jpegSize(good.subarray(0, cut)), null, 'cut at ' + cut);\n        }\n        const scanFirst = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xda, Buffer.alloc(4)), sof(0xc0, 1, 1)]);\n        assert.equal(mod.jpegSize(scanFirst), null);\n        const liar = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from([0xff, 0xe0, 0xff, 0xff]), Buffer.alloc(10)]);\n        assert.equal(mod.jpegSize(liar), null);\n        assert.equal(mod.jpegSize(Buffer.concat([Buffer.from([0xff, 0xd8, 0x00]), sof(0xc0, 1, 1)])), null);\n        assert.equal(mod.jpegSize(Buffer.from([0x89, 0x50, 0x4e, 0x47])), null);"
-        }
-       ],
-       "hints": [
-        "Keep an index `i`. At each step: expect `FF`, skip extra `FF`s, read the marker byte.",
-        "Standalone markers have no length; for the rest, read the length at `i` and jump `i += len`.",
-        "For a frame, height is at `i + 3` and width at `i + 5` (after the 2 length bytes and 1 precision byte)."
-       ],
-       "explanation": "JPEG is the hardest of the common formats because the frame header can appear after any number of variable-length segments. A careful walk handles fill bytes, standalone markers, and the C4/C8/CC exceptions, and returns `null` instead of throwing on every truncation point, which the test proves by cutting the file at each byte.",
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
-      },
-      {
-       "id": "files-streams/ranges-metadata/binary-metadata/png-text-chunks",
-       "type": "code",
-       "title": "Read PNG text metadata",
-       "prompt": "PNG files can carry text metadata in `tEXt` chunks: a Latin-1 keyword, a zero byte, then Latin-1 text. Export `pngText(buf)` that walks the chunks (same layout as `pngChunks`: length, type, data, CRC; stop at `IEND`) and returns an object mapping each keyword to its text (a later duplicate keyword overwrites an earlier one). Return `null` for a bad signature, a truncated chunk, or missing `IEND`. A `tEXt` chunk with no zero byte is skipped.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function pngText(buf) {\n  // your code here\n}\n",
-       "solution": "export function pngText(buf) {\n  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];\n  if (buf.length < 8 || !sig.every((b, i) => buf[i] === b)) return null;\n  const out = {};\n  let pos = 8;\n  while (pos + 8 <= buf.length) {\n    const length = buf.readUInt32BE(pos);\n    const type = buf.toString('latin1', pos + 4, pos + 8);\n    if (pos + 12 + length > buf.length) return null;\n    if (type === 'IEND') return out;\n    if (type === 'tEXt') {\n      const data = buf.subarray(pos + 8, pos + 8 + length);\n      const zero = data.indexOf(0);\n      if (zero !== -1) out[data.toString('latin1', 0, zero)] = data.toString('latin1', zero + 1);\n    }\n    pos += 12 + length;\n  }\n  return null;\n}",
-       "tests": [
-        {
-         "name": "collects keywords",
-         "code": "assert.equal(typeof mod.pngText, 'function', 'export a function named pngText');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const file = Buffer.concat([png(2, 2), chunk('tEXt', Buffer.from('Title\\0Sunset', 'latin1')), chunk('IDAT', Buffer.alloc(5)), chunk('tEXt', Buffer.from('Author\\0Zoë', 'latin1')), chunk('tEXt', Buffer.from('broken', 'latin1')), chunk('tEXt', Buffer.from('Title\\0Dawn', 'latin1')), chunk('IEND', Buffer.alloc(0))]);\n        assert.deepStrictEqual(mod.pngText(file), { Title: 'Dawn', Author: 'Zoë' });"
-        },
-        {
-         "name": "nothing to read and bad data",
-         "code": "assert.equal(typeof mod.pngText, 'function', 'export a function named pngText');\nconst png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };\nconst chunk = (type, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, data, Buffer.alloc(4)]); };\nconst gif = (w, h) => { const b = Buffer.alloc(13); b.write('GIF89a', 0, 'latin1'); b.writeUInt16LE(w, 6); b.writeUInt16LE(h, 8); return b; };\nconst bmp = (w, h) => { const b = Buffer.alloc(54); b.write('BM', 0, 'latin1'); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); return b; };\nconst seg = (marker, payload) => { const s = Buffer.alloc(4); s[0] = 0xff; s[1] = marker; s.writeUInt16BE(payload.length + 2, 2); return Buffer.concat([s, payload]); };\nconst sof = (marker, w, h) => { const p = Buffer.alloc(15); p[0] = 8; p.writeUInt16BE(h, 1); p.writeUInt16BE(w, 3); p[5] = 3; return seg(marker, p); };\n        const plain = Buffer.concat([png(1, 1), chunk('IEND', Buffer.alloc(0))]);\n        assert.deepStrictEqual(mod.pngText(plain), {});\n        assert.equal(mod.pngText(plain.subarray(0, plain.length - 1)), null);\n        assert.equal(mod.pngText(Buffer.concat([png(1, 1)])), null);\n        assert.equal(mod.pngText(gif(1, 1)), null);"
-        }
-       ],
-       "hints": [
-        "Reuse the chunk walk, with a bounds check before using each chunk.",
-        "Inside a `tEXt` chunk, `data.indexOf(0)` finds the separator."
-       ],
-       "explanation": "The same bounds-checked walk as the JPEG challenge, applied to PNG chunks, extracts metadata such as titles and authors. Text chunks are also where unexpected personal data hides, which is why many upload pipelines strip metadata before publishing images.",
-       "reviewOf": "files-streams/ranges-metadata/binary-metadata/jpeg-size-challenge",
-       "skills": [
-        "files-streams/ranges-metadata"
-       ]
+       "tier": "core"
       }
      ]
     }
@@ -5449,33 +5871,6 @@
        "skills": [
         "files-streams/practice-lab"
        ]
-      },
-      {
-       "id": "files-streams/practice-lab/parsons/parsons-gif-size",
-       "title": "Read GIF dimensions",
-       "prompt": "Arrange the lines into `gifSize(buf)`.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Length first, signature second, reads last.",
-        "GIF is little-endian."
-       ],
-       "explanation": "The length guard makes every later read safe, the signature check confirms the format, and the dimensions are read little-endian. The big-endian distractor multiplies small sizes by 256.",
-       "type": "parsons",
-       "lines": [
-        "function gifSize(buf) {",
-        "  if (buf.length < 10) return null;",
-        "  const head = buf.toString('latin1', 0, 6);",
-        "  if (head !== 'GIF87a' && head !== 'GIF89a') return null;",
-        "  return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };",
-        "}"
-       ],
-       "distractors": [
-        "  return { width: buf.readUInt16BE(6), height: buf.readUInt16BE(8) };"
-       ],
-       "skills": [
-        "files-streams/practice-lab"
-       ]
       }
      ]
     },
@@ -5512,39 +5907,6 @@
         "files-streams/practice-lab",
         "streams",
         "event-driven"
-       ]
-      },
-      {
-       "id": "files-streams/practice-lab/fill-in/fill-backpressure-text",
-       "title": "Backpressure in words",
-       "prompt": "Complete the description of backpressure.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Threshold, resume signal, cleanup."
-       ],
-       "explanation": "The highWaterMark is the threshold, `drain` is the signal to resume, and `pipeline` both handles that handshake and destroys all streams on error.",
-       "type": "fill",
-       "template": "When the buffer of a Writable reaches its ___, write() returns false. The producer should pause until the ___ event. The pipeline() helper does this automatically and also ___ every stream when one of them fails.",
-       "blanks": [
-        [
-         "highWaterMark",
-         "high water mark",
-         "high-water mark"
-        ],
-        [
-         "drain"
-        ],
-        [
-         "destroys",
-         "closes",
-         "cleans up"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "files-streams/practice-lab",
-        "streams"
        ]
       },
       {
@@ -5685,34 +6047,6 @@
        "skills": [
         "files-streams/practice-lab",
         "http-semantics"
-       ]
-      },
-      {
-       "id": "files-streams/practice-lab/fill-in/fill-cas-text",
-       "title": "Content addressing in words",
-       "prompt": "Complete the description of content-addressed storage.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Key, then the counter that protects shared blobs."
-       ],
-       "explanation": "Keying by hash gives deduplication; reference counts make deletes safe when several files share one blob.",
-       "type": "fill",
-       "template": "Each blob is stored under the ___ of its bytes, so identical uploads are stored only once. Deleting a file decrements the blob's reference ___, and garbage collection removes blobs that reach zero.",
-       "blanks": [
-        [
-         "hash",
-         "digest",
-         "sha256",
-         "sha-256"
-        ],
-        [
-         "count"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "files-streams/practice-lab"
        ]
       }
      ]

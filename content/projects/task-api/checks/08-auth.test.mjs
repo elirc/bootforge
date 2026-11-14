@@ -126,3 +126,27 @@ test('DELETE /sessions/current signs out: 204, and the token stops working', () 
   const stillIn = await anonymous('GET', '/tasks', { headers: { authorization: `Bearer ${other.json.token}` } });
   status(stillIn, 200);
 }));
+
+test('signing in rotates the session: the token sent with POST /sessions stops working, the new one works', () => withApp(async ({ signUp, anonymous, client }) => {
+  const ana = await signUp('ana@example.com');
+  const laptop = await anonymous('POST', '/sessions', credentials('ana@example.com'));
+  status(laptop, 201);
+  // The client still holds a token (planted, or left over from an earlier sign-in) and signs in again.
+  const res = await ana.api('POST', '/sessions', credentials('ana@example.com'));
+  status(res, 201);
+  assert.ok(typeof res.json?.token === 'string' && res.json.token !== ana.token, 'A sign-in must answer with a new token, never the one the request already carried.');
+  const old = await ana.api('GET', '/tasks');
+  if (old.status !== 401) assert.fail(`The token sent with POST /sessions still works after the sign-in (GET /tasks answered ${old.status}). End that session when the sign-in succeeds, so a token that existed before the sign-in (a planted one, in session fixation) is useless after it.`);
+  status(await client(res.json.token)('GET', '/tasks'), 200);
+  status(await client(laptop.json.token)('GET', '/tasks'), 200);
+}));
+
+test('a signed-out token stays dead after the same user signs in again', () => withApp(async ({ signUp, anonymous, client }) => {
+  const ana = await signUp('ana@example.com');
+  status(await ana.api('DELETE', '/sessions/current'), 204);
+  const again = await anonymous('POST', '/sessions', credentials('ana@example.com'));
+  status(again, 201);
+  assert.notEqual(again.json.token, ana.token, 'Signing in after a sign-out must create a new session, not bring the old one back.');
+  errorResponse(await ana.api('GET', '/tasks'), 401, 'unauthorized');
+  status(await client(again.json.token)('GET', '/tasks'), 200);
+}));

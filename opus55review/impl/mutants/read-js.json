@@ -1,0 +1,79 @@
+{
+ "course": "read-js",
+ "generatedAt": "2026-11-14T17:03:19.239Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 108,
+ "mutable": 13,
+ "mutants": 70,
+ "killed": 66,
+ "survived": 4,
+ "exercisesWithSurvivors": 2,
+ "byClass": {
+  "compare-flip": {
+   "generated": 19,
+   "survived": 2
+  },
+  "early-return-empty": {
+   "generated": 7,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 31,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 4,
+   "survived": 2
+  },
+  "early-return-first": {
+   "generated": 2,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 7,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "read-js/crud-logic/list-endpoints/fix-assignee-zero": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[field] < b[field]`",
+    "line": 23,
+    "diff": "    if (b[field] === null) return -1;\n-   return a[field] < b[field] ? -1 : 1;\n+   return a[field] <= b[field] ? -1 : 1;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `a[field] === null` and guard `b[field] === null` swapped",
+    "line": 21,
+    "diff": "    if (a[field] === b[field]) return a.id - b.id;\n-   if (a[field] === null) return 1;\n-   if (b[field] === null) return -1;\n+   if (b[field] === null) return -1;\n+   if (a[field] === null) return 1;\n    return a[field] < b[field] ? -1 : 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "read-js/crud-logic/list-endpoints/fix-nulls-last": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[field] < b[field]`",
+    "line": 23,
+    "diff": "    if (b[field] === null) return -1;\n-   return (a[field] < b[field] ? -1 : 1) * dir;\n+   return (a[field] <= b[field] ? -1 : 1) * dir;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `a[field] === null` and guard `b[field] === null` swapped",
+    "line": 21,
+    "diff": "    if (a[field] === b[field]) return a.id - b.id;\n-   if (a[field] === null) return 1;\n-   if (b[field] === null) return -1;\n+   if (b[field] === null) return -1;\n+   if (a[field] === null) return 1;\n    return (a[field] < b[field] ? -1 : 1) * dir;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 14
+}

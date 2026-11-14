@@ -1,4 +1,4 @@
-import { validationFailed } from './errors.js';
+import { badRequest, validationFailed } from './errors.js';
 import { decodeCursor } from './cursor.js';
 
 const STATUSES = ['todo', 'doing', 'done'];
@@ -18,7 +18,7 @@ function isRealDate(value) {
  */
 function checkFields(body, { titleRequired }) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    throw validationFailed([{ field: 'body', message: 'Send a JSON object.' }]);
+    throw badRequest([{ field: 'body', message: 'Send a JSON object.' }]);
   }
   const clean = {};
   const problems = [];
@@ -51,7 +51,7 @@ function checkFields(body, { titleRequired }) {
   return { clean, problems };
 }
 
-/** Returns a complete, trusted input for a new task, or throws a 400 listing every problem. */
+/** Returns a complete, trusted input for a new task, or throws a 422 listing every problem. */
 export function validateCreate(body) {
   const { clean, problems } = checkFields(body, { titleRequired: true });
   if (problems.length) throw validationFailed(problems);
@@ -72,7 +72,7 @@ export function validatePatch(body) {
   return { version: body.version, changes: clean };
 }
 
-/** Turns the query string of GET /tasks into trusted options for listTasks. */
+/** Turns the query string of GET /tasks into trusted options for listTasks. A query value that does not parse is a 400. */
 export function parseListQuery(query) {
   const problems = [];
   const oneOf = (field, allowed, fallback) => {
@@ -101,6 +101,6 @@ export function parseListQuery(query) {
     options.after = decodeCursor(query.cursor);
     if (!options.after) problems.push({ field: 'cursor', message: 'cursor is not valid. Pass the nextCursor value from the previous page unchanged.' });
   }
-  if (problems.length) throw validationFailed(problems);
+  if (problems.length) throw badRequest(problems);
   return options;
 }

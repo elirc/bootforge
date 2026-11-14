@@ -42,9 +42,9 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-children-prop',
       prompt: 'What does `<Wrapper><p>Hi</p><p>Yo</p></Wrapper>` pass to Wrapper?',
       options: [
-        'Props holding the two built p elements as children: `Wrapper({ children: [pHi, pYo] })`',
+        'Props with the built elements: `{ children: [pHi, pYo] }`',
         'The raw JSX text "<p>Hi</p><p>Yo</p>" for Wrapper to parse',
-        'Nothing — nested tags render automatically after Wrapper',
+        'Nothing; nested tags render automatically after Wrapper',
         'Two separate calls, `Wrapper({ children: pHi })` and `Wrapper({ children: pYo })`, one per child',
       ],
       answer: 0,
@@ -56,7 +56,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
       prompt: 'Besides children, can an element be passed in a regular prop, like `<Panel header={<h1>Hi</h1>} />`?',
       options: [
         'Yes, elements are plain values, so any prop can carry one',
-        'No: only the children prop may hold elements; other props must carry data',
+        'No, only the children prop may hold elements',
         'Only if the prop is named with a capital letter',
         'Only strings can be props',
       ],
@@ -82,9 +82,9 @@ Because elements are plain values, they can also travel through *any* prop, not 
       prompt: 'Inside Card, what does `<div className="card-body">{children}</div>` do with the children array?',
       options: [
         "Renders the caller's elements inside the card-body div, in order",
-        'Converts the children to a string of HTML',
+        "Converts the children to an HTML string and sets it as the div's text",
         'Renders the children right after the card-body div, as its siblings in the parent',
-        'Throws — arrays cannot be element children',
+        'Throws, because arrays cannot be element children',
       ],
       answer: 0,
       explanation:
@@ -93,80 +93,6 @@ Because elements are plain values, they can also travel through *any* prop, not 
     outputChildrenSlot,
     ...variants(
       [
-        {
-          slug: 'card-with-children',
-          fn: 'Card',
-          desc: "takes `{ title, children }` and returns `<div className=\"card\">` containing an `<h2>` with the title and a `<div className=\"card-body\">` whose children are exactly the given children array.",
-          cases: [
-            {
-              args: [{ title: 'Stats', children: [el('p', {}, ['42 users'])] }],
-              expect: el('div', { className: 'card' }, [
-                el('h2', {}, ['Stats']),
-                el('div', { className: 'card-body' }, [el('p', {}, ['42 users'])]),
-              ]),
-            },
-            {
-              args: [{ title: 'Empty', children: [] }],
-              expect: el('div', { className: 'card' }, [el('h2', {}, ['Empty']), el('div', { className: 'card-body' }, [])]),
-            },
-          ],
-          sol: code`
-            export function Card({ title, children }) {
-              return {
-                type: 'div',
-                props: { className: 'card' },
-                children: [
-                  { type: 'h2', props: {}, children: [title] },
-                  { type: 'div', props: { className: 'card-body' }, children },
-                ],
-              };
-            }
-          `,
-          hint: 'The children array plugs straight in as the card-body div\'s children.',
-          why: 'The signature container component: it owns the frame (card, title bar, body wrapper) and adopts whatever content arrives. Note `children` is used as-is — shorthand property syntax even lets you write `children` bare.',
-        },
-        {
-          slug: 'container',
-          fn: 'Container',
-          desc: "takes `{ children }` and simply wraps them: `<div className=\"container\">{children}</div>`.",
-          cases: [
-            {
-              args: [{ children: [el('h1', {}, ['Hi']), el('p', {}, ['There'])] }],
-              expect: el('div', { className: 'container' }, [el('h1', {}, ['Hi']), el('p', {}, ['There'])]),
-            },
-            { args: [{ children: ['just text'] }], expect: el('div', { className: 'container' }, ['just text']) },
-          ],
-          sol: code`
-            export function Container({ children }) {
-              return { type: 'div', props: { className: 'container' }, children };
-            }
-          `,
-          hint: 'One div, the children passed through untouched.',
-          why: 'The minimal wrapper — it exists purely to attach layout styling around arbitrary content. Dozens of these (Container, Stack, Row, Spacer) make up real design systems; all of them are this three-liner with different classNames.',
-        },
-        {
-          slug: 'section-heading',
-          fn: 'Section',
-          desc: "takes `{ heading, children }` and returns a `section` element whose first child is `<h3>{heading}</h3>` followed by **all the children at the same level** (not wrapped): use `[h3element, ...children]`.",
-          cases: [
-            {
-              args: [{ heading: 'Notes', children: [el('p', {}, ['a']), el('p', {}, ['b'])] }],
-              expect: el('section', {}, [el('h3', {}, ['Notes']), el('p', {}, ['a']), el('p', {}, ['b'])]),
-            },
-            { args: [{ heading: 'Empty', children: [] }], expect: el('section', {}, [el('h3', {}, ['Empty'])]) },
-          ],
-          sol: code`
-            export function Section({ heading, children }) {
-              return {
-                type: 'section',
-                props: {},
-                children: [{ type: 'h3', props: {}, children: [heading] }, ...children],
-              };
-            }
-          `,
-          hint: 'Spread: [headingElement, ...children].',
-          why: 'Contrast with Card: here children are spread as *siblings* of the heading rather than nested in a wrapper. Whether to wrap or splice is a layout decision, and spread syntax makes the splice explicit.',
-        },
         {
           slug: 'list-wraps-items',
           fn: 'List',
@@ -191,25 +117,6 @@ Because elements are plain values, they can also travel through *any* prop, not 
           why: 'Components can transform children, not only place them — here enforcing the ul>li invariant so callers never ship invalid list markup. children.map is legitimate because children is just an array.',
         },
         {
-          slug: 'toolbar',
-          fn: 'Toolbar',
-          desc: "takes `{ children }` and returns `<div className=\"toolbar\" role=\"toolbar\">{children}</div>` (both props present).",
-          cases: [
-            {
-              args: [{ children: [el('button', {}, ['Save'])] }],
-              expect: el('div', { className: 'toolbar', role: 'toolbar' }, [el('button', {}, ['Save'])]),
-            },
-            { args: [{ children: [] }], expect: el('div', { className: 'toolbar', role: 'toolbar' }, []) },
-          ],
-          sol: code`
-            export function Toolbar({ children }) {
-              return { type: 'div', props: { className: 'toolbar', role: 'toolbar' }, children };
-            }
-          `,
-          hint: 'Two fixed props, pass-through children.',
-          why: 'Wrappers are where cross-cutting concerns live: every Toolbar in the app gets the accessibility role for free because the one component sets it. Centralizing such details is a quiet superpower of composition.',
-        },
-        {
           slug: 'panel-slots',
           fn: 'Panel',
           desc: "takes `{ header, children }` where `header` is itself an **element** (a slot), returning `<div className=\"panel\">` with two children: `<div className=\"panel-header\">` containing the header element, and `<div className=\"panel-body\">` containing the children.",
@@ -219,6 +126,13 @@ Because elements are plain values, they can also travel through *any* prop, not 
               expect: el('div', { className: 'panel' }, [
                 el('div', { className: 'panel-header' }, [el('h1', {}, ['Hi'])]),
                 el('div', { className: 'panel-body' }, [el('p', {}, ['body'])]),
+              ]),
+            },
+            {
+              args: [{ header: el('h2', {}, ['Stats']), children: [el('p', {}, ['3 open']), el('p', {}, ['1 late'])] }],
+              expect: el('div', { className: 'panel' }, [
+                el('div', { className: 'panel-header' }, [el('h2', {}, ['Stats'])]),
+                el('div', { className: 'panel-body' }, [el('p', {}, ['3 open']), el('p', {}, ['1 late'])]),
               ]),
             },
           ],
@@ -238,59 +152,6 @@ Because elements are plain values, they can also travel through *any* prop, not 
           why: 'Two slots, two conventions: named element props (header) arrive as single elements and need [wrapping]; children is already an array. Multi-slot components like this are how page templates expose their regions.',
         },
         {
-          slug: 'two-column',
-          fn: 'TwoColumn',
-          desc: "takes `{ left, right }` (both single elements) and returns `<div className=\"cols\">` with `<div className=\"col-left\">` holding left and `<div className=\"col-right\">` holding right.",
-          cases: [
-            {
-              args: [{ left: el('nav', {}, ['menu']), right: el('main', {}, ['content']) }],
-              expect: el('div', { className: 'cols' }, [
-                el('div', { className: 'col-left' }, [el('nav', {}, ['menu'])]),
-                el('div', { className: 'col-right' }, [el('main', {}, ['content'])]),
-              ]),
-            },
-          ],
-          sol: code`
-            export function TwoColumn({ left, right }) {
-              return {
-                type: 'div',
-                props: { className: 'cols' },
-                children: [
-                  { type: 'div', props: { className: 'col-left' }, children: [left] },
-                  { type: 'div', props: { className: 'col-right' }, children: [right] },
-                ],
-              };
-            }
-          `,
-          hint: 'Two named slots, each wrapped in its column div.',
-          why: 'When position matters (left vs right), named props beat children — an array cannot say which element goes where. Rule of thumb: children for "a flow of content", named slots for "specific places".',
-        },
-        {
-          slug: 'labeled-field',
-          fn: 'Labeled',
-          desc: "takes `{ label, children }` and returns `<div className=\"field\">` with `<span className=\"label\">{label}</span>` followed by the children spread at the same level.",
-          cases: [
-            {
-              args: [{ label: 'Name', children: [el('input', { id: 'n' }, [])] }],
-              expect: el('div', { className: 'field' }, [
-                el('span', { className: 'label' }, ['Name']),
-                el('input', { id: 'n' }, []),
-              ]),
-            },
-          ],
-          sol: code`
-            export function Labeled({ label, children }) {
-              return {
-                type: 'div',
-                props: { className: 'field' },
-                children: [{ type: 'span', props: { className: 'label' }, children: [label] }, ...children],
-              };
-            }
-          `,
-          hint: 'Same spread pattern as Section.',
-          why: 'A form-row wrapper: the label is the component\'s own contribution, the control is whatever the caller nests. Every form library you will meet has this exact component under some name.',
-        },
-        {
           slug: 'modal-three-slots',
           fn: 'Modal',
           desc: "takes `{ title, children, footer }` (footer is an element) and returns `<div className=\"modal\">` containing: `<div className=\"modal-title\">` with the title string, `<div className=\"modal-body\">` with the children, and `<div className=\"modal-footer\">` with the footer element.",
@@ -301,6 +162,14 @@ Because elements are plain values, they can also travel through *any* prop, not 
                 el('div', { className: 'modal-title' }, ['Confirm']),
                 el('div', { className: 'modal-body' }, [el('p', {}, ['Sure?'])]),
                 el('div', { className: 'modal-footer' }, [el('button', {}, ['OK'])]),
+              ]),
+            },
+            {
+              args: [{ title: 'Delete task', children: [el('p', {}, ['This cannot be undone.'])], footer: el('button', {}, ['Delete']) }],
+              expect: el('div', { className: 'modal' }, [
+                el('div', { className: 'modal-title' }, ['Delete task']),
+                el('div', { className: 'modal-body' }, [el('p', {}, ['This cannot be undone.'])]),
+                el('div', { className: 'modal-footer' }, [el('button', {}, ['Delete'])]),
               ]),
             },
           ],
@@ -338,76 +207,6 @@ Because elements are plain values, they can also travel through *any* prop, not 
           `,
           hint: 'Array(times).fill(child).',
           why: 'Because elements are values, the SAME element object can appear many times in a tree — descriptions are cheap and shareable (star ratings, skeleton rows). Try that with live DOM nodes and they would physically move; descriptions just repeat.',
-        },
-        {
-          slug: 'highlight-wrapper',
-          fn: 'Highlight',
-          desc: "the smallest possible wrapper: takes `{ children }` and returns `<mark className=\"hl\">{children}</mark>`.",
-          cases: [
-            { args: [{ children: ['important'] }], expect: el('mark', { className: 'hl' }, ['important']) },
-            {
-              args: [{ children: ['see ', el('b', {}, ['this'])] }],
-              expect: el('mark', { className: 'hl' }, ['see ', el('b', {}, ['this'])]),
-            },
-          ],
-          sol: code`
-            export function Highlight({ children }) {
-              return { type: 'mark', props: { className: 'hl' }, children };
-            }
-          `,
-          hint: 'One element, children passed through.',
-          why: 'Even a one-element wrapper earns its keep by naming an idea: `<Highlight>` reads better than a bare mark with a class, and restyling every highlight later is a one-file change.',
-        },
-        {
-          slug: 'fieldset-legend',
-          fn: 'Fieldset',
-          desc: "takes `{ legend, children }` and returns a `fieldset` element whose first child is `<legend>[legend]</legend>` followed by the children spread at the same level.",
-          cases: [
-            {
-              args: [{ legend: 'Shipping', children: [el('input', { id: 'addr' }, [])] }],
-              expect: el('fieldset', {}, [el('legend', {}, ['Shipping']), el('input', { id: 'addr' }, [])]),
-            },
-            { args: [{ legend: 'Empty', children: [] }], expect: el('fieldset', {}, [el('legend', {}, ['Empty'])]) },
-          ],
-          sol: code`
-            export function Fieldset({ legend, children }) {
-              return {
-                type: 'fieldset',
-                props: {},
-                children: [{ type: 'legend', props: {}, children: [legend] }, ...children],
-              };
-            }
-          `,
-          hint: 'legend element first, then spread the children.',
-          why: 'Semantically correct form grouping, packaged: fieldset/legend is easy to forget and easy to get wrong, so the wrapper bakes it in. Composition is also how accessibility patterns get reused instead of re-remembered.',
-        },
-        {
-          slug: 'media-object',
-          fn: 'Media',
-          desc: "the classic media-object layout: takes `{ image, children }` and returns `<div className=\"media\">` with `<div className=\"media-img\">` holding the image element and `<div className=\"media-content\">` holding the children.",
-          cases: [
-            {
-              args: [{ image: el('img', { src: '/a.png' }, []), children: [el('p', {}, ['text'])] }],
-              expect: el('div', { className: 'media' }, [
-                el('div', { className: 'media-img' }, [el('img', { src: '/a.png' }, [])]),
-                el('div', { className: 'media-content' }, [el('p', {}, ['text'])]),
-              ]),
-            },
-          ],
-          sol: code`
-            export function Media({ image, children }) {
-              return {
-                type: 'div',
-                props: { className: 'media' },
-                children: [
-                  { type: 'div', props: { className: 'media-img' }, children: [image] },
-                  { type: 'div', props: { className: 'media-content' }, children },
-                ],
-              };
-            }
-          `,
-          hint: 'One element slot + children, each in its wrapper div.',
-          why: 'The "image beside content" pattern predates React by a decade (OOCSS\'s media object) — composition just made it a one-function reusable. Slot for the fixed part, children for the flexible part.',
         },
       ],
       (p) =>

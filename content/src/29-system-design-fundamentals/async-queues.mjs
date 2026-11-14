@@ -31,7 +31,7 @@ A queue buys you three things:
 2. **Burst absorption.** A flash sale producing 5,000 jobs in a second can be drained over a minute by workers that handle 100 per second.
 3. **Independent scaling.** You add consumers when the backlog grows, without touching the web tier.
 
-In **Events, Queues & Real-Time Apps** (course 27, the *retries-dlq* lesson) you built a single-process job queue with retries, backoff and a dead-letter list. Here we zoom out: what happens to the *queue as a whole* when work arrives faster than it leaves? All queues in this lesson are **simulations**: plain arrays and objects stepping through discrete ticks, standing in for SQS, RabbitMQ or a Redis list.
+**Background Jobs** (later in the path) builds one queue in depth: leases, workers, retries with backoff and a dead-letter queue. Here we zoom out: what happens to the *queue as a whole* when work arrives faster than it leaves? All queues in this lesson are **simulations**: plain arrays and objects stepping through discrete ticks, standing in for SQS, RabbitMQ or a Redis list.
 
 ### The fluid model: depth grows by (arrival - service)
 
@@ -79,15 +79,15 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
       slug: 'quiz-why-queue',
       prompt: 'A checkout handler calls the email provider synchronously and the provider has 2-second stalls. Which benefit does moving the email into a work queue provide?',
       options: [
-        'Checkout latency no longer includes the provider latency, and provider outages no longer fail checkouts',
-        'Emails are guaranteed to be delivered exactly once',
+        'Checkout stops waiting on, or failing with, the provider',
+        'Emails are guaranteed to be delivered exactly once, in order',
         'The email provider becomes faster',
         'The queue removes the need for retries',
       ],
       answer: 0,
       hints: ['What does the handler wait for after the change?'],
       explanation:
-        'The handler now only writes a job record, so the provider is off the request path: slow or failing sends affect the workers, not the customer. A queue does not make delivery exactly-once (it is at-least-once, so consumers must be idempotent) and the workers still need retries with backoff, as in course 27.',
+        'The handler now only writes a job record, so the provider is off the request path: slow or failing sends affect the workers, not the customer. A queue does not make delivery exactly-once (it is at-least-once, so consumers must be idempotent) and the workers still need retries with backoff.',
       skills: ['system-design', 'event-driven'],
     }),
     quiz({
@@ -105,9 +105,9 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
       slug: 'quiz-full-policy',
       prompt: 'A bounded queue feeds a payment-capture worker. When the queue is full, which policy is appropriate?',
       options: [
-        'Reject new captures with a retryable error so the producer slows down and nothing is silently lost',
+        'Reject with a retryable error (back-pressure)',
         'Drop the oldest capture to make room for the newest',
-        'Drop the newest capture silently',
+        'Drop the newest capture and log a warning for finance',
         'Grow the queue without limit',
       ],
       answer: 0,
@@ -155,49 +155,9 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
     ...drills(
       [
         {
-          slug: 'depth-over-time',
-          title: 'Backlog depth per tick',
-          reviewOf: `${C}/queues-backpressure/queue-sim-challenge`,
-          prompt: code`
-            Use the fluid queue model from the lesson. Export \`depthOverTime(arrivals, serviceRate, initialDepth = 0)\`.
-            \`arrivals[i]\` jobs arrive in tick i and the consumers finish up to \`serviceRate\` jobs per tick.
-            Return an array with the backlog after each tick: \`depth = max(0, depth + arrivals[i] - serviceRate)\`, starting from \`initialDepth\`.
-          `,
-          starter: starter('depthOverTime(arrivals, serviceRate, initialDepth = 0)'),
-          sol: 'export function depthOverTime(arrivals, serviceRate, initialDepth = 0) {\n  let depth = initialDepth;\n  return arrivals.map((a) => {\n    depth = Math.max(0, depth + a - serviceRate);\n    return depth;\n  });\n}',
-          tests: [
-            t('burst then drain', "assert.equal(typeof mod.depthOverTime, 'function', 'export depthOverTime'); assert.deepStrictEqual(mod.depthOverTime([5, 5, 5, 0, 0], 3), [2, 4, 6, 3, 0]);"),
-            t('never negative', 'assert.deepStrictEqual(mod.depthOverTime([0, 1, 9, 0], 4), [0, 0, 5, 1]);'),
-            t('starts from an existing backlog', 'assert.deepStrictEqual(mod.depthOverTime([2, 2, 2], 5, 10), [7, 4, 1]);'),
-            t('arrival above service grows forever', 'assert.deepStrictEqual(mod.depthOverTime([6, 6, 6, 6], 5), [1, 2, 3, 4]);'),
-          ],
-          hints: ['Keep a running depth and map each tick to the new value.', 'Clamp with Math.max(0, ...).'],
-          why: 'This one-line recurrence is the back-of-envelope model behind every queue dashboard: backlog grows by the excess of arrivals over service and drains at the spare capacity. It ignores per-job details that the challenge simulates (worker counts, service time, capacity limits), which is why it makes a good quick estimate and a good review of the same idea.',
-          skills: ['capacity-estimation', 'queues'],
-        },
-        {
-          slug: 'consumers-needed',
-          title: 'How many consumers? (Little\'s law)',
-          prompt: code`
-            Export \`consumersNeeded(arrivalPerSec, serviceMs, targetUtilization)\`.
-            By Little's law, the average number of busy consumers is \`arrivalPerSec * serviceMs / 1000\`. To keep each consumer busy at most \`targetUtilization\` (0 < u <= 1) of the time, you need \`ceil(busy / targetUtilization)\` consumers.
-            Return \`{ busy, consumers }\`.
-          `,
-          starter: starter('consumersNeeded(arrivalPerSec, serviceMs, targetUtilization)'),
-          sol: 'export function consumersNeeded(arrivalPerSec, serviceMs, targetUtilization) {\n  const busy = (arrivalPerSec * serviceMs) / 1000;\n  return { busy, consumers: Math.ceil(busy / targetUtilization) };\n}',
-          tests: [
-            t('headroom rounds up', "assert.equal(typeof mod.consumersNeeded, 'function', 'export consumersNeeded'); assert.deepStrictEqual(mod.consumersNeeded(200, 50, 0.7), { busy: 10, consumers: 15 });"),
-            t('full utilization', 'assert.deepStrictEqual(mod.consumersNeeded(100, 20, 1), { busy: 2, consumers: 2 });'),
-            t('exact division', 'assert.deepStrictEqual(mod.consumersNeeded(90, 100, 0.75), { busy: 9, consumers: 12 });'),
-            t('no traffic', 'assert.deepStrictEqual(mod.consumersNeeded(0, 300, 0.5), { busy: 0, consumers: 0 });'),
-          ],
-          hints: ['Convert serviceMs to seconds before multiplying by the rate.', 'Divide by the utilization target, then Math.ceil.'],
-          why: 'Little\'s law turns a rate and a duration into a concurrency number. The utilization target adds headroom: at 100% utilization any burst grows the queue, so teams commonly plan for 60-75%. Rounding up matters because you cannot run 14.3 workers.',
-          skills: ['capacity-estimation', 'scalability'],
-        },
-        {
           slug: 'bounded-queue',
           title: 'A bounded queue with a full policy',
+          reviewOf: `${C}/queues-backpressure/queue-sim-challenge`,
           prompt: code`
             Export \`createBoundedQueue(capacity, policy)\` where \`policy\` is \`'reject'\` or \`'drop-oldest'\` (throw an Error for anything else).
             It returns \`{ offer(item), take(), size() }\`:
@@ -219,26 +179,6 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
           skills: ['reliability', 'queues'],
         },
         {
-          slug: 'drain-time',
-          title: 'How long until the backlog drains?',
-          prompt: code`
-            After an outage a queue holds a backlog. Export \`drainTime({ backlog, arrivalPerSec, consumers, perConsumerPerSec })\`.
-            The consumers together finish \`consumers * perConsumerPerSec\` jobs per second while new jobs keep arriving at \`arrivalPerSec\`.
-            Return the whole number of seconds until the backlog reaches 0: \`ceil(backlog / (capacity - arrivalPerSec))\`. Return \`0\` when the backlog is already 0, and \`null\` when capacity does not exceed arrivals (it never drains).
-          `,
-          starter: starter('drainTime({ backlog, arrivalPerSec, consumers, perConsumerPerSec })'),
-          sol: 'export function drainTime({ backlog, arrivalPerSec, consumers, perConsumerPerSec }) {\n  if (backlog <= 0) return 0;\n  const spare = consumers * perConsumerPerSec - arrivalPerSec;\n  if (spare <= 0) return null;\n  return Math.ceil(backlog / spare);\n}',
-          tests: [
-            t('spare capacity drains it', "assert.equal(typeof mod.drainTime, 'function', 'export drainTime'); assert.equal(mod.drainTime({ backlog: 36000, arrivalPerSec: 100, consumers: 4, perConsumerPerSec: 40 }), 600);"),
-            t('rounds up partial seconds', 'assert.equal(mod.drainTime({ backlog: 10, arrivalPerSec: 1, consumers: 1, perConsumerPerSec: 4 }), 4);'),
-            t('never drains', 'assert.equal(mod.drainTime({ backlog: 5, arrivalPerSec: 50, consumers: 2, perConsumerPerSec: 25 }), null);'),
-            t('empty backlog', 'assert.equal(mod.drainTime({ backlog: 0, arrivalPerSec: 50, consumers: 1, perConsumerPerSec: 1 }), 0);'),
-          ],
-          hints: ['Only the spare capacity (capacity minus arrivals) reduces the backlog.', 'Handle the zero-backlog case before checking spare capacity.'],
-          why: 'This is the question every incident channel asks after a consumer outage: "when will we be caught up?" The answer depends on spare capacity, not total capacity: 160 jobs/s of workers facing 100 jobs/s of new traffic only shrink the backlog by 60 per second. If spare capacity is zero you must add consumers, because waiting will not help.',
-          skills: ['capacity-estimation'],
-        },
-        {
           slug: 'visibility-queue',
           title: 'Acks and visibility timeouts',
           prompt: code`
@@ -247,7 +187,7 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
             - A hidden message becomes visible again once \`now() >= hiddenUntil\` (the consumer crashed or was too slow).
             - \`ack(id)\` deletes the message and returns \`true\`, or \`false\` if it is unknown or already acked.
             - \`size()\` counts all unacked messages, hidden or not.
-            This is the queue-level view of the ack step you met in course 27 (*retries-dlq*), where a job was only removed after its handler succeeded.
+            This is the queue-level view of the ack step: a job is only removed after its handler succeeded.
           `,
           starter: starter('createVisibilityQueue({ visibilityMs, now })'),
           sol: 'export function createVisibilityQueue({ visibilityMs, now }) {\n  const msgs = [];\n  return {\n    send(id, body) {\n      msgs.push({ id, body, receiveCount: 0, hiddenUntil: 0 });\n    },\n    receive() {\n      const m = msgs.find((x) => now() >= x.hiddenUntil);\n      if (!m) return null;\n      m.receiveCount++;\n      m.hiddenUntil = now() + visibilityMs;\n      return { id: m.id, body: m.body, receiveCount: m.receiveCount };\n    },\n    ack(id) {\n      const i = msgs.findIndex((x) => x.id === id);\n      if (i === -1) return false;\n      msgs.splice(i, 1);\n      return true;\n    },\n    size: () => msgs.length,\n  };\n}',
@@ -401,43 +341,37 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
 
 const deliveryOutbox = lesson(
   'delivery-outbox',
-  'Outbox, Idempotent Consumers and Fan-out',
+  'Reliable Events and Fan-out: the Design View',
   `
-## The dual-write problem
+## Reliable events: the design view
 
-A service that saves an order and then publishes an \`order.placed\` event performs two writes to two different systems:
+**Recap.** A handler that saves a row and then publishes an event can crash between the two writes, so the **transactional outbox** writes the event as a row in the same database transaction and a relay publishes it afterwards, at least once, which makes every consumer responsible for being idempotent. You build both halves hands-on in **Background Jobs** ([Transactional outbox](/lesson/background-jobs/outbox-observability/transactional-outbox), [Idempotent handlers](/lesson/background-jobs/retries-failures/idempotent-handlers)); here you place them on a system diagram and put a price on them.
+
+### Where the outbox sits on the diagram
 
 \`\`\`text
-await db.insert(order);          // write 1: database
-await broker.publish(event);     // write 2: message broker
+client -> Orders API -> Orders DB (order row + outbox row, one transaction)
+                          |
+                          v  (relay polls unsent rows)
+                        Relay -> Broker -> Warehouse worker -> Inventory DB (effect + processed id)
+                                       -> Email worker -> Email provider
 \`\`\`
 
-If the process crashes between the two lines, the order exists but nobody hears about it: no email, no warehouse pick. Swap the order and a crash leaves an event for an order that was never saved. There is no transaction that spans a database and a broker.
+Three things to check on any diagram that publishes events:
 
-### The transactional outbox
+1. **No arrow from the API to the broker.** The only path from a request to the broker goes through the saved row. An API that publishes directly has the dual-write bug, whatever the code says.
+2. **The relay is its own box** (or a worker), so a slow broker never slows a request.
+3. **Every consumer that changes state owns a store** where it records processed message ids in the same transaction as the effect.
 
-The fix is to make both writes go to **one** system. In the same database transaction as the order, insert a row into an \`outbox\` table. A separate **relay** process reads unsent outbox rows, publishes them, and marks them sent. You practiced the transaction half of this in **SQL & Data Modeling** (course 11) and **Advanced SQL** (course 21, *transactions*); here it becomes the backbone of reliable messaging. The examples use a real in-memory \`node:sqlite\` database; the broker is a simulated \`publish\` function.
+### What it costs
 
-\`\`\`js
-function placeOrder(db, order) {
-  db.exec('BEGIN');
-  try {
-    db.prepare('INSERT INTO orders (id, total) VALUES (?, ?)').run(order.id, order.total);
-    db.prepare('INSERT INTO outbox (event) VALUES (?)')
-      .run(JSON.stringify({ type: 'order.placed', orderId: order.id }));
-    db.exec('COMMIT');          // both rows, or neither
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
-\`\`\`
+The outbox is cheap but not free, and an interviewer will ask:
 
-Line by line: \`BEGIN\` opens the transaction; the two inserts either both become visible at \`COMMIT\` or, if anything throws (say, a duplicate order id), \`ROLLBACK\` erases both. The relay can crash too: if it publishes and dies before marking the row sent, it will publish the same row again after restart. So the outbox gives you **at-least-once** delivery, never exactly-once.
-
-### Idempotent consumers
-
-Because duplicates are normal, consumers must be **idempotent**: processing a message twice has the same effect as once. In course 27 (*delivery-guarantees*) you wrapped a handler in \`makeIdempotent\`, which remembered processed message ids; in **API Design** (*idempotency-etags*) clients sent an \`Idempotency-Key\` so a retried POST did not create two resources. Same idea, server side: record the message id **in the same transaction as the effect**, so "applied" and "remembered" can never disagree.
+- **One extra insert per business write**, inside a transaction you already have.
+- **Lag**: events leave seconds (the relay's poll interval) after the commit, so "send the receipt" is never instant.
+- **Table growth**: 500 orders/s is about 43 million outbox rows a day. Delete sent rows in batches or partition the table by day.
+- **Duplicates**: the relay can publish a row twice after a crash, so every consumer must be idempotent.
+- **Ordering**: one relay keeps commit order; several parallel relays only keep order per key (for example per order id).
 
 ### Fan-out on write vs fan-out on read
 
@@ -450,9 +384,9 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
 
 ### Common mistakes
 
-- Publishing to the broker inside the database transaction: a rollback cannot un-send the message.
-- Marking an outbox row sent **before** publishing; a crash then loses the event for good.
-- Remembering processed ids in memory or in a separate write from the effect, so a crash between them causes a double effect or a lost one.
+- Drawing the API publishing straight to the broker "and also" writing the database.
+- Forgetting the relay's lag when a requirement says "immediately".
+- Letting the outbox table grow forever.
 - Assuming "exactly-once delivery" from a broker setting instead of designing idempotent effects.
 - Choosing fan-out on write without estimating the follower-count tail.
 `,
@@ -461,7 +395,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
       slug: 'quiz-dual-write',
       prompt: 'A handler runs `await db.insert(order)` and then `await broker.publish(orderPlaced)`. The process crashes between the two calls. What is the result?',
       options: [
-        'The order is saved but no event is ever published, so downstream services never learn about it',
+        'The order is saved, but no event is ever sent',
         'The database automatically rolls back the order',
         'The broker publishes the event when the process restarts',
         'Nothing is saved, because the two calls form one transaction',
@@ -476,7 +410,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
       slug: 'quiz-idempotent-consumer',
       prompt: 'An outbox relay delivers at least once. Which consumer design makes a "credit the wallet" handler safe against duplicates?',
       options: [
-        'In one transaction, check a processed-messages table for the message id, apply the credit, and insert the id',
+        'One transaction: check the id, apply the credit, record the id',
         'Ask the broker for exactly-once delivery and credit on every message',
         'Keep processed ids in an in-memory Set in the consumer process',
         'Apply the credit, then insert the message id in a separate later transaction',
@@ -492,7 +426,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
       slug: 'quiz-celebrity-fanout',
       prompt: 'Most users have about 200 followers, but a few accounts have 20 million. Which timeline design is common in practice?',
       options: [
-        'Fan-out on write for normal accounts, and fan-out on read (merged in at read time) for the very large accounts',
+        'Push for normal accounts, pull for the very large ones',
         'Fan-out on write for everyone, since reads must be fast',
         'Fan-out on read for everyone, since writes must be cheap',
         'Store one global timeline and filter it per user',
@@ -567,7 +501,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
           title: 'An idempotent consumer wrapper',
           reviewOf: `${C}/delivery-outbox/exactly-once-effects-challenge`,
           prompt: code`
-            In course 27 (*delivery-guarantees*) you wrote \`makeIdempotent(handler)\`: it remembered processed message ids and skipped repeats. Build the consumer-side version with a reportable outcome.
+            An idempotent consumer remembers processed message ids and skips repeats. Build the consumer-side wrapper with a reportable outcome.
             Export \`createIdempotentConsumer(handler)\` returning \`{ process(msg), processedIds() }\`. Each \`msg\` has a string \`id\`.
             - \`process\` calls \`handler(msg)\` the first time an id is seen and returns \`{ status: 'processed', result }\` with the handler's return value.
             - For a repeated id it does **not** call the handler and returns \`{ status: 'duplicate' }\`.
@@ -626,27 +560,6 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
           hints: ['SELECT ... WHERE sent = 0 ORDER BY id LIMIT ?', 'await publish first, then run the UPDATE.', 'Use try/catch around publish and break on failure.'],
           why: 'Publish-then-mark is what makes the relay at-least-once: a crash after publish but before the UPDATE republishes the row later, which is a duplicate, never a loss. Mark-then-publish would be at-most-once and could lose events. Stopping at the first failure preserves order for the rows that follow.',
           skills: ['event-driven', 'outbox'],
-        },
-        {
-          slug: 'feed-cost',
-          title: 'Fan-out cost estimate',
-          prompt: code`
-            Export \`feedCost({ postsPerDay, avgFollowers, timelineReadsPerDay, avgFollowees })\`. Return
-            \`{ pushWrites, pullFetches, cheaper }\` where
-            - \`pushWrites = postsPerDay * avgFollowers\` (fan-out on write: one timeline insert per follower per post),
-            - \`pullFetches = timelineReadsPerDay * avgFollowees\` (fan-out on read: one per-author fetch per followee per timeline read),
-            - \`cheaper\` is \`'push'\` if \`pushWrites < pullFetches\`, \`'pull'\` if greater, and \`'tie'\` if equal.
-          `,
-          starter: starter('feedCost({ postsPerDay, avgFollowers, timelineReadsPerDay, avgFollowees })'),
-          sol: "export function feedCost({ postsPerDay, avgFollowers, timelineReadsPerDay, avgFollowees }) {\n  const pushWrites = postsPerDay * avgFollowers;\n  const pullFetches = timelineReadsPerDay * avgFollowees;\n  const cheaper = pushWrites < pullFetches ? 'push' : pushWrites > pullFetches ? 'pull' : 'tie';\n  return { pushWrites, pullFetches, cheaper };\n}",
-          tests: [
-            t('read-heavy favors push', "assert.equal(typeof mod.feedCost, 'function', 'export feedCost'); assert.deepStrictEqual(mod.feedCost({ postsPerDay: 1000000, avgFollowers: 200, timelineReadsPerDay: 50000000, avgFollowees: 200 }), { pushWrites: 200000000, pullFetches: 10000000000, cheaper: 'push' });"),
-            t('celebrity-heavy favors pull', "assert.deepStrictEqual(mod.feedCost({ postsPerDay: 100, avgFollowers: 5000000, timelineReadsPerDay: 1000, avgFollowees: 50 }), { pushWrites: 500000000, pullFetches: 50000, cheaper: 'pull' });"),
-            t('tie', "assert.deepStrictEqual(mod.feedCost({ postsPerDay: 10, avgFollowers: 10, timelineReadsPerDay: 20, avgFollowees: 5 }).cheaper, 'tie');"),
-          ],
-          hints: ['Two multiplications and a three-way comparison.'],
-          why: 'Typical social apps read timelines far more often than people post, so pre-computing timelines (push) wins on total work even though each post costs many writes. A small number of accounts with millions of followers flips the result for those accounts, which is the motivation for the hybrid design in the quiz.',
-          skills: ['capacity-estimation', 'fan-out'],
         },
         {
           slug: 'push-feed',
@@ -793,7 +706,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
         'The credit UPDATE reports .changes; 0 changes means the destination does not exist.',
       ],
       explanation:
-        'This is the database-backed version of the idempotent consumer: the processed-id insert and the balance updates commit together, so a redelivery either finds the id (and does nothing) or finds no trace of an earlier attempt (and runs cleanly). Rolling back on every error keeps failures retryable, which is what at-least-once delivery needs. The unknown-account test proves atomicity: the debit had already run when the error was detected, and ROLLBACK undid it. The transactions are those of course 11 and 21; the idempotency is the message-id dedupe from course 27, made crash-safe by storing it in the same transaction.',
+        'This is the database-backed version of the idempotent consumer: the processed-id insert and the balance updates commit together, so a redelivery either finds the id (and does nothing) or finds no trace of an earlier attempt (and runs cleanly). Rolling back on every error keeps failures retryable, which is what at-least-once delivery needs. The unknown-account test proves atomicity: the debit had already run when the error was detected, and ROLLBACK undid it. The transactions are those of SQL & Data Modeling; the idempotency is a message-id dedupe, made crash-safe by storing it in the same transaction.',
       skills: ['idempotency', 'sql-transactions'],
     }),
   ]

@@ -1,0 +1,43 @@
+// The 45-minute framework (course 54, "The framework and the clock") and the six follow-up answer
+// structures (course 61). content/mocks/build.mjs writes this to content/mocks/framework.json.
+
+export default {
+  phases: [
+    { id: 'requirements', title: 'Requirements', minutes: 5, short: 3,
+      prompt: 'Turn the prompt into a short spec: the core actions, what is out of scope, and the non-functional targets. Ask the questions that would change the design, then state your assumptions.',
+      notes: 'Functional list, non-functional targets, out of scope, assumptions.' },
+    { id: 'estimates', title: 'Estimates', minutes: 5, short: 2,
+      prompt: 'Size it: peak rate, storage, and the one number that decides a design choice. Say what that number decides.',
+      notes: 'Peak QPS, storage, bandwidth, and what each number decides.' },
+    { id: 'api', title: 'API', minutes: 5, short: 3,
+      prompt: 'Name three to six endpoints or events with their key fields. Say which ones must be idempotent.',
+      notes: 'Endpoints or events, key fields, idempotency.' },
+    { id: 'data-model', title: 'Data model', minutes: 5, short: 3,
+      prompt: 'Tables or documents, their keys, the main index, and the uniqueness rule that protects correctness.',
+      notes: 'Tables, keys, indexes, unique constraints.' },
+    { id: 'high-level', title: 'High-level design', minutes: 10, short: 6,
+      prompt: 'Draw the main write path and read path. Mark which arrows are sync and which are async, and where data is stored first.',
+      notes: 'Boxes and arrows for the write and read paths (use the diagram).' },
+    { id: 'deep-dives', title: 'Deep dive', minutes: 10, short: 6,
+      prompt: 'Pick the hardest part and go deep: the mechanism, its numbers, and how it fails. Expect the interviewer to push.',
+      notes: 'One or two hard components in detail.' },
+    { id: 'wrap-up', title: 'Wrap-up', minutes: 5, short: 2,
+      prompt: 'Close out: bottlenecks, failure modes, what you would do next, and what you deliberately skipped.',
+      notes: 'Bottlenecks, failure modes, next steps, what you skipped.' },
+  ],
+  overBudget: 'You are over the {phase} budget. Say what you are parking, then move on.',
+  structures: {
+    scale: { title: '"What happens at 10x?"', course: 'design-follow-ups/scale/growth-stages',
+      steps: ['Restate today\'s numbers per component', 'Multiply and find the first wall (about 70% utilization, including connections and fan-out)', 'Name the cheapest lever and its cost', 'Say what saturates next', 'Say what you would not do yet, and the trigger metric'] },
+    whale: { title: '"What about your biggest customer?"', course: 'design-follow-ups/scale/whale-tenant',
+      steps: ['Detect it: per-tenant share, not totals', 'Protect the neighbours today: per-tenant limits and concurrency caps', 'Place it: dedicated shard or cell, or rebalance around it', 'Move it live: copy, catch up, short freeze, flip, with numbers', 'Treat isolation as a product and contract decision too'] },
+    failure: { title: '"What if this dies, and when it comes back?"', course: 'design-follow-ups/failure/failure-mode-walk',
+      steps: ['Walk each dependency as dead, slow and wrong', 'For each: how you detect it, what the user sees, the mitigation', 'Rank what to discuss first', 'Check timeouts and retries along the chain', 'Plan the recovery: backlog drain time, reconnect herd, cold caches'] },
+    correctness: { title: '"How do you know the data is right?"', course: 'design-follow-ups/correctness/invariants-repair',
+      steps: ['State the invariants out loud', 'Enforce what the database can (UNIQUE, CHECK, foreign keys)', 'Check the rest continuously and reconcile against external systems', 'Repair safely: classify, cap, make repairs idempotent and audited', 'For "exactly-once": delivery is at-least-once, the effect is made exactly-once by dedupe'] },
+    change: { title: '"How would you roll it out and test it?"', course: 'design-follow-ups/change/rollout-plan',
+      steps: ['Separate deploy from release', 'Order cohorts by risk and cap each step\'s exposure', 'Write the abort criteria before starting', 'Put irreversible steps last; know the point of no return', 'Pick the test shape for each risk (ramp, spike, soak, chaos, contract, shadow)'] },
+    operability: { title: '"How would you know it is broken at 3am?"', course: 'design-follow-ups/operability/signals-for-a-design',
+      steps: ['Journey SLIs first: the user\'s goal end to end', 'Business metrics as alarms, compared with last week', 'A few cause signals with a deadline (disk, queue age, certificates)', 'Route each signal: page, ticket, dashboard or drop', 'When paged: mitigate first, find the first signal that moved, project the deadline'] },
+  },
+};

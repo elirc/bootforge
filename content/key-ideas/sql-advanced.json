@@ -1,0 +1,621 @@
+{
+  "course": "sql-advanced",
+  "modules": {
+    "joins-mastery": [
+      {
+        "id": "sql-advanced/joins-mastery/join-fan-out",
+        "idea": "Join along foreign keys one hop at a time and check row counts; a one-to-many join multiplies rows and inflates sums.",
+        "why": "Inflated report totals are a classic silent SQL bug.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/joins-mastery/multi-table-joins"
+        ],
+        "exercises": [
+          "sql-advanced/joins-mastery/multi-table-joins/order-totals",
+          "sql-advanced/joins-mastery/multi-table-joins/quiz-fanout",
+          "sql-advanced/joins-mastery/multi-table-joins/explain-fan-out",
+          "sql-advanced/joins-mastery/multi-table-joins/quiz-double-count",
+          "sql-advanced/joins-mastery/multi-table-joins/buyers-per-product",
+          "sql-advanced/joins-mastery/multi-table-joins/line-totals",
+          "sql-advanced/joins-mastery/multi-table-joins/four-table-flat",
+          "sql-advanced/joins-mastery/multi-table-joins/customer-shipped-spend",
+          "sql-advanced/practice-lab/spot-the-bug/spot-fan-out-count",
+          "sql-advanced/practice-lab/worked-examples/worked-fan-out"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one/batching-eager-loading"
+        ],
+        "sig": "fan.?out|double.?count|inflat|duplicat\\w+ rows"
+      },
+      {
+        "id": "sql-advanced/joins-mastery/anti-join",
+        "idea": "Find rows without a match with LEFT JOIN ... IS NULL or NOT EXISTS, not NOT IN over a column that can be NULL.",
+        "why": "\"Customers who never ordered\" queries silently return nothing with NOT IN and NULLs.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "sql-advanced/joins-mastery/self-and-anti-joins"
+        ],
+        "exercises": [
+          "sql-advanced/joins-mastery/self-and-anti-joins/never-ordered-products",
+          "sql-advanced/joins-mastery/self-and-anti-joins/review-never-ordered-report",
+          "sql-advanced/joins-mastery/self-and-anti-joins/quiz-anti-join-spellings",
+          "sql-advanced/joins-mastery/self-and-anti-joins/explain-anti-join",
+          "sql-advanced/joins-mastery/self-and-anti-joins/customers-no-orders",
+          "sql-advanced/joins-mastery/self-and-anti-joins/never-bought-office",
+          "sql-advanced/joins-mastery/self-and-anti-joins/leaf-employees",
+          "sql-advanced/joins-mastery/self-and-anti-joins/param-products-not-bought-by",
+          "sql-advanced/practice-lab/spot-the-bug/spot-not-in-null",
+          "sql-advanced/practice-lab/worked-examples/worked-anti-join"
+        ],
+        "laterCourses": [
+          "data-access/query-builders/builder-advanced",
+          "crud-lists/selection/all-matching"
+        ],
+        "sig": "NOT EXISTS|anti.?join|NOT IN"
+      },
+      {
+        "id": "sql-advanced/joins-mastery/self-join",
+        "idea": "A self-join (aliasing one table twice) answers pair and hierarchy questions such as employee and manager.",
+        "why": "Hierarchies and comparisons within a table are common in reports.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/joins-mastery/self-and-anti-joins"
+        ],
+        "exercises": [
+          "sql-advanced/joins-mastery/self-and-anti-joins/employee-manager-left",
+          "sql-advanced/joins-mastery/self-and-anti-joins/quiz-self-join-aliases",
+          "sql-advanced/joins-mastery/self-and-anti-joins/employee-manager",
+          "sql-advanced/joins-mastery/self-and-anti-joins/report-counts",
+          "sql-advanced/joins-mastery/self-and-anti-joins/earns-more-than-manager",
+          "sql-advanced/joins-mastery/self-and-anti-joins/grandboss",
+          "sql-advanced/joins-mastery/self-and-anti-joins/same-dept-pairs",
+          "sql-advanced/practice-lab/spot-the-bug/spot-missing-ceo",
+          "sql-advanced/practice-lab/spot-the-bug/spot-pairs-twice",
+          "sql-advanced/practice-lab/worked-examples/worked-org-chart"
+        ],
+        "laterCourses": [
+          "crud-relations/hierarchies/tree-paths"
+        ],
+        "sig": "self.?join"
+      }
+    ],
+    "aggregation": [
+      {
+        "id": "sql-advanced/aggregation/count-distinct-after-joins",
+        "idea": "After a join that fans out, count with COUNT(DISTINCT ...) or aggregate in a subquery first.",
+        "why": "Double-counted metrics mislead decisions.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/aggregation/group-having"
+        ],
+        "exercises": [
+          "sql-advanced/aggregation/group-having/distinct-customers-region",
+          "sql-advanced/aggregation/group-having/explain-count-after-join",
+          "sql-advanced/aggregation/group-having/customer-order-stats",
+          "sql-advanced/aggregation/group-having/challenge-repeat-shippers",
+          "sql-advanced/joins-mastery/multi-table-joins/buyers-per-product",
+          "sql-advanced/practice-lab/fill-in/fill-distinct-having",
+          "sql-advanced/practice-lab/spot-the-bug/spot-fan-out-count"
+        ],
+        "laterCourses": [],
+        "sig": "COUNT\\(DISTINCT"
+      },
+      {
+        "id": "sql-advanced/aggregation/conditional-aggregation",
+        "idea": "SUM(CASE WHEN ... THEN 1 ELSE 0 END) builds several report columns (per status, per month) in one pass.",
+        "why": "Dashboard endpoints need pivot-style rows without N queries.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/aggregation/conditional-aggregation"
+        ],
+        "exercises": [
+          "sql-advanced/aggregation/conditional-aggregation/shipped-vs-pending",
+          "sql-advanced/aggregation/conditional-aggregation/review-dashboard-aggregates",
+          "sql-advanced/aggregation/conditional-aggregation/quiz-else-null-avg",
+          "sql-advanced/aggregation/conditional-aggregation/explain-conditional-sum",
+          "sql-advanced/aggregation/conditional-aggregation/rep-month-pivot",
+          "sql-advanced/aggregation/conditional-aggregation/quiz-count-case",
+          "sql-advanced/aggregation/conditional-aggregation/status-counts-wide",
+          "sql-advanced/aggregation/conditional-aggregation/filter-clause",
+          "sql-advanced/aggregation/conditional-aggregation/shipped-pct",
+          "sql-advanced/practice-lab/spot-the-bug/spot-avg-else-zero",
+          "sql-advanced/practice-lab/spot-the-bug/spot-integer-percent",
+          "sql-advanced/practice-lab/worked-examples/worked-pivot"
+        ],
+        "laterCourses": [],
+        "sig": "CASE WHEN|FILTER \\(WHERE"
+      },
+      {
+        "id": "sql-advanced/aggregation/having-reuses-where-vs-having",
+        "idea": "WHERE filters rows and HAVING filters groups, also when the groups have several columns or come from joined tables.",
+        "why": "Reports combine both every time.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/aggregation/group-having"
+        ],
+        "exercises": [
+          "sql-advanced/aggregation/group-having/big-customers-having",
+          "sql-advanced/aggregation/group-having/quiz-where-vs-having",
+          "sql-advanced/aggregation/group-having/busy-months",
+          "sql-advanced/aggregation/group-having/param-month-threshold",
+          "sql-advanced/aggregation/group-having/region-month-matrix",
+          "sql-advanced/aggregation/group-having/status-counts",
+          "sql-advanced/practice-lab/parsons/parsons-monthly-having",
+          "sql-advanced/practice-lab/worked-examples/worked-monthly-report",
+          "sql-advanced/practice-lab/spot-the-bug/spot-bare-column"
+        ],
+        "laterCourses": [],
+        "retrieves": "sql-data/queries/where-vs-having",
+        "sig": "HAVING"
+      }
+    ],
+    "subqueries-ctes": [
+      {
+        "id": "sql-advanced/subqueries-ctes/ctes-name-steps",
+        "idea": "Use CTEs (WITH) to name the steps of a complex query so it reads top to bottom.",
+        "why": "Readable SQL gets reviewed; nested subqueries get copy-pasted.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/subqueries-ctes/ctes"
+        ],
+        "exercises": [
+          "sql-advanced/subqueries-ctes/ctes/with-shipped",
+          "sql-advanced/subqueries-ctes/ctes/explain-cte-steps",
+          "sql-advanced/subqueries-ctes/ctes/quiz-cte-vs-subquery",
+          "sql-advanced/subqueries-ctes/ctes/two-ctes-best-month",
+          "sql-advanced/subqueries-ctes/ctes/cte-used-twice",
+          "sql-advanced/practice-lab/parsons/parsons-cte-reuse",
+          "sql-advanced/practice-lab/matching/match-cte-parts"
+        ],
+        "laterCourses": [
+          "data-access/query-builders/builder-advanced"
+        ],
+        "sig": "\\bWITH \\w+ AS\\b|\\bCTE"
+      },
+      {
+        "id": "sql-advanced/subqueries-ctes/correlated-subquery-cost",
+        "idea": "A correlated subquery runs per outer row; rewrite it as a join or window function when it is hot.",
+        "why": "Hidden per-row queries are the SQL version of N+1.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "sql-advanced/subqueries-ctes/subqueries"
+        ],
+        "exercises": [
+          "sql-advanced/subqueries-ctes/subqueries/above-dept-avg",
+          "sql-advanced/subqueries-ctes/subqueries/debug-slow-correlated-report",
+          "sql-advanced/subqueries-ctes/subqueries/quiz-scalar-vs-correlated",
+          "sql-advanced/subqueries-ctes/subqueries/explain-correlated-cost",
+          "sql-advanced/subqueries-ctes/subqueries/exists-managers",
+          "sql-advanced/subqueries-ctes/subqueries/orders-above-month-avg",
+          "sql-advanced/subqueries-ctes/subqueries/pricier-than-category",
+          "sql-advanced/subqueries-ctes/subqueries/quiz-multirow-scalar",
+          "sql-advanced/practice-lab/spot-the-bug/spot-correlated-self",
+          "sql-advanced/practice-lab/spot-the-bug/spot-scalar-first-row",
+          "sql-advanced/practice-lab/worked-examples/worked-dept-average"
+        ],
+        "laterCourses": [
+          "performance-caching/measuring-cost/indexing-batching"
+        ],
+        "sig": "correlated|EXISTS \\("
+      },
+      {
+        "id": "sql-advanced/subqueries-ctes/recursive-cte-trees",
+        "idea": "A recursive CTE walks trees (categories, comment threads) with an anchor query and a recursive step.",
+        "why": "Tree data in SQL is everywhere in CRUD apps.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/subqueries-ctes/ctes"
+        ],
+        "exercises": [
+          "sql-advanced/subqueries-ctes/ctes/recursive-category-paths",
+          "sql-advanced/subqueries-ctes/ctes/quiz-recursive-anatomy",
+          "sql-advanced/subqueries-ctes/ctes/recursive-count-to-five",
+          "sql-advanced/subqueries-ctes/ctes/recursive-org-depth",
+          "sql-advanced/subqueries-ctes/ctes/recursive-subtree",
+          "sql-advanced/subqueries-ctes/ctes/recursive-category-subtree",
+          "sql-advanced/subqueries-ctes/ctes/challenge-chain-of-command",
+          "sql-advanced/practice-lab/spot-the-bug/spot-recursive-loop",
+          "sql-advanced/practice-lab/worked-examples/worked-recursive-trace",
+          "sql-advanced/practice-lab/fill-in/fill-recursive-cte"
+        ],
+        "laterCourses": [
+          "crud-relations/hierarchies/tree-paths"
+        ],
+        "sig": "RECURSIVE|recursive CTE"
+      }
+    ],
+    "window-functions": [
+      {
+        "id": "sql-advanced/window-functions/top-n-per-group",
+        "idea": "ROW_NUMBER() OVER (PARTITION BY g ORDER BY x) solves \"latest per user\" and \"top 3 per category\".",
+        "why": "One of the most frequent real reporting queries.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/window-functions/ranking-windows"
+        ],
+        "exercises": [
+          "sql-advanced/window-functions/ranking-windows/top-two-per-dept",
+          "sql-advanced/window-functions/ranking-windows/review-latest-order-per-customer",
+          "sql-advanced/window-functions/ranking-windows/explain-top-n-per-group",
+          "sql-advanced/window-functions/ranking-windows/dept-rank",
+          "sql-advanced/window-functions/ranking-windows/top-earner-per-dept-window",
+          "sql-advanced/window-functions/ranking-windows/best-month-per-rep",
+          "sql-advanced/window-functions/ranking-windows/param-nth-salary",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/latest-order-portable",
+          "sql-advanced/practice-lab/spot-the-bug/spot-where-window",
+          "sql-advanced/practice-lab/worked-examples/worked-top-n-ties",
+          "sql-advanced/practice-lab/parsons/parsons-top-two"
+        ],
+        "laterCourses": [
+          "data-access/query-builders/builder-advanced"
+        ],
+        "sig": "ROW_NUMBER|PARTITION BY|top.?n per"
+      },
+      {
+        "id": "sql-advanced/window-functions/window-aggregates",
+        "idea": "Window aggregates (SUM OVER, LAG) give running totals and change-from-previous without collapsing rows.",
+        "why": "Balance histories and trend columns need them.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/window-functions/window-aggregates"
+        ],
+        "exercises": [
+          "sql-advanced/window-functions/window-aggregates/running-total-one-rep",
+          "sql-advanced/window-functions/window-aggregates/quiz-order-by-in-over",
+          "sql-advanced/window-functions/window-aggregates/explain-running-total",
+          "sql-advanced/window-functions/window-aggregates/mom-delta",
+          "sql-advanced/window-functions/window-aggregates/quiz-lag-first-row",
+          "sql-advanced/window-functions/window-aggregates/running-total-per-rep",
+          "sql-advanced/window-functions/window-aggregates/share-of-rep-total",
+          "sql-advanced/window-functions/window-aggregates/moving-average",
+          "sql-advanced/practice-lab/spot-the-bug/spot-running-total",
+          "sql-advanced/practice-lab/spot-the-bug/spot-lag-no-partition",
+          "sql-advanced/practice-lab/worked-examples/worked-growth-rate"
+        ],
+        "laterCourses": [
+          "design-mock-loops/commerce-cases/ledger"
+        ],
+        "sig": "\\bLAG\\(|OVER \\(|running total"
+      },
+      {
+        "id": "sql-advanced/window-functions/rank-ties",
+        "idea": "ROW_NUMBER, RANK and DENSE_RANK differ only on ties; choose by what ties should mean.",
+        "why": "Leaderboards and \"top N\" disagree on ties otherwise.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "sql-advanced/window-functions/ranking-windows"
+        ],
+        "exercises": [
+          "sql-advanced/window-functions/ranking-windows/overall-row-number",
+          "sql-advanced/window-functions/ranking-windows/quiz-rank-vs-dense",
+          "sql-advanced/window-functions/ranking-windows/rank-vs-dense-rank",
+          "sql-advanced/window-functions/ranking-windows/quiz-window-vs-groupby",
+          "sql-advanced/window-functions/ranking-windows/quiz-window-in-where",
+          "sql-advanced/window-functions/ranking-windows/salary-percentile-band",
+          "sql-advanced/practice-lab/fill-in/fill-dense-rank",
+          "sql-advanced/practice-lab/matching/match-ranking"
+        ],
+        "laterCourses": [],
+        "sig": "DENSE_RANK|\\bRANK\\(\\)"
+      }
+    ],
+    "schema-integrity": [
+      {
+        "id": "sql-advanced/schema-integrity/normalize-then-denormalize-deliberately",
+        "idea": "Normalize to remove update anomalies; denormalize only deliberately, with a way to rebuild the copy.",
+        "why": "Untracked duplicated data drifts.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "sql-advanced/schema-integrity/schema-integrity"
+        ],
+        "exercises": [
+          "sql-advanced/schema-integrity/schema-integrity/junction-enrollments",
+          "sql-advanced/schema-integrity/schema-integrity/quiz-update-anomaly",
+          "sql-advanced/schema-integrity/schema-integrity/quiz-junction-table",
+          "sql-advanced/transactions-upserts/systems-view/quiz-materialize-why",
+          "sql-advanced/transactions-upserts/systems-view/materialize-rollup",
+          "sql-advanced/transactions-upserts/systems-view/daily-rollup-query",
+          "sql-advanced/practice-lab/worked-examples/worked-booking-schema",
+          "sql-advanced/practice-lab/parsons/parsons-junction-table"
+        ],
+        "laterCourses": [
+          "system-design-crud/lists-search/keyset-counts"
+        ],
+        "sig": "denormaliz|normal form|update anomal"
+      },
+      {
+        "id": "sql-advanced/schema-integrity/index-for-the-query",
+        "idea": "Index foreign-key columns, put equality columns before the sort column, and use UNIQUE and partial indexes to enforce rules; every index costs each write.",
+        "why": "Missing indexes are the top database performance issue, and partial unique indexes make rules like \"one active subscription\" impossible to break.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/schema-integrity/indexes"
+        ],
+        "exercises": [
+          "sql-advanced/schema-integrity/indexes/index-composite",
+          "sql-advanced/schema-integrity/indexes/partial-unique-active-subscription",
+          "sql-advanced/schema-integrity/indexes/explain-partial-unique",
+          "sql-advanced/schema-integrity/indexes/quiz-what-indexes-cost",
+          "sql-advanced/schema-integrity/indexes/quiz-fk-indexing",
+          "sql-advanced/schema-integrity/indexes/quiz-tiny-table",
+          "sql-advanced/schema-integrity/indexes/index-fk-column",
+          "sql-advanced/schema-integrity/indexes/unique-index-email",
+          "sql-advanced/schema-integrity/indexes/partial-index-pending",
+          "sql-advanced/practice-lab/spot-the-bug/spot-index-order",
+          "sql-advanced/practice-lab/worked-examples/worked-index-design"
+        ],
+        "laterCourses": [
+          "performance-caching/measuring-cost/indexing-batching",
+          "system-design-fundamentals/scaling-writes/data-modeling"
+        ],
+        "sig": "CREATE INDEX|\\bindex(es)? on\\b|EXPLAIN|leftmost|composite index"
+      },
+      {
+        "id": "sql-advanced/schema-integrity/constraints-encode-rules",
+        "idea": "CHECK and partial UNIQUE constraints encode business rules (one active subscription per user) in the schema.",
+        "why": "Rules enforced only in code are broken by the next code path.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "sql-advanced/schema-integrity/schema-integrity"
+        ],
+        "exercises": [
+          "sql-advanced/schema-integrity/schema-integrity/review-schema-migration",
+          "sql-advanced/schema-integrity/schema-integrity/library-restrict-vs-cascade",
+          "sql-advanced/schema-integrity/schema-integrity/explain-constraints-as-rules",
+          "sql-advanced/schema-integrity/schema-integrity/check-price-qty",
+          "sql-advanced/schema-integrity/schema-integrity/cross-column-check",
+          "sql-advanced/schema-integrity/schema-integrity/composite-unique-reviews",
+          "sql-advanced/schema-integrity/schema-integrity/quiz-on-delete-choice",
+          "sql-advanced/schema-integrity/schema-integrity/quiz-db-vs-app-validation",
+          "sql-advanced/practice-lab/spot-the-bug/spot-cascade-invoices",
+          "sql-advanced/practice-lab/spot-the-bug/spot-wrong-fk",
+          "sql-advanced/practice-lab/fill-in/fill-on-delete"
+        ],
+        "laterCourses": [
+          "system-design-crud/data-modeling/deletes-history"
+        ],
+        "sig": "CHECK \\(|partial (unique )?index|UNIQUE.{0,20}WHERE"
+      }
+    ],
+    "transactions-upserts": [
+      {
+        "id": "sql-advanced/transactions-upserts/short-atomic-transactions",
+        "idea": "A transaction makes several statements all-or-nothing; keep it short and never wait on the network inside it.",
+        "why": "Long transactions hold locks and stall the database.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/transactions-upserts/transactions"
+        ],
+        "exercises": [
+          "sql-advanced/transactions-upserts/transactions/transfer-rollback",
+          "sql-advanced/transactions-upserts/transactions/insert-all-or-nothing",
+          "sql-advanced/transactions-upserts/transactions/explain-rollback-rethrow",
+          "sql-advanced/transactions-upserts/transactions/quiz-rollback-semantics",
+          "sql-advanced/transactions-upserts/transactions/quiz-why-transactions",
+          "sql-advanced/transactions-upserts/transactions/quiz-forgot-rollback",
+          "sql-advanced/transactions-upserts/transactions/with-transaction-helper",
+          "sql-advanced/transactions-upserts/transactions/migration-add-column",
+          "sql-advanced/practice-lab/spot-the-bug/spot-swallowed-error",
+          "sql-advanced/practice-lab/fill-in/fill-rollback",
+          "sql-advanced/practice-lab/matching/match-transaction-steps"
+        ],
+        "laterCourses": [
+          "data-access/transactions-lifecycle/cross-repo-transactions",
+          "distributed-data/isolation-locking/isolation-anomalies"
+        ],
+        "sig": "\\bBEGIN\\b|ROLLBACK|\\btransaction"
+      },
+      {
+        "id": "sql-advanced/transactions-upserts/upsert-not-check-then-insert",
+        "idea": "INSERT ... ON CONFLICT DO UPDATE is the atomic upsert; check-then-insert races under concurrency.",
+        "why": "Duplicate rows and unique-violation 500s come from check-then-insert.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/transactions-upserts/upserts"
+        ],
+        "exercises": [
+          "sql-advanced/transactions-upserts/upserts/settings-upsert",
+          "sql-advanced/transactions-upserts/upserts/debug-duplicate-settings",
+          "sql-advanced/transactions-upserts/upserts/explain-upsert-race",
+          "sql-advanced/transactions-upserts/upserts/quiz-excluded",
+          "sql-advanced/transactions-upserts/upserts/quiz-or-replace-danger",
+          "sql-advanced/transactions-upserts/upserts/quiz-idempotency",
+          "sql-advanced/transactions-upserts/upserts/visits-counter",
+          "sql-advanced/transactions-upserts/upserts/settings-do-nothing",
+          "sql-advanced/transactions-upserts/upserts/high-score-conditional",
+          "sql-advanced/practice-lab/spot-the-bug/spot-set-value-value",
+          "sql-advanced/practice-lab/parsons/parsons-upsert-counter"
+        ],
+        "laterCourses": [
+          "system-design-crud/concurrency/races-atomic"
+        ],
+        "sig": "ON CONFLICT|upsert|check.then.insert"
+      },
+      {
+        "id": "sql-advanced/transactions-upserts/upsert-needs-unique",
+        "idea": "An upsert conflicts only on a unique constraint or index, so design that key first.",
+        "why": "Without the constraint the upsert silently inserts duplicates.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/transactions-upserts/upserts"
+        ],
+        "exercises": [
+          "sql-advanced/transactions-upserts/upserts/contacts-upsert-returning",
+          "sql-advanced/transactions-upserts/upserts/stock-composite-upsert",
+          "sql-advanced/transactions-upserts/upserts/or-replace-identity-loss",
+          "sql-advanced/transactions-upserts/upserts/or-ignore-legacy",
+          "sql-advanced/transactions-upserts/upserts/record-visit-fn",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/upsert-active-subscription",
+          "sql-advanced/practice-lab/spot-the-bug/spot-or-replace",
+          "sql-advanced/practice-lab/worked-examples/worked-idempotent-writer"
+        ],
+        "laterCourses": [],
+        "sig": "ON CONFLICT \\(|conflict target"
+      }
+    ],
+    "postgres-in-practice": [
+      {
+        "id": "sql-advanced/postgres-in-practice/port-sqlite-habits",
+        "idea": "Postgres enforces column types, rejects bare columns beside an aggregate and runs writers concurrently: port SQLite habits deliberately and run the tests on Postgres.",
+        "why": "Apps developed on SQLite meet Postgres in production; the differences fail at the first migration or, worse, as lost updates under load.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres"
+        ],
+        "exercises": [
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/strict-line-items",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/review-port-to-postgres",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/explain-port-sqlite-habits",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/quiz-bare-column-postgres",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/quiz-quoted-identifiers",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/quiz-lost-update-postgres",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/atomic-decrement",
+          "sql-advanced/postgres-in-practice/from-sqlite-to-postgres/latest-order-portable"
+        ],
+        "laterCourses": [
+          "data-access",
+          "distributed-data/isolation-locking/isolation-anomalies"
+        ],
+        "sig": "SQLite (to|vs\\.?|versus) Postgres|STRICT table|AUTOINCREMENT|INSERT OR IGNORE"
+      },
+      {
+        "id": "sql-advanced/postgres-in-practice/returning-not-reselect",
+        "idea": "Use RETURNING to get the written row in the same statement; ON CONFLICT DO NOTHING returns no row for the existing one, so get-or-create needs a no-op DO UPDATE or a SELECT.",
+        "why": "Create, update and delete endpoints answer with the row (or 404) in one round trip and without a race.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/postgres-in-practice/returning-on-conflict"
+        ],
+        "exercises": [
+          "sql-advanced/postgres-in-practice/returning-on-conflict/get-or-create-tag",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/quiz-do-nothing-returning",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/explain-returning",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/delete-returning-owned",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/quiz-xmax-inserted",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/quiz-sequence-gaps",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/quiz-writable-cte",
+          "sql-advanced/postgres-in-practice/returning-on-conflict/upsert-active-subscription"
+        ],
+        "laterCourses": [
+          "data-access",
+          "read-node"
+        ],
+        "sig": "RETURNING|DO NOTHING|xmax"
+      },
+      {
+        "id": "sql-advanced/postgres-in-practice/jsonb-for-optional-attributes",
+        "idea": "Keep fields you filter, sort or constrain in typed columns; put sparse, varying attributes in JSONB, read them with ->>, and index the keys you filter on.",
+        "why": "JSONB absorbs vendor specs and webhook payloads without forty nullable columns, but it gives up types and constraints.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "sql-advanced/postgres-in-practice/jsonb"
+        ],
+        "exercises": [
+          "sql-advanced/postgres-in-practice/jsonb/filter-json-color",
+          "sql-advanced/postgres-in-practice/jsonb/quiz-json-arrows",
+          "sql-advanced/postgres-in-practice/jsonb/explain-jsonb-columns",
+          "sql-advanced/postgres-in-practice/jsonb/json-tag-contains",
+          "sql-advanced/postgres-in-practice/jsonb/index-json-path",
+          "sql-advanced/postgres-in-practice/jsonb/spot-json-arrow-compare",
+          "sql-advanced/postgres-in-practice/jsonb/quiz-gin-containment",
+          "sql-advanced/postgres-in-practice/jsonb/quiz-column-or-jsonb",
+          "sql-advanced/practice-lab/parsons/parsons-json-filter"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks/replay-processing"
+        ],
+        "sig": "jsonb|JSONB|json_each|json_extract|->>"
+      },
+      {
+        "id": "sql-advanced/postgres-in-practice/read-the-plan",
+        "idea": "Read EXPLAIN ANALYZE from the inner nodes out: rows removed by a filter point at a missing index, estimates far from actual rows at stale statistics, and per-loop times multiply.",
+        "why": "Every slow-query fix starts from the plan; guessing at indexes or hardware wastes days.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/postgres-in-practice/reading-explain"
+        ],
+        "exercises": [
+          "sql-advanced/postgres-in-practice/reading-explain/queue-uses-partial-index",
+          "sql-advanced/postgres-in-practice/reading-explain/quiz-pg-seq-scan-filter",
+          "sql-advanced/postgres-in-practice/reading-explain/explain-read-plan",
+          "sql-advanced/postgres-in-practice/reading-explain/est-nested-loop-cost",
+          "sql-advanced/postgres-in-practice/reading-explain/quiz-pg-misestimate",
+          "sql-advanced/postgres-in-practice/reading-explain/quiz-explain-analyze-runs",
+          "sql-advanced/postgres-in-practice/reading-explain/quiz-partial-index-param",
+          "sql-advanced/postgres-in-practice/reading-explain/debug-slow-dashboard-pg"
+        ],
+        "laterCourses": [
+          "performance-caching/measuring-cost/indexing-batching"
+        ],
+        "sig": "EXPLAIN ANALYZE|Seq Scan|Rows Removed by Filter|query plan"
+      },
+      {
+        "id": "sql-advanced/postgres-in-practice/escape-like-search",
+        "idea": "Bind search text as a parameter, but escape %, _ and the escape character in it and declare ESCAPE; case folding is a collation choice (NOCASE is ASCII-only, Postgres needs ILIKE or lower()).",
+        "why": "An unescaped search for \"50%\" also matches \"500\", and case rules differ between SQLite and Postgres.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "sql-advanced/postgres-in-practice/search-a-list"
+        ],
+        "exercises": [
+          "sql-advanced/postgres-in-practice/search-a-list/search-tasks-fn",
+          "sql-advanced/postgres-in-practice/search-a-list/spot-missing-escape-clause",
+          "sql-advanced/postgres-in-practice/search-a-list/explain-search-index",
+          "sql-advanced/postgres-in-practice/search-a-list/escaped-like-sql",
+          "sql-advanced/postgres-in-practice/search-a-list/quiz-underscore-in-search",
+          "sql-advanced/postgres-in-practice/search-a-list/quiz-nocase-ascii",
+          "sql-advanced/postgres-in-practice/search-a-list/nocase-unique-email"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states/view-states",
+          "read-node"
+        ],
+        "sig": "ESCAPE '|escapeLike|COLLATE NOCASE|ILIKE"
+      },
+      {
+        "id": "sql-advanced/postgres-in-practice/search-needs-an-index",
+        "idea": "LIKE '%term%' cannot use a B-tree index and scans every row per keystroke; large lists need a search index such as FTS5, Postgres full-text search or trigrams.",
+        "why": "Search-as-you-type over a growing table is a classic way to take a database down at peak.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "sql-advanced/postgres-in-practice/search-a-list"
+        ],
+        "exercises": [
+          "sql-advanced/postgres-in-practice/search-a-list/explain-search-index",
+          "sql-advanced/postgres-in-practice/search-a-list/fts-ranked-search",
+          "sql-advanced/postgres-in-practice/search-a-list/est-like-scan-search",
+          "sql-advanced/postgres-in-practice/search-a-list/quiz-ilike-trigram"
+        ],
+        "laterCourses": [
+          "system-design-crud",
+          "performance-caching"
+        ],
+        "sig": "full-text|FTS5|tsvector|pg_trgm|trigram"
+      }
+    ]
+  }
+}

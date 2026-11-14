@@ -388,42 +388,6 @@ async function firstName(api) {
     explanation: 'Anything with a callable `then` method is treated like a promise by `await` and `Promise.resolve`. Checking for null and the type first avoids errors on primitives.',
     skills: [ACF, 'type-narrowing'],
   }),
-  fillEx({
-    slug: 'fill-vocab-states', title: 'Promise vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'A promise that has not finished yet is ___. A promise that finished successfully is ___. A promise that is either fulfilled or rejected is called ___.',
-    blanks: [['pending'], ['fulfilled', 'resolved'], ['settled']],
-    hints: ['The From Callbacks to Promises lesson names all three.'],
-    explanation: 'Every promise starts pending and settles exactly once, either fulfilled with a value or rejected with a reason.',
-    skills: [ACF],
-  }),
-  fillEx({
-    slug: 'fill-vocab-loop', title: 'Event loop vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Promise callbacks are queued as ___. Timer callbacks are queued as tasks, also called ___. The event loop runs queued callbacks only when the call ___ is empty.',
-    blanks: [['microtasks', 'microtask'], ['macrotasks', 'macrotask'], ['stack']],
-    hints: ['Think about the two queues and what must be empty before either runs.'],
-    explanation: 'Microtasks (promise reactions) run before the next macrotask (timers, I/O), and nothing queued runs until the current synchronous code has left the call stack.',
-    skills: [ACF],
-  }),
-  fillEx({
-    slug: 'fill-vocab-patterns', title: 'Pattern vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Awaiting requests one after another inside a loop is ___ execution. Starting them all and awaiting them together is ___ execution. Capping how many run at the same time is called limiting ___.',
-    blanks: [['sequential', 'serial'], ['parallel', 'concurrent'], ['concurrency']],
-    hints: ['The Parallel vs Sequential lesson and mapLimit use these words.'],
-    explanation: 'Sequential work takes the sum of all durations, parallel work takes about the longest one, and a concurrency limit sits in between to protect the server you are calling.',
-    skills: [ACF],
-  }),
-  fillEx({
-    slug: 'fill-vocab-systems', title: 'Systems vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Sending a backup copy of a slow request to a second replica is a ___ request. Letting concurrent callers share one in-flight request for the same key is request ___. Requiring a majority of replicas to confirm a write is called a ___.',
-    blanks: [['hedged'], ['coalescing', 'deduplication'], ['quorum']],
-    hints: ['These come from the systems-view lesson of this course.'],
-    explanation: 'Hedging trims tail latency, coalescing removes duplicate load, and a quorum write succeeds once a majority of replicas acknowledge it, even if some are slow or down.',
-    skills: ['system-design', 'reliability'],
-  }),
 ]);
 
 // ---------------------------------------------------------------- spot the bug
@@ -925,7 +889,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
       { text: 'First, all synchronous code runs top to bottom. The `setTimeout` line only **schedules** B as a task, and the next two lines only schedule C and D as microtasks.',
         question: 'What has printed when the synchronous code finishes?', options: ['A, B, C, D, E', 'A, E', 'A, C, D, E'], answer: 1 },
       { text: 'Only the two `console.log` calls ran: **A, E**. Now the call stack is empty. The microtask queue holds C then D; the task queue holds B.',
-        question: 'What prints next?', options: ['B, because its timer was scheduled first', 'C then D, because microtasks run before the next task', 'D then C'], answer: 1 },
+        question: 'What prints next?', options: [
+            'B, because its timer was scheduled before either promise callback',
+            'C then D: microtasks run first',
+            'D then C',
+          ], answer: 1 },
       { text: 'The event loop drains every microtask first, in the order queued: **C, D**. Only then does it take the timer task: **B**.\n\nFull output: A, E, C, D, B. A 0 ms timeout means "as soon as possible after the microtasks", never "right now".' },
     ],
     hints: ['Separate the code into synchronous lines, microtasks, and tasks.'],
@@ -937,7 +905,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
     prompt: 'Goal: wrap `getRow(id, callback)`, a Node-style API that calls `callback(err, row)`, so callers can write `const row = await getRowAsync(5)`.',
     steps: [
       { text: 'The wrapper must return a promise, so it starts with `return new Promise((resolve, reject) => { ... })`. Inside the executor we call the original API.',
-        question: 'What callback do we pass to `getRow`?', options: ['`resolve`', '`(err, row) => { if (err) reject(err); else resolve(row); }`', '`reject`'], answer: 1 },
+        question: 'What callback do we pass to `getRow`?', options: [
+            '`resolve`, passed straight in as the callback',
+            '`(err, row) => err ? reject(err) : resolve(row)`',
+            '`reject`, so that any argument it receives becomes the error',
+          ], answer: 1 },
       { text: 'The callback translates the error-first convention into the two promise channels.\n\n' + js(code`
         function getRowAsync(id) {
           return new Promise((resolve, reject) => {
@@ -947,7 +919,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
             });
           });
         }`),
-        question: 'How would you make this work for **any** error-first function, not just `getRow`?', options: ['Copy it for every function', 'Write `promisify(fn)` that returns `(...args) => new Promise(...)` and appends the callback to `args`', 'Use `Promise.all`'], answer: 1 },
+        question: 'How would you make this work for **any** error-first function, not just `getRow`?', options: [
+            'Copy the wrapper into every function and adjust the argument list',
+            'Write `promisify(fn)` returning a function that wraps the call',
+            'Use `Promise.all` on the callbacks so they all run as promises',
+          ], answer: 1 },
       { text: 'Generalize with rest and spread: forward the caller\'s arguments, then add the callback as the last one.\n\n' + js(code`
         function promisify(fn) {
           return (...args) => new Promise((resolve, reject) => {
@@ -969,7 +945,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
         .then((name) => name.toUpperCase());`),
     steps: [
       { text: '`fetchUser(1)` fulfills with `{ id: 1 }`. The first `.then` reads `user.profile.name`, but `user.profile` is `undefined`.',
-        question: 'What happens to the chain at that point?', options: ['The chain fulfills with undefined', 'The callback throws a TypeError, so the promise from that `.then` rejects', 'The whole program crashes'], answer: 1 },
+        question: 'What happens to the chain at that point?', options: [
+            'The chain fulfills with undefined',
+            'The callback throws a TypeError, so that promise rejects',
+            'The program crashes',
+          ], answer: 1 },
       { text: 'Reading `.name` of `undefined` throws a TypeError inside the callback, and `.then` converts that throw into a rejection. The rejection skips ahead to the next rejection handler: the `.catch`.',
         question: 'The `.catch` handler returns `"anonymous"`. What does the final `.then` receive?', options: ['The TypeError', '"anonymous"', 'Nothing; it is skipped'], answer: 1 },
       { text: 'A `.catch` that returns a value **recovers**: the chain is fulfilled again with `"anonymous"`, so the last step produces `"ANONYMOUS"`.\n\nIf the `.catch` were at the very end instead, a failure would skip `toUpperCase` and the chain would end with `"anonymous"` in lowercase. Position decides what a `.catch` protects and what runs after it.' },
@@ -989,7 +969,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
       }`),
     steps: [
       { text: 'Mark the function `async`, then turn each `.then` into an `await` whose result is stored in a variable.',
-        question: 'How do you express the `.catch(() => 0)` that covers every step?', options: ['Put `.catch` after the last await', 'Wrap all the awaits in one `try { ... } catch { return 0; }`', 'You cannot; async functions never fail'], answer: 1 },
+        question: 'How do you express the `.catch(() => 0)` that covers every step?', options: [
+            'Put a `.catch` call after the last await, at the end of the function',
+            'Wrap the awaits in one try/catch that returns 0',
+            'You cannot; async functions never fail',
+          ], answer: 1 },
       { text: 'One `try` around the whole body plays the role of the trailing `.catch`: any rejected `await` or thrown error lands in it.\n\n' + js(code`
         async function getTotal(api, userId) {
           try {
@@ -1000,7 +984,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
             return 0;
           }
         }`),
-        question: 'Could the two awaits run in parallel with `Promise.all`?', options: ['Yes, always', 'No, because getCart needs user.cartId from the first result'], answer: 1 },
+        question: 'Could the two awaits run in parallel with `Promise.all`?', options: [
+            'Yes, always, because the three calls are all async',
+            'No: getCart needs user.cartId from the first result',
+            'Only for the last two calls, which already run in parallel inside the chain',
+          ], answer: 1 },
       { text: 'The second call depends on the first result, so the awaits must stay sequential. The rewrite reads top to bottom, and the error handling is one obvious block. It still returns a promise, just like the chain did.' },
     ],
     hints: ['Each `.then` callback\'s parameter becomes a `const` assigned from an `await`.'],
@@ -1014,7 +1002,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
       { text: 'The naive version awaits three calls in a row: user, then orders, then notifications.',
         question: 'How long does the naive version take?', options: ['About 100 ms', 'About 200 ms', 'About 300 ms'], answer: 2 },
       { text: 'Three sequential 100 ms calls take about 300 ms. But only the user call must come first; orders and notifications both need `user.id` and nothing from each other.',
-        question: 'What is the fastest correct structure?', options: ['All three in one Promise.all', 'Await the user, then Promise.all for orders and notifications', 'Keep all three sequential'], answer: 1 },
+        question: 'What is the fastest correct structure?', options: [
+            'All three calls in a single Promise.all, started at the same time',
+            'Await the user, then Promise.all the other two',
+            'Keep all three sequential, because two of them need the user id',
+          ], answer: 1 },
       { text: 'Await the dependency, then run the independent calls together:\n\n' + js(code`
         async function loadDashboard(api, id) {
           const user = await api.getUser(id);
@@ -1036,7 +1028,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
       { text: 'Start all saves with `rows.map(save)`. We need every outcome, including failures.',
         question: 'Which combinator should wrap them?', options: ['`Promise.all`', '`Promise.allSettled`', '`Promise.race`'], answer: 1 },
       { text: '`Promise.all` would reject at the first failure and lose the rest of the results. `allSettled` gives one record per row, in the same order as `rows`.',
-        question: 'How do you know which row a rejected record belongs to?', options: ['The record contains the row', 'Its index matches the row\'s index in `rows`', 'You cannot know'], answer: 1 },
+        question: 'How do you know which row a rejected record belongs to?', options: [
+            'The record contains the row it came from, under a `row` key',
+            'Its index matches the row\'s index',
+            'You cannot know: allSettled returns the records in completion order',
+          ], answer: 1 },
       { text: 'Outcome `i` belongs to `rows[i]`, so iterate with the index:\n\n' + js(code`
         async function importAll(rows, save) {
           const outcomes = await Promise.allSettled(rows.map(save));
@@ -1058,9 +1054,17 @@ The examples below follow the course in order: event loop, promises, chaining, a
     prompt: 'Goal: write `myAll(promises)` that behaves like `Promise.all`: results in input order, the first rejection rejects everything, and an empty array fulfills with `[]`.',
     steps: [
       { text: 'Return a `new Promise` and attach a handler to every input. Normalize each input with `Promise.resolve(p)` so plain values work too.',
-        question: 'Inputs can finish in any order. How do you keep results in **input** order?', options: ['`results.push(value)`', 'Store each value at its index: `results[i] = value`', 'Sort the results at the end'], answer: 1 },
+        question: 'Inputs can finish in any order. How do you keep results in **input** order?', options: [
+            '`results.push(value)` as each promise fulfills',
+            'Store each value at its own index',
+            'Push them, then sort the results by value once all have arrived',
+          ], answer: 1 },
       { text: 'Writing by index keeps the order, but `results.length` is no longer a reliable "done" signal: setting `results[2]` first makes the length 3.',
-        question: 'So how do you know when every input has fulfilled?', options: ['Check `results.length`', 'Keep a separate counter of how many are still pending', 'Wait a fixed time'], answer: 1 },
+        question: 'So how do you know when every input has fulfilled?', options: [
+            'Check `results.length`',
+            'Count how many are still pending',
+            'Wait a fixed time',
+          ], answer: 1 },
       { text: 'Count down a `remaining` counter and resolve at zero. Pass `reject` as the error handler so the first failure wins. Handle the empty array up front, because no handler would ever run:\n\n' + js(code`
         function myAll(promises) {
           return new Promise((resolve, reject) => {
@@ -1085,7 +1089,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
     prompt: 'Goal: `withTimeout(promise, ms)` rejects with `Error("timeout")` if `promise` takes longer than `ms`, and does not leave a stray timer behind when the promise wins.',
     steps: [
       { text: 'Create a timer promise that rejects after `ms`, and race it against the real promise: `Promise.race([promise, timer])`.',
-        question: 'When `promise` wins after 10 ms with a 5000 ms timeout, what happens to the timer?', options: ['It is cancelled automatically', 'It keeps running for the full 5 seconds, then rejects a promise nobody is listening to', 'It throws an uncaught error'], answer: 1 },
+        question: 'When `promise` wins after 10 ms with a 5000 ms timeout, what happens to the timer?', options: [
+            'It is cancelled automatically once the race has settled',
+            'It runs its full 5 s, then rejects into the void',
+            'It throws an uncaught error',
+          ], answer: 1 },
       { text: '`race` does not cancel the loser. The timer still fires later. In Node, a pending timer can also keep the process alive. Keep the timer id so you can clear it.',
         question: 'Where should `clearTimeout` go so it runs whether the promise wins or loses?', options: ['In a `.then` after the race', 'In a `.finally` on the raced promise', 'Inside the timer callback'], answer: 1 },
       { text: '`.finally` runs on both outcomes and leaves the result unchanged:\n\n' + js(code`
@@ -1159,7 +1167,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
       { text: 'Keep a `Map` from key to **in-flight promise**. When a call arrives for a key that is already in the map, return the same promise.',
         question: 'With 50 simultaneous calls for key 42, how many real queries run?', options: ['50', '1', '0'], answer: 1 },
       { text: 'The first call starts the query and stores the promise; the other 49 find it in the map and share it. All 50 callers get the same result.',
-        question: 'When should the entry be removed?', options: ['Never; keep it as a cache', 'As soon as the promise settles, success or failure', 'Only after a success'], answer: 1 },
+        question: 'When should the entry be removed?', options: [
+            'Never; keep it as a cache',
+            'As soon as the promise settles, either way',
+            'Only after a success',
+          ], answer: 1 },
       { text: 'Remove it in `.finally` so the next request after this burst queries fresh data, and a failure is not shared forever:\n\n' + js(code`
         function coalesce(fetchFn) {
           const inFlight = new Map();
@@ -1182,7 +1194,11 @@ The examples below follow the course in order: event loop, promises, chaining, a
       { text: 'Start `primary()` right away. In parallel, build a second promise that first waits `delayMs`, then calls `backup()`: `sleep(delayMs).then(() => backup())`.',
         question: 'Which combinator returns the first **successful** answer, even if one of them fails?', options: ['`Promise.all`', '`Promise.race`', '`Promise.any`'], answer: 2 },
       { text: '`race` would return a fast failure from the primary; `any` waits for the first success. If both fail, `any` rejects with an `AggregateError`.',
-        question: 'If the primary succeeds in 20 ms and `delayMs` is 50, does `backup()` need to be called?', options: ['Yes, always', 'No, we can skip it once the primary has succeeded'], answer: 1 },
+        question: 'If the primary succeeds in 20 ms and `delayMs` is 50, does `backup()` need to be called?', options: [
+            'Yes, always',
+            'No, not once the primary has succeeded',
+            'Only if the backup is faster',
+          ], answer: 1 },
       { text: 'Track whether the primary has succeeded and skip the backup if so; that keeps extra load low. A fast **failure** of the primary still lets the backup run:\n\n' + js(code`
         function hedged(primary, backup, delayMs, sleep) {
           let answered = false;

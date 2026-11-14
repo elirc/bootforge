@@ -1,0 +1,54 @@
+// Each migration runs once, in order. Never edit a migration that has already run somewhere:
+// add a new one to the end instead.
+const migrations = [
+  // 1: the catalog. SKUs and location codes are stored upper-case, so 'wid-001' and 'WID-001' are one product.
+  `CREATE TABLE products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sku TEXT NOT NULL UNIQUE CHECK (length(sku) BETWEEN 3 AND 32 AND sku NOT GLOB '*[^A-Z0-9-]*'),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+    reorder_point INTEGER NOT NULL DEFAULT 0 CHECK (reorder_point >= 0),
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE locations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE CHECK (length(code) BETWEEN 2 AND 16 AND code NOT GLOB '*[^A-Z0-9-]*'),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+    created_at INTEGER NOT NULL
+  );`,
+  // 2: the stock ledger. A movement is never changed or deleted: a mistake is fixed by a correcting
+  // movement, so the history always explains the current numbers. On-hand is SUM(qty), never stored.
+  `CREATE TABLE stock_movements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    location_id INTEGER NOT NULL REFERENCES locations(id),
+    kind TEXT NOT NULL CHECK (kind IN ('receive', 'ship', 'adjust', 'transfer_out', 'transfer_in')),
+    qty INTEGER NOT NULL CHECK (qty <> 0),
+    reason TEXT,
+    ref TEXT,
+    created_at INTEGER NOT NULL,
+    CHECK ((kind IN ('receive', 'transfer_in') AND qty > 0) OR (kind IN ('ship', 'transfer_out') AND qty < 0) OR kind = 'adjust')
+  );
+  CREATE TRIGGER stock_movements_no_update BEFORE UPDATE ON stock_movements
+  BEGIN SELECT RAISE(ABORT, 'stock_movements is append-only: record a correcting movement instead'); END;
+  CREATE TRIGGER stock_movements_no_delete BEFORE DELETE ON stock_movements
+  BEGIN SELECT RAISE(ABORT, 'stock_movements is append-only: record a correcting movement instead'); END;`,
+];
+
+/** Brings the database up to the newest schema. Safe to call on every start. */
+export function migrate(db) {
+  // Foreign keys are off by default in SQLite, and the setting belongs to the connection, not the file.
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
+  const { applied } = db.prepare('SELECT COALESCE(MAX(version), 0) AS applied FROM schema_migrations').get();
+  for (let version = applied + 1; version <= migrations.length; version++) {
+    db.exec('BEGIN');
+    try {
+      db.exec(migrations[version - 1]);
+      db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(version);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+}

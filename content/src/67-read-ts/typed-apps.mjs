@@ -1,5 +1,6 @@
-import { lesson, module_, quiz, matchEx, stepsEx, code } from '../_lib.mjs';
-import { spotFix, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { lesson, module_, quiz, matchEx, stepsEx, retrieve, code } from '../_lib.mjs';
+import { hunt, huntTest, spotFix, fixEx, tracedOut, checkedQuiz, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-ts';
 const M = 'typed-apps';
@@ -49,6 +50,8 @@ const MACHINE = code`
 const typedStateMd = `
 ## Union-typed state: read the shapes, then the transitions
 
+> **Recap** from [Discriminated unions](/lesson/ts-apps/modeling/discriminated-unions): each state is one member of a union with a status field, and every case is handled. This lesson reads a transition function over such a union and checks the cells the happy path never visits.
+
 A common pattern in typed apps is to model state as a **union of shapes**, one per status, instead of a bag of booleans (\`isLoading\`, \`isError\`, \`data\`). When you read it, the union tells you which combinations can exist at all. A \`success\` state *has* \`data\`; an \`idle\` state has nothing else.
 
 The second half is the **transition function**: \`(state, event) → state\`. Read it as a table. For each event, which states does it act on, and which does it ignore?
@@ -84,7 +87,19 @@ ${await traceViz({
 `;
 
 const typedState = lesson('typed-state', 'Typed State Machines & Results', typedStateMd, [
-  await tracedOut({
+  retrieve('ts-apps/modeling/discriminated-unions', matchEx({
+    slug: 'match-state-smells', title: 'State shape smells', skills: ['code-reading', 'discriminated-unions'],
+    prompt: 'Match each state shape to the problem a reader should suspect.',
+    pairs: [
+      ['`{ loading: boolean; error?: string; data?: T }`', 'Allows impossible combinations'],
+      ['`resolve` handled without checking the current status', 'Late responses overwrite newer state'],
+      ['`default: return state` in a reducer switch', 'New actions silently ignored'],
+      ['`status: string` instead of a union of literals', 'Typos compile, e.g. "sucess"'],
+      ['Reducer returns the same object after mutating it', 'Subscribers never notified'],
+    ],
+    explanation: 'Each one is visible from the types or the transition table alone. These are the five things to scan for when reviewing any state-management code.',
+  })),
+  retrieve('ts-apps/modeling/legal-transitions-only', await tracedOut({
     slug: 'trace-retry-machine', title: 'A machine with retries', difficulty: 2, language: 'ts', skills: ['code-reading', 'discriminated-unions', 'reducers'],
     prompt: 'This upload state machine allows two retries. Predict the five lines.',
     code: code`
@@ -127,7 +142,7 @@ const typedState = lesson('typed-state', 'Typed State Machines & Results', typed
     trace: { title: 'eight messages', probes: { 28: ['m', 'u'] } },
     hints: ['`retry` only works from `failed`, and only while `attempt < 3`.', 'After the third failure (attempt 3), `retry` returns the same state, and `ok` is ignored unless the upload is sending.'],
     explanation: 'The attempts go sending#1 → failed#1 → sending#2 → failed#2 → sending#3 → failed#3. The third `retry` is refused because `attempt < 3` is false, so the state stays `failed#3`, and `ok` is ignored because the upload is not `sending`. The final state is `failed`, attempt 3, reason `503`. `seen` has 8 entries and 6 distinct ones, so the last line prints 2.',
-  }),
+  })),
   await spotFix({
     slug: 'spot-late-response', title: 'Old data reappears after "Clear"', lang: 'ts', skills: ['code-reading', 'debugging', 'async-control-flow'],
     prompt: 'Users click **Clear** while a slow search is loading. The screen goes blank, and then the old results pop back in a moment later. In the event log `fetch, reset, resolve`, the final state should be `idle`, but it is `success`. Click the line that causes it.',
@@ -141,8 +156,8 @@ const typedState = lesson('typed-state', 'Typed State Machines & Results', typed
       type Event<T> =
         | { type: 'fetch'; at: number }
         | { type: 'resolve'; data: T; at: number }
-        | { type: 'reject'; error: string }
-        | { type: 'reset' };
+        | { type: 'reset' }
+        | { type: 'reject'; error: string };
 
       function transition<T>(s: State<T>, e: Event<T>): State<T> {
         switch (e.type) {
@@ -167,8 +182,8 @@ const typedState = lesson('typed-state', 'Typed State Machines & Results', typed
       type Event<T> =
         | { type: 'fetch'; at: number }
         | { type: 'resolve'; data: T; at: number }
-        | { type: 'reject'; error: string }
-        | { type: 'reset' };
+        | { type: 'reset' }
+        | { type: 'reject'; error: string };
 
       function transition<T>(s: State<T>, e: Event<T>): State<T> {
         switch (e.type) {
@@ -281,6 +296,39 @@ const typedState = lesson('typed-state', 'Typed State Machines & Results', typed
     hints: ['Read the unsubscribe filter out loud: it keeps the listeners that **are** `fn`.', 'Filtering by function identity can\'t tell two subscriptions of the same function apart. Give each subscription its own token object.', 'Unsubscribe should filter the **current** list (not the one captured at subscribe time), and emit should iterate over a copy.'],
     explanation: 'The filter was inverted (`l === fn` keeps only the leaving listener and drops everyone else). It also filtered the list captured at subscribe time, so later subscribers could vanish. Fixing it properly needs a per-subscription token, because the same function may be subscribed twice. Emitting over a copy keeps the loop stable when a listener unsubscribes mid-emit. The generic types were fine throughout: types can\'t tell you a filter is backwards.',
   }),
+  await huntTest(null, {
+    base: MACHINE.slice(0, MACHINE.indexOf('\n\nconst events')), lang: 'ts',
+    slug: 'test-transition-table', title: 'Write the tests: a transition table', difficulty: 2, tier: 'core', subject: 'machine.js', exports: ['transition'],
+    retrieves: 'testing-quality/test-design/test-boundaries',
+    bugs: [
+      { name: 'accepts a response after reset', replace: ["return s.status === 'loading' ? { status: 'success', data: e.data, loadedAt: e.at } : s;", "return { status: 'success', data: e.data, loadedAt: e.at };"] },
+      { name: 'restarts a load that is already running', replace: ["return s.status === 'loading' ? s : { status: 'loading', startedAt: e.at };", "return { status: 'loading', startedAt: e.at };"] },
+      { name: 'accepts an error after reset', replace: ["return s.status === 'loading' ? { status: 'error', error: e.error } : s;", "return { status: 'error', error: e.error };"], hidden: true },
+    ],
+    prompt: '`transition(state, event)` is the reducer from the lesson. States are `idle`, `loading` (with `startedAt`), `success` and `error`; events are `fetch` (with `at`), `resolve`, `reject` and `reset`. A state machine\'s bugs live in the cells of its table that the happy path never visits: write tests for the events that arrive in the "wrong" state.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { transition } from './machine.js';
+
+      const idle = { status: 'idle' };
+      const loading = { status: 'loading', startedAt: 0 };
+
+      test('a response after reset is ignored', () => {
+        assert.deepEqual(transition(idle, { type: 'resolve', data: ['old'], at: 50 }), idle);
+      });
+
+      test('an error after reset is ignored', () => {
+        assert.deepEqual(transition(idle, { type: 'reject', error: 'timeout' }), idle);
+      });
+
+      test('a second fetch while loading keeps the first start time', () => {
+        assert.deepEqual(transition(loading, { type: 'fetch', at: 5 }), loading);
+      });
+    `,
+    hints: ['Which events can arrive when the machine is not loading any more?', 'What should a second `fetch` do while the first is still running?'],
+    explanation: 'Testing a state machine means testing its table, not one path through it. The happy path (idle, fetch, resolve) passes against all three bugs; the off-path cells (a late `resolve` or `reject` in `idle`, a repeated `fetch` in `loading`) are where each bug lives, and they are the cells real networks reach.',
+  }),
   stepsEx({
     slug: 'walk-generic-store', title: 'Read a generic store\'s types', skills: ['code-reading', 'generics', 'state-management'],
     prompt: 'You are reading a small store library. Start from the types.\n\n' + fence(code`
@@ -310,23 +358,12 @@ const typedState = lesson('typed-state', 'Typed State Machines & Results', typed
       { text: 'Both `reducer: Reducer<S, A>` and `initial: S` mention `S`, so TypeScript infers it from the arguments. Now read `dispatch`, line by line.',
         question: 'A reducer handles an action by **mutating** `state.count++` and returning the same object. What happens?', options: ['Subscribers are not notified', 'Subscribers are notified twice', 'It throws', 'The state is reset'], answer: 0 },
       { text: 'Line 10 uses `Object.is(next, state)`: returning the **same** object means "nothing changed", so subscribers never hear about the mutation. This is the same contract React and Redux rely on, and the types cannot enforce it.',
-        question: 'What does `subscribe` return?', options: ['A function that removes this subscriber', 'The current state', 'A subscription id number', 'Nothing'], answer: 0 },
+        question: 'What does `subscribe` return?', options: ['A function that removes this subscriber', 'The current state, so the caller can render it', 'A subscription id number', 'Nothing'], answer: 0 },
       { text: '`subscribe` returns `() => subs.delete(fn)`. Because subscribers live in a `Set`, subscribing the same function twice registers it **once**. That is a behavior worth knowing before you reuse a handler.' },
     ],
     explanation: 'The types tell you the shape (state in, actions with `type`, subscribers get `S`). The body tells you the contract: immutable updates, identity-based change detection and set-based subscriptions. Read both before you use a library.',
   }),
-  matchEx({
-    slug: 'match-state-smells', title: 'State shape smells', skills: ['code-reading', 'discriminated-unions'],
-    prompt: 'Match each state shape to the problem a reader should suspect.',
-    pairs: [
-      ['`{ loading: boolean; error?: string; data?: T }`', 'Allows impossible combinations'],
-      ['`resolve` handled without checking the current status', 'Late responses overwrite newer state'],
-      ['`default: return state` in a reducer switch', 'New actions silently ignored'],
-      ['`status: string` instead of a union of literals', 'Typos compile, e.g. "sucess"'],
-      ['Reducer returns the same object after mutating it', 'Subscribers never notified'],
-    ],
-    explanation: 'Each one is visible from the types or the transition table alone. These are the five things to scan for when reviewing any state-management code.',
-  }),
+  EXPLAIN_BACKS['typed-apps/typed-state'],
 ]);
 
 // ---------------------------------------------------------------- lab: typed API client
@@ -374,10 +411,6 @@ const CLIENT = code`
     return { url, getJson, listTickets };
   }
 `;
-const variant = (from, to) => {
-  if (!CLIENT.includes(from)) throw new Error('client variant: missing ' + from);
-  return CLIENT.replace(from, to);
-};
 const FAKE = `const requests: string[] = [];
 const slept: number[] = [];
 const fake = (status: number, body: unknown = []) => async (u: string) => { requests.push(u); return { status, body }; };
@@ -385,6 +418,8 @@ const sleep = async (ms: number) => { slept.push(ms); };`;
 
 const labMd = `
 ## Bug hunt: a typed API client
+
+> **Recap** from [A typed API client](/lesson/react-ts/typed-logic/typed-api-client): a client and a server share one contract, and data is checked where it crosses the boundary. This client trusts its responses with a cast, and the hunts show what that costs.
 
 Every exercise in this lab uses a variant of the same ~45-line client: a URL builder, a retrying \`getJson\`, and a mapper from the API's snake_case DTO to the app's \`Ticket\`. Read the map first. The types tell you a lot: \`Transport\` is injected (so the client is testable), and \`Result<T>\` means **failures are values, not exceptions**.
 
@@ -422,36 +457,88 @@ ${await traceViz({
 - A transport that **throws** (network down) where the code only expects status codes.
 `;
 
-const lab = lesson('client-hunt', 'Bug Hunt: A Typed API Client', labMd, [
-  await spotFix({
-    slug: 'spot-undefined-query', title: '`?assignee=undefined`', lang: 'ts', skills: ['code-reading', 'debugging', 'http-semantics'],
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const CLIENT_DECOYS = [
+  { from: "return base + path + (qs ? '?' + qs : '');", to: "return base + path + (qs === '' ? '' : '?' + qs);" },
+  { rename: ['attempt', 'tryNo'] },
+  { from: 'if (!res.ok) return res;\n    return { ok: true, value: res.value.map(toTicket) };', to: 'if (res.ok) return { ok: true, value: res.value.map(toTicket) };\n    return res;' },
+  { from: 'params.set(key, String(value));', to: 'params.set(key, `${value}`);' },
+];
+
+const clientHunts = await hunt(CLIENT, { lang: 'ts', prelude: FAKE, decoys: CLIENT_DECOYS }, [
+  { slug: 'spot-undefined-query', title: '`?assignee=undefined`', skills: ['http-semantics'],
+    from: 'if (value === undefined) continue;', to: 'if (value === null) continue;',
     prompt: 'The server logs show requests like `/tickets?status=open&assignee=undefined`, and the server then filters for a user literally named "undefined", so the list comes back empty. Click the line that causes it.',
-    code: variant('if (value === undefined) continue;', 'if (value === null) continue;'),
-    fixed: CLIENT,
-    check: { driver: `${FAKE}\nconst c = createClient('https://api.test', fake(200), sleep);\nawait c.listTickets({ status: 'open' });\nconsole.log(requests[0]);`, buggy: 'https://api.test/tickets?status=open&assignee=undefined', fixed: 'https://api.test/tickets?status=open' },
+    driver: `const c = createClient('https://api.test', fake(200), sleep);\nawait c.listTickets({ status: 'open' });\nconsole.log(requests[0]);`, buggy: 'https://api.test/tickets?status=open&assignee=undefined', fixed: 'https://api.test/tickets?status=open',
     hints: ['`listTickets` always passes both keys. Which value does an unset filter have?', 'The skip check compares against the wrong "empty" value.'],
-    explanation: 'An unset filter is `undefined`, but the check skips only `null`, so `String(undefined)` puts the literal text `"undefined"` into the query. The `Query` type even says values may be `undefined`, so the skip check should mirror the type. When a URL contains `undefined` or `[object Object]`, find where values are turned into strings.',
-  }),
-  await spotFix({
-    slug: 'spot-retry-4xx', title: 'A 404 takes 300 ms and three requests', lang: 'ts', skills: ['code-reading', 'debugging', 'reliability'],
+    explanation: 'An unset filter is `undefined`, but the check skips only `null`, so `String(undefined)` puts the literal text `"undefined"` into the query. The `Query` type even says values may be `undefined`, so the skip check should mirror the type. When a URL contains `undefined` or `[object Object]`, find where values are turned into strings.' },
+  { slug: 'spot-retry-4xx', title: 'A 404 takes 300 ms and three requests', skills: ['reliability'],
+    from: 'const retryable = res.status >= 500;', to: 'const retryable = res.status >= 400;',
     prompt: 'Opening a deleted ticket list (the API answers 404) makes the client send **three** identical requests and back off for 300 ms before showing "not found". A 404 should fail immediately. Click the line that causes it.',
-    code: variant('const retryable = res.status >= 500;', 'const retryable = res.status >= 400;'),
-    fixed: CLIENT,
-    check: { driver: `${FAKE}\nconst c = createClient('https://api.test', fake(404, null), sleep);\nconst r = await c.getJson('/gone');\nconsole.log(requests.length, slept.join('+'), JSON.stringify(r));`, buggy: '3 100+200 {"ok":false,"status":404,"message":"GET /gone failed with 404"}', fixed: '1  {"ok":false,"status":404,"message":"GET /gone failed with 404"}' },
+    driver: `const c = createClient('https://api.test', fake(404, null), sleep);\nconst r = await c.getJson('/gone');\nconsole.log(requests.length, slept.join('+'), JSON.stringify(r));`, buggy: '3 100+200 {"ok":false,"status":404,"message":"GET /gone failed with 404"}', fixed: '1  {"ok":false,"status":404,"message":"GET /gone failed with 404"}',
     hints: ['Which status codes are worth retrying: client errors or server errors?'],
-    explanation: '`>= 400` makes every client error retryable. A 404, 401 or 422 will fail identically on every retry, so retrying only adds load and latency. Retry 5xx (and network errors), not 4xx (429 is the usual exception, with a `Retry-After` header).',
-  }),
-  await spotFix({
-    slug: 'spot-zero-assignee', title: 'Tickets assigned to user 0 look unassigned', lang: 'ts', skills: ['code-reading', 'debugging'],
+    explanation: '`>= 400` makes every client error retryable. A 404, 401 or 422 will fail identically on every retry, so retrying only adds load and latency. Retry 5xx (and network errors), not 4xx (429 is the usual exception, with a `Retry-After` header).' },
+  { slug: 'spot-zero-assignee', title: 'Tickets assigned to user 0 look unassigned', skills: [],
+    from: 'assigneeId: dto.assignee_id ?? null', to: 'assigneeId: dto.assignee_id || null',
     prompt: 'User id `0` is the built-in "triage bot". Tickets assigned to it show as **unassigned** in the app: the DTO has `assignee_id: 0`, but the `Ticket` has `assigneeId: null`. Click the line that causes it.',
-    code: variant('assigneeId: dto.assignee_id ?? null', 'assigneeId: dto.assignee_id || null'),
-    fixed: CLIENT,
-    check: { driver: `${FAKE}\nconst c = createClient('https://api.test', fake(200, [{ id: 9, title: 'T', assignee_id: 0, story_points: 3 }]), sleep);\nconst r = await c.listTickets();\nif (r.ok) console.log(r.value[0].assigneeId, r.value[0].points);`, buggy: 'null 3', fixed: '0 3' },
+    driver: `const c = createClient('https://api.test', fake(200, [{ id: 9, title: 'T', assignee_id: 0, story_points: 3 }]), sleep);\nconst r = await c.listTickets();\nif (r.ok) console.log(r.value[0].assigneeId, r.value[0].points);`, buggy: 'null 3', fixed: '0 3',
     hints: ['Which operator treats `0` as "missing"?'],
-    explanation: '`||` falls back for **every** falsy value, including the valid id `0`. `??` falls back only for `null` and `undefined`. The `number | null` type in the DTO was correct; the operator was not. Any time a numeric field can be 0 (ids, counts, prices, coordinates), read `||` as a bug candidate.',
+    explanation: '`||` falls back for **every** falsy value, including the valid id `0`. `??` falls back only for `null` and `undefined`. The `number | null` type in the DTO was correct; the operator was not. Any time a numeric field can be 0 (ids, counts, prices, coordinates), read `||` as a bug candidate.' },
+]);
+const clientHunt = Object.fromEntries(clientHunts.map((e) => [e.id, e]));
+
+const lab = lesson('client-hunt', 'Bug Hunt: A Typed API Client', labMd, [
+  clientHunt['spot-undefined-query'],
+  clientHunt['spot-retry-4xx'],
+  clientHunt['spot-zero-assignee'],
+  await huntTest(clientHunts, {
+    base: CLIENT.replace('export function createClient', 'function createClient'),
+    slug: 'test-client-contract', title: 'Write the tests: query strings, retries and ids', difficulty: 2, tier: 'core', subject: 'client.js', exports: ['createClient'],
+    retrieves: 'testing-quality/test-writing/suites-judged-by-bugs-caught',
+    bugs: [
+      { variant: 'spot-undefined-query', name: 'sends unset filters as "undefined"' },
+      { variant: 'spot-retry-4xx', name: 'retries client errors' },
+      { variant: 'spot-zero-assignee', name: 'reads assignee 0 as unassigned' },
+      { name: 'makes one retry too many', replace: ['attempt >= retries', 'attempt > retries'], hidden: true },
+    ],
+    prompt: '`createClient(base, transport, sleep)` takes the network as a function, so a test can pass a fake that records each URL and answers with a chosen status and body. Write tests that catch the bugs the hunts found: what the URL contains for an unset filter, how many requests a 404 and a 503 cause (`getJson` retries 2 times by default), and how an assignee id of `0` comes back.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { createClient } from './client.js';
+
+      function fake(status, body = []) {
+        const urls = [];
+        const transport = async (url) => { urls.push(url); return { status, body }; };
+        return { urls, client: createClient('https://api.test', transport, async () => {}) };
+      }
+
+      test('unset filters are left out of the URL', async () => {
+        const f = fake(200);
+        await f.client.listTickets({ status: 'open' });
+        assert.deepEqual(f.urls, ['https://api.test/tickets?status=open']);
+      });
+
+      test('a 404 fails at once; a 503 is tried three times', async () => {
+        const gone = fake(404, null);
+        assert.equal((await gone.client.getJson('/gone')).status, 404);
+        assert.equal(gone.urls.length, 1);
+        const down = fake(503, null);
+        assert.equal((await down.client.getJson('/x')).status, 503);
+        assert.equal(down.urls.length, 3);
+      });
+
+      test('assignee 0 is a real id', async () => {
+        const f = fake(200, [{ id: 9, title: 'T', assignee_id: 0, story_points: null }]);
+        const r = await f.client.listTickets();
+        assert.deepEqual(r, { ok: true, value: [{ id: 9, title: 'T', assigneeId: 0, points: 0 }] });
+      });
+    `,
+    hints: ['A fake transport can push every URL into an array.', 'Count requests for a status that must not be retried, and for one that must.', 'Send an `assignee_id` of 0 and look at the whole result.'],
+    explanation: 'Injecting the transport turns network behaviour into data you can assert on: the exact URLs and how many there were. The retry test needs both sides (a 4xx that must not retry and a 5xx that retries exactly twice), or an off-by-one in the retry budget goes unnoticed.',
   }),
   fixEx({
-    slug: 'fix-network-throw', title: 'Fix: a network blip crashes the board', difficulty: 3, language: 'ts', skills: ['code-reading', 'debugging', 'error-handling', 'reliability'],
+    slug: 'fix-network-throw', title: 'Fix: a network blip crashes the board', difficulty: 3, tier: 'core', language: 'ts', skills: ['code-reading', 'debugging', 'error-handling', 'reliability'],
     prompt: 'When the Wi-Fi drops, `transport` **rejects** (it throws `TypeError: fetch failed`) instead of returning a status, and the whole ticket board crashes, because `getJson` promised a `Result` but let the exception escape. Change the client (it exports `createClient`) so that:\n\n- a rejected transport counts as a **retryable** failure with status `0`;\n- after the last attempt, it returns `{ ok: false, status: 0, message: "GET <path> failed: network error" }` and **never throws**;\n- retries, backoff (100, 200, ... ms via the injected `sleep`) and every other behavior stay exactly as they are: 5xx still retries, 4xx does not, and 5xx failure messages are unchanged.',
     buggy: CLIENT,
     fixed: CLIENT.replace(code`
@@ -494,6 +581,18 @@ const lab = lesson('client-hunt', 'Bug Hunt: A Typed API Client', labMd, [
       t('4xx still not retried', `
         let n = 0; const c = mod.createClient('https://x', async () => { n++; return { status: 422, body: null }; }, async () => {});
         assert.equal((await c.getJson('/a')).status, 422); assert.equal(n, 1);`),
+      t('300 is not a success, 500 is retried', `
+        const seen = [];
+        const c300 = mod.createClient('https://x', async () => { seen.push(300); return { status: 300, body: null }; }, async () => {});
+        assert.deepStrictEqual(await c300.getJson('/a'), { ok: false, status: 300, message: 'GET /a failed with 300' });
+        let n = 0; const c500 = mod.createClient('https://x', async () => { n++; return { status: 500, body: null }; }, async () => {});
+        assert.equal((await c500.getJson('/a')).status, 500); assert.equal(n, 3); assert.deepStrictEqual(seen, [300]);`),
+      t('each retry waits for its backoff to finish', `
+        const log = [];
+        const sleep = (ms) => new Promise((r) => setTimeout(() => { log.push('slept ' + ms); r(); }, 2));
+        const c = mod.createClient('https://x', async () => { log.push('request'); throw new Error('down'); }, sleep);
+        await c.getJson('/a');
+        assert.deepStrictEqual(log, ['request', 'slept 100', 'request', 'slept 200', 'request']);`),
       t('mixed: network error, 503, then 200', `
         let n = 0; const seq = [() => { throw new Error('x'); }, () => ({ status: 503, body: null }), () => ({ status: 200, body: 'ok' })];
         const c = mod.createClient('https://x', async () => seq[n++](), async () => {});
@@ -502,20 +601,21 @@ const lab = lesson('client-hunt', 'Bug Hunt: A Typed API Client', labMd, [
     hints: ['Trace a rejected `transport` call: which line throws, and is there anything to catch it?', 'Wrap the `await transport(...)` in `try/catch`, and represent "no response" as `null`.', 'Make `null` retryable, and build the network-error message only when the final failure had no response.'],
     explanation: 'The function\'s **type** promised `Promise<Result<T>>`: failures as values. But one path, a rejected transport, escaped as an exception. Reading for "every way this can fail" (status codes, rejections, bad bodies) and checking that each one ends in the promised shape is how you find these gaps. The fix treats "no response" as a retryable state and keeps every existing branch unchanged.',
   }),
-  quiz({
+  retrieve('react-ts/typed-logic/one-contract-checked-at-boundary', quiz({
     slug: 'quiz-client-contract', title: 'What does the type promise?', difficulty: 2, skills: ['code-reading', 'error-handling'],
     reviewOf: ref('client-hunt', 'fix-network-throw'),
     prompt: 'In the **original** client, `listTickets` returns `Promise<Result<Ticket[]>>`. Which caller code is correct for every case the original client actually produces?',
     options: [
       'Check `r.ok` for HTTP failures and also catch a rejected transport',
       'Only check `r.ok`, since the Result type means the client never throws',
-      'Only wrap it in try/catch: failures are always thrown',
+      'Only wrap it in try/catch, because every failure is thrown as an error',
       'Neither: the client retries until it succeeds',
     ],
     answer: 0,
     hints: ['What happens when `transport` itself rejects?'],
     explanation: 'HTTP failures come back as `{ ok: false }` values. A rejected transport, though, propagates out of `getJson` as an exception, so callers of the original client need both. That gap between the type and the behavior is exactly what the challenge fixes.',
-  }),
+  })),
+  EXPLAIN_BACKS['typed-apps/client-hunt'],
 ]);
 
 export default module_(M, 'Reading Typed Application Code', [typedState, lab]);

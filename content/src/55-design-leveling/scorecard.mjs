@@ -116,7 +116,7 @@ The **depth ladder** is the tool for technical depth: *name* the component, expl
 
 ### Worked example: a toy scorecard
 
-The drills in this lesson use **a toy model of a common rubric shape; real companies differ**, and no number here is a real threshold.
+The worked example and checks in this lesson use **a toy model of a common rubric shape; real companies differ**, and no number here is a real threshold.
 
 \`\`\`js
 function scoreRound(evidence, rubric) {
@@ -152,7 +152,7 @@ Many mid-level loops run a lighter product, API, and data-model round rather tha
     prompt: 'In many design rounds, what does the interviewer\'s written feedback mostly consist of?',
     options: [
       'Notes on what you said and did, filed against scoring dimensions',
-      'A photo of the final diagram with a pass or fail mark',
+      'A photo of the final diagram, marked pass or fail by the interviewer',
       'A single overall impression of the candidate, written from memory after the round ends',
       'A checklist of technologies the candidate mentioned',
     ],
@@ -167,7 +167,7 @@ Many mid-level loops run a lighter product, API, and data-model round rather tha
     options: [
       'Navigation caps the level even though depth is strong',
       'Depth outweighs the other dimensions, so it is a senior result',
-      'The round is ignored because the scores disagree',
+      'The round is thrown out because the dimension scores disagree',
       'Navigation does not matter once the design works',
     ],
     answer: 0,
@@ -208,9 +208,9 @@ Many mid-level loops run a lighter product, API, and data-model round rather tha
       { text: 'Notes: *asked about tenants, scale, and offline; wrote 3 non-goals* (navigation). *Tables for tasks and projects, index on (project_id, updated_at)* (design). *Explained optimistic locking with a version column; when asked "what if two users edit at once?" answered with 409 and a merge screen* (depth).',
         question: 'Which dimension has no evidence yet?', options: ['Operational awareness', 'Problem navigation', 'Technical depth'], answer: 0 },
       { text: 'Nothing in the notes mentions monitoring, rollout, or what pages on-call. The interviewer asks at minute 38: "How would you know this is unhealthy?" The candidate says "we would add logging".',
-        question: 'How should that answer be scored?', options: ['Weak: generic, with no signal, threshold, or action', 'Strong: logging covers operations', 'Not scored, since the interviewer had to ask'], answer: 0 },
+        question: 'How should that answer be scored?', options: ['Weak: generic, with no signal, threshold, or action', 'Strong: logging covers operations', 'Not scored at all, since the interviewer had to ask about it'], answer: 0 },
       { text: 'A prompted, generic answer is thin evidence. The interviewer writes *ops: generic logging only, after prompting*. Trade-offs got one note: *chose Postgres over a document store because of cross-project reporting*.',
-        question: 'With strong navigation and depth, one trade-off note, and weak operations, what is the likely call?', options: ['Solid mid; operations and trade-off depth hold it below senior', 'Senior, because depth was strong', 'No-hire, because one dimension was weak'], answer: 0 },
+        question: 'With strong navigation and depth, one trade-off note, and weak operations, what is the likely call?', options: ['Solid mid; operations and trade-off depth hold it below senior', 'Senior, because depth was strong', 'No-hire, because one dimension was weak, and every dimension gates'], answer: 0 },
       { text: 'The recommendation cites the notes: *Mid. Clear navigation and a correct design; depth on concurrency. Below the senior bar on operations (generic, prompted) and trade-offs (one, unquantified).* **Senior extension:** an unprompted "the SLI is task-save success rate; page if it drops under 99.5% for 10 minutes; ship behind a flag per tenant" would have changed the operations note entirely.' },
     ],
     hints: ['Look for the dimension with no notes before the interviewer asks about it.'],
@@ -223,7 +223,7 @@ Many mid-level loops run a lighter product, API, and data-model round rather tha
     title: 'Which answer is senior?',
     prompt: 'Interviewer: "Would you add a cache in front of the task list endpoint?" Which answer is the senior one?',
     options: [
-      'Yes, per-project list cache; reads are 40x writes. Stale risk: invalidate on write; drop it if hit rate stays under 50%.',
+      'Yes, a per-project list cache: reads are 40x writes; invalidate on write, drop it under a 50% hit rate.',
       'Yes, add Redis because caching makes reads faster and it is standard practice for any list endpoint in production.',
       'Yes: a global Redis cluster, a CDN tier, and an event bus for cross-region invalidation, so it is ready for any future scale.',
       'Probably not at first, since caching is complex. We can always add one later if somebody reports slowness.',
@@ -489,7 +489,7 @@ Down-leveling rarely comes from one wrong answer. It comes from a **pattern** th
 
 ### Worked example: a heuristic linter for your own answers
 
-This lesson's drills build \`lintAnswer\`, a **toy heuristic**: it can spot the absence of numbers or reasons, but it cannot tell whether an answer is right. You can run your finished \`lintAnswer\` on your own written answers in the Playground.
+A script can spot the absence of numbers or reasons, but it cannot tell whether an answer is right, so this lesson practises spotting the patterns yourself: in the worked rewrite, the matching exercise and your own written answers.
 
 \`\`\`js
 const text = 'We use Kafka for events. It costs ops time, but if volume passes 5k/s we switch to partitions.';
@@ -513,7 +513,7 @@ Line by line: splitting into sentences lets each check look at one claim at a ti
   quiz({
     slug: 'quiz-diagnose-boxes',
     prompt: 'Transcript: Interviewer: "Design a coupon system." Candidate, ten seconds later: "OK, so we have clients, a load balancer, a coupon service, and a Postgres database..." Which down-level pattern is this?',
-    options: ['Jumping to boxes', 'Buzzword stacking', 'Defensiveness', 'Never finishing'],
+    options: ['Jumping to boxes', 'Buzzword stacking', 'Defensiveness under pushback', 'Never finishing'],
     answer: 0,
     hints: ['What did the candidate skip?'],
     explanation: 'The candidate drew components before asking anything about the coupons: limits, stacking, redemption rate. The boxes may even be right, but there is no evidence of navigation, and the hard part of the prompt (redemption races) has not been found yet.',
@@ -524,7 +524,7 @@ Line by line: splitting into sentences lets each check look at one claim at a ti
     title: 'Which answer is senior?',
     prompt: 'Interviewer: "Why is there a queue between the API and the email sender?" Which answer is the senior one?',
     options: [
-      'The provider is slow and caps us at 100/s while we peak near 900/s, so the queue absorbs bursts and retries safely.',
+      'The provider caps us at 100/s while we peak near 900/s, so the queue absorbs bursts and retries safely.',
       'Queues are best practice for decoupling, and Kafka is the industry standard, so it gives us scalability for free.',
       'It is Kafka with three consumer groups and cross-region mirroring, so the email path survives any outage and any future growth.',
       'I added it because most designs have a queue there. We could also call the provider directly; either is fine.',
@@ -587,11 +587,11 @@ Line by line: splitting into sentences lets each check look at one claim at a ti
     prompt: 'A candidate answered "How would you store notifications?" with: *"We\'d use Cassandra because it scales. Kafka for the events, microservices for each channel. It should be fast."* Rewrite it step by step.',
     steps: [
       { text: 'Diagnose first. Three buzzwords; the only "because" is "it scales", which is not a reason. No numbers, no cost, no failure case.',
-        question: 'What should the rewrite add first?', options: ['The numbers that decide the store', 'A fourth technology', 'An apology for the first answer'], answer: 0 },
+        question: 'What should the rewrite add first?', options: ['The numbers that decide the store', 'A fourth technology', 'An apology for the first answer and its tone'], answer: 0 },
       { text: 'Numbers: "20M users, about 5 notifications each a day, so 100M writes a day, around 1,200 a second, peak 5k. Reads are the inbox: last 50, newest first." That access pattern is a partition per user ordered by time.',
-        question: 'Given those numbers, which store choice is easiest to defend?', options: ['Postgres, partitioned by user, with an index on (user_id, created_at), until writes outgrow one primary', 'A different database per channel', 'Whatever the company already licenses'], answer: 0 },
+        question: 'Given those numbers, which store choice is easiest to defend?', options: ['Postgres partitioned by user, until writes outgrow one primary', 'A different database per channel', 'Whatever database the company already licenses, so procurement stays easy'], answer: 0 },
       { text: 'Choice with reason: "Postgres with an index on (user_id, created_at) handles 5k writes a second on a large primary, and the inbox query is one index range." Cost: "one primary is a write ceiling."',
-        question: 'What turns this into a senior-shaped answer?', options: ['A switch condition and a failure case', 'More adjectives about speed', 'Naming three more databases'], answer: 0 },
+        question: 'What turns this into a senior-shaped answer?', options: ['A switch condition and a failure case', 'More adjectives about speed', 'Naming three more databases it could also use'], answer: 0 },
       { text: 'Final: *"Postgres, keyed by user and time, because the inbox is one range read and 5k writes/s fits one primary. The cost is a write ceiling; if we pass about 20k/s I\'d move inboxes to a wide-column store partitioned by user. If a channel provider is down, deliveries wait in a per-channel queue and retry with the same id, so nothing sends twice."* Same length as before, and every sentence is now scoreable evidence.' },
     ],
     hints: ['Diagnose, add numbers, choose with a reason, then add the cost, switch, and failure.'],

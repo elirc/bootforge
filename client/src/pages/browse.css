@@ -122,6 +122,8 @@
 .course-page .module-optional[open] > summary h2::before { transform: rotate(90deg); }
 .course-page .module-optional > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .course-page .module-optional .lesson-list { margin-top: 10px; }
+.course-page .module-extra-help { margin: 8px 0 0; }
+.course-page .module-extra-group h3 { margin: 14px 0 0; color: var(--muted); font-weight: 600; }
 .course-page .optional-tag { padding: 1px 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font-weight: 600; vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { .course-page .module-optional > summary h2::before { transition: none; } }
 
@@ -205,3 +207,14 @@
 .notes-page .note-card { margin: 10px 0; padding: 12px 16px; }
 .notes-page .note-card h3 { margin-top: 0; }
 .notes-page .note-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+
+/* Archive: a short pointer at the bottom of the Path page, and the /archive list (course card + why it moved). */
+.courses-page .archive-link { margin-top: 26px; padding: 14px 16px; border: 1px dashed var(--border); border-radius: 8px; }
+.courses-page .archive-link h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.courses-page .archive-link p { margin: 0 0 10px; }
+.archive-page .archive-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.archive-page .archive-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.archive-page .archive-note p { margin: 0 0 6px; }
+@media (max-width: 700px) { .archive-page .archive-item { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+.course-page .archive-banner { margin: 10px 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 6px; }
+.course-page .archive-banner p { margin: 0 0 4px; }

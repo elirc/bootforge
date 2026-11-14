@@ -1,0 +1,53 @@
+{
+ "course": "read-react",
+ "generatedAt": "2026-11-14T15:51:08.312Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 74,
+ "mutable": 8,
+ "mutants": 34,
+ "killed": 33,
+ "survived": 1,
+ "exercisesWithSurvivors": 1,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 4,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 16,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 3,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 3,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 4,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 4,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "read-react/crud-ui/data-hooks/fix-no-ignore": [
+   {
+    "class": "guard-order",
+    "description": "guard `status === 'loading'` and guard `status === 'error'` swapped",
+    "line": 37,
+    "diff": "    const { status, data, error, retry } = useResource(api.getProject, id);\n-   if (status === 'loading') return <p>Loading…</p>;\n-   if (status === 'error') return <p>{error} <button onClick={retry}>Retry</button></p>;\n+   if (status === 'error') return <p>{error} <button onClick={retry}>Retry</button></p>;\n+   if (status === 'loading') return <p>Loading…</p>;\n    return <h1>{data.name}</h1>;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 67
+}

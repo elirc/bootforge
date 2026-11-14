@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, sol, rubric } from './_dd.mjs';
+import { t, has, ref, S, sol, rubric, withFrozenInputs } from './_dd.mjs';
 
 const M = 'delivery-sagas';
 
@@ -272,8 +272,8 @@ If the offset was committed before the crash, the message is never seen again, s
     slug: 'quiz-exactly-once-effects',
     prompt: 'A team says: "Our broker has exactly-once delivery, so the consumer that charges cards through the payment provider\'s HTTP API needs no idempotency." What is the flaw?',
     options: [
-      'The broker\'s guarantee ends at its boundary; the HTTP charge still needs an idempotency key',
-      'Nothing; the broker guarantee extends to external APIs',
+      'The broker\'s guarantee stops at its edge; the charge needs an idempotency key',
+      'Nothing: Kafka\'s exactly-once guarantee also extends to the HTTP calls consumers make',
       'They need more partitions to keep exactly-once',
       'They should commit offsets before calling the API, so a redelivered message is never processed twice',
     ],
@@ -293,11 +293,11 @@ If the offset was committed before the crash, the message is never seen again, s
     prompt: 'A consumer does: receive message -> charge card (not idempotent) -> insert payment row (idempotent upsert) -> commit offset. Predict the outcome of a crash after each step.',
     steps: [
       { text: 'Crash after **receive**: nothing happened and the offset is not committed. On restart the message is redelivered.',
-        question: 'Outcome of a crash right after the charge?', options: ['Duplicate: redelivery charges again', 'Lost: the charge never happens', 'Fine: nothing to worry about'], answer: 0 },
+        question: 'Outcome of a crash right after the charge?', options: ['Duplicate: redelivery charges again', 'Lost: the broker drops the message and the charge never happens', 'Fine: nothing to worry about'], answer: 0 },
       { text: 'Crash after **charge**: the card was charged, the offset is not committed, so the message is redelivered and the card is charged **again**. This is the dangerous crash point.',
-        question: 'Outcome of a crash after the payment row insert?', options: ['Still a duplicate charge, because the charge reruns too', 'Fine: the upsert is idempotent so everything is safe', 'Lost'], answer: 0 },
+        question: 'Outcome of a crash after the payment row insert?', options: ['Still a duplicate charge, because the charge reruns too', 'Fine: the upsert is idempotent, so the whole rerun is safe now', 'Lost'], answer: 0 },
       { text: 'Crash after **insert**: redelivery reruns both effects. The upsert is harmless twice, but the charge is not. Any non-idempotent effect before the commit makes that crash point a duplicate.',
-        question: 'What single change makes every crash point safe?', options: ['Send an idempotency key (the message id) with the charge', 'Commit the offset first', 'Retry the charge fewer times'], answer: 0 },
+        question: 'What single change makes every crash point safe?', options: ['Send an idempotency key (the message id) with the charge', 'Commit the offset first, before the payment API is called', 'Retry the charge fewer times'], answer: 0 },
       { text: 'With the message id as the provider\'s idempotency key, a rerun charge returns the original result. Every crash point is now "ok": effectively-once effects on an at-least-once pipe. Committing first would instead make "crash after commit" lose the charge.' },
     ],
     hints: ['Before the commit, everything reruns; after it, nothing does.'],
@@ -332,6 +332,7 @@ If the offset was committed before the crash, the message is never seen again, s
       [[{ name: 'receive', kind: 'other' }, { name: 'charge', kind: 'effect' }, { name: 'record', kind: 'effect', idempotent: true }, { name: 'commit', kind: 'commit' }]],
       [[{ name: 'receive', kind: 'other' }, { name: 'commit', kind: 'commit' }, { name: 'send-email', kind: 'effect' }]],
       [[{ name: 'upsert', kind: 'effect', idempotent: true }, { name: 'ack', kind: 'commit' }]],
+      [[{ name: 'charge', kind: 'effect' }, { name: 'ack', kind: 'commit' }]],
     ].map((args) => ({ args, expect: crashMatrix(...args) })),
     starter: S('crashMatrix(steps)'),
     solution: sol(crashMatrix),
@@ -558,11 +559,11 @@ A retriable step is retried, never compensated. If the pivot already succeeded, 
     prompt: 'Design the saga for: reserve stock (inventory service), charge the card (payment service), create the shipment (shipping service). The orchestrator lives in the order service.',
     steps: [
       { text: 'Classify the steps. Reserve stock can be released: compensatable. The charge is the point of no return: pivot. Shipment creation can be retried until it works: retriable. The order row is created as `PENDING` (a semantic lock) so the UI and other requests know it is in flight.',
-        question: 'The charge is declined. What does the orchestrator do?', options: ['Release the reservation, then mark the order FAILED', 'Retry the charge forever', 'Create the shipment anyway'], answer: 0 },
+        question: 'The charge is declined. What does the orchestrator do?', options: ['Release the reservation, then mark the order FAILED', 'Retry the charge forever until the card finally succeeds', 'Create the shipment anyway'], answer: 0 },
       { text: 'A declined charge is a failure before the pivot completed, so compensate the completed compensatable steps newest first: release the stock reservation, then mark the order FAILED.',
-        question: 'The payment call times out with no answer. What now?', options: ['Ask the payment service for the charge status by idempotency key before deciding', 'Release the stock immediately', 'Charge again with a new idempotency key'], answer: 0 },
+        question: 'The payment call times out with no answer. What now?', options: ['Look up the charge by its idempotency key before deciding', 'Release the stock immediately', 'Charge again with a new idempotency key to be sure it went through'], answer: 0 },
       { text: 'A timed-out pivot is in doubt: the card may have been charged. Query by the idempotency key (the saga id). If it was charged, continue to shipping; if not, compensate. Never retry with a new key.',
-        question: 'The orchestrator crashes after the charge succeeded. How does it resume?', options: ['Reload the persisted saga log and send the next command: create the shipment', 'Start the saga over from reserve-stock', 'Refund and start over'], answer: 0 },
+        question: 'The orchestrator crashes after the charge succeeded. How does it resume?', options: ['Reload the saga log and send the next command', 'Start the saga over from reserve-stock with the same order id', 'Refund and start over'], answer: 0 },
       { text: 'Saga state is persisted per step (in the same transaction as the outbox message that sends the next command). On restart it reads the log, sees charge done, and retries create-shipment, which must be idempotent. Summary to say out loud: classify steps, name the pivot, compensate newest first before it, retry after it, persist state with an outbox, and treat timeouts as "unknown".' },
     ],
     hints: ['Find the point of no return first.'],
@@ -621,7 +622,7 @@ A retriable step is retried, never compensated. If the pivot already succeeded, 
     skills: ['distributed-transactions'],
     reviewOf: ref(M, 'sagas-2pc', 'resume-saga'),
   }),
-  fnEx({
+  [[S3, { type: 'succeeded', step: 'create-shipment' }], [S3, { type: 'failed', step: 'create-shipment' }], [S2, { type: 'failed', step: 'charge-card' }], [S1, { type: 'timedOut', step: 'hold-credit' }], [{ steps: [{ name: 'a', type: 'compensatable' }, { name: 'p', type: 'pivot' }, { name: 'z', type: 'compensatable' }], next: 2, completed: ['a', 'p'], status: 'running' }, { type: 'failed', step: 'z' }]].reduce((ex, args) => withFrozenInputs(ex, 'sagaReducer', args), fnEx({
     slug: 'saga-reducer',
     title: 'A saga orchestrator reducer',
     prompt:
@@ -645,7 +646,7 @@ A retriable step is retried, never compensated. If the pivot already succeeded, 
     hints: ['Guard first: wrong step or not running means no change.', 'Reuse `compensationsFor(state.steps, state.next)`.'],
     explanation: 'The reducer is the orchestrator\'s brain with persistence left to the caller: store the returned state and send the commands through an outbox in one transaction. Ignoring events for other steps makes duplicates safe, and the timeout rules encode "unknown" honestly: a timed-out hold may have happened, so release it; a timed-out charge must be checked, not guessed.',
     skills: ['distributed-transactions', 'reducers'],
-  }),
+  })),
   fnEx({
     slug: 'two-phase-commit',
     title: 'Two-phase commit outcomes',
@@ -682,6 +683,7 @@ A retriable step is retried, never compensated. If the pivot already succeeded, 
       { databases: 3, services: 3, crossesHttp: true, xaSupported: true, needsAtomicVisibility: true },
       { databases: 2, services: 1, crossesHttp: false, xaSupported: true, needsAtomicVisibility: true },
       { databases: 2, services: 1, crossesHttp: false, xaSupported: false, needsAtomicVisibility: true },
+      { databases: 1, services: 1, crossesHttp: true, xaSupported: false, needsAtomicVisibility: false },
     ].map((s) => ({ args: [s], expect: chooseTxnStrategy(s) })),
     starter: S('chooseTxnStrategy(s)'),
     solution: sol(chooseTxnStrategy),

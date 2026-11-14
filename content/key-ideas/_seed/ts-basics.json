@@ -1,0 +1,227 @@
+{
+  "course": "ts-basics",
+  "modules": {
+    "type-annotations": [
+      {
+        "id": "ts-basics/type-annotations/annotate-boundaries",
+        "idea": "Annotate parameters and return types of functions at module boundaries and let inference handle locals.",
+        "why": "Boundary types catch caller mistakes and document intent without noise.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-basics/type-annotations/primitives-and-annotations",
+          "ts-basics/type-annotations/functions-and-signatures"
+        ],
+        "exercises": [
+          "ts-basics/type-annotations/primitives-and-annotations/ts-apply-discount",
+          "ts-basics/type-annotations/primitives-and-annotations/fix-line-total-types",
+          "ts-basics/type-annotations/functions-and-signatures/ts-apply-twice",
+          "ts-basics/type-annotations/primitives-and-annotations/compile-form-string",
+          "ts-basics/type-annotations/functions-and-signatures/compile-callback-param",
+          "ts-basics/type-annotations/primitives-and-annotations/explain-what-annotations-check",
+          "ts-basics/type-annotations/functions-and-signatures/explain-callback-types",
+          "ts-basics/type-annotations/primitives-and-annotations/ts-square"
+        ],
+        "laterCourses": [
+          "ts-apps",
+          "react-ts/typed-components/typing-props"
+        ],
+        "sig": "return type|annotat"
+      },
+      {
+        "id": "ts-basics/type-annotations/optional-is-not-nullable",
+        "idea": "Describe records with interfaces; an optional property (x?: T) may be absent, which is not the same as T | null.",
+        "why": "DTOs and PATCH bodies depend on the absent/null distinction.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ts-basics/type-annotations/interfaces-and-object-types"
+        ],
+        "exercises": [
+          "ts-basics/type-annotations/interfaces-and-object-types/ts-full-name",
+          "ts-basics/type-annotations/interfaces-and-object-types/ts-cart-item-total",
+          "ts-basics/type-annotations/interfaces-and-object-types/compile-excess-property",
+          "ts-basics/type-annotations/interfaces-and-object-types/output-nested-object",
+          "ts-basics/type-annotations/interfaces-and-object-types/ts-display-name",
+          "ts-basics/type-annotations/interfaces-and-object-types/ts-price-with-tax",
+          "ts-basics/type-annotations/interfaces-and-object-types/ts-make-user",
+          "ts-basics/type-annotations/interfaces-and-object-types/ts-update-email"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/api-types",
+          "crud-updates/patch-semantics/absent-null-value"
+        ],
+        "sig": "optional (property|field)|\\?: |\\| null"
+      },
+      {
+        "id": "ts-basics/type-annotations/tuples-and-readonly",
+        "idea": "Use tuples for fixed positional pairs and readonly arrays for inputs a function must not mutate.",
+        "why": "Hook return pairs and immutable inputs are everyday typed code.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "ts-basics/type-annotations/arrays-and-tuples"
+        ],
+        "exercises": [
+          "ts-basics/type-annotations/arrays-and-tuples/ts-entries-to-object",
+          "ts-basics/type-annotations/arrays-and-tuples/compile-tuple-index",
+          "ts-basics/type-annotations/arrays-and-tuples/output-tuple-destructure",
+          "ts-basics/type-annotations/arrays-and-tuples/explain-tuple-vs-array",
+          "ts-basics/type-annotations/arrays-and-tuples/ts-min-max",
+          "ts-basics/type-annotations/arrays-and-tuples/ts-split-name",
+          "ts-basics/type-annotations/arrays-and-tuples/ts-swap-pair",
+          "ts-basics/type-annotations/arrays-and-tuples/ts-scoreboard-challenge"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/typed-hooks-logic"
+        ],
+        "sig": "tuple|readonly"
+      },
+      {
+        "id": "ts-basics/type-annotations/type-callbacks",
+        "idea": "Type callbacks by their signature ((item: T) => boolean) and use never for functions that only throw.",
+        "why": "Typed callbacks give autocomplete and catch wrong handler shapes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-basics/type-annotations/functions-and-signatures"
+        ],
+        "exercises": [
+          "ts-basics/type-annotations/functions-and-signatures/ts-apply-twice",
+          "ts-basics/type-annotations/functions-and-signatures/ts-count-matching",
+          "ts-basics/type-annotations/functions-and-signatures/compile-callback-param",
+          "ts-basics/type-annotations/functions-and-signatures/explain-callback-types",
+          "ts-basics/type-annotations/functions-and-signatures/ts-transform-all",
+          "ts-basics/type-annotations/functions-and-signatures/ts-make-multiplier",
+          "ts-basics/type-annotations/functions-and-signatures/ts-tally-with",
+          "ts-basics/type-annotations/functions-and-signatures/ts-any-match"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/events-and-handlers"
+        ],
+        "sig": "callback type|: never\\b|returns never|`never`"
+      }
+    ],
+    "unions-narrowing": [
+      {
+        "id": "ts-basics/unions-narrowing/unions-for-alternatives",
+        "idea": "Model \"one of several\" values with union types rather than objects whose fields are all optional.",
+        "why": "Unions make impossible states unrepresentable, which removes whole bug classes.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ts-basics/unions-narrowing/union-types"
+        ],
+        "exercises": [
+          "ts-basics/unions-narrowing/union-types/compile-string-into-union",
+          "ts-basics/unions-narrowing/union-types/output-union-null-chain",
+          "ts-basics/unions-narrowing/union-types/explain-union-operations",
+          "ts-basics/unions-narrowing/union-types/ts-format-id",
+          "ts-basics/unions-narrowing/union-types/ts-http-label",
+          "ts-basics/unions-narrowing/union-types/ts-union-array",
+          "ts-basics/unions-narrowing/union-types/quiz-union-syntax",
+          "ts-basics/unions-narrowing/union-types/quiz-union-operations"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/discriminated-unions"
+        ],
+        "sig": "union type|\\bunion\\b"
+      },
+      {
+        "id": "ts-basics/unions-narrowing/narrow-before-use",
+        "idea": "Narrow a union with typeof, in, equality or a discriminant before using member-specific properties; the compiler tracks each branch.",
+        "why": "Narrowing is how untrusted or variant data becomes safe to use.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-basics/unions-narrowing/narrowing"
+        ],
+        "exercises": [
+          "ts-basics/unions-narrowing/narrowing/ts-double-either",
+          "ts-basics/unions-narrowing/narrowing/ts-sum-flexible",
+          "ts-basics/unions-narrowing/narrowing/compile-typeof-object-null",
+          "ts-basics/unions-narrowing/narrowing/output-in-narrow",
+          "ts-basics/unions-narrowing/narrowing/explain-narrowing",
+          "ts-basics/unions-narrowing/narrowing/ts-shape-area",
+          "ts-basics/unions-narrowing/narrowing/ts-id-of",
+          "ts-basics/unions-narrowing/narrowing/ts-name-of"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/runtime-validation",
+          "react-ts/typed-logic/typed-reducers"
+        ],
+        "sig": "narrow"
+      },
+      {
+        "id": "ts-basics/unions-narrowing/literal-unions-for-status",
+        "idea": "Use string literal unions ('draft' | 'published') or as const objects for statuses instead of plain string or enum.",
+        "why": "Typos in status strings ship silently; literal unions make them compile errors.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ts-basics/unions-narrowing/literal-types-and-enums"
+        ],
+        "exercises": [
+          "ts-basics/unions-narrowing/literal-types-and-enums/ts-next-status",
+          "ts-basics/unions-narrowing/literal-types-and-enums/plan-prices-as-const",
+          "ts-basics/unions-narrowing/literal-types-and-enums/compile-string-enum",
+          "ts-basics/unions-narrowing/literal-types-and-enums/explain-as-const-vs-enum",
+          "ts-basics/unions-narrowing/literal-types-and-enums/ts-toggle-literal",
+          "ts-basics/unions-narrowing/literal-types-and-enums/quiz-as-const",
+          "ts-basics/unions-narrowing/literal-types-and-enums/quiz-why-literal-state",
+          "ts-basics/unions-narrowing/literal-types-and-enums/quiz-table-vs-ifchain"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/type-safe-state",
+          "engineering-practice/code-design/state-machines",
+          "sql-data/mutations-and-modeling/constraints-and-integrity"
+        ],
+        "sig": "literal (union|type)|as const|\\benum\\b"
+      },
+      {
+        "id": "ts-basics/unions-narrowing/unknown-not-any",
+        "idea": "Use unknown for untrusted values and narrow it; any switches type checking off for everything it touches.",
+        "why": "any spreads silently through a codebase and hides real type errors.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-basics/unions-narrowing/narrowing",
+          "ts-basics/unions-narrowing/union-types"
+        ],
+        "exercises": [
+          "ts-basics/unions-narrowing/union-types/ts-status-label",
+          "ts-basics/unions-narrowing/union-types/ts-to-cents",
+          "ts-basics/unions-narrowing/narrowing/ts-double-either",
+          "ts-basics/unions-narrowing/narrowing/ts-sum-flexible",
+          "ts-basics/unions-narrowing/union-types/ts-yes-no-unknown",
+          "ts-basics/unions-narrowing/union-types/ts-union-array",
+          "ts-basics/unions-narrowing/narrowing/ts-describe-any-input",
+          "ts-basics/unions-narrowing/narrowing/quiz-typeof-narrow"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/runtime-validation",
+          "read-ts/types-as-docs/type-lies"
+        ],
+        "sig": "\\bunknown\\b.{0,40}\\bany\\b|\\bany\\b.{0,40}\\bunknown\\b|`any`|: any\\b"
+      },
+      {
+        "id": "ts-basics/unions-narrowing/type-vs-interface",
+        "idea": "Use interface for object shapes you extend and type for unions and compositions; consistency in a codebase matters more than the choice.",
+        "why": "Avoids bikeshedding and keeps model files readable.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "ts-basics/unions-narrowing/type-aliases-vs-interfaces"
+        ],
+        "exercises": [
+          "ts-basics/unions-narrowing/type-aliases-vs-interfaces/quiz-type-for-unions",
+          "ts-basics/unions-narrowing/type-aliases-vs-interfaces/quiz-extends-vs-intersection"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/typing-props"
+        ],
+        "sig": "type alias|interface \\w+ extends|type vs interface"
+      }
+    ]
+  }
+}

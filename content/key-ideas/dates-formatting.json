@@ -1,0 +1,312 @@
+{
+  "course": "dates-formatting",
+  "modules": {
+    "timestamps": [
+      {
+        "id": "dates-formatting/timestamps/store-utc-instants",
+        "idea": "Store instants as UTC (ISO-8601 with Z or epoch ms) and convert to the user's zone only for display.",
+        "why": "A local or formatted string has lost its offset, so it reads differently on another server or for another user and cannot be sorted.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/timestamps/epoch-and-iso"
+        ],
+        "exercises": [
+          "dates-formatting/timestamps/epoch-and-iso/partition-timestamps",
+          "dates-formatting/timestamps/epoch-and-iso/review-comment-timestamps",
+          "dates-formatting/timestamps/epoch-and-iso/explain-store-utc",
+          "dates-formatting/timestamps/epoch-and-iso/canonical-instant",
+          "dates-formatting/timestamps/epoch-and-iso/output-roundtrip",
+          "dates-formatting/timestamps/epoch-and-iso/quiz-epoch-zero",
+          "dates-formatting/timestamps/epoch-and-iso/normalize-timestamps",
+          "dates-formatting/timestamps/epoch-and-iso/seconds-to-iso"
+        ],
+        "laterCourses": [
+          "design-mock-loops/commerce-cases/bookings",
+          "crud-lists"
+        ],
+        "sig": "\\bUTC\\b|toISOString|ISO.?8601"
+      },
+      {
+        "id": "dates-formatting/timestamps/compare-as-numbers",
+        "idea": "Compare instants as numbers (Date.parse or getTime), never as display strings or Date objects with ===.",
+        "why": "One offset spelling breaks string order, and two Date objects are never ===, so sorting and equality silently go wrong.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/timestamps/epoch-and-iso"
+        ],
+        "exercises": [
+          "dates-formatting/timestamps/epoch-and-iso/sort-by-created",
+          "dates-formatting/timestamps/epoch-and-iso/output-compare",
+          "dates-formatting/timestamps/epoch-and-iso/normalize-timestamps"
+        ],
+        "laterCourses": [],
+        "sig": "getTime\\(\\)|compar\\w+ (dates|instants|timestamps)"
+      },
+      {
+        "id": "dates-formatting/timestamps/parse-with-offset",
+        "idea": "A date-time string without Z or an offset is parsed in the machine's zone; every instant that crosses a boundary must carry one.",
+        "why": "The same string becomes different instants on a laptop and on the server: the classic passes-locally, fails-in-CI bug.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/timestamps/epoch-and-iso"
+        ],
+        "exercises": [
+          "dates-formatting/timestamps/epoch-and-iso/partition-timestamps",
+          "dates-formatting/timestamps/epoch-and-iso/quiz-no-offset-parse",
+          "dates-formatting/timestamps/epoch-and-iso/iso-to-millis",
+          "dates-formatting/timestamps/epoch-and-iso/canonical-instant",
+          "dates-formatting/timestamps/epoch-and-iso/is-valid-instant"
+        ],
+        "laterCourses": [
+          "read-js/crud-logic/money-dates"
+        ],
+        "sig": "without (a )?(Z|offset)|local time"
+      }
+    ],
+    "formatting": [
+      {
+        "id": "dates-formatting/formatting/intl-with-timezone",
+        "idea": "Format dates with Intl.DateTimeFormat and an explicit locale and timeZone (formatToParts for parts), never the machine default.",
+        "why": "Without timeZone, Intl uses the zone of whatever machine runs the code, so servers, CI and browsers print different times and dates.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/formatting/date-patterns"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/date-patterns/format-in-zone",
+          "dates-formatting/formatting/date-patterns/zoned-parts",
+          "dates-formatting/formatting/date-patterns/quiz-default-zone",
+          "dates-formatting/formatting/date-patterns/output-three-zones",
+          "dates-formatting/formatting/date-patterns/spot-missing-time-zone",
+          "dates-formatting/formatting/date-patterns/event-label",
+          "dates-formatting/formatting/date-patterns/match-noon-utc",
+          "dates-formatting/formatting/date-patterns/explain-format-in-zone"
+        ],
+        "laterCourses": [
+          "crud-lists"
+        ],
+        "sig": "DateTimeFormat|toLocale\\w*String|time ?zone"
+      },
+      {
+        "id": "dates-formatting/formatting/format-at-the-edge",
+        "idea": "Keep raw values (ISO instants, cents) in data and APIs and format them once, in the view, for the viewer.",
+        "why": "A formatted string is right for one reader only and cannot be sorted, re-formatted or localized by the client.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/formatting/date-patterns",
+          "dates-formatting/formatting/relative-time"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/relative-time/review-activity-feed",
+          "dates-formatting/formatting/date-patterns/quiz-format-at-edge",
+          "dates-formatting/formatting/date-patterns/event-label"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/api-data-types",
+          "crud-lists"
+        ],
+        "sig": "format (at|in) the (edge|view)"
+      },
+      {
+        "id": "dates-formatting/formatting/today-in-user-zone",
+        "idea": "The user's 'today' is the calendar date of now in their stored zone (Intl parts), and a local day is a half-open range of UTC instants.",
+        "why": "The UTC or server date is wrong for users west of UTC every evening and east of UTC every morning: tasks show overdue, reports miss rows.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/formatting/users-today"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/users-today/local-date-key",
+          "dates-formatting/formatting/users-today/trace-start-of-day",
+          "dates-formatting/formatting/users-today/quiz-whose-today",
+          "dates-formatting/formatting/users-today/is-due-today",
+          "dates-formatting/formatting/users-today/output-local-dates",
+          "dates-formatting/formatting/users-today/local-time-to-instant",
+          "dates-formatting/formatting/users-today/spot-utc-today",
+          "dates-formatting/formatting/users-today/agenda-by-day",
+          "dates-formatting/formatting/users-today/quiz-orders-today"
+        ],
+        "laterCourses": [
+          "crud-lists"
+        ],
+        "sig": "user'?s (local )?today|local (calendar )?date"
+      },
+      {
+        "id": "dates-formatting/formatting/store-iana-zone",
+        "idea": "Store a user's or an event's zone as a validated IANA id (America/New_York), never an offset or an abbreviation.",
+        "why": "An offset is one season's snapshot (DST changes it) and abbreviations are ambiguous, so stored times drift by an hour.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/formatting/users-today"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/users-today/normalize-time-zone",
+          "dates-formatting/formatting/users-today/quiz-offset-not-zone",
+          "dates-formatting/formatting/users-today/explain-store-iana-zone",
+          "dates-formatting/formatting/users-today/offset-minutes"
+        ],
+        "laterCourses": [
+          "design-mock-loops/commerce-cases/bookings"
+        ],
+        "sig": "\\bIANA\\b"
+      },
+      {
+        "id": "dates-formatting/formatting/relative-time-intl",
+        "idea": "Show relative time with Intl.RelativeTimeFormat: your code picks the value and unit from an injected now, Intl picks the words.",
+        "why": "Hand-built strings say \"1 days ago\", break the future and other languages, and a hidden Date.now() makes labels untestable.",
+        "priority": 2,
+        "kind": "pattern",
+        "aliases": [
+          "dates-formatting/durations/relative-time-intl"
+        ],
+        "lessons": [
+          "dates-formatting/formatting/relative-time"
+        ],
+        "exercises": [
+          "dates-formatting/formatting/relative-time/relative-label",
+          "dates-formatting/formatting/relative-time/day-label",
+          "dates-formatting/formatting/relative-time/quiz-numeric-auto",
+          "dates-formatting/formatting/relative-time/output-rtf",
+          "dates-formatting/formatting/relative-time/spot-hand-built-ago",
+          "dates-formatting/formatting/relative-time/match-rtf-outputs",
+          "dates-formatting/formatting/relative-time/quiz-calendar-vs-elapsed",
+          "dates-formatting/formatting/relative-time/explain-relative-time"
+        ],
+        "laterCourses": [],
+        "sig": "RelativeTimeFormat|relative time"
+      }
+    ],
+    "calendar-logic": [
+      {
+        "id": "dates-formatting/calendar-logic/date-only-fields",
+        "idea": "Date-only values (birthday, due date) are not instants: store YYYY-MM-DD, compare as strings, and do calendar math with Date.UTC.",
+        "why": "Stored as an instant a birthday is UTC midnight, which is the previous day west of UTC; adding 30 days is not adding a month.",
+        "priority": 1,
+        "kind": "pattern",
+        "aliases": [
+          "dates-formatting/formatting/validate-parsed-values",
+          "dates-formatting/utc-math/durations-vs-calendar-units"
+        ],
+        "lessons": [
+          "dates-formatting/calendar-logic/date-only-fields"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/date-only-fields/parse-date-only",
+          "dates-formatting/calendar-logic/date-only-fields/add-months-clamped",
+          "dates-formatting/calendar-logic/date-only-fields/quiz-birthday-shift",
+          "dates-formatting/calendar-logic/date-only-fields/output-date-only-parse",
+          "dates-formatting/calendar-logic/date-only-fields/add-days-date-only",
+          "dates-formatting/calendar-logic/date-only-fields/days-between",
+          "dates-formatting/calendar-logic/date-only-fields/age-on",
+          "dates-formatting/calendar-logic/date-only-fields/spot-birthday-as-instant",
+          "dates-formatting/calendar-logic/date-only-fields/match-field-kinds",
+          "dates-formatting/calendar-logic/date-only-fields/explain-date-only",
+          "dates-formatting/calendar-logic/date-only-fields/due-ends-at"
+        ],
+        "laterCourses": [
+          "crud-lists"
+        ],
+        "sig": "date.only|YYYY-MM-DD"
+      },
+      {
+        "id": "dates-formatting/calendar-logic/half-open-overlap",
+        "idea": "Represent ranges as half-open [start, end); two ranges overlap when aStart < bEnd and bStart < aEnd.",
+        "why": "Booking and scheduling bugs are mostly off-by-one boundary checks; strict comparisons let back-to-back ranges touch.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/calendar-logic/ranges-and-overlap"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/ranges-and-overlap/ranges-overlap",
+          "dates-formatting/calendar-logic/ranges-and-overlap/free-slots",
+          "dates-formatting/calendar-logic/ranges-and-overlap/quiz-touching-ranges",
+          "dates-formatting/calendar-logic/ranges-and-overlap/output-overlap-formula",
+          "dates-formatting/calendar-logic/ranges-and-overlap/overlap-minutes",
+          "dates-formatting/calendar-logic/ranges-and-overlap/range-contains-range",
+          "dates-formatting/calendar-logic/ranges-and-overlap/merge-ranges",
+          "dates-formatting/calendar-logic/ranges-and-overlap/count-nights",
+          "dates-formatting/calendar-logic/ranges-and-overlap/explain-half-open"
+        ],
+        "laterCourses": [
+          "design-mock-loops/commerce-cases/bookings",
+          "crud-lists"
+        ],
+        "sig": "overlap|half.open"
+      },
+      {
+        "id": "dates-formatting/calendar-logic/recurrence-in-zone",
+        "idea": "A recurring event is a rule (local time, calendar pattern, IANA zone); compute each occurrence from the wall clock, not by adding 7 x 24 hours.",
+        "why": "Exact-duration steps keep the instant and move the meeting an hour on the clock after every DST change.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "dates-formatting/calendar-logic/dst-recurrence"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/dst-recurrence/weekly-occurrences",
+          "dates-formatting/calendar-logic/dst-recurrence/zoned-time-to-utc",
+          "dates-formatting/calendar-logic/dst-recurrence/branch-late-reminders",
+          "dates-formatting/calendar-logic/dst-recurrence/quiz-plus-seven-days",
+          "dates-formatting/calendar-logic/dst-recurrence/quiz-gap-time",
+          "dates-formatting/calendar-logic/dst-recurrence/next-occurrence",
+          "dates-formatting/calendar-logic/dst-recurrence/explain-recurrence"
+        ],
+        "laterCourses": [
+          "design-mock-loops/commerce-cases/bookings"
+        ],
+        "sig": "recurr|\\bDST\\b"
+      },
+      {
+        "id": "dates-formatting/calendar-logic/days-are-not-24h",
+        "idea": "In a real zone a local day can be 23 or 25 hours: use exact durations for \"24 hours later\" and calendar dates for \"same time tomorrow\".",
+        "why": "Daily jobs and reminders fire an hour off twice a year when the two kinds of arithmetic are mixed up.",
+        "priority": 2,
+        "kind": "judgement",
+        "aliases": [
+          "dates-formatting/utc-math/days-are-not-24h"
+        ],
+        "lessons": [
+          "dates-formatting/calendar-logic/dst-recurrence"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/dst-recurrence/quiz-plus-seven-days",
+          "dates-formatting/calendar-logic/dst-recurrence/hours-in-local-day",
+          "dates-formatting/calendar-logic/dst-recurrence/spot-plus-24h",
+          "dates-formatting/calendar-logic/dst-recurrence/output-around-the-jump",
+          "dates-formatting/calendar-logic/temporal-preview/quiz-add-days-vs-hours"
+        ],
+        "laterCourses": [],
+        "sig": "23.hour|25.hour|daylight saving"
+      },
+      {
+        "id": "dates-formatting/calendar-logic/temporal-types",
+        "idea": "Temporal names this course's distinctions as types: Instant, PlainDate, PlainTime, ZonedDateTime and Duration.",
+        "why": "Separate types stop instants, calendar dates and wall-clock times from being mixed, which is where the off-by-a-day bugs come from.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "dates-formatting/calendar-logic/temporal-preview"
+        ],
+        "exercises": [
+          "dates-formatting/calendar-logic/temporal-preview/zoned-string",
+          "dates-formatting/calendar-logic/temporal-preview/quiz-temporal-birthday",
+          "dates-formatting/calendar-logic/temporal-preview/match-temporal-types",
+          "dates-formatting/calendar-logic/temporal-preview/quiz-add-days-vs-hours",
+          "dates-formatting/calendar-logic/temporal-preview/quiz-bracket-zone",
+          "dates-formatting/calendar-logic/temporal-preview/parse-zoned-string",
+          "dates-formatting/calendar-logic/temporal-preview/explain-temporal"
+        ],
+        "laterCourses": [],
+        "sig": "\\bTemporal\\b"
+      }
+    ]
+  }
+}

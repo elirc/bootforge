@@ -1,5 +1,8 @@
-import { lesson, module_, matchEx, stepsEx, writtenEx, quiz, code } from '../_lib.mjs';
-import { spotFix, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { lesson, module_, matchEx, stepsEx, writtenEx, quiz, retrieve, code } from '../_lib.mjs';
+import { hunt, huntFix, spotFix, fixEx, checkedQuiz, traceViz, annotateViz, fence } from '../_reading.mjs';
+import { TWINS } from './twins.mjs';
+import { TEST_ITEMS } from './tests.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-react';
 const M = 'identity';
@@ -39,6 +42,8 @@ const ROWS = code`
 const keysMd = `
 ## Keys decide which state belongs to which row
 
+> **Recap** from [Rendering lists](/lesson/react-fundamentals/lists-and-state-concepts/rendering-lists): list items get stable keys from data ids, never array indexes, when the list can change. This lesson shows exactly where the state goes when that rule is broken, and how a key can be changed on purpose.
+
 When a component renders a list, React matches each child to an existing component instance **by key** (or by position, if there is no key). The instance carries its state with it: open/closed toggles, input drafts, animations, effect subscriptions. So when you read a list, ask: **if an item is inserted, removed or reordered, does each key still point at the same item?**
 
 - \`key={item.id}\`: state follows the item.
@@ -71,7 +76,7 @@ After removing "Ship", the expanded row is **Docs**, not Test. The open state be
 `;
 
 const keys = lesson('keys', 'Keys & Component Identity', keysMd, [
-  await spotFix({
+  retrieve('react-fundamentals/lists-and-state-concepts/stable-keys', await spotFix({
     slug: 'spot-index-key-drafts', title: 'A comment jumps to another row', lang: 'jsx', skills: ['code-reading', 'debugging', 'react-rendering'],
     prompt: 'Each invoice row has a draft comment box. A user types "late" as the comment on **INV-2**, then deletes INV-1, and the comment jumps to **INV-3**. Click the line that causes it.',
     code: code`
@@ -130,6 +135,83 @@ const keys = lesson('keys', 'Keys & Component Identity', keysMd, [
     check: { driver: `sim.render(<Invoices />);\nsim.type('comment INV-2', 'late');\nsim.click('delete INV-1');\nconsole.log(sim.text().replace(/delete INV-\\d/g, ''));`, buggy: 'INV-2 []INV-3 [late]', fixed: 'INV-2 [late]INV-3 []' },
     hints: ['Which instance of `InvoiceRow` holds the draft "late"? Identify it by its key.', 'After INV-1 is removed, which invoice does that key render?'],
     explanation: 'The draft lives in the instance with key `1` (the second position). After INV-1 is deleted, position 1 renders INV-3, so INV-3 inherits the draft. That reads `INV-2 []INV-3 [late]` on screen, instead of `INV-2 [late]INV-3 []`. Keying by the stable `inv.number` keeps each draft with its own invoice. Index keys are only safe for lists that never reorder or remove items from the middle.',
+  })),
+  fixEx({
+    slug: 'fix-index-key-drafts', title: 'Fix it in React: a comment jumps to another row', difficulty: 2, tier: 'core', language: 'jsx',
+    skills: ['code-reading', 'debugging', 'react-rendering'],
+    prompt: 'This is the invoice list from "A comment jumps to another row", exported as `Invoices` for real React. Fix it so each draft comment stays with its own invoice when another invoice is deleted.',
+    buggy: code`
+      import { useState } from 'react';
+
+      function InvoiceRow({ invoice, onDelete }) {
+        const [draft, setDraft] = useState('');
+        return (
+          <li>
+            {invoice.number} [{draft}]
+            <input aria-label={'comment ' + invoice.number} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <button onClick={() => onDelete(invoice.number)}>delete {invoice.number}</button>
+          </li>
+        );
+      }
+
+      export function Invoices() {
+        const [list, setList] = useState([{ number: 'INV-1' }, { number: 'INV-2' }, { number: 'INV-3' }]);
+        const remove = (n) => setList((xs) => xs.filter((x) => x.number !== n));
+        return (
+          <ul>
+            {list.map((inv, index) => (
+              <InvoiceRow key={index} invoice={inv} onDelete={remove} />
+            ))}
+          </ul>
+        );
+      }
+    `,
+    fixed: code`
+      import { useState } from 'react';
+
+      function InvoiceRow({ invoice, onDelete }) {
+        const [draft, setDraft] = useState('');
+        return (
+          <li>
+            {invoice.number} [{draft}]
+            <input aria-label={'comment ' + invoice.number} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <button onClick={() => onDelete(invoice.number)}>delete {invoice.number}</button>
+          </li>
+        );
+      }
+
+      export function Invoices() {
+        const [list, setList] = useState([{ number: 'INV-1' }, { number: 'INV-2' }, { number: 'INV-3' }]);
+        const remove = (n) => setList((xs) => xs.filter((x) => x.number !== n));
+        return (
+          <ul>
+            {list.map((inv, index) => (
+              <InvoiceRow key={inv.number} invoice={inv} onDelete={remove} />
+            ))}
+          </ul>
+        );
+      }
+    `,
+    tests: [
+      { name: 'a draft stays with its invoice after a delete', code: `
+        assert.equal(typeof mod.Invoices, 'function', 'export Invoices');
+        const h = React.createElement; const { screen, fireEvent } = rtl;
+        rtl.render(h(mod.Invoices));
+        fireEvent.change(screen.getByLabelText('comment INV-2'), { target: { value: 'late' } });
+        fireEvent.click(screen.getByRole('button', { name: 'delete INV-1' }));
+        assert.equal(screen.getByLabelText('comment INV-2').value, 'late');
+        assert.equal(screen.getByLabelText('comment INV-3').value, '');
+        assert.equal(screen.queryByLabelText('comment INV-1'), null);` },
+      { name: 'deleting the last row leaves the other drafts alone', code: `
+        const h = React.createElement; const { screen, fireEvent } = rtl;
+        rtl.render(h(mod.Invoices));
+        fireEvent.change(screen.getByLabelText('comment INV-1'), { target: { value: 'paid' } });
+        fireEvent.click(screen.getByRole('button', { name: 'delete INV-3' }));
+        assert.equal(screen.getByLabelText('comment INV-1').value, 'paid');
+        assert.equal(screen.getAllByRole('listitem').length, 2);` },
+    ],
+    hints: ['Which instance holds the draft, identified by its key?', 'Key each row by something that belongs to the invoice, not to its position.'],
+    explanation: 'With \`key={inv.number}\`, React keeps each \`InvoiceRow\` instance, and its draft, with its invoice. The second test shows why index keys survive casual testing: deleting the **last** row works even with index keys, so only a delete from the start or middle reveals the bug. Real React and the simulator agree on this one.',
   }),
   await checkedQuiz({
     slug: 'quiz-key-reset', title: 'Changing a key on purpose', difficulty: 2, skills: ['code-reading', 'react-rendering'],
@@ -306,6 +388,7 @@ const keys = lesson('keys', 'Keys & Component Identity', keysMd, [
     ],
     explanation: 'Keys decide *which* instance renders an item; prop identity decides *whether* a memoized instance renders at all. Both are visible in the JSX.',
   }),
+  EXPLAIN_BACKS['identity/keys'],
 ]);
 
 // ---------------------------------------------------------------- lab: checkout form
@@ -341,7 +424,7 @@ const FORM = code`
 
     return (
       <form aria-label="checkout" onSubmit={handleSubmit}>
-        <select name="plan" value={plan} onChange={(e) => setPlan(e.target.value)} />
+        <select name="plan" value={plan} onChange={(e) => setPlan(e.target.value)}><option value="basic">Basic</option><option value="pro">Pro</option></select>
         <input name="seats" value={seats} onChange={(e) => setSeats(Number(e.target.value))} />
         <input name="coupon" value={coupon} onChange={(e) => setCoupon(e.target.value)} />
         <p>Total: {(total / 100).toFixed(2)}</p>
@@ -352,10 +435,6 @@ const FORM = code`
     );
   }
 `;
-const formVariant = (from, to) => {
-  if (!FORM.includes(from)) throw new Error('form variant: missing ' + from);
-  return FORM.replace(from, to);
-};
 const SUBMIT = `const sent = [];\nconst submit = async (order) => { sent.push(order); };`;
 
 const labMd = `
@@ -392,45 +471,50 @@ ${await traceViz({
 })}
 `;
 
-const lab = lesson('checkout-hunt', 'Bug Hunt: A Checkout Form', labMd, [
-  await spotFix({
-    slug: 'spot-errors-overwritten', title: 'The seat error vanishes', lang: 'jsx', skills: ['code-reading', 'debugging', 'forms'],
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const CHECKOUT_DECOYS = [
+  { from: 'const subtotal = PRICES[plan] * seats;', to: 'const subtotal = seats * PRICES[plan];' },
+  { rename: ['handleSubmit', 'onPay'] },
+  { from: "const [coupon, setCoupon] = useState('');\n  const [errors, setErrors] = useState({});", to: "const [errors, setErrors] = useState({});\n  const [coupon, setCoupon] = useState('');" },
+  { from: 'COUPONS[coupon.trim().toUpperCase()] ?? 0;', to: 'COUPONS[coupon.trim().toUpperCase()] || 0;' },
+];
+
+const checkoutHunts = await hunt(FORM, { lang: 'jsx', decoys: CHECKOUT_DECOYS }, [
+  { slug: 'spot-errors-overwritten', title: 'The seat error vanishes', skills: ['forms'],
+    from: "setErrors((e) => ({ ...e, coupon: coupon && !discount ? 'Unknown coupon' : undefined }));", to: "setErrors({ coupon: coupon && !discount ? 'Unknown coupon' : undefined });",
     prompt: 'Enter 0 seats and click **Pay**: "1 to 50 seats" appears. Then type a valid coupon, and the seat error disappears, although seats is still 0. Click the line that causes it.',
-    code: formVariant("setErrors((e) => ({ ...e, coupon: coupon && !discount ? 'Unknown coupon' : undefined }));", "setErrors({ coupon: coupon && !discount ? 'Unknown coupon' : undefined });"),
-    fixed: FORM,
-    lang: 'jsx',
-    check: { driver: `${SUBMIT}\nsim.render(<Checkout onSubmit={submit} />);\nsim.type('seats', '0');\nsim.submit('checkout');\nconsole.log(sim.text().includes('1 to 50 seats'));\nsim.type('coupon', 'VIP');\nconsole.log(sim.text().includes('1 to 50 seats'));`, buggy: 'true\nfalse', fixed: 'true\ntrue' },
+    driver: `${SUBMIT}\nsim.render(<Checkout onSubmit={submit} />);\nsim.type('seats', '0');\nsim.submit('checkout');\nconsole.log(sim.text().includes('1 to 50 seats'));\nsim.type('coupon', 'VIP');\nconsole.log(sim.text().includes('1 to 50 seats'));`, buggy: 'true\nfalse', fixed: 'true\ntrue',
     hints: ['Two different places write to `errors`. Does each one keep what the other wrote?'],
-    explanation: 'The coupon effect replaces the whole `errors` object with `{ coupon }`, wiping the `seats` error that the submit handler set. When several writers share one state object, each must merge (`(e) => ({ ...e, coupon })`), or the state should be split into separate slots. The bug shows up only in a specific sequence, which is why reading for "who writes this?" beats clicking around.',
-  }),
-  await spotFix({
-    slug: 'spot-coupon-memo-deps', title: 'The total ignores the coupon', lang: 'jsx', skills: ['code-reading', 'debugging', 'memoization'],
+    explanation: 'The coupon effect replaces the whole `errors` object with `{ coupon }`, wiping the `seats` error that the submit handler set. When several writers share one state object, each must merge (`(e) => ({ ...e, coupon })`), or the state should be split into separate slots. The bug shows up only in a specific sequence, which is why reading for "who writes this?" beats clicking around.' },
+  { slug: 'spot-coupon-memo-deps', title: 'The total ignores the coupon', skills: ['memoization'],
+    from: '[subtotal, discount]);', to: '[subtotal]);',
     prompt: 'Choosing a plan updates the total, but applying a coupon doesn\'t: with basic × 1 and coupon `VIP`, the total still reads `9.00` instead of `6.75`. Click the line that causes it.',
-    code: formVariant('[subtotal, discount]);', '[subtotal]);'),
-    fixed: FORM,
-    lang: 'jsx',
-    check: { driver: `${SUBMIT}\nsim.render(<Checkout onSubmit={submit} />);\nsim.type('coupon', 'VIP');\nconsole.log(sim.text().match(/Total: [\\d.]+/)[0]);`, buggy: 'Total: 9.00', fixed: 'Total: 6.75' },
+    driver: `${SUBMIT}\nsim.render(<Checkout onSubmit={submit} />);\nsim.type('coupon', 'VIP');\nconsole.log(sim.text().match(/Total: [\\d.]+/)[0]);`, buggy: 'Total: 9.00', fixed: 'Total: 6.75',
     hints: ['`useMemo` recomputes only when a dependency changes. What does the computation read?'],
-    explanation: 'The memoized total reads `discount` but lists only `[subtotal]`, so a coupon change never recomputes it, and it shows the cached value from before. Missing deps in `useMemo` produce stale *values*, just as they produce stale closures in effects and callbacks. (Here the memo is unnecessary anyway: the math is trivial. Deleting `useMemo` would also fix it.)',
-  }),
-  await spotFix({
-    slug: 'spot-double-submit', title: 'Two charges from one double-click', lang: 'jsx', skills: ['code-reading', 'debugging', 'idempotency'],
+    explanation: 'The memoized total reads `discount` but lists only `[subtotal]`, so a coupon change never recomputes it, and it shows the cached value from before. Missing deps in `useMemo` produce stale *values*, just as they produce stale closures in effects and callbacks. (Here the memo is unnecessary anyway: the math is trivial. Deleting `useMemo` would also fix it.)' },
+  { slug: 'spot-double-submit', title: 'Two charges from one double-click', skills: ['idempotency'],
+    from: 'if (errors.coupon || submitting) return;', to: 'if (errors.coupon) return;',
     prompt: 'A user double-clicks **Pay** and is charged twice. The code has a `submitting` guard, yet two orders are sent. Click the line that removes the protection.',
-    code: formVariant('if (errors.coupon || submitting) return;', 'if (errors.coupon) return;'),
-    fixed: FORM,
-    lang: 'jsx',
-    check: { driver: `const sent = [];\nlet release;\nconst submit = (order) => { sent.push(order); return new Promise((r) => { release = r; }); };\nsim.render(<Checkout onSubmit={submit} />);\nsim.submit('checkout');\nsim.submit('checkout');\nrelease();\nawait null;\nconsole.log(sent.length);`, buggy: '2', fixed: '1' },
+    driver: `const sent = [];\nlet release;\nconst submit = (order) => { sent.push(order); return new Promise((r) => { release = r; }); };\nsim.render(<Checkout onSubmit={submit} />);\nsim.submit('checkout');\nsim.submit('checkout');\nrelease();\nawait null;\nconsole.log(sent.length);`, buggy: '2', fixed: '1',
     hints: ['A disabled button helps with real clicks, but the handler must also refuse a second submit on its own.', 'Which line decides whether a second submit returns early?'],
-    explanation: 'The early return no longer checks `submitting`, so a second submit that arrives before the first finishes sends another order. (The disabled button only helps after a re-render, and submits can arrive by keyboard or by a fast double event.) Guard in the handler, and for payments, also send an idempotency key so the server can drop duplicates.',
-  }),
+    explanation: 'The early return no longer checks `submitting`, so a second submit that arrives before the first finishes sends another order. (The disabled button only helps after a re-render, and submits can arrive by keyboard or by a fast double event.) Guard in the handler, and for payments, also send an idempotency key so the server can drop duplicates.' },
+]);
+const checkoutHunt = Object.fromEntries(checkoutHunts.map((e) => [e.id, e]));
+
+const lab = lesson('checkout-hunt', 'Bug Hunt: A Checkout Form', labMd, [
+  checkoutHunt['spot-errors-overwritten'],
+  checkoutHunt['spot-coupon-memo-deps'],
+  retrieve('forms-ux/submission-wizards/submission-states', checkoutHunt['spot-double-submit']),
+  huntFix(checkoutHunts, 'spot-errors-overwritten', TWINS['spot-errors-overwritten']),
+  ...TEST_ITEMS['identity/checkout-hunt'],
   stepsEx({
     slug: 'walk-submit-flow', title: 'Read the submit handler', skills: ['code-reading', 'forms', 'async-control-flow'],
     prompt: 'Read `handleSubmit` from the original form (lines 21–28 of the map) and predict its behavior.',
     steps: [
       { text: 'Line 22 stops the browser\'s default form navigation. Line 23 validates seats; note that it **returns** the result of `setErrors`, which is just a short way to stop.',
-        question: 'Seats is 0 and the coupon is unknown. What does one submit do?', options: ['Sets the seats error and stops, sending nothing', 'Sends the order', 'Sets both errors', 'Throws'], answer: 0 },
+        question: 'Seats is 0 and the coupon is unknown. What does one submit do?', options: ['Shows the seat error and sends nothing', 'Sends the order with the coupon left empty', 'Sets both the seat and the coupon errors', 'Throws, because `setErrors` returns undefined'], answer: 0 },
       { text: 'Validation order matters: the seat check returns before the coupon check is reached. The coupon error, though, is already on screen, because the effect computes it while you type.',
-        question: 'Valid input. `onSubmit` takes 2 s and then **rejects**. What happens to `submitting`?', options: ['It stays true: the Pay button stays disabled forever', 'It goes back to false', 'The form resets', 'React catches the error'], answer: 0 },
+        question: 'Valid input. `onSubmit` takes 2 s and then **rejects**. What happens to `submitting`?', options: ['It stays true, so Pay stays disabled', 'It goes back to false in the next render', 'The form resets all of its fields to defaults', 'React catches the rejection and resets it'], answer: 0 },
       { text: '`await onSubmit(...)` throws, so line 27 never runs, and the form is stuck "submitting" with no error shown. The fix is `try { … } finally { setSubmitting(false) }`, plus a `catch` that shows a message.',
         question: 'What does the order contain if the coupon box holds `" vip "`?', options: ['coupon: "VIP", and total includes 25% off', 'coupon: " vip "', 'coupon: null', 'coupon: "vip"'], answer: 0 },
       { text: 'The coupon is trimmed and uppercased both for the lookup and in the payload, so the server receives a normalized `"VIP"`. Reading the submit path end to end turned up one real bug (stuck after a failure) and confirmed one deliberate behavior (normalization).' },
@@ -441,7 +525,7 @@ const lab = lesson('checkout-hunt', 'Bug Hunt: A Checkout Form', labMd, [
     slug: 'review-checkout', title: 'Review the checkout form', difficulty: 3, format: 'pr-review', skills: ['code-reading', 'forms'],
     prompt: 'You are reviewing the **original** checkout form from this lesson\'s code map before it ships. Write a review: list the real problems you would block on, and the ones you would merely suggest. Consider the submit path, the effect, and what happens with odd inputs (`seats` field cleared, typing "abc", a decimal).',
     starter: 'Blocking:\n\nSuggestions:\n\nQuestions:\n',
-    solution: 'Blocking: (1) A rejected `onSubmit` leaves `submitting` true forever with no error shown. Wrap it in try/finally and show a message. (2) `Number(e.target.value)` turns "" into 0 and "abc" into NaN; NaN passes `seats < 1 || seats > 50` (both comparisons are false), so a NaN-seat order with total NaN can be submitted. Validate `Number.isInteger(seats)`. Decimals like 2.5 also pass. Suggestions: the coupon error is derived from state, so compute it during render instead of syncing it with an effect (that removes a render and the merge risk). Send an idempotency key with the payment. The `<select>` has no options in this simplified markup. Questions: should the total shown come from the server, to avoid price drift?',
+    solution: 'Blocking: (1) A rejected `onSubmit` leaves `submitting` true forever with no error shown. Wrap it in try/finally and show a message. (2) `Number(e.target.value)` turns "" into 0 and "abc" into NaN; NaN passes `seats < 1 || seats > 50` (both comparisons are false), so a NaN-seat order with total NaN can be submitted. Validate `Number.isInteger(seats)`. Decimals like 2.5 also pass. Suggestions: the coupon error is derived from state, so compute it during render instead of syncing it with an effect (that removes a render and the merge risk). Send an idempotency key with the payment. Questions: should the total shown come from the server, to avoid price drift?',
     rubric: [
       { id: 'stuck-submitting', label: 'Identifies that a rejected onSubmit leaves submitting true (no try/finally).' },
       { id: 'nan-seats', label: 'Notices that Number() on the seats input allows NaN or decimals past the range check.' },
@@ -460,6 +544,7 @@ const lab = lesson('checkout-hunt', 'Bug Hunt: A Checkout Form', labMd, [
     hints: ['Every comparison with NaN returns false.'],
     explanation: '`NaN < 1` and `NaN > 50` are both `false`, so the guard does not trigger, and an order with NaN seats (and a NaN total) can be submitted. Range checks must also check the type: `!Number.isInteger(seats) || seats < 1 || seats > 50`.',
   }),
+  EXPLAIN_BACKS['identity/checkout-hunt'],
 ]);
 
 export default module_(M, 'Identity, Keys & a Form Bug Hunt', [keys, lab]);

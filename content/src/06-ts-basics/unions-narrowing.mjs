@@ -1,7 +1,13 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { compileQuiz } from '../_ts.mjs';
+import { pureFnEx } from '../_crud.mjs';
+import { withExplain } from './explain.mjs';
+import unknownLesson from './unknown-and-any.mjs';
 
+// Core items (wave 15, A-04): untyped starter, `typeTests` (Expect<Equal> + @ts-expect-error) and forbid any/as.
+// `pure: true` deep-freezes every case's inputs.
 const tsFn = (p) =>
-  fnEx({
+  (p.pure ? pureFnEx : fnEx)({
     slug: p.slug,
     skills: p.skills,
     reviewOf: p.reviewOf,
@@ -15,7 +21,12 @@ const tsFn = (p) =>
     solution: p.sol,
     hints: p.hints,
     explanation: p.why,
+    tier: p.tier,
+    typeTests: p.typeTests,
+    forbid: p.forbid,
   });
+
+const NO_ESCAPE = ['any', 'as'];
 
 // ---------- Lesson: union-types ----------
 
@@ -51,6 +62,25 @@ To use member-specific operations you must **narrow** the union first (next less
 - Writing \`'pending' || 'active'\` in a type position (that's value syntax; unions use \`|\`).
 `,
   [
+    compileQuiz({
+      slug: 'compile-string-into-union',
+      title: 'Will it compile? A string from the URL',
+      code: code`
+        type Status = 'pending' | 'active' | 'done';
+        function setStatus(s: Status): Status { return s; }
+        const fromUrl: string = 'active';
+        export const next = setStatus(fromUrl);
+      `,
+      answer: 2345,
+      line: 4,
+      choices: [
+        { code: 2345, text: 'Line 4: `string` does not fit `Status`.' },
+        { code: 2322, text: "Line 3: `'active'` cannot be stored in a `string`." },
+        { code: 2366, text: "Line 2: `setStatus` lacks a return for `'done'`." },
+      ],
+      explanation:
+        "Assignability runs from specific to general: `'active'` fits in a `string`, but a value typed `string` could be anything, so it cannot be passed where only three literals are allowed. A value from a URL or a form has to be checked against the menu (narrowed) before it can be treated as a `Status`.",
+    }),
     quiz({
       slug: 'quiz-union-syntax',
       prompt: 'Which annotation accepts either a string or a number?',
@@ -64,10 +94,10 @@ To use member-specific operations you must **narrow** the union first (next less
       skills: ['type-narrowing'],
       prompt: 'Given `x: string | number`, why is `x.toUpperCase()` a compile error?',
       options: [
-        'Unions disable all method calls',
-        'Before narrowing, you may only use operations valid for EVERY member — numbers have no toUpperCase',
-        'toUpperCase is deprecated',
-        'It is not an error',
+        'A union value allows no method calls at all',
+        'A number has no `toUpperCase` method',
+        '`toUpperCase` is deprecated in strict mode',
+        'It is not an error: the call compiles',
       ],
       answer: 1,
       explanation:
@@ -77,8 +107,8 @@ To use member-specific operations you must **narrow** the union first (next less
       slug: 'quiz-literal-union',
       prompt: "What is the difference between `role: string` and `role: 'admin' | 'editor' | 'viewer'`?",
       options: [
-        'Only performance',
-        "The literal union restricts the value to exactly those three strings — `role = 'admni'` (typo) becomes a compile error instead of a runtime mystery",
+        'Only speed: literal unions compile to faster code',
+        "A typo like `'admni'` no longer compiles",
         'The literal union stores the value as an enum number',
         'The literal union requires a cast at every assignment',
       ],
@@ -91,10 +121,10 @@ To use member-specific operations you must **narrow** the union first (next less
       skills: ['type-narrowing'],
       prompt: 'What does `user: User | null` communicate that `user: User` does not?',
       options: [
-        'The user object may be frozen',
-        'Lookup may have found nothing — callers must handle the null case before using the user, and the compiler enforces it',
-        'The user is optional at the database level',
-        'Nothing; all types include null automatically',
+        'The user object may be frozen and cannot change',
+        'The lookup may find nothing, and callers must check',
+        'The user column is nullable in the database schema',
+        'Nothing: every type already includes `null`',
       ],
       answer: 1,
       explanation:
@@ -105,10 +135,10 @@ To use member-specific operations you must **narrow** the union first (next less
       prompt: "With `type Status = 'pending' | 'active' | 'done'`, is `const s: Status = 'done'` legal? Is `const t: string = s`? Is `const u: Status = someString` (where someString: string)?",
       difficulty: 2,
       options: [
-        'All three are legal',
-        "Yes, yes, no — a member fits its union, a union of strings fits string, but a general string does NOT fit the union without narrowing or validation",
-        'Only the first is legal',
-        'Assignability is not checked for literals',
+        'Yes, yes, yes: all three are strings',
+        'Yes, yes, no',
+        'Yes, no, no: only the first is legal',
+        'Yes, no, yes: `string` and `Status` are the same type',
       ],
       answer: 1,
       explanation:
@@ -185,16 +215,30 @@ To use member-specific operations you must **narrow** the union first (next less
         {
           slug: 'ts-status-label',
           fn: 'statusLabel',
-          sig: "statusLabel(s: 'pending' | 'active' | 'done'): string",
-          desc: "maps each status to its display label: `'pending'` → `'Waiting'`, `'active'` → `'In progress'`, `'done'` → `'Complete'`",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            "A task is `'pending'`, `'active'` or `'done'`, and nothing else. Export a type `Status` for exactly those three values, and export `statusLabel(s)` mapping each one to its display label: `'pending'` → `'Waiting'`, `'active'` → `'In progress'`, `'done'` → `'Complete'`. The starter has no types; a misspelled status must not compile. No `any`, no `as`.",
           cases: [
             { args: ['pending'], expect: 'Waiting' },
             { args: ['active'], expect: 'In progress' },
             { args: ['done'], expect: 'Complete' },
           ],
-          starter: "export function statusLabel(s: 'pending' | 'active' | 'done'): string {\n  // your code here\n}\n",
+          starter: 'export type Status = unknown; // replace with the three statuses\n\nexport function statusLabel(s) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: Status is exactly the three literals
+            const status: Expect<Equal<mod.Status, 'pending' | 'active' | 'done'>> = true;
+            // test: statusLabel takes a Status and returns a string
+            const params: Expect<Equal<Parameters<typeof mod.statusLabel>, [s: mod.Status]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.statusLabel>, string>> = true;
+            // test: a misspelled status does not compile
+            // @ts-expect-error
+            mod.statusLabel('actve');
+          `,
           sol: code`
-            export function statusLabel(s: 'pending' | 'active' | 'done'): string {
+            export type Status = 'pending' | 'active' | 'done';
+
+            export function statusLabel(s: Status): string {
               if (s === 'pending') return 'Waiting';
               if (s === 'active') return 'In progress';
               return 'Complete';
@@ -228,14 +272,27 @@ To use member-specific operations you must **narrow** the union first (next less
           reviewOf: 'ts-basics/unions-narrowing/union-types/ts-format-cell-challenge',
           skills: ['type-narrowing'],
           fn: 'toCents',
-          sig: 'toCents(v: string | number): number',
-          desc: "normalizes a price that may arrive as a number of cents or a numeric string: parse strings with `Number.parseInt(v, 10)`, pass numbers through",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'A price arrives either as a number of cents (from JSON) or as a numeric string (from a form). Export `toCents(v)` that parses strings with `Number.parseInt(v, 10)` and passes numbers through. The starter has no types: type `v` as exactly those two possibilities and the result as a number. No `any`, no `as`.',
           cases: [
             { args: [1999], expect: 1999 },
             { args: ['1999'], expect: 1999 },
             { args: ['0'], expect: 0 },
+            { args: ['250'], expect: 250 },
           ],
-          starter: 'export function toCents(v: string | number): number {\n  // your code here\n}\n',
+          starter: 'export function toCents(v) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: v is string | number and the result is a number
+            const params: Expect<Equal<Parameters<typeof mod.toCents>, [v: string | number]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.toCents>, number>> = true;
+            // test: null and booleans do not compile
+            // @ts-expect-error
+            mod.toCents(null);
+            // @ts-expect-error
+            mod.toCents(true);
+          `,
           sol: code`
             export function toCents(v: string | number): number {
               if (typeof v === 'string') {
@@ -517,15 +574,34 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
 - Narrowing in one statement and using it in another where the compiler can't connect them.
 `,
   [
+    compileQuiz({
+      slug: 'compile-typeof-object-null',
+      title: "Will it compile? typeof 'object'",
+      code: code`
+        export function lengthOf(v: string | string[] | null): number {
+          if (typeof v === 'object') return v.length;
+          return v.length;
+        }
+      `,
+      answer: 18047,
+      line: 2,
+      choices: [
+        { code: 18047, text: 'Line 2: `v` is possibly `null`.' },
+        { code: 2339, text: 'Line 3: `length` does not exist on `string | null`.' },
+        { code: 2367, text: "Line 2: `typeof` cannot be compared with `'object'`." },
+      ],
+      explanation:
+        "`typeof null` is `'object'`, so inside the first branch `v` is `string[] | null`, and reading `.length` on a possible `null` is rejected. After that branch only `string` is left, so line 3 is fine. Check `v === null` first (or use `Array.isArray(v)`), and the compiler follows along.",
+    }),
     quiz({
       slug: 'quiz-typeof-narrow',
       skills: ['type-narrowing'],
       prompt: "Inside `if (typeof v === 'string') { ... }` where `v: string | number`, what is the type of `v` in the branch — and after the if-block (given the branch returns)?",
       options: [
         '`string | number` in both places',
-        '`string` inside; `number` after — each check eliminates members from the remaining code paths',
-        '`string` inside; `string | number` after, always',
-        '`any` inside',
+        '`string` inside; `number` after',
+        '`string` inside; `string | number` after',
+        '`any` inside, since `typeof` is a runtime check',
       ],
       answer: 1,
       explanation:
@@ -551,10 +627,10 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       prompt: 'Narrowing `s: string | null` with `if (s) { ... }` — what is the trap?',
       difficulty: 2,
       options: [
-        'There is none; truthiness is always correct',
-        "The empty string is falsy, so `''` takes the null path — if `''` is a legitimate value, narrow with `s !== null` instead",
-        'Truthiness checks throw on null',
-        'The branch type becomes `any`',
+        'None: truthiness removes exactly `null`',
+        "`''` is falsy, so it takes the `null` path",
+        'The check throws a `TypeError` when `s` is `null`',
+        'Inside the branch, `s` is widened to `any`',
       ],
       answer: 1,
       explanation:
@@ -566,10 +642,10 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       prompt: "Why does `typeof v === 'object'` fail to cleanly narrow `v: { id: number } | null | number[]` to the object member?",
       difficulty: 2,
       options: [
-        "It narrows perfectly — 'object' means plain objects only",
-        "Both `null` and arrays also report 'object' from typeof, so all three could... two of three members pass the check; test `v !== null` and `Array.isArray` first",
-        'typeof cannot be used on unions',
-        "Objects report 'Object' with a capital O",
+        "It narrows perfectly: `'object'` means plain objects only",
+        "`null` and arrays also report `'object'`",
+        '`typeof` cannot be used on a union-typed value',
+        "Objects report `'Object'`, with a capital O",
       ],
       answer: 1,
       explanation:
@@ -580,10 +656,10 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       skills: ['type-narrowing'],
       prompt: 'How does an early return narrow the rest of a function?\n```ts\nfunction f(s: string | null) {\n  if (s === null) return "none";\n  // what is s here?\n}\n```',
       options: [
-        '`s` is still `string | null` — narrowing only works inside the if-block',
-        '`s` is `string` for the remainder of the function: the null case provably exited',
-        '`s` is `null`',
-        'Early returns disable narrowing',
+        '`s` is still `string | null`: narrowing ends with the if-block',
+        '`s` is `string` for the rest of the function',
+        '`s` is `null`, because the check compared it with `null`',
+        '`s` is `never`, since every path has already returned',
       ],
       answer: 1,
       explanation:
@@ -652,14 +728,25 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           slug: 'ts-double-either',
           skills: ['type-narrowing'],
           fn: 'double',
-          sig: 'double(v: string | number): string | number',
-          desc: 'doubles either way: numbers → `v * 2`, strings → the string concatenated with itself',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'Export `double(v)` that doubles a string or a number: numbers → `v * 2`, strings → the string concatenated with itself. The starter has no types: accept exactly `string | number`, return `string | number`, and narrow with `typeof` before using `*` (no `any`, no `as`).',
           cases: [
             { args: [21], expect: 42 },
             { args: ['ab'], expect: 'abab' },
             { args: [0], expect: 0 },
+            { args: [''], expect: '' },
           ],
-          starter: 'export function double(v: string | number): string | number {\n  // your code here\n}\n',
+          starter: 'export function double(v) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: takes string | number and returns string | number
+            const params: Expect<Equal<Parameters<typeof mod.double>, [v: string | number]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.double>, string | number>> = true;
+            // test: an array does not compile
+            // @ts-expect-error
+            mod.double([1, 2]);
+          `,
           sol: code`
             export function double(v: string | number): string | number {
               if (typeof v === 'number') {
@@ -696,14 +783,25 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           reviewOf: 'ts-basics/unions-narrowing/narrowing/ts-total-mixed-challenge',
           skills: ['type-narrowing'],
           fn: 'sumFlexible',
-          sig: 'sumFlexible(v: number | number[]): number',
-          desc: 'returns the number itself, or the sum of the array',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'A quantity field accepts either one number or a list of numbers. Export `sumFlexible(v)` returning the number itself, or the sum of the list (`0` for an empty list). The starter has no types: type `v` as one number or an array of numbers and narrow with `Array.isArray`. No `any`, no `as`.',
           cases: [
             { args: [5], expect: 5 },
             { args: [[1, 2, 3]], expect: 6 },
             { args: [[]], expect: 0 },
+            { args: [0], expect: 0 },
           ],
-          starter: 'export function sumFlexible(v: number | number[]): number {\n  // your code here\n}\n',
+          starter: 'export function sumFlexible(v) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: takes number | number[] and returns a number
+            const params: Expect<Equal<Parameters<typeof mod.sumFlexible>, [v: number | number[]]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.sumFlexible>, number>> = true;
+            // test: a list of strings does not compile
+            // @ts-expect-error
+            mod.sumFlexible(['1', '2']);
+          `,
           sol: code`
             export function sumFlexible(v: number | number[]): number {
               if (Array.isArray(v)) {
@@ -803,6 +901,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           cases: [
             { args: ['direct'], expect: 'direct' },
             { args: [['a', 'b']], expect: 'a' },
+            { args: [['only']], expect: 'only' },
             { args: [[]], expect: null },
           ],
           starter: 'export function firstOrSelf(v: string | string[]): string | null {\n  // your code here\n}\n',
@@ -990,7 +1089,7 @@ When a value comes from a fixed menu, encode the menu in the type. The modern Ty
 
 \`\`\`ts
 const STATUSES = ['draft', 'review', 'published'] as const;
-type Status = 'draft' | 'review' | 'published';
+type Status = (typeof STATUSES)[number];   // 'draft' | 'review' | 'published'
 
 const TRANSITIONS = {
   draft: 'review',
@@ -1009,21 +1108,86 @@ Line by line: \`as const\` tells TypeScript to keep the *exact* literals (\`'dra
 
 The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2, admin: 3 } as const\`), lookup tables of labels, and transition rules. Data-driven beats branch-driven: adding a status means editing a table, not hunting through conditionals.
 
+### \`as const\` or \`enum\`?
+
+TypeScript also has an \`enum\` keyword. It works, but it is not just a type: \`enum Role { Viewer = 'viewer', Admin = 'admin' }\` compiles to a JavaScript object, so tools that run TypeScript by **stripping the types** (Node's built-in \`.ts\` support, many bundlers) reject it or need an extra transform step. A string enum also refuses the plain string \`'admin'\`, which is exactly what arrives in JSON. The const object gives you the same autocompletion with nothing to compile:
+
+\`\`\`ts
+const ROLES = { viewer: 'viewer', editor: 'editor', admin: 'admin' } as const;
+type Role = (typeof ROLES)[keyof typeof ROLES];   // 'viewer' | 'editor' | 'admin'
+\`\`\`
+
+### \`satisfies\`: check the table, keep its exact type
+
+An annotation (\`const LABELS: Record<Status, string> = ...\`) checks the object but then *replaces* its type with the annotation. \`satisfies\` checks the same thing and keeps what was inferred:
+
+\`\`\`ts
+const NEXT = {
+  draft: 'review',
+  review: 'published',
+  published: 'published',
+} as const satisfies Record<Status, Status>;
+// a missing or misspelled key is a compile error, and NEXT.draft is still the literal 'review'
+\`\`\`
+
+Use \`satisfies\` for config objects and lookup tables, where you want both the completeness check and the precise literal types.
+
 ### Common mistakes
 
 - Typing status fields as \`string\` "for flexibility" — flexibility here means bugs.
 - Scattering transition rules across if-statements in five files instead of one table.
 - Forgetting \`as const\`: without it, \`{ draft: 'review' }\` has type \`{ draft: string }\`, losing the literal.
+- Annotating a lookup table when you meant \`satisfies\`: the check passes, but the literal types are gone.
 `,
   [
+    compileQuiz({
+      slug: 'compile-string-enum',
+      title: 'Will it compile? A string into an enum',
+      code: code`
+        enum Role { Viewer = 'viewer', Admin = 'admin' }
+        function isAdmin(role: Role): boolean { return role === Role.Admin; }
+        export const fromJson = isAdmin('admin');
+      `,
+      answer: 2345,
+      line: 3,
+      choices: [
+        { code: 2345, text: "Line 3: `'admin'` is not assignable to `Role`." },
+        { code: 2367, text: 'Line 2: a `Role` cannot be compared with `Role.Admin`.' },
+        { code: 2550, text: 'Line 1: enum members must be numbers, not strings.' },
+      ],
+      explanation:
+        "A string enum is nominal: only `Role.Admin` has type `Role`, so the plain string `'admin'` (exactly what JSON gives you) is rejected even though its runtime value is identical. With `const ROLES = { admin: 'admin', ... } as const` and a derived union type, `isAdmin('admin')` compiles.",
+    }),
+    compileQuiz({
+      slug: 'compile-satisfies-typo',
+      title: 'Will it compile? A typo in a satisfies table',
+      code: code`
+        type Status = 'draft' | 'review' | 'published';
+        export const LABELS = {
+          draft: 'Draft',
+          reveiw: 'In review',
+          published: 'Live',
+        } satisfies Record<Status, string>;
+      `,
+      answer: 2561,
+      line: 4,
+      choices: [
+        { code: 2561, text: 'Line 4: `reveiw` is not a known key of `Record<Status, string>`.' },
+        { code: 2304, text: 'Line 6: `satisfies` needs a type annotation on `LABELS` first.' },
+        { code: 2322, text: "Line 4: `'In review'` is not assignable to the type `Status`." },
+      ],
+      difficulty: 2,
+      explanation:
+        "`satisfies` checks the whole object against `Record<Status, string>`: the misspelled key `reveiw` is not a known property (the compiler even suggests `review`), so the build fails at that line of the table. An annotation would catch it too, but then `LABELS.draft` would be a plain `string`; with `satisfies` it stays the literal `'Draft'`.",
+    }),
     quiz({
       slug: 'quiz-as-const',
       prompt: "What does `as const` change about `const config = { mode: 'dark' }`?",
       options: [
         'It freezes the object at runtime',
-        "Without it, `mode` is typed `string` (widened); with `as const`, it is typed as the exact literal `'dark'` and marked readonly",
-        'It converts the object to an enum',
-        'Nothing — const declarations already do this',
+        "`mode` is typed `'dark'` and readonly",
+        'It turns the object into an `enum` named `config`',
+        'Nothing: a `const` declaration already does all this',
       ],
       answer: 1,
       explanation:
@@ -1034,10 +1198,10 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       skills: ['reducers'],
       prompt: "A ticket status is typed `'open' | 'in-progress' | 'closed'` instead of `string`. Which bug class disappears?",
       options: [
-        'Race conditions on concurrent updates',
-        "Misspelled or unknown statuses — `ticket.status = 'closd'` and comparisons against nonexistent states become compile errors",
-        'Database constraint violations',
-        'Null pointer exceptions',
+        'Race conditions between two concurrent updates',
+        "Typos such as `ticket.status = 'closd'`",
+        'Database constraint violations on insert',
+        'Null pointer exceptions when reading status',
       ],
       answer: 1,
       explanation:
@@ -1048,10 +1212,10 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       prompt: 'Why prefer a transition TABLE (`{ draft: "review", ... }`) over an if/else chain for a state machine?',
       difficulty: 2,
       options: [
-        'Tables are faster at runtime',
-        'The rules become one piece of checkable data: the compiler verifies the table covers every state, and adding a state means one new row, not edits to scattered branches',
-        'if/else chains cannot return literals',
-        'Tables work without TypeScript',
+        'A table lookup runs faster than an if/else chain',
+        'The compiler can check the table covers every state',
+        'An if/else chain cannot return literal types',
+        'A table needs no tests, because it has no logic',
       ],
       answer: 1,
       explanation:
@@ -1062,10 +1226,10 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       prompt: 'How does the const-object pattern (`const ROLES = {...} as const`) relate to TypeScript’s `enum` keyword?',
       difficulty: 2,
       options: [
-        'They are unrelated features',
-        'Both model fixed menus; the const-object pattern is plain JavaScript plus types (no generated code, works everywhere), which is why many teams prefer it over `enum`',
-        '`enum` is required for string menus',
-        'const objects cannot be exported',
+        'They are unrelated features with different uses',
+        'Same job, but the object is plain JavaScript',
+        '`enum` is required whenever the values are strings',
+        'The const object exists only at compile time',
       ],
       answer: 1,
       explanation:
@@ -1077,10 +1241,10 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       prompt: 'A table is typed `Record<Status, string>` where Status has four members. You add a fifth member to Status. What happens to the table?',
       difficulty: 2,
       options: [
-        'Nothing — Records are open-ended',
-        'It stops compiling until you add an entry for the new status — the compiler walks you to every table that must grow',
-        'The new status maps to undefined silently',
-        'The Record converts to Partial automatically',
+        'Nothing: a `Record` accepts missing keys',
+        'It stops compiling until you add the row',
+        'The new status silently maps to `undefined`',
+        'The table quietly becomes a `Partial<Record>`',
       ],
       answer: 1,
       explanation:
@@ -1150,28 +1314,46 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
           slug: 'ts-next-status',
           skills: ['reducers'],
           fn: 'nextStatus',
-          sig: "nextStatus(s: 'draft' | 'review' | 'published'): 'draft' | 'review' | 'published'",
-          desc: "advances one step: `'draft'` → `'review'`, `'review'` → `'published'`, `'published'` → `'published'` (terminal). Use a lookup table, not an if-chain",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            "A post moves `'draft'` → `'review'` → `'published'`, and `'published'` stays put. Export a type `Status` for the three states, an exported lookup table `NEXT` that maps every status to the next one (checked so that a missing row cannot compile), and `nextStatus(s)` that reads the table. The starter has no types. No `any`, no `as` (`as const` is fine).",
           cases: [
             { args: ['draft'], expect: 'review' },
             { args: ['review'], expect: 'published' },
             { args: ['published'], expect: 'published' },
           ],
-          starter: "type Status = 'draft' | 'review' | 'published';\n\nexport function nextStatus(s: Status): Status {\n  // your code here\n}\n",
+          starter: "export type Status = unknown; // the three publishing states\n\nexport const NEXT = {}; // one row per status\n\nexport function nextStatus(s) {\n  // your code here\n}\n",
+          typeTests: code`
+            // test: Status is exactly the three states
+            const status: Expect<Equal<mod.Status, 'draft' | 'review' | 'published'>> = true;
+            // test: NEXT has a Status for every Status
+            const table: Record<mod.Status, mod.Status> = mod.NEXT;
+            const keys: Expect<Equal<keyof typeof mod.NEXT, mod.Status>> = true;
+            // test: nextStatus takes and returns a Status
+            const params: Expect<Equal<Parameters<typeof mod.nextStatus>, [s: mod.Status]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.nextStatus>, mod.Status>> = true;
+            // test: a status that is not on the menu does not compile
+            // @ts-expect-error
+            mod.nextStatus('deleted');
+          `,
           sol: code`
-            type Status = 'draft' | 'review' | 'published';
+            export type Status = 'draft' | 'review' | 'published';
 
-            const NEXT: Record<Status, Status> = {
+            export const NEXT = {
               draft: 'review',
               review: 'published',
               published: 'published',
-            };
+            } as const satisfies Record<Status, Status>;
 
             export function nextStatus(s: Status): Status {
               return NEXT[s];
             }
           `,
-          hints: ['Record<Status, Status> forces the table to cover all three states.'],
+          hints: [
+            'Annotate the table as `Record<Status, Status>`, or write `{ ... } satisfies Record<Status, Status>` to keep the literal values.',
+            'Either way, a missing row is a compile error.',
+          ],
           why: 'The assignment in the prompt — publish buttons, review queues — is a state machine, and the table is its entire definition. `Record<Status, Status>` makes omitting a row a compile error, so the machine can never be asked to advance from a state it doesn’t know.',
         },
         {
@@ -1454,6 +1636,59 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
         'Classifying a subset of the menu (terminal vs active states) as a named array keeps the policy in one place and typed: only real IssueStates can appear in TERMINAL. Issue trackers branch on exactly this predicate for "can comment?", "show reopen button?", and archival sweeps.',
     }),
     codeEx({
+      slug: 'plan-prices-as-const',
+      title: 'A price table with as const',
+      language: 'ts',
+      tier: 'core',
+      forbid: NO_ESCAPE,
+      prompt: code`
+        Billing has three plans: \`free\` costs 0, \`pro\` 900 and \`team\` 2900 cents a month. Export:
+        - \`PLAN_PRICES\`, a const object (\`as const\`) holding those prices, so each price keeps its literal type and nobody can overwrite one;
+        - a type \`Plan\` **derived** from the object's keys (do not retype the three names);
+        - \`priceOf(plan)\` returning the plan's price as a \`number\`.
+
+        The starter has no types. No \`any\`, no \`as\` casts (\`as const\` is allowed), no \`enum\`.
+      `,
+      starter: 'export const PLAN_PRICES = {};\n\nexport type Plan = unknown; // derive it from PLAN_PRICES\n\nexport function priceOf(plan) {\n  // your code here\n}\n',
+      solution: code`
+        export const PLAN_PRICES = { free: 0, pro: 900, team: 2900 } as const;
+
+        export type Plan = keyof typeof PLAN_PRICES;
+
+        export function priceOf(plan: Plan): number {
+          return PLAN_PRICES[plan];
+        }
+      `,
+      tests: [
+        { name: 'exports priceOf', code: "assert.equal(typeof mod.priceOf, 'function', 'export priceOf');" },
+        { name: "priceOf('free') → 0", code: "assert.equal(mod.priceOf('free'), 0);" },
+        { name: "priceOf('pro') → 900", code: "assert.equal(mod.priceOf('pro'), 900);" },
+        { name: "priceOf('team') → 2900", code: "assert.equal(mod.priceOf('team'), 2900);" },
+        { name: 'PLAN_PRICES holds the three prices', code: "assert.deepStrictEqual({ ...mod.PLAN_PRICES }, { free: 0, pro: 900, team: 2900 });" },
+      ],
+      typeTests: code`
+        // test: Plan is derived from the object's keys
+        const plan: Expect<Equal<mod.Plan, 'free' | 'pro' | 'team'>> = true;
+        // test: as const keeps each price as its literal
+        const pro: Expect<Equal<typeof mod.PLAN_PRICES.pro, 900>> = true;
+        // test: priceOf takes a Plan and returns a number
+        const params: Expect<Equal<Parameters<typeof mod.priceOf>, [plan: mod.Plan]>> = true;
+        const result: Expect<Equal<ReturnType<typeof mod.priceOf>, number>> = true;
+        // test: an unknown plan does not compile
+        // @ts-expect-error
+        mod.priceOf('enterprise');
+        // test: prices are readonly
+        // @ts-expect-error
+        mod.PLAN_PRICES.pro = 1000;
+      `,
+      hints: [
+        '`as const` after the object literal keeps `900` as the type `900` and makes every property readonly.',
+        '`keyof typeof PLAN_PRICES` turns the object\'s keys into the union `\'free\' | \'pro\' | \'team\'`.',
+      ],
+      explanation:
+        'The object is the single source of truth: the runtime prices and the `Plan` type come from the same place, so adding an `enterprise` row extends the union automatically, and no `enum` is needed. `as const` gives readonly literal properties (a compile-time rule; `Object.freeze` would add runtime protection). Returning `number` rather than `0 | 900 | 2900` keeps callers free to do arithmetic on the result.',
+    }),
+    codeEx({
       slug: 'ts-order-machine-challenge',
       skills: ['reducers'],
       title: 'Challenge: order state machine',
@@ -1549,6 +1784,24 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
 - Mixing \`extends\` and \`&\` arbitrarily — fine semantically, confusing stylistically.
 `,
   [
+    compileQuiz({
+      slug: 'compile-intersection-missing',
+      title: 'Will it compile? An intersection type',
+      code: code`
+        interface User { id: number; name: string }
+        type Admin = User & { level: number };
+        export const root: Admin = { id: 1, name: 'root' };
+      `,
+      answer: 2322,
+      line: 3,
+      choices: [
+        { code: 2322, text: 'Line 3: `level` is missing from the object.' },
+        { code: 2312, text: 'Line 2: an alias cannot combine an `interface`.' },
+        { code: 2300, text: 'Line 1: `User` must be a `type` to be combined.' },
+      ],
+      explanation:
+        '`type` aliases and interfaces mix freely: `User & { level: number }` means "every `User` field plus `level`", the same as `interface Admin extends User { level: number }`. An `Admin` therefore needs all three fields, and the object on line 3 has no `level`.',
+    }),
     quiz({
       slug: 'quiz-type-for-unions',
       prompt: "You need to name the union `'draft' | 'published'`. Which declaration works?",
@@ -1567,10 +1820,10 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
       prompt: 'How do `interface Admin extends User { level: number }` and `type Admin = User & { level: number }` relate?',
       difficulty: 2,
       options: [
-        'They are completely different features',
-        'Both produce "all of User plus level" — extends is interface syntax, & (intersection) is type-alias syntax for essentially the same composition',
-        'Only extends copies the properties; & references them lazily',
-        'Intersections remove properties',
+        'They are unrelated: one is a class, one a shape',
+        'Both mean every `User` field plus `level`',
+        'Only `extends` copies the fields; `&` links them lazily',
+        '`&` keeps only the fields both sides share',
       ],
       answer: 1,
       explanation:
@@ -1580,10 +1833,10 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
       slug: 'quiz-object-shape-choice',
       prompt: 'For a plain object shape like `User { id: number; name: string }`, which should you use?',
       options: [
-        'Always interface — type cannot describe objects',
-        'Always type — interface is deprecated',
-        'Either works; pick one convention per codebase and stay consistent',
-        'Neither; use a class',
+        'Always `interface`: a `type` cannot describe objects',
+        'Always `type`: `interface` is deprecated',
+        'Either; pick one convention and keep to it',
+        'Neither: use a `class` so the shape exists at runtime',
       ],
       answer: 2,
       explanation:
@@ -1593,10 +1846,10 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
       slug: 'quiz-shared-types-module',
       prompt: 'Where should the `Post` type used by five modules of a blog app live?',
       options: [
-        'Copied into each of the five files so they stay independent',
-        "Exported once from a shared module (e.g. types.ts) and imported where needed — one definition, one place to change",
-        'In a global variable',
-        'Types cannot be exported',
+        'Copied into each of the five files, to keep them independent',
+        'Exported once from a shared `types.ts`',
+        'Declared in a global `.d.ts` so no file imports it',
+        'Inside the module that creates posts, copied out as needed',
       ],
       answer: 1,
       explanation:
@@ -1607,10 +1860,10 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
       prompt: 'What does `import type { Post } from "./types.js"` do differently from a normal import?',
       difficulty: 2,
       options: [
-        'Nothing; type is optional decoration',
-        'It imports ONLY the type information, guaranteed to be erased from the compiled output — no runtime dependency on the module is created',
-        'It imports the type and freezes it',
-        'It makes the import lazy',
+        'Nothing: the `type` keyword is optional decoration',
+        'It is erased completely from the compiled output',
+        'It imports the type and freezes it against changes',
+        'It loads the module lazily, the first time it is used',
       ],
       answer: 1,
       explanation:
@@ -1639,13 +1892,27 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         {
           slug: 'ts-create-post',
           fn: 'createPost',
-          prompt: "Using `type Post = { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' }`, export `createPost(id: number, authorId: number, title: string): Post` — new posts start with an empty body and status `'draft'`.",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            "A blog post has a numeric `id` and `authorId`, a text `title` and `body`, and a `status` that is either `'draft'` or `'published'`. Export a `type Post` alias for it, and export `createPost(id, authorId, title)` returning a new post with an empty body and status `'draft'`. The starter has no types. No `any`, no `as`.",
           cases: [
             { args: [1, 10, 'Hello'], expect: { id: 1, authorId: 10, title: 'Hello', body: '', status: 'draft' } },
+            { args: [2, 11, 'Again'], expect: { id: 2, authorId: 11, title: 'Again', body: '', status: 'draft' } },
           ],
-          starter: "type Post = { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' };\n\nexport function createPost(id: number, authorId: number, title: string): Post {\n  // your code here\n}\n",
+          starter: 'export type Post = unknown; // describe the post\n\nexport function createPost(id, authorId, title) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: Post has the five fields, with status as a literal union
+            const shape: Expect<Equal<mod.Post, { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' }>> = true;
+            // test: createPost takes (number, number, string) and returns a Post
+            const params: Expect<Equal<Parameters<typeof mod.createPost>, [id: number, authorId: number, title: string]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.createPost>, mod.Post>> = true;
+            // test: an unknown status cannot be stored in a Post
+            // @ts-expect-error
+            const bad: mod.Post = { id: 1, authorId: 1, title: 't', body: '', status: 'archived' };
+          `,
           sol: code`
-            type Post = { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' };
+            export type Post = { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' };
 
             export function createPost(id: number, authorId: number, title: string): Post {
               return { id, authorId, title, body: '', status: 'draft' };
@@ -1656,6 +1923,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-publish-post',
+          pure: true,
           skills: ['immutability'],
           fn: 'publishPost',
           prompt: "With the same `Post` type (status `'draft' | 'published'`), export `publishPost(post: Post): Post` returning a NEW post object with status `'published'` (input unmutated).",
@@ -1719,6 +1987,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         },
         {
           slug: 'ts-add-comment',
+          pure: true,
           skills: ['immutability'],
           fn: 'addComment',
           prompt: "With `type Comment = { id: number; postId: number; author: string; text: string }`, export `addComment(comments: Comment[], comment: Comment): Comment[]` returning a NEW array with the comment appended (input unmutated).",
@@ -1727,6 +1996,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               args: [[{ id: 1, postId: 5, author: 'ada', text: 'First!' }], { id: 2, postId: 5, author: 'bob', text: 'Nice' }],
               expect: [{ id: 1, postId: 5, author: 'ada', text: 'First!' }, { id: 2, postId: 5, author: 'bob', text: 'Nice' }],
             },
+            { args: [[], { id: 9, postId: 2, author: 'cy', text: 'Hi' }], expect: [{ id: 9, postId: 2, author: 'cy', text: 'Hi' }] },
           ],
           starter: 'type Comment = { id: number; postId: number; author: string; text: string };\n\nexport function addComment(comments: Comment[], comment: Comment): Comment[] {\n  // your code here\n}\n',
           sol: code`
@@ -1744,7 +2014,20 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
           reviewOf: 'ts-basics/unions-narrowing/type-aliases-vs-interfaces/ts-blog-stats-challenge',
           skills: ['data-transformation'],
           fn: 'commentCountByPost',
-          prompt: 'With the same `Comment` type, export `commentCountByPost(comments: Comment[]): Record<number, number>` mapping each postId to its comment count.',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          pure: true,
+          prompt:
+            'With the `Comment` type in the starter, export `commentCountByPost(comments)` mapping each `postId` to its comment count: `[{ postId: 5, … }, { postId: 5, … }, { postId: 7, … }]` → `{ 5: 2, 7: 1 }`. The function has no types yet: annotate the parameter as an array of comments and the result as a `Record` from post id to count. Do not modify the input. No `any`, no `as`.',
+          typeTests: code`
+            // test: takes Comment[] and returns Record<number, number>
+            const asDeclared: (comments: mod.Comment[]) => Record<number, number> = mod.commentCountByPost;
+            const result: Expect<Equal<ReturnType<typeof mod.commentCountByPost>, Record<number, number>>> = true;
+            const notAny: Expect<Equal<IsAny<Parameters<typeof mod.commentCountByPost>[0]>, false>> = true;
+            // test: a comment without a postId does not compile
+            // @ts-expect-error
+            mod.commentCountByPost([{ id: 1, author: 'a', text: 'x' }]);
+          `,
           cases: [
             {
               args: [[{ id: 1, postId: 5, author: 'a', text: 'x' }, { id: 2, postId: 5, author: 'b', text: 'y' }, { id: 3, postId: 7, author: 'c', text: 'z' }]],
@@ -1752,9 +2035,9 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
             },
             { args: [[]], expect: {} },
           ],
-          starter: 'type Comment = { id: number; postId: number; author: string; text: string };\n\nexport function commentCountByPost(comments: Comment[]): Record<number, number> {\n  // your code here\n}\n',
+          starter: 'export type Comment = { id: number; postId: number; author: string; text: string };\n\nexport function commentCountByPost(comments) {\n  // your code here\n}\n',
           sol: code`
-            type Comment = { id: number; postId: number; author: string; text: string };
+            export type Comment = { id: number; postId: number; author: string; text: string };
 
             export function commentCountByPost(comments: Comment[]): Record<number, number> {
               const counts: Record<number, number> = {};
@@ -1906,13 +2189,22 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
           solution: p.sol,
           tests: [
             { name: `${p.fn} is exported`, code: `assert.equal(typeof mod.${p.fn}, 'function', 'export a function named ${p.fn}');` },
-            ...p.cases.map((c) => ({
-              name: `${p.fn}(…) case`,
-              code: `assert.deepStrictEqual(mod.${p.fn}(...${JSON.stringify(c.args)}), ${JSON.stringify(c.expect)});`,
+            ...p.cases.map((c, i) => ({
+              name: `${p.fn}(…) case ${i + 1}${p.pure ? ' (inputs frozen)' : ''}`,
+              code: p.pure
+                ? `const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };
+                   const args = freeze(${JSON.stringify(c.args)});
+                   let got;
+                   try { got = mod.${p.fn}(...args); } catch (error) { if (error instanceof TypeError) assert.fail('${p.fn} must not modify its input (' + error.message + ')'); throw error; }
+                   assert.deepStrictEqual(got, ${JSON.stringify(c.expect)});`
+                : `assert.deepStrictEqual(mod.${p.fn}(...${JSON.stringify(c.args)}), ${JSON.stringify(c.expect)});`,
             })),
           ],
           hints: p.hints,
           explanation: p.why,
+          tier: p.tier,
+          typeTests: p.typeTests,
+          forbid: p.forbid,
         })
     ),
     codeEx({
@@ -2016,6 +2308,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
 export default module_('unions-narrowing', 'Unions & Narrowing', [
   unionsLesson,
   narrowingLesson,
+  unknownLesson,
   literalsLesson,
   aliasesLesson,
-]);
+].map(withExplain));

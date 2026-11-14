@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { el, drill } from './_kit.mjs';
+import { el, drill, withItems } from './_kit.mjs';
+import { NODE_MODEL, QUERIES } from './_real.mjs';
 
 const C = 'dom-browser/dom-tree';
 
@@ -63,7 +64,7 @@ Most tree exercises in this course follow the same shape: handle the text node, 
   quiz({
     slug: 'quiz-child-count',
     prompt: 'How many child **nodes** does this `<ul>` have?\n\n```html\n<ul>\n  <li>A</li>\n</ul>\n```',
-    options: ['1', '2', '3', '0'],
+    options: ['1: just the `<li>`', '2: the `<li>` and its text', '3: text, `<li>`, text', '4: text, `<li>`, its text, text'],
     answer: 2,
     hints: ['The newline and spaces before and after the `<li>` are characters too.'],
     explanation: 'There is a whitespace text node before the `<li>`, the `<li>` element itself, and a whitespace text node after it. `childNodes` has 3 entries; `children` (elements only) has 1.',
@@ -88,7 +89,7 @@ Most tree exercises in this course follow the same shape: handle the text node, 
     explanation: 'The walk visits "Hi ", then recurses into `<b>` for "there", then "!". The paragraph has 3 child nodes but only 1 of them is an element.',
   }),
   stepsEx({
-    slug: 'worked-count-elements',
+    slug: 'worked-count-elements', tier: 'core',
     title: 'Counting the elements in a tree',
     prompt: 'Goal: write `countElements(node)` that counts element nodes (not text nodes) in a tree, including the root.',
     steps: [
@@ -97,7 +98,7 @@ Most tree exercises in this course follow the same shape: handle the text node, 
       { text: 'A text node contributes **0**. An element contributes **1 for itself**, plus whatever its children contribute.',
         question: 'For `<ul><li>A</li><li>B</li></ul>`, what is the total?', options: ['2', '3', '5'], answer: 1 },
       { text: 'The `<ul>` counts 1, each `<li>` counts 1, and the text nodes count 0, so the total is 3. In code, "plus whatever its children contribute" is a sum over the children.',
-        question: 'Which expression sums the children?', options: ['`node.children.map(countElements)`', '`node.children.reduce((sum, c) => sum + countElements(c), 0)`', '`node.children.length`'], answer: 1 },
+        question: 'Which expression sums the children?', options: ['`node.children.map((c) => countElements(c)).join("+")`', '`node.children.reduce((s, c) => s + countElements(c), 0)`', '`node.children.filter((c) => c.tag).length`'], answer: 1 },
       { text: 'Final version:\n\n```js\nfunction countElements(node) {\n  if (\'text\' in node) return 0;\n  return 1 + node.children.reduce((sum, c) => sum + countElements(c), 0);\n}\n```\n\n`map` alone would give an array, and `children.length` would count text nodes and miss grandchildren.' },
     ],
     hints: ['Every element counts itself once.'],
@@ -179,6 +180,11 @@ Most tree exercises in this course follow the same shape: handle the text node, 
       [[el('p', {}, ' a ', '   ')], el('p', {}, ' a ')],
       [[el('div', {}, el('div', {}, '\n'), ' ')], el('div', {}, el('div', {}))],
     ],
+    frozen: true,
+    extraTests: [['returns a fresh copy, sharing nothing with the input', `const input = { tag: 'p', attrs: { id: 'x' }, children: [{ text: ' ' }, { tag: 'b', attrs: {}, children: [{ text: 'hi' }] }] };
+const out = mod.stripWhitespace(input);
+assert.notEqual(out, input); assert.notEqual(out.attrs, input.attrs); assert.notEqual(out.children, input.children); assert.notEqual(out.children[0].attrs, input.children[1].attrs);
+assert.equal(input.children.length, 2, 'the input keeps its whitespace node');`]],
     hints: ['`text.trim() === ""` detects whitespace-only text.', 'Filter the children, then recurse into the ones you keep.'],
     why: 'Pretty-printed HTML is full of whitespace text nodes that rarely matter to scripts. Filtering children and recursing produces a clean copy, and copying `attrs` keeps the original tree untouched.',
     skills: ['immutability', 'recursion'],
@@ -217,14 +223,6 @@ Most tree exercises in this course follow the same shape: handle the text node, 
     hints: ['How many times does the loop body run?'],
     explanation: 'Line 5 returns during the first iteration, so only the first child is ever visited. It should accumulate with `out += textContent(child)` and let the final `return out` run after the loop.',
     skills: ['debugging', 'recursion'],
-  }),
-  fillEx({
-    slug: 'fill-node-vocab', title: 'Node vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'The characters between tags live in ___ nodes. The real `element.___` property lists only element children, while `childNodes` also includes text. A text node made of spaces and newlines is called a ___ node.',
-    blanks: [['text'], ['children'], ['whitespace', 'white-space']],
-    hints: ['Think about the two child collections on every element.'],
-    explanation: 'Text between tags becomes text nodes. `children` filters to elements, and `childNodes` keeps everything, including whitespace-only text nodes produced by indentation.',
   }),
   drill({
     slug: 'outline', title: 'Challenge: print an outline', difficulty: 3,
@@ -332,7 +330,7 @@ function matches(node, selector) {
   quiz({
     slug: 'quiz-qsa-static',
     prompt: 'You call `const items = list.querySelectorAll("li")`, then append a new `<li>` to `list`. What is `items.length`?',
-    options: ['The old count: querySelectorAll returns a static snapshot', 'The old count plus one: the list is live', 'It throws because the DOM changed', 'Zero'],
+    options: ['The old count, because the NodeList is a snapshot', 'The old count plus one, because the NodeList is live', 'It throws, because the DOM changed under the list', 'Zero, because the query ran before the append'],
     answer: 0,
     hints: ['Contrast `querySelectorAll` with `getElementsByTagName`.'],
     explanation: '`querySelectorAll` returns a static NodeList captured at call time. Older APIs such as `getElementsByTagName` and `children` return live collections that update automatically, which can surprise you inside loops that add or remove nodes.',
@@ -353,14 +351,14 @@ function matches(node, selector) {
     explanation: 'Pre-order depth-first traversal finishes the whole `<ul>` subtree, including the `<b>` inside the second `<li>`, before reaching `<footer>`. That is document order, the order `querySelectorAll` uses.',
   }),
   stepsEx({
-    slug: 'worked-closest',
+    slug: 'worked-closest', tier: 'core',
     title: 'Implementing closest without parent pointers',
     prompt: 'Goal: `closestId(root, targetId, tag)` returns the id of the nearest ancestor-or-self of the target with that tag. Our JSON tree has no `parent` links.',
     steps: [
       { text: 'The real `closest` climbs `parentElement` links. Our nodes only know their children, so first we need the **path** from the root down to the target.',
         question: 'For the grocery tree, what is the path to `#b1` (the `<b>` inside the second `<li>`)?', options: ['div#app, ul#list, li#i2, b#b1', 'b#b1, li#i2', 'div#app, h1#title, ul#list, li#i2, b#b1'], answer: 0 },
       { text: 'The path is root first: `div#app → ul#list → li#i2 → b#b1`. A recursive search returns `[node, ...pathFromChild]` when a child\'s subtree contains the target, and `null` otherwise.',
-        question: 'To find the *nearest* matching ancestor, which end of the path do you search from?', options: ['From the root end', 'From the target end, walking backwards', 'It does not matter'], answer: 1 },
+        question: 'To find the *nearest* matching ancestor, which end of the path do you search from?', options: ['From the root end, walking forwards', 'From the target end, walking up', 'Either end, the first hit is the same'], answer: 1 },
       { text: 'Search from the target end so the first match is the closest one. The target itself is checked first, which matches the real `closest`.',
         question: 'What should `closestId(tree, "b1", "li")` return?', options: ['"b1"', '"i2"', '"list"'], answer: 1 },
       { text: 'Final version:\n\n```js\nfunction pathTo(node, id) {\n  if (\'text\' in node) return null;\n  if (node.attrs.id === id) return [node];\n  for (const c of node.children) {\n    const p = pathTo(c, id);\n    if (p) return [node, ...p];\n  }\n  return null;\n}\nfunction closestId(root, targetId, tag) {\n  const path = pathTo(root, targetId) || [];\n  for (let i = path.length - 1; i >= 0; i--)\n    if (path[i].tag === tag) return path[i].attrs.id;\n  return null;\n}\n```' },
@@ -389,6 +387,7 @@ function matches(node, selector) {
       [[LIST.children[1], '#lis'], false],
       [[el('div', { class: 'undone' }), '.done'], false],
       [[{ text: 'li' }, 'li'], false],
+      [[{ text: 'i1' }, '#i1'], false],
     ],
     hints: ['Look at the first character of the selector.', 'Split the class attribute so `"undone"` does not match `.done`.'],
     why: 'The `class` attribute is a list of tokens, so a substring check would wrongly match `undone`. Splitting on whitespace and using `includes` compares whole tokens, just like `classList.contains`.',
@@ -444,6 +443,7 @@ function matches(node, selector) {
     cases: [
       [[LIST, 'li'], ['i1', 'i2']],
       [[LIST, '.item'], ['i1', 'i2']],
+      [[LIST, '#b1'], ['b1']],
       [[DEEP, 'div'], ['d1', 'd2']],
       [[DEEP, 'section'], []],
       [[el('div', { id: 'r' }, el('p', { id: 'x', class: 'a' }, el('p', { id: 'y', class: 'a' })), el('p', { id: 'z', class: 'a' })), '.a'], ['x', 'y', 'z']],
@@ -589,6 +589,7 @@ function matches(node, selector) {
       [[LIST, 'ul li'], ['i1', 'i2']],
       [[LIST, 'li b'], ['b1']],
       [[LIST, 'h1 li'], []],
+      [[LIST, '#title b'], []],
       [[LIST, '.items .done'], ['i1']],
       [[el('div', { id: 'r' }, el('div', { id: 'app' }, el('ul', { id: 'u', class: 'items' }, el('li', { id: 'l', class: 'item' }, el('b', { id: 'b' }, 'x'))))), '#app .item b'], ['b']],
       [[DEEP, 'div div'], ['d2']],
@@ -621,7 +622,7 @@ function matches(node, selector) {
         for (let i = path.length - 1; i >= 0; i--) if (matches(path[i], selector)) return path[i].attrs.id;
         return null;
       }`,
-    cases: [[[LIST, 'b1', 'li'], 'i2'], [[LIST, 'b1', 'b'], 'b1'], [[LIST, 'i1', '.items'], 'list'], [[LIST, 'b1', 'div'], 'app'], [[LIST, 'b1', 'h1'], null], [[LIST, 'nope', 'div'], null]],
+    cases: [[[LIST, 'b1', 'li'], 'i2'], [[LIST, 'b1', 'b'], 'b1'], [[LIST, 'i1', '.items'], 'list'], [[LIST, 'b1', 'div'], 'app'], [[LIST, 'b1', 'h1'], null], [[LIST, 'nope', 'div'], null], [[LIST, 'i2', '#list'], 'list']],
     hints: ['Build the root-to-target path, then scan it from the end.'],
     why: 'This is delegation\'s core lookup: start at the event target and climb until something matches. Checking the target first and stopping at the first hit gives the nearest match, exactly as `Element.closest` does.',
     skills: ['dom-events'],
@@ -629,4 +630,4 @@ function matches(node, selector) {
   }),
 ]);
 
-export default module_('dom-tree', 'The DOM Tree', [nodeModel, queries]);
+export default module_('dom-tree', 'The DOM Tree', [withItems(nodeModel, NODE_MODEL), withItems(queries, QUERIES)]);

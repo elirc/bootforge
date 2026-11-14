@@ -195,9 +195,9 @@ Line by line: the title line comes first, followed by a blank line. The date is 
 | A mid answer says... | A senior answer adds... |
 |---|---|
 | "We documented the decision." | Context with numbers, alternatives written fairly, and negative consequences. |
-| "We changed our mind and updated the doc." | A new ADR that supersedes the old one, so the history stays readable. |
+| "When we change our mind, we record the new decision." | A new ADR that supersedes the old one, so the history stays readable. |
 | "Postgres for search." | The revisit trigger: the metric that would reopen the decision. |
-| Writes ADRs for everything. | Writes them for decisions that are expensive to reverse or cross teams. |
+| Writes an ADR for each big decision. | Writes them for decisions that are expensive to reverse or cross teams. |
 
 ### Common mistakes
 
@@ -232,11 +232,11 @@ Line by line: the title line comes first, followed by a blank line. The date is 
     prompt: 'Invoices are rendered to PDF inside the request. At month end, 40,000 invoices are generated in two hours and API p99 latency triples. Draft the ADR section by section.',
     steps: [
       { text: '**Context** first, with numbers: "PDF rendering takes 4-20 s per invoice and runs on request threads. At month end we render about 40,000 in two hours; API p99 rises from 300 ms to 900 ms."',
-        question: 'What is the right shape for the Decision section?', options: ['"Render PDFs in a background worker pool fed by a jobs table; the API returns 202 with a status link."', '"Make PDFs faster."', '"We will consider several options for PDFs."'], answer: 0 },
+        question: 'What is the right shape for the Decision section?', options: ['"Render PDFs in a worker pool fed by a jobs table; the API returns 202."', '"Make PDFs faster."', '"We will consider several options for PDFs and decide later in the year."'], answer: 0 },
       { text: '**Decision**: a concrete, testable statement. Then **Consequences**, both directions.',
-        question: 'Which consequence must be in the list for the ADR to be honest?', options: ['Invoices are no longer available instantly; the UI shows "generating" and users may wait a minute at month end', 'Everything gets faster with no downsides', 'The database will be replaced'], answer: 0 },
+        question: 'Which consequence must be in the list for the ADR to be honest?', options: ['Invoices are no longer instant: the UI shows "generating" for up to a minute', 'Everything gets faster, and the API servers need a lot less memory at month end', 'The database will be replaced'], answer: 0 },
       { text: 'Good consequences: API latency is isolated from PDF load, workers scale on queue depth, retries are safe with an idempotency key per invoice. Bad ones: eventual availability of PDFs, a new worker deployment to operate, and a status UI to build.',
-        question: 'What belongs in Alternatives?', options: ['Bigger API servers; a third-party PDF service; pre-rendering at invoice creation, each with why not', 'Only the chosen option', 'A list of programming languages'], answer: 0 },
+        question: 'What belongs in Alternatives?', options: ['Bigger API servers, a PDF service, pre-rendering at creation, each with why not', 'Only the chosen option, described in full detail so that anyone can build it', 'A list of programming languages'], answer: 0 },
       { text: 'Alternatives, written fairly: bigger servers (cheap now, does not isolate latency), a PDF vendor (less code, adds data residency questions), pre-rendering (wasteful for invoices never downloaded). Close with a **revisit trigger**: "revisit if month-end queue wait exceeds 15 minutes." Status: accepted.' },
     ],
     hints: ['Numbers in the context, both directions in the consequences.'],
@@ -583,10 +583,10 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
 
 | A mid answer says... | A senior answer adds... |
 |---|---|
-| Defends the choice, or abandons it under pressure. | Restates the constraint, concedes what the alternative does better, and decides. |
+| Explains why the choice was made and holds to it. | Restates the constraint, concedes what the alternative does better, and decides. |
 | "We can change it later." | Whether it is a one-way or two-way door, and how much it costs to undo. |
 | "We'll keep an eye on it." | A fitness function and a revisit trigger with numbers. |
-| "That decision was wrong." | Whether it was wrong given what was known then, and what new evidence changed. |
+| "Here is what I would do differently now." | Whether it was wrong given what was known then, and what new evidence changed. |
 
 ### Common mistakes
 
@@ -599,7 +599,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
     slug: 'quiz-two-way-door',
     prompt: 'Which decision is a two-way door that you should make quickly?',
     options: [
-      'Choosing a date library used behind your own small wrapper module',
+      'A date library used behind your own small wrapper',
       'Migrating all customer data to a new database engine',
       'Publishing v1 of a public API that partners will integrate against',
       'Signing a three-year committed-spend contract with a vendor',
@@ -621,11 +621,11 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
     prompt: 'ADR 12 (accepted last year): "Keep one modular monolith. Revisit when deploy queue time exceeds 30 minutes or three teams block each other weekly." This quarter: four teams, deploys queue for 45 minutes. The interviewer asks: "Was the original decision wrong?"',
     steps: [
       { text: 'Separate the decision from its outcome. Last year there were two teams and 10-minute deploys; the ADR recorded exactly when to revisit.',
-        question: 'How should you judge the original decision?', options: ['Against what was known then: it was reasonable, and its trigger is doing its job now', 'By today\'s outcome: deploys are slow, so it was wrong', 'It cannot be judged'], answer: 0 },
+        question: 'How should you judge the original decision?', options: ['Against what was known then: it was reasonable, and its trigger works', 'By today\'s outcome: deploys are slow now, so the original decision was wrong', 'It cannot be judged'], answer: 0 },
       { text: 'The trigger fired, which is the decision working as designed. Next, gather evidence for the new decision rather than assuming the answer is "microservices".',
         question: 'What should you check first?', options: ['Whether the queue time comes from build/test slowness or from teams coupling through shared modules', 'Which service mesh to adopt', 'How many microservices competitors run'], answer: 0 },
       { text: 'If the build is just slow, caching and parallel tests may fix it in weeks. If teams genuinely collide in shared modules, the extraction-candidate analysis from the boundaries module picks the first seam.',
-        question: 'How is the new decision recorded?', options: ['A new ADR that supersedes ADR 12, with current numbers and the chosen first extraction', 'Edit ADR 12 to say it was a mistake', 'No record; just start splitting'], answer: 0 },
+        question: 'How is the new decision recorded?', options: ['A new ADR superseding ADR 12, with current numbers and the first extraction', 'Edit ADR 12 in place to record that it was a mistake and what now replaces it', 'No record; just start splitting'], answer: 0 },
       { text: 'Write ADR 19, superseding ADR 12: context with today\'s numbers, the options (faster pipeline, extract notifications first, extract billing), the decision, and a new trigger. Saying "the trigger fired, so we re-decided with new evidence" is the senior answer to "were you wrong?"' },
     ],
     hints: ['Judge decisions by the information available when they were made.'],
@@ -645,6 +645,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
           { name: 'no deep imports', metric: 'deepImports', op: '==', threshold: 0 }, { name: 'error budget', metric: 'errorRate', op: '<', threshold: 0.01 },
           { name: 'coverage', metric: 'coveragePct', op: '>=', threshold: 80 }]],
       [{ x: 5 }, [{ name: 'boundary', metric: 'x', op: '<=', threshold: 5 }, { name: 'strict', metric: 'x', op: '<', threshold: 5 }, { name: 'min', metric: 'x', op: '>', threshold: 4 }]],
+      [{ x: 5 }, [{ name: 'at least', metric: 'x', op: '>=', threshold: 5 }, { name: 'exact', metric: 'x', op: '==', threshold: 5 }]],
     ].map((args) => ({ args, expect: fitnessRef(...args) })),
     starter: S('fitnessReport(metrics, fns)'),
     solution: code`
@@ -679,6 +680,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
         { id: 8, status: 'accepted', revisitWhen: { metric: 'vendorBill', op: '>', value: 20000 } }],
         { deployQueueMin: 45, jobsPerSec: 500 }],
       [[{ id: 1, status: 'accepted', revisitWhen: { metric: 'm', op: '<', value: 1 } }], { m: 1 }],
+      [[{ id: 2, status: 'accepted', revisitWhen: { metric: 'm', op: '<=', value: 3 } }, { id: 3, status: 'accepted', revisitWhen: { metric: 'n', op: '==', value: 0 } }], { m: 3, n: 1 }],
     ].map((args) => ({ args, expect: revisitRef(...args) })),
     starter: S('revisitDue(adrs, metrics)'),
     solution: code`
@@ -783,7 +785,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
     difficulty: 2,
     prompt: 'Interviewer: "I think using Postgres as your job queue is a mistake. Convince me." Which answer shows senior judgment?',
     options: [
-      'At 50 jobs a second, SKIP LOCKED handles it with jobs in the same transaction as writes; a broker wins past a few thousand a second, our trigger.',
+      'At 50 jobs a second, SKIP LOCKED handles it inside our write transactions; a broker wins past a few thousand a second.',
       'You are right; I would switch to a distributed log with partitioned consumers, a schema registry, a dead-letter topic and exactly-once processing to be safe.',
       'Postgres is reliable and everyone on the team already knows it well, so it is the safest choice and there is no reason to change it.',
       'It depends on many factors, so I would want to gather more requirements and benchmarks before committing to either a database or a broker.',

@@ -1,0 +1,161 @@
+{
+ "course": "http-rest",
+ "generatedAt": "2026-11-14T00:42:31.881Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 310,
+ "mutable": 119,
+ "mutants": 443,
+ "killed": 432,
+ "survived": 11,
+ "exercisesWithSurvivors": 9,
+ "byClass": {
+  "constant-return": {
+   "generated": 103,
+   "survived": 1
+  },
+  "early-return-empty": {
+   "generated": 121,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 29,
+   "survived": 1
+  },
+  "early-return-first": {
+   "generated": 23,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 116,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 3,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 5,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 30,
+   "survived": 4
+  },
+  "guard-order": {
+   "generated": 13,
+   "survived": 5
+  }
+ },
+ "survivors": {
+  "http-rest/client-and-browser/fetch-client/retry-after-delay": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof value !== 'string'` and guard `/^\\d+$/.test(value)` swapped",
+    "line": 2,
+    "diff": "  export function retryAfterMs(value, nowMs) {\n-   if (typeof value !== 'string') return null;\n-   if (/^\\d+$/.test(value)) return Number(value) * 1000;\n+   if (/^\\d+$/.test(value)) return Number(value) * 1000;\n+   if (typeof value !== 'string') return null;\n    if (!/[a-z]/i.test(value)) return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "http-rest/rest-and-urls/json-apis/err-unauthorized": [
+   {
+    "class": "constant-return",
+    "description": "`unauthorizedError` returns the first case's expected value `{\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"authent` for every input",
+    "line": 1,
+    "diff": "- export function unauthorizedError() {\n+ export function unauthorizedError() { return {\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"authentication required\"}};\n    return { error: { code: 'UNAUTHORIZED', message: 'authentication required' } };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every test expects the same value: add a case with a different answer."
+   }
+  ],
+  "http-rest/rest-and-urls/read-openapi/request-contract": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `s < 300`",
+    "line": 19,
+    "diff": "    const statuses = Object.keys(op.responses ?? {}).map(Number).sort((a, b) => a - b);\n-   const success = statuses.find((s) => s >= 200 && s < 300);\n+   const success = statuses.find((s) => s >= 200 && s <= 300);\n    return { params, body, auth: security.length > 0, success, errors: statuses.filter((s) => s !== success) };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "http-rest/rest-and-urls/request-validation/parse-bool-param": [
+   {
+    "class": "guard-order",
+    "description": "guard `value === 'true'` and guard `value === 'false'` swapped",
+    "line": 2,
+    "diff": "  export function parseBoolParam(value) {\n-   if (value === 'true') return true;\n-   if (value === 'false') return false;\n+   if (value === 'false') return false;\n+   if (value === 'true') return true;\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "http-rest/rest-and-urls/rest-resource-design/is-conventional-route": [
+   {
+    "class": "guard-order",
+    "description": "guard `verbs.includes(segments[i])` and guard `i % 2 === 0 && !/^[a-z]+$/.test(segments` swapped",
+    "line": 6,
+    "diff": "    for (let i = 0; i < segments.length; i++) {\n-     if (verbs.includes(segments[i])) return false;\n-     if (i % 2 === 0 && !/^[a-z]+$/.test(segments[i])) return false;\n+     if (i % 2 === 0 && !/^[a-z]+$/.test(segments[i])) return false;\n+     if (verbs.includes(segments[i])) return false;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < segments.length`",
+    "line": 5,
+    "diff": "    const verbs = ['get', 'create', 'update', 'delete', 'new', 'edit'];\n-   for (let i = 0; i < segments.length; i++) {\n+   for (let i = 0; i <= segments.length; i++) {\n      if (verbs.includes(segments[i])) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "http-rest/rest-and-urls/rest-resource-design/is-item-route": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `segments.length > 0`",
+    "line": 3,
+    "diff": "    const segments = path.split('/').filter((s) => s !== '');\n-   return segments.length > 0 && segments.length % 2 === 0;\n+   return segments.length > 1 && segments.length % 2 === 0;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "http-rest/rest-and-urls/rest-resource-design/pluralize-resource": [
+   {
+    "class": "guard-order",
+    "description": "guard `noun.endsWith('s')` and guard `noun.endsWith('y')` swapped",
+    "line": 2,
+    "diff": "  export function pluralizeResource(noun) {\n-   if (noun.endsWith('s')) return noun;\n-   if (noun.endsWith('y')) return noun.slice(0, -1) + 'ies';\n+   if (noun.endsWith('y')) return noun.slice(0, -1) + 'ies';\n+   if (noun.endsWith('s')) return noun;\n    return noun + 's';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "http-rest/rest-and-urls/systems-view/is-cdn-cacheable": [
+   {
+    "class": "guard-order",
+    "description": "guard `!['GET', 'HEAD'].includes(method.toUpper` and guard `![200, 301, 404].includes(status)` swapped",
+    "line": 2,
+    "diff": "  export function isCdnCacheable(method, status, headers) {\n-   if (!['GET', 'HEAD'].includes(method.toUpperCase())) return false;\n-   if (![200, 301, 404].includes(status)) return false;\n+   if (![200, 301, 404].includes(status)) return false;\n+   if (!['GET', 'HEAD'].includes(method.toUpperCase())) return false;\n    const value = headers['cache-control'];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "http-rest/rest-and-urls/urls-and-query-strings/parse-pagination": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 4,
+    "diff": "    let page = Number.parseInt(params.get('page') ?? '', 10);\n-   if (Number.isNaN(page) || page < 1) page = 1;\n+   if (Number.isNaN(page) || page <= 1) page = 1;\n    let perPage = Number.parseInt(params.get('perPage') ?? '', 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `perPage > 100`",
+    "line": 7,
+    "diff": "    if (Number.isNaN(perPage) || perPage < 1) perPage = 20;\n-   if (perPage > 100) perPage = 100;\n+   if (perPage >= 100) perPage = 100;\n    return { page, perPage };",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 187
+}

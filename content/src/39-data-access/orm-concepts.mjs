@@ -53,10 +53,10 @@ An identity map is **per session**, not global. A process-wide map would serve s
     slug: 'quiz-two-copies',
     prompt: 'Without an identity map, a request loads user 1 in two places, sets `a.displayName = "A"` on the first copy and `b.email = "b@x.io"` on the second, then saves both copies with full-row UPDATEs. What ends up in the database?',
     options: [
-      'Only the email change, because the second save writes its stale displayName over the first',
-      'Both changes, because the database merges them',
-      'Only the displayName change',
-      'An error, because the row was loaded twice',
+      'Only the email change: the second save rewrites the old name',
+      'Both changes, because SQLite merges the two UPDATEs into one row',
+      'Only the displayName change, because the first save locks the row',
+      'An error, because the same row was loaded twice in one request',
     ],
     answer: 0,
     hints: ['Each copy writes every column it holds.'],
@@ -90,7 +90,7 @@ An identity map is **per session**, not global. A process-wide map would serve s
       { text: 'Start with a `Map` in the session. On `find`, compute a key and check the map before running SQL.',
         question: 'Which key is safe for `find("users", 1)`?', options: ['`"users:1"`', '`1`', '`"1"`'], answer: 0 },
       { text: 'The key must include the table, or posts and users with the same id collide. A route might pass `"1"` while code passes `1`, so normalize with `String(id)` too: `"users:" + String(id)`.',
-        question: 'The row does not exist. Should the session store `null` under the key?', options: ['No, so a row inserted later in the request can still be found', 'Yes, to save the query next time', 'Store `undefined`'], answer: 0 },
+        question: 'The row does not exist. Should the session store `null` under the key?', options: ['No; a row inserted later must stay findable', 'Yes, so the next lookup skips the query', '`undefined`, so `has()` still reports a hit'], answer: 0 },
       { text: 'Caching "missing" would hide rows created later in the same request. Store only real entities.',
         question: 'Where should the map live?', options: ['In the session object created per request', 'In a module-level variable shared by all requests', 'In the database'], answer: 0 },
       { text: 'A per-request session gives consistency and fewer queries without becoming a stale global cache. When the request ends, the session and its map are garbage collected.' },
@@ -236,17 +236,6 @@ An identity map is **per session**, not global. A process-wide map would serve s
     hints: ['What distinguishes user 1 from post 1 in the map?'],
     explanation: 'Line 6 keys the map by id only, so `posts:1` and `users:1` share the key `"1"` and the second lookup returns the cached user. The key must include the table: `table + ":" + id`. Note the table name in the SQL is safe because line 5 allowlists it.',
     skills: ['debugging', 'caching'],
-  }),
-  fillEx({
-    slug: 'fill-identity-scope',
-    title: 'Identity map rules',
-    mode: 'text',
-    prompt: 'Fill in the rules for an identity map.',
-    template: 'The map key combines the ___ name and the id. The map lives for one request (one unit of work); a process-wide map would serve ___ data. Rows that were not found are ___ cached.',
-    blanks: [['table', 'type', 'entity'], ['stale', 'outdated', 'old'], ['not', 'never']],
-    hints: ['Think about what happens to a cached row when another request updates it.'],
-    explanation: 'Table plus id identifies a row. A request-scoped lifetime keeps the cache consistent without invalidation logic, and skipping misses lets rows created during the request be found.',
-    skills: ['caching'],
   }),
   codeEx({
     slug: 'find-many-cached',
@@ -494,7 +483,7 @@ An identity map is **per session**, not global. A process-wide map would serve s
 
 // ---------- Lesson 2: unit of work ----------
 
-const unitOfWork = lesson('unit-of-work', 'Unit of work and dirty tracking', `
+const unitOfWork = lesson('unit-of-work', 'Unit of work and change tracking', `
 ## Collect changes, then write once
 
 With a plain repository, every \`save()\` is its own statement, and a request that changes five objects runs five writes, maybe outside any transaction. A **unit of work** inverts that. During the request you just change objects. At the end you call \`commit()\` (or \`flush()\`), and the unit of work:
@@ -549,7 +538,7 @@ Foreign keys constrain the order: insert parents before children, delete childre
     slug: 'quiz-snapshot',
     prompt: 'Why does a unit of work store a snapshot when it loads an entity?',
     options: [
-      'So it can compare at commit time and update only the fields that changed',
+      'To compare at commit and update only changed fields',
       'So it can restore the entity if the user presses undo',
       'So it can skip the SELECT next time',
       'Because the database requires the old values in every UPDATE',
@@ -591,7 +580,7 @@ Foreign keys constrain the order: insert parents before children, delete childre
     prompt: 'A request creates post P (new), adds comment C on P (new), edits user U\'s name, and removes old comment D. Plan the commit.',
     steps: [
       { text: 'The unit of work holds: new = [P, C], dirty = [U] (snapshot differs on `display_name`), removed = [D]. Everything runs between `BEGIN` and `COMMIT`.',
-        question: 'Can C be inserted before P?', options: ['No, C\'s post_id must reference an existing post', 'Yes, order never matters inside a transaction', 'Only if C is deleted first'], answer: 0 },
+        question: 'Can C be inserted before P?', options: ['No: C\'s post_id needs P to exist', 'Yes, order never matters inside a transaction', 'Only if C is deleted first in the same commit'], answer: 0 },
       { text: 'With foreign keys enforced, inserting C first fails because P does not exist yet. Inserting in registration order (P, then C) works, and P\'s new id must be written into C\'s `post_id` before C is inserted.',
         question: 'What does the UPDATE for U contain?', options: ['Only `display_name`', 'Every column of the users table', 'Nothing; updates run at the next request'], answer: 0 },
       { text: 'Only changed columns: `UPDATE users SET display_name = ? WHERE id = ?`. Untouched columns are not overwritten, which also avoids clobbering a concurrent change to, say, `email`.',
@@ -1086,10 +1075,10 @@ function attachAuthor(post, db) {
     slug: 'quiz-lazy-when',
     prompt: 'A post has a lazy, non-enumerable `author` getter. Which line runs the author query?',
     options: [
-      '`const name = post.author.display_name;`',
-      '`const post = repo.findPost(1);`',
-      '`JSON.stringify(post);`',
-      '`Object.keys(post);`',
+      '`post.author.display_name`',
+      '`repo.findPost(1)`',
+      '`JSON.stringify(post)`',
+      '`Object.keys(post).length`',
     ],
     answer: 0,
     hints: ['Only reading the property calls the getter.'],
@@ -1124,7 +1113,7 @@ function attachAuthor(post, db) {
       { text: 'A plain property (`post.author = loadAuthor()`) runs the query immediately, which is eager loading. To defer it, install a getter with `Object.defineProperty(post, "author", { get() { ... } })`.',
         question: 'The getter calls `loadAuthor()` every time it runs. How many queries for three reads?', options: ['Three', 'One', 'Zero'], answer: 0 },
       { text: 'A getter runs on every read, so memoize: keep `loaded` and `value` in a closure and only query when `loaded` is false.',
-        question: 'The author was deleted, so the query returns `null`. With `if (!value)` as the guard, what happens on the next read?', options: ['It queries again, because null is falsy', 'It returns null from the cache', 'It throws'], answer: 0 },
+        question: 'The author was deleted, so the query returns `null`. With `if (!value)` as the guard, what happens on the next read?', options: ['It queries again: null is falsy', 'It returns null from the cache', 'It throws a TypeError on the next read'], answer: 0 },
       { text: 'A separate boolean flag caches "not found" as well. Next, the API layer calls `res.json(post)`.',
         question: 'What makes the getter safe from serialization?', options: ['`enumerable: false`', '`writable: false`', '`configurable: true`'], answer: 0 },
       { text: 'Final design: non-enumerable getter, closure with `loaded` and `value`, one query on first read, `null` cached. Serializing the post never triggers a query, and the caller decides when the cost is paid.' },

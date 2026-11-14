@@ -1,0 +1,135 @@
+{
+  "meta": {
+    "courses": {
+      "production-architecture": {
+        "summary": "A senior elective: deploy safety across versions and clients, backups and DR, zone-loss capacity and autoscaling, cells and static stability, residency, retention and erasure, then evolving a running system: architecture smells, the strangler fig, live data moves and retiring legacy.",
+        "outcomes": [
+          "Ship a change across database, services and old clients with expand, migrate and contract",
+          "Set RPO and RTO per data class, prove them with restore drills and pick the cheapest DR tier",
+          "Size for an availability-zone loss, autoscale without flapping and keep the data plane statically stable",
+          "Keep every copy of a tenant's data in its region and erase users everywhere, backups included",
+          "Diagnose a distributed monolith from evidence and strangle it behind a routing seam with parallel runs",
+          "Move live data and reshard by range with checksums and a rollback window, and fund and finish legacy migrations"
+        ],
+        "prerequisites": ["design-leveling"]
+      },
+      "security-architecture": {
+        "summary": "Threat modeling, authorization architecture and tenant isolation, secrets rotation, encryption for PII, abuse defenses and compliance follow-ups, practised with diagrams, diff reviews, a debugging session and senior upgrades.",
+        "outcomes": [
+          "Threat-model a design with trust boundaries and STRIDE-lite",
+          "Choose RBAC, ABAC or relationship-based access and decide where checks run",
+          "Keep tenants isolated beyond the repository: indexes, caches, search, exports and row-level security",
+          "Rotate secrets without downtime and protect PII with envelope encryption and blind indexes",
+          "Defend features against credential stuffing, SSRF and cost abuse",
+          "Answer operator-access and compliance-scope questions"
+        ],
+        "prerequisites": ["design-leveling", "auth-flows"]
+      },
+      "critique-design": {
+        "summary": "Review someone else's design, and your own: the review checklist, findings that land, and planted flaws on request and data paths, in diagrams and in pull requests.",
+        "outcomes": [
+          "Review a design for single points of failure, unbounded resources, failure handling, data ownership and operability, judged against its scale",
+          "Write review findings with evidence, impact, a fix and a blocking label",
+          "Spot synchronous vendor calls, single points of failure and sync cycles on a request path",
+          "Spot publish-before-persist, caches nothing invalidates and shared databases on a data path",
+          "Review your own design document with the same checklist"
+        ],
+        "prerequisites": ["system-design-fundamentals", "system-design-crud"]
+      }
+    },
+    "lessons": {
+      "production-architecture/deploy-safety/mixed-versions": "After this lesson you can check every pair of live versions for compatibility in both directions and spot changes that break during a rollout or a rollback.",
+      "production-architecture/deploy-safety/cross-component": "After this lesson you can order one change across the database, services and clients with expand, migrate and contract, each step its own reversible deploy.",
+      "production-architecture/backups-dr/rpo-rto": "After this lesson you can set RPO and RTO per data class, compute a restore chain and its real duration, and say why only a restore drill proves them.",
+      "production-architecture/backups-dr/dr-tiers": "After this lesson you can pick the cheapest DR tier that meets the objectives and find the gaps a failover drill exposes.",
+      "production-architecture/capacity-autoscaling/headroom": "After this lesson you can size a fleet that survives losing an availability zone at peak and compute growth runway and when to start the fix.",
+      "production-architecture/capacity-autoscaling/autoscaling": "After this lesson you can choose an autoscaling signal and policy that do not flap, shed low-priority load early, and recognise a bottleneck that scaling cannot help.",
+      "production-architecture/fault-isolation/cells": "After this lesson you can bound blast radius with cells and shuffle sharding, place tenants by isolation tier, and estimate how many tenants share a failure.",
+      "production-architecture/fault-isolation/static-stability": "After this lesson you can keep a data plane serving on last-known-good config when its control plane is down.",
+      "production-architecture/multi-region-residency/regional-design": "After this lesson you can justify going multi-region, home each tenant in a region and route reads and writes accordingly.",
+      "production-architecture/multi-region-residency/data-residency": "After this lesson you can inventory every copy of a tenant's data and draw a design that keeps all of them in the required region.",
+      "production-architecture/data-lifecycle/retention-archival": "After this lesson you can enforce retention per data class with partition drops and crash-safe archival batches, respecting legal holds.",
+      "production-architecture/data-lifecycle/erasure": "After this lesson you can plan an erasure across every system, including backups and append-only logs through crypto-shredding.",
+      "production-architecture/smells/distributed-monolith": "After this lesson you can diagnose a distributed monolith from deploy, call-graph and table evidence and propose the cheapest first decoupling step.",
+      "production-architecture/smells/data-smells": "After this lesson you can find shared tables and service cycles on a design and give each table one owning service.",
+      "production-architecture/strangler/strangler-routing": "After this lesson you can strangle a monolith behind a routing seam, ramping one capability at a time with a fallback to the old path.",
+      "production-architecture/strangler/parallel-run": "After this lesson you can run old and new side by side, compare results with rules, and decide the cutover with explicit gates.",
+      "production-architecture/live-data/cross-store-move": "After this lesson you can move live data with snapshot, catch-up, per-bucket checksums and reverse replication that keeps a rollback possible.",
+      "production-architecture/live-data/resharding": "After this lesson you can split a key range onto a new shard while traffic continues and name the point of no return.",
+      "production-architecture/legacy-strategy/debt-triage": "After this lesson you can price the cost of delay of architecture work, rank it with WSJF and pitch a fundable first step.",
+      "production-architecture/legacy-strategy/migration-sunset": "After this lesson you can plan a migration with usage metrics, owners, brownouts and a sunset date that actually turns the old system off.",
+      "security-architecture/threat-modeling/trust-boundaries": "After this lesson you can mark trust boundaries on a design diagram and check each crossing arrow for the controls it needs.",
+      "security-architecture/threat-modeling/stride-lite": "After this lesson you can run STRIDE over a design in five minutes and keep the two threats that matter most.",
+      "security-architecture/authorization/authz-models": "After this lesson you can choose between RBAC, ABAC and relationship-based access and evaluate each kind of policy.",
+      "security-architecture/authorization/authz-placement": "After this lesson you can decide where authorization checks run, filter lists by permission inside the query and bound the revocation window.",
+      "security-architecture/authorization/tenant-isolation": "After this lesson you can keep tenants isolated across unique indexes, caches, search, exports and jobs, with row-level security as a second layer.",
+      "security-architecture/keys-secrets/secret-rotation": "After this lesson you can rotate secrets and signing keys with overlapping validity and keep secrets out of code, images and logs.",
+      "security-architecture/keys-secrets/envelope-encryption": "After this lesson you can encrypt PII with KMS-wrapped data keys, search it with a blind index, and review encryption code for key and nonce mistakes.",
+      "security-architecture/abuse-edge/account-abuse": "After this lesson you can defend login against credential stuffing with layered, progressive friction and cap the cost of expensive features.",
+      "security-architecture/abuse-edge/ssrf": "After this lesson you can fetch user-supplied URLs safely, with scheme and address checks on every hop and an egress proxy.",
+      "security-architecture/governance/operator-access": "After this lesson you can design just-in-time, audited operator access with break-glass and an audit trail that covers reads.",
+      "security-architecture/governance/compliance-scope": "After this lesson you can shrink PCI scope by keeping card data at the provider and source SOC 2 evidence from systems.",
+      "critique-design/review-lens/review-lens": "After this lesson you can review a design for single points of failure, unbounded resources, failure handling, data ownership and operability, and rank the findings.",
+      "critique-design/review-lens/review-feedback": "After this lesson you can turn findings into comments with evidence, impact, a fix and a blocking label that the author will act on.",
+      "critique-design/review-lens/own-design": "After this lesson you can apply the review checklist to your own design document, judging each finding against the stated scale.",
+      "critique-design/planted-flaws/request-path": "After this lesson you can find synchronous vendor calls, single points of failure and sync cycles on a request path and propose the smallest fix.",
+      "critique-design/planted-flaws/data-path": "After this lesson you can find publish-before-persist, caches nothing invalidates and shared databases on a data path, in diagrams and in pull requests."
+    }
+  },
+  "archive": {
+    "architecture-evolution": {
+      "date": "2026-11-14",
+      "reason": "Split in the 2026-11 council review (C R7). Module 1 (reviewing a design, review feedback) moved to Critique this design; modules 2-5 (architecture smells, the strangler fig, moving live data, legacy strategy) merged into Production and evolution. Their exercises live on there with new ids.",
+      "replacedBy": ["critique-design", "production-architecture"]
+    }
+  },
+  "ideaRenames": {},
+  "ideaDrops": {
+    "production-architecture/fault-isolation/timeouts-bulkheads-breakers": "Re-taught system-design-fundamentals/reliability/isolate-failure (and timeouts-retries-breakers); the cells lesson now retrieves isolate-failure. Its seed items were really about tenancy tiers, now production-architecture/fault-isolation/tenancy-tiers. Point any reference to the 29 ideas."
+  },
+  "newIdeas": [
+    "production-architecture/fault-isolation/tenancy-tiers",
+    "security-architecture/authorization/tenant-isolation"
+  ],
+  "lessonTitles": {
+    "production-architecture": "Production and evolution (was: Production Architecture: Deploys, DR & Capacity)",
+    "security-architecture/authorization/tenant-isolation": "Tenant isolation across indexes, caches and jobs (new lesson)",
+    "critique-design/review-lens": "Reading a Design Like a Reviewer (module; was 60's Reviewing a Design)"
+  },
+  "paths": "No change needed: critique-design (71) is already in PATHS.interview after design-mock-loops. production-architecture (58) and security-architecture (59) stay senior electives on the architecture track, outside the guided paths (C §4). architecture-evolution (60) leaves every path when its archive entry lands.",
+  "forC16b": {
+    "note": "Ideas of 58/59 that are still retrieved nowhere (warnings 'no later retrieval site'). 71 now retrieves static-stability, one-owner-per-table and boundaries-on-the-diagram; the rest are good retrieve() / mock 'idea' targets for 61 and the cases. All seed ids were kept, so existing references resolve.",
+    "ids": [
+      "production-architecture/deploy-safety/mixed-version-window",
+      "production-architecture/deploy-safety/expand-migrate-contract",
+      "production-architecture/backups-dr/rpo-rto-and-restore-tests",
+      "production-architecture/backups-dr/dr-tier-by-cost",
+      "production-architecture/capacity-autoscaling/zone-loss-headroom",
+      "production-architecture/capacity-autoscaling/autoscaling-without-flapping",
+      "production-architecture/capacity-autoscaling/shed-load-early",
+      "production-architecture/fault-isolation/cells-and-shuffle-sharding",
+      "production-architecture/multi-region-residency/multi-region-has-a-reason",
+      "production-architecture/multi-region-residency/home-region-routing",
+      "production-architecture/multi-region-residency/every-copy-counts",
+      "production-architecture/data-lifecycle/erasure-and-crypto-shredding",
+      "production-architecture/live-data/backfill-verify-cut-rollback",
+      "production-architecture/live-data/reshard-by-range",
+      "security-architecture/threat-modeling/stride-in-five-minutes",
+      "security-architecture/authorization/rbac-abac-rebac",
+      "security-architecture/authorization/authorize-lists-and-exports",
+      "security-architecture/authorization/tenant-isolation",
+      "security-architecture/keys-secrets/rotate-with-overlap",
+      "security-architecture/keys-secrets/envelope-encryption",
+      "security-architecture/abuse-edge/progressive-friction",
+      "security-architecture/abuse-edge/egress-control",
+      "security-architecture/governance/least-privilege-humans",
+      "security-architecture/governance/shrink-compliance-scope"
+    ]
+  },
+  "requests": [
+    "c16a/lead: design-mock-loops/platform-cases/tracker matches the sig of security-architecture/authorization/tenant-isolation (re-teach warning); a retrieve('security-architecture/authorization/tenant-isolation', ...) item there would also give the idea a retrieval site.",
+    "lead: 58 cannot retrieve ship-it-concepts deploy ideas (course 70 is later in the path; the validator rejects it). 58 lesson text now points at Ship It: concepts for rollout mechanics instead.",
+    "lead: the project inventory-api design doc is step 12 (`design-doc`), not step 10 as the brief says; critique-design/review-lens/own-design links /projects/inventory-api and names step 12."
+  ],
+  "guide": "### Senior delta items (`upgradeEx`, wave 15)\n\n`upgradeEx({ slug, title, ask, mid, model, senior, keep, hint, why })` in `content/src/58-production-architecture/senior.mjs` builds a written \"upgrade this answer\" item: the prompt quotes an interviewer question and a passing mid-level answer; the rubric is the key idea's `senior` line plus one bullet that keeps the mid content; `model` (200-600 characters) is the upgraded answer. Put one in the idea's owner lesson (extra tier, difficulty 2) and list it in the idea's `exercises`. Courses 58 and 59 have one per key idea.\n\n### Critique items for the course 71 flaw tags\n\nEach graph flaw tag maps to a key idea: `sync-third-party` → `critique-design/planted-flaws/sync-third-party-in-request`, `publish-before-persist` → `.../publish-before-persist`, `cache-no-invalidation` → `.../cache-without-invalidation`, `shared-db` and `sync-cycle` → `.../shared-db-and-sync-cycles`, `spof` → `critique-design/review-lens/review-checklist`. A critique item that plants one of these tags belongs in that idea's `exercises`, so a missed critique schedules the idea. For `shared-db`, both linked boxes must be of kind `service` (a `worker` writer is not counted by the validator's proof)."
+}

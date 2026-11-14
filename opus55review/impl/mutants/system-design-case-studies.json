@@ -1,0 +1,557 @@
+{
+ "course": "system-design-case-studies",
+ "generatedAt": "2026-11-13T03:17:15.889Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 264,
+ "mutable": 105,
+ "mutants": 417,
+ "killed": 364,
+ "survived": 53,
+ "exercisesWithSurvivors": 31,
+ "byClass": {
+  "constant-return": {
+   "generated": 60,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 105,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 94,
+   "survived": 32
+  },
+  "off-by-one": {
+   "generated": 52,
+   "survived": 2
+  },
+  "equality-flip": {
+   "generated": 50,
+   "survived": 1
+  },
+  "guard-order": {
+   "generated": 11,
+   "survived": 5
+  },
+  "early-return-first": {
+   "generated": 17,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 10,
+   "survived": 6
+  },
+  "sql-no-order": {
+   "generated": 6,
+   "survived": 5
+  },
+  "sql-order-direction": {
+   "generated": 6,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 3,
+   "survived": 1
+  },
+  "sql-drop-condition": {
+   "generated": 2,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 1,
+   "survived": 1
+  }
+ },
+ "survivors": {
+  "system-design-case-studies/autocomplete/caching-ranking/aggregate-log": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 9,
+    "diff": "    }\n-   return [...counts].filter(([, n]) => n >= minCount).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));\n+   return [...counts].filter(([, n]) => n >= minCount).sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : 1));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/autocomplete/caching-ranking/autocomplete-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `cache.size > cacheSize`",
+    "line": 48,
+    "diff": "        cache.set(p, v);\n-       if (cache.size > cacheSize) cache.delete(cache.keys().next().value);\n+       if (cache.size >= cacheSize) cache.delete(cache.keys().next().value);\n        return [...v];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 16,
+    "diff": "        .filter(([q]) => q.startsWith(prefix) && allowed(q))\n-       .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))\n+       .sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : 1))\n        .slice(0, k)",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/autocomplete/caching-ranking/suggest-from-log": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 13,
+    "diff": "      .filter(([q]) => q.startsWith(p))\n-     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))\n+     .sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : 1))\n      .slice(0, k)",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/autocomplete/trie-topk/merge-shard-suggestions": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 4,
+    "diff": "    for (const list of lists) for (const [w, c] of list) totals.set(w, (totals.get(w) ?? 0) + c);\n-   return [...totals].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, k);\n+   return [...totals].sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : 1)).slice(0, k);\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/autocomplete/trie-topk/top-k": [
+   {
+    "class": "mutate-input",
+    "description": "copy dropped: `entries.sort()` sorts the input in place",
+    "line": 2,
+    "diff": "  export function topK(entries, k) {\n-   return [...entries].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, k);\n+   return entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, k);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 2,
+    "diff": "  export function topK(entries, k) {\n-   return [...entries].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, k);\n+   return [...entries].sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, k);\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[0] > b[0]`",
+    "line": 2,
+    "diff": "  export function topK(entries, k) {\n-   return [...entries].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, k);\n+   return [...entries].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] >= b[0] ? 1 : 0)).slice(0, k);\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/autocomplete/trie-topk/topk-trie": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 5,
+    "diff": "    let nodes = 0;\n-   const better = (a, b) => counts.get(b) - counts.get(a) || (a < b ? -1 : a > b ? 1 : 0);\n+   const better = (a, b) => counts.get(b) - counts.get(a) || (a <= b ? -1 : a > b ? 1 : 0);\n    return {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a > b`",
+    "line": 5,
+    "diff": "    let nodes = 0;\n-   const better = (a, b) => counts.get(b) - counts.get(a) || (a < b ? -1 : a > b ? 1 : 0);\n+   const better = (a, b) => counts.get(b) - counts.get(a) || (a < b ? -1 : a >= b ? 1 : 0);\n    return {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/autocomplete/trie-topk/trie-complete": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 31,
+    "diff": "        })(start, prefix);\n-       return found.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, k);\n+       return found.sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : 1)).slice(0, k);\n      },",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `node.count > 0`",
+    "line": 28,
+    "diff": "        (function walk(node, word) {\n-         if (node.count > 0) found.push([word, node.count]);\n+         if (node.count > 1) found.push([word, node.count]);\n          for (const [ch, child] of node.children) walk(child, word + ch);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "system-design-case-studies/chat-notifications/offline-delivery/batch-notifications": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `x.user > y.user`",
+    "line": 13,
+    "diff": "    }\n-   return batches.sort((x, y) => x.firstTs - y.firstTs || (x.user < y.user ? -1 : x.user > y.user ? 1 : 0));\n+   return batches.sort((x, y) => x.firstTs - y.firstTs || (x.user < y.user ? -1 : x.user >= y.user ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `x.user < y.user`",
+    "line": 13,
+    "diff": "    }\n-   return batches.sort((x, y) => x.firstTs - y.firstTs || (x.user < y.user ? -1 : x.user > y.user ? 1 : 0));\n+   return batches.sort((x, y) => x.firstTs - y.firstTs || (x.user <= y.user ? -1 : x.user > y.user ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/chat-notifications/offline-delivery/notification-plan": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `h >= q[0]`",
+    "line": 1,
+    "diff": "- const inQuiet = (q, h) => q !== null && (q[0] <= q[1] ? h >= q[0] && h < q[1] : h >= q[0] || h < q[1]);\n+ const inQuiet = (q, h) => q !== null && (q[0] <= q[1] ? h >= q[0] && h < q[1] : h > q[0] || h < q[1]);\n  ",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `q[0] <= q[1]`",
+    "line": 1,
+    "diff": "- const inQuiet = (q, h) => q !== null && (q[0] <= q[1] ? h >= q[0] && h < q[1] : h >= q[0] || h < q[1]);\n+ const inQuiet = (q, h) => q !== null && (q[0] < q[1] ? h >= q[0] && h < q[1] : h >= q[0] || h < q[1]);\n  ",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/chat-notifications/ordering-presence/apply-receipt": [
+   {
+    "class": "guard-order",
+    "description": "guard `event.messageId !== state.messageId` and guard `RANK[event.status] <= RANK[state.status]` swapped",
+    "line": 4,
+    "diff": "  export function applyReceipt(state, event) {\n-   if (event.messageId !== state.messageId) return state;\n-   if (RANK[event.status] <= RANK[state.status]) return state;\n+   if (RANK[event.status] <= RANK[state.status]) return state;\n+   if (event.messageId !== state.messageId) return state;\n    return { ...state, status: event.status };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `RANK[event.status] <= RANK[state.status]`",
+    "line": 5,
+    "diff": "    if (event.messageId !== state.messageId) return state;\n-   if (RANK[event.status] <= RANK[state.status]) return state;\n+   if (RANK[event.status] < RANK[state.status]) return state;\n    return { ...state, status: event.status };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/file-storage/chunked-uploads/upload-session": [
+   {
+    "class": "guard-order",
+    "description": "guard `!Number.isInteger(index) || index < 0 ||` and guard `got.has(index)` swapped",
+    "line": 7,
+    "diff": "      receive(index, length) {\n-       if (!Number.isInteger(index) || index < 0 || index >= count || length !== expected(index)) throw new Error('bad chunk');\n-       if (got.has(index)) return 'duplicate';\n+       if (got.has(index)) return 'duplicate';\n+       if (!Number.isInteger(index) || index < 0 || index >= count || length !== expected(index)) throw new Error('bad chunk');\n        got.add(index);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `index >= count`",
+    "line": 7,
+    "diff": "      receive(index, length) {\n-       if (!Number.isInteger(index) || index < 0 || index >= count || length !== expected(index)) throw new Error('bad chunk');\n+       if (!Number.isInteger(index) || index < 0 || index > count || length !== expected(index)) throw new Error('bad chunk');\n        if (got.has(index)) return 'duplicate';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/file-storage/metadata-db/delete-file": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function deleteFile(db, id) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      if (!file) {\n-       db.exec('COMMIT');\n+       ;\n        return { deleted: false, blobFreed: null };\n  …\n      }\n-     db.exec('COMMIT');\n+     ;\n      return { deleted: true, blobFreed };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "system-design-case-studies/file-storage/metadata-db/list-files": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY f.name` removed",
+    "line": 3,
+    "diff": "    const rows = db\n-     .prepare('SELECT f.id AS id, f.name AS name, b.size AS size FROM files f JOIN blobs b ON b.hash = f.hash WHERE f.owner = ? AND (? IS NULL OR f.name > ?) ORDER BY f.name LIMIT ?')\n+     .prepare('SELECT f.id AS id, f.name AS name, b.size AS size FROM files f JOIN blobs b ON b.hash = f.hash WHERE f.owner = ? AND (? IS NULL OR f.name > ?) LIMIT ?')\n      .all(owner, afterName, afterName, limit + 1)",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "system-design-case-studies/file-storage/metadata-db/upload-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `index >= s.count`",
+    "line": 27,
+    "diff": "        const expected = Math.min(s.size, (index + 1) * chunkSize) - index * chunkSize;\n-       if (!Number.isInteger(index) || index < 0 || index >= s.count || text.length !== expected) throw new Error('bad chunk');\n+       if (!Number.isInteger(index) || index < 0 || index > s.count || text.length !== expected) throw new Error('bad chunk');\n        if (!s.chunks.has(index)) s.chunks.set(index, text);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/news-feed/fanout/merge-two": [
+   {
+    "class": "equality-flip",
+    "description": "`!==` → `===` in `x.ts !== y.ts`",
+    "line": 2,
+    "diff": "  export function mergeTwo(a, b) {\n-   const newer = (x, y) => (x.ts !== y.ts ? x.ts > y.ts : x.id > y.id);\n+   const newer = (x, y) => (x.ts === y.ts ? x.ts > y.ts : x.id > y.id);\n    const out = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `x.id > y.id`",
+    "line": 2,
+    "diff": "  export function mergeTwo(a, b) {\n-   const newer = (x, y) => (x.ts !== y.ts ? x.ts > y.ts : x.id > y.id);\n+   const newer = (x, y) => (x.ts !== y.ts ? x.ts > y.ts : x.id >= y.id);\n    const out = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `x.ts > y.ts`",
+    "line": 2,
+    "diff": "  export function mergeTwo(a, b) {\n-   const newer = (x, y) => (x.ts !== y.ts ? x.ts > y.ts : x.id > y.id);\n+   const newer = (x, y) => (x.ts !== y.ts ? x.ts >= y.ts : x.id > y.id);\n    const out = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/news-feed/hybrid-pagination/feed-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `(followers.get(a)?.size ?? 0) >= threshold`",
+    "line": 10,
+    "diff": "    };\n-   const isCeleb = (a) => (followers.get(a)?.size ?? 0) >= threshold;\n+   const isCeleb = (a) => (followers.get(a)?.size ?? 0) > threshold;\n    const encode = (p) => Buffer.from(p.ts + ':' + p.id).toString('base64url');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `merged.length > pageSize`",
+    "line": 49,
+    "diff": "        const items = merged.slice(0, pageSize);\n-       return { items, nextCursor: merged.length > pageSize ? encode(items[items.length - 1]) : null };\n+       return { items, nextCursor: merged.length >= pageSize ? encode(items[items.length - 1]) : null };\n      },",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/double-entry/post-transfer": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (3 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 4,
+    "diff": "    if (from === to) throw new Error('same account');\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      entry.run(txnId, to, amount);\n-     db.exec('COMMIT');\n+     ;\n      return { txnId };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!Number.isInteger(amount) || amount <= 0` and guard `from === to` swapped",
+    "line": 2,
+    "diff": "  export function postTransfer(db, { txnId, from, to, amount, at }) {\n-   if (!Number.isInteger(amount) || amount <= 0) throw new Error('invalid amount');\n-   if (from === to) throw new Error('same account');\n+   if (from === to) throw new Error('same account');\n+   if (!Number.isInteger(amount) || amount <= 0) throw new Error('invalid amount');\n    db.exec('BEGIN');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/double-entry/trial-balance": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY a.id` removed",
+    "line": 3,
+    "diff": "    const accounts = db\n-     .prepare('SELECT a.id AS account, COALESCE(SUM(e.amount), 0) AS balance FROM accounts a LEFT JOIN entries e ON e.account_id = a.id GROUP BY a.id ORDER BY a.id')\n+     .prepare('SELECT a.id AS account, COALESCE(SUM(e.amount), 0) AS balance FROM accounts a LEFT JOIN entries e ON e.account_id = a.id GROUP BY a.id')\n      .all()",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/idempotency-reconciliation/idempotent-pay": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    const requestHash = from + '|' + to + '|' + amount;\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n        if (prior.request_hash !== requestHash) throw new Error('idempotency key reused');\n-       db.exec('COMMIT');\n+       ;\n        return { ...JSON.parse(prior.response), replayed: true };\n  …\n      db.prepare('INSERT INTO idempotency_keys(key, request_hash, txn_id, response) VALUES (?, ?, ?, ?)').run(key, requestHash, txnId, JSON.stringify(response));\n-     db.exec('COMMIT');\n+     ;\n      return { ...response, replayed: false };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `amount <= 0`",
+    "line": 11,
+    "diff": "      }\n-     if (!Number.isInteger(amount) || amount <= 0) throw new Error('invalid amount');\n+     if (!Number.isInteger(amount) || amount <= 1) throw new Error('invalid amount');\n      const src = db.prepare('SELECT allow_negative FROM accounts WHERE id = ?').get(from);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/idempotency-reconciliation/idempotent-refund": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 15,
+    "diff": "      const ins = db.prepare('INSERT INTO entries(txn_id, account_id, amount) VALUES (?, ?, ?)');\n-     for (const e of db.prepare('SELECT account_id, amount FROM entries WHERE txn_id = ? ORDER BY id').all(originalTxnId)) ins.run(txnId, e.account_id, -e.amount);\n+     for (const e of db.prepare('SELECT account_id, amount FROM entries WHERE txn_id = ?').all(originalTxnId)) ins.run(txnId, e.account_id, -e.amount);\n      const response = { txnId, reverses: originalTxnId };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    const requestHash = 'refund:' + originalTxnId;\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n        if (prior.request_hash !== requestHash) throw new Error('idempotency key reused');\n-       db.exec('COMMIT');\n+       ;\n        return { ...JSON.parse(prior.response), replayed: true };\n  …\n      db.prepare('INSERT INTO idempotency_keys(key, request_hash, txn_id, response) VALUES (?, ?, ?, ?)').run(key, requestHash, txnId, JSON.stringify(response));\n-     db.exec('COMMIT');\n+     ;\n      return { ...response, replayed: false };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!db.prepare('SELECT 1 FROM transactions ` and guard `db.prepare('SELECT 1 FROM transactions W` swapped",
+    "line": 11,
+    "diff": "      }\n-     if (!db.prepare('SELECT 1 FROM transactions WHERE id = ?').get(originalTxnId)) throw new Error('unknown transaction');\n-     if (db.prepare('SELECT 1 FROM transactions WHERE reverses = ?').get(originalTxnId)) throw new Error('already refunded');\n+     if (db.prepare('SELECT 1 FROM transactions WHERE reverses = ?').get(originalTxnId)) throw new Error('already refunded');\n+     if (!db.prepare('SELECT 1 FROM transactions WHERE id = ?').get(originalTxnId)) throw new Error('unknown transaction');\n      db.prepare(\"INSERT INTO transactions(id, created_at, kind, reverses) VALUES (?, ?, 'refund', ?)\").run(txnId, at, originalTxnId);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/idempotency-reconciliation/payments-challenge": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 60,
+    "diff": "      relay(publish) {\n-       const rows = db.prepare('SELECT id, topic, payload FROM outbox WHERE published_at IS NULL ORDER BY id').all();\n+       const rows = db.prepare('SELECT id, topic, payload FROM outbox WHERE published_at IS NULL').all();\n        let n = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-compare-flip",
+    "description": "SQL `> → >=`",
+    "line": 75,
+    "diff": "        const ledger = new Map(\n-         db.prepare('SELECT txn_id AS ref, SUM(amount) AS amount FROM entries WHERE amount > 0 GROUP BY txn_id').all().map((r) => [r.ref, r.amount]),\n+         db.prepare('SELECT txn_id AS ref, SUM(amount) AS amount FROM entries WHERE amount >= 0 GROUP BY txn_id').all().map((r) => [r.ref, r.amount]),\n        );",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no seed row sits exactly on the boundary value."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (3 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    const tx = (fn) => {\n-     db.exec('BEGIN');\n+     ;\n      try {\n  …\n        const result = fn();\n-       db.exec('COMMIT');\n+       ;\n        return result;\n  …\n      } catch (err) {\n-       db.exec('ROLLBACK');\n+       ;\n        throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `!src || !dst` and guard `!src.allow_negative && balance(from) < a` swapped",
+    "line": 46,
+    "diff": "          const dst = db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(to);\n-         if (!src || !dst) throw new Error('unknown account');\n-         if (!src.allow_negative && balance(from) < amount) throw new Error('insufficient funds');\n+         if (!src.allow_negative && balance(from) < amount) throw new Error('insufficient funds');\n+         if (!src || !dst) throw new Error('unknown account');\n          const txnId = nextId();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/idempotency-reconciliation/reconcile": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a > b`",
+    "line": 11,
+    "diff": "    for (const ref of bank.keys()) if (!ledger.has(ref)) out.missingInLedger.push(ref);\n-   const byRef = (a, b) => (a < b ? -1 : a > b ? 1 : 0);\n+   const byRef = (a, b) => (a < b ? -1 : a >= b ? 1 : 0);\n    out.matched.sort(byRef);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a < b`",
+    "line": 11,
+    "diff": "    for (const ref of bank.keys()) if (!ledger.has(ref)) out.missingInLedger.push(ref);\n-   const byRef = (a, b) => (a < b ? -1 : a > b ? 1 : 0);\n+   const byRef = (a, b) => (a <= b ? -1 : a > b ? 1 : 0);\n    out.matched.sort(byRef);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/idempotency-reconciliation/relay-outbox": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 2,
+    "diff": "  export function relayOutbox(db, publish, { limit, now }) {\n-   const rows = db.prepare('SELECT id, topic, payload FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT ?').all(limit);\n+   const rows = db.prepare('SELECT id, topic, payload FROM outbox WHERE published_at IS NULL LIMIT ?').all(limit);\n    const mark = db.prepare('UPDATE outbox SET published_at = ? WHERE id = ?');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "system-design-case-studies/payments-ledger/idempotency-reconciliation/transfer-with-outbox": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (3 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function transferWithOutbox(db, { txnId, from, to, amount, at }) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n        .run('payment.posted', JSON.stringify({ txnId, from, to, amount }));\n-     db.exec('COMMIT');\n+     ;\n      return Number(lastInsertRowid);\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `b < amount`",
+    "line": 6,
+    "diff": "      const { b } = db.prepare('SELECT COALESCE(SUM(amount), 0) AS b FROM entries WHERE account_id = ?').get(from);\n-     if (!src || (!src.allow_negative && b < amount)) throw new Error('insufficient funds');\n+     if (!src || (!src.allow_negative && b <= amount)) throw new Error('insufficient funds');\n      db.prepare('INSERT INTO transactions(id, created_at) VALUES (?, ?)').run(txnId, at);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/rate-limiter/algorithms/retry-after": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `tokens >= 1`",
+    "line": 2,
+    "diff": "  export function retryAfterSeconds(tokens, ratePerSec) {\n-   return tokens >= 1 ? 0 : Math.ceil((1 - tokens) / ratePerSec);\n+   return tokens > 1 ? 0 : Math.ceil((1 - tokens) / ratePerSec);\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/url-shortener/ids-and-estimates/hash-with-retry": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `n < 5`",
+    "line": 2,
+    "diff": "  export function shorten(store, url, hashFn, length) {\n-   for (let n = 0; n < 5; n++) {\n+   for (let n = 0; n <= 5; n++) {\n      const code = hashFn(n === 0 ? url : url + '#' + n).slice(0, length);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/url-shortener/redirects-and-analytics/click-batcher": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 10,
+    "diff": "      flush() {\n-       const batch = [...counts.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));\n+       const batch = [...counts.entries()].sort((a, b) => (a[0] <= b[0] ? -1 : a[0] > b[0] ? 1 : 0));\n        counts = new Map();",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[0] > b[0]`",
+    "line": 10,
+    "diff": "      flush() {\n-       const batch = [...counts.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));\n+       const batch = [...counts.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] >= b[0] ? 1 : 0));\n        counts = new Map();",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "system-design-case-studies/url-shortener/redirects-and-analytics/redirect-service": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `cache.size > cacheSize`",
+    "line": 18,
+    "diff": "            cache.set(code, record);\n-           if (cache.size > cacheSize) cache.delete(cache.keys().next().value);\n+           if (cache.size >= cacheSize) cache.delete(cache.keys().next().value);\n          }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/url-shortener/redirects-and-analytics/shortener-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `n < 5`",
+    "line": 20,
+    "diff": "      }\n-     for (let n = 0; n < 5; n++) {\n+     for (let n = 0; n <= 5; n++) {\n        const code = hash(n === 0 ? url : url + '#' + n).slice(0, length);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/url-shortener/redirects-and-analytics/simulate-redirects": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `now >= rec.expiresAt`",
+    "line": 21,
+    "diff": "      if (!rec) return 404;\n-     if (typeof rec.expiresAt === 'number' && now >= rec.expiresAt) return 410;\n+     if (typeof rec.expiresAt === 'number' && now > rec.expiresAt) return 410;\n      return rec.permanent ? 301 : 302;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "system-design-case-studies/url-shortener/redirects-and-analytics/top-links": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[0] < b[0]`",
+    "line": 5,
+    "diff": "    return [...counts.entries()]\n-     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))\n+     .sort((a, b) => b[1] - a[1] || (a[0] <= b[0] ? -1 : 1))\n      .slice(0, k);",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 208
+}

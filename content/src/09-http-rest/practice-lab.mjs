@@ -261,15 +261,6 @@ The server does not know who is asking, so the answer is **401**. It is not 403:
     skills: ['data-transformation'],
   }),
   fillEx({
-    slug: 'fill-safe-idempotent', title: 'Safe and idempotent', difficulty: 1, mode: 'text',
-    prompt: 'Fill in the method properties.',
-    template: 'GET changes nothing on the server, so it is ___. PUT changes data, but repeating it leaves the same state, so it is ___. POST is neither.',
-    blanks: [['safe'], ['idempotent']],
-    hints: ['One word means "no changes"; the other means "repeat-proof".'],
-    explanation: 'Safe methods (GET, HEAD, OPTIONS) change nothing. Idempotent methods (the safe ones plus PUT and DELETE) leave the same server state whether they run once or many times.',
-    skills: [HTTP],
-  }),
-  fillEx({
     slug: 'fill-intent-methods', title: 'Pick the method',
     prompt: 'Fill in the method for each intent on the same resource.',
     template: '// replace the whole profile with the body\n___ /users/42\n// change only the email field\n___ /users/42\n// remove the user\n___ /users/42',
@@ -306,15 +297,6 @@ The server does not know who is asking, so the answer is **401**. It is not 403:
     skills: [HTTP],
   }),
   fillEx({
-    slug: 'fill-retry-text', title: 'To retry or not', mode: 'text',
-    prompt: 'Fill in the retry advice.',
-    template: 'A 503 means the service is temporarily ___, so the client may retry after waiting. A 400 means the request itself is wrong, so it should ___ be retried unchanged.',
-    blanks: [['unavailable', 'down', 'overloaded'], ['never', 'not']],
-    hints: ['503 is "Service Unavailable".'],
-    explanation: '503 Service Unavailable is a temporary condition, so backing off and retrying often succeeds. A 400 will fail the same way every time until the client changes the request.',
-    skills: [HTTP, 'reliability'],
-  }),
-  fillEx({
     slug: 'fill-bearer', title: 'Read a Bearer token',
     prompt: 'Complete the token extraction for a header like `"Bearer abc123"`.',
     template: 'const [scheme, token] = value.split(___);\nif (scheme !== ___ || !token) return null;\nreturn token;',
@@ -331,15 +313,6 @@ The server does not know who is asking, so the answer is **401**. It is not 403:
     hints: ['Which character separates the media type from its parameters?'],
     explanation: 'Parameters like `charset` follow a semicolon. Taking the part before it and trimming gives the bare media type to compare.',
     skills: [HTTP],
-  }),
-  fillEx({
-    slug: 'fill-cache-text', title: 'Cache-Control directives', mode: 'text',
-    prompt: 'Fill in the directive names.',
-    template: 'For a bank statement, send Cache-Control: ___ so no cache anywhere keeps a copy. For a user\'s dashboard that the browser may cache but a CDN must not, send Cache-Control: ___.',
-    blanks: [['no-store'], ['private']],
-    hints: ['One directive forbids storing; the other limits storing to the browser.'],
-    explanation: '`no-store` forbids every cache from keeping the response. `private` allows only the user\'s own browser to cache it, so a shared CDN never serves one user\'s data to another.',
-    skills: [HTTP, 'caching'],
   }),
   fillEx({
     slug: 'fill-url-parts', title: 'Take a URL apart', difficulty: 1,
@@ -375,14 +348,6 @@ The server does not know who is asking, so the answer is **401**. It is not 403:
     hints: ['Collections are plural nouns.', 'Once a resource has its own id, you can address it at the top level.'],
     explanation: 'Nesting one level expresses ownership: projects of team 7. A comment with its own id does not need its parent in the path, so `/comments/5` is simpler than a deep nested route.',
     skills: [HTTP],
-  }),
-  fillEx({
-    slug: 'fill-path-query-text', title: 'Path or query?', difficulty: 1, mode: 'text',
-    prompt: 'Fill in where each kind of information goes in a URL.',
-    template: 'Which resource you mean (its identity) goes in the ___. Filters, sorting, and paging go in the ___ string.',
-    blanks: [['path'], ['query']],
-    hints: ['`/teams/7/projects?status=active`: which part names the collection?'],
-    explanation: 'The path pins down which collection or item, and the query string refines the view of it. That split keeps routes stable and filters flexible.',
   }),
   fillEx({
     slug: 'fill-envelopes', title: 'Envelope keys', difficulty: 1,
@@ -974,7 +939,7 @@ The exercises below work the same way, on parsing, status codes, retries, cachin
       { text: 'Two entries. Each may carry parameters after a semicolon, such as the quality value `q=0.9`. Strip them: `entry.split(";")[0].trim()`.',
         question: 'What does the second entry become?', options: ['`"application/json"`', '`"application/json;q=0.9"`', '`"q=0.9"`'], answer: 0 },
       { text: 'Now compare. Wildcards count too: `*/*` accepts anything and `application/*` accepts any application type.',
-        question: 'If the request has no `Accept` header at all, what should the function assume?', options: ['The client accepts any format', 'The client accepts nothing, so answer 406'], answer: 0 },
+        question: 'If the request has no `Accept` header at all, what should the function assume?', options: ['The client accepts any format', 'The client accepts nothing, so answer 406', 'Only `text/html`, the browser default'], answer: 0 },
       { text: 'A missing `Accept` header means the client has no preference. Final version:\n\n' + js(code`
         function acceptsJson(accept) {
           if (!accept) return true;
@@ -1040,7 +1005,7 @@ The exercises below work the same way, on parsing, status codes, retries, cachin
     prompt: 'Goal: make `/products?sort=price&page=1&color=red` and `/products?color=red&sort=price` produce the same cache key. The default page is 1.',
     steps: [
       { text: 'Both requests return exactly the same results, because page 1 is the default. But the strings differ.',
-        question: 'Will a cache keyed by the raw URL treat them as the same entry?', options: ['Yes', 'No'], answer: 1 },
+        question: 'Will a cache keyed by the raw URL treat them as the same entry?', options: ['Yes: they return the same results', 'No: the key strings differ', 'Only when the CDN ignores the order'], answer: 1 },
       { text: 'No: different strings mean different keys, so the cache stores the same data twice. First fix: drop parameters equal to their default.',
         question: 'After dropping `page=1`, what is left of the first query?', options: ['`sort=price&color=red`', '`color=red&sort=price`', '`page=1`'], answer: 0 },
       { text: 'The remaining parameters are still in a different order from the second URL. Second fix: sort the keys alphabetically before building the string.',
@@ -1108,7 +1073,7 @@ The exercises below work the same way, on parsing, status codes, retries, cachin
     prompt: 'Goal: validate `{ name: "", email: 42 }` against this spec, collecting every error:\n\n```js\nconst spec = {\n  name: { required: true, type: "string", maxLength: 50 },\n  email: { required: true, type: "string" },\n  age: { required: false, type: "number" },\n};\n```',
     steps: [
       { text: 'Loop over the spec\'s fields. A field is missing only when its value is `undefined`. Start with `name`, whose value is `""`.',
-        question: 'Does `name` produce an error under these rules?', options: ['No: it is present and a string', 'Yes: an empty string counts as missing'], answer: 0 },
+        question: 'Does `name` produce an error under these rules?', options: ['No: it is present and a string', 'Yes: an empty string counts as missing', 'Yes: "name must be a string"'], answer: 0 },
       { text: 'No error: `""` is present and is a string of length 0, within `maxLength`. (If empty names should be rejected, the spec needs a `minLength` rule.) Next, `email` is `42`.',
         question: 'Which error does `email` produce?', options: ['"email must be a string"', '"email is required"', 'None'], answer: 0 },
       { text: 'The value is present but has the wrong type. Last, `age` is absent and optional.',
@@ -1142,11 +1107,11 @@ The exercises below work the same way, on parsing, status codes, retries, cachin
     prompt: 'Goal: follow `GET /products/42` through a CDN. The origin answers with `Cache-Control: max-age=60` and `ETag: "v7"`.',
     steps: [
       { text: 'The first request finds nothing at the edge (a MISS). The CDN fetches from the origin and stores the response for 60 seconds.',
-        question: 'A second request arrives 30 seconds later. What happens?', options: ['HIT: served from the edge', 'MISS: fetched from the origin again'], answer: 0 },
+        question: 'A second request arrives 30 seconds later. What happens?', options: ['HIT: served from the edge', 'MISS: fetched from the origin again', 'Revalidated with the origin first'], answer: 0 },
       { text: 'Still fresh, so the edge answers by itself and the origin never sees the request. At 90 seconds the entry is stale. Instead of refetching the full body, the edge asks the origin with `If-None-Match: "v7"`.',
         question: 'The product has not changed. What does the origin answer?', options: ['304 Not Modified with no body', '200 with the full body', '204 No Content'], answer: 0 },
       { text: 'A 304 means "your copy is still good". The edge refreshes its entry and serves the stored body, saving the bandwidth. Now a `POST /orders` reaches the edge.',
-        question: 'What should the edge do with it?', options: ['Pass it to the origin without caching (BYPASS)', 'Serve a cached response if one exists'], answer: 0 },
+        question: 'What should the edge do with it?', options: ['Pass it to the origin without caching (BYPASS)', 'Serve a cached response if one exists', 'Store its response for the next POST'], answer: 0 },
       { text: 'POST is not safe and is not cacheable by default, so the edge forwards it untouched. Summary:\n\n- fresh entry: **HIT**\n- no entry: **MISS**, fetch and store\n- stale entry: revalidate with `If-None-Match`, and a **304** refreshes it\n- unsafe method or `no-store`: **BYPASS**\n\nThe edge never needed your business logic. It only read methods, status codes, and headers.' },
     ],
     hints: ['A cache can reuse a fresh entry, and it can cheaply check whether a stale entry is still valid.'],

@@ -1,41 +1,51 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
 
 // ---------- Lesson: schema-validation ----------
 
 const schemaValidationLesson = lesson(
   'schema-validation',
-  'A Tiny Schema Validator',
+  'One Schema per Payload',
   `
-## Validation is a data structure, not an if-cascade
+## Retrieve first: validate at the edge
 
-Hand-written validation rots: fifteen \`if\` statements, each formatting its own error string, each stopping at the first problem. Production APIs validate **declaratively** — a schema describes the contract, one engine enforces it:
+HTTP & REST taught the rules a body is checked against and why every field error comes back at once ([Validating Request Bodies](/lesson/http-rest/rest-and-urls/request-validation)), and Full-Stack CRUD built the one validation step that sanitizes, coerces and validates against a spec ([The validation pipeline](/lesson/fullstack-crud/integration/validation-pipeline)). This course builds no new validator: it decides what the **schema** promises to clients.
+
+## One schema per payload is the contract
+
+The schema that the validator runs is the same object the OpenAPI document publishes under \`components/schemas\`. So it is worth writing as data, once per payload:
 
 \`\`\`js
-const SIGNUP = {
-  email: { required: true, type: 'string', min: 3 },
-  age:   { type: 'integer', min: 13 },
-  role:  { type: 'string', enum: ['admin', 'member'] },
+const NewTask = {
+  type: 'object',
+  required: ['title'],
+  additionalProperties: false,
+  properties: {
+    title:    { type: 'string', minLength: 1, maxLength: 100 },
+    dueDate:  { type: 'string', format: 'date' },
+    priority: { type: 'string', enum: ['low', 'normal', 'high'], default: 'normal' },
+  },
 };
-validateBody({ age: 'x' }, SIGNUP)
-// { valid: false, errors: [
-//     { field: 'email', code: 'required' },
-//     { field: 'age',   code: 'type' } ] }
 \`\`\`
 
-Walk through what the engine did: it visited each schema field in order; \`email\` was absent and required → one error; \`age\` was present but the wrong type → another error; \`role\` was absent but optional → no error. Two design decisions matter more than any individual check:
+Walk through what it promises: \`title\` must be sent; \`dueDate\` and \`priority\` may be; anything else is an error, because \`additionalProperties: false\`; and a create without \`priority\` stores \`'normal'\`.
 
-1. **Collect every error, then report.** A client that fixes one field per round trip hates you. Build an array; return it whole.
-2. **Errors are data**: \`{ field, code }\`, machine-readable, so a form can highlight each field. Prose messages can be layered on top; codes come first.
+### Decide the ambiguous cases
 
-The check *order* within one field also matters: if the type is wrong, stop checking that field — \`min: 13\` compared against the string \`'x'\` is meaningless. Type gates the rest.
+| Case | House decision | Why |
+|---|---|---|
+| The body is not JSON, or not an object | **400** \`MALFORMED_BODY\` | The request cannot be read at all. |
+| Valid JSON that breaks a schema rule | **422** \`VALIDATION_FAILED\` with every field error | It was understood and refused. (Some teams use 400 for both; the rule is to pick one and use it everywhere.) |
+| An unknown field such as \`isAdmin\` | Reject it as a field error (code \`unknown\`), never strip it silently | A silent strip hides client bugs; copying it is mass assignment. |
+| The PATCH body | A **derived** schema: same properties, nothing required, at least one field, **no defaults** | A default in a PATCH would overwrite the stored value the client did not mention. |
+| Where an error points | A path to the exact value: \`items[2].qty\` | The client places the message next to that input. |
 
-One subtlety JavaScript forces on you: \`typeof null === 'object'\` and \`typeof [] === 'object'\`. A real validator needs its own type function that distinguishes \`null\`, \`array\`, and \`object\`.
+Each error is data the client can act on, and its \`field\` is a **path**, not just a name: \`{ field: 'items[2].qty', code: 'minimum' }\`. The path is built from the keys and indexes the validator walked through, so \`['items', 2, 'qty']\` prints as \`items[2].qty\`. The envelope lesson puts this array under \`details.fields\`.
 
 ### Common mistakes
 
-- Throwing on the first invalid field — you get fix-one-resubmit loops.
-- Validating \`min\` before \`type\` — \`'x' < 13\` is \`false\`, silently passing nonsense.
-- Using raw \`typeof\`, which calls both \`null\` and arrays "object".
+- Writing a second, hand-made schema for PATCH that drifts from the create schema.
+- Applying defaults on PATCH, so \`{ title: 'x' }\` resets \`priority\` to \`'normal'\`.
+- Reporting \`field: 'qty'\` for a line item: the client cannot tell which of the five lines is wrong.
 `,
   [
     quiz({
@@ -52,398 +62,6 @@ One subtlety JavaScript forces on you: \`typeof null === 'object'\` and \`typeof
       explanation:
         "One error per round trip means a six-field form takes six submissions to fix. A complete array of `{ field, code }` lets the client mark every broken field at once, and the machine-readable `field` key is what connects each error to its input element. The string message, if any, is for logs — the structure is for software.",
     }),
-    quiz({
-      slug: 'quiz-type-gate',
-      prompt: "A rule is `{ type: 'number', min: 13 }` and the value is the string `'x'`. What should the validator report?",
-      options: [
-        "Both a 'type' and a 'min' error",
-        "Only 'type': range checks on a value of the wrong type are meaningless",
-        "Only 'min', because it is the more specific check and implies that the type is wrong too",
-        "Nothing: `'x' < 13` is false, so the value is not below the minimum and the rule passes",
-      ],
-      answer: 1,
-      skills: ['request-validation'],
-      explanation:
-        "Comparing a string against a numeric minimum produces nonsense either way (`'x' < 13` is false via NaN; `'5' < 13` would be true via coercion) — none of it is information. Reporting just the type error tells the client the one thing that must change first; once the type is right, min/max run meaningfully on the next request.",
-    }),
-    outputEx({
-      slug: 'output-typeof-traps',
-      code: code`
-        console.log(typeof null);
-        console.log(typeof [1, 2]);
-        console.log(Array.isArray([1, 2]));
-        console.log(Number.isInteger(5));
-        console.log(Number.isInteger(5.5));
-      `,
-      skills: ['request-validation'],
-      hints: ['typeof has two famous lies in this list.'],
-      explanation:
-        "`typeof null` is `'object'` (a bug standardized since 1995) and arrays are also `'object'` — so a validator that trusts raw `typeof` will accept `null` where an object is required and an array where an object is expected. `Array.isArray` and an explicit null check fix both; `Number.isInteger` cleanly separates `5` from `5.5`.",
-    }),
-    fnEx({
-      slug: 'type-of',
-      title: 'An honest typeof',
-      prompt:
-        "Export `typeOf(value)` returning `'null'`, `'array'`, `'string'`, `'number'`, `'boolean'`, or `'object'` — fixing typeof's lies about null and arrays.",
-      fn: 'typeOf',
-      cases: [
-        { args: [null], expect: 'null' },
-        { args: [[1, 2]], expect: 'array' },
-        { args: [{ a: 1 }], expect: 'object' },
-        { args: ['x'], expect: 'string' },
-        { args: [4], expect: 'number' },
-        { args: [true], expect: 'boolean' },
-      ],
-      difficulty: 2,
-      skills: ['request-validation'],
-      starter: 'export function typeOf(value) {\n  // your code here\n}\n',
-      solution: code`
-        export function typeOf(value) {
-          if (value === null) return 'null';
-          if (Array.isArray(value)) return 'array';
-          return typeof value;
-        }
-      `,
-      hints: ['Check null and Array.isArray BEFORE falling back to typeof.'],
-      explanation:
-        "Two guards before the fallback: `null` first (since `typeof null` lies), arrays second (since they are objects to `typeof`), then the built-in operator handles the honest cases. Every schema validator ships some version of this function — the JSON type system and JavaScript's do not quite line up, and this is the adapter.",
-    }),
-    fnEx({
-      slug: 'check-required',
-      title: 'Required fields',
-      prompt:
-        "Export `checkRequired(body, requiredFields)` returning `[{ field, code: 'required' }]` for every listed field that is `undefined` or `null` on the body — in the order of `requiredFields`. Present-but-empty values (like `''`) are NOT missing.",
-      fn: 'checkRequired',
-      cases: [
-        { args: [{ name: 'a' }, ['name', 'email']], expect: [{ field: 'email', code: 'required' }] },
-        { args: [{}, ['a', 'b']], expect: [{ field: 'a', code: 'required' }, { field: 'b', code: 'required' }] },
-        { args: [{ a: null }, ['a']], expect: [{ field: 'a', code: 'required' }] },
-        { args: [{ a: '' }, ['a']], expect: [] },
-        { args: [{ a: 0 }, ['a']], expect: [] },
-      ],
-      difficulty: 2,
-      skills: ['request-validation', 'crud-validation'],
-      starter: 'export function checkRequired(body, requiredFields) {\n  // your code here\n}\n',
-      solution: code`
-        export function checkRequired(body, requiredFields) {
-          const errors = [];
-          for (const field of requiredFields) {
-            if (body[field] === undefined || body[field] === null) {
-              errors.push({ field, code: 'required' });
-            }
-          }
-          return errors;
-        }
-      `,
-      hints: ['Loop the required list, not the body — order and completeness both come from the list.', "Missing means undefined OR null; '' and 0 are real values."],
-      explanation:
-        "Defining 'missing' precisely is the whole exercise: `undefined` (absent key) and `null` (explicitly cleared) both fail the requirement, while `''` and `0` are legitimate present values — rejecting them belongs to min-length or range rules with their own error codes, not to 'required'. Conflating the two is how APIs end up unable to accept a quantity of zero.",
-    }),
-    fnEx({
-      slug: 'check-type',
-      title: 'One type check',
-      prompt:
-        "Export `checkType(value, expected)` → boolean. `expected` is `'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object'`; `'integer'` uses `Number.isInteger`, `'object'` means a non-null, non-array object.",
-      fn: 'checkType',
-      cases: [
-        { args: [5, 'number'], expect: true },
-        { args: [5, 'integer'], expect: true },
-        { args: [5.5, 'integer'], expect: false },
-        { args: ['5', 'number'], expect: false },
-        { args: [null, 'object'], expect: false },
-        { args: [[1], 'array'], expect: true },
-        { args: [[1], 'object'], expect: false },
-        { args: [{ a: 1 }, 'object'], expect: true },
-      ],
-      difficulty: 2,
-      skills: ['request-validation', 'crud-validation'],
-      starter: 'export function checkType(value, expected) {\n  // your code here\n}\n',
-      solution: code`
-        export function checkType(value, expected) {
-          if (expected === 'integer') return Number.isInteger(value);
-          if (value === null) return false;
-          if (Array.isArray(value)) return expected === 'array';
-          return typeof value === expected;
-        }
-      `,
-      hints: ["'integer' is special-cased with Number.isInteger.", "null matches nothing; arrays match only 'array'."],
-      explanation:
-        "The ordering of guards does the work: integer first (it is a refinement of number, not a typeof result), then the two typeof liars (null, arrays) are eliminated, and the final `typeof` comparison is safe for everything left. `'5'` failing `'number'` is deliberate — coercion is a separate, opt-in step covered in the next lesson, never something a type CHECK does silently.",
-    }),
-    fnEx({
-      slug: 'validate-field',
-      title: 'Validate one field against a rule',
-      prompt: code`
-        Export \`validateField(field, value, rule)\` returning an array of \`{ field, code }\` errors. \`rule\` may contain \`type\`, \`min\`, \`max\`, \`enum\`. Semantics:
-        - Wrong \`type\` (same rules as \`checkType\`) → return ONLY \`[{ field, code: 'type' }]\` — type gates everything else.
-        - For numbers, \`min\`/\`max\` bound the value; for strings they bound the LENGTH. Violations push \`'min'\` / \`'max'\`.
-        - \`enum\`: value must be strictly included → else push \`'enum'\`.
-        - Collect all non-type errors in order min, max, enum. Valid → \`[]\`.
-      `,
-      fn: 'validateField',
-      cases: [
-        { args: ['age', 'x', { type: 'number' }], expect: [{ field: 'age', code: 'type' }] },
-        { args: ['age', 16, { type: 'number', min: 18 }], expect: [{ field: 'age', code: 'min' }] },
-        { args: ['name', 'ab', { type: 'string', min: 3, max: 10 }], expect: [{ field: 'name', code: 'min' }] },
-        { args: ['role', 'root', { type: 'string', enum: ['admin', 'member'] }], expect: [{ field: 'role', code: 'enum' }] },
-        { args: ['age', 30, { type: 'number', min: 18, max: 120 }], expect: [] },
-        { args: ['n', 200, { type: 'number', max: 100, enum: [1, 2] }], expect: [{ field: 'n', code: 'max' }, { field: 'n', code: 'enum' }] },
-      ],
-      difficulty: 2,
-      skills: ['request-validation', 'crud-validation'],
-      starter: 'export function validateField(field, value, rule) {\n  // your code here\n}\n',
-      solution: code`
-        function checkType(value, expected) {
-          if (expected === 'integer') return Number.isInteger(value);
-          if (value === null) return false;
-          if (Array.isArray(value)) return expected === 'array';
-          return typeof value === expected;
-        }
-        export function validateField(field, value, rule) {
-          if (rule.type !== undefined && !checkType(value, rule.type)) {
-            return [{ field, code: 'type' }];
-          }
-          const errors = [];
-          const size = typeof value === 'string' ? value.length : value;
-          if (typeof value === 'number' || typeof value === 'string') {
-            if (rule.min !== undefined && size < rule.min) errors.push({ field, code: 'min' });
-            if (rule.max !== undefined && size > rule.max) errors.push({ field, code: 'max' });
-          }
-          if (rule.enum !== undefined && !rule.enum.includes(value)) errors.push({ field, code: 'enum' });
-          return errors;
-        }
-      `,
-      hints: [
-        'The type check returns early with exactly one error.',
-        'min/max measure the value for numbers and the LENGTH for strings — compute the measured quantity once.',
-        'enum is includes() — strict comparison for free.',
-      ],
-      explanation:
-        'The early return on a type failure encodes the gating rule: every later check assumes a well-typed value, so running them against a mistyped one would produce noise, not information. Treating string min/max as length bounds matches every schema language (JSON Schema’s minLength, SQL’s VARCHAR(n)) — one rule object describes both shapes because the measured quantity differs by type, not the rule.',
-    }),
-    fnEx({
-      slug: 'validate-body',
-      title: 'The validation engine',
-      prompt: code`
-        Export \`validateBody(body, schema)\` where \`schema\` maps field names to rules (\`required\`, \`type\`, \`min\`, \`max\`, \`enum\`). For each schema field in order:
-        - Absent (\`undefined\`/\`null\`): push \`{ field, code: 'required' }\` if required, else skip silently.
-        - Present: apply the \`validateField\` semantics from the previous exercise.
-
-        Return \`{ valid, errors }\`. Fields on the body that the schema does not mention are ignored.
-      `,
-      fn: 'validateBody',
-      cases: [
-        {
-          args: [{ email: 'a@b.c', age: 20 }, { email: { required: true, type: 'string', min: 3 }, age: { type: 'integer', min: 13 }, role: { type: 'string', enum: ['admin', 'member'] } }],
-          expect: { valid: true, errors: [] },
-        },
-        {
-          args: [{ age: '20' }, { email: { required: true, type: 'string', min: 3 }, age: { type: 'integer', min: 13 }, role: { type: 'string', enum: ['admin', 'member'] } }],
-          expect: { valid: false, errors: [{ field: 'email', code: 'required' }, { field: 'age', code: 'type' }] },
-        },
-        {
-          args: [{ email: 'ab', age: 12, role: 'root' }, { email: { required: true, type: 'string', min: 3 }, age: { type: 'integer', min: 13 }, role: { type: 'string', enum: ['admin', 'member'] } }],
-          expect: { valid: false, errors: [{ field: 'email', code: 'min' }, { field: 'age', code: 'min' }, { field: 'role', code: 'enum' }] },
-        },
-        {
-          args: [{ email: 'a@b.c', extra: 'ignored' }, { email: { required: true, type: 'string', min: 3 }, age: { type: 'integer', min: 13 } }],
-          expect: { valid: true, errors: [] },
-        },
-      ],
-      difficulty: 2,
-      skills: ['request-validation', 'crud-validation'],
-      starter: 'export function validateBody(body, schema) {\n  // your code here\n}\n',
-      solution: code`
-        function checkType(value, expected) {
-          if (expected === 'integer') return Number.isInteger(value);
-          if (value === null) return false;
-          if (Array.isArray(value)) return expected === 'array';
-          return typeof value === expected;
-        }
-        function validateField(field, value, rule) {
-          if (rule.type !== undefined && !checkType(value, rule.type)) {
-            return [{ field, code: 'type' }];
-          }
-          const errors = [];
-          const size = typeof value === 'string' ? value.length : value;
-          if (typeof value === 'number' || typeof value === 'string') {
-            if (rule.min !== undefined && size < rule.min) errors.push({ field, code: 'min' });
-            if (rule.max !== undefined && size > rule.max) errors.push({ field, code: 'max' });
-          }
-          if (rule.enum !== undefined && !rule.enum.includes(value)) errors.push({ field, code: 'enum' });
-          return errors;
-        }
-        export function validateBody(body, schema) {
-          const errors = [];
-          for (const [field, rule] of Object.entries(schema)) {
-            const value = body[field];
-            if (value === undefined || value === null) {
-              if (rule.required) errors.push({ field, code: 'required' });
-              continue;
-            }
-            errors.push(...validateField(field, value, rule));
-          }
-          return { valid: errors.length === 0, errors };
-        }
-      `,
-      hints: [
-        'Drive the loop from Object.entries(schema) — the schema, not the body, defines the contract.',
-        'Absence splits two ways: required → error, optional → continue.',
-        'Spread the per-field errors into one flat array; valid is just errors.length === 0.',
-      ],
-      explanation:
-        'Driving iteration from the schema is what makes this an engine instead of an if-cascade: adding a field to the contract is a one-line schema edit, with no new code path to forget. The absent/present fork comes first because every other rule presumes a value exists — `required` is the only rule that fires on absence. Collected errors across ALL fields arrive in schema order, giving clients a deterministic, complete fix list.',
-    }),
-    fnEx({
-      slug: 'validate-list',
-      title: 'Validate an array field, item by item',
-      prompt: code`
-        A product body carries \`tags: ['sale', 'new']\`. Export \`validateList(field, value, rule)\` returning an array of \`{ field, code }\` errors. \`rule\` may contain \`minItems\`, \`maxItems\` and \`items\` (an item rule with \`type\`, \`min\`, \`max\`, \`enum\` — the \`validateField\` semantics: a type failure is the only error for that item; min/max bound numbers by value and strings by length; then enum).
-        - \`value\` not an array → ONLY \`[{ field, code: 'type' }]\`.
-        - Too few / too many items → \`{ field, code: 'minItems' }\` / \`{ field, code: 'maxItems' }\`.
-        - Then validate each item against \`rule.items\`, reporting INDEXED paths: \`{ field: 'tags[1]', code: 'enum' }\`.
-        - Order: count errors first, then item errors in index order. Valid → \`[]\`.
-      `,
-      fn: 'validateList',
-      cases: [
-        { args: ['tags', ['sale', 'new'], { maxItems: 5, items: { type: 'string', enum: ['sale', 'new', 'eco'] } }], expect: [] },
-        { args: ['tags', 'sale', { items: { type: 'string' } }], expect: [{ field: 'tags', code: 'type' }] },
-        { args: ['tags', ['sale', 'cheap'], { items: { type: 'string', enum: ['sale', 'new'] } }], expect: [{ field: 'tags[1]', code: 'enum' }] },
-        { args: ['scores', [5, 'x', 200], { items: { type: 'number', min: 0, max: 100 } }], expect: [{ field: 'scores[1]', code: 'type' }, { field: 'scores[2]', code: 'max' }] },
-        { args: ['tags', [], { minItems: 1, items: { type: 'string' } }], expect: [{ field: 'tags', code: 'minItems' }] },
-        { args: ['tags', ['a', 'bb', 'ccc'], { maxItems: 2, items: { type: 'string', min: 2 } }], expect: [{ field: 'tags', code: 'maxItems' }, { field: 'tags[0]', code: 'min' }] },
-        { args: ['ids', [1, null], { items: { type: 'number' } }], expect: [{ field: 'ids[1]', code: 'type' }] },
-      ],
-      difficulty: 2,
-      skills: ['request-validation', 'crud-validation'],
-      reviewOf: 'api-design/validation-contracts/schema-validation/validate-nested',
-      starter: 'export function validateList(field, value, rule) {\n  // your code here\n}\n',
-      solution: code`
-        function checkType(value, expected) {
-          if (expected === 'integer') return Number.isInteger(value);
-          if (value === null) return false;
-          if (Array.isArray(value)) return expected === 'array';
-          return typeof value === expected;
-        }
-        function validateField(field, value, rule) {
-          if (rule.type !== undefined && !checkType(value, rule.type)) return [{ field, code: 'type' }];
-          const errors = [];
-          const size = typeof value === 'string' ? value.length : value;
-          if (typeof value === 'number' || typeof value === 'string') {
-            if (rule.min !== undefined && size < rule.min) errors.push({ field, code: 'min' });
-            if (rule.max !== undefined && size > rule.max) errors.push({ field, code: 'max' });
-          }
-          if (rule.enum !== undefined && !rule.enum.includes(value)) errors.push({ field, code: 'enum' });
-          return errors;
-        }
-        export function validateList(field, value, rule) {
-          if (!Array.isArray(value)) return [{ field, code: 'type' }];
-          const errors = [];
-          if (rule.minItems !== undefined && value.length < rule.minItems) errors.push({ field, code: 'minItems' });
-          if (rule.maxItems !== undefined && value.length > rule.maxItems) errors.push({ field, code: 'maxItems' });
-          if (rule.items !== undefined) {
-            value.forEach((item, i) => errors.push(...validateField(field + '[' + i + ']', item, rule.items)));
-          }
-          return errors;
-        }
-      `,
-      hints: [
-        'Gate on Array.isArray first — a string has a length too, so do not let it through.',
-        'Copy the validateField logic into this file; call it once per item with the path field + "[" + i + "]".',
-        'Push the count errors before looping over the items, then spread each item\'s errors in index order.',
-      ],
-      explanation:
-        'Arrays need two kinds of checks: rules about the list itself (type, minItems, maxItems) and the same per-value rules applied to every element. Reusing `validateField` per item with a computed path like `tags[1]` lets a client highlight the exact bad entry, the same way dotted paths point into nested objects. The array gate comes first because a string also has `.length` and indexes, so it would otherwise pass for a list of characters.',
-    }),
-    fnEx({
-      slug: 'validate-nested',
-      title: 'Challenge: nested objects, dotted paths',
-      prompt: code`
-        Export \`validateDeep(body, schema)\` extending the engine: a rule may be \`{ type: 'object', fields: { ...nested schema } }\`. Rules:
-        - A present object value with \`fields\` recurses; nested errors report DOTTED paths: \`{ field: 'customer.name', code: 'required' }\`.
-        - A required-but-absent nested object reports just its own path (\`{ field: 'customer', code: 'required' }\`) — do not descend.
-        - A value failing the object type check reports \`{ field: 'customer', code: 'type' }\` — do not descend.
-        - Everything else behaves exactly like \`validateBody\`. Return \`{ valid, errors }\`.
-      `,
-      fn: 'validateDeep',
-      cases: [
-        {
-          args: [
-            { customer: { name: 'Ada' }, total: 10 },
-            { customer: { required: true, type: 'object', fields: { name: { required: true, type: 'string' }, email: { type: 'string', min: 3 } } }, total: { required: true, type: 'number', min: 0 } },
-          ],
-          expect: { valid: true, errors: [] },
-        },
-        {
-          args: [
-            { total: -5 },
-            { customer: { required: true, type: 'object', fields: { name: { required: true, type: 'string' } } }, total: { required: true, type: 'number', min: 0 } },
-          ],
-          expect: { valid: false, errors: [{ field: 'customer', code: 'required' }, { field: 'total', code: 'min' }] },
-        },
-        {
-          args: [
-            { customer: { email: 'ab' }, total: 1 },
-            { customer: { required: true, type: 'object', fields: { name: { required: true, type: 'string' }, email: { type: 'string', min: 3 } } }, total: { required: true, type: 'number', min: 0 } },
-          ],
-          expect: { valid: false, errors: [{ field: 'customer.name', code: 'required' }, { field: 'customer.email', code: 'min' }] },
-        },
-        {
-          args: [
-            { customer: 'nope', total: 1 },
-            { customer: { required: true, type: 'object', fields: { name: { required: true, type: 'string' } } }, total: { required: true, type: 'number', min: 0 } },
-          ],
-          expect: { valid: false, errors: [{ field: 'customer', code: 'type' }] },
-        },
-      ],
-      difficulty: 3,
-      skills: ['request-validation', 'crud-validation', 'recursion'],
-      starter: 'export function validateDeep(body, schema) {\n  // your code here\n}\n',
-      solution: code`
-        function checkType(value, expected) {
-          if (expected === 'integer') return Number.isInteger(value);
-          if (value === null) return false;
-          if (Array.isArray(value)) return expected === 'array';
-          return typeof value === expected;
-        }
-        function walk(body, schema, prefix, errors) {
-          for (const [name, rule] of Object.entries(schema)) {
-            const path = prefix === '' ? name : prefix + '.' + name;
-            const value = body[name];
-            if (value === undefined || value === null) {
-              if (rule.required) errors.push({ field: path, code: 'required' });
-              continue;
-            }
-            if (rule.type !== undefined && !checkType(value, rule.type)) {
-              errors.push({ field: path, code: 'type' });
-              continue;
-            }
-            if (rule.fields !== undefined) {
-              walk(value, rule.fields, path, errors);
-              continue;
-            }
-            const size = typeof value === 'string' ? value.length : value;
-            if (typeof value === 'number' || typeof value === 'string') {
-              if (rule.min !== undefined && size < rule.min) errors.push({ field: path, code: 'min' });
-              if (rule.max !== undefined && size > rule.max) errors.push({ field: path, code: 'max' });
-            }
-            if (rule.enum !== undefined && !rule.enum.includes(value)) errors.push({ field: path, code: 'enum' });
-          }
-        }
-        export function validateDeep(body, schema) {
-          const errors = [];
-          walk(body, schema, '', errors);
-          return { valid: errors.length === 0, errors };
-        }
-      `,
-      hints: [
-        'Write an inner walk(body, schema, prefix, errors) and recurse when a rule has `fields`.',
-        "The dotted path is prefix + '.' + name — except at the top, where it is just name.",
-        'Required-absent and wrong-type both stop descent: you cannot meaningfully validate the fields of a thing that is missing or not an object.',
-      ],
-      explanation:
-        'Recursion falls out naturally once the path is threaded as a parameter: each level prepends its own name, so leaf errors carry their full address (`customer.email`) and a client can highlight a field nested three levels into a form. The two do-not-descend rules prevent error cascades — a missing `customer` is ONE problem, not one-plus-every-child, and reporting it that way keeps the error list proportional to what the user must actually fix.',
-    }),
   ]
 );
 
@@ -451,13 +69,15 @@ One subtlety JavaScript forces on you: \`typeof null === 'object'\` and \`typeof
 
 const coercionDtoLesson = lesson(
   'coercion-dto',
-  'Coercion & DTO Mapping',
+  'Coercion & DTO Contracts',
   `
-## The boundary between strings and your model
+## Retrieve first: strings in, explicit mappers out
 
-Two conversions happen at the edge of every API, and both go wrong silently if left to JavaScript's defaults.
+Two owners cover the mechanics: query and route values are strings you parse and default ([Route params and query](/lesson/express-api/handlers/route-params-and-query)), and rows become API objects through an explicit mapper that never passes \`password_hash\` through ([Transformations](/lesson/arrays-objects/data-shaping/transformations)). This lesson writes those rules into the contract: which strings coerce to what, and which fields may cross the boundary in each direction.
 
-**Coercion.** Query strings and headers deliver only strings; your code wants numbers and booleans. JavaScript's built-in coercions are booby-trapped — \`Number('')\` is \`0\`, \`Boolean('false')\` is \`true\` — so APIs coerce *explicitly*, returning a sentinel for failure instead of a wrong value:
+## Coerce by the declared type, deliberately
+
+The query contract declares a type per parameter (\`limit: number\`, \`archived: boolean\`). JavaScript's built-in coercions are booby-trapped, \`Number('')\` is \`0\` and \`Boolean('false')\` is \`true\`, so the API coerces *explicitly*, returning a sentinel for failure instead of a wrong value:
 
 \`\`\`js
 function coerceNumber(value) {
@@ -472,7 +92,15 @@ coerceNumber('abc')  // null
 
 Line by line: the guard rejects non-strings and whitespace-only input *before* \`Number\` gets a chance to turn \`''\` into \`0\`; then \`Number.isFinite\` rejects \`NaN\` and \`Infinity\` in one test. The caller gets a number or \`null\` — never a lie.
 
-**DTO mapping.** The objects in your database (models) and the objects in your JSON (DTOs — data transfer objects) are different things. Models have \`password_hash\`, \`is_admin\`, snake_case names; DTOs have camelCase and only the fields clients may see. The mapping must be an **explicit allowlist** in both directions: outbound, unmapped model fields never leak; inbound, unmapped client fields are rejected — that inbound rule is the defense against *mass assignment*, where a client helpfully POSTs \`"isAdmin": true\` and a naive spread copies it onto the model.
+### Decide the ambiguous cases
+
+| Case | House decision |
+|---|---|
+| \`?archived=yes\` on a boolean parameter | Only \`true\`/\`1\` and \`false\`/\`0\` (any case) are booleans; anything else is a **400** naming the parameter. |
+| \`?limit=\` (present but empty) | Not a number: \`null\`, then the documented default applies. |
+| Wire naming | camelCase on the wire, snake_case in the database, converted in **one** mapper per direction. |
+| An inbound field the DTO does not list (\`isAdmin\`) | Rejected with code \`unknown\` (the inbound allowlist is the defence against *mass assignment*). |
+| A read-only field sent on PATCH (\`id\`, \`createdAt\`) | Rejected the same way: the contract lists what a client may write. |
 
 ### Common mistakes
 
@@ -676,52 +304,8 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
         'Collect every error before deciding ok.',
       ],
       explanation:
-        'This is the same engine shape as `validateBody` — spec-driven loop, collected errors, all-or-nothing result — applied one layer earlier in the pipeline. After `coerceQuery` succeeds, handler code works exclusively with typed values; after it fails, the client gets every bad parameter named at once. Skipping absent params keeps coercion orthogonal to requiredness, which stays the validator’s job.',
+        'A spec-driven loop, collected errors, all-or-nothing result — applied one layer earlier in the pipeline. After `coerceQuery` succeeds, handler code works exclusively with typed values; after it fails, the client gets every bad parameter named at once. Skipping absent params keeps coercion orthogonal to requiredness, which stays the validator’s job.',
     }),
-    ...variants(
-      [
-        {
-          slug: 'snake-to-camel',
-          fn: 'snakeToCamel',
-          desc: "converts one snake_case identifier to camelCase: `'created_at'` → `'createdAt'`",
-          cases: [
-            { args: ['created_at'], expect: 'createdAt' },
-            { args: ['is_admin_user'], expect: 'isAdminUser' },
-            { args: ['name'], expect: 'name' },
-          ],
-          sol: "export function snakeToCamel(str) {\n  return str.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());\n}",
-          hint: 'A regex replace with a function: match _x, emit X.',
-          why: 'The replacer function receives each captured letter after an underscore and uppercases it — the underscore itself is consumed by the match and vanishes. Databases speak snake_case, JSON speaks camelCase; this one-liner (and its inverse) is why your API layer can let each side keep its own convention.',
-        },
-        {
-          slug: 'camel-to-snake',
-          fn: 'camelToSnake',
-          desc: "converts one camelCase identifier to snake_case: `'createdAt'` → `'created_at'`",
-          cases: [
-            { args: ['createdAt'], expect: 'created_at' },
-            { args: ['isAdminUser'], expect: 'is_admin_user' },
-            { args: ['name'], expect: 'name' },
-          ],
-          sol: "export function camelToSnake(str) {\n  return str.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());\n}",
-          hint: 'Replace each capital with underscore + its lowercase form.',
-          why: "The inverse direction: every capital letter marks a word boundary, so it becomes an underscore plus its lowercase self. Together with snakeToCamel it forms a lossless round trip for conventional identifiers — the pair sits at the DTO boundary translating between your database's dialect and your JSON's.",
-        },
-      ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export \`${p.fn}(str)\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          skills: ['request-validation'],
-          starter: `export function ${p.fn}(str) {\n  // your code here\n}\n`,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
-    ),
     fnEx({
       slug: 'keys-to-camel',
       title: 'Rename all keys',

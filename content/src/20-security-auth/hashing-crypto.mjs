@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, scryptSync } from 'node:crypto';
 
 // Expected values are computed at BUILD TIME with the same node:crypto
 // primitives the reference solutions use — fixed inputs, fixed keys, fixed
@@ -10,7 +10,9 @@ const hmacHex = (msg, key) => createHmac('sha256', key).update(msg).digest('hex'
 const b64u = (s) => Buffer.from(s, 'utf8').toString('base64url');
 const chainOf = (entries) => entries.reduce((prev, e) => sha256hex(prev + '|' + e), '');
 const chainSteps = (entries) => entries.map((_, i) => chainOf(entries.slice(0, i + 1)));
-const pwHash = (password, salt) => salt + ':' + sha256hex(salt + ':' + password);
+// Password records use scrypt (a slow KDF) at a low test cost, N = 1024; production keeps the default 16384 or more.
+const scryptHex = (password, salt) => scryptSync(password, salt, 32, { N: 1024 }).toString('hex');
+const pwHash = (password, salt) => salt + ':' + scryptHex(password, salt);
 
 // ---------- Lesson: sha256-digests ----------
 
@@ -337,24 +339,27 @@ A plain hash proves *integrity* — the bytes didn't change — but anyone can c
 ### Worked example: verifying
 
 \`\`\`js
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export function hmacVerify(message, key, tag) {
   const expected = createHmac('sha256', key)  // 1. recompute from scratch
     .update(message)
-    .digest('hex');
-  return expected === tag;                    // 2. compare
+    .digest();
+  const given = Buffer.from(tag, 'hex');
+  return given.length === expected.length     // 2. compare in constant time
+    && timingSafeEqual(given, expected);
 }
 \`\`\`
 
-Line 1 is the key insight: verification is *recomputation*. You never "decode" the tag — you rebuild it from the message you received plus the key you hold, and check that it matches. If the message was altered, the recomputed tag differs; if the sender lacked the key, they could not have produced a matching tag in the first place.
+Line 1 is the key insight: verification is *recomputation*. You never "decode" the tag — you rebuild it from the message you received plus the key you hold, and check that it matches. If the message was altered, the recomputed tag differs; if the sender lacked the key, they could not have produced a matching tag in the first place. Step 2 uses \`timingSafeEqual\` rather than \`===\`, which stops at the first differing character and so leaks, through response time, how much of a guessed tag was right.
 
-For **passwords**, hashing gains a second ingredient: a **salt**, a unique value stored next to each hash, mixed in before hashing. Salts make equal passwords hash differently, which defeats precomputed rainbow tables and stops "these two users have the same password" leaks. (Here we use fixed salts so exercises are reproducible — real systems generate a random salt per user and use a deliberately *slow* function like bcrypt, scrypt, or argon2.)
+For **passwords**, hashing gains two ingredients. A **salt**, a unique value stored next to each hash, makes equal passwords hash differently, which defeats precomputed rainbow tables and stops "these two users have the same password" leaks. And the hash must be deliberately **slow**: \`scryptSync(password, salt, 32)\` (or bcrypt, argon2), never a fast hash like sha256, which a GPU tries billions of times per second. The exercises use fixed salts and a low scrypt cost (\`N: 1024\`) so they are reproducible and quick; real systems generate a random salt per user with \`randomBytes(16)\` and keep the default cost.
 
 ### Common mistakes
 
 - Hashing \`secret + message\` yourself instead of using HMAC — the HMAC construction exists because naive concatenation has real weaknesses (length-extension).
-- Comparing secrets with early-exit \`===\` in timing-sensitive contexts — production code uses \`crypto.timingSafeEqual\`.
+- Comparing secrets with early-exit \`===\` — use \`crypto.timingSafeEqual\` on equal-length Buffers.
+- Hashing passwords with a fast hash (sha256, even salted) instead of scrypt, bcrypt or argon2.
 - Storing one global salt: it must differ per user to do its job.
 `,
   [
@@ -401,7 +406,7 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
       answer: 1,
       skills: ['hashing'],
       explanation:
-        "The salt stops precomputation but not brute force against one hash: at billions of guesses per second, every password in the \"top 100 million\" list falls in moments. Purpose-built password hashes burn CPU time and memory ON PURPOSE — turning each guess from nanoseconds into tens of milliseconds, which multiplies the attacker's cost by a factor of millions. We practice the mechanics with sha256 here only because it is deterministic and built in.",
+        "The salt stops precomputation but not brute force against one hash: at billions of guesses per second, every password in the \"top 100 million\" list falls in moments. Purpose-built password hashes burn CPU time and memory ON PURPOSE — turning each guess from nanoseconds into tens of milliseconds, which multiplies the attacker's cost by a factor of millions. That is why this lesson's password exercises use scrypt (built into node:crypto, at a low cost so tests run fast).",
     }),
     outputEx({
       slug: 'output-hmac-keys',
@@ -451,64 +456,65 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
             { args: ['amount=100&to=alice', HM_KEY2, hmacHex('amount=100&to=alice', HM_KEY1)], expect: false },
             { args: ['amount=100&to=alice', HM_KEY1, ''], expect: false },
           ],
-          starter: "import { createHmac } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  // verification = recomputation + comparison\n}\n",
+          starter: "import { createHmac, timingSafeEqual } from 'node:crypto';\n\nexport function hmacVerify(message, key, tag) {\n  // verification = recomputation + constant-time comparison\n}\n",
           sol: code`
-            import { createHmac } from 'node:crypto';
+            import { createHmac, timingSafeEqual } from 'node:crypto';
 
             export function hmacVerify(message, key, tag) {
               if (typeof tag !== 'string' || tag.length === 0) return false;
-              const expected = createHmac('sha256', key).update(message).digest('hex');
-              return expected === tag;
+              const expected = createHmac('sha256', key).update(message).digest();
+              const given = Buffer.from(tag, 'hex');
+              return given.length === expected.length && timingSafeEqual(given, expected);
             }
           `,
-          hints: ['You never decode a tag — rebuild it from (message, key) and compare.', 'Guard the tag argument first: empty or missing tags must fail closed.'],
-          why: 'Verification is recomputation: the receiver independently derives what the tag MUST be and compares. The second case is a tampered message (tag no longer matches), the third is a forger without the right key, and the fourth is the lazy client that sent nothing — all fail closed. Production comparisons use crypto.timingSafeEqual; the logic is otherwise identical.',
+          hints: ['You never decode a tag — rebuild it from (message, key) and compare.', 'Guard the tag argument first: empty or missing tags must fail closed.', 'Compare Buffers with timingSafeEqual; it throws on a length mismatch, so check the length first.'],
+          why: 'Verification is recomputation: the receiver independently derives what the tag MUST be and compares. The second case is a tampered message (tag no longer matches), the third is a forger without the right key, and the fourth is the lazy client that sent nothing — all fail closed. `===` stops at the first differing character, so response timing can leak how much of a guessed tag was right; `timingSafeEqual` always compares every byte.',
         },
         {
           slug: 'hash-password',
           fn: 'hashPassword',
-          desc: "produces a salted password record: return `salt + ':' + sha256hex(salt + ':' + password)` — the stored string carries its own salt so verification can reproduce the hash. (Fixed salts keep this exercise deterministic; real systems generate a random salt per user and use a slow KDF.)",
+          desc: "produces a salted password record: return `salt + ':' + hex`, where `hex` is `scryptSync(password, salt, 32, { N: 1024 }).toString('hex')` — the stored string carries its own salt so verification can reproduce the hash. (Fixed salts keep this exercise deterministic; real systems generate a random salt per user with `randomBytes(16)` and use the default cost.)",
           cases: [
             { args: ['hunter2', 'salt-a'], expect: pwHash('hunter2', 'salt-a') },
             { args: ['hunter2', 'salt-b'], expect: pwHash('hunter2', 'salt-b') },
             { args: ['correct horse', 'salt-a'], expect: pwHash('correct horse', 'salt-a') },
           ],
-          starter: "import { createHash } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // hash 'salt:password', then prefix the salt so it travels with the hash\n}\n",
+          starter: "import { scryptSync } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // derive the scrypt hash, then prefix the salt so it travels with the hash\n}\n",
           sol: code`
-            import { createHash } from 'node:crypto';
+            import { scryptSync } from 'node:crypto';
 
             export function hashPassword(password, salt) {
-              const digest = createHash('sha256').update(salt + ':' + password).digest('hex');
-              return salt + ':' + digest;
+              const hex = scryptSync(password, salt, 32, { N: 1024 }).toString('hex');
+              return salt + ':' + hex;
             }
           `,
-          hints: ["Two steps: digest of salt + ':' + password, then prepend salt + ':' to the digest.", 'The first two test cases are the SAME password with different salts — the records must differ.'],
-          why: 'Storing the salt inside the record is standard practice (bcrypt strings do the same): the verifier needs it to reproduce the hash, and it was never secret. Compare the first two cases — one password, two salts, two unrelated records. That is the property that stops rainbow tables and cross-user password matching.',
+          hints: ["Two steps: the scrypt hash as hex, then prepend salt + ':'.", 'The first two test cases are the SAME password with different salts — the records must differ.'],
+          why: 'Storing the salt inside the record is standard practice (bcrypt and scrypt strings do the same): the verifier needs it to reproduce the hash, and it was never secret. Compare the first two cases — one password, two salts, two unrelated records. That stops precomputed tables and cross-user matching; scrypt\'s deliberate cost is what slows down guessing one record.',
         },
         {
           slug: 'verify-password',
           fn: 'verifyPassword',
-          desc: "verifies a password attempt against a stored `'salt:hash'` record: split out the salt, recompute `sha256hex(salt + ':' + password)`, and compare with the stored hash. Return a boolean",
+          desc: "verifies a password attempt against a stored `'salt:hex'` record: split out the salt, recompute `scryptSync(password, salt, 32, { N: 1024 })`, and compare it with the stored hash using `timingSafeEqual`. Return a boolean",
           cases: [
             { args: ['hunter2', storedA], expect: true },
             { args: ['hunter3', storedA], expect: false },
             { args: ['hunter2', storedB], expect: true },
             { args: ['', storedA], expect: false },
           ],
-          starter: "import { createHash } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  // split 'salt:hash', recompute from the attempt, compare\n}\n",
+          starter: "import { scryptSync, timingSafeEqual } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  // split 'salt:hex', recompute from the attempt, compare in constant time\n}\n",
           sol: code`
-            import { createHash } from 'node:crypto';
+            import { scryptSync, timingSafeEqual } from 'node:crypto';
 
             export function verifyPassword(password, stored) {
               const sep = stored.indexOf(':');
               const salt = stored.slice(0, sep);
-              const hash = stored.slice(sep + 1);
-              const attempt = createHash('sha256').update(salt + ':' + password).digest('hex');
-              return attempt === hash;
+              const expected = Buffer.from(stored.slice(sep + 1), 'hex');
+              const attempt = scryptSync(password, salt, 32, { N: 1024 });
+              return attempt.length === expected.length && timingSafeEqual(attempt, expected);
             }
           `,
-          hints: ['The record is salt, one colon, then the hex digest — indexOf/slice splits it cleanly.', 'Recompute using the STORED salt, not a new one — that is the whole point of storing it.'],
-          why: 'Like HMAC verification, this never reverses anything: it re-runs the hashing recipe on the attempt, using the salt the record carries, and compares digests. The third case proves salt-portability — the same password verifies against a record made with a different salt because the salt travels with the hash.',
+          hints: ['The record is salt, one colon, then the hex hash — indexOf/slice splits it cleanly.', 'Recompute using the STORED salt, not a new one — that is the whole point of storing it.', 'timingSafeEqual compares Buffers and throws on a length mismatch.'],
+          why: 'Like HMAC verification, this never reverses anything: it re-runs the hashing recipe on the attempt, using the salt the record carries, and compares in constant time. The third case proves salt-portability — the same password verifies against a record made with a different salt because the salt travels with the hash.',
         },
         {
           slug: 'constant-time-equal',

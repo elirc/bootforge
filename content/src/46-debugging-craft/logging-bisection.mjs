@@ -42,14 +42,14 @@ The value was right after the discount and wrong after tax, so the bug is inside
     slug: 'quiz-useful-log',
     prompt: 'A customer says their payment failed at 14:02. Which log line will help you most?',
     options: [
-      '`{"level":"error","msg":"payment declined","orderId":881,"code":"card_expired","reqId":"r-17"}`',
-      '`ERROR: something failed!!!`',
-      '`payment.js: here`',
-      '`{"level":"info","msg":"processing"}`',
+      '`ERROR: payment failed for a customer, see the stack trace!!!`',
+      '`{"level":"info","msg":"processing payment","service":"checkout","ts":"14:02:03.112"}`',
+      '`{"level":"error","msg":"payment declined","code":"card_expired","reqId":"r-17"}`',
+      '`payment.js line 88: here, entering the decline branch`',
     ],
-    answer: 0,
+    answer: 2,
     hints: ['Which line can you search for, and which explains what happened?'],
-    explanation: 'The structured line has a level, a specific message, the order to look up, the provider\'s reason, and a request id that links it to every other line of that request. The others confirm that *something* happened but give you nothing to search by.',
+    explanation: 'The structured line has a level, a specific message, the provider\'s reason, and a request id that links it to every other line of that request (including the one with the order id). The others confirm that *something* happened but give you nothing to search by.',
   }),
   outputEx({
     slug: 'output-level-filter',
@@ -82,7 +82,7 @@ The value was right after the discount and wrong after tax, so the bug is inside
       { text: 'Everything up to the discount is fine, so only `addTax` and `round` remain. Log after `addTax`.',
         question: 'It shows `117`. With a tax rate of 10%, what should it have been?', options: ['99', '117', '90'], answer: 0 },
       { text: '90 plus 10% is 99, so `addTax` is wrong. 117 is 90 times 1.3. Inside `addTax`, the rate comes from `RATES[region]`, and the log shows `region: "CA"` while the order says `"ca"`.',
-        question: 'What is the likely cause?', options: ['A case mismatch makes the lookup miss and fall back to a default 30% rate', 'Floating point rounding', 'The discount ran twice'], answer: 0 },
+        question: 'What is the likely cause?', options: ['Floating point rounding in the tax step', 'A case mismatch picks the 30% default', 'The discount ran twice before tax was added'], answer: 1 },
       { text: 'The lookup misses on `"CA"` and the code falls back to a 30% default. Normalize the region before the lookup and add a test for an uppercase region. Two log lines, placed between steps, found the function; one more field found the line.' },
     ],
     hints: ['Each log between steps cuts the pipeline in half.'],
@@ -385,7 +385,7 @@ The value was right after the discount and wrong after tax, so the bug is inside
     skills: ['debugging', 'observability'],
   }),
   parsonsEx({
-    slug: 'parsons-child-logger',
+    slug: 'parsons-child-logger', groups: [[2, 3]],
     title: 'Log with request context',
     prompt: 'Arrange a handler that creates a child logger with the request id, logs the start, does the work, and logs the result with its duration. `log`, `now`, and `loadOrder` are provided.',
     lines: [
@@ -563,7 +563,7 @@ The answer always stays in \`[lo, hi]\`. When \`mid\` is bad, it could itself be
       { text: 'Testing the middle splits the 7 candidates into 3 below and 3 above. 2.4.0 passes, so 2.0.0 to 2.4.0 are all good.',
         question: 'Which range is left, and what do you test?', options: ['2.5.0 to 2.8.0; test 2.6.0', '2.1.0 to 2.4.0; test 2.2.0', '2.5.0 to 2.8.0; test 2.5.0'], answer: 0 },
       { text: 'The first bad version is now 2.5.0, 2.6.0, 2.7.0, or 2.8.0. Testing 2.6.0 fails, so the first bad version is 2.5.0 or 2.6.0.',
-        question: 'What is the last test?', options: ['Test 2.5.0: if it fails it is the first bad, otherwise 2.6.0 is', 'Test 2.7.0 to be sure', 'Test 2.4.0 again'], answer: 0 },
+        question: 'What is the last test?', options: ['Test 2.7.0 once more to be sure the range is right', 'Test 2.5.0: fail means first bad, pass means 2.6.0', 'Test 2.4.0 again, in case that run was flaky'], answer: 1 },
       { text: '2.5.0 passes, so 2.6.0 is the first bad version. Three tests instead of seven. Now read only the 2.6.0 changelog, which mentions "parse() now returns UTC by default". That is a precise lead for the failing test.' },
     ],
     hints: ['Always test the middle of the versions that are still unknown.'],
@@ -816,7 +816,7 @@ The answer always stays in \`[lo, hi]\`. When \`mid\` is bad, it could itself be
     skills: ['debugging', 'testing'],
   }),
   parsonsEx({
-    slug: 'parsons-first-bad',
+    slug: 'parsons-first-bad', groups: [[2, 3]],
     title: 'Bisection loop',
     prompt: 'Arrange `firstBad(n, isBad)` so it returns the first bad index, or `-1` if none is bad.',
     lines: [

@@ -65,7 +65,7 @@ In Building APIs (Express Patterns) your handlers took a request and returned a 
       slug: 'quiz-least-connections',
       prompt: 'Which workload benefits most from **least connections** over round robin?',
       options: [
-        'An API where most requests take 5 ms but some report exports take 30 seconds',
+        'An API mixing 5 ms reads with 30-second exports',
         'A static file server where every request takes about 2 ms',
         'A service with exactly one backend server',
         'A batch job that sends one request per hour',
@@ -81,7 +81,7 @@ In Building APIs (Express Patterns) your handlers took a request and returned a 
       prompt:
         'A service keeps each user\'s shopping cart in a `Map` inside the Node process. You add a second instance behind a round-robin balancer. What happens?',
       options: [
-        'Carts appear to randomly empty, because each request may land on an instance that never saw the earlier items',
+        'Carts seem to empty at random: each instance has its own Map',
         'Nothing changes, because the balancer copies memory between instances',
         'Carts double, because both instances store every item',
         'The balancer refuses to start until the Map is removed',
@@ -522,10 +522,10 @@ Two URLs that return the same content should share a cache entry. \`/p?id=1&utm_
       prompt:
         'A user saves a new display name. The save returns 200, but the page they are redirected to still shows the old name, and a refresh a second later shows the new one. What is the most likely cause?',
       options: [
-        'The redirect read came from a read replica that had not applied the write yet',
-        'The browser cached the POST response',
-        'The write was lost and then retried',
-        'The load balancer used round robin',
+        'The redirect read a replica that lagged behind',
+        'The browser cached the POST response and replayed it',
+        'The write was lost and then retried by the client',
+        'The load balancer used round robin across servers',
       ],
       answer: 0,
       hints: ['The data appears correctly a moment later. What component is "a moment behind"?'],
@@ -537,7 +537,7 @@ Two URLs that return the same content should share a cache entry. \`/p?id=1&utm_
       slug: 'quiz-cache-aside-write',
       prompt: 'In the cache-aside pattern from Performance & Caching, what should a write do to the cache?',
       options: [
-        'Write to the database, then delete the cached key so the next read reloads it',
+        'Write the database, then delete the key',
         'Write the new value to the cache first, then to the database',
         'Only write to the cache; the database is updated by the next read',
         'Nothing; the TTL will eventually fix it',
@@ -552,9 +552,9 @@ Two URLs that return the same content should share a cache entry. \`/p?id=1&utm_
       slug: 'quiz-cdn-key',
       prompt: 'Why do CDNs usually strip `utm_*` parameters from the cache key?',
       options: [
-        'They do not change the response, and keeping them creates a separate cache entry for every campaign link',
-        'They contain passwords',
-        'Browsers refuse to send them',
+        'They do not change the response, so they split the cache',
+        'They often carry session tokens that must stay private',
+        'Query strings with many parameters turn CDN caching off entirely',
         'They make the URL too long for HTTP',
       ],
       answer: 0,

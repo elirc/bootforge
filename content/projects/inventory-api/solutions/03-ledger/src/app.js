@@ -1,0 +1,30 @@
+import express from 'express';
+import { migrate } from './db.js';
+import { errorHandler, notFoundHandler } from './errors.js';
+import { catalogRouter } from './catalog.js';
+import { stockRouter } from './stock.js';
+
+/**
+ * Builds the Express app. Everything the app needs from the outside world is passed in:
+ *   db   an open node:sqlite DatabaseSync
+ *   now  a function that returns the current time in milliseconds
+ * The checks (and later your own tests) call this with an in-memory database and a fake clock.
+ */
+export function createApp({ db, now }) {
+  migrate(db);
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json());
+
+  app.get('/health', (req, res) => {
+    res.json({ status: 'ok', time: now() });
+  });
+
+  app.use(catalogRouter({ db, now }));
+  app.use(stockRouter({ db, now }));
+
+  // These two go last: one answers requests no route handled, the other turns thrown errors into responses.
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

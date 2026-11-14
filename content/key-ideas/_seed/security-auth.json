@@ -1,0 +1,118 @@
+{
+  "course": "security-auth",
+  "modules": {
+    "input-validation": [
+      {
+        "id": "security-auth/input-validation/normalize-then-check",
+        "idea": "Normalize (trim, case, Unicode) before validating and comparing identifiers such as emails and usernames.",
+        "why": "Unnormalized identifiers allow duplicate or look-alike accounts.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "security-auth/input-validation/escape-normalize"
+        ],
+        "exercises": [
+          "security-auth/input-validation/escape-normalize/collapse-whitespace",
+          "security-auth/input-validation/escape-normalize/normalize-email"
+        ],
+        "laterCourses": [],
+        "sig": "normaliz"
+      }
+    ],
+    "hashing-crypto": [
+      {
+        "id": "security-auth/hashing-crypto/hash-vs-hmac",
+        "idea": "A hash proves integrity; an HMAC with a secret key proves who made it; neither is a password store.",
+        "why": "Unkeyed hashes for signatures and fast hashes for passwords are both breaches.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "security-auth/hashing-crypto/sha256-digests",
+          "security-auth/hashing-crypto/hmac-and-salts"
+        ],
+        "exercises": [
+          "security-auth/hashing-crypto/sha256-digests/sha256-hex",
+          "security-auth/hashing-crypto/sha256-digests/first-tampered",
+          "security-auth/hashing-crypto/hmac-and-salts/hmac-sign",
+          "security-auth/hashing-crypto/hmac-and-salts/hmac-verify",
+          "security-auth/hashing-crypto/sha256-digests/quiz-hash-properties",
+          "security-auth/hashing-crypto/sha256-digests/output-avalanche",
+          "security-auth/hashing-crypto/hmac-and-salts/quiz-hmac-purpose",
+          "security-auth/hashing-crypto/hmac-and-salts/output-hmac-keys"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks/signatures",
+          "auth-flows"
+        ],
+        "sig": "HMAC|createHmac"
+      },
+      {
+        "id": "security-auth/hashing-crypto/secrets-from-config",
+        "idea": "Keys come from configuration, never code, and carry a key id so they can be rotated.",
+        "why": "Hard-coded secrets leak through git history.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "security-auth/hashing-crypto/hmac-and-salts"
+        ],
+        "exercises": [
+          "security-auth/hashing-crypto/hmac-and-salts/hmac-sign",
+          "security-auth/hashing-crypto/hmac-and-salts/quiz-hmac-purpose"
+        ],
+        "laterCourses": [
+          "security-architecture/keys-secrets/secret-rotation"
+        ],
+        "sig": "hard.?coded secret|key rotation|rotate (the )?(key|secret)|\\bkid\\b"
+      }
+    ],
+    "tokens-sessions": [
+      {
+        "id": "security-auth/tokens-sessions/verify-before-trusting",
+        "idea": "A signed token is payload plus signature; verify the signature and expiry before reading any claim.",
+        "why": "Reading claims before verifying is the classic JWT bug.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "security-auth/tokens-sessions/signed-tokens"
+        ],
+        "exercises": [
+          "security-auth/tokens-sessions/signed-tokens/bearer-gate",
+          "security-auth/tokens-sessions/signed-tokens/quiz-token-readable",
+          "security-auth/tokens-sessions/signed-tokens/sign-token",
+          "security-auth/tokens-sessions/signed-tokens/verify-token",
+          "security-auth/tokens-sessions/signed-tokens/is-expired",
+          "security-auth/tokens-sessions/signed-tokens/authenticate-token",
+          "security-auth/tokens-sessions/signed-tokens/quiz-signature-proves"
+        ],
+        "laterCourses": [
+          "auth-flows/account-tokens/reset-tokens"
+        ],
+        "sig": "verify (the )?signature|signed token|JWT|expir(y|ed)"
+      },
+      {
+        "id": "security-auth/tokens-sessions/sessions-vs-tokens",
+        "idea": "Server sessions are revocable at once; stateless tokens need short expiry and a refresh strategy.",
+        "why": "Logout and account lockout must actually work.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "security-auth/tokens-sessions/session-stores"
+        ],
+        "exercises": [
+          "security-auth/tokens-sessions/session-stores/create-session",
+          "security-auth/tokens-sessions/session-stores/rotate-session",
+          "security-auth/tokens-sessions/session-stores/quiz-revocation",
+          "security-auth/tokens-sessions/session-stores/quiz-session-fixation",
+          "security-auth/tokens-sessions/session-stores/get-user",
+          "security-auth/tokens-sessions/session-stores/destroy-session",
+          "security-auth/tokens-sessions/session-stores/prune-expired",
+          "security-auth/tokens-sessions/session-stores/sessions-for-user"
+        ],
+        "laterCourses": [
+          "auth-flows/sessions-cookies/session-store"
+        ],
+        "sig": "session (store|id)|revoc|refresh token"
+      }
+    ]
+  }
+}

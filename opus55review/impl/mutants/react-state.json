@@ -1,0 +1,115 @@
+{
+ "course": "react-state",
+ "generatedAt": "2026-11-14T13:54:37.874Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 314,
+ "mutable": 106,
+ "mutants": 390,
+ "killed": 384,
+ "survived": 6,
+ "exercisesWithSurvivors": 6,
+ "byClass": {
+  "constant-return": {
+   "generated": 56,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 38,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 116,
+   "survived": 1
+  },
+  "mutate-input": {
+   "generated": 46,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 85,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 22,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 17,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 7,
+   "survived": 5
+  },
+  "no-await": {
+   "generated": 3,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "react-state/app-patterns/server-state-queries/task-list-query-view": [
+   {
+    "class": "guard-order",
+    "description": "guard `query.status === 'pending'` and guard `query.status === 'error'` swapped",
+    "line": 2,
+    "diff": "  export function TaskListView({ query }) {\n-   if (query.status === 'pending') return <p role=\"status\">Loading tasks...</p>;\n+   if (query.status === 'error') {\n+     return (\n+       <div>\n+         <p role=\"alert\">Could not load tasks: {query.error.message}</p>\n+         <button onClick={() => query.refetch()}>Retry</button>\n+       </div>\n+     );\n+   }\n    if (query.status === 'error') {\n  …\n    if (query.status === 'pending') return <p role=\"status\">Loading tasks...</p>;\n-   if (query.status === 'error') {\n-     return (\n-       <div>\n-         <p role=\"alert\">Could not load tasks: {query.error.message}</p>\n-         <button onClick={() => query.refetch()}>Retry</button>\n-       </div>\n-     );\n-   }\n+   if (query.status === 'pending') return <p role=\"status\">Loading tasks...</p>;\n    return (",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-state/effects-and-data/fetch-lifecycle/user-profile-fetch": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'loading'` and guard `state.status === 'error'` swapped",
+    "line": 12,
+    "diff": "    }, [userId, fetcher]);\n-   if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n-   if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n+   if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n+   if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n    return <h2>{state.user.name}</h2>;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-state/effects-and-data/fetch-lifecycle/user-profile-stale-response": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'loading'` and guard `state.status === 'error'` swapped",
+    "line": 14,
+    "diff": "    }, [userId, fetcher]);\n-   if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n-   if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n+   if (state.status === 'error') return <p role=\"alert\">Could not load user</p>;\n+   if (state.status === 'loading') return <p role=\"status\">Loading...</p>;\n    return <h2>{state.user.name}</h2>;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-state/effects-and-data/lifting-state/temperature-verdict-reset": [
+   {
+    "class": "guard-order",
+    "description": "guard `c >= 100` and guard `c <= 0` swapped",
+    "line": 18,
+    "diff": "    const c = Number(celsius);\n-   if (c >= 100) return 'Water boils';\n-   if (c <= 0) return 'Water freezes';\n+   if (c <= 0) return 'Water freezes';\n+   if (c >= 100) return 'Water boils';\n    return 'Water is liquid';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-state/state-mechanics/derived-state/visible-todos": [
+   {
+    "class": "guard-order",
+    "description": "guard `filter === 'active'` and guard `filter === 'done'` swapped",
+    "line": 2,
+    "diff": "  export function visibleTodos(todos, filter) {\n-   if (filter === 'active') return todos.filter((t) => !t.done);\n-   if (filter === 'done') return todos.filter((t) => t.done);\n+   if (filter === 'done') return todos.filter((t) => t.done);\n+   if (filter === 'active') return todos.filter((t) => !t.done);\n    return todos;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-state/state-mechanics/immutable-updates/spot-the-mutation": [
+   {
+    "class": "early-return-empty",
+    "description": "`clearCart` returns `[]` immediately",
+    "line": 4,
+    "diff": "  }\n- export function clearCart(cart) {\n+ export function clearCart(cart) { return [];\n    return [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when a test expects an empty result for every input it tries."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 241
+}

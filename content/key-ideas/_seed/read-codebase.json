@@ -1,0 +1,269 @@
+{
+  "course": "read-codebase",
+  "modules": {
+    "strategies": [
+      {
+        "id": "read-codebase/strategies/start-at-entry-points",
+        "idea": "Start from the entry points (routes, CLI, exports, jobs) and follow one real request end to end before reading everything.",
+        "why": "Onboarding speed on a new codebase is a senior skill employers test.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/strategies/entry-points"
+        ],
+        "exercises": [
+          "code-reading/strategies/entry-points/callers-of",
+          "code-reading/strategies/entry-points/reading-order",
+          "code-reading/strategies/entry-points/quiz-find-entry",
+          "code-reading/strategies/entry-points/trace-call-order",
+          "code-reading/strategies/entry-points/reachable",
+          "code-reading/strategies/entry-points/dead-code"
+        ],
+        "laterCourses": [
+          "read-node",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-codebase/strategies/follow-the-data-shape",
+        "idea": "Track the shape of the data as it flows; names drift, but types, tests and real payloads tell the truth.",
+        "why": "Misleading names are where reading goes wrong.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/strategies/names-and-data-flow"
+        ],
+        "exercises": [
+          "code-reading/strategies/names-and-data-flow/shape-of",
+          "code-reading/strategies/names-and-data-flow/untangle-stock",
+          "code-reading/strategies/names-and-data-flow/quiz-get-vs-fetch",
+          "code-reading/strategies/names-and-data-flow/trace-pipeline-shape",
+          "code-reading/strategies/names-and-data-flow/naming-warnings",
+          "code-reading/strategies/names-and-data-flow/usages-of"
+        ],
+        "laterCourses": [
+          "read-ts/types-as-docs"
+        ]
+      },
+      {
+        "id": "read-codebase/strategies/map-before-edit",
+        "idea": "Sketch a map (modules, data stores, external calls) before editing, and check it against one real trace.",
+        "why": "A map catches the side effect you would otherwise miss.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/strategies/entry-points"
+        ],
+        "exercises": [
+          "code-reading/strategies/entry-points/callers-of",
+          "code-reading/strategies/entry-points/quiz-find-entry",
+          "code-reading/strategies/entry-points/trace-call-order",
+          "code-reading/strategies/entry-points/reachable",
+          "code-reading/strategies/entry-points/declared-functions",
+          "code-reading/strategies/entry-points/build-call-graph"
+        ],
+        "laterCourses": [
+          "critique-design"
+        ]
+      }
+    ],
+    "summarizing": [
+      {
+        "id": "read-codebase/summarizing/one-sentence-contract",
+        "idea": "Before changing a function, summarize it in one sentence: inputs, output, side effects, and the invariants it keeps.",
+        "why": "Prevents \"fixes\" that break an unstated contract.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/summarizing/summarize-function",
+          "code-reading/summarizing/invariants"
+        ],
+        "exercises": [
+          "code-reading/summarizing/summarize-function/untangle-chunk",
+          "code-reading/summarizing/summarize-function/untangle-late-fee",
+          "code-reading/summarizing/invariants/count-in-range",
+          "code-reading/summarizing/invariants/interval-problems",
+          "code-reading/summarizing/summarize-function/quiz-best-summary",
+          "code-reading/summarizing/summarize-function/spot-doc-mismatch"
+        ],
+        "laterCourses": [
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-codebase/summarizing/find-the-invariant",
+        "idea": "Look for what must always be true (stock never negative, one active subscription) and check every write path against it.",
+        "why": "Bug hunts and design follow-ups both turn on invariants.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/summarizing/invariants"
+        ],
+        "exercises": [
+          "code-reading/summarizing/invariants/count-in-range",
+          "code-reading/summarizing/invariants/interval-problems",
+          "code-reading/summarizing/invariants/quiz-precondition",
+          "code-reading/summarizing/invariants/spot-sorted-insert",
+          "code-reading/summarizing/invariants/cart-violations",
+          "code-reading/summarizing/invariants/fix-sorted-list"
+        ],
+        "laterCourses": [
+          "read-js/bug-hunt-lab",
+          "design-follow-ups/correctness"
+        ]
+      },
+      {
+        "id": "read-codebase/summarizing/name-side-effects",
+        "idea": "A summary names every side effect (writes, network calls, emitted events), because those break when code changes.",
+        "why": "Hidden side effects cause regressions.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/summarizing/summarize-function"
+        ],
+        "exercises": [
+          "code-reading/summarizing/summarize-function/untangle-chunk",
+          "code-reading/summarizing/summarize-function/untangle-emails",
+          "code-reading/summarizing/summarize-function/untangle-progress",
+          "code-reading/summarizing/summarize-function/untangle-tags",
+          "code-reading/summarizing/summarize-function/untangle-title-case",
+          "code-reading/summarizing/summarize-function/untangle-query"
+        ],
+        "laterCourses": [
+          "read-node/crud-api"
+        ]
+      }
+    ],
+    "tests-and-features": [
+      {
+        "id": "read-codebase/tests-and-features/tests-as-spec",
+        "idea": "Read the tests first: they are executable documentation of intended behaviour and its edge cases.",
+        "why": "The fastest way into an unfamiliar module.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/tests-and-features/reading-tests"
+        ],
+        "exercises": [
+          "code-reading/tests-and-features/reading-tests/from-tests-slugify",
+          "code-reading/tests-and-features/reading-tests/from-tests-format-duration",
+          "code-reading/tests-and-features/reading-tests/quiz-test-reveals",
+          "code-reading/tests-and-features/reading-tests/trace-mini-runner",
+          "code-reading/tests-and-features/reading-tests/from-tests-parse-price",
+          "code-reading/tests-and-features/reading-tests/from-tests-mask-card"
+        ],
+        "laterCourses": [
+          "testing-quality"
+        ]
+      },
+      {
+        "id": "read-codebase/tests-and-features/extend-in-the-house-style",
+        "idea": "Add a feature by following the module's existing patterns, with a failing test first, rather than introducing a new pattern.",
+        "why": "Consistency is what reviewers ask for most.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "code-reading/tests-and-features/extending-modules"
+        ],
+        "exercises": [
+          "code-reading/tests-and-features/extending-modules/extend-discount-rules",
+          "code-reading/tests-and-features/extending-modules/extend-ledger-reverse",
+          "code-reading/tests-and-features/extending-modules/quiz-find-seam",
+          "code-reading/tests-and-features/extending-modules/trace-pipeline-hooks",
+          "code-reading/tests-and-features/extending-modules/extend-task-sort",
+          "code-reading/tests-and-features/extending-modules/extend-reducer"
+        ],
+        "laterCourses": [
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-codebase/tests-and-features/characterization-tests",
+        "idea": "Before changing untested code, add characterization tests that pin its current behaviour.",
+        "why": "Legacy code is the normal job.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/tests-and-features/reading-tests",
+          "code-reading/tests-and-features/extending-modules"
+        ],
+        "exercises": [
+          "code-reading/tests-and-features/reading-tests/from-tests-format-duration",
+          "code-reading/tests-and-features/extending-modules/extend-discount-rules",
+          "code-reading/tests-and-features/reading-tests/from-tests-mask-card",
+          "code-reading/tests-and-features/extending-modules/extend-report-format",
+          "code-reading/tests-and-features/extending-modules/extend-list-paging",
+          "code-reading/tests-and-features/reading-tests/worked-read-test-file"
+        ],
+        "laterCourses": [
+          "new:ai-assisted-dev"
+        ]
+      }
+    ],
+    "refactor-review": [
+      {
+        "id": "read-codebase/refactor-review/refactor-under-green",
+        "idea": "Refactor in small behaviour-preserving steps under green tests, and keep refactor commits separate from behaviour changes.",
+        "why": "Mixed commits are unreviewable and unrevertable.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/refactor-review/refactor-safely"
+        ],
+        "exercises": [
+          "code-reading/refactor-review/refactor-safely/refactor-extract-helpers",
+          "code-reading/refactor-review/refactor-safely/refactor-invoice",
+          "code-reading/refactor-review/refactor-safely/quiz-refactor-definition",
+          "code-reading/refactor-review/refactor-safely/trace-refactor-equivalence",
+          "code-reading/refactor-review/refactor-safely/refactor-lookup-table",
+          "code-reading/refactor-review/refactor-safely/refactor-guard-clauses"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/git-model",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-codebase/refactor-review/review-for-behaviour",
+        "idea": "Review a diff for behaviour changes, missing tests and error paths first; style comes last or goes to the linter.",
+        "why": "Reviews that catch bugs are what make a senior.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "code-reading/refactor-review/reviewing-diffs"
+        ],
+        "exercises": [
+          "code-reading/refactor-review/reviewing-diffs/diff-stats",
+          "code-reading/refactor-review/reviewing-diffs/apply-patch-mismatch",
+          "code-reading/refactor-review/reviewing-diffs/quiz-hunk-header",
+          "code-reading/refactor-review/reviewing-diffs/spot-diff-rename",
+          "code-reading/refactor-review/reviewing-diffs/changed-new-lines",
+          "code-reading/refactor-review/reviewing-diffs/touched-functions"
+        ],
+        "laterCourses": [
+          "critique-design",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-codebase/refactor-review/tests-must-fail-without-change",
+        "idea": "In review, check that the tests would fail without the change and that none were weakened or deleted.",
+        "why": "Green CI on weakened tests ships bugs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "code-reading/refactor-review/reviewing-diffs"
+        ],
+        "exercises": [
+          "code-reading/refactor-review/reviewing-diffs/touched-functions",
+          "code-reading/refactor-review/reviewing-diffs/risky-lines",
+          "code-reading/refactor-review/reviewing-diffs/changed-files",
+          "code-reading/refactor-review/reviewing-diffs/review-retry-diff"
+        ],
+        "laterCourses": [
+          "new:ai-assisted-dev"
+        ]
+      }
+    ]
+  }
+}

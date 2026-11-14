@@ -1,0 +1,97 @@
+{
+  "id": "ship-it",
+  "title": "Ship it: git, config and delivery",
+  "summary": "Take a small notes service from a teammate's laptop to a releasable build: real git in seeded repositories (focused commits, a merge conflict, rebase and fixup, a reflog rescue, bisect), validated config, structured logs and graceful shutdown, a Dockerfile, a CI workflow, a tagged release, and a column rename shipped without downtime.",
+  "prerequisites": ["node-core", "express-api", "engineering-practice"],
+  "unlockAfter": ["engineering-practice"],
+  "steps": [
+    {
+      "id": "commit-hygiene",
+      "title": "Turn a messy working tree into focused commits",
+      "xp": 50,
+      "lessons": ["/lesson/ship-it-concepts/git-model/focused-commits", "/lesson/ship-it-concepts/git-model/snapshots-and-refs"],
+      "skills": ["version-control", "ship-it-concepts/git-model", "secrets-management"],
+      "keyIdeas": ["ship-it-concepts/git-model/focused-commits", "api-integrations/client-design/secrets-only-in-headers", "node-core/workbench/dev-loop", "engineering-practice/delivery/small-focused-prs"]
+    },
+    {
+      "id": "merge-conflict",
+      "title": "Merge a branch and resolve the conflict",
+      "xp": 60,
+      "lessons": ["/lesson/ship-it-concepts/git-history/merge-and-conflicts", "/lesson/ship-it-concepts/git-model/snapshots-and-refs"],
+      "skills": ["version-control", "ship-it-concepts/git-history"],
+      "keyIdeas": ["ship-it-concepts/git-history/resolve-by-intent", "node-core/workbench/git-snapshots-pointers", "ship-it-concepts/git-model/snapshots-and-refs"]
+    },
+    {
+      "id": "rebase-fixup",
+      "title": "Rebase a branch and fold in a fixup",
+      "xp": 60,
+      "lessons": ["/lesson/ship-it-concepts/git-history/rebase-and-fixup", "/lesson/ship-it-concepts/git-model/focused-commits"],
+      "skills": ["version-control", "ship-it-concepts/git-history"],
+      "keyIdeas": ["ship-it-concepts/git-history/merge-vs-rebase", "ship-it-concepts/git-model/focused-commits", "ship-it-concepts/git-model/snapshots-and-refs"]
+    },
+    {
+      "id": "reflog-rescue",
+      "title": "Recover lost commits with the reflog",
+      "xp": 50,
+      "lessons": ["/lesson/ship-it-concepts/git-model/reset-and-reflog", "/lesson/ship-it-concepts/git-model/snapshots-and-refs"],
+      "skills": ["version-control", "ship-it-concepts/git-model"],
+      "keyIdeas": ["ship-it-concepts/git-model/snapshots-and-refs", "ship-it-concepts/git-model/reset-modes-and-reflog", "node-core/workbench/git-snapshots-pointers"]
+    },
+    {
+      "id": "bisect",
+      "title": "Find the commit that broke the tests with git bisect",
+      "xp": 60,
+      "lessons": ["/lesson/ship-it-concepts/git-history/bisect", "/lesson/debugging-craft/logging-bisection/bisection"],
+      "skills": ["version-control", "debugging", "ship-it-concepts/git-history"],
+      "keyIdeas": ["ship-it-concepts/git-history/bisect-needs-small-commits", "debugging-craft/logging-bisection/bisect-anything", "ship-it-concepts/git-model/snapshots-and-refs"]
+    },
+    {
+      "id": "package-config",
+      "title": "package.json scripts and config that fails fast",
+      "xp": 70,
+      "lessons": ["/lesson/ship-it-concepts/packages-deps/package-json", "/lesson/ship-it-concepts/config-scripts/npm-scripts", "/lesson/ship-it-concepts/config-scripts/strict-config"],
+      "skills": ["npm-scripts", "dependency-management", "deployment", "ship-it-concepts/config-scripts"],
+      "keyIdeas": ["ship-it-concepts/config-scripts/strict-config-fail-fast", "ship-it-concepts/packages-deps/deps-vs-devdeps", "ship-it-concepts/config-scripts/scripts-are-the-interface", "fullstack-crud/integration/vite-env-is-public"]
+    },
+    {
+      "id": "ops-endpoints",
+      "title": "Structured logs, a health check and graceful shutdown",
+      "xp": 80,
+      "lessons": ["/lesson/ship-it-concepts/deploys-ops/health-checks", "/lesson/ship-it-concepts/deploys-ops/graceful-shutdown", "/lesson/ship-it-concepts/deploys-ops/logs-incidents", "/lesson/debugging-craft/logging-bisection/logging-strategies", "/lesson/node-core/runtime/process-and-env"],
+      "skills": ["structured-logging", "observability", "reliability", "ship-it-concepts/deploys-ops"],
+      "keyIdeas": ["ship-it-concepts/deploys-ops/liveness-vs-readiness", "ship-it-concepts/deploys-ops/graceful-shutdown", "ship-it-concepts/deploys-ops/json-logs-with-request-ids", "debugging-craft/logging-bisection/log-decisions-with-context"]
+    },
+    {
+      "id": "dockerfile",
+      "title": "Fix the Dockerfile",
+      "xp": 60,
+      "lessons": ["/lesson/ship-it-concepts/containers-ci/dockerfile-layers", "/lesson/ship-it-concepts/containers-ci/well-behaved-images"],
+      "skills": ["deployment", "secrets-management", "ship-it-concepts/containers-ci"],
+      "keyIdeas": ["ship-it-concepts/containers-ci/layer-order-for-cache", "ship-it-concepts/containers-ci/well-behaved-container", "ship-it-concepts/packages-deps/lockfile-and-npm-ci"]
+    },
+    {
+      "id": "ci-workflow",
+      "title": "A CI workflow that tests every push",
+      "xp": 70,
+      "lessons": ["/lesson/ship-it-concepts/containers-ci/ci-pipelines", "/lesson/ship-it-concepts/packages-deps/lockfiles", "/lesson/ship-it-concepts/modules-quality/lint-and-format"],
+      "skills": ["deployment", "secrets-management", "ship-it-concepts/containers-ci"],
+      "keyIdeas": ["ship-it-concepts/containers-ci/ci-as-dag", "ship-it-concepts/packages-deps/lockfile-and-npm-ci", "ship-it-concepts/modules-quality/format-and-lint-in-ci"]
+    },
+    {
+      "id": "release",
+      "title": "Cut a release: version, changelog and tag",
+      "xp": 50,
+      "lessons": ["/lesson/ship-it-concepts/packages-deps/semver", "/lesson/ship-it-concepts/config-scripts/build-once-promote"],
+      "skills": ["semver", "version-control", "deployment"],
+      "keyIdeas": ["ship-it-concepts/packages-deps/semver-ranges-and-bumps", "ship-it-concepts/config-scripts/build-once-promote", "ship-it-concepts/git-model/snapshots-and-refs"]
+    },
+    {
+      "id": "zero-downtime-migration",
+      "title": "Rename a column with expand, backfill, contract",
+      "xp": 80,
+      "lessons": ["/lesson/production-architecture/deploy-safety/mixed-versions", "/lesson/system-design-crud/schema-evolution/expand-contract", "/lesson/system-design-crud/schema-evolution/backfills-flags", "/lesson/engineering-practice/practice/migrations", "/lesson/ship-it-concepts/deploys-ops/rollouts"],
+      "skills": ["deployment", "schema-design", "reliability", "version-control"],
+      "keyIdeas": ["production-architecture/deploy-safety/mixed-version-window", "production-architecture/deploy-safety/expand-migrate-contract", "system-design-crud/schema-evolution/batched-resumable-backfills", "system-design-crud/schema-evolution/expand-contract", "data-access/transactions-lifecycle/migrations-append-only", "engineering-practice/practice/recoverable-migrations"]
+    }
+  ]
+}

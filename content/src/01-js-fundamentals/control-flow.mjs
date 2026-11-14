@@ -1,4 +1,6 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code, traceStateEx } from '../_lib.mjs';
+import { explainBack } from './_explain.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // ---------- Lesson: comparisons & truthiness ----------
 
@@ -81,7 +83,7 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
         { slug: 'is-adult', fn: 'isAdult', desc: 'returns `true` when `age` is 18 or more', cases: [{ args: [18], expect: true }, { args: [17], expect: false }, { args: [65], expect: true }], sol: 'export function isAdult(age) {\n  return age >= 18;\n}', hint: 'Return the comparison `age >= 18` directly.', why: 'A comparison already evaluates to a boolean, so you return it directly — `if (x) return true; else return false;` is always redundant.' },
         { slug: 'both-provided', skills: ['crud-validation'], fn: 'bothProvided', desc: 'returns `true` only when both `a` and `b` are neither `null` nor `undefined` (0 and "" count as provided)', cases: [{ args: [1, 2], expect: true }, { args: [0, ''], expect: true }, { args: [null, 2], expect: false }, { args: [1, null], expect: false }], sol: 'export function bothProvided(a, b) {\n  return a != null && b != null;\n}', hint: 'The idiomatic nullish check is `x != null` — it matches exactly null and undefined.', why: '`x != null` is the one accepted use of loose inequality: it is true for every value except `null` and `undefined`, so `0` and `""` pass. Joining two checks with `&&` requires both to hold.' },
         { slug: 'is-falsy', skills: ['crud-validation'], fn: 'isFalsy', desc: 'returns `true` when `v` is falsy, `false` when truthy', cases: [{ args: [0], expect: true }, { args: [''], expect: true }, { args: ['0'], expect: false }, { args: [[]], expect: false }], sol: 'export function isFalsy(v) {\n  return !v;\n}', hint: 'The `!` operator converts to boolean and flips it.', why: '`!v` coerces `v` to a boolean and negates it, so falsy values become `true`. (`!!v` is the companion idiom for "convert to boolean without flipping".)' },
-        { slug: 'within-range', skills: ['crud-validation'], fn: 'withinRange', desc: 'returns `true` when `n` is in the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 1, 10], expect: true }, { args: [1, 1, 10], expect: true }, { args: [11, 1, 10], expect: false }, { args: [0, 1, 10], expect: false }], sol: 'export function withinRange(n, min, max) {\n  return n >= min && n <= max;\n}', hint: 'Two comparisons joined with && — JavaScript has no `min <= n <= max` syntax.', why: 'Chained math notation like `1 <= n <= 10` parses as `(1 <= n) <= 10` — a boolean compared to 10, which is nonsense that silently "works". Two explicit comparisons joined with `&&` is the correct form.' },
+        { slug: 'within-range', skills: ['crud-validation'], fn: 'withinRange', desc: 'returns `true` when `n` is in the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 1, 10], expect: true }, { args: [1, 1, 10], expect: true }, { args: [10, 1, 10], expect: true }, { args: [11, 1, 10], expect: false }, { args: [0, 1, 10], expect: false }], sol: 'export function withinRange(n, min, max) {\n  return n >= min && n <= max;\n}', hint: 'Two comparisons joined with && — JavaScript has no `min <= n <= max` syntax.', why: 'Chained math notation like `1 <= n <= 10` parses as `(1 <= n) <= 10` — a boolean compared to 10, which is nonsense that silently "works". Two explicit comparisons joined with `&&` is the correct form.' },
         { slug: 'same-value', fn: 'sameValue', desc: 'returns `true` when `a` and `b` are strictly equal, treating `NaN` as equal to `NaN` (use `Number.isNaN` for that case)', cases: [{ args: [1, 1], expect: true }, { args: [1, '1'], expect: false }, { args: [null, null], expect: true }, { args: [1, 2], expect: false }], sol: 'export function sameValue(a, b) {\n  if (Number.isNaN(a) && Number.isNaN(b)) return true;\n  return a === b;\n}', hint: 'Handle the NaN pair first, then fall back to ===.', why: '`NaN === NaN` is false — the one value not equal to itself — so it needs a special case before the general `===`. (This is exactly what the built-in `Object.is` does differently from `===`.)' },
         { slug: 'to-boolean', skills: ['crud-validation'], fn: 'toBoolean', desc: 'converts any value to `true`/`false` according to its truthiness (use double negation)', cases: [{ args: ['hello'], expect: true }, { args: [0], expect: false }, { args: [[]], expect: true }, { args: [null], expect: false }], sol: 'export function toBoolean(v) {\n  return !!v;\n}', hint: 'Negate twice: the first ! coerces and flips, the second flips back.', why: '`!v` produces a real boolean (the negation of truthiness); the second `!` flips it back, leaving truthiness itself as a boolean. `Boolean(v)` is the explicit spelling of the same thing.' },
         { slug: 'either-provided', skills: ['crud-validation'], fn: 'eitherProvided', desc: 'returns `true` when at least one of `a`, `b` is neither `null` nor `undefined`', cases: [{ args: [null, 2], expect: true }, { args: [null, undefined], expect: false }, { args: [0, null], expect: true }, { args: [1, 2], expect: true }], sol: 'export function eitherProvided(a, b) {\n  return a != null || b != null;\n}', hint: 'Same nullish checks as bothProvided, joined with || instead of &&.', why: '`||` needs only one side to hold. Like `&&`, it short-circuits: if `a != null` is already true, the right side is never evaluated. De Morgan fans can also write `!(a == null && b == null)`.' },
@@ -207,6 +209,19 @@ Line by line: \`input\` is \`0\`, which is falsy. \`||\` sees a falsy left side 
       explanation:
         'This combines every tool from the lesson: the `== null` nullish check first, a `typeof` branch for strings, and a deliberate `||` where empty-string-falls-back is the spec. The crucial subtlety is that `0` and `false` must NOT be replaced — which is why the function cannot simply be `value || fallback`.',
     }),
+    explainBack({
+      slug: 'explain-or-vs-nullish',
+      title: 'Explain it back: || or ??',
+      prompt: 'A form field `quantity` may be `0`, and a missing field is `undefined`. Explain whether `quantity || 1` or `quantity ?? 1` gives the right default, and why.',
+      rubric: [
+        ['or-replaces-falsy', 'Says `||` falls back on every falsy value, so a real `0` (or an empty string) is replaced.'],
+        ['nullish-only', 'Says `??` falls back only on `null` and `undefined`, so `0` survives and `??` is right here.'],
+      ],
+      model:
+        "?? is right here. || falls back for any falsy value, so a legitimate quantity of 0 would silently become 1. ?? only falls back when the value is null or undefined, so a missing field gets the default while a real 0 is kept. I pick || only when empty values should also be replaced.",
+      explanation:
+        'The question to ask every time you write a default: are `0`, the empty string and `false` real values here? If yes, `??`; if they should also fall back, `||`.',
+    }),
   ]
 );
 
@@ -257,8 +272,8 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
       slug: 'quiz-branch-order',
       prompt:
         "What does this return for `score = 95`?\n```js\nif (score >= 70) return 'C';\nif (score >= 80) return 'B';\nif (score >= 90) return 'A';\n```",
-      options: ["`'A'`", "`'B'`", "`'C'`", 'undefined'],
-      answer: 2,
+      options: ["`'A'`", "`'C'`", "`'A'`, then `'B'`, then `'C'`", '`undefined`'],
+      answer: 1,
       explanation:
         "The first true branch wins: 95 ≥ 70, so it returns 'C' and never reaches the other checks. Overlapping range checks must be ordered most-specific (highest threshold) first.",
     }),
@@ -280,13 +295,13 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
     }),
     ...variants(
       [
-        { slug: 'sign-of', fn: 'signOf', desc: "returns `'positive'`, `'negative'`, or `'zero'` for a number", cases: [{ args: [5], expect: 'positive' }, { args: [-2], expect: 'negative' }, { args: [0], expect: 'zero' }], sol: "export function signOf(n) {\n  if (n > 0) return 'positive';\n  if (n < 0) return 'negative';\n  return 'zero';\n}", hint: 'Three mutually exclusive cases: two ifs and a final return.', why: 'Because each branch returns, no `else` is needed — if execution reaches the last line, both earlier conditions must have been false, so the value is zero. This flat early-return chain is the house style for classification.' },
-        { slug: 'letter-grade', fn: 'letterGrade', desc: "returns `'A'` for 90+, `'B'` for 80–89, `'C'` for 70–79, `'F'` below 70", cases: [{ args: [95], expect: 'A' }, { args: [80], expect: 'B' }, { args: [79], expect: 'C' }, { args: [42], expect: 'F' }], sol: "export function letterGrade(score) {\n  if (score >= 90) return 'A';\n  if (score >= 80) return 'B';\n  if (score >= 70) return 'C';\n  return 'F';\n}", hint: 'Check the highest threshold first and return immediately.', why: 'Ordering thresholds highest-first means each later check only sees scores that already failed the earlier ones, so `score >= 80` really means "between 80 and 89" without writing the upper bound.' },
+        { slug: 'sign-of', fn: 'signOf', desc: "returns `'positive'`, `'negative'`, or `'zero'` for a number", cases: [{ args: [5], expect: 'positive' }, { args: [1], expect: 'positive' }, { args: [-2], expect: 'negative' }, { args: [0], expect: 'zero' }], sol: "export function signOf(n) {\n  if (n > 0) return 'positive';\n  if (n < 0) return 'negative';\n  return 'zero';\n}", hint: 'Three mutually exclusive cases: two ifs and a final return.', why: 'Because each branch returns, no `else` is needed — if execution reaches the last line, both earlier conditions must have been false, so the value is zero. This flat early-return chain is the house style for classification.' },
+        { slug: 'letter-grade', fn: 'letterGrade', desc: "returns `'A'` for 90+, `'B'` for 80–89, `'C'` for 70–79, `'F'` below 70", cases: [{ args: [95], expect: 'A' }, { args: [90], expect: 'A' }, { args: [80], expect: 'B' }, { args: [79], expect: 'C' }, { args: [70], expect: 'C' }, { args: [42], expect: 'F' }], sol: "export function letterGrade(score) {\n  if (score >= 90) return 'A';\n  if (score >= 80) return 'B';\n  if (score >= 70) return 'C';\n  return 'F';\n}", hint: 'Check the highest threshold first and return immediately.', why: 'Ordering thresholds highest-first means each later check only sees scores that already failed the earlier ones, so `score >= 80` really means "between 80 and 89" without writing the upper bound.' },
         { slug: 'shipping-cost', fn: 'shippingCost', desc: 'returns shipping in cents: free (0) for subtotals of 5000+ cents, 499 for 2000–4999, else 999', cases: [{ args: [5000], expect: 0 }, { args: [2000], expect: 499 }, { args: [1999], expect: 999 }, { args: [10000], expect: 0 }], sol: 'export function shippingCost(subtotalCents) {\n  if (subtotalCents >= 5000) return 0;\n  if (subtotalCents >= 2000) return 499;\n  return 999;\n}', hint: 'Same highest-first tier pattern as letter grades, with cents.', why: 'Tiered pricing is the letter-grade pattern wearing a business suit: thresholds descend, first match returns. Keeping money in integer cents (from the numbers lesson) avoids float drift in the comparisons.' },
         { slug: 'max-of-three', fn: 'maxOfThree', desc: 'returns the largest of three numbers WITHOUT using Math.max', cases: [{ args: [1, 2, 3], expect: 3 }, { args: [9, 2, 3], expect: 9 }, { args: [1, 7, 3], expect: 7 }, { args: [4, 4, 4], expect: 4 }], sol: 'export function maxOfThree(a, b, c) {\n  let max = a;\n  if (b > max) max = b;\n  if (c > max) max = c;\n  return max;\n}', hint: 'Start with the first value as the champion; challenge it with each other value.', why: 'The running-champion pattern: assume the first value is the max, then let each contender overwrite it if bigger. It scales to any number of values (it is how you max over an array with a loop) where nested comparisons would explode.' },
         { slug: 'is-leap-year', fn: 'isLeapYear', desc: 'returns `true` for leap years: divisible by 4, except centuries (divisible by 100) unless also divisible by 400', cases: [{ args: [2024], expect: true }, { args: [1900], expect: false }, { args: [2000], expect: true }, { args: [2023], expect: false }], sol: 'export function isLeapYear(year) {\n  if (year % 400 === 0) return true;\n  if (year % 100 === 0) return false;\n  return year % 4 === 0;\n}', hint: 'Check the most specific rule (400) first, then 100, then 4.', why: 'The three rules overlap (2000 is divisible by all three), so order resolves the conflict: most specific exception first. `% n === 0` is the standard divisibility test.' },
         { slug: 'abs-value', fn: 'absValue', desc: 'returns the absolute value of a number WITHOUT using Math.abs', cases: [{ args: [-7], expect: 7 }, { args: [3], expect: 3 }, { args: [0], expect: 0 }], sol: 'export function absValue(n) {\n  if (n < 0) return -n;\n  return n;\n}', hint: 'Negative numbers get flipped with unary minus; everything else passes through.', why: 'One guard clause handles the only case that needs work: negating a negative (`-n`) makes it positive. Zero and positives fall through untouched — no else required.' },
-        { slug: 'ticket-price', fn: 'ticketPrice', desc: 'returns the ticket price in cents by age: under 5 → 0, 5–17 → 800, 18–64 → 1500, 65+ → 1000', cases: [{ args: [3], expect: 0 }, { args: [5], expect: 800 }, { args: [17], expect: 800 }, { args: [40], expect: 1500 }, { args: [65], expect: 1000 }], sol: 'export function ticketPrice(age) {\n  if (age < 5) return 0;\n  if (age < 18) return 800;\n  if (age < 65) return 1500;\n  return 1000;\n}', hint: 'Ascending upper bounds this time: each check rules out everything below it.', why: 'The mirror of highest-first: ascending upper bounds work because each check only sees ages that failed the earlier (lower) ones, so `age < 18` effectively means "5 to 17". Either direction is fine — just be consistent and let the order carry the lower bound implicitly.' },
+        { slug: 'ticket-price', fn: 'ticketPrice', desc: 'returns the ticket price in cents by age: under 5 → 0, 5–17 → 800, 18–64 → 1500, 65+ → 1000', cases: [{ args: [3], expect: 0 }, { args: [5], expect: 800 }, { args: [17], expect: 800 }, { args: [18], expect: 1500 }, { args: [64], expect: 1500 }, { args: [65], expect: 1000 }], sol: 'export function ticketPrice(age) {\n  if (age < 5) return 0;\n  if (age < 18) return 800;\n  if (age < 65) return 1500;\n  return 1000;\n}', hint: 'Ascending upper bounds this time: each check rules out everything below it.', why: 'The mirror of highest-first: ascending upper bounds work because each check only sees ages that failed the earlier (lower) ones, so `age < 18` effectively means "5 to 17". Either direction is fine — just be consistent and let the order carry the lower bound implicitly.' },
         { slug: 'min-of-three', fn: 'minOfThree', desc: 'returns the smallest of three numbers WITHOUT using Math.min', cases: [{ args: [3, 1, 2], expect: 1 }, { args: [5, 5, 5], expect: 5 }, { args: [9, 8, -1], expect: -1 }], sol: 'export function minOfThree(a, b, c) {\n  let min = a;\n  if (b < min) min = b;\n  if (c < min) min = c;\n  return min;\n}', hint: 'Running champion again — but challengers win by being SMALLER.', why: 'Identical structure to maxOfThree with the comparison flipped. Recognizing that min/max/longest/newest are all the same running-champion pattern with a different comparison is a real level-up moment.' },
       ],
       (p) =>
@@ -324,6 +339,8 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
         { args: [{ banned: true, years: 10 }], expect: 0 },
         { args: [{ banned: false, years: 5 }], expect: 20 },
         { args: [{ banned: false, years: 2 }], expect: 10 },
+        { args: [{ banned: false, years: 1 }], expect: 10 },
+        { args: [{ banned: false, years: 4 }], expect: 10 },
         { args: [{ banned: false, years: 0 }], expect: 5 },
       ],
       difficulty: 2,
@@ -407,6 +424,9 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
         { name: 'missing password', code: "assert.equal(mod.validateRegistration({ username: 'ada', age: 30 }), 'password too short');" },
         { name: 'too young', code: "assert.equal(mod.validateRegistration({ username: 'ada', password: 'longenough', age: 12 }), 'must be 13 or older');" },
         { name: 'first error wins', code: "assert.equal(mod.validateRegistration({ username: '', password: 'x', age: 5 }), 'username required');" },
+        { name: 'short username is reported before a short password', code: "assert.equal(mod.validateRegistration({ username: 'ab', password: 'x', age: 30 }), 'username too short');" },
+        { name: 'short password is reported before age', code: "assert.equal(mod.validateRegistration({ username: 'ada', password: 'x', age: 5 }), 'password too short');" },
+        { name: 'exactly 13 is old enough', code: "assert.equal(mod.validateRegistration({ username: 'ada', password: 'longenough', age: 13 }), null);" },
       ],
       hints: [
         'Normalize the username once at the top: `(form.username ?? "").trim()`.',
@@ -415,6 +435,19 @@ Each guard handles one failure and exits. The main logic sits at the bottom at z
       ],
       explanation:
         'Real-world validation in miniature: normalize first (`?? ""` turns nullish into a trimmable string), then one guard per rule in spec order so "first error wins" falls out naturally. Checking `form.password == null` before `.length` prevents a TypeError — reading properties of undefined is the most common crash in form handlers.',
+    }),
+    explainBack({
+      slug: 'explain-guard-order',
+      title: 'Explain it back: guard clauses and order',
+      prompt: 'Explain what a guard clause is, and why `if (user == null) return 0;` has to come before `if (user.banned) return 0;`.',
+      rubric: [
+        ['early-return', 'Says a guard clause rejects one bad case early with a return, keeping the happy path un-nested.'],
+        ['dependency-order', 'Says reading `user.banned` on a null user throws, so the null check must run first.'],
+      ],
+      model:
+        'A guard clause handles one failure case at the top of a function and returns straight away, so the main logic is not buried in nested ifs. Order matters because each guard may depend on the earlier ones: reading user.banned when user is null throws a TypeError, so the null check has to run first.',
+      explanation:
+        'The same ordering rule decides range checks (highest threshold first) and validation messages (first error wins). Guards run top to bottom, and the first one that matches decides.',
     }),
   ]
 );
@@ -474,7 +507,7 @@ for (const u of users) {
         'Inside a loop over orders, you want to **skip** cancelled orders but **stop entirely** at the first refunded one. Which pair?',
       options: [
         '`break` for cancelled, `continue` for refunded',
-        '`continue` for cancelled, `break` for refunded',
+        '`continue` for cancelled orders, `break` at the first refunded one',
         '`continue` for both',
         '`break` for both',
       ],
@@ -498,16 +531,39 @@ for (const u of users) {
       explanation:
         "The loop visits 1, 2, 3, 4. When i is 3, `continue` jumps straight to i++, skipping both the addition and the log. So 1, 2 and 4 are added (total 7) and three 'added' lines print.",
     }),
+    await traceStateEx({
+      slug: 'trace-running-max',
+      tier: 'core',
+      title: 'Trace the running maximum',
+      prompt: 'Trace this loop by hand. At each checkpoint, type the values of the variables listed, as they are **just before** that line runs.',
+      skills: ['data-transformation'],
+      code: code`
+        const prices = [400, 1250, 900, 1250, 3000];
+        let max = prices[0];
+        let changes = 0;
+        for (const p of prices) {
+          if (p > max) {
+            max = p;
+            changes++;
+          }
+        }
+        console.log(max, changes);
+      `,
+      probes: { 5: ['p', 'max', 'changes'], 10: ['max', 'changes'] },
+      ask: [{ line: 5, visit: 3, vars: ['p', 'max'] }, { line: 5, visit: 5, vars: ['p', 'max', 'changes'] }, { line: 10 }],
+      explanation:
+        'The champion starts as the first price. Only a strictly larger price replaces it, so the second 1250 changes nothing: `p > max` is false for a tie. That is why `changes` ends at 2 (400 → 1250, then 1250 → 3000) even though the loop ran five times.',
+    }),
     ...variants(
       [
-        { slug: 'sum-to-n', fn: 'sumTo', desc: 'returns the sum 1 + 2 + … + n (and 0 when n < 1)', cases: [{ args: [4], expect: 10 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }], sol: 'export function sumTo(n) {\n  let total = 0;\n  for (let i = 1; i <= n; i++) {\n    total += i;\n  }\n  return total;\n}', hint: 'Counted loop from 1 to n inclusive, accumulating into a `let`.', why: 'The accumulator lives outside the loop so it survives across iterations. When n < 1 the condition `i <= n` is false immediately and the initial 0 is returned — the edge case costs nothing.' },
+        { slug: 'sum-to-n', tier: 'core', fn: 'sumTo', desc: 'returns the sum 1 + 2 + … + n (and 0 when n < 1)', cases: [{ args: [4], expect: 10 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }], sol: 'export function sumTo(n) {\n  let total = 0;\n  for (let i = 1; i <= n; i++) {\n    total += i;\n  }\n  return total;\n}', hint: 'Counted loop from 1 to n inclusive, accumulating into a `let`.', why: 'The accumulator lives outside the loop so it survives across iterations. When n < 1 the condition `i <= n` is false immediately and the initial 0 is returned — the edge case costs nothing.' },
         { slug: 'count-vowels', skills: ['data-transformation'], fn: 'countVowels', desc: "counts the vowels (a, e, i, o, u — lower-case input) in a string", cases: [{ args: ['banana'], expect: 3 }, { args: ['xyz'], expect: 0 }, { args: ['aeiou'], expect: 5 }], sol: "export function countVowels(s) {\n  let count = 0;\n  for (const ch of s) {\n    if ('aeiou'.includes(ch)) count++;\n  }\n  return count;\n}", hint: 'for...of over the string; check membership with a string includes.', why: "Strings are iterable, so `for...of` yields each character. Using `'aeiou'.includes(ch)` as the membership test avoids a five-way `||` chain — the vowels string acts as a tiny lookup set." },
         { slug: 'repeat-word', fn: 'repeatWord', desc: 'returns `word` repeated `n` times separated by single spaces (empty string for n <= 0), e.g. `("go", 3)` → `"go go go"`', cases: [{ args: ['go', 3], expect: 'go go go' }, { args: ['hi', 1], expect: 'hi' }, { args: ['x', 0], expect: '' }], sol: "export function repeatWord(word, n) {\n  const parts = [];\n  for (let i = 0; i < n; i++) {\n    parts.push(word);\n  }\n  return parts.join(' ');\n}", hint: 'Collect n copies into an array, then join with a space.', why: "Building an array and joining once sidesteps the trailing-separator problem that plagues string concatenation in a loop ('go go go ' with a stray space). Collect-then-join is the idiomatic shape." },
-        { slug: 'first-negative', skills: ['data-transformation'], fn: 'firstNegative', desc: 'returns the first negative number in the array, or `null` if there is none — stop looping as soon as it is found', cases: [{ args: [[3, -1, -5, 2]], expect: -1 }, { args: [[1, 2, 3]], expect: null }, { args: [[]], expect: null }], sol: 'export function firstNegative(nums) {\n  for (const n of nums) {\n    if (n < 0) return n;\n  }\n  return null;\n}', hint: 'Return directly from inside the loop — that stops it even harder than break.', why: 'Returning from inside a loop exits both the loop and the function at once — the cleanest form of early exit for search loops. The `return null` after the loop only runs when nothing matched.' },
+        { slug: 'first-negative', skills: ['data-transformation'], fn: 'firstNegative', desc: 'returns the first negative number in the array, or `null` if there is none — stop looping as soon as it is found', cases: [{ args: [[3, -1, -5, 2]], expect: -1 }, { args: [[0, 2, -3]], expect: -3 }, { args: [[1, 2, 3]], expect: null }, { args: [[]], expect: null }], sol: 'export function firstNegative(nums) {\n  for (const n of nums) {\n    if (n < 0) return n;\n  }\n  return null;\n}', hint: 'Return directly from inside the loop — that stops it even harder than break.', why: 'Returning from inside a loop exits both the loop and the function at once — the cleanest form of early exit for search loops. The `return null` after the loop only runs when nothing matched.' },
         { slug: 'double-until', fn: 'doublingSteps', desc: 'returns how many times you must double `start` (positive) before it reaches at least `target` — e.g. `(1, 8)` → 3, and 0 if start is already >= target', cases: [{ args: [1, 8], expect: 3 }, { args: [100, 50], expect: 0 }, { args: [5, 100], expect: 5 }], sol: 'export function doublingSteps(start, target) {\n  let steps = 0;\n  let value = start;\n  while (value < target) {\n    value *= 2;\n    steps++;\n  }\n  return steps;\n}', hint: 'You cannot know the iteration count up front — that is what while is for.', why: 'The iteration count depends on the data, which is the signature of a `while` problem. The loop body must change something the condition reads (`value`), or it never terminates — the number-one while-loop bug.' },
-        { slug: 'sum-until-limit', skills: ['data-transformation'], fn: 'sumUntilLimit', desc: 'sums array values left to right but STOPS (break) before adding any value that would push the total above `limit`; returns the total so far (args: nums, limit)', cases: [{ args: [[3, 4, 5], 10], expect: 7 }, { args: [[1, 1, 1], 10], expect: 3 }, { args: [[20], 10], expect: 0 }], sol: 'export function sumUntilLimit(nums, limit) {\n  let total = 0;\n  for (const n of nums) {\n    if (total + n > limit) break;\n    total += n;\n  }\n  return total;\n}', hint: 'Test the WOULD-BE total before committing the addition.', why: 'The guard checks `total + n` — the hypothetical next state — before mutating, so the loop never overshoots. Check-then-commit ordering like this is exactly how budget caps, rate limits and pagination cutoffs are written.' },
+        { slug: 'sum-until-limit', skills: ['data-transformation'], fn: 'sumUntilLimit', desc: 'sums array values left to right but STOPS (break) before adding any value that would push the total above `limit`; returns the total so far (args: nums, limit)', cases: [{ args: [[3, 4, 5], 10], expect: 7 }, { args: [[5, 5, 1], 10], expect: 10 }, { args: [[1, 1, 1], 10], expect: 3 }, { args: [[20], 10], expect: 0 }], sol: 'export function sumUntilLimit(nums, limit) {\n  let total = 0;\n  for (const n of nums) {\n    if (total + n > limit) break;\n    total += n;\n  }\n  return total;\n}', hint: 'Test the WOULD-BE total before committing the addition.', why: 'The guard checks `total + n` — the hypothetical next state — before mutating, so the loop never overshoots. Check-then-commit ordering like this is exactly how budget caps, rate limits and pagination cutoffs are written.' },
         { slug: 'factorial', fn: 'factorial', desc: 'returns n! (the product 1 × 2 × … × n) using a loop; `factorial(0)` is 1', cases: [{ args: [5], expect: 120 }, { args: [0], expect: 1 }, { args: [1], expect: 1 }], sol: 'export function factorial(n) {\n  let product = 1;\n  for (let i = 2; i <= n; i++) {\n    product *= i;\n  }\n  return product;\n}', hint: 'Like sumTo, but multiply — and the accumulator starts at 1, not 0.', why: 'The accumulator starts at the identity for the operation: 0 for addition, 1 for multiplication. Starting the loop at 2 skips a useless ×1, and n of 0 or 1 never enters the loop, returning the identity — which is exactly the mathematical definition.' },
-        { slug: 'sum-digits', fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer, e.g. `493` → 16 — use a while loop with `% 10` and `Math.floor(n / 10)`', cases: [{ args: [493], expect: 16 }, { args: [7], expect: 7 }, { args: [0], expect: 0 }], sol: 'export function sumDigits(n) {\n  let sum = 0;\n  while (n > 0) {\n    sum += n % 10;\n    n = Math.floor(n / 10);\n  }\n  return sum;\n}', hint: '`n % 10` peels the last digit; flooring n/10 drops it.', why: 'Each pass extracts the last digit with remainder-10 and shrinks the number with integer division, so the loop provably terminates. Digit-peeling with % and floor-divide is a classic numeric-loop idiom worth owning.' },
+        { slug: 'sum-digits', fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer, e.g. `493` → 16 — use a while loop with `% 10` and `Math.floor(n / 10)`', cases: [{ args: [493], expect: 16 }, { args: [7], expect: 7 }, { args: [10], expect: 1 }, { args: [0], expect: 0 }], sol: 'export function sumDigits(n) {\n  let sum = 0;\n  while (n > 0) {\n    sum += n % 10;\n    n = Math.floor(n / 10);\n  }\n  return sum;\n}', hint: '`n % 10` peels the last digit; flooring n/10 drops it.', why: 'Each pass extracts the last digit with remainder-10 and shrinks the number with integer division, so the loop provably terminates. Digit-peeling with % and floor-divide is a classic numeric-loop idiom worth owning.' },
         { slug: 'contains-value', skills: ['data-transformation'], fn: 'containsValue', desc: 'returns `true` if the array contains `target` (use a loop and ===, not .includes) (args: arr, target)', cases: [{ args: [[1, 2, 3], 2], expect: true }, { args: [['a', 'b'], 'c'], expect: false }, { args: [[], 1], expect: false }], sol: 'export function containsValue(arr, target) {\n  for (const v of arr) {\n    if (v === target) return true;\n  }\n  return false;\n}', hint: 'Return true from inside the loop; false only after checking everything.', why: 'The true case can be decided early (first match), but the false case requires the whole array to have been checked — which is why `return false` must live AFTER the loop, never inside an else.' },
       ],
       (p) =>
@@ -524,8 +580,85 @@ for (const u of users) {
           solution: p.sol,
           hints: [p.hint],
           explanation: p.why,
+          tier: p.tier,
         })
     ),
+    codeEx({
+      slug: 'fix-const-bug',
+      title: 'Fix the reassignment bug',
+      prompt:
+        'This code throws when run. Fix it by changing **only the declarations** (keep the logic identical) so `nextLevel` computes correctly.',
+      difficulty: 2,
+      starter: code`
+        export function nextLevel(xp) {
+          const level = 1;
+          const threshold = 100;
+          while (xp >= threshold) {
+            xp = xp - threshold;
+            level = level + 1;        // throws!
+            threshold = threshold * 2; // throws!
+          }
+          return level;
+        }
+      `,
+      solution: code`
+        export function nextLevel(xp) {
+          let level = 1;
+          let threshold = 100;
+          while (xp >= threshold) {
+            xp = xp - threshold;
+            level = level + 1;
+            threshold = threshold * 2;
+          }
+          return level;
+        }
+      `,
+      tests: [
+        { name: 'nextLevel(50) → 1', code: "assert.equal(typeof mod.nextLevel, 'function', 'export nextLevel'); assert.equal(mod.nextLevel(50), 1);" },
+        { name: 'nextLevel(100) → 2', code: 'assert.equal(mod.nextLevel(100), 2);' },
+        { name: 'nextLevel(300) → 3', code: 'assert.equal(mod.nextLevel(300), 3);' },
+        { name: 'nextLevel(0) → 1', code: 'assert.equal(mod.nextLevel(0), 1);' },
+      ],
+      hints: [
+        'Which variables are *reassigned* inside the loop?',
+        'Any variable that gets a new value after declaration must be `let`, not `const`.',
+      ],
+      explanation:
+        '`level` and `threshold` are both reassigned inside the loop, so they must be declared with `let`. The parameter `xp` is already reassignable. This is the practical rule: write `const`, and the moment you need to reassign, switch that one declaration to `let`.',
+    }),
+    pureFnEx({
+      slug: 'running-totals',
+      title: 'Running totals',
+      prompt:
+        'Export `runningTotals(nums)` returning a NEW array where entry i is the sum of `nums[0]` through `nums[i]`, e.g. `[3, 1, 4]` → `[3, 4, 8]`. An empty array gives `[]`. Choose `const` or `let` deliberately: one binding must be reassigned, the result array must not be.',
+      fn: 'runningTotals',
+      cases: [
+        { args: [[3, 1, 4]], expect: [3, 4, 8] },
+        { args: [[]], expect: [] },
+        { args: [[5]], expect: [5] },
+        { args: [[2, -2, 7]], expect: [2, 0, 7] },
+      ],
+      difficulty: 2,
+      skills: ['data-transformation'],
+      starter: 'export function runningTotals(nums) {\n  // your code here\n}\n',
+      solution: code`
+        export function runningTotals(nums) {
+          const totals = [];
+          let sum = 0;
+          for (const n of nums) {
+            sum = sum + n;
+            totals.push(sum);
+          }
+          return totals;
+        }
+      `,
+      hints: [
+        'Keep a running sum that changes on every iteration — that one needs `let`.',
+        'The result array is only pushed to, never reassigned, so it can be `const`.',
+      ],
+      explanation:
+        'Two bindings, two different jobs: `sum` is reassigned each pass so it must be `let`, while `totals` is mutated with push but never rebound, so `const` is correct. The same judgment applies to every accumulator loop you write.',
+    }),
     fnEx({
       slug: 'max-in-array',
       skills: ['data-transformation'],
@@ -558,6 +691,7 @@ for (const u of users) {
     }),
     fnEx({
       slug: 'evens-descending',
+      tier: 'core',
       skills: ['data-transformation'],
       reviewOf: 'js-fundamentals/control-flow/loops/fizzbuzz-challenge',
       title: 'Countdown, evens only',
@@ -625,6 +759,19 @@ for (const u of users) {
       explanation:
         'FizzBuzz fuses the lesson: a counted loop, the check-the-intersection-first rule from conditionals (15 before 3 or 5), and an accumulator array. The subtle requirement — plain numbers in the default branch — is why the test uses strictEqual: `"1"` would fail where `1` passes.',
     }),
+    explainBack({
+      slug: 'explain-accumulator-placement',
+      title: 'Explain it back: where the accumulator lives',
+      prompt: 'Explain where the `let total = 0` of a summing loop must be declared and what goes wrong if it is declared inside the loop body. Then say when you would pick `while` over `for...of`.',
+      rubric: [
+        ['outside-loop', 'Says the accumulator is declared before the loop so it keeps its value across iterations; inside the body it is re-created as 0 on every pass.'],
+        ['while-unknown-count', 'Says `while` is for an unknown number of iterations, decided by a condition that the body changes.'],
+      ],
+      model:
+        'The accumulator goes before the loop so it survives between iterations and still exists after the loop to be returned. Declared inside the body, it is a new variable set to 0 on every pass. I use for...of to visit every item, and while when the number of passes depends on a condition the body changes.',
+      explanation:
+        'Scope placement decides lifetime: a variable lives as long as the block that declares it. The same reasoning explains why the loop variable `i` of a `for` loop is gone after the loop.',
+    }),
   ]
 );
 
@@ -673,7 +820,7 @@ Reads as: condition \`?\` value-if-true \`:\` value-if-false. Because it **produ
       slug: 'quiz-switch-fallthrough',
       prompt:
         "What does `label('b')` return?\n```js\nfunction label(x) {\n  let out = '';\n  switch (x) {\n    case 'a':\n      out = 'A';\n    case 'b':\n      out = 'B';\n    case 'c':\n      out = 'C';\n  }\n  return out;\n}\n```",
-      options: ["`'B'`", "`'C'`", "`'BC'`", "`''`"],
+      options: ["`'B'`", "`'C'`", "`'BC'`", "`'ABC'`"],
       answer: 1,
       explanation:
         "No `break` statements, so after matching `case 'b'` execution falls through into `case 'c'` and reassigns `out` to 'C'. Every non-returning case needs a `break` unless fall-through is deliberate.",
@@ -809,6 +956,19 @@ Reads as: condition \`?\` value-if-true \`:\` value-if-false. Because it **produ
       ],
       explanation:
         'The switch dispatches on the operator string; each case returns, so no breaks. The interesting case is division: JavaScript happily evaluates `5 / 0` to `Infinity` without throwing, so the zero check must be explicit — a ternary inside the case keeps it compact. Unknown operators fall to `default`, the same null-for-invalid contract.',
+    }),
+    explainBack({
+      slug: 'explain-switch-break',
+      title: 'Explain it back: switch fall-through',
+      prompt: 'Explain what happens in a `switch` when a case body has no `break` or `return`, and when stacking cases on purpose is the right tool.',
+      rubric: [
+        ['falls-through', 'Says execution continues into the next case body until a `break`, a `return` or the end of the switch.'],
+        ['stacked-labels', 'Says stacked empty cases (`case "sat": case "sun":`) share one body, which is the deliberate use.'],
+      ],
+      model:
+        'Without break or return, a matched case keeps running into the next case bodies, so a later assignment can overwrite the right answer. The deliberate version is stacking empty case labels, like sat and sun, so several values share one body. When every case returns, no break is needed.',
+      explanation:
+        'Fall-through is the one switch behaviour that surprises people, so either return from every case or end every non-empty case with `break`. A ternary is the other tool from this lesson: an expression that picks one of two values.',
     }),
   ]
 );

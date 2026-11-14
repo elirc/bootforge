@@ -1,0 +1,145 @@
+{
+ "course": "react-patterns",
+ "generatedAt": "2026-11-14T14:26:01.003Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 303,
+ "mutable": 118,
+ "mutants": 476,
+ "killed": 467,
+ "survived": 9,
+ "exercisesWithSurvivors": 9,
+ "byClass": {
+  "constant-return": {
+   "generated": 48,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 17,
+   "survived": 8
+  },
+  "early-return-first": {
+   "generated": 32,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 139,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 181,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 17,
+   "survived": 1
+  },
+  "mutate-input": {
+   "generated": 16,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 23,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 3,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "react-patterns/boundaries-suspense/error-boundaries/render-boundaries": [
+   {
+    "class": "guard-order",
+    "description": "guard `node === null || node === false` and guard `typeof node === 'string'` swapped",
+    "line": 2,
+    "diff": "  export function renderWithBoundaries(node) {\n-   if (node === null || node === false) return [];\n-   if (typeof node === 'string') return [node];\n+   if (typeof node === 'string') return [node];\n+   if (node === null || node === false) return [];\n    const kids = (children) => (children ?? []).flatMap(renderWithBoundaries);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/boundaries-suspense/suspense-loading/create-resource": [
+   {
+    "class": "guard-order",
+    "description": "guard `status === 'pending'` and guard `status === 'error'` swapped",
+    "line": 10,
+    "diff": "      read() {\n-       if (status === 'pending') throw promise;\n-       if (status === 'error') throw result;\n+       if (status === 'error') throw result;\n+       if (status === 'pending') throw promise;\n        return result;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/boundaries-suspense/suspense-loading/resource-cache": [
+   {
+    "class": "guard-order",
+    "description": "guard `entry.status === 'pending'` and guard `entry.status === 'error'` swapped",
+    "line": 18,
+    "diff": "        const entry = load(key);\n-       if (entry.status === 'pending') throw entry.promise;\n-       if (entry.status === 'error') throw entry.result;\n+       if (entry.status === 'error') throw entry.result;\n+       if (entry.status === 'pending') throw entry.promise;\n        return entry.result;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/boundaries-suspense/suspense-loading/suspense-renderer": [
+   {
+    "class": "guard-order",
+    "description": "guard `node === null || node === false` and guard `typeof node === 'string'` swapped",
+    "line": 5,
+    "diff": "    function render(node) {\n-     if (node === null || node === false) return [];\n-     if (typeof node === 'string') return [node];\n+     if (typeof node === 'string') return [node];\n+     if (node === null || node === false) return [];\n      const kids = (children) => (children ?? []).flatMap(render);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/component-apis/controlled-uncontrolled/control-mode-warning": [
+   {
+    "class": "guard-order",
+    "description": "guard `was && !is` and guard `!was && is` swapped",
+    "line": 4,
+    "diff": "    const is = nextProps[name] !== undefined && nextProps[name] !== null;\n-   if (was && !is) return 'A component changed from controlled to uncontrolled: ' + name;\n-   if (!was && is) return 'A component changed from uncontrolled to controlled: ' + name;\n+   if (!was && is) return 'A component changed from uncontrolled to controlled: ' + name;\n+   if (was && !is) return 'A component changed from controlled to uncontrolled: ' + name;\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/context-providers/context-lookup/render-tree": [
+   {
+    "class": "guard-order",
+    "description": "guard `node === null || node === false` and guard `typeof node === 'string'` swapped",
+    "line": 2,
+    "diff": "  export function renderTree(node, stack = []) {\n-   if (node === null || node === false) return [];\n-   if (typeof node === 'string') return [node];\n+   if (typeof node === 'string') return [node];\n+   if (node === null || node === false) return [];\n    const renderChildren = (children, s) => (children ?? []).flatMap((c) => renderTree(c, s));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/hook-runtime/hook-slots/hook-order-check": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < n`",
+    "line": 6,
+    "diff": "      const n = Math.max(first.length, current.length);\n-     for (let i = 0; i < n; i++) {\n+     for (let i = 0; i <= n; i++) {\n        if (first[i] !== current[i]) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "react-patterns/render-performance/referential-equality/explain-renders": [
+   {
+    "class": "guard-order",
+    "description": "guard `Object.is(a, b)` and guard `typeof a === 'function' && typeof b === ` swapped",
+    "line": 2,
+    "diff": "  function deepEqual(a, b) {\n-   if (Object.is(a, b)) return true;\n-   if (typeof a === 'function' && typeof b === 'function') return a.name === b.name && String(a) === String(b);\n+   if (typeof a === 'function' && typeof b === 'function') return a.name === b.name && String(a) === String(b);\n+   if (Object.is(a, b)) return true;\n    if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-patterns/state-kinds/selectors/select-visible-todos": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.filter === 'active' && t.done` and guard `state.filter === 'done' && !t.done` swapped",
+    "line": 4,
+    "diff": "    return state.todos.filter((t) => {\n-     if (state.filter === 'active' && t.done) return false;\n-     if (state.filter === 'done' && !t.done) return false;\n+     if (state.filter === 'done' && !t.done) return false;\n+     if (state.filter === 'active' && t.done) return false;\n      return t.text.toLowerCase().includes(q);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 290
+}

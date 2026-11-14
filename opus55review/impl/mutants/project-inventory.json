@@ -1,0 +1,723 @@
+{
+ "course": "project-inventory",
+ "generatedAt": "2026-11-13T02:50:46.939Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 175,
+ "mutable": 74,
+ "mutants": 368,
+ "killed": 295,
+ "survived": 73,
+ "exercisesWithSurvivors": 34,
+ "byClass": {
+  "constant-return": {
+   "generated": 23,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 79,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 57,
+   "survived": 2
+  },
+  "compare-flip": {
+   "generated": 48,
+   "survived": 26
+  },
+  "off-by-one": {
+   "generated": 47,
+   "survived": 15
+  },
+  "early-return-first": {
+   "generated": 10,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 3,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 18,
+   "survived": 5
+  },
+  "sql-order-direction": {
+   "generated": 18,
+   "survived": 3
+  },
+  "no-transaction": {
+   "generated": 21,
+   "survived": 12
+  },
+  "sql-compare-flip": {
+   "generated": 19,
+   "survived": 3
+  },
+  "sql-drop-condition": {
+   "generated": 23,
+   "survived": 6
+  },
+  "guard-order": {
+   "generated": 2,
+   "survived": 1
+  }
+ },
+ "survivors": {
+  "project-inventory/alerts-io/csv-io/import-report": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `name.length > 120`",
+    "line": 75,
+    "diff": "    const name = typeof input.name === 'string' ? input.name.trim() : '';\n-   if (name.length < 1 || name.length > 120) errors.name = 'name must be 1-120 characters';\n+   if (name.length < 1 || name.length >= 120) errors.name = 'name must be 1-120 characters';\n    for (const f of ['unitCostCents', 'priceCents']) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `input[f] < 0`",
+    "line": 77,
+    "diff": "    for (const f of ['unitCostCents', 'priceCents']) {\n-     if (!Number.isInteger(input[f]) || input[f] < 0) errors[f] = 'must be whole cents >= 0';\n+     if (!Number.isInteger(input[f]) || input[f] < 1) errors[f] = 'must be whole cents >= 0';\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/alerts-io/csv-io/parse-count-sheet": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `s.length > 32`",
+    "line": 48,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length < 3 || s.length >= 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `row.length === 1`",
+    "line": 19,
+    "diff": "        field = '';\n-       if (!(row.length === 1 && row[0] === '')) rows.push(row);\n+       if (!(row.length === 0 && row[0] === '')) rows.push(row);\n        row = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "equality-flip",
+    "description": "`===` → `!==` in `text[i + 1] === '\\n'`",
+    "line": 21,
+    "diff": "        row = [];\n-       i += c === '\\r' && text[i + 1] === '\\n' ? 2 : 1;\n+       i += c === '\\r' && text[i + 1] !== '\\n' ? 2 : 1;\n        continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `s.length < 3`",
+    "line": 48,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length <= 3 || s.length > 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `text[i + 1]`",
+    "line": 21,
+    "diff": "        row = [];\n-       i += c === '\\r' && text[i + 1] === '\\n' ? 2 : 1;\n+       i += c === '\\r' && text[i + 0] === '\\n' ? 2 : 1;\n        continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/alerts-io/csv-io/parse-csv": [
+   {
+    "class": "equality-flip",
+    "description": "`===` → `!==` in `text[i + 1] === '\\n'`",
+    "line": 21,
+    "diff": "        row = [];\n-       i += c === '\\r' && text[i + 1] === '\\n' ? 2 : 1;\n+       i += c === '\\r' && text[i + 1] !== '\\n' ? 2 : 1;\n        continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `text[i + 1]`",
+    "line": 21,
+    "diff": "        row = [];\n-       i += c === '\\r' && text[i + 1] === '\\n' ? 2 : 1;\n+       i += c === '\\r' && text[i + 0] === '\\n' ? 2 : 1;\n        continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/alerts-io/low-stock/check-low-stock": [
+   {
+    "class": "sql-drop-condition",
+    "description": "SQL WHERE drops \"AND status = 'open'\"",
+    "line": 9,
+    "diff": "    if (isOpen && p.available > p.rp + margin) {\n-     db.prepare(\"UPDATE alerts SET status = 'resolved', resolved_at = ? WHERE product_id = ? AND status = 'open'\").run(now, productId);\n+     db.prepare(\"UPDATE alerts SET status = 'resolved', resolved_at = ? WHERE product_id = ?\").run(now, productId);\n      return 'resolved';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every seed row that fails this condition also fails the others (add a row that only this condition excludes)."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `p.available <= p.rp`",
+    "line": 4,
+    "diff": "    const isOpen = !!db.prepare(\"SELECT 1 FROM alerts WHERE product_id = ? AND status = 'open'\").get(productId);\n-   if (!isOpen && p.available <= p.rp) {\n+   if (!isOpen && p.available < p.rp) {\n      db.prepare(\"INSERT INTO alerts(product_id, status, level, opened_at) VALUES (?, 'open', ?, ?)\").run(productId, p.available, now);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/alerts-io/low-stock/evaluate-alert": [
+   {
+    "class": "guard-order",
+    "description": "guard `!isOpen && available <= reorderPoint` and guard `isOpen && available > reorderPoint + mar` swapped",
+    "line": 2,
+    "diff": "  export function evaluateAlert(isOpen, available, reorderPoint, margin) {\n-   if (!isOpen && available <= reorderPoint) return 'open';\n-   if (isOpen && available > reorderPoint + margin) return 'resolve';\n+   if (isOpen && available > reorderPoint + margin) return 'resolve';\n+   if (!isOpen && available <= reorderPoint) return 'open';\n    return 'none';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "project-inventory/alerts-io/low-stock/scan-alerts": [
+   {
+    "class": "sql-drop-condition",
+    "description": "SQL WHERE drops \"AND status = 'open'\"",
+    "line": 8,
+    "diff": "    const open = db.prepare(\"INSERT INTO alerts(product_id, status, level, opened_at) VALUES (?, 'open', ?, ?)\");\n-   const close = db.prepare(\"UPDATE alerts SET status = 'resolved', resolved_at = ? WHERE product_id = ? AND status = 'open'\");\n+   const close = db.prepare(\"UPDATE alerts SET status = 'resolved', resolved_at = ? WHERE product_id = ?\");\n    const out = { opened: [], resolved: [] };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every seed row that fails this condition also fails the others (add a row that only this condition excludes)."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `r.available <= r.rp`",
+    "line": 15,
+    "diff": "          if (r.isOpen) { close.run(now, r.id); out.resolved.push(r.sku); }\n-       } else if (!r.isOpen && r.available <= r.rp) {\n+       } else if (!r.isOpen && r.available < r.rp) {\n          open.run(r.id, r.available, now);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/alerts-io/low-stock/suggest-reorder": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `need <= 0`",
+    "line": 4,
+    "diff": "    const need = target - (available + onOrder);\n-   if (need <= 0) return 0;\n+   if (need <= 1) return 0;\n    return reorderQty > 0 ? Math.ceil(need / reorderQty) * reorderQty : need;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `need <= 0`",
+    "line": 4,
+    "diff": "    const need = target - (available + onOrder);\n-   if (need <= 0) return 0;\n+   if (need < 0) return 0;\n    return reorderQty > 0 ? Math.ceil(need / reorderQty) * reorderQty : need;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `reorderQty > 0`",
+    "line": 5,
+    "diff": "    if (need <= 0) return 0;\n-   return reorderQty > 0 ? Math.ceil(need / reorderQty) * reorderQty : need;\n+   return reorderQty > 1 ? Math.ceil(need / reorderQty) * reorderQty : need;\n  }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/catalog/catalog-schema/archive-product": [
+   {
+    "class": "off-by-one",
+    "description": "SQL `LIMIT 1 → 2`",
+    "line": 4,
+    "diff": "    if (!exists) return 'not_found';\n-   const used = db.prepare('SELECT 1 FROM stock_movements WHERE product_id = ? LIMIT 1').get(id);\n+   const used = db.prepare('SELECT 1 FROM stock_movements WHERE product_id = ? LIMIT 2').get(id);\n    if (used) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed data has no row past the limit."
+   }
+  ],
+  "project-inventory/catalog/catalog-schema/find-by-sku": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `s.length < 3`",
+    "line": 4,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length <= 3 || s.length > 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `s.length > 32`",
+    "line": 4,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length < 3 || s.length >= 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/catalog/product-model/apply-product-patch": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `name.length < 1`",
+    "line": 14,
+    "diff": "        const name = typeof v === 'string' ? v.trim() : '';\n-       if (name.length < 1 || name.length > 120) errors.name = 'name must be 1-120 characters';\n+       if (name.length <= 1 || name.length > 120) errors.name = 'name must be 1-120 characters';\n        else clean.name = name;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `name.length > 120`",
+    "line": 14,
+    "diff": "        const name = typeof v === 'string' ? v.trim() : '';\n-       if (name.length < 1 || name.length > 120) errors.name = 'name must be 1-120 characters';\n+       if (name.length < 1 || name.length >= 120) errors.name = 'name must be 1-120 characters';\n        else clean.name = name;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/catalog/product-model/normalize-sku": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `s.length > 32`",
+    "line": 4,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length < 3 || s.length >= 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `s.length < 3`",
+    "line": 4,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length <= 3 || s.length > 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/catalog/product-model/validate-product": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `s.length > 32`",
+    "line": 4,
+    "diff": "    const s = raw.trim().toUpperCase().replace(/[\\s_]+/g, '-');\n-   if (s.length < 3 || s.length > 32) return null;\n+   if (s.length < 3 || s.length >= 32) return null;\n    return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(s) ? s : null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/ledger/balances/apply-movement": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (5 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function applyMovement(db, productId, m, now) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(productId)) {\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'not_found' };\n  …\n      if (r.changes === 0) {\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'insufficient_stock', onHand };\n  …\n        .run(productId, m.kind, m.qty, m.unitCostCents, m.reason, m.ref, now);\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, onHand };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/ledger/balances/cycle-count": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    if (!Number.isInteger(counted) || counted < 0) return { ok: false, error: 'invalid_count' };\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      if (counted < level.reserved) {\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'below_reserved', reserved: level.reserved };\n  …\n      }\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, delta, movementId };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `counted < 0`",
+    "line": 2,
+    "diff": "  export function cycleCount(db, productId, counted, now) {\n-   if (!Number.isInteger(counted) || counted < 0) return { ok: false, error: 'invalid_count' };\n+   if (!Number.isInteger(counted) || counted <= 0) return { ok: false, error: 'invalid_count' };\n    db.exec('BEGIN');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `counted < 0`",
+    "line": 2,
+    "diff": "  export function cycleCount(db, productId, counted, now) {\n-   if (!Number.isInteger(counted) || counted < 0) return { ok: false, error: 'invalid_count' };\n+   if (!Number.isInteger(counted) || counted < 1) return { ok: false, error: 'invalid_count' };\n    db.exec('BEGIN');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `counted < level.reserved`",
+    "line": 7,
+    "diff": "      const level = db.prepare('SELECT on_hand, reserved FROM stock_levels WHERE product_id = ?').get(productId);\n-     if (counted < level.reserved) {\n+     if (counted <= level.reserved) {\n        db.exec('ROLLBACK');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/ledger/balances/receive-purchase-order": [
+   {
+    "class": "off-by-one",
+    "description": "SQL `LIMIT 1 → 2`",
+    "line": 4,
+    "diff": "    try {\n-     if (db.prepare('SELECT 1 FROM stock_movements WHERE ref = ? LIMIT 1').get(po.ref)) {\n+     if (db.prepare('SELECT 1 FROM stock_movements WHERE ref = ? LIMIT 2').get(po.ref)) {\n        db.exec('COMMIT');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed data has no row past the limit."
+   }
+  ],
+  "project-inventory/ledger/movements/record-movement": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (5 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function recordMovement(db, productId, m, now) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(productId)) {\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'not_found' };\n  …\n      if (current + m.qty < 0) {\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'insufficient_stock', onHand: current };\n  …\n        .run(productId, m.kind, m.qty, m.unitCostCents, m.reason, m.ref, now);\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, id: Number(r.lastInsertRowid), onHand: current + m.qty };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/ledger/movements/to-movement": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `input.unitCostCents < 0`",
+    "line": 14,
+    "diff": "    }\n-   if (kind === 'receive' && (!Number.isInteger(input.unitCostCents) || input.unitCostCents < 0)) {\n+   if (kind === 'receive' && (!Number.isInteger(input.unitCostCents) || input.unitCostCents <= 0)) {\n      errors.unitCostCents = 'receipts need a unit cost';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `qty <= 0`",
+    "line": 11,
+    "diff": "      if (reason === null) errors.reason = 'reason required for adjustments';\n-   } else if (!Number.isInteger(qty) || qty <= 0) {\n+   } else if (!Number.isInteger(qty) || qty < 0) {\n      errors.qty = 'must be a positive whole number';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `input.unitCostCents < 0`",
+    "line": 14,
+    "diff": "    }\n-   if (kind === 'receive' && (!Number.isInteger(input.unitCostCents) || input.unitCostCents < 0)) {\n+   if (kind === 'receive' && (!Number.isInteger(input.unitCostCents) || input.unitCostCents < 1)) {\n      errors.unitCostCents = 'receipts need a unit cost';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/reports-audit/audit-log/update-product-audited": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id DESC` removed",
+    "line": 4,
+    "diff": "  export function writeAudit(db, e) {\n-   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1').get();\n+   const last = db.prepare('SELECT hash FROM audit_log LIMIT 1').get();\n    const prev = last ? last.hash : '';",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-order-direction",
+    "description": "SQL sort reversed: `ORDER BY id ASC`",
+    "line": 4,
+    "diff": "  export function writeAudit(db, e) {\n-   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1').get();\n+   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id ASC LIMIT 1').get();\n    const prev = last ? last.hash : '';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the result has at most one row, or ties on the first key decide the order."
+   },
+   {
+    "class": "off-by-one",
+    "description": "SQL `LIMIT 1 → 2`",
+    "line": 4,
+    "diff": "  export function writeAudit(db, e) {\n-   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1').get();\n+   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 2').get();\n    const prev = last ? last.hash : '';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed data has no row past the limit."
+   }
+  ],
+  "project-inventory/reports-audit/audit-log/verify-chain": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 4,
+    "diff": "  export function verifyChain(db) {\n-   const rows = db.prepare('SELECT * FROM audit_log ORDER BY id').all();\n+   const rows = db.prepare('SELECT * FROM audit_log').all();\n    let prev = '';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "project-inventory/reports-audit/audit-log/write-audit": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id DESC` removed",
+    "line": 4,
+    "diff": "  export function writeAudit(db, e) {\n-   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1').get();\n+   const last = db.prepare('SELECT hash FROM audit_log LIMIT 1').get();\n    const prev = last ? last.hash : '';",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-order-direction",
+    "description": "SQL sort reversed: `ORDER BY id ASC`",
+    "line": 4,
+    "diff": "  export function writeAudit(db, e) {\n-   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1').get();\n+   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id ASC LIMIT 1').get();\n    const prev = last ? last.hash : '';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the result has at most one row, or ties on the first key decide the order."
+   },
+   {
+    "class": "off-by-one",
+    "description": "SQL `LIMIT 1 → 2`",
+    "line": 4,
+    "diff": "  export function writeAudit(db, e) {\n-   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1').get();\n+   const last = db.prepare('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 2').get();\n    const prev = last ? last.hash : '';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed data has no row past the limit."
+   }
+  ],
+  "project-inventory/reports-audit/reports/abc-classify": [
+   {
+    "class": "sql-compare-flip",
+    "description": "SQL `>= → >`",
+    "line": 4,
+    "diff": "      FROM products p\n-     LEFT JOIN stock_movements m ON m.product_id = p.id AND m.kind = 'ship' AND m.at >= ? AND m.at < ?\n+     LEFT JOIN stock_movements m ON m.product_id = p.id AND m.kind = 'ship' AND m.at > ? AND m.at < ?\n      WHERE p.active = 1",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no seed row sits exactly on the boundary value."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `share < 0.95`",
+    "line": 14,
+    "diff": "        const share = before / total;\n-       cls = share < 0.8 ? 'A' : share < 0.95 ? 'B' : 'C';\n+       cls = share < 0.8 ? 'A' : share <= 0.95 ? 'B' : 'C';\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `r.valueCents > 0`",
+    "line": 12,
+    "diff": "      let cls = 'C';\n-     if (r.valueCents > 0) {\n+     if (r.valueCents > 1) {\n        const share = before / total;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `share < 0.8`",
+    "line": 14,
+    "diff": "        const share = before / total;\n-       cls = share < 0.8 ? 'A' : share < 0.95 ? 'B' : 'C';\n+       cls = share <= 0.8 ? 'A' : share < 0.95 ? 'B' : 'C';\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/reports-audit/reports/fifo-consume": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `need > 0`",
+    "line": 11,
+    "diff": "    }\n-   if (need > 0) throw new Error('insufficient layers');\n+   if (need > 1) throw new Error('insufficient layers');\n    return { costCents: cost, layers: left };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/reports-audit/reports/fifo-valuation": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `m.qty > 0`",
+    "line": 5,
+    "diff": "    for (const m of movements) {\n-     if (m.qty > 0) {\n+     if (m.qty >= 0) {\n        layers.push({ qty: m.qty, costCents: m.unitCostCents });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `l.qty > take`",
+    "line": 16,
+    "diff": "        need -= take;\n-       if (l.qty > take) left.push({ qty: l.qty - take, costCents: l.costCents });\n+       if (l.qty >= take) left.push({ qty: l.qty - take, costCents: l.costCents });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/reports-audit/reports/weighted-average-cost": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `onHand <= 0`",
+    "line": 2,
+    "diff": "  export function weightedAverageCost(onHand, avgCostCents, receivedQty, receivedCostCents) {\n-   if (onHand <= 0) return receivedCostCents;\n+   if (onHand < 0) return receivedCostCents;\n    return Math.round((onHand * avgCostCents + receivedQty * receivedCostCents) / (onHand + receivedQty));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `onHand <= 0`",
+    "line": 2,
+    "diff": "  export function weightedAverageCost(onHand, avgCostCents, receivedQty, receivedCostCents) {\n-   if (onHand <= 0) return receivedCostCents;\n+   if (onHand <= 1) return receivedCostCents;\n    return Math.round((onHand * avgCostCents + receivedQty * receivedCostCents) / (onHand + receivedQty));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "project-inventory/reservations/fulfillment/cancel-order": [
+   {
+    "class": "sql-drop-condition",
+    "description": "SQL WHERE drops \"AND status = 'held'\"",
+    "line": 7,
+    "diff": "      for (const r of held) {\n-       db.prepare(\"UPDATE reservations SET status = 'released' WHERE id = ? AND status = 'held'\").run(r.id);\n+       db.prepare(\"UPDATE reservations SET status = 'released' WHERE id = ?\").run(r.id);\n        db.prepare('UPDATE stock_levels SET reserved = reserved - ? WHERE product_id = ?').run(r.qty, r.product_id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every seed row that fails this condition also fails the others (add a row that only this condition excludes)."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (3 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    const out = { released: 0, units: 0 };\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      }\n-     db.exec('COMMIT');\n+     ;\n    } catch (err) {\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/reservations/fulfillment/expire-holds": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (3 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 6,
+    "diff": "    const ids = [];\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      }\n-     db.exec('COMMIT');\n+     ;\n    } catch (err) {\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/reservations/fulfillment/fulfill": [
+   {
+    "class": "sql-drop-condition",
+    "description": "SQL WHERE drops \"AND status = 'held'\"",
+    "line": 10,
+    "diff": "      if (error) { db.exec('ROLLBACK'); return { ok: false, error }; }\n-     db.prepare(\"UPDATE reservations SET status = 'fulfilled' WHERE id = ? AND status = 'held'\").run(reservationId);\n+     db.prepare(\"UPDATE reservations SET status = 'fulfilled' WHERE id = ?\").run(reservationId);\n      db.prepare('UPDATE stock_levels SET on_hand = on_hand - ?, reserved = reserved - ? WHERE product_id = ?').run(res.qty, res.qty, res.product_id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every seed row that fails this condition also fails the others (add a row that only this condition excludes)."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function fulfill(db, reservationId, now) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      else if (res.expires_at <= now) error = 'expired';\n-     if (error) { db.exec('ROLLBACK'); return { ok: false, error }; }\n+     if (error) { ; return { ok: false, error }; }\n      db.prepare(\"UPDATE reservations SET status = 'fulfilled' WHERE id = ? AND status = 'held'\").run(reservationId);\n  …\n        .run(res.product_id, -res.qty, res.order_ref, now).lastInsertRowid);\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, movementId };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/reservations/fulfillment/partial-fulfill": [
+   {
+    "class": "sql-drop-condition",
+    "description": "SQL WHERE drops \"AND status = 'held'\"",
+    "line": 11,
+    "diff": "      if (error) { db.exec('ROLLBACK'); return { ok: false, error }; }\n-     db.prepare(\"UPDATE reservations SET status = 'fulfilled', qty = ? WHERE id = ? AND status = 'held'\").run(qty, reservationId);\n+     db.prepare(\"UPDATE reservations SET status = 'fulfilled', qty = ? WHERE id = ?\").run(qty, reservationId);\n      db.prepare('UPDATE stock_levels SET on_hand = on_hand - ?, reserved = reserved - ? WHERE product_id = ?').run(qty, res.qty, res.product_id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every seed row that fails this condition also fails the others (add a row that only this condition excludes)."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function partialFulfill(db, reservationId, qty, now) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      else if (!Number.isInteger(qty) || qty < 1 || qty > res.qty) error = 'invalid_qty';\n-     if (error) { db.exec('ROLLBACK'); return { ok: false, error }; }\n+     if (error) { ; return { ok: false, error }; }\n      db.prepare(\"UPDATE reservations SET status = 'fulfilled', qty = ? WHERE id = ? AND status = 'held'\").run(qty, reservationId);\n  …\n      db.prepare(\"INSERT INTO stock_movements(product_id, kind, qty, ref, at) VALUES (?, 'ship', ?, ?, ?)\").run(res.product_id, -qty, res.order_ref, now);\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, shipped: qty, released: res.qty - qty };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `qty < 1`",
+    "line": 9,
+    "diff": "      else if (res.expires_at <= now) error = 'expired';\n-     else if (!Number.isInteger(qty) || qty < 1 || qty > res.qty) error = 'invalid_qty';\n+     else if (!Number.isInteger(qty) || qty <= 1 || qty > res.qty) error = 'invalid_qty';\n      if (error) { db.exec('ROLLBACK'); return { ok: false, error }; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/reservations/fulfillment/release": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (5 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function release(db, reservationId) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      const res = db.prepare('SELECT product_id, qty FROM reservations WHERE id = ?').get(reservationId);\n-     if (!res) { db.exec('ROLLBACK'); return 'not_found'; }\n+     if (!res) { ; return 'not_found'; }\n      const r = db.prepare(\"UPDATE reservations SET status = 'released' WHERE id = ? AND status = 'held'\").run(reservationId);\n  …\n      const r = db.prepare(\"UPDATE reservations SET status = 'released' WHERE id = ? AND status = 'held'\").run(reservationId);\n-     if (r.changes === 0) { db.exec('ROLLBACK'); return 'not_held'; }\n+     if (r.changes === 0) { ; return 'not_held'; }\n      db.prepare('UPDATE stock_levels SET reserved = reserved - ? WHERE product_id = ?').run(res.qty, res.product_id);\n  …\n      db.prepare('UPDATE stock_levels SET reserved = reserved - ? WHERE product_id = ?').run(res.qty, res.product_id);\n-     db.exec('COMMIT');\n+     ;\n      return 'released';\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/reservations/fulfillment/ship-order": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY product_id` removed",
+    "line": 4,
+    "diff": "    try {\n-     const all = db.prepare('SELECT * FROM reservations WHERE order_ref = ? ORDER BY product_id').all(orderRef);\n+     const all = db.prepare('SELECT * FROM reservations WHERE order_ref = ?').all(orderRef);\n      const held = all.filter((r) => r.status === 'held');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-drop-condition",
+    "description": "SQL WHERE drops \"AND status = 'held'\"",
+    "line": 17,
+    "diff": "      for (const r of held) {\n-       db.prepare(\"UPDATE reservations SET status = 'fulfilled' WHERE id = ? AND status = 'held'\").run(r.id);\n+       db.prepare(\"UPDATE reservations SET status = 'fulfilled' WHERE id = ?\").run(r.id);\n        db.prepare('UPDATE stock_levels SET on_hand = on_hand - ?, reserved = reserved - ? WHERE product_id = ?').run(r.qty, r.qty, r.product_id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when every seed row that fails this condition also fails the others (add a row that only this condition excludes)."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function shipOrder(db, orderRef, now) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      }\n-     if (result) { db.exec('ROLLBACK'); return result; }\n+     if (result) { ; return result; }\n      let shipped = 0;\n  …\n      }\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, duplicate: false, shipped };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "sql-order-direction",
+    "description": "SQL sort reversed: `ORDER BY product_id DESC`",
+    "line": 4,
+    "diff": "    try {\n-     const all = db.prepare('SELECT * FROM reservations WHERE order_ref = ? ORDER BY product_id').all(orderRef);\n+     const all = db.prepare('SELECT * FROM reservations WHERE order_ref = ? ORDER BY product_id DESC').all(orderRef);\n      const held = all.filter((r) => r.status === 'held');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the result has at most one row, or ties on the first key decide the order."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `r.expires_at <= now`",
+    "line": 11,
+    "diff": "      } else {\n-       const late = held.find((r) => r.expires_at <= now);\n+       const late = held.find((r) => r.expires_at < now);\n        if (late) result = { ok: false, error: 'expired', productId: late.product_id };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/reservations/reserving/reserve": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: 'invalid_qty' };\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n        const lv = db.prepare('SELECT on_hand - reserved AS free FROM stock_levels WHERE product_id = ?').get(productId);\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'insufficient_stock', available: lv ? lv.free : 0 };\n  …\n        .run(orderRef, productId, qty, now + ttlMs, now).lastInsertRowid);\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, id };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ],
+  "project-inventory/reservations/reserving/reserve-idempotent": [
+   {
+    "class": "sql-compare-flip",
+    "description": "SQL `>= → >`",
+    "line": 10,
+    "diff": "      }\n-     const r = db.prepare('UPDATE stock_levels SET reserved = reserved + ? WHERE product_id = ? AND on_hand - reserved >= ?').run(qty, productId, qty);\n+     const r = db.prepare('UPDATE stock_levels SET reserved = reserved + ? WHERE product_id = ? AND on_hand - reserved > ?').run(qty, productId, qty);\n      if (r.changes === 0) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no seed row sits exactly on the boundary value."
+   },
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (5 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 3,
+    "diff": "    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: 'invalid_qty' };\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      if (existing) {\n-       db.exec('ROLLBACK');\n+       ;\n        return existing.qty === qty ? { ok: true, id: existing.id, duplicate: true } : { ok: false, error: 'idempotency_conflict' };\n  …\n        const lv = db.prepare('SELECT on_hand - reserved AS free FROM stock_levels WHERE product_id = ?').get(productId);\n-       db.exec('ROLLBACK');\n+       ;\n        return { ok: false, error: 'insufficient_stock', available: lv ? lv.free : 0 };\n  …\n        .run(orderRef, productId, qty, now + ttlMs, now).lastInsertRowid);\n-     db.exec('COMMIT');\n+     ;\n      return { ok: true, id, duplicate: false };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `qty <= 0`",
+    "line": 2,
+    "diff": "  export function reserveIdempotent(db, { orderRef, productId, qty, now, ttlMs }) {\n-   if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: 'invalid_qty' };\n+   if (!Number.isInteger(qty) || qty < 0) return { ok: false, error: 'invalid_qty' };\n    db.exec('BEGIN');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/reservations/reserving/reserve-order": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 10,
+    "diff": "    try {\n-     const existing = db.prepare('SELECT id FROM reservations WHERE order_ref = ? ORDER BY id').all(orderRef).map((r) => r.id);\n+     const existing = db.prepare('SELECT id FROM reservations WHERE order_ref = ?').all(orderRef).map((r) => r.id);\n      if (existing.length) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-compare-flip",
+    "description": "SQL `>= → >`",
+    "line": 6,
+    "diff": "    const items = [...merged].sort((a, b) => a[0] - b[0]);\n-   const bump = db.prepare('UPDATE stock_levels SET reserved = reserved + ? WHERE product_id = ? AND on_hand - reserved >= ?');\n+   const bump = db.prepare('UPDATE stock_levels SET reserved = reserved + ? WHERE product_id = ? AND on_hand - reserved > ?');\n    const insert = db.prepare('INSERT INTO reservations(order_ref, product_id, qty, expires_at, created_at) VALUES (?, ?, ?, ?, ?)');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no seed row sits exactly on the boundary value."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `l.qty <= 0`",
+    "line": 2,
+    "diff": "  export function reserveOrder(db, orderRef, lines, now, ttlMs) {\n-   if (lines.some((l) => !Number.isInteger(l.qty) || l.qty <= 0)) return { ok: false, error: 'invalid_qty' };\n+   if (lines.some((l) => !Number.isInteger(l.qty) || l.qty < 0)) return { ok: false, error: 'invalid_qty' };\n    const merged = new Map();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "project-inventory/reservations/reserving/reserve-with-backorder": [
+   {
+    "class": "no-transaction",
+    "description": "transaction removed (4 BEGIN/COMMIT/ROLLBACK statements)",
+    "line": 2,
+    "diff": "  export function reserveWithBackorder(db, { orderRef, productId, qty, now, ttlMs }) {\n-   db.exec('BEGIN');\n+   ;\n    try {\n  …\n      if (take === 0) {\n-       db.exec('ROLLBACK');\n+       ;\n        return { reserved: 0, backordered: qty, id: null };\n  …\n        .run(orderRef, productId, take, now + ttlMs, now).lastInsertRowid);\n-     db.exec('COMMIT');\n+     ;\n      return { reserved: take, backordered: qty - take, id };\n  …\n    } catch (err) {\n-     db.exec('ROLLBACK');\n+     ;\n      throw err;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives unless a test makes a later write fail and checks that the earlier writes were rolled back."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 158
+}

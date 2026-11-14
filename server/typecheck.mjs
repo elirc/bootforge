@@ -56,11 +56,21 @@ function send(payload) {
 
 /**
  * Type-check one learner file (strict). Diagnostics are 1-based.
- * @param {{ code: string, typeTests?: string, jsx?: boolean }} input
+ * @param {{ code: string, typeTests?: string, jsx?: boolean, dom?: boolean }} input  dom: browser globals for a .ts file (env: 'dom')
  * @returns {Promise<{ file: 'solution'|'typeTests'|'options', line: number, column: number, code: number, message: string, label?: string }[]>}
  */
-export function typecheck({ code, typeTests, jsx = false }) {
-  return send({ code: String(code), typeTests: typeTests ? String(typeTests) : undefined, jsx: Boolean(jsx) });
+export function typecheck({ code, typeTests, jsx = false, dom = false }) {
+  return send({ code: String(code), typeTests: typeTests ? String(typeTests) : undefined, jsx: Boolean(jsx), dom: Boolean(dom) });
+}
+
+/**
+ * Check learner code against source rules (`forbid`, `structure`) from its syntax tree, in the worker
+ * (TypeScript stays off the Express thread). See analyzeCode in typecheck-worker.mjs.
+ * @param {{ code: string, language: string, forbid?: string[], structure?: object }} input
+ * @returns {Promise<{ forbid: { rule: string, line: number, text: string }[], structure: { rule: string, name: string, pass: boolean, message?: string }[] }>}
+ */
+export function analyzeSource({ code, language, forbid, structure }) {
+  return send({ type: 'analyze', code: String(code), language, forbid: forbid ?? [], structure });
 }
 
 /** Start the worker and parse the libs ahead of the first real check (optional). */

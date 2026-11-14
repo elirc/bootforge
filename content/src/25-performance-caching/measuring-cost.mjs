@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, code } from '../_lib.mjs';
 import { COUNTED, ASYNC, drills, starter } from './_perf.mjs';
+import { finish } from './reinforce.mjs';
 
 const C = 'performance-caching/measuring-cost';
 
@@ -38,13 +39,23 @@ Line by line: both versions loop once over \`items\`. In \`uniqueSlow\`, each it
 
 Many exercises in this course give your function a **counted array**: a Proxy that counts every \`arr[i]\` read. Array methods and \`for...of\` read each element once, so a linear solution reads each element a small constant number of times. A quadratic one blows through the read budget.
 
+### Reading big-O in three rules
+
+Big-O describes how the operation count **grows** with the input size n, so constants and smaller terms drop out: \`3n + 10\` is O(n).
+
+1. **Nested loops multiply their counts.** n orders × m SKUs is n·m. It is quadratic only when the inner count also grows with the input. An inner loop over a fixed 3 currencies keeps the whole thing O(n).
+2. **Halving gives a logarithm.** A loop that halves its range each pass (binary search, a B-tree index) runs about log2(n) times: 20 passes for a million items.
+3. **Rank the shapes:** O(1) < O(log n) < O(n) < O(n log n) < O(n²). At n = 1,000,000 that is 1, 20, a million, 20 million and a trillion steps.
+
+A quick estimate turns this into a decision: 50,000 rows × 20,000 SKUs is 10^9 comparisons, about 10 seconds at 10^8 simple steps per second. A Set built once makes it about a millisecond.
+
 ### Common mistakes
 
 - **Treating a method call as one step.** \`arr.includes(x)\` is a loop, and so are \`indexOf\`, \`find\`, \`findIndex\` and \`splice\`.
 - **Copying in a reduce.** \`reduce((acc, x) => [...acc, x], [])\` copies the whole accumulator on every step, which is O(n²) total. Push into one array instead.
 - **Optimizing the wrong loop.** Build the lookup structure (Set or Map) **once**, outside the loop, not inside it.
 `,
-  [
+  finish('measuring-cost/accidental-quadratic', [
     quiz({
       slug: 'quiz-hidden-loop',
       prompt: '`ids.filter((id) => blocked.includes(id))` runs with `n` ids and `m` blocked ids. Roughly how many comparisons can it make?',
@@ -58,10 +69,10 @@ Many exercises in this course give your function a **counted array**: a Proxy th
       slug: 'quiz-reduce-spread',
       prompt: 'Why is `items.reduce((acc, x) => [...acc, x], [])` quadratic for large arrays?',
       options: [
-        'Each step copies the entire accumulator into a new array, so the total copying is 0 + 1 + … + (n−1)',
-        'reduce itself always runs in O(n²)',
-        'Spread syntax is evaluated twice per step',
-        'It is not quadratic. Spread is free because the engine shares memory.',
+        'Each step copies the whole accumulator, so copies total 0 + 1 + … + (n−1)',
+        'reduce calls its callback twice per element when given an initial value, so steps double into n²',
+        'Arrays created inside the callback are not collected until reduce returns, so memory grows as n²',
+        'It is not quadratic: engines share the old array\'s memory, so each spread is a constant-time append',
       ],
       answer: 0,
       hints: ["How many elements does step k copy into the new array?"],
@@ -121,6 +132,7 @@ Many exercises in this course give your function a **counted array**: a Proxy th
           tests: [
             { name: 'keeps first occurrences in order', code: COUNTED + "assert.equal(typeof mod.uniqueOrdered, 'function', 'export uniqueOrdered'); assert.deepStrictEqual(mod.uniqueOrdered([3, 1, 3, 2, 1]), [3, 1, 2]);" },
             { name: 'distinguishes 1 from "1"', code: "assert.deepStrictEqual(mod.uniqueOrdered([1, '1', 1]), [1, '1']);" },
+            { name: 'returns a new array and leaves the input alone', code: 'const input = Object.freeze([2, 1, 2]); const out = mod.uniqueOrdered(input); assert.deepStrictEqual(out, [2, 1]); assert.notEqual(out, input);' },
             { name: 'stays linear on 2000 distinct values', code: COUNTED + 'const raw = Array.from({ length: 2000 }, (_, i) => i); const [arr, box] = counted(raw); const out = mod.uniqueOrdered(arr); assert.equal(out.length, 2000); assert.ok(box.reads <= 6000, "read " + box.reads + " elements; a linear solution reads about 2000");' },
           ],
           hints: ['Keep a Set of values already emitted.', 'Push a value only the first time the Set does not have it.'],
@@ -275,20 +287,20 @@ Many exercises in this course give your function a **counted array**: a Proxy th
         'This is the core of every sync job, from infrastructure planners to list renderers: diff the state you have against the state you want. The naive version calls `current.find` for each desired record and `desired.some` for each current one, which is quadratic and stalls on a 50,000-row import. Indexing current by id once and collecting desired ids in a Set makes every question O(1), so the job is a few linear passes. Comparing key counts as well as values catches fields that were added or removed, not just changed.',
       skills: ['complexity', 'data-transformation'],
     }),
-  ]
+  ])
 );
 
 // ---------- Lesson: indexing-batching ----------
 
 const indexingBatching = lesson(
   'indexing-batching',
-  'Indexes and Batching N+1 Lookups',
+  'Indexes and N+1 Lookups',
   `
-## Build the index once, then look up for free
+**Retrieve from courses 2 and 4:** index records by id in a Map once instead of calling \`find\` inside a loop ([lookup tables](/lesson/arrays-objects/data-shaping/lookup-tables)), and start independent calls together with \`Promise.all\` ([parallel vs sequential](/lesson/async-js/patterns/parallel-vs-sequential)). The first two items check both; this lesson applies them across the network, where the cost is round trips.
 
-Joining two collections ("give every post its author") is where hidden loops hurt most. \`users.find((u) => u.id === post.authorId)\` inside \`posts.map\` is O(posts × users). The fix is an **index**: one pass that builds a \`Map\` from key to record, after which every lookup is O(1).
+## The same hidden loop, one level up
 
-The same shape appears one level up, across the network. If rendering 50 posts calls \`await getUser(id)\` once per post, you make **1 query for the posts plus N queries for authors**. This is the infamous **N+1** problem. Each round trip costs milliseconds no matter how small it is, so 51 sequential round trips can take longer than everything else on the page. The fix is **batching**: collect the unique ids and fetch them in one call.
+If rendering 50 posts calls \`await getUser(id)\` once per post, you make **1 query for the posts plus N queries for authors**. This is the infamous **N+1** problem. Each round trip costs milliseconds no matter how small it is, so 51 sequential round trips can take longer than everything else on the page. The fix is **batching**: collect the unique ids and fetch them in one call.
 
 \`\`\`js
 async function withAuthors(posts, loadUsers) {
@@ -309,7 +321,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
 - **Batching but not de-duplicating.** Sending \`[7, 7, 7]\` to the database wastes work and may return duplicate rows.
 - **Assuming the batch returns rows in request order.** Databases do not promise that. Index the results by id rather than zipping them by position.
 `,
-  [
+  finish('measuring-cost/indexing-batching', [
     quiz({
       slug: 'quiz-n-plus-one',
       prompt: 'A page loads 40 orders with one query, then awaits `getCustomer(order.customerId)` inside a loop. The orders belong to 12 distinct customers. How many round trips are there, and how many with batching plus de-duplication?',
@@ -323,10 +335,10 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
       slug: 'quiz-map-index',
       prompt: 'You index records by id with `const idx = {}; idx[rec.id] = rec;`. Some ids are numbers and some are numeric strings. What problem can a `Map` avoid here?',
       options: [
-        'Object keys are coerced to strings, so 1 and "1" collide. Map keeps key types distinct.',
-        'Objects cannot hold more than 1,000 keys',
-        'Map lookups are always exactly twice as fast',
-        'Objects lose their keys when the record is mutated',
+        'Object keys become strings, so 1 and "1" share a slot; Map keeps them apart',
+        'Plain objects slow down sharply past about 1,000 keys, while a Map stays constant time',
+        'Map lookups are always exactly twice as fast, because a Map skips the prototype chain',
+        'An object loses its keys when a record stored in it is mutated, while a Map copies each value',
       ],
       answer: 0,
       hints: ["What type does a plain object turn every key into?"],
@@ -411,6 +423,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
           tests: [
             { name: 'joins names', code: "assert.equal(typeof mod.attachAuthors, 'function', 'export attachAuthors'); const out = mod.attachAuthors([{ id: 10, authorId: 2 }, { id: 11, authorId: 9 }], [{ id: 2, name: 'Bo' }]); assert.deepStrictEqual(out, [{ id: 10, authorId: 2, author: 'Bo' }, { id: 11, authorId: 9, author: null }]);" },
             { name: 'does not mutate posts', code: "const posts = [{ id: 1, authorId: 1 }]; mod.attachAuthors(posts, [{ id: 1, name: 'A' }]); assert.equal('author' in posts[0], false);" },
+            { name: 'works on frozen inputs', code: "const users = Object.freeze([Object.freeze({ id: 1, name: 'A' })]); const posts = Object.freeze([Object.freeze({ id: 5, authorId: 1 })]); assert.deepStrictEqual(mod.attachAuthors(posts, users), [{ id: 5, authorId: 1, author: 'A' }]);" },
             { name: 'users indexed once', code: COUNTED + "const [users, box] = counted(Array.from({ length: 1000 }, (_, i) => ({ id: i, name: 'u' + i }))); const posts = Array.from({ length: 1000 }, (_, i) => ({ id: i, authorId: 999 - i })); const out = mod.attachAuthors(posts, users); assert.equal(out[0].author, 'u999'); assert.ok(box.reads <= 3000, 'read users ' + box.reads + ' times'); " },
           ],
           hints: ['`new Map(users.map((u) => [u.id, u]))` builds the index.', 'Spread each post into a new object and add `author`.'],
@@ -419,12 +432,13 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
         {
           slug: 'latest-by-id',
           title: 'Latest version per id',
-          prompt: 'Export `latestById(events)`. Events look like `{ id, version, ... }`. Return an array with the event that has the highest `version` for each id, ordered by the first time each id appeared in the input. It must be linear.',
+          prompt: 'Export `latestById(events)`. Events look like `{ id, version, ... }`. Return an array with the event that has the highest `version` for each id (on a tie, keep the earlier event), ordered by the first time each id appeared in the input. It must be linear.',
           starter: starter('latestById(events)'),
           sol: 'export function latestById(events) {\n  const best = new Map();\n  for (const e of events) {\n    const cur = best.get(e.id);\n    if (!cur || e.version > cur.version) best.set(e.id, e);\n  }\n  return [...best.values()];\n}',
           tests: [
             { name: 'keeps highest version', code: "assert.equal(typeof mod.latestById, 'function', 'export latestById'); const out = mod.latestById([{ id: 'a', version: 1 }, { id: 'b', version: 4 }, { id: 'a', version: 3 }, { id: 'b', version: 2 }]); assert.deepStrictEqual(out, [{ id: 'a', version: 3 }, { id: 'b', version: 4 }]);" },
             { name: 'first-seen id order even when replaced', code: "const out = mod.latestById([{ id: 2, version: 1 }, { id: 1, version: 1 }, { id: 2, version: 9 }]); assert.deepStrictEqual(out.map((e) => e.id), [2, 1]);" },
+            { name: 'a tie keeps the earlier event', code: "const out = mod.latestById([{ id: 'a', version: 2, src: 'first' }, { id: 'a', version: 2, src: 'replay' }]); assert.deepStrictEqual(out, [{ id: 'a', version: 2, src: 'first' }]);" },
             { name: 'linear', code: COUNTED + "const [arr, box] = counted(Array.from({ length: 1500 }, (_, i) => ({ id: i % 50, version: i }))); const out = mod.latestById(arr); assert.equal(out.length, 50); assert.equal(out[0].version, 1450); assert.ok(box.reads <= 4500, 'read ' + box.reads);" },
           ],
           hints: ['A Map from id to the best event so far.', 'Setting an existing Map key replaces the value but keeps its original position.'],
@@ -460,6 +474,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
           sol: 'export async function loadInChunks(ids, loadMany, size) {\n  const unique = [...new Set(ids)];\n  const out = new Map();\n  for (let i = 0; i < unique.length; i += size) {\n    const rows = await loadMany(unique.slice(i, i + size));\n    for (const r of rows) out.set(r.id, r);\n  }\n  return out;\n}',
           tests: [
             { name: 'chunks unique ids', code: "assert.equal(typeof mod.loadInChunks, 'function', 'export loadInChunks'); const calls = []; const m = await mod.loadInChunks([1, 2, 1, 3, 4, 5, 2], async (ids) => { calls.push(ids); return ids.map((id) => ({ id, v: id * 10 })); }, 2); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]); assert.equal(m.get(5).v, 50); assert.equal(m.size, 5);" },
+            { name: 'an exact multiple of the size makes no empty call', code: "const calls = []; const m = await mod.loadInChunks([1, 2, 3, 4], async (ids) => { calls.push(ids); return ids.map((id) => ({ id })); }, 2); assert.deepStrictEqual(calls, [[1, 2], [3, 4]]); assert.equal(m.size, 4);" },
             { name: 'sequential, never overlapping', code: ASYNC + "let active = 0; let maxActive = 0; await mod.loadInChunks([1, 2, 3, 4], async (ids) => { active++; maxActive = Math.max(maxActive, active); await flush(); active--; return ids.map((id) => ({ id })); }, 1); assert.equal(maxActive, 1, 'await each chunk before the next');" },
           ],
           hints: ['Step i by size and slice.', 'await inside a for loop runs the chunks one after another.'],
@@ -557,7 +572,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
         'This is the trick behind DataLoader, which GraphQL servers use to kill N+1 queries without restructuring resolver code. Each resolver still calls `load(id)` as if fetching one row, but every load made in the same tick lands in one batch. Deferring dispatch by a single microtask is the key move: all synchronous code in the current turn gets a chance to add keys first. Detaching the batch before dispatch keeps a later tick from mutating a batch that is already in flight. The length check turns a silent misalignment (the wrong user attached to a post) into a loud error.',
       skills: ['async-control-flow', 'complexity'],
     }),
-  ]
+  ])
 );
 
 export default module_('measuring-cost', 'Measuring Cost', [accidentalQuadratic, indexingBatching]);

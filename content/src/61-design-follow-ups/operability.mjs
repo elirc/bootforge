@@ -1,4 +1,4 @@
-import { lesson, module_, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
+import { lesson, module_, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, branchEx, retrieve, code } from '../_lib.mjs';
 import { ref, S, sol, rubric } from './_fu.mjs';
 
 const M = 'operability';
@@ -209,6 +209,8 @@ const signals = lesson('signals-for-a-design', '"What would you monitor?" SLIs a
 
 **What you already know.** Course 29 taught percentiles, error budgets and burn-rate alerts, and course 40 observed job queues. This lesson is about choosing signals for a specific design and routing them; burn rates arrive here as inputs.
 
+**Recap.** For any queue in the design, the age of the oldest waiting job, not the queue's depth, tells you that users are waiting ([job observability](/lesson/background-jobs/outbox-observability/job-observability)). The first item retrieves it.
+
 ### Worked example: a checkout funnel
 
 \`\`\`js
@@ -230,10 +232,10 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
 
 | a mid answer says... | a senior answer adds... |
 |---|---|
-| "CPU, memory, error rate, latency." | A journey SLI that measures the user's goal end to end. |
+| "An availability and latency SLO on the checkout API." | A journey SLI that measures the user's goal end to end. |
 | "Alert when errors go up." | A business-metric alert versus the same hour last week, with a floor for quiet hours. |
-| "Page on high CPU." | Pages only on user-facing symptoms or imminent causes; tickets for the rest. |
-| More alerts means safer. | Measures alert precision and recall, and removes noisy pages. |
+| "Page when the error rate passes 1%." | Pages only on user-facing symptoms burning budget fast, or causes due within the hour; tickets for the rest. |
+| "Alert on every dependency we have." | Measures alert precision and recall, and removes noisy pages. |
 
 ### Common mistakes
 
@@ -242,13 +244,29 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
 - Two pages for one problem (the symptom and its cause).
 - No signal for "everything returns 200 but nobody can buy".
 `, [
+  retrieve('background-jobs/outbox-observability/watch-oldest-age', quiz({
+    slug: 'retrieve-queue-age',
+    title: 'Retrieve: is anyone waiting?',
+    tier: 'core',
+    prompt: 'The receipt-email queue is part of your design. Which signal tells you that customers are waiting for their receipts?',
+    options: [
+      'The number of jobs in the queue, alerting when it passes 10,000 jobs',
+      'The age of the oldest unprocessed job, alerting past a few minutes',
+      'CPU on the email workers, alerting when it stays above 80% for ten minutes',
+      'The count of failed jobs per hour, alerting when it passes 100 in one hour',
+    ],
+    answer: 1,
+    hints: ['A stuck worker fails nothing and grows the queue slowly at night.'],
+    explanation: 'Depth depends on traffic: 10,000 jobs is fine at noon and a stall at 3am leaves only a few hundred. The oldest job\'s age is the waiting time a customer feels, and it grows even when a stuck worker raises no errors and burns no CPU.',
+    skills: ['observability'],
+  })),
   quiz({
     slug: 'quiz-journey-sli',
     prompt: 'Which signal best tells you checkout is working for users?',
     options: [
       'The share of sessions that start checkout and reach "order confirmed"',
-      'Average CPU across the checkout servers',
-      'The number of log lines per minute',
+      'Average CPU across the checkout servers, alerting when it stays above 80% for ten minutes',
+      'The number of error log lines per minute from the checkout and payment services',
       'Memory usage of the payment worker',
     ],
     answer: 0,
@@ -267,11 +285,11 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
     prompt: 'Interviewer: "For the checkout design on the board (API, orders service, Postgres, payment provider, email queue), what would you monitor, and what pages you?"',
     steps: [
       { text: 'Start from the user journey: cart, checkout, payment, confirmed. The first SLI is checkout success: sessions reaching confirmed over sessions starting checkout.',
-        question: 'What catches a payment form that silently fails while every request returns 200?', options: ['Orders per minute compared with the same hour last week', 'HTTP 5xx rate', 'CPU on the API servers'], answer: 0 },
+        question: 'What catches a payment form that silently fails while every request returns 200?', options: ['Orders per minute compared with the same hour last week', 'HTTP 5xx rate', 'CPU on the API servers compared with the same hour last week'], answer: 0 },
       { text: 'Orders per minute versus last week, with a minimum baseline so quiet night hours do not trigger. Add a latency SLI: p99 of the POST /checkout request under 800 ms.',
-        question: 'Which cause signals are worth having?', options: ['Postgres disk-full ETA, payment provider latency, email queue age', 'Every metric the database exposes', 'None; symptoms are enough'], answer: 0 },
+        question: 'Which cause signals are worth having?', options: ['Postgres disk-full ETA, payment provider latency, email queue age', 'Every metric the database exposes, each alerting at 80% of its usual maximum', 'None; symptoms are enough'], answer: 0 },
       { text: 'Causes with a deadline: disk-full ETA, provider p99 (an early warning for the slow-provider failure), and oldest-email age. They explain the symptoms and give early warning.',
-        question: 'The checkout SLO burns fast AND the Postgres disk alert fires. How many pages?', options: ['One: the symptom page, with the disk alert attached as context', 'Two separate pages', 'None until both resolve'], answer: 0 },
+        question: 'The checkout SLO burns fast AND the Postgres disk alert fires. How many pages?', options: ['One: the symptom page, with the disk alert attached as context', 'Two separate pages, one for the symptom and one for the disk alert', 'None until both resolve'], answer: 0 },
       { text: 'One page for one problem: the symptom pages; the related cause is attached as context or downgraded to a ticket. Senior extension: "I would review alert precision monthly: pages that needed no action get fixed or deleted."' },
     ],
     hints: ['Journey, business metric, causes with a deadline, routing.'],
@@ -281,6 +299,7 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
   fnEx({
     slug: 'journey-sli',
     title: 'A funnel SLI',
+    tier: 'core',
     prompt:
       'Export `journeySli(events, funnel)`. `events` is `[{ session, step }]` (duplicates possible); `funnel` lists step names in order. A session counts at step `k` only if it has events for step `k` **and every earlier step**.\n\n' +
       'Return `{ steps, journeyPct }`: `steps` is `[{ step, sessions, fromPrevPct }]` where `fromPrevPct` is 100 for the first step and otherwise `Math.round(ratio * 1000) / 10` of this count over the previous count (0 if the previous count is 0); `journeyPct` is the last count over the first count, rounded the same way (0 if the first count is 0).',
@@ -304,7 +323,7 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
       'Export `weekOverWeekDrop(current, lastWeek, pct, minBaseline)`. Both series are `[{ hour, value }]`. For each current point (in order) with a last-week value for the same hour that is at least `minBaseline`, report it when `value < expected * (1 - pct / 100)`.\n\n' +
       'Return `[{ hour, value, expected, dropPct }]` with `dropPct = Math.round((expected - value) / expected * 1000) / 10`. Skip hours with no last-week value or a baseline under `minBaseline`.',
     fn: 'weekOverWeekDrop',
-    cases: [[THIS_WEEK, LAST_WEEK, 30, 50], [THIS_WEEK, LAST_WEEK, 30, 10], [THIS_WEEK, LAST_WEEK, 60, 50], [[], LAST_WEEK, 30, 50]].map((args) => ({ args, expect: weekOverWeekDrop(...args) })),
+    cases: [[THIS_WEEK, LAST_WEEK, 30, 50], [THIS_WEEK, LAST_WEEK, 30, 10], [THIS_WEEK, LAST_WEEK, 60, 50], [[], LAST_WEEK, 30, 50], [[{ hour: 5, value: 50 }], [{ hour: 5, value: 100 }], 50, 100], [[{ hour: 5, value: 10 }], [{ hour: 5, value: 100 }], 50, 100]].map((args) => ({ args, expect: weekOverWeekDrop(...args) })),
     starter: S('weekOverWeekDrop(current, lastWeek, pct, minBaseline)'),
     solution: sol([weekOverWeekDrop]),
     hints: ['Index last week by hour in a Map.', 'Check the baseline floor before the drop.'],
@@ -318,7 +337,7 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
       'Export `alertQuality(alerts, incidents)`. Alerts are `[{ id, at }]`, incidents `[{ id, start, end }]` (minutes). An alert is useful if some incident has `start <= at <= end`; an incident is detected if some alert falls inside it.\n\n' +
       'Return `{ precisionPct, recallPct, noisy, missed, worstDetectMin }`: useful alerts over all alerts and detected incidents over all incidents as whole percents (`Math.round`, 0 when there are none), ids of noisy alerts and missed incidents in input order, and the largest delay from an incident\'s start to its first alert among detected incidents (`null` if none).',
     fn: 'alertQuality',
-    cases: [[ALERTS, INCIDENTS], [ALERTS.slice(0, 1), INCIDENTS.slice(0, 1)], [[], INCIDENTS], [ALERTS, []]].map((args) => ({ args, expect: alertQuality(...args) })),
+    cases: [[ALERTS, INCIDENTS], [ALERTS.slice(0, 1), INCIDENTS.slice(0, 1)], [[], INCIDENTS], [ALERTS, []], [[{ id: 's', at: 10 }, { id: 'e', at: 40 }], [{ id: 'i', start: 10, end: 40 }]]].map((args) => ({ args, expect: alertQuality(...args) })),
     starter: S('alertQuality(alerts, incidents)'),
     solution: sol([alertQuality]),
     hints: ['Write one helper `during(alert, incident)` and use it for both directions.'],
@@ -388,18 +407,19 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
     prompt: 'Interviewer: "What would you monitor for this booking system, and what wakes you up?" Which answer is the strongest senior answer?',
     options: [
       'A booking-success SLI from search to confirmation, bookings per hour versus last week with a floor for quiet hours, and disk and hold-expiry lag as causes. Only fast SLO burn or causes due within the hour page.',
-      'Every service exports hundreds of metrics into a new observability platform with anomaly detection on all of them, and we page on any anomaly so that nothing ever slips through without someone looking at it.',
-      'CPU, memory, disk and error rate for each server, with alerts when any of them crosses 80%. We would also look at the logs for errors and set up a dashboard with the main graphs for each service.',
+      'Every service exports hundreds of metrics into a new observability platform with anomaly detection on all of them, and we page on any anomaly at all so that nothing ever slips through without someone looking at it.',
+      'An availability and latency SLO for checkout with burn-rate alerts, plus CPU, memory and disk alerts on each server at 80%, and a dashboard with the main graphs for each service so on-call can see what is going on.',
       'We would rely on customers and the support team to tell us when something is wrong, since they see the real problems first, and keep a basic uptime check on the home page to catch full outages.',
     ],
     answer: 0,
     hints: ['Look for a journey SLI, a business metric, and deliberate routing.'],
-    explanation: 'The first answer measures the user journey, catches silent failures with a business metric, and routes alerts deliberately. The per-server thresholds answer is a common mid answer that pages on causes. Relying on customers is too late. Paging on every anomaly is over-engineered and guarantees alert fatigue.',
+    explanation: 'The first answer measures the user journey, catches silent failures with a business metric, and routes alerts deliberately. The SLO-plus-thresholds answer is a passing mid answer: the checkout SLO is right, but it misses the silent failures a journey SLI and a business metric catch, and it pages on causes such as CPU. Relying on customers is too late. Paging on every anomaly is over-engineered and guarantees alert fatigue.',
   }),
   writtenEx({
     slug: 'written-monitoring',
     title: 'Mock answer: what would you monitor?',
     difficulty: 2,
+    tier: 'core',
     prompt:
       '**Interviewer:** "For the multi-tenant file-sharing service you designed (upload API, metadata in Postgres, blobs in object storage, a thumbnail worker queue), what are your SLIs, and which alerts page?"\n\n' +
       'Write your answer (8-12 sentences): two or three SLIs with targets, one business metric, two cause signals, and the routing.',
@@ -440,6 +460,22 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. Senior answers treat alerting as a system with measurable quality, not a list of thresholds.',
     skills: ['senior-signals', 'observability'],
   }),
+  writtenEx({
+    slug: 'explain-journey-sli',
+    title: 'Explain it back: signals from the journey',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: the interviewer asks "what would you monitor?" Why start from the user journey, and what decides whether a signal pages?',
+    solution: 'CPU and error logs miss failures that still return 200, such as a broken payment form, so I measure the share of journeys that reach their goal, plus a business metric against last week. A signal pages only when it is user-facing and burning the budget fast, or a cause that hurts users within the hour.',
+    rubric: rubric([
+      ['why', 'Gives the why: resource metrics and error logs miss failures that return 200.'],
+      ['journey', 'Measures the journey end to end, plus a business metric against last week.'],
+      ['route', 'Pages only on fast-burning user symptoms or causes due within the hour.'],
+    ]),
+    hints: ['What does the user try to do?'],
+    explanation: 'Signals chosen from the design catch the failures that matter; routing them decides whether on-call trusts the pager.',
+    skills: ['observability'],
+  }),
   fnEx({
     slug: 'alert-plan',
     title: 'Challenge: route signals to page, ticket or dashboard',
@@ -456,6 +492,9 @@ Line 1 groups events into the set of steps each session reached; duplicates coll
       [SIGNALS, POLICY],
       [SIGNALS.slice(2, 5), POLICY],
       [SIGNALS, { pageBurnRate: 2, ticketBurnRate: 0.3, pageTtfMinutes: 10, ticketTtfMinutes: 60 }],
+      [[{ name: 'p-burn', component: 'x', kind: 'symptom', userFacing: true, actionable: true, burnRate: 14.4 },
+        { name: 'c-page', component: 'y', kind: 'cause', userFacing: false, actionable: true, ttfMinutes: 60 },
+        { name: 'c-ticket', component: 'z', kind: 'cause', userFacing: false, actionable: true, ttfMinutes: 10080 }], POLICY],
     ].map((args) => ({ args, expect: alertPlan(...args) })),
     starter: S('alertPlan(signals, policy)'),
     solution: sol([alertPlan]),
@@ -484,6 +523,8 @@ The interviewer plays the pager. They want to see a calm, structured process, no
 
 **What you already know.** Course 45 finds the bad deploy from logs (\`find-bad-deploy\`) and covers incident timelines; course 46 computes per-span self time from traces (\`slowest-spans\`), and course 29 built span trees. This lesson combines several signals into one triage order; it does not re-drill those tools.
 
+**Recap.** During a deploy and its rollback, old and new code read the same data, so a change must work in both directions for that window: readers that tolerate a new value ship before the writers that produce it ([mixed versions](/lesson/production-architecture/deploy-safety/mixed-versions)). The first item retrieves it, because "the rollback did not help" is often this.
+
 ### Worked example: which signal moved first?
 
 \`\`\`js
@@ -506,10 +547,10 @@ Line 1 finds the first minute each metric leaves its normal band: up for latency
 
 | a mid answer says... | a senior answer adds... |
 |---|---|
-| "Let me look at the logs." | Mitigates first (rollback, shed load), then investigates. |
-| "Latency is high, so add servers." | Finds the first metric that moved and treats the rest as consequences. |
+| "Check the logs and traces for the slow endpoint." | Mitigates first (rollback, shed load), then investigates. |
+| "Check the dashboards for whatever looks wrong." | Finds the first metric that moved and treats the rest as consequences. |
 | "The disk is filling up." | Projects when it is full, so the urgency is a number. |
-| Works silently. | States each action with its evidence and keeps stakeholders updated. |
+| "Fix it, then write the postmortem." | States each action with its evidence and keeps stakeholders updated during the incident. |
 
 ### Common mistakes
 
@@ -520,13 +561,29 @@ Line 1 finds the first minute each metric leaves its normal band: up for latency
 
 The metrics below are toy series; nothing reads a real monitoring system.
 `, [
+  retrieve('production-architecture/deploy-safety/mixed-version-window', quiz({
+    slug: 'retrieve-rollback-reads-new-data',
+    title: 'Retrieve: the rollback that did not help',
+    tier: 'core',
+    prompt: 'You roll back checkout-v42, but errors continue: v42 had started writing orders with a new status, `on_hold`, that v41 does not know, and v41 crashes reading those rows. What should the change have looked like?',
+    options: [
+      'Restore last night\'s database backup together with the code, so the new status disappears from every row',
+      'Ship a version that reads the new status first, then the one that writes it, so a rollback still reads every row',
+      'Never roll back: once a deploy is out, always fix forward, because rollbacks are unsafe in general',
+      'Delete the rows with the new status before rolling back, so v41 never sees a value it cannot read',
+    ],
+    answer: 1,
+    hints: ['Which code reads the rows v42 wrote?'],
+    explanation: 'Old and new code meet the same data during a deploy and its rollback, so a new value ships in two steps: readers that tolerate it, then writers that produce it. Restoring a backup or deleting rows loses real orders, and "never roll back" throws away the fastest mitigation.',
+    skills: ['deployment'],
+  })),
   quiz({
     slug: 'quiz-mitigate-first',
     prompt: 'At 3am checkout errors jump to 4%, 18 minutes after a deploy. What is the first action?',
     options: [
       'Roll back the deploy, then investigate why it broke checkout',
-      'Read the deploy\'s diff line by line to find the bug',
-      'Scale out the checkout servers',
+      'Read the deploy\'s diff line by line to find the bug before changing anything',
+      'Scale out the checkout servers so the extra load from retries is absorbed',
       'Wait to see whether it recovers on its own',
     ],
     answer: 0,
@@ -547,7 +604,7 @@ The metrics below are toy series; nothing reads a real monitoring system.
       { text: 'Mitigate first: the deploy 18 minutes ago is the prime suspect, so roll it back while gathering evidence. Post in the incident channel: "Rolling back checkout-v42, next update in 15 minutes."',
         question: 'The rollback finishes and p99 is still 2.4 s. What next?', options: ['Find which signal deviated first', 'Roll back again', 'Declare it fixed'], answer: 0 },
       { text: 'Database CPU left its band at minute 3; p99 and success rate followed at minute 4; replica lag at minute 5. The database moved first, so the deploy was likely not the cause, or not the only one.',
-        question: 'What else changed around minute 3?', options: ['Check recent changes: a migration that added an index started 35 minutes ago', 'Nothing else matters', 'The replica lag'], answer: 0 },
+        question: 'What else changed around minute 3?', options: ['Check recent changes: a migration that added an index started 35 minutes ago', 'Nothing else matters', 'The replica lag, because it is the metric that is furthest away from its normal band'], answer: 0 },
       { text: 'An index build on the orders table is competing for CPU and I/O. That explains the database CPU, and the slow writes explain the replica lag. Pausing the migration is the next mitigation.',
         question: 'Replica lag is 2 minutes. What do users see?', options: ['Stale reads, for example a missing order right after checkout', 'Nothing', 'Faster pages'], answer: 0 },
       { text: 'Route read-your-writes paths to the primary (or away from the lagging replicas) until lag recovers, then pause the index build and reschedule it with throttling off-peak. Senior extension: each action was stated with its evidence, and the write-up will ask why an online index build ran without a CPU guard.' },
@@ -563,7 +620,8 @@ The metrics below are toy series; nothing reads a real monitoring system.
       'Export `firstDeviation(series, baselines, k)`. `series` maps metric names to arrays of per-minute values; `baselines` maps names to `{ mean, sigma, dir }`. A metric with `dir: \'up\'` deviates at the first minute where `value > mean + k * sigma`; with `dir: \'down\'`, where `value < mean - k * sigma`. Skip metrics without a baseline.\n\n' +
       'Return `{ first, crossings }`: `crossings` is `[{ metric, minute }]` for every metric that deviates, sorted by minute then metric name, and `first` is its first element or `null`.',
     fn: 'firstDeviation',
-    cases: [[SERIES, BASELINES, 3], [SERIES, BASELINES, 10], [{ a: [1, 1, 1] }, { a: { mean: 1, sigma: 0.1, dir: 'up' } }, 3], [{ x: [5, 9], y: [5, 9] }, { x: { mean: 5, sigma: 1, dir: 'up' }, y: { mean: 5, sigma: 1, dir: 'up' } }, 2]].map((args) => ({ args, expect: firstDeviation(...args) })),
+    cases: [[SERIES, BASELINES, 3], [SERIES, BASELINES, 10], [{ a: [1, 1, 1] }, { a: { mean: 1, sigma: 0.1, dir: 'up' } }, 3], [{ x: [5, 9], y: [5, 9] }, { x: { mean: 5, sigma: 1, dir: 'up' }, y: { mean: 5, sigma: 1, dir: 'up' } }, 2],
+      [{ a: [10, 5], d: [1, 5] }, { a: { mean: 5, sigma: 1, dir: 'up' }, d: { mean: 5, sigma: 1, dir: 'down' } }, 2], [{ u: [7], w: [3] }, { u: { mean: 5, sigma: 1, dir: 'up' }, w: { mean: 5, sigma: 1, dir: 'down' } }, 2]].map((args) => ({ args, expect: firstDeviation(...args) })),
     starter: S('firstDeviation(series, baselines, k)'),
     solution: sol([firstDeviation]),
     hints: ['`findIndex` returns -1 when the metric never deviates.', 'The direction decides which side of the band counts.'],
@@ -583,6 +641,9 @@ The metrics below are toy series; nothing reads a real monitoring system.
       [[{ hour: 0, usedGb: 300 }, { hour: 1, usedGb: 290 }, { hour: 2, usedGb: 285 }], 500],
       [[{ hour: 0, usedGb: 480 }, { hour: 1, usedGb: 495 }, { hour: 2, usedGb: 512 }], 500],
       [[{ hour: 3, usedGb: 100 }], 500],
+      [[{ hour: 0, usedGb: 100 }, { hour: 1, usedGb: 100 }], 500],
+      [[{ hour: 0, usedGb: 100 }, { hour: 0, usedGb: 100 }, { hour: 1, usedGb: 110 }, { hour: 1, usedGb: 110 }], 500],
+      [[{ hour: 0, usedGb: 100 }, { hour: 1, usedGb: 110 }], 200],
     ].map((args) => ({ args, expect: diskFullEta(...args) })),
     starter: S('diskFullEta(samples, capacityGb)'),
     solution: sol([diskFullEta]),
@@ -593,6 +654,7 @@ The metrics below are toy series; nothing reads a real monitoring system.
   fnEx({
     slug: 'mitigation-for',
     title: 'An ordered mitigation rule table',
+    tier: 'core',
     prompt:
       'Export `mitigationFor(s)`. `s` is `{ recentDeploy, errorRatePct, diskEtaHours, trafficVsNormal, dbCpuPct, queueGrowing }` (`recentDeploy` is `{ version, minutesAgo }` or null; `diskEtaHours` may be null). Return the **first** matching rule as `{ rule, action }`:\n\n' +
       '1. `recent-deploy`: a deploy at most 60 minutes ago and `errorRatePct >= 2`: `\'roll back <version>\'`.\n' +
@@ -609,6 +671,9 @@ The metrics below are toy series; nothing reads a real monitoring system.
       [{ ...QUIET, trafficVsNormal: 3.2, queueGrowing: true }],
       [{ ...QUIET, queueGrowing: true }],
       [QUIET],
+      [{ ...QUIET, recentDeploy: { version: 'v43', minutesAgo: 10 }, errorRatePct: 2, diskEtaHours: 1 }],
+      [{ ...QUIET, diskEtaHours: 2 }],
+      [{ ...QUIET, trafficVsNormal: 3.5, dbCpuPct: 95 }],
     ].map((args) => ({ args, expect: mitigationFor(...args) })),
     starter: S('mitigationFor(s)'),
     solution: sol([mitigationFor]),
@@ -695,7 +760,7 @@ The metrics below are toy series; nothing reads a real monitoring system.
       'Roll back the deploy now and post an update. If latency stays high, find the first metric that left its band, check other recent changes like migrations, and state each next action with the evidence behind it.',
       'Page the whole team, start a war room with every service owner, freeze all deploys company-wide for a week, and begin a full architecture review of checkout before touching anything in production tonight.',
       'Open the logs and the traces for checkout and look for errors, then read the diff of the deploy to see what changed. Once I find the bug in the code, I fix it, test it locally and deploy the fix to production right away.',
-      'Add more checkout servers, since latency usually means the service is overloaded, and then watch the dashboard to see whether the extra capacity makes the latency go back down to its normal level again.',
+      'Add more checkout servers, since latency usually means the service is overloaded, and then watch the dashboard to see whether the extra capacity makes the latency go back down to its normal level again within ten minutes.',
     ],
     answer: 0,
     hints: ['Mitigate first, then a structured search.'],
@@ -745,6 +810,46 @@ The metrics below are toy series; nothing reads a real monitoring system.
     explanation: 'Checking every Mid bar item is a solid mid-level answer; a senior answer also checks the Senior bar items. The senior signals are updating the hypothesis when evidence contradicts it, connecting every symptom to one cause, and communicating impact in business terms.',
     skills: ['senior-signals', 'debugging'],
   }),
+  branchEx({
+    slug: 'branch-checkout-3am',
+    title: 'Debug it live: checkout at 3am',
+    tier: 'core',
+    prompt: 'It is 03:10. **Checkout p99 is 2,400 ms** (normally 300 ms) and the error rate is 3.5%. You are on call. Choose each next move.',
+    steps: [
+      { text: 'p99 started climbing at 02:52. Recent changes: `checkout-v42` deployed at 02:50, and an index migration on `orders` started at 02:35.', options: [
+        { text: 'Roll back checkout-v42, the change closest to the symptom', correct: true, result: 'The error rate falls to 0.4%, but p99 stays near 2,000 ms: something else is still wrong.' },
+        { text: 'Read the v42 diff line by line to find the bug', result: 'Twenty minutes pass while 3.5% of checkouts keep failing.' },
+        { text: 'Add four checkout servers', result: 'p99 does not move: the servers are waiting on the database, not short of CPU.' }] },
+      { text: 'After the rollback, p99 is still 2,000 ms. Against their normal bands: db CPU left its band at minute 3, checkout p99 and success rate at minute 4, replica lag at minute 5.', options: [
+        { text: 'Investigate replica lag, the biggest jump', result: 'Lag is a consequence: the primary is too busy to ship its changes. Back to the first mover.' },
+        { text: 'Investigate db CPU, the first signal to move', correct: true, result: 'The top queries show the index migration scanning `orders` and holding the primary at 95% CPU.' },
+        { text: 'Roll back the previous release as well', result: 'Nothing changes, and a working release is gone.' }] },
+      { text: 'The index migration is scanning the orders table on the primary.', options: [
+        { text: 'Fail over to a replica', result: 'The replica lags 120 s, so checkout starts showing missing orders.' },
+        { text: 'Raise the statement timeout so slow queries can finish', result: 'Queries wait longer and p99 gets worse.' },
+        { text: 'Pause the migration and reschedule it as a concurrent build off-peak', correct: true, result: 'db CPU drops to 45% and p99 is back to 320 ms within two minutes.' }] },
+    ],
+    resolution: 'Rolled back v42 (it raised the errors), paused the index migration (it caused the latency), and posted both actions with their evidence. Follow-ups: build indexes concurrently, and alert on primary CPU while a migration runs.',
+    hints: ['Mitigate first, then follow the first signal that moved.'],
+    explanation: 'Two changes overlapped: the deploy explained the errors, the migration explained the latency. Mitigating the most recent change first, then following the first metric to leave its band rather than the loudest one, separates them.',
+    skills: ['debugging', 'observability'],
+  }),
+  writtenEx({
+    slug: 'explain-mitigate-first',
+    title: 'Explain it back: mitigate, then find the first mover',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: it is 3am and checkout is slow. What is your first move, and how do you find the cause afterwards?',
+    solution: 'I mitigate first, rolling back the most recent change or shedding load, because users are hurting while I read code. Then I find the first metric that left its normal band and treat later movers as consequences, checking each recent change and stating every action with its evidence.',
+    rubric: rubric([
+      ['why', 'Gives the why: users are hurting while you investigate, so mitigation comes first.'],
+      ['first-mover', 'Follows the first metric to leave its band; later movers are consequences.'],
+      ['evidence', 'States each action with its evidence and checks every recent change.'],
+    ]),
+    hints: ['Users first, then the timeline.'],
+    explanation: 'Mitigation and diagnosis are different jobs; doing them in that order, out loud, is the senior signal in a live-debugging follow-up.',
+    skills: ['debugging'],
+  }),
   fnEx({
     slug: 'triage',
     title: 'Challenge: an ordered triage plan with evidence',
@@ -764,6 +869,7 @@ The metrics below are toy series; nothing reads a real monitoring system.
       [{ ...SNAPSHOT, changes: [], replicaLagSec: 2, firstDeviation: null }],
       [{ ...SNAPSHOT, changes: [{ kind: 'config', name: 'b-flag', minutesAgo: 5 }, { kind: 'deploy', name: 'a-api', minutesAgo: 5 }], trafficVsNormal: 2.5, diskEtaHours: 3.2 }],
       [{ ...SNAPSHOT, changes: [{ kind: 'deploy', name: 'old', minutesAgo: 61 }], diskEtaHours: 4.5 }],
+      [{ ...SNAPSHOT, changes: [], trafficVsNormal: 2, diskEtaHours: 4, replicaLagSec: 30, firstDeviation: null }],
     ].map((args) => ({ args, expect: triage(...args) })),
     starter: S('triage(s)'),
     solution: sol([triage]),

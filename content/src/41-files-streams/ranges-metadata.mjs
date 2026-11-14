@@ -87,7 +87,12 @@ If the client also sends \`If-Range: "etag"\`, honor the range only if the ETag 
   quiz({
     slug: 'quiz-suffix-range',
     prompt: 'A file is 1,000 bytes long. Which bytes does `Range: bytes=-200` ask for?',
-    options: ['800 to 999', '0 to 200', '0 to 199', '200 to 999'],
+    options: [
+      "800 to 999",
+      "0 to 200",
+      "0 to 199, the first 200 bytes",
+      "200 to 999, everything after byte 200",
+    ],
     answer: 0,
     hints: ['An empty start means "the last N bytes".'],
     explanation: 'A suffix range asks for the final N bytes. For 1,000 bytes and N = 200, that is 800 through 999, inclusive.',
@@ -190,9 +195,17 @@ If the client also sends \`If-Range: "etag"\`, honor the range only if the ETag 
       { text: 'The first request had no Range header. The server replied 200 with `Accept-Ranges: bytes` and started streaming. The player now wants data starting at byte 24,000,000.',
         question: 'What header does the player send?', options: ['`Range: bytes=24000000-`', '`Range: bytes=-24000000`', '`Content-Range: bytes 24000000-`'], answer: 0 },
       { text: 'It sends `Range: bytes=24000000-`, an open-ended range. The server parses start = 24,000,000 and end = 47,999,999.',
-        question: 'What status and Content-Range come back?', options: ['206 with `bytes 24000000-47999999/48000000`', '200 with the whole file', '416 with `bytes */48000000`'], answer: 0 },
+        question: 'What status and Content-Range come back?', options: [
+          "206 with `bytes 24000000-47999999/48000000`",
+          "200 with the whole file, which the player then skips",
+          "416 with `bytes */48000000`",
+        ], answer: 0 },
       { text: '206 Partial Content, `Content-Range: bytes 24000000-47999999/48000000`, `Content-Length: 24000000`. The server streams only that slice.',
-        question: 'Meanwhile the video file is replaced by a re-encoded version. How can the player avoid mixing old and new bytes on its next range request?', options: ['Send `If-Range` with the ETag it saw first', 'Send a smaller range', 'Retry until it works'], answer: 0 },
+        question: 'Meanwhile the video file is replaced by a re-encoded version. How can the player avoid mixing old and new bytes on its next range request?', options: [
+          "Send `If-Range` with the ETag it saw first",
+          "Send a smaller range so less data can change",
+          "Retry until it works",
+        ], answer: 0 },
       { text: 'With `If-Range: "<old etag>"`, the server compares ETags. They differ now, so it ignores the Range and sends the full new file with 200. The player notices the status and restarts cleanly instead of splicing two different files.' },
     ],
     hints: ['Open-ended ranges, 206, and If-Range for safety.'],
@@ -494,10 +507,10 @@ const GIF_SIZE_FN = R`
   }
 `;
 
-const binaryMetadata = lesson('binary-metadata', 'Reading Image Metadata from Buffers', `
-## Width and height without decoding pixels
+const binaryMetadata = lesson('binary-metadata', 'Reading binary headers safely', `
+## Untrusted bytes, trusted code
 
-Before you accept an image, you often need its dimensions: to reject a 50,000 x 50,000 "decompression bomb", to build an \`<img width height>\` tag, or to choose a thumbnail size. You do not need an image library for that. Every format stores the dimensions in its header at a known place, and a Buffer can read numbers straight out of bytes.
+Before you accept an image you often need its dimensions: to reject a 50,000 x 50,000 "decompression bomb" before a decoder allocates gigabytes, or to choose a thumbnail size. Formats store such fields in their header at known offsets, and a Buffer reads numbers straight out of bytes. The skill that carries over to every binary format (images, archives, protocol frames) is not the offsets, which you look up, but **reading untrusted bytes without trusting them**: check the length before every read, check the signature before believing the structure, and bound every number the file gives you.
 
 ### Reading numbers from bytes
 
@@ -531,16 +544,16 @@ function pngSize(buf) {
 
 The length check comes before any read. The \`IHDR\` check confirms the structure before trusting the numbers. \`latin1\` decoding maps each byte to one character, so it is safe for 4-character ASCII tags.
 
-### Formats with segments
+### Numbers from the file are claims
 
-JPEG and the rest of PNG are sequences of **segments** (chunks), each with a type and a length. To find something, read a header, then skip ahead by the length, repeating until you find the type you want. Every length comes from the file, so every skip must be bounds-checked: a malicious file can claim a length of 4 GB.
+Most formats are sequences of **segments** (chunks), each with a type and a length. Every length and every dimension comes from the file, so a malicious upload can claim a 4 GB chunk or 50,000 x 50,000 pixels. Check that each skip fits in the Buffer, and check that declared dimensions fit a **pixel budget** before anything decodes them. For real image work use a maintained library; this lesson is about the checks you still own around it.
 
 ### Common mistakes
 
-- Using the wrong endianness (GIF is little-endian).
 - Reading before checking \`buf.length\`, which throws on short or truncated uploads.
-- Trusting a segment length without checking it fits in the Buffer.
-- Forgetting that a BMP height can be negative (rows stored top-down).
+- Using the wrong endianness for the format.
+- Trusting a segment length or a declared size without checking it.
+- Decoding first and checking dimensions afterwards, when the memory is already gone.
 `, [
   quiz({
     slug: 'quiz-endianness',
@@ -670,6 +683,7 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
       '}',
     ],
     distractors: ['  const width = buf.readUInt32LE(16);'],
+    groups: [[4, 5]],
     hints: ['Check before you read.', 'Width comes before height in the IHDR chunk.'],
     explanation: 'Guards come first so no read can go out of bounds, then the two big-endian reads in file order. The distractor uses little-endian, which is wrong for PNG.',
   }),
@@ -913,4 +927,4 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
   }),
 ]);
 
-export default module_(M, 'Range Requests & Binary Metadata', [rangeRequests, binaryMetadata]);
+export default module_(M, 'Range Requests & Binary Headers', [rangeRequests, binaryMetadata]);

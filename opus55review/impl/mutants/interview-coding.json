@@ -1,0 +1,637 @@
+{
+ "course": "interview-coding",
+ "generatedAt": "2026-11-14T16:04:42.643Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 251,
+ "mutable": 105,
+ "mutants": 622,
+ "killed": 560,
+ "survived": 62,
+ "exercisesWithSurvivors": 45,
+ "byClass": {
+  "constant-return": {
+   "generated": 100,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 105,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 65,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 181,
+   "survived": 53
+  },
+  "off-by-one": {
+   "generated": 81,
+   "survived": 5
+  },
+  "equality-flip": {
+   "generated": 75,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 10,
+   "survived": 3
+  },
+  "mutate-input": {
+   "generated": 5,
+   "survived": 1
+  }
+ },
+ "survivors": {
+  "interview-coding/graphs-grids/graph-search/can-finish": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < numCourses`",
+    "line": 6,
+    "diff": "    const queue = [];\n-   for (let i = 0; i < numCourses; i++) if (indegree[i] === 0) queue.push(i);\n+   for (let i = 0; i <= numCourses; i++) if (indegree[i] === 0) queue.push(i);\n    let taken = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/graph-search/find-order": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < numCourses`",
+    "line": 6,
+    "diff": "    const ready = [];\n-   for (let i = 0; i < numCourses; i++) if (indegree[i] === 0) ready.push(i);\n+   for (let i = 0; i <= numCourses; i++) if (indegree[i] === 0) ready.push(i);\n    const order = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/graph-search/is-bipartite": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `start < graph.length`",
+    "line": 3,
+    "diff": "    const color = new Array(graph.length).fill(-1);\n-   for (let start = 0; start < graph.length; start++) {\n+   for (let start = 0; start <= graph.length; start++) {\n      if (color[start] !== -1) continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/graph-search/word-ladder": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < w.length`",
+    "line": 17,
+    "diff": "      if (w === endWord) return dist.get(w);\n-     for (let i = 0; i < w.length; i++) {\n+     for (let i = 0; i <= w.length; i++) {\n        const p = w.slice(0, i) + '*' + w.slice(i + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < w.length`",
+    "line": 6,
+    "diff": "    for (const w of words) {\n-     for (let i = 0; i < w.length; i++) {\n+     for (let i = 0; i <= w.length; i++) {\n        const p = w.slice(0, i) + '*' + w.slice(i + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/grid-search/count-enclaves": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `nc >= cols`",
+    "line": 14,
+    "diff": "      for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]]) {\n-       if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) continue;\n+       if (nr < 0 || nc < 0 || nr >= rows || nc > cols) continue;\n        if (grid[nr][nc] !== 1 || seen.has(nr * cols + nc)) continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/grid-search/max-island-area": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `c < cols`",
+    "line": 12,
+    "diff": "    for (let r = 0; r < rows; r++)\n-     for (let c = 0; c < cols; c++) best = Math.max(best, area(r, c));\n+     for (let c = 0; c <= cols; c++) best = Math.max(best, area(r, c));\n    return best;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/grid-search/num-islands": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `c < cols`",
+    "line": 19,
+    "diff": "    for (let r = 0; r < rows; r++)\n-     for (let c = 0; c < cols; c++)\n+     for (let c = 0; c <= cols; c++)\n        if (grid[r][c] === '1' && !seen.has(r * cols + c)) { count++; flood(r, c); }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/grid-search/shortest-grid-path": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `nc >= cols`",
+    "line": 11,
+    "diff": "      for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]]) {\n-       if (nr < 0 || nc < 0 || nr >= rows || nc >= cols || grid[nr][nc] === '#') continue;\n+       if (nr < 0 || nc < 0 || nr >= rows || nc > cols || grid[nr][nc] === '#') continue;\n        const key = nr * cols + nc;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/graphs-grids/trees/lca-bst": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a > node.value`",
+    "line": 5,
+    "diff": "      if (a < node.value && b < node.value) node = node.left;\n-     else if (a > node.value && b > node.value) node = node.right;\n+     else if (a >= node.value && b > node.value) node = node.right;\n      else return node.value;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/hash-maps/is-isomorphic": [
+   {
+    "class": "guard-order",
+    "description": "guard `st.has(a) && st.get(a) !== b` and guard `ts.has(b) && ts.get(b) !== a` swapped",
+    "line": 7,
+    "diff": "      const a = s[i], b = t[i];\n-     if (st.has(a) && st.get(a) !== b) return false;\n-     if (ts.has(b) && ts.get(b) !== a) return false;\n+     if (ts.has(b) && ts.get(b) !== a) return false;\n+     if (st.has(a) && st.get(a) !== b) return false;\n      st.set(a, b);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < s.length`",
+    "line": 5,
+    "diff": "    const ts = new Map();\n-   for (let i = 0; i < s.length; i++) {\n+   for (let i = 0; i <= s.length; i++) {\n      const a = s[i], b = t[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/hash-maps/longest-subarray-k": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < nums.length`",
+    "line": 5,
+    "diff": "    let best = 0;\n-   for (let i = 0; i < nums.length; i++) {\n+   for (let i = 0; i <= nums.length; i++) {\n      prefix += nums[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/hash-maps/nearby-duplicate": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < nums.length`",
+    "line": 3,
+    "diff": "    const lastIndex = new Map();\n-   for (let i = 0; i < nums.length; i++) {\n+   for (let i = 0; i <= nums.length; i++) {\n      if (lastIndex.has(nums[i]) && i - lastIndex.get(nums[i]) <= k) return true;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/hash-maps/word-pattern": [
+   {
+    "class": "guard-order",
+    "description": "guard `pw.has(p) && pw.get(p) !== w` and guard `wp.has(w) && wp.get(w) !== p` swapped",
+    "line": 8,
+    "diff": "      const p = pattern[i], w = words[i];\n-     if (pw.has(p) && pw.get(p) !== w) return false;\n-     if (wp.has(w) && wp.get(w) !== p) return false;\n+     if (wp.has(w) && wp.get(w) !== p) return false;\n+     if (pw.has(p) && pw.get(p) !== w) return false;\n      pw.set(p, w);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < words.length`",
+    "line": 6,
+    "diff": "    const wp = new Map();\n-   for (let i = 0; i < words.length; i++) {\n+   for (let i = 0; i <= words.length; i++) {\n      const p = pattern[i], w = words[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/interview-method/first-missing-positive": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `a[i] >= 1`",
+    "line": 5,
+    "diff": "    for (let i = 0; i < n; i++) {\n-     while (a[i] >= 1 && a[i] <= n && a[a[i] - 1] !== a[i]) {\n+     while (a[i] >= 0 && a[i] <= n && a[a[i] - 1] !== a[i]) {\n        const j = a[i] - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `a[i] <= n`",
+    "line": 5,
+    "diff": "    for (let i = 0; i < n; i++) {\n-     while (a[i] >= 1 && a[i] <= n && a[a[i] - 1] !== a[i]) {\n+     while (a[i] >= 1 && a[i] < n && a[a[i] - 1] !== a[i]) {\n        const j = a[i] - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/two-pointers/backspace-compare": [
+   {
+    "class": "guard-order",
+    "description": "guard `i < 0 || j < 0` and guard `s[i] !== t[j]` swapped",
+    "line": 15,
+    "diff": "      j = next(t, j);\n-     if (i < 0 || j < 0) return i < 0 && j < 0;\n-     if (s[i] !== t[j]) return false;\n+     if (s[i] !== t[j]) return false;\n+     if (i < 0 || j < 0) return i < 0 && j < 0;\n      i--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "interview-coding/hashing-pointers/two-pointers/count-pairs-less": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `lo < hi`",
+    "line": 4,
+    "diff": "    let lo = 0, hi = a.length - 1, count = 0;\n-   while (lo < hi) {\n+   while (lo <= hi) {\n      if (a[lo] + a[hi] < target) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/two-pointers/max-area": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `lo < hi`",
+    "line": 3,
+    "diff": "    let lo = 0, hi = height.length - 1, best = 0;\n-   while (lo < hi) {\n+   while (lo <= hi) {\n      best = Math.max(best, (hi - lo) * Math.min(height[lo], height[hi]));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `height[lo] < height[hi]`",
+    "line": 5,
+    "diff": "      best = Math.max(best, (hi - lo) * Math.min(height[lo], height[hi]));\n-     if (height[lo] < height[hi]) lo++;\n+     if (height[lo] <= height[hi]) lo++;\n      else hi--;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/two-pointers/three-sum": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < a.length - 2`",
+    "line": 4,
+    "diff": "    const out = [];\n-   for (let i = 0; i < a.length - 2; i++) {\n+   for (let i = 0; i <= a.length - 2; i++) {\n      if (i > 0 && a[i] === a[i - 1]) continue;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `i > 0`",
+    "line": 5,
+    "diff": "    for (let i = 0; i < a.length - 2; i++) {\n-     if (i > 0 && a[i] === a[i - 1]) continue;\n+     if (i >= 0 && a[i] === a[i - 1]) continue;\n      let lo = i + 1, hi = a.length - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/two-pointers/trap-water": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `lo < hi`",
+    "line": 4,
+    "diff": "    let leftMax = 0, rightMax = 0, water = 0;\n-   while (lo < hi) {\n+   while (lo <= hi) {\n      if (height[lo] < height[hi]) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `height[lo] < height[hi]`",
+    "line": 5,
+    "diff": "    while (lo < hi) {\n-     if (height[lo] < height[hi]) {\n+     if (height[lo] <= height[hi]) {\n        leftMax = Math.max(leftMax, height[lo]);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/hashing-pointers/two-pointers/valid-palindrome-delete": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < j`",
+    "line": 7,
+    "diff": "    let i = 0, j = s.length - 1;\n-   while (i < j) {\n+   while (i <= j) {\n      if (s[i] !== s[j]) return isPal(i + 1, j) || isPal(i, j - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < j`",
+    "line": 3,
+    "diff": "    const isPal = (i, j) => {\n-     while (i < j) { if (s[i] !== s[j]) return false; i++; j--; }\n+     while (i <= j) { if (s[i] !== s[j]) return false; i++; j--; }\n      return true;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/heaps-dp/dp-basics/longest-common-subsequence": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `dp[i - 1]`",
+    "line": 5,
+    "diff": "      for (let j = 1; j <= b.length; j++) {\n-       dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);\n+       dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 0][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "interview-coding/heaps-dp/dp-basics/longest-increasing": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < i`",
+    "line": 5,
+    "diff": "    for (let i = 0; i < nums.length; i++) {\n-     for (let j = 0; j < i; j++) {\n+     for (let j = 0; j <= i; j++) {\n        if (nums[j] < nums[i]) dp[i] = Math.max(dp[i], dp[j] + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/heaps-dp/dp-basics/word-break": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < i`",
+    "line": 6,
+    "diff": "    for (let i = 1; i <= s.length; i++) {\n-     for (let j = 0; j < i; j++) {\n+     for (let j = 0; j <= i; j++) {\n        if (ok[j] && dict.has(s.slice(j, i))) { ok[i] = true; break; }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/heaps-dp/heaps/create-heap": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `compare(a[r], a[best]) < 0`",
+    "line": 28,
+    "diff": "            if (l < a.length && compare(a[l], a[best]) < 0) best = l;\n-           if (r < a.length && compare(a[r], a[best]) < 0) best = r;\n+           if (r < a.length && compare(a[r], a[best]) <= 0) best = r;\n            if (best === i) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `compare(a[l], a[best]) < 0`",
+    "line": 27,
+    "diff": "            let best = i;\n-           if (l < a.length && compare(a[l], a[best]) < 0) best = l;\n+           if (l < a.length && compare(a[l], a[best]) <= 0) best = l;\n            if (r < a.length && compare(a[r], a[best]) < 0) best = r;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `compare(a[r], a[best]) < 0`",
+    "line": 28,
+    "diff": "            if (l < a.length && compare(a[l], a[best]) < 0) best = l;\n-           if (r < a.length && compare(a[r], a[best]) < 0) best = r;\n+           if (r < a.length && compare(a[r], a[best]) < 1) best = r;\n            if (best === i) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "interview-coding/heaps-dp/heaps/kth-largest": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `a[p] <= a[i]`",
+    "line": 10,
+    "diff": "          const p = (i - 1) >> 1;\n-         if (a[p] <= a[i]) break;\n+         if (a[p] < a[i]) break;\n          [a[p], a[i]] = [a[i], a[p]];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `r < a.length`",
+    "line": 23,
+    "diff": "            if (l < a.length && a[l] < a[m]) m = l;\n-           if (r < a.length && a[r] < a[m]) m = r;\n+           if (r <= a.length && a[r] < a[m]) m = r;\n            if (m === i) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[l] < a[m]`",
+    "line": 22,
+    "diff": "            let m = i;\n-           if (l < a.length && a[l] < a[m]) m = l;\n+           if (l < a.length && a[l] <= a[m]) m = l;\n            if (r < a.length && a[r] < a[m]) m = r;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/heaps-dp/heaps/kth-largest-stream": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[l] < a[m]`",
+    "line": 19,
+    "diff": "          let m = i;\n-         if (l < a.length && a[l] < a[m]) m = l;\n+         if (l < a.length && a[l] <= a[m]) m = l;\n          if (r < a.length && a[r] < a[m]) m = r;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `l < a.length`",
+    "line": 19,
+    "diff": "          let m = i;\n-         if (l < a.length && a[l] < a[m]) m = l;\n+         if (l <= a.length && a[l] < a[m]) m = l;\n          if (r < a.length && a[r] < a[m]) m = r;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `r < a.length`",
+    "line": 20,
+    "diff": "          if (l < a.length && a[l] < a[m]) m = l;\n-         if (r < a.length && a[r] < a[m]) m = r;\n+         if (r <= a.length && a[r] < a[m]) m = r;\n          if (m === i) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[r] < a[m]`",
+    "line": 20,
+    "diff": "          if (l < a.length && a[l] < a[m]) m = l;\n-         if (r < a.length && a[r] < a[m]) m = r;\n+         if (r < a.length && a[r] <= a[m]) m = r;\n          if (m === i) break;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/heaps-dp/heaps/median-finder": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `i > 0`",
+    "line": 8,
+    "diff": "        a.push(x);\n-       for (let i = a.length - 1; i > 0;) {\n+       for (let i = a.length - 1; i >= 0;) {\n          const p = (i - 1) >> 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/heaps-dp/heaps/reorganize-string": [
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `i >= s.length`",
+    "line": 10,
+    "diff": "      for (let k = 0; k < counts[c]; k++) {\n-       if (i >= s.length) i = 1;\n+       if (i > s.length) i = 1;\n        out[i] = c;",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "interview-coding/heaps-dp/heaps/top-k-frequent": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `out.length < k`",
+    "line": 7,
+    "diff": "    const out = [];\n-   for (let c = nums.length; c > 0 && out.length < k; c--) {\n+   for (let c = nums.length; c > 0 && out.length <= k; c--) {\n      for (const x of buckets[c].sort((a, b) => a - b)) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `c > 0`",
+    "line": 7,
+    "diff": "    const out = [];\n-   for (let c = nums.length; c > 0 && out.length < k; c--) {\n+   for (let c = nums.length; c >= 0 && out.length < k; c--) {\n      for (const x of buckets[c].sort((a, b) => a - b)) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/mixed-set/set-a/problem-a2": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `hi < sales.length`",
+    "line": 3,
+    "diff": "    let lo = 0, sum = 0, best = Infinity;\n-   for (let hi = 0; hi < sales.length; hi++) {\n+   for (let hi = 0; hi <= sales.length; hi++) {\n      sum += sales[hi];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/mixed-set/set-c/problem-c2": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[0] > b[0]`",
+    "line": 5,
+    "diff": "    // worse(a, b): entry a ranks below entry b (a smaller total, or the same total and a later name)\n-   const worse = (a, b) => a[1] < b[1] || (a[1] === b[1] && a[0] > b[0]);\n+   const worse = (a, b) => a[1] < b[1] || (a[1] === b[1] && a[0] >= b[0]);\n    const heap = []; // a min-heap of the best k so far: heap[0] is the worst of them",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/mixed-set/set-c/problem-c3": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `c < cols`",
+    "line": 7,
+    "diff": "    for (const row of grid) {\n-     for (let c = 0; c < cols; c++) {\n+     for (let c = 0; c <= cols; c++) {\n        const fromLeft = c > 0 ? dp[c - 1] : Infinity;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/search-intervals/binary-search-patterns/find-min-rotated": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `nums[mid] > nums[hi]`",
+    "line": 5,
+    "diff": "      const mid = Math.floor((lo + hi) / 2);\n-     if (nums[mid] > nums[hi]) lo = mid + 1;\n+     if (nums[mid] >= nums[hi]) lo = mid + 1;\n      else hi = mid;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/search-intervals/binary-search-patterns/peak-index": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `arr[mid] < arr[mid + 1]`",
+    "line": 5,
+    "diff": "      const mid = Math.floor((lo + hi) / 2);\n-     if (arr[mid] < arr[mid + 1]) lo = mid + 1;\n+     if (arr[mid] <= arr[mid + 1]) lo = mid + 1;\n      else hi = mid;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/search-intervals/binary-search-patterns/search-matrix": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `v < target`",
+    "line": 8,
+    "diff": "      if (v === target) return true;\n-     if (v < target) lo = mid + 1;\n+     if (v <= target) lo = mid + 1;\n      else hi = mid - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/search-intervals/binary-search-patterns/search-rotated": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `nums[mid] < target`",
+    "line": 10,
+    "diff": "      } else {\n-       if (nums[mid] < target && target <= nums[hi]) lo = mid + 1;\n+       if (nums[mid] <= target && target <= nums[hi]) lo = mid + 1;\n        else hi = mid - 1;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/search-intervals/intervals/interval-intersection": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[i][1] < b[j][1]`",
+    "line": 8,
+    "diff": "      if (lo <= hi) out.push([lo, hi]);\n-     if (a[i][1] < b[j][1]) i++;\n+     if (a[i][1] <= b[j][1]) i++;\n      else j++;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/search-intervals/intervals/merge-intervals": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `out.at(-1)`",
+    "line": 5,
+    "diff": "    for (const [s, e] of sorted) {\n-     const last = out.at(-1);\n+     const last = out.at(-0);\n      if (last && s <= last[1]) last[1] = Math.max(last[1], e);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`[...iv]` → pushes onto `iv` in place",
+    "line": 2,
+    "diff": "  export function merge(intervals) {\n-   const sorted = intervals.map((iv) => [...iv]).sort((x, y) => x[0] - y[0]);\n+   const sorted = intervals.map((iv) => iv).sort((x, y) => x[0] - y[0]);\n    const out = [];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "interview-coding/search-intervals/intervals/min-meeting-rooms": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `j < ends.length`",
+    "line": 6,
+    "diff": "    for (let i = 0; i < starts.length; i++) {\n-     while (j < ends.length && ends[j] <= starts[i]) { rooms--; j++; }\n+     while (j <= ends.length && ends[j] <= starts[i]) { rooms--; j++; }\n      rooms++;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/windows-stacks/monotonic-stack/daily-temperatures": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < temps.length`",
+    "line": 4,
+    "diff": "    const stack = [];\n-   for (let i = 0; i < temps.length; i++) {\n+   for (let i = 0; i <= temps.length; i++) {\n      while (stack.length && temps[stack.at(-1)] < temps[i]) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/windows-stacks/monotonic-stack/largest-rectangle": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `heights[stack.at(-1)] > h`",
+    "line": 6,
+    "diff": "      const h = i === heights.length ? 0 : heights[i];\n-     while (stack.length && heights[stack.at(-1)] > h) {\n+     while (stack.length && heights[stack.at(-1)] >= h) {\n        const height = heights[stack.pop()];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/windows-stacks/monotonic-stack/nearest-smaller": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `stack.at(-1)`",
+    "line": 9,
+    "diff": "      left[i] = stack.length ? stack.at(-1) : -1;\n-     if (stack.length && heights[stack.at(-1)] === heights[i]) left[i] = left[stack.at(-1)];\n+     if (stack.length && heights[stack.at(-1)] === heights[i]) left[i] = left[stack.at(-0)];\n      stack.push(i);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "interview-coding/windows-stacks/monotonic-stack/next-greater": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < nums.length`",
+    "line": 4,
+    "diff": "    const stack = [];\n-   for (let i = 0; i < nums.length; i++) {\n+   for (let i = 0; i <= nums.length; i++) {\n      while (stack.length && nums[stack.at(-1)] < nums[i]) out[stack.pop()] = nums[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/windows-stacks/monotonic-stack/sliding-window-max": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `nums[dq.at(-1)] <= nums[i]`",
+    "line": 7,
+    "diff": "      if (head < dq.length && dq[head] <= i - k) head++;\n-     while (dq.length > head && nums[dq.at(-1)] <= nums[i]) dq.pop();\n+     while (dq.length > head && nums[dq.at(-1)] < nums[i]) dq.pop();\n      dq.push(i);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "interview-coding/windows-stacks/window-patterns/max-vowels": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < s.length`",
+    "line": 4,
+    "diff": "    let count = 0, best = 0;\n-   for (let i = 0; i < s.length; i++) {\n+   for (let i = 0; i <= s.length; i++) {\n      if (isV(s[i])) count++;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 387
+}

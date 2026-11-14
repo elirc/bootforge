@@ -1,0 +1,381 @@
+{
+  "id": "webhooks",
+  "order": 11,
+  "title": "Public API and webhooks",
+  "summary": "A SaaS public API with self-serve API keys and rate limits, plus event subscriptions delivered to customer URLs with signatures, retries and redrive.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "platform-cases",
+    "lesson": "webhooks",
+    "exercise": "design-mock-loops/platform-cases/webhooks/written-webhooks-mock"
+  },
+  "prompt": "Design the public API and outgoing webhooks for our SaaS: customers get API keys and call our REST API, and they subscribe to events such as `order.created`, which we deliver to their URL.",
+  "hidden": [
+    {
+      "id": "retries-dead",
+      "text": "Customer endpoints are slow or down: deliveries retry with backoff for hours, then go dead, and customers can redrive them."
+    },
+    {
+      "id": "signed",
+      "text": "Receivers must be able to verify that a webhook came from us and reject replays."
+    },
+    {
+      "id": "at-least-once",
+      "text": "Delivery is at least once, so every payload carries an event id the receiver dedupes on."
+    },
+    {
+      "id": "isolation",
+      "text": "One customer's broken endpoint or busy integration must not delay everyone else's deliveries or API calls."
+    }
+  ],
+  "numbers": "10k webhook subscriptions; 5M events a day, each matching about 1.5 subscriptions; at any moment about 2% of customer endpoints are down; deliveries retry for up to 24 hours.",
+  "clarify": [
+    {
+      "id": "down-hours",
+      "q": "What happens when a customer's endpoint is down for hours?",
+      "a": "It happens daily. We must keep trying for a day without hammering them, then stop, and let them redrive once they are fixed.",
+      "reveals": [
+        "retries-dead"
+      ]
+    },
+    {
+      "id": "trust",
+      "q": "How do customers know a webhook really came from us?",
+      "a": "Today they cannot. Security reviews keep flagging it: they want to verify the sender and reject old requests replayed by an attacker.",
+      "reveals": [
+        "signed"
+      ]
+    },
+    {
+      "id": "twice",
+      "q": "Can a webhook ever arrive twice?",
+      "a": "Yes: if their endpoint times out after processing, we send it again. Customers accept that as long as every payload carries an event id they can dedupe on.",
+      "reveals": [
+        "at-least-once"
+      ]
+    },
+    {
+      "id": "neighbours",
+      "q": "Can one customer's heavy integration slow down everyone else?",
+      "a": "It did last month: one integration polled us 200 times a second and another customer's dead endpoint backed up every delivery. Each must be contained.",
+      "reveals": [
+        "isolation"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many subscriptions and events are there, and how often are endpoints down?",
+      "numbers": true,
+      "a": "10k webhook subscriptions; 5M events a day, each matching about 1.5 subscriptions; at any moment about 2% of customer endpoints are down; deliveries retry for up to 24 hours."
+    },
+    {
+      "id": "urls",
+      "q": "Can customers point a subscription at any URL?",
+      "a": "Any public HTTPS URL they own. Security insists we never call into our own network, and the URL is customer input."
+    },
+    {
+      "id": "keys",
+      "q": "How do customers get and manage API keys today?",
+      "a": "They email support. We want self-serve keys in the portal: several per account, revocable, and shown only once."
+    },
+    {
+      "id": "order",
+      "q": "Do receivers need events in strict order?",
+      "a": "Not strictly. They need to tell which state is newest, so payloads carry the resource version; strict per-endpoint ordering is out of scope."
+    },
+    {
+      "id": "dark-docs",
+      "q": "Should the developer docs have a dark mode?",
+      "a": "Nice to have. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "dots",
+      "q": "Can event names use dots or slashes?",
+      "a": "Dots, like order.created. Naming does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "logo",
+      "q": "Which logo goes in the portal?",
+      "a": "The current one. Not a design question.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "webhooks-dead-whale",
+      "structure": "failure",
+      "idea": "design-follow-ups/failure/failure-walk",
+      "ask": "Our largest customer receives 30% of all events, and their endpoint is down for 6 hours. What happens to everyone else, and what happens when they come back?",
+      "lookFor": [
+        "Sizes it: about 26 deliveries a second, roughly 560k rows pending after 6 hours",
+        "Slow timeouts tie up workers, so per-subscription in-flight caps and short timeouts",
+        "A circuit per endpoint: one probe instead of an attempt per row",
+        "Recovery drains at a ramped rate, inside the 24-hour retry window"
+      ],
+      "model": "30% of 87 deliveries a second is about 26 a second, so 6 hours leaves roughly 560k rows waiting. The danger is the workers, not the rows: if each attempt hangs for a 10-second timeout, that one endpoint holds 260 workers. So each subscription gets at most 10 deliveries in flight and a 3-second connect timeout, and after 20 consecutive failures a circuit opens: one probe a minute instead of an attempt per row. Everyone else keeps flowing. When the probe succeeds, the backlog drains at a ramp (10, then 50 a second), about 3 hours, so we do not knock them over again. Six hours is inside the 24-hour window, so nothing goes dead."
+    },
+    {
+      "id": "webhooks-polling",
+      "structure": "whale",
+      "idea": "production-architecture/capacity-autoscaling/shed-load-early",
+      "ask": "One integration polls GET /orders 200 times a second, and API latency doubles for every customer. What do you do today, and what next?",
+      "lookFor": [
+        "Detects it per key: request share by API key, not totals",
+        "A per-key token bucket in a shared store, answering 429 with Retry-After",
+        "Sheds at the gateway, before any database work",
+        "Offers webhooks or updated_since with ETags; higher limits are a plan decision"
+      ],
+      "model": "First, per-key share: one key taking 40% of requests is the signal, not total traffic. Today, a token bucket per key by plan (say 20 a second with a burst of 40), held in Redis because every API server shares it, checked at the gateway before any database work, answering 429 with Retry-After. Shedding early keeps everyone else's latency flat instead of letting all requests slow down together. Next, talk to the customer: an order.created subscription replaces most polling, and GET /orders?updated_since= with ETags makes the rest cheap. If they truly need more, that is a higher limit on an enterprise plan, priced, not an exception in code."
+    },
+    {
+      "id": "webhooks-rotate",
+      "structure": "change",
+      "idea": "security-architecture/keys-secrets/rotate-with-overlap",
+      "ask": "A customer's signing secret leaked in a public GitHub repo. How do you rotate it without breaking their webhook verification?",
+      "lookFor": [
+        "Two active secrets per subscription, shipped before any rotation is needed",
+        "During the overlap each request carries one v1 signature per active secret",
+        "The customer deploys the new secret; revoking the old one is the last, irreversible step",
+        "A short overlap for a leak (hours), and every rotation audited"
+      ],
+      "model": "The mechanism ships before it is needed: a subscription can hold two active secrets, and the signer emits one signature per active secret, t=..., v1=<new>, v1=<old>. Receivers accept if any signature verifies, so nothing breaks. Rotation creates the new secret (shown once, stored encrypted), the customer deploys it, and we watch that their deliveries still succeed. Revoking the old secret is the irreversible step and goes last. A routine rotation overlaps for 7 days; for a leak the overlap is a few hours, and we revoke early once they confirm. Every rotation is audited, and the portal shows which secrets are active."
+    },
+    {
+      "id": "webhooks-silent",
+      "structure": "operability",
+      "idea": "background-jobs/outbox-observability/watch-oldest-age",
+      "ask": "The fan-out step quietly stops creating delivery rows. Nothing errors. How do you find out before customers do?",
+      "lookFor": [
+        "Journey SLI: share of events delivered to healthy endpoints within 60 seconds",
+        "Business alarm: deliveries per minute against the same minute last week",
+        "Cause signals: age of the oldest outbox row and of the oldest due delivery",
+        "A synthetic subscription that must receive a heartbeat event every minute"
+      ],
+      "model": "The journey is \"my order happened, my endpoint heard about it\", so the SLI is the share of events delivered to healthy endpoints within 60 seconds. A stopped fan-out shows up first as deliveries per minute falling against the same minute last week; a 50% drop pages. The cause signals with a deadline are the age of the oldest unpublished outbox row and of the oldest due delivery; either over 5 minutes pages. An internal subscription receives a heartbeat event every minute, and 3 minutes without one pages. One customer's rising dead rate is a ticket, because it is their endpoint."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "webhooks-ssrf",
+      "say": "Skip the API keys. Go deeper on the URL: a customer sets their subscription URL to http://169.254.169.254/latest/meta-data/. What stops you?",
+      "lookFor": [
+        "Checks at save time are not enough: DNS can change before the send",
+        "Resolves once at send time, blocks private, loopback and link-local ranges, and connects to that vetted IP",
+        "Never follows redirects; a 3xx is a failed attempt",
+        "Sends through an egress proxy with no route into our network"
+      ],
+      "model": "Validation at save time (HTTPS only, a public hostname) rejects this URL, but it is not the control, because DNS can point elsewhere by the time we send. At send time the worker resolves the host once, rejects private, loopback, link-local and metadata ranges (10/8, 127/8, 169.254/16 and so on), and connects to that vetted IP with the original Host and SNI, so a rebinding answer cannot sneak in. Redirects are never followed; a 3xx counts as a failed attempt. All delivery traffic leaves through an egress proxy in its own subnet with no route to internal services, and we keep only the status and timing."
+    },
+    {
+      "id": "webhooks-outbox",
+      "say": "Let us skip ahead. Go deeper on the event path: how do you guarantee an order.created webhook is sent if and only if the order committed?",
+      "lookFor": [
+        "The event row is written in the same transaction as the order (an outbox)",
+        "The relay publishes at least once; fan-out rows are UNIQUE (event_id, subscription_id)",
+        "Workers claim due rows atomically (SKIP LOCKED) with a lease",
+        "A crash after the POST redelivers, and the receiver dedupes by event id"
+      ],
+      "model": "The order service writes the order and an outbox row in one transaction, so a rolled-back order never produces an event and a committed one always does. A relay reads the outbox and runs fan-out, which inserts one delivery row per matching subscription with UNIQUE (event_id, subscription_id) ON CONFLICT DO NOTHING; the relay is at least once, so a replay adds nothing. Workers claim due rows with FOR UPDATE SKIP LOCKED and a lease. A worker that crashes after the POST but before recording it will deliver again, which is why the payload carries the event id and receivers dedupe on it."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "API keys, a REST API, and webhook subscriptions, plus the unstated rules: endpoints fail for hours so deliveries retry and then go dead with a redrive, receivers verify the sender and reject replays, delivery is at least once with an event id, and one customer must not slow the others."
+    },
+    {
+      "title": "Numbers",
+      "text": "5M events a day at 1.5 subscriptions each is about 87 deliveries a second, with a retry backlog of a few hundred thousand rows when 2% of endpoints are down."
+    },
+    {
+      "title": "API keys and limits",
+      "text": "Keys are shown once and stored hashed with a visible prefix; each key has a token bucket by plan, answering 429 with Retry-After."
+    },
+    {
+      "title": "Event path",
+      "text": "Product services write the event in the same transaction as the change (outbox), and a fan-out step inserts one delivery row per matching subscription, unique on (event, subscription)."
+    },
+    {
+      "title": "Delivery and retries",
+      "text": "Workers claim due rows, POST with a 10-second timeout, record every attempt, and on failure schedule the next attempt with capped exponential backoff and jitter; after the last attempt the row is dead, and the customer can redrive it from the portal."
+    },
+    {
+      "title": "Signatures",
+      "text": "Each request carries t=<timestamp>,v1=HMAC(secret, t + \".\" + body), and receivers reject a bad signature or a timestamp outside five minutes."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "Isolating a dead high-volume endpoint with per-subscription concurrency caps, and pinning payload versions per subscription."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden-requirements",
+      "level": "mid",
+      "label": "Surfaces the unstated rules: retries then dead with redrive, signatures with replay protection, at-least-once with event ids, isolation between customers."
+    },
+    {
+      "id": "mid-delivery-log",
+      "level": "mid",
+      "label": "Delivers from a delivery log through workers, never inline in the request.",
+      "idea": "system-design-crud/side-effects/webhook-delivery-off-path"
+    },
+    {
+      "id": "mid-backoff-dead",
+      "level": "mid",
+      "label": "Retries with capped exponential backoff and a dead state after N attempts.",
+      "idea": "design-mock-loops/platform-cases/delivery-log-and-redrive"
+    },
+    {
+      "id": "mid-signature",
+      "level": "mid",
+      "label": "Signs with an HMAC over a timestamp and the body, and receivers check a tolerance window.",
+      "idea": "system-design-crud/side-effects/sign-webhooks"
+    },
+    {
+      "id": "senior-outbox",
+      "level": "senior",
+      "label": "Writes the event in the same transaction as the change, so no event is lost or invented.",
+      "idea": "background-jobs/outbox-observability/outbox-same-transaction"
+    },
+    {
+      "id": "senior-isolation",
+      "level": "senior",
+      "label": "Contains a dead or slow endpoint with per-subscription concurrency and timeouts, and a noisy integration with per-key limits.",
+      "idea": "design-mock-loops/platform-cases/delivery-log-and-redrive"
+    },
+    {
+      "id": "senior-versioning",
+      "level": "senior",
+      "label": "Pins payload versions per subscription so shape changes do not break receivers."
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "POST the event to the customer's URL",
+      "senior": "a delivery log row per (event, subscription), sent by workers, never from the request"
+    },
+    {
+      "mid": "retry on failure",
+      "senior": "exponential backoff with a cap and jitter, a dead state after N attempts, and a redrive button"
+    },
+    {
+      "mid": "use HTTPS",
+      "senior": "an HMAC signature over timestamp and body, with a tolerance window against replays"
+    },
+    {
+      "mid": "rate limit the API",
+      "senior": "per-key limits with 429 and Retry-After, and per-subscription concurrency for deliveries"
+    }
+  ],
+  "mistakes": [
+    "Sending the webhook inline in the request that caused the event.",
+    "Retrying forever with no dead state, so a dead endpoint grows an unbounded queue.",
+    "Signing only the body, so a captured request can be replayed later.",
+    "Storing API keys in plain text instead of hashed with a visible prefix."
+  ],
+  "contrast": {
+    "mid": "Requirements: self-serve API keys, a REST API, and subscriptions delivered to customer URLs. Endpoints go down for hours, so deliveries retry for a day, then go dead with a redrive; receivers must verify the sender and reject replays; a webhook can arrive twice, so payloads carry an event id; one customer must not slow the others.\n\nAPI keys: random, shown once, stored hashed, each with a rate limit that answers 429.\n\nEvents: when an order changes, the service publishes an event, and a fan-out step creates one delivery row per matching subscription.\n\nDelivery: workers pick due rows and POST them. A failure schedules the next attempt with exponential backoff; after the last attempt the row is dead and the customer can redrive it. A failing endpoint only delays its own rows, because attempts are rescheduled, not retried in place.\n\nSignatures: an HMAC over the timestamp and body; receivers reject a bad signature or a timestamp older than five minutes.",
+    "deltas": [
+      {
+        "id": "outbox",
+        "senior": true,
+        "idea": "background-jobs/outbox-observability/outbox-same-transaction",
+        "text": "Writes the event in the same transaction as the change (an outbox), so no event is lost or invented.",
+        "why": "The mid answer \"publishes an event\" after the change; a crash between the two loses it, and a rollback after publishing invents one."
+      },
+      {
+        "id": "per-sub-caps",
+        "senior": true,
+        "idea": "design-mock-loops/platform-cases/delivery-log-and-redrive",
+        "text": "Contains a dead high-volume endpoint with per-subscription concurrency caps and short timeouts.",
+        "why": "Rescheduling keeps one endpoint's rows from blocking the queue, but slow timeouts still hold workers; only the senior answer caps in-flight deliveries per subscription."
+      },
+      {
+        "id": "versions",
+        "senior": true,
+        "idea": "production-architecture/legacy-strategy/migration-with-sunset",
+        "text": "Pins a payload version per subscription, so a shape change never breaks an existing receiver.",
+        "why": "The mid answer has no plan for changing a payload that thousands of receivers parse; old versions retire only when their usage reaches zero."
+      },
+      {
+        "id": "delivery-log",
+        "senior": false,
+        "idea": "system-design-crud/side-effects/webhook-delivery-off-path",
+        "text": "Delivers from a delivery-log row per (event, subscription) through workers, never inline in the request.",
+        "why": "Both answers keep delivery off the request path."
+      },
+      {
+        "id": "backoff-dead",
+        "senior": false,
+        "idea": "design-mock-loops/platform-cases/delivery-log-and-redrive",
+        "text": "Retries with exponential backoff, then marks the row dead and lets the customer redrive it.",
+        "why": "Both answers bound the retries and offer a redrive."
+      },
+      {
+        "id": "hmac",
+        "senior": false,
+        "idea": "system-design-crud/side-effects/sign-webhooks",
+        "text": "Signs each request with an HMAC over the timestamp and body, with a five-minute tolerance.",
+        "why": "Both answers protect receivers against forged and replayed requests."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "db"
+      },
+      "label": "A database holds the outbox, subscriptions and the delivery log"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": [
+          "worker",
+          "queue"
+        ]
+      },
+      "label": "Delivery workers send webhooks off the request path"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "third-party"
+      },
+      "label": "Customer endpoints appear as third parties"
+    },
+    {
+      "rule": "path",
+      "from": {
+        "kind": [
+          "worker",
+          "queue"
+        ]
+      },
+      "to": {
+        "kind": "third-party"
+      },
+      "label": "Deliveries reach customer endpoints from the workers"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "design-mock-loops/platform-cases/delivery-log-and-redrive",
+    "system-design-crud/side-effects/sign-webhooks",
+    "system-design-crud/side-effects/webhook-delivery-off-path",
+    "design-follow-ups/failure/failure-walk",
+    "background-jobs/outbox-observability/outbox-same-transaction",
+    "background-jobs/outbox-observability/watch-oldest-age",
+    "production-architecture/capacity-autoscaling/shed-load-early",
+    "production-architecture/legacy-strategy/migration-with-sunset",
+    "security-architecture/keys-secrets/rotate-with-overlap",
+    "security-architecture/abuse-edge/egress-control"
+  ]
+}

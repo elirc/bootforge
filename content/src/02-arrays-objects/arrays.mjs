@@ -1,4 +1,6 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code, traceStateEx } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
+import { explainBack } from '../01-js-fundamentals/_explain.mjs';
 import warmupBridge from './warmup.mjs';
 
 // ---------- Lesson: array basics ----------
@@ -58,9 +60,9 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
       prompt: 'Which statement is true about `slice` and `splice`?',
       options: [
         'Both mutate the original array',
-        'slice mutates; splice copies',
+        'slice mutates the array; splice returns a copy',
         'slice copies; splice mutates',
-        'Neither mutates',
+        'Neither mutates: both return new arrays',
       ],
       answer: 2,
       explanation:
@@ -92,7 +94,7 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
         { slug: 'middle-slice', fn: 'middleSlice', desc: 'returns a NEW array without the first and last elements, e.g. `[1,2,3,4]` → `[2,3]`; arrays with fewer than 3 elements → `[]`', cases: [{ args: [[1, 2, 3, 4]], expect: [2, 3] }, { args: [[1, 2]], expect: [] }, { args: [[1, 2, 3]], expect: [2] }], sol: 'export function middleSlice(arr) {\n  return arr.slice(1, -1);\n}', hint: 'slice(1, -1): start after the first, stop before the last.', why: 'Negative end indexes count from the end, so `slice(1, -1)` trims one element off each side. For length <= 2 the range is empty or inverted, and slice returns [] rather than erroring — graceful by design.' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -107,7 +109,7 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'safe-get',
       skills: ['crud-validation'],
       title: 'Safe index access',
@@ -118,6 +120,8 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
         { args: [[10, 20], 1, -1], expect: 20 },
         { args: [[10, 20], 5, -1], expect: -1 },
         { args: [[10, 20], -1, 'none'], expect: 'none' },
+        { args: [[10, 20], 0, -1], expect: 10 },
+        { args: [[10, 20], 2, -1], expect: -1 },
       ],
       difficulty: 2,
       starter: 'export function safeGet(arr, i, fallback) {\n  // your code here\n}\n',
@@ -163,6 +167,7 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
         { name: 'popInPlace returns last and mutates', code: "assert.equal(typeof mod.popInPlace, 'function', 'export popInPlace'); const a = [1, 2, 3]; assert.equal(mod.popInPlace(a), 3); assert.deepStrictEqual(a, [1, 2]);" },
         { name: 'withoutLast copies', code: "assert.equal(typeof mod.withoutLast, 'function', 'export withoutLast'); const b = [1, 2, 3]; assert.deepStrictEqual(mod.withoutLast(b), [1, 2]); assert.deepStrictEqual(b, [1, 2, 3]);" },
         { name: 'withoutLast on single element', code: 'assert.deepStrictEqual(mod.withoutLast([9]), []);' },
+        { name: 'withoutLast works on a frozen input', code: "const b = Object.freeze([1, 2, 3]); assert.deepStrictEqual(mod.withoutLast(b), [1, 2]);" },
       ],
       hints: [
         'pop already does exactly what popInPlace needs.',
@@ -171,7 +176,7 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
       explanation:
         'The same logical operation in both styles: pop mutates and returns the element; slice(0, -1) leaves the original alone and returns the shortened copy (negative indexes count from the end). Knowing which style you are using — and which one a method gives you — is the core skill of this lesson, and the copying style is what React state will demand later.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'rotate-left',
       title: 'Rotate left',
       prompt:
@@ -224,6 +229,7 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
         { name: 'remove splices one', code: "assert.deepStrictEqual(mod.updateTodos(['a', 'b', 'c'], { type: 'remove', index: 1 }), ['a', 'c']);" },
         { name: 'replace swaps in place', code: "assert.deepStrictEqual(mod.updateTodos(['a', 'b'], { type: 'replace', index: 0, text: 'z' }), ['z', 'b']);" },
         { name: 'out-of-range remove ignored', code: "assert.deepStrictEqual(mod.updateTodos(['a'], { type: 'remove', index: 9 }), ['a']);" },
+        { name: 'replace at index === length ignored', code: "assert.deepStrictEqual(mod.updateTodos(['a', 'b'], { type: 'replace', index: 2, text: 'z' }), ['a', 'b']);" },
         { name: 'unknown type ignored', code: "assert.deepStrictEqual(mod.updateTodos(['a'], { type: 'nope' }), ['a']);" },
         { name: 'mutates the same array', code: "const arr = ['x']; assert.strictEqual(mod.updateTodos(arr, { type: 'add', text: 'y' }), arr);" },
       ],
@@ -234,6 +240,17 @@ a.splice(1, 2)       // returns [2, 3]; a is now [1, 4] — mutated!
       ],
       explanation:
         'splice is the swiss-army mutator: `(i, 1)` deletes, `(i, 1, x)` replaces — delete-count then insertions. The identity test (`strictEqual(result, arr)`) confirms this is in-place surgery, not a copy. Action objects driving a mutation switch is a preview of the reducer pattern — whose immutable version you will meet in the data-shaping module.',
+    }),
+    explainBack({
+      slug: 'explain-slice-splice',
+      title: 'Explain it back: slice or splice',
+      prompt: 'Explain the difference between `slice` and `splice`, and which one you reach for when the caller\'s array must not change.',
+      rubric: [
+        ['slice-copies', 'Says `slice` returns a copy of part of the array and leaves the original alone.'],
+        ['splice-mutates', 'Says `splice` removes or inserts in place, changes the original and returns the removed items.'],
+      ],
+      model: 'slice(start, end) copies a section into a new array and never touches the original. splice(start, count, ...items) edits the array in place and returns what it removed. When the caller still holds the array, as with state or a shared list, I use slice or spread, never splice.',
+      explanation: 'Knowing which methods mutate is the first half of every immutable update. The mutators to watch for are `push`, `pop`, `shift`, `unshift`, `splice`, `sort` and `reverse`.',
     }),
   ]
 );
@@ -324,15 +341,15 @@ Line by line: \`map\` extracts one field from each object — the length never c
         { slug: 'names-of', skills: ['data-transformation'], fn: 'namesOf', desc: 'maps an array of `{ name, ... }` objects to an array of just the names', cases: [{ args: [[{ name: 'Ada', age: 36 }, { name: 'Bob', age: 20 }]], expect: ['Ada', 'Bob'] }, { args: [[]], expect: [] }], sol: 'export function namesOf(people) {\n  return people.map((p) => p.name);\n}', hint: 'map with an arrow that picks the property.', why: 'Projection — extracting one field from each record — is the single most common map use. Length in equals length out; only the shape of each element changes.' },
         { slug: 'with-tax-map', skills: ['data-transformation'], fn: 'withTax', desc: 'maps an array of net prices (numbers) to gross prices: each multiplied by 1.5 (50% tax)', cases: [{ args: [[100, 10]], expect: [150, 15] }, { args: [[]], expect: [] }, { args: [[0]], expect: [0] }], sol: 'export function withTax(prices) {\n  return prices.map((p) => p * 1.5);\n}', hint: 'One map, one multiplication.', why: 'map applies the transform uniformly and returns the new array; the original prices are untouched. If you catch yourself writing `const out = []; for (...) out.push(f(x))` — that IS map.' },
         { slug: 'active-users', skills: ['data-transformation'], fn: 'activeUsers', desc: 'filters an array of `{ name, active }` users down to the active ones (whole objects)', cases: [{ args: [[{ name: 'a', active: true }, { name: 'b', active: false }]], expect: [{ name: 'a', active: true }] }, { args: [[]], expect: [] }], sol: 'export function activeUsers(users) {\n  return users.filter((u) => u.active);\n}', hint: 'filter with the flag itself as the predicate.', why: 'The property is already a boolean, so it IS the predicate — no `=== true` needed. filter returns the surviving objects whole; pair it with map when you want only some fields.' },
-        { slug: 'long-words', fn: 'longWords', desc: 'filters an array of strings to those with more than 4 characters', cases: [{ args: [['hi', 'hello', 'worlds']], expect: ['hello', 'worlds'] }, { args: [['a', 'bb']], expect: [] }], sol: 'export function longWords(words) {\n  return words.filter((w) => w.length > 4);\n}', hint: 'Predicate on w.length.', why: 'A filter predicate can test anything computable from the element. "More than 4" is strict >, so 4-letter words are excluded — reading the boundary carefully is half of filter correctness.' },
+        { slug: 'long-words', fn: 'longWords', desc: 'filters an array of strings to those with more than 4 characters', cases: [{ args: [['hi', 'hello', 'worlds']], expect: ['hello', 'worlds'] }, { args: [['a', 'bb']], expect: [] }, { args: [['tree', 'hello']], expect: ['hello'] }], sol: 'export function longWords(words) {\n  return words.filter((w) => w.length > 4);\n}', hint: 'Predicate on w.length.', why: 'A filter predicate can test anything computable from the element. "More than 4" is strict >, so 4-letter words are excluded — reading the boundary carefully is half of filter correctness.' },
         { slug: 'find-by-id', skills: ['data-transformation'], fn: 'findById', desc: 'finds the object with the given `id` in an array of `{ id, ... }`, returning it, or `null` when absent (args: items, id)', cases: [{ args: [[{ id: 1, v: 'a' }, { id: 2, v: 'b' }], 2], expect: { id: 2, v: 'b' } }, { args: [[{ id: 1 }], 9], expect: null }], sol: 'export function findById(items, id) {\n  return items.find((item) => item.id === id) ?? null;\n}', hint: 'find, then ?? null to normalize the miss.', why: 'find yields the first matching element or undefined; `?? null` converts that into an explicit null so callers get a consistent contract. findById is THE workhorse of every CRUD route handler.' },
-        { slug: 'any-overdue', skills: ['data-transformation'], fn: 'anyOverdue', desc: 'returns `true` when ANY task in an array of `{ title, daysLate }` has daysLate > 0', cases: [{ args: [[{ title: 'a', daysLate: 0 }, { title: 'b', daysLate: 3 }]], expect: true }, { args: [[{ title: 'a', daysLate: 0 }]], expect: false }, { args: [[]], expect: false }], sol: 'export function anyOverdue(tasks) {\n  return tasks.some((t) => t.daysLate > 0);\n}', hint: 'some: at least one.', why: 'some evaluates the predicate until the first true, then stops — efficient and reads like the business question. The empty array gives false: nothing can be overdue.' },
+        { slug: 'any-overdue', skills: ['data-transformation'], fn: 'anyOverdue', desc: 'returns `true` when ANY task in an array of `{ title, daysLate }` has daysLate > 0', cases: [{ args: [[{ title: 'a', daysLate: 0 }, { title: 'b', daysLate: 3 }]], expect: true }, { args: [[{ title: 'a', daysLate: 0 }]], expect: false }, { args: [[]], expect: false }, { args: [[{ title: 'a', daysLate: 1 }]], expect: true }], sol: 'export function anyOverdue(tasks) {\n  return tasks.some((t) => t.daysLate > 0);\n}', hint: 'some: at least one.', why: 'some evaluates the predicate until the first true, then stops — efficient and reads like the business question. The empty array gives false: nothing can be overdue.' },
         { slug: 'all-complete', skills: ['data-transformation'], fn: 'allComplete', desc: 'returns `true` when EVERY task in an array of `{ done }` objects has `done: true` (empty array → true)', cases: [{ args: [[{ done: true }, { done: true }]], expect: true }, { args: [[{ done: true }, { done: false }]], expect: false }, { args: [[]], expect: true }], sol: 'export function allComplete(tasks) {\n  return tasks.every((t) => t.done);\n}', hint: 'every: all must pass.', why: 'every stops at the first false. The empty-array result (true) is correct for "can we close this project?" — with no tasks, nothing blocks closing. If empty should mean no, guard the length explicitly.' },
         { slug: 'emails-of-admins', skills: ['data-transformation'], reviewOf: 'arrays-objects/arrays/iteration-methods/inventory-report-challenge', fn: 'adminEmails', desc: 'returns the emails of users whose role is `"admin"` from an array of `{ email, role }` (filter then map)', cases: [{ args: [[{ email: 'a@x.io', role: 'admin' }, { email: 'b@x.io', role: 'user' }, { email: 'c@x.io', role: 'admin' }]], expect: ['a@x.io', 'c@x.io'] }, { args: [[]], expect: [] }], sol: "export function adminEmails(users) {\n  return users.filter((u) => u.role === 'admin').map((u) => u.email);\n}", hint: 'Chain: filter picks the rows, map picks the column.', why: 'filter narrows the rows, then map projects the column — the SELECT email WHERE role = admin of JavaScript. Chaining works because filter returns a real array with all the same methods.' },
         { slug: 'label-with-index', fn: 'numberedList', desc: "maps an array of strings to `'N. text'` lines numbered from 1, using map's second (index) argument: `['a','b']` → `['1. a', '2. b']`", cases: [{ args: [['a', 'b']], expect: ['1. a', '2. b'] }, { args: [[]], expect: [] }], sol: 'export function numberedList(items) {\n  return items.map((item, i) => `${i + 1}. ${item}`);\n}', hint: 'The map callback receives (element, index).', why: 'Every iteration callback receives the index as its second argument — no manual counter needed. The +1 converts zero-based indexes to human one-based numbering, the most common use of that argument.' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -347,7 +364,7 @@ Line by line: \`map\` extracts one field from each object — the length never c
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'first-failing',
       skills: ['data-transformation', 'crud-validation'],
       title: 'find with a reason',
@@ -374,7 +391,7 @@ Line by line: \`map\` extracts one field from each object — the length never c
       explanation:
         'Two steps on purpose: find returns the whole object (or undefined), and the guard extracts `.name` only when something was found. Writing `fields.find(...).name` directly crashes on valid forms — the undefined-from-find guard is a reflex worth building early.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'count-matching',
       skills: ['data-transformation'],
       title: 'Count without counting',
@@ -422,6 +439,7 @@ Line by line: \`map\` extracts one field from each object — the length never c
         { name: 'mixed inventory', code: "assert.equal(typeof mod.inventoryReport, 'function', 'export inventoryReport'); assert.deepStrictEqual(mod.inventoryReport([{ name: 'pen', price: 2, stock: 5 }, { name: 'laptop', price: 1500, stock: 0 }]), { names: ['pen', 'laptop'], available: ['pen'], anyExpensive: true, allInStock: false });" },
         { name: 'all good', code: "assert.deepStrictEqual(mod.inventoryReport([{ name: 'mug', price: 8, stock: 2 }]), { names: ['mug'], available: ['mug'], anyExpensive: false, allInStock: true });" },
         { name: 'empty inventory', code: 'assert.deepStrictEqual(mod.inventoryReport([]), { names: [], available: [], anyExpensive: false, allInStock: true });' },
+        { name: 'boundaries: price exactly 1000, stock exactly 1', code: "assert.deepStrictEqual(mod.inventoryReport([{ name: 'cup', price: 1000, stock: 1 }]), { names: ['cup'], available: ['cup'], anyExpensive: false, allInStock: true });" },
       ],
       hints: [
         'Each answer is one method call (available needs two, chained).',
@@ -430,6 +448,17 @@ Line by line: \`map\` extracts one field from each object — the length never c
       ],
       explanation:
         'Four business questions, four declarative answers — each method matching the question shape: transformation → map, subset → filter+map, existence → some, universality → every. The empty-inventory expectations (some false, every true) come straight from the vacuous-truth rules, for free.',
+    }),
+    explainBack({
+      slug: 'explain-pick-iteration-method',
+      title: 'Explain it back: which array method',
+      prompt: 'Explain how you choose between `map`, `filter`, `find` and `some` for a list of orders, by what each one returns.',
+      rubric: [
+        ['map-filter', 'Says `map` returns a same-length array of transformed items and `filter` returns the items that pass, as a new array.'],
+        ['find-some', 'Says `find` returns the first matching item (or `undefined`) and `some` returns a boolean.'],
+      ],
+      model: 'I decide by the result I need. map gives a new array of the same length with each order transformed, filter gives a new array of only the orders that pass, find gives the first matching order or undefined, and some just answers true or false and stops at the first match.',
+      explanation: 'Picking by the return type keeps code short and intention-revealing: a `filter(...).length > 0` that should have been `some` reads worse and does more work.',
     }),
   ]
 );
@@ -515,7 +544,7 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
     }),
     ...variants(
       [
-        { slug: 'sum-reduce', skills: ['data-transformation'], fn: 'sumOf', desc: 'sums an array of numbers with reduce (seed 0)', cases: [{ args: [[5, 10, 20]], expect: 35 }, { args: [[]], expect: 0 }, { args: [[-5, 5]], expect: 0 }], sol: 'export function sumOf(nums) {\n  return nums.reduce((acc, n) => acc + n, 0);\n}', hint: 'Accumulator + element, seeded with 0.', why: 'The seed 0 is the additive identity and the answer for the empty array. Without it, [].reduce throws "Reduce of empty array with no initial value" — the seed is not optional in practice.' },
+        { slug: 'sum-reduce', tier: 'core', skills: ['data-transformation'], fn: 'sumOf', desc: 'sums an array of numbers with reduce (seed 0)', cases: [{ args: [[5, 10, 20]], expect: 35 }, { args: [[]], expect: 0 }, { args: [[-5, 5]], expect: 0 }], sol: 'export function sumOf(nums) {\n  return nums.reduce((acc, n) => acc + n, 0);\n}', hint: 'Accumulator + element, seeded with 0.', why: 'The seed 0 is the additive identity and the answer for the empty array. Without it, [].reduce throws "Reduce of empty array with no initial value" — the seed is not optional in practice.' },
         { slug: 'product-reduce', fn: 'productOf', desc: 'multiplies all numbers in an array together with reduce (empty array → 1)', cases: [{ args: [[2, 3, 4]], expect: 24 }, { args: [[]], expect: 1 }, { args: [[5, 0]], expect: 0 }], sol: 'export function productOf(nums) {\n  return nums.reduce((acc, n) => acc * n, 1);\n}', hint: 'Same shape as sum; the multiplicative identity is 1.', why: 'Each operation has its own identity seed: 0 for +, 1 for ×, "" for string concat, [] for array building. Choosing the identity makes the empty case automatically correct.' },
         { slug: 'total-cents-reduce', skills: ['data-transformation'], fn: 'cartTotal', desc: 'sums `price * qty` over an array of `{ price, qty }` line items with reduce', cases: [{ args: [[{ price: 100, qty: 2 }, { price: 50, qty: 1 }]], expect: 250 }, { args: [[]], expect: 0 }], sol: 'export function cartTotal(items) {\n  return items.reduce((acc, item) => acc + item.price * item.qty, 0);\n}', hint: 'The elements are objects, the accumulator is a number — the seed declares that.', why: 'The accumulator (number) and elements (objects) have different types, which is exactly when the explicit seed is mandatory: seedless reduce would start with an object as the accumulator and produce garbage.' },
         { slug: 'longest-reduce', skills: ['data-transformation'], fn: 'longestOf', desc: 'returns the longest string in an array using reduce (empty array → empty string; first wins ties)', cases: [{ args: [['ab', 'abcd', 'abc']], expect: 'abcd' }, { args: [[]], expect: '' }, { args: [['xx', 'yy']], expect: 'xx' }], sol: "export function longestOf(words) {\n  return words.reduce((best, w) => (w.length > best.length ? w : best), '');\n}", hint: 'The accumulator is the best-so-far; the ternary decides keep-or-replace.', why: 'Running champion expressed as a fold: the accumulator carries the current winner, and each step returns either the challenger or the champion. Strict > preserves first-wins-ties.' },
@@ -526,7 +555,7 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
         { slug: 'min-reduce', skills: ['data-transformation'], fn: 'minOf', desc: 'returns the smallest number in a non-empty array using reduce with NO seed (the first element serves as the starting accumulator)', cases: [{ args: [[5, 2, 9]], expect: 2 }, { args: [[7]], expect: 7 }, { args: [[-1, -9]], expect: -9 }], sol: 'export function minOf(nums) {\n  return nums.reduce((min, n) => (n < min ? n : min));\n}', hint: 'Omit the seed: reduce starts with nums[0] and begins at index 1.', why: 'Seedless reduce uses the first element as the initial accumulator — exactly right for min/max, where seeding from the data avoids the all-negative bug. The trade-off: it throws on empty arrays, so only omit the seed when emptiness is impossible or already guarded.' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -539,10 +568,36 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
           solution: p.sol,
           hints: [p.hint],
           explanation: p.why,
+          tier: p.tier,
         })
     ),
+    await traceStateEx({
+      slug: 'trace-reduce-totals',
+      tier: 'core',
+      title: 'Trace the totals accumulator',
+      prompt: 'Trace this reduce by hand. At each checkpoint, type the values listed as they are **just before** that line runs (objects as literals, such as `{ paid: 1200 }`).',
+      skills: ['data-transformation'],
+      code: code`
+        const orders = [
+          { status: 'paid', cents: 1200 },
+          { status: 'open', cents: 500 },
+          { status: 'paid', cents: 800 },
+        ];
+        const totals = orders.reduce((acc, o) => {
+          acc[o.status] = (acc[o.status] ?? 0) + o.cents;
+          return acc;
+        }, {});
+        console.log(totals);
+      `,
+      probes: { 7: ['o.cents', 'acc'] },
+      end: ['totals'],
+      ask: [{ line: 7, visit: 2, vars: ['o.cents', 'acc'] }, { line: 7, visit: 3, vars: ['acc'] }, { end: true, vars: ['totals'] }],
+      explanation:
+        'The seed `{}` is the first accumulator. The first call adds `paid: 1200` and returns the same object, so the second call sees `{ paid: 1200 }` and adds `open`. The third call finds `paid` already there and adds 800 to it. Returning `acc` from every call is what carries the object forward; forget it and the second call receives `undefined`.',
+    }),
     codeEx({
       slug: 'sort-does-not-mutate-check',
+      tier: 'core',
       skills: ['data-transformation', 'immutability'],
       reviewOf: 'arrays-objects/arrays/reduce-and-sort/leaderboard-challenge',
       title: 'Prove the copy',
@@ -558,6 +613,7 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
       tests: [
         { name: 'top three of five', code: "assert.equal(typeof mod.top3, 'function', 'export top3'); assert.deepStrictEqual(mod.top3([10, 50, 20, 40, 30]), [50, 40, 30]);" },
         { name: 'input not mutated', code: 'const input = [3, 1, 2]; mod.top3(input); assert.deepStrictEqual(input, [3, 1, 2]);' },
+        { name: 'works on a frozen input', code: 'assert.deepStrictEqual(mod.top3(Object.freeze([10, 50, 20])), [50, 20, 10]);' },
         { name: 'short array', code: 'assert.deepStrictEqual(mod.top3([7, 5]), [7, 5]);' },
         { name: 'empty', code: 'assert.deepStrictEqual(mod.top3([]), []);' },
       ],
@@ -568,7 +624,7 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
       explanation:
         'A three-step pipeline: spread-copy (protects the input), numeric descending sort, slice (forgiving of short arrays). The dedicated mutation test is how real test suites catch in-place sorts — if you dropped the `[...]`, only that test fails, pointing straight at the bug.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'reduce-to-object',
       skills: ['data-transformation'],
       title: 'Reduce into an object',
@@ -628,7 +684,9 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
         { name: 'ranks by score desc', code: "assert.equal(typeof mod.leaderboard, 'function', 'export leaderboard'); assert.deepStrictEqual(mod.leaderboard([{ name: 'ada', score: 10 }, { name: 'bob', score: 30 }]), { ranked: ['bob', 'ada'], total: 40, best: 'bob' });" },
         { name: 'ties break alphabetically', code: "assert.deepStrictEqual(mod.leaderboard([{ name: 'zoe', score: 5 }, { name: 'amy', score: 5 }]).ranked, ['amy', 'zoe']);" },
         { name: 'empty input', code: 'assert.deepStrictEqual(mod.leaderboard([]), { ranked: [], total: 0, best: null });' },
+        { name: 'a single player is the best', code: "assert.deepStrictEqual(mod.leaderboard([{ name: 'solo', score: 3 }]), { ranked: ['solo'], total: 3, best: 'solo' });" },
         { name: 'input not mutated', code: "const input = [{ name: 'b', score: 1 }, { name: 'a', score: 2 }]; mod.leaderboard(input); assert.equal(input[0].name, 'b');" },
+        { name: 'works on a frozen input', code: "const input = Object.freeze([Object.freeze({ name: 'b', score: 1 }), Object.freeze({ name: 'a', score: 2 })]); assert.deepStrictEqual(mod.leaderboard(input).ranked, ['a', 'b']);" },
       ],
       hints: [
         'Tie-break trick: `b.score - a.score || a.name.localeCompare(b.name)` — the || falls through to the second comparison when the first is 0.',
@@ -637,6 +695,18 @@ The comparator returns negative ("a first"), positive ("b first"), or zero. And 
       ],
       explanation:
         'The comparator chain is the star: when scores tie, `b.score - a.score` is 0 (falsy), so `||` falls through to the alphabetical comparison — stacking sort keys with || is the standard multi-key sort idiom. Everything reuses earlier tools: spread-copy before sort, reduce for the total, and a guard for the empty-array best.',
+    }),
+    explainBack({
+      slug: 'explain-sort-comparator',
+      title: 'Explain it back: sorting safely',
+      prompt: 'Explain why `[25, 100, 3].sort()` gives a surprising order, how a comparator fixes it, and why the course sorts a copy.',
+      rubric: [
+        ['string-order', 'Says the default sort compares items as strings, so `100` comes before `25`.'],
+        ['comparator-sign', 'Says a comparator such as `(a, b) => a - b` returns a negative, zero or positive number to order two items.'],
+        ['copy-first', 'Says `sort` mutates the array, so you copy first (`[...arr]` or `toSorted`).'],
+      ],
+      model: 'Without a comparator, sort turns items into strings and compares them, so 100 sorts before 25. A comparator like (a, b) => a - b returns a negative, zero or positive number and gives numeric order. sort also reorders the array in place, so I sort a copy, [...arr] or arr.toSorted().',
+      explanation: 'Two separate facts make sort risky: the string default and the in-place mutation. A comparator fixes the first, and a copy (or ES2023 `toSorted`) fixes the second.',
     }),
   ]
 );
@@ -693,7 +763,7 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
     quiz({
       slug: 'quiz-set-objects',
       prompt: 'What does `[...new Set([{ id: 1 }, { id: 1 }])].length` evaluate to?',
-      options: ['`0`', '`1`', '`2`', 'It throws'],
+      options: ['`0`', '`1`, duplicates removed', '`2`', 'It throws'],
       answer: 2,
       explanation:
         'Set deduplicates by identity (like ===). The two object literals are different objects even with identical contents, so both survive. Set-dedupe works for primitives; deduping objects needs a key-based approach (coming in data-shaping).',
@@ -718,13 +788,13 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
         { slug: 'unique-nums', skills: ['data-transformation'], fn: 'uniqueNumbers', desc: 'returns a NEW array of the distinct numbers in first-seen order (use a Set)', cases: [{ args: [[1, 2, 2, 3, 1]], expect: [1, 2, 3] }, { args: [[]], expect: [] }, { args: [[5, 5, 5]], expect: [5] }], sol: 'export function uniqueNumbers(nums) {\n  return [...new Set(nums)];\n}', hint: 'new Set(array), spread back out.', why: 'Set admits each value once and iterates in insertion order, so spreading it back preserves first appearances. This one-liner replaces a loop with an includes check — and runs faster on large inputs too.' },
         { slug: 'unique-words-ci', skills: ['data-transformation'], fn: 'uniqueWords', desc: 'returns the distinct words of a lower-cased sentence split on spaces, in first-seen order, e.g. `"the cat the hat"` → `["the", "cat", "hat"]`', cases: [{ args: ['the cat the hat'], expect: ['the', 'cat', 'hat'] }, { args: ['one'], expect: ['one'] }], sol: "export function uniqueWords(sentence) {\n  return [...new Set(sentence.split(' '))];\n}", hint: 'split, then Set-dedupe.', why: 'split produces the word array; the Set spread dedupes it. Composing a string method with the dedupe idiom shows how patterns snap together once each is one expression.' },
         { slug: 'double-evens-chain', skills: ['data-transformation'], fn: 'doubleEvens', desc: 'keeps only the even numbers, doubles each, returns them sorted ascending (chain filter → map → sort; do not mutate the input)', cases: [{ args: [[5, 4, 2, 7, 6]], expect: [4, 8, 12] }, { args: [[1, 3]], expect: [] }], sol: 'export function doubleEvens(nums) {\n  return nums.filter((n) => n % 2 === 0).map((n) => n * 2).sort((a, b) => a - b);\n}', hint: 'Three chained calls; sort is safe because map returned a fresh array.', why: 'Each link returns a new array feeding the next, so even the mutating sort is safe — it mutates map’s output, which nothing else references. Filtering first also means map and sort process fewer elements.' },
-        { slug: 'word-lengths-chain', skills: ['data-transformation'], fn: 'longWordLengths', desc: 'from an array of words: keep words longer than 3 characters, map to their lengths, return unique lengths in first-seen order', cases: [{ args: [['hi', 'tree', 'bush', 'forest']], expect: [4, 6] }, { args: [['a']], expect: [] }], sol: 'export function longWordLengths(words) {\n  return [...new Set(words.filter((w) => w.length > 3).map((w) => w.length))];\n}', hint: 'filter → map → Set-dedupe.', why: 'The pipeline reads left to right: narrow, project, dedupe. Wrapping the chain in the Set spread shows the dedupe idiom composing with anything that yields an array.' },
+        { slug: 'word-lengths-chain', skills: ['data-transformation'], fn: 'longWordLengths', desc: 'from an array of words: keep words longer than 3 characters, map to their lengths, return unique lengths in first-seen order', cases: [{ args: [['hi', 'tree', 'bush', 'forest']], expect: [4, 6] }, { args: [['a']], expect: [] }, { args: [['cat', 'tree']], expect: [4] }], sol: 'export function longWordLengths(words) {\n  return [...new Set(words.filter((w) => w.length > 3).map((w) => w.length))];\n}', hint: 'filter → map → Set-dedupe.', why: 'The pipeline reads left to right: narrow, project, dedupe. Wrapping the chain in the Set spread shows the dedupe idiom composing with anything that yields an array.' },
         { slug: 'expand-pairs', fn: 'expandCounts', desc: 'takes an array of `[value, count]` pairs and returns the expanded flat array: `[["a",2],["b",1]]` → `["a","a","b"]` (flatMap + a filler)', cases: [{ args: [[['a', 2], ['b', 1]]], expect: ['a', 'a', 'b'] }, { args: [[['x', 0]]], expect: [] }, { args: [[]], expect: [] }], sol: 'export function expandCounts(pairs) {\n  return pairs.flatMap(([value, count]) => Array(count).fill(value));\n}', hint: 'Array(n).fill(v) builds n copies; flatMap splices each batch in.', why: 'flatMap shines when elements expand to VARIABLE numbers of outputs: each pair becomes count copies (possibly zero), and the per-pair arrays merge into one. `Array(n).fill(v)` is the standard n-copies constructor.' },
         { slug: 'dedupe-keep-last', skills: ['data-transformation'], fn: 'latestValues', desc: 'given an array of values where later duplicates supersede earlier ones, return the distinct values keeping each one at the position of its LAST occurrence: `[1,2,1,3]` → `[2,1,3]`', cases: [{ args: [[1, 2, 1, 3]], expect: [2, 1, 3] }, { args: [['a', 'a']], expect: ['a'] }, { args: [[]], expect: [] }], sol: 'export function latestValues(values) {\n  return values.filter((v, i) => values.lastIndexOf(v) === i);\n}', hint: 'Keep an element only when its index equals its lastIndexOf.', why: 'An element survives the filter only at the position where it last appears (`lastIndexOf(v) === i`), which both dedupes and keeps last-occurrence order. The mirror idiom with indexOf keeps FIRST occurrences — both belong in your toolbox.' },
         { slug: 'flat-sum', fn: 'gridSum', desc: 'sums every number in a 2D array (array of arrays of numbers): `[[1,2],[3]]` → 6', cases: [{ args: [[[1, 2], [3]]], expect: 6 }, { args: [[[]]], expect: 0 }, { args: [[]], expect: 0 }], sol: 'export function gridSum(grid) {\n  return grid.flat().reduce((acc, n) => acc + n, 0);\n}', hint: 'flat() first, then the familiar sum reduce.', why: 'Flattening first turns a 2D problem into the 1D sum you already own. Pattern composition — flatten then fold — beats writing a nested double loop, and generalizes (flat(Infinity) for deeper grids).' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -739,7 +809,7 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'chunk-array',
       skills: ['data-transformation'],
       title: 'Chunk an array',
@@ -751,6 +821,7 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
         { args: [[1, 2], 5], expect: [[1, 2]] },
         { args: [[], 3], expect: [] },
         { args: [[1, 2], 0], expect: [] },
+        { args: [[1, 2], 1], expect: [[1], [2]] },
       ],
       difficulty: 2,
       starter: 'export function chunk(arr, size) {\n  // your code here\n}\n',
@@ -772,7 +843,7 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
       explanation:
         'The loop strides by `size` and slice copies each window; slice’s end-clamping makes the final short chunk work with zero extra code. The size guard prevents the subtle disaster of `i += 0` — an infinite loop. Chunking is how pagination, batch API calls and grid layouts are fed.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'range-fn',
       title: 'Generate a range',
       prompt:
@@ -799,7 +870,7 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
       explanation:
         'Half-open ranges [start, end) are the convention everywhere (slice, substring, Python) because `end - start` is the length and adjacent ranges tile without overlap. The degenerate cases need no code: the loop condition is false immediately.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'zip-pairs',
       skills: ['data-transformation'],
       title: 'Zip two arrays',
@@ -865,6 +936,17 @@ Splitting \`[1,2,3,4,5]\` into pairs \`[[1,2],[3,4],[5]]\` has no built-in — i
       ],
       explanation:
         'A real aggregation pipeline: flatMap merges the per-post tag lists, the reduce builds a tag→count object (dedupe and counting in one pass), and Object.keys turns the counts back into an array for filtering and sorting. Array→object→array round-trips like this are the bread and butter of the data-shaping module ahead.',
+    }),
+    explainBack({
+      slug: 'explain-chain-order',
+      title: 'Explain it back: ordering a chain',
+      prompt: 'You need the names of in-stock products, cheapest first. Explain the order you would chain `filter`, `sort` and `map` in, and why.',
+      rubric: [
+        ['keep-data', 'Says `map` to names comes last because the earlier steps still need the price and stock fields.'],
+        ['filter-first', 'Says filtering first means less to sort, and that `sort` on the filtered array does not touch the caller\'s list.'],
+      ],
+      model: 'filter first, then sort, then map. Filtering first drops the out-of-stock products so there is less to sort, and filter returns a new array, so sorting it is safe. map to names goes last, because once each product is just a name the price is gone and nothing can sort by it.',
+      explanation: 'Each step should still have the data it needs. Projecting early (mapping to names or ids) is the most common reason a chain cannot be finished.',
     }),
   ]
 );

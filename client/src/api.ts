@@ -46,6 +46,14 @@ export interface CourseSummary {
   minutesLeft: number;
   track: string;
   types: string[];
+  /** Set when the course left the guided path; it is listed on the Archive page instead. */
+  archived: ArchiveInfo | null;
+}
+
+export interface ArchiveInfo {
+  reason: string;
+  date: string | null;
+  replacedBy: { id: string; title: string }[];
 }
 
 /** Per-lesson progress on the course page. `complete` = core set solved; `optional` = no core set (drills, going further). */
@@ -66,6 +74,7 @@ export interface CourseDetail {
   coreTotal: number;
   coreSolved: number;
   minutesLeft: number;
+  archived: ArchiveInfo | null;
   modules: {
     id: string;
     title: string;
@@ -92,13 +101,15 @@ export interface LessonPayload {
     /** One line: what the learner can do after this lesson. */
     goal: string | null;
     explanation: string;
+    /** Optional in-depth notes shown behind the "Go deeper" button. */
+    deep?: string | null;
     exercises: PublicExercise[];
   };
 }
 
 export interface PublicExercise {
   id: string;
-  type: 'code' | 'quiz' | 'output' | 'written' | 'parsons' | 'fill' | 'spot' | 'match' | 'flashcard' | 'steps';
+  type: 'code' | 'quiz' | 'output' | 'written' | 'parsons' | 'fill' | 'spot' | 'match' | 'flashcard' | 'steps' | 'trace' | 'estimate' | 'review' | 'branch' | 'diagram';
   format?: 'debugging' | 'test-writing' | 'pr-review' | 'schema-migration' | 'incident' | 'project' | 'ticket';
   skills?: string[];
   reviewOf?: string;
@@ -108,6 +119,8 @@ export interface PublicExercise {
   tier?: Tier;
   mastery?: string | null;
   rubric?: { id: string; label: string }[];
+  /** written: characters of the learner's own text needed to submit (scaled to the model answer). */
+  minChars?: number;
   title: string;
   prompt: string;
   difficulty: 1 | 2 | 3;
@@ -201,7 +214,11 @@ const post = <T,>(url: string, body: unknown) => fetch(url, {
 /** Set while a skill-check session is active; grade requests carry it so failed probes don't schedule reviews. */
 let gradeContext: 'check' | undefined;
 export const setGradeContext = (context: 'check' | undefined) => { gradeContext = context; };
-const withContext = <T extends object,>(body: T) => (gradeContext ? { ...body, context: gradeContext } : body);
+/** e1-engine: per-submission extras (blank-editor review context, Sure/Not sure). ExercisePanel sets them just before grading. */
+let gradeExtras: { context?: 'review'; confidence?: 'sure' | 'unsure' } | undefined;
+export const setGradeExtras = (extras: typeof gradeExtras) => { gradeExtras = extras; };
+const withContext = <T extends object,>(body: T) => ({ ...body, ...(gradeExtras?.confidence ? { confidence: gradeExtras.confidence } : {}),
+  ...(gradeContext ? { context: gradeContext } : gradeExtras?.context ? { context: gradeExtras.context } : {}), ...runExtras() });
 
 export interface Profile extends ProfileInput { setAt: string }
 export interface BackupFile { name: string; bytes: number }
@@ -283,3 +300,245 @@ export const api = {
       body: JSON.stringify({ code, language }),
     }).then((r) => j<RunResult>(r)),
 };
+
+// ---- p-projects (wave 15): projects on the path, automatic evidence, build log ----
+export const projectsApi = {
+  /** The project step Today offers next, or null (server/projects.ts nextProjectStep). */
+  next: () => get<{ next: import('../../shared/types').NextProjectStep | null }>('/api/projects/next').then((r) => r.next),
+  /** Automatic evidence: one row per skill of every passed project step. */
+  evidence: () => get<import('../../shared/types').ProjectStepEvidence[]>('/api/projects/evidence'),
+  /** The build log as Markdown (every project, or one). */
+  buildLog: (projectId?: string) => fetch(`/api/projects/log${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`).then(async (r) => {
+    if (!r.ok) throw new Error(`${r.status}: the build log could not be made`);
+    return r.text();
+  }),
+};
+
+// ---- f-formats (wave 15): public fields of the trace, estimate, review and branch formats (merged into PublicExercise) ----
+export interface BranchStepPublic { text: string; question?: string; options: { id: string; text: string; result?: string; advances?: true }[] }
+export interface PublicExercise {
+  /** trace, review: language of `code` for highlighting. */
+  lang?: string;
+  // trace: where to stop and which values to give (no values).
+  checkpoints?: { line: number | null; visit: number; vars: string[] }[];
+  // estimate
+  unit?: string;
+  toleranceLabel?: string;
+  /** false hides the optional assumptions box. */
+  assumptions?: boolean;
+  // review: `code` is a unified diff when diff is true.
+  diff?: boolean;
+  issueCount?: number;
+  maxFalse?: number;
+  categories?: { id: string; label: string }[];
+  // branch
+  branchSteps?: BranchStepPublic[];
+  resolution?: string;
+  maxDetours?: number;
+}
+
+// ---- e2-daily (wave 15): daily session, weekly review, drills over studied lessons ----
+export type { TodayV15, DailySession, WeeklyReview, PracticeItemV15, PracticeSetV15, TodayProjectStep } from '../../shared/types';
+type NoteTarget = { text?: string; courseId?: string; moduleId?: string; lessonId?: string };
+type DrillFilters = { courseId?: string; difficulty?: string; type?: string; skill?: string; lesson?: string; count: number };
+export const dailyApi = {
+  /** /api/today with the wave-15 fields (session, cards, project step, weekly review, closing state). */
+  today: () => get<import('../../shared/types').TodayV15>('/api/today'),
+  /** Today's session playlist: due reviews, a slice of the next lesson, one re-code item. */
+  session: () => get<import('../../shared/types').DailySession>('/api/session'),
+  /** The session recap: saves the one-sentence explanation to the lesson notes and closes the day. */
+  finishSession: (input: NoteTarget) => post<{ ok: true; noteSaved: boolean }>('/api/session/done', input),
+  weekly: () => get<import('../../shared/types').WeeklyReview>('/api/weekly'),
+  /** Closes (or skips, without text) this week's review. */
+  finishWeekly: (input: NoteTarget) => post<{ ok: true; noteSaved: boolean }>('/api/weekly/done', input),
+  /** A one-line reflection appended to a lesson's notes (the lesson-complete card). */
+  reflect: (input: NoteTarget) => post<{ ok: boolean }>('/api/lesson-reflection', input),
+  /** Practice sets typed with the wave-15 item fields (placement units, review modes). */
+  practice: (filters: Parameters<typeof api.practice>[0]) => api.practice(filters) as unknown as Promise<import('../../shared/types').PracticeSetV15>,
+  drill: (filters: DrillFilters) => {
+    const params = new URLSearchParams({ count: String(filters.count) });
+    for (const key of ['courseId', 'difficulty', 'type', 'skill', 'lesson'] as const) if (filters[key]) params.set(key, filters[key]!);
+    return get<import('../../shared/types').PracticeSetV15>(`/api/drill?${params}`);
+  },
+  /** Per-method counts over studied lessons (optionally one course). */
+  drillCounts: (courseId?: string) => get<Record<string, number>>(`/api/drill/counts${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ''}`),
+};
+
+// ---- e1-engine (wave 15): review queue, lesson mastery, confidence ----
+export type { ReviewMode, RedoItem, ReviewForecastDay, LessonMastery, Confidence, CourseGrowth, Calibration, ReviewItem } from '../../shared/types';
+/** Grade-response fields added in wave 15 (mirrors shared/types GradeResult). */
+export interface GradeResult {
+  firstTry?: boolean;
+  confidence?: import('../../shared/types').Confidence;
+  confidentMiss?: boolean;
+  reviewRating?: 1 | 2 | 3 | 4;
+  nextReviewAt?: string;
+  lessonSummary?: import('../../shared/types').LessonMastery;
+}
+export const engineApi = {
+  /** The true queue: due reviews (not cards), due cards (with today's new ones), redos, and a 14-day forecast. */
+  reviewQueue: () => get<{ reviews: import('../../shared/types').ReviewItem[]; cards: import('../../shared/types').ReviewItem[]; redo: import('../../shared/types').RedoItem[]; forecast: import('../../shared/types').ReviewForecastDay[] }>('/api/reviews/queue'),
+  lessonMastery: (c: string, m: string, l: string) => get<import('../../shared/types').LessonMastery>(`/api/lesson-mastery/${encodeURIComponent(c)}/${encodeURIComponent(m)}/${encodeURIComponent(l)}`),
+  /** "Surprised? Here is why" after a confident miss; reading it counts as help for the next pass. */
+  explainMiss: (exerciseId: string) => post<{ explanation: string }>('/api/explain-miss', { exerciseId }),
+  /** The last rungs of the hint ladder that exist for an exercise (nothing is recorded). */
+  helpOptions: (exerciseId: string) => get<{ firstLine: boolean; parsons: { url: string; title: string } | null }>(`/api/help-options?exerciseId=${encodeURIComponent(exerciseId)}`),
+  /** "Show the first line": counts as help, like a hint. */
+  firstLine: (exerciseId: string) => post<{ line: string }>('/api/first-line', withContext({ exerciseId })),
+};
+
+// ---- m-mock (wave 15): diagram exercises and mock interviews ----
+export type { DiagramGraph, DiagramElement, DiagramFlow, DiagramKind, MockPlan, MockPlanPhase, MockPlanEvent } from '../../shared/types';
+/** Public fields of a `diagram` exercise (the constraints, reference and planted flaws stay on the server). */
+export interface DiagramFields {
+  task?: 'build' | 'critique';
+  parts?: import('../../shared/types').DiagramElement[];
+  start?: import('../../shared/types').DiagramGraph;
+  given?: import('../../shared/types').DiagramGraph;
+  tags?: string[];
+  checkCount?: number;
+  flawCount?: number;
+}
+export interface MockFrameworkPhase { id: string; title: string; minutes: number; short: number; prompt: string; notes: string }
+export interface MockCaseSummary { id: string; order: number; title: string; summary: string; sessions: number; last: MockSessionSummary | null }
+export interface MockSessionSummary {
+  id: number; caseId: string; title: string; minutes: number; startedAt: string; finishedAt: string;
+  found: number; total: number; noise: number; phases: { id: string; title: string; budget: number; spent: number }[];
+  level: 'senior' | 'mid' | 'not-yet' | null; mid: number | null; midTotal: number | null; senior: number | null; seniorTotal: number | null;
+  contrast: { correct: number; total: number } | null;
+}
+export interface MockPublicCase {
+  id: string; title: string; summary: string; prompt: string;
+  clarify: { id: string; q: string; a: string }[];
+  followUps: { id: string; structure: string; ask: string }[];
+  redirects: { id: string; say: string }[];
+}
+export interface MockScore {
+  navigation: { hidden: { id: string; text: string; found: boolean; at: number | null }[]; found: number; total: number; asked: number; noise: number; late: number; numbers: boolean };
+  phases: { id: string; title: string; budget: number; spent: number; over: number }[];
+  diagram: { name: string; pass: boolean; message?: string }[] | null;
+  words: Record<string, number>;
+  followUpsAnswered: number;
+}
+export interface MockReveal {
+  hidden: { id: string; text: string; askedBy: string[] }[]; numbers: string;
+  modelAnswer: { title: string; text: string }[];
+  rubric: { id: string; level: 'mid' | 'senior'; label: string }[];
+  midSenior: { mid: string; senior: string }[]; mistakes: string[];
+  source: { course: string; module: string; lesson: string };
+  followUps: { id: string; structure: string; ask: string; lookFor: string[]; model: string; structureTitle?: string; steps: string[] }[];
+  redirects: { id: string; say: string; lookFor: string[]; model: string }[];
+  contrast: { mid: string; senior: string; deltas: { id: string; text: string }[] };
+}
+export interface MockGrade {
+  rubric: string[]; deltas: string[]; level: 'senior' | 'mid' | 'not-yet';
+  mid: number; midTotal: number; senior: number; seniorTotal: number;
+  contrast: { correct: number; total: number; items: { id: string; senior: boolean; marked: boolean; correct: boolean; why: string }[] };
+}
+export interface MockSubmission {
+  caseId: string; minutes: number; seed: number; elapsed: number;
+  asked: { id: string; at: number }[];
+  phaseLog: { id: string; start: number; end: number }[];
+  notes: Record<string, string>;
+  diagram: import('../../shared/types').DiagramGraph | null;
+  followUps: { id: string; answer: string }[];
+  redirect: { id: string; answer: string } | null;
+}
+export const mockApi = {
+  cases: () => get<{ framework: { phases: MockFrameworkPhase[]; overBudget: string }; lengths: number[]; cases: MockCaseSummary[] }>('/api/mock/cases'),
+  start: (caseId: string, minutes: number) => get<{ case: MockPublicCase; plan: import('../../shared/types').MockPlan; framework: { phases: MockFrameworkPhase[]; overBudget: string } }>(`/api/mock/cases/${encodeURIComponent(caseId)}?minutes=${minutes}`),
+  finish: (submission: MockSubmission) => post<{ id: number; score: MockScore; reveal: MockReveal }>('/api/mock/sessions', submission),
+  grade: (id: number, rubric: string[], deltas: string[]) => fetch(`/api/mock/sessions/${id}/grade`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rubric, deltas }),
+  }).then(j<MockGrade>),
+  history: (caseId?: string) => get<MockSessionSummary[]>(`/api/mock/sessions${caseId ? `?case=${encodeURIComponent(caseId)}` : ''}`),
+  session: (id: number) => get<MockSessionSummary & { answer: MockSubmission; score: MockScore; grade: MockGrade | null; reveal: MockReveal; case: MockPublicCase; plan: import('../../shared/types').MockPlan }>(`/api/mock/sessions/${id}`),
+};
+/** e1-engine for v-grader: grader fields the public code exercise carries (see shared/types CodeExercise). */
+export interface PublicExercise {
+  env?: 'dom';
+  suite?: { subject: string; files?: Record<string, string>; perTestMs?: number };
+  forbid?: ('any' | 'as' | 'non-null' | 'ts-ignore')[];
+  refactor?: true;
+}
+
+// ---- k3 (wave 15, round 2): key ideas in the client (course and lesson cards, /skills, generated-set runs) ----
+export type { KeyIdeaState, KeyIdeaView, KeyIdeasCourseView, KeySkillsView, GeneratedSet, GeneratedSetKind, GeneratedSetItem, GeneratedSlot, GeneratedRunStart, GeneratedRunResult } from '../../shared/types';
+type KeyIdeasCourse = import('../../shared/types').KeyIdeasCourseView;
+type KeySkills = import('../../shared/types').KeySkillsView;
+type GenSet = import('../../shared/types').GeneratedSet;
+type GenKind = import('../../shared/types').GeneratedSetKind;
+type IdeaState = import('../../shared/types').KeyIdeaState;
+/**
+ * While a generated-set run item is on screen every grade request carries `origin: 'run:<id>'` and `context: 'review'`
+ * (k4's contract). Kept apart from setGradeExtras, which ExercisePanel replaces on each submit.
+ */
+let gradeRunOrigin: string | undefined;
+export const setGradeOrigin = (origin: string | undefined) => { gradeRunOrigin = origin; };
+function runExtras(): { origin?: string; context?: 'review' } {
+  return gradeRunOrigin ? { origin: gradeRunOrigin, context: 'review' } : {};
+}
+/** A 404 (a server without key ideas, or a course or module without an ideas file) resolves to null: the UI adds nothing. */
+const orNull = <T,>(pending: Promise<T>): Promise<T | null> => pending.catch((e: unknown) => {
+  if (e instanceof Error && /^404\b/.test(e.message)) return null;
+  throw e;
+});
+const enc = encodeURIComponent;
+/** Text labels for the five idea states (never colour alone). */
+export const IDEA_STATE_LABEL: Record<IdeaState, string> = { new: 'Not started', learning: 'Learning', verified: 'Verified', mastered: 'Mastered', slipping: 'Slipping' };
+export const IDEA_PRIORITY_LABEL: Record<1 | 2 | 3, string> = { 1: 'Must keep', 2: 'Standard', 3: 'Reference' };
+export const SET_KIND_LABEL: Record<GenKind, string> = { checkpoint: 'Checkpoint', 'course-review': 'Course review', warmup: 'Warm-up' };
+type Revisit = import('../../shared/types').GeneratedRunResult['revisit'];
+const revisitKey = (kind: GenKind, courseId: string, moduleId?: string) => `bootforge:revisit:${kind}:${courseId}/${moduleId ?? ''}`;
+/** The last finished run's "ideas to revisit", kept in this browser so the course page can list them (a convenience only). */
+export function rememberRevisit(kind: GenKind, courseId: string, moduleId: string | undefined, revisit: Revisit, passed: boolean): void {
+  try {
+    if (passed || !revisit.length) localStorage.removeItem(revisitKey(kind, courseId, moduleId));
+    else localStorage.setItem(revisitKey(kind, courseId, moduleId), JSON.stringify(revisit.slice(0, 12)));
+  } catch { /* Storage unavailable: the course page falls back to the ideas that are due or slipping. */ }
+}
+export function readRevisit(kind: GenKind, courseId: string, moduleId?: string): Revisit | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(revisitKey(kind, courseId, moduleId)) ?? 'null') as unknown;
+    return Array.isArray(value) ? value.filter((r): r is Revisit[number] => !!r && typeof r.ideaId === 'string' && typeof r.idea === 'string' && typeof r.ownerUrl === 'string') : null;
+  } catch { return null; }
+}
+export type RunStartOutcome ={ ok: true; runId: number; set: GenSet } | { ok: false; reason: string; set: GenSet | null };
+export const ideasApi = {
+  /** GET /api/key-ideas/:courseId (modules with ideas, each idea with its state); null without the feature. */
+  course: (courseId: string) => orNull(get<KeyIdeasCourse>(`/api/key-ideas/${enc(courseId)}`)),
+  /** GET /api/key-skills: every course with ideas, by track; checkpoint and course review states (k4). */
+  skills: () => orNull(get<KeySkills>('/api/key-skills')),
+  checkpoint: (courseId: string, moduleId: string) => orNull(get<GenSet>(`/api/checkpoint/${enc(courseId)}/${enc(moduleId)}`)),
+  courseReview: (courseId: string) => orNull(get<GenSet>(`/api/course-review/${enc(courseId)}`)),
+  warmup: (courseId: string) => orNull(get<GenSet>(`/api/warmup/${enc(courseId)}`)),
+  /** The set behind a /practice?mode=<kind> link. */
+  set: (kind: GenKind, courseId: string, moduleId?: string) => kind === 'checkpoint' ? ideasApi.checkpoint(courseId, moduleId ?? '')
+    : kind === 'course-review' ? ideasApi.courseReview(courseId) : ideasApi.warmup(courseId),
+  /** POST /api/generated-runs: starts (or resumes today's) run. 409 = not available, with the reason; 404 → null. */
+  startRun: async (input: { kind: GenKind; courseId: string; moduleId?: string }): Promise<RunStartOutcome | null> => {
+    const res = await fetch('/api/generated-runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    if (res.status === 404) return null;
+    if (res.status === 409) {
+      const body = await res.json().catch(() => ({})) as { error?: string; set?: GenSet };
+      return { ok: false, reason: body.error ?? body.set?.reason ?? 'This set is not available.', set: body.set ?? null };
+    }
+    const out = await j<import('../../shared/types').GeneratedRunStart>(res);
+    return { ok: true, runId: out.runId, set: out.set };
+  },
+  /** POST /api/generated-runs/:runId/finish: score, pass or fail, and the ideas to revisit (idempotent). */
+  finishRun: (runId: number) => orNull(post<import('../../shared/types').GeneratedRunResult>(`/api/generated-runs/${runId}/finish`, {})),
+  /** GET /api/drill?ideas=: a drill over the items of these key ideas (studied lessons only). */
+  drill: (ideas: string[], filters: { type?: string; difficulty?: string; count: number }) => {
+    const params = new URLSearchParams({ ideas: ideas.join(','), count: String(filters.count) });
+    if (filters.type) params.set('type', filters.type);
+    if (filters.difficulty) params.set('difficulty', filters.difficulty);
+    return get<import('../../shared/types').PracticeSetV15>(`/api/drill?${params}`);
+  },
+  /** POST /api/key-ideas/self-check: rate an idea's self-check card after revealing the model answer. */
+  selfCheck: (ideaId: string, rating: 'again' | 'good') => post<{ rating: 1 | 3; nextReviewAt: string | null }>('/api/key-ideas/self-check', { ideaId, rating }),
+};
+// ---- int1 (wave 15, phase 3): mid-level mock rounds (c16b cases with level 'mid' and minutes 25) ----
+/** Declaration merge: a mid-level round is marked `level: 'mid'`; `minutes` is the case's default clock (45 or 25). */
+export interface MockCaseSummary { level?: 'mid'; minutes: number }
+export interface MockPublicCase { level?: 'mid'; minutes?: number }

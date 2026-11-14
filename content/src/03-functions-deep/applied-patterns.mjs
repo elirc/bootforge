@@ -1,6 +1,11 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import { pipeSuite } from './test-drills.mjs';
 import systemsViewLesson from './systems-view.mjs';
+import testingLesson from './testing-functions.mjs';
+import { finishLesson, explainBacks, pureFunctionsOpeners } from './finish.mjs';
+
+const RECIPE = 'arrays-objects/data-shaping/immutable-update-recipes';
+const COPYING = 'arrays-objects/arrays/mutating-vs-copying';
 
 // ---------- Lesson: pure-functions ----------
 
@@ -9,6 +14,8 @@ const pureFunctionsLesson = lesson(
   'Pure Functions & Side Effects',
   `
 ## Pure functions
+
+> **Retrieve from course 2.** The update recipes (spread to add, \`filter\` to remove, \`map\` with \`{ ...item, field }\` to change one item) belong to [Arrays & Objects: immutability patterns](/lesson/arrays-objects/data-shaping/immutability-patterns). The drills below marked "Retrieve" re-ask them; this lesson's new angle is *why* they matter: they are what keeps a function pure.
 
 A function is **pure** when it (1) returns the same output for the same inputs, every time, and (2) has **no side effects** — it doesn't mutate its arguments, touch global state, log, or do I/O. Pure functions are trivially testable (call, assert, done), safe to cache, and safe to run in any order.
 
@@ -44,7 +51,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       options: [
         'It is short, and it has a return statement',
         'Same inputs → same output, and no side effects',
-        'It uses const only, and never loops',
+        'It uses `const` only, never loops, and never calls another function',
         'It is exported, and it has tests',
       ],
       answer: 1,
@@ -69,7 +76,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       prompt: 'What does it mean that a pure function call is "referentially transparent"?',
       options: [
         'Its source code is publicly readable',
-        'The call can be replaced by its result value without changing program behavior',
+        'You can replace the call with its result and nothing changes',
         'It can see variables through closures',
         'It always returns a reference, never a copy',
       ],
@@ -81,9 +88,9 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       slug: 'quiz-why-testable',
       prompt: 'Why are pure functions the easiest code to test?',
       options: [
-        'They never throw exceptions',
-        'A test is just: call with inputs, assert on the return value — no setup, mocks, or cleanup',
-        'Test runners execute them faster',
+        'They never throw, so a test can skip every error-handling path',
+        'A test only needs inputs and an assertion on the result',
+        'Test runners can execute them in parallel across more CPU cores',
         'They cannot contain bugs',
       ],
       answer: 1,
@@ -96,7 +103,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       options: [
         'map, filter, slice',
         'push, sort, splice, reverse',
-        'concat, includes, join',
+        'concat, includes, join, flatMap',
         'find, some, every',
       ],
       answer: 1,
@@ -168,7 +175,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           sol: 'export function appendItem(arr, item) {\n  return [...arr, item];\n}',
           tests: [
             { name: 'appends', code: "assert.equal(typeof mod.appendItem, 'function', 'export appendItem'); assert.deepStrictEqual(mod.appendItem([1, 2], 3), [1, 2, 3]);" },
-            { name: 'input untouched, new object returned', code: 'const input = [1, 2]; const out = mod.appendItem(input, 3); assert.deepStrictEqual(input, [1, 2]); assert.notStrictEqual(out, input);' },
+            { name: 'input untouched, new object returned', code: 'const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); const out = mod.appendItem(input, 3); assert.deepStrictEqual(input, [1, 2]); assert.notStrictEqual(out, input);' },
           ],
           hint: 'Spread the old array into a new literal, then the item.',
           why: 'Spread copies the elements into a brand-new array, so the caller\u2019s data is safe. push would be shorter — and wrong, because the test asserts the input survives.',
@@ -182,7 +189,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           sol: 'export function removeAt(arr, i) {\n  return arr.filter((_, index) => index !== i);\n}',
           tests: [
             { name: 'removes middle', code: "assert.equal(typeof mod.removeAt, 'function', 'export removeAt'); assert.deepStrictEqual(mod.removeAt(['a', 'b', 'c'], 1), ['a', 'c']);" },
-            { name: 'input untouched', code: "const input = ['a', 'b']; mod.removeAt(input, 0); assert.deepStrictEqual(input, ['a', 'b']);" },
+            { name: 'input untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze(['a', 'b']); mod.removeAt(input, 0); assert.deepStrictEqual(input, ['a', 'b']);" },
             { name: 'out of range → copy', code: 'assert.deepStrictEqual(mod.removeAt([1, 2], 9), [1, 2]);' },
           ],
           hint: 'filter by index — keep everything whose index is not i. (splice mutates!)',
@@ -197,7 +204,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           sol: 'export function updateAt(arr, i, value) {\n  return arr.map((item, index) => (index === i ? value : item));\n}',
           tests: [
             { name: 'replaces one slot', code: "assert.equal(typeof mod.updateAt, 'function', 'export updateAt'); assert.deepStrictEqual(mod.updateAt([10, 20, 30], 1, 99), [10, 99, 30]);" },
-            { name: 'input untouched', code: 'const input = [1, 2]; mod.updateAt(input, 0, 5); assert.deepStrictEqual(input, [1, 2]);' },
+            { name: 'input untouched', code: 'const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); mod.updateAt(input, 0, 5); assert.deepStrictEqual(input, [1, 2]);' },
           ],
           hint: 'map every element; swap in the new value only at the matching index.',
           why: 'map visits every slot and the ternary swaps exactly one — a copy-with-one-change in a single expression. This is how reducers update one row of a list immutably.',
@@ -212,7 +219,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           tests: [
             { name: 'sets a key', code: "assert.equal(typeof mod.setProp, 'function', 'export setProp'); assert.deepStrictEqual(mod.setProp({ a: 1 }, 'b', 2), { a: 1, b: 2 });" },
             { name: 'overwrites existing', code: "assert.deepStrictEqual(mod.setProp({ a: 1 }, 'a', 9), { a: 9 });" },
-            { name: 'input untouched', code: "const input = { a: 1 }; mod.setProp(input, 'b', 2); assert.deepStrictEqual(input, { a: 1 });" },
+            { name: 'input untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ a: 1 }); mod.setProp(input, 'b', 2); assert.deepStrictEqual(input, { a: 1 });" },
           ],
           hint: 'Spread the object; use a computed property name [key] for the new entry.',
           why: 'Object spread copies the old entries into a fresh object; `[key]: value` (a computed property) lands last, so it wins over any existing entry with the same name. This one-liner is the heart of every immutable state update.',
@@ -226,7 +233,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           sol: 'export function removeProp(obj, key) {\n  const copy = { ...obj };\n  delete copy[key];\n  return copy;\n}',
           tests: [
             { name: 'drops the key', code: "assert.equal(typeof mod.removeProp, 'function', 'export removeProp'); assert.deepStrictEqual(mod.removeProp({ a: 1, b: 2 }, 'a'), { b: 2 });" },
-            { name: 'input untouched', code: "const input = { a: 1, b: 2 }; mod.removeProp(input, 'a'); assert.deepStrictEqual(input, { a: 1, b: 2 });" },
+            { name: 'input untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ a: 1, b: 2 }); mod.removeProp(input, 'a'); assert.deepStrictEqual(input, { a: 1, b: 2 });" },
             { name: 'missing key → plain copy', code: "assert.deepStrictEqual(mod.removeProp({ a: 1 }, 'zzz'), { a: 1 });" },
           ],
           hint: 'Copy first, then delete from the COPY.',
@@ -242,7 +249,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           tests: [
             { name: 'increments existing', code: "assert.equal(typeof mod.incrementField, 'function', 'export incrementField'); assert.deepStrictEqual(mod.incrementField({ clicks: 4 }, 'clicks'), { clicks: 5 });" },
             { name: 'missing starts at 0', code: "assert.deepStrictEqual(mod.incrementField({}, 'clicks'), { clicks: 1 });" },
-            { name: 'input untouched', code: "const input = { n: 1 }; mod.incrementField(input, 'n'); assert.deepStrictEqual(input, { n: 1 });" },
+            { name: 'input untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ n: 1 }); mod.incrementField(input, 'n'); assert.deepStrictEqual(input, { n: 1 });" },
           ],
           hint: 'setProp with a value computed from the old one; ?? 0 handles missing.',
           why: 'The new value is derived from the old object, then written into a fresh one — read old, build new, never touch old. `?? 0` makes the missing-key case explicit instead of producing NaN.',
@@ -256,7 +263,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           sol: 'export function sortCopy(nums) {\n  return [...nums].sort((a, b) => a - b);\n}',
           tests: [
             { name: 'sorts ascending', code: "assert.equal(typeof mod.sortCopy, 'function', 'export sortCopy'); assert.deepStrictEqual(mod.sortCopy([3, 1, 10, 2]), [1, 2, 3, 10]);" },
-            { name: 'input order preserved', code: 'const input = [3, 1, 2]; mod.sortCopy(input); assert.deepStrictEqual(input, [3, 1, 2]);' },
+            { name: 'input order preserved', code: 'const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([3, 1, 2]); mod.sortCopy(input); assert.deepStrictEqual(input, [3, 1, 2]);' },
           ],
           hint: 'Spread into a new array BEFORE sorting; remember the numeric comparator.',
           why: 'Two traps in one exercise: sort mutates (fixed by copying first) and sorts stringly by default (fixed by `(a, b) => a - b`). The modern built-in `toSorted` exists precisely because this pair of mistakes is so common.',
@@ -270,7 +277,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           sol: 'export function reverseCopy(arr) {\n  return [...arr].reverse();\n}',
           tests: [
             { name: 'reverses', code: "assert.equal(typeof mod.reverseCopy, 'function', 'export reverseCopy'); assert.deepStrictEqual(mod.reverseCopy([1, 2, 3]), [3, 2, 1]);" },
-            { name: 'input untouched', code: 'const input = [1, 2, 3]; mod.reverseCopy(input); assert.deepStrictEqual(input, [1, 2, 3]);' },
+            { name: 'input untouched', code: 'const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2, 3]); mod.reverseCopy(input); assert.deepStrictEqual(input, [1, 2, 3]);' },
           ],
           hint: 'reverse() mutates — copy first.',
           why: 'Same copy-first discipline as sortCopy: the mutating built-in runs on a private copy, so the interface stays pure. If you remember ONE list — sort, reverse, splice, push, pop, shift mutate — you will avoid most purity bugs.',
@@ -302,7 +309,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       tests: [
         { name: 'flips true to false', code: "assert.equal(typeof mod.toggleFlag, 'function', 'export toggleFlag'); assert.deepStrictEqual(mod.toggleFlag({ dark: true, size: 1 }, 'dark'), { dark: false, size: 1 });" },
         { name: 'missing key becomes true', code: "assert.deepStrictEqual(mod.toggleFlag({}, 'dark'), { dark: true });" },
-        { name: 'input untouched', code: "const input = { on: true }; mod.toggleFlag(input, 'on'); assert.deepStrictEqual(input, { on: true });" },
+        { name: 'input untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze({ on: true }); mod.toggleFlag(input, 'on'); assert.deepStrictEqual(input, { on: true });" },
       ],
       hints: ['Spread plus a computed key whose value is the negation of the old one.'],
       explanation:
@@ -326,7 +333,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       `,
       tests: [
         { name: 'marks the matching todo', code: "assert.equal(typeof mod.markDone, 'function', 'export markDone'); const todos = [{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: false }]; assert.deepStrictEqual(mod.markDone(todos, 2), [{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: true }]);" },
-        { name: 'input array and objects untouched', code: "const todos = [{ id: 1, text: 'a', done: false }]; mod.markDone(todos, 1); assert.deepStrictEqual(todos, [{ id: 1, text: 'a', done: false }]);" },
+        { name: 'input array and objects untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const todos = freeze([{ id: 1, text: 'a', done: false }]); mod.markDone(todos, 1); assert.deepStrictEqual(todos, [{ id: 1, text: 'a', done: false }]);" },
         { name: 'unknown id → unchanged content', code: "const todos = [{ id: 1, text: 'a', done: false }]; assert.deepStrictEqual(mod.markDone(todos, 99), todos);" },
       ],
       hints: [
@@ -347,7 +354,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       solution: 'export function mergeSettings(defaults, overrides) {\n  return { ...defaults, ...overrides };\n}',
       tests: [
         { name: 'overrides win', code: "assert.equal(typeof mod.mergeSettings, 'function', 'export mergeSettings'); assert.deepStrictEqual(mod.mergeSettings({ theme: 'light', size: 10 }, { theme: 'dark' }), { theme: 'dark', size: 10 });" },
-        { name: 'inputs untouched', code: "const d = { a: 1 }; const o = { a: 2 }; mod.mergeSettings(d, o); assert.deepStrictEqual(d, { a: 1 }); assert.deepStrictEqual(o, { a: 2 });" },
+        { name: 'inputs untouched', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const d = freeze({ a: 1 }); const o = freeze({ a: 2 }); mod.mergeSettings(d, o); assert.deepStrictEqual(d, { a: 1 }); assert.deepStrictEqual(o, { a: 2 });" },
         { name: 'empty overrides', code: 'assert.deepStrictEqual(mod.mergeSettings({ a: 1 }, {}), { a: 1 });' },
       ],
       hints: ['Spread both into one literal; later spreads win conflicts.'],
@@ -463,6 +470,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         { name: 'add existing bumps qty', code: "assert.deepStrictEqual(mod.cartReducer({ items: [{ id: 'a', qty: 1 }] }, { type: 'add', id: 'a' }), { items: [{ id: 'a', qty: 2 }] });" },
         { name: 'remove drops the item', code: "assert.deepStrictEqual(mod.cartReducer({ items: [{ id: 'a', qty: 1 }, { id: 'b', qty: 2 }] }, { type: 'remove', id: 'a' }), { items: [{ id: 'b', qty: 2 }] });" },
         { name: 'clear empties', code: "assert.deepStrictEqual(mod.cartReducer({ items: [{ id: 'a', qty: 1 }] }, { type: 'clear' }), { items: [] });" },
+        { name: 'works on deep-frozen state', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const s = freeze({ items: [{ id: 'a', qty: 1 }, { id: 'b', qty: 2 }] }); assert.deepStrictEqual(mod.cartReducer(s, { type: 'add', id: 'a' }).items[0], { id: 'a', qty: 2 }); assert.deepStrictEqual(mod.cartReducer(s, { type: 'add', id: 'c' }).items.length, 3); assert.deepStrictEqual(mod.cartReducer(s, { type: 'remove', id: 'b' }).items, [{ id: 'a', qty: 1 }]);" },
         { name: 'never mutates input', code: "const state = { items: [{ id: 'a', qty: 1 }] }; mod.cartReducer(state, { type: 'add', id: 'a' }); mod.cartReducer(state, { type: 'remove', id: 'a' }); assert.deepStrictEqual(state, { items: [{ id: 'a', qty: 1 }] });" },
         { name: 'unknown action → same state', code: "const state = { items: [] }; assert.strictEqual(mod.cartReducer(state, { type: 'wat' }), state);" },
       ],
@@ -528,7 +536,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       options: [
         'It returns undefined after one pass',
         'The engine detects the loop and returns early',
-        'Calls pile up until a RangeError: Maximum call stack size exceeded',
+        'Calls pile up until a `RangeError` (stack overflow)',
         'It silently converts into a while loop',
       ],
       answer: 2,
@@ -539,7 +547,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       slug: 'quiz-two-parts',
       prompt: 'Which pair correctly names the two required parts of a recursive function?',
       options: [
-        'An accumulator and an iterator',
+        'An accumulator that collects results and an iterator that advances',
         'A base case and a recursive case that shrinks the input',
         'A try block and a catch block',
         'A loop and a return',
@@ -552,10 +560,10 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       slug: 'quiz-when-loop',
       prompt: 'For which input shape does recursion beat a simple loop most clearly?',
       options: [
-        'A flat array of numbers',
-        'A string of characters',
-        'Arbitrarily nested data like trees and nested arrays',
-        'Two numbers',
+        'A flat array of numbers that must be summed',
+        'A long string of characters, processed one at a time',
+        'Nested data, like a tree of comments',
+        'Two numbers, when one is much larger than the other',
       ],
       answer: 2,
       explanation:
@@ -601,7 +609,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
         { slug: 'rec-power', skills: ['recursion'], fn: 'power', desc: 'returns base raised to exp (exp a non-negative integer), recursively — power(2, 5) → 32, anything to the 0 → 1', cases: [{ args: [2, 5], expect: 32 }, { args: [3, 0], expect: 1 }, { args: [10, 2], expect: 100 }], sol: 'export function power(base, exp) {\n  if (exp === 0) return 1;\n  return base * power(base, exp - 1);\n}', hint: 'Shrink exp, keep base constant.', why: 'Only one of the two parameters shrinks toward the base case; the other rides along unchanged. Recognizing WHICH argument drives termination is a core recursion-reading skill.' },
         { slug: 'rec-sum-array', skills: ['recursion'], fn: 'sumArray', desc: 'returns the sum of an array of numbers recursively: first element + sum of the rest ([] → 0)', cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[7]], expect: 7 }], sol: 'export function sumArray(nums) {\n  if (nums.length === 0) return 0;\n  return nums[0] + sumArray(nums.slice(1));\n}', hint: 'Head + recurse on the tail (slice(1)); empty array is the base.', why: 'The head/tail decomposition treats a list as "first thing + the rest" — the rest is a strictly shorter array, so the empty-array base case is guaranteed. This is THE pattern functional languages are built on.' },
         { slug: 'rec-reverse-string', skills: ['recursion'], fn: 'reverseString', desc: "reverses a string recursively — reverseString('abc') → 'cba', '' → ''", cases: [{ args: ['abc'], expect: 'cba' }, { args: [''], expect: '' }, { args: ['ab'], expect: 'ba' }], sol: "export function reverseString(s) {\n  if (s === '') return '';\n  return reverseString(s.slice(1)) + s[0];\n}", hint: 'Reverse of (first + rest) is (reverse of rest) + first.', why: 'Moving the first character to the END of the reversed remainder flips the whole string. Where you place the per-frame work (before vs after the recursive result) controls the output order — compare with the unwind output exercise.' },
-        { slug: 'rec-sum-digits', skills: ['recursion'], fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer — sumDigits(1234) → 10', cases: [{ args: [1234], expect: 10 }, { args: [0], expect: 0 }, { args: [9], expect: 9 }], sol: 'export function sumDigits(n) {\n  if (n < 10) return n;\n  return (n % 10) + sumDigits(Math.floor(n / 10));\n}', hint: 'n % 10 peels the last digit; Math.floor(n / 10) is the rest.', why: 'The input shrinks by a factor of 10 each frame, so even huge numbers recurse only as deep as their digit count. Single-digit numbers ARE their own digit sum — the base case.' },
+        { slug: 'rec-sum-digits', skills: ['recursion'], fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer — sumDigits(1234) → 10', cases: [{ args: [1234], expect: 10 }, { args: [0], expect: 0 }, { args: [9], expect: 9 }, { args: [10], expect: 1 }], sol: 'export function sumDigits(n) {\n  if (n < 10) return n;\n  return (n % 10) + sumDigits(Math.floor(n / 10));\n}', hint: 'n % 10 peels the last digit; Math.floor(n / 10) is the rest.', why: 'The input shrinks by a factor of 10 each frame, so even huge numbers recurse only as deep as their digit count. Single-digit numbers ARE their own digit sum — the base case.' },
         { slug: 'rec-repeat-string', skills: ['recursion'], fn: 'repeatString', desc: "builds n copies of s recursively — repeatString('ab', 3) → 'ababab', n <= 0 → ''", cases: [{ args: ['ab', 3], expect: 'ababab' }, { args: ['x', 0], expect: '' }, { args: ['hi', 1], expect: 'hi' }], sol: "export function repeatString(s, n) {\n  if (n <= 0) return '';\n  return s + repeatString(s, n - 1);\n}", hint: 'One copy now, n - 1 copies recursively.', why: 'The count parameter plays the sumTo role while the string rides along. Base case returns the empty string — the identity for concatenation, just as 0 was for addition and 1 for multiplication.' },
         { slug: 'rec-fib', skills: ['recursion'], fn: 'fib', desc: 'returns the nth Fibonacci number (fib(0) = 0, fib(1) = 1, each next is the sum of the previous two). Recursion is fine for the small n tested', cases: [{ args: [0], expect: 0 }, { args: [1], expect: 1 }, { args: [7], expect: 13 }, { args: [10], expect: 55 }], sol: 'export function fib(n) {\n  if (n <= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}', hint: 'TWO base cases (0 and 1), two recursive calls.', why: 'With two recursive calls per frame the call tree doubles — fine for n = 10, catastrophic for n = 50. This is the classic motivation for memoize from the closures lesson: cache fib and the tree collapses to a line.' },
       ],
@@ -840,10 +848,10 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       slug: 'quiz-why-compose',
       prompt: 'What is the main engineering benefit of building behavior from small composed functions?',
       options: [
-        'Composed code always runs faster',
-        'Each small step is independently testable and reusable, and the pipeline makes order explicit',
-        'It avoids using any variables',
-        'It prevents all runtime errors',
+        'Composed code always runs faster than one big function',
+        'Each step can be tested and reused on its own',
+        'It avoids variables, so nothing can be reassigned by mistake',
+        'It prevents runtime errors',
       ],
       answer: 1,
       explanation:
@@ -1049,6 +1057,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'two steps per element', code: "assert.equal(typeof mod.mapPipe, 'function', 'export mapPipe'); assert.deepStrictEqual(mod.mapPipe([1, 2, 3], [(n) => n * 10, (n) => n + 1]), [11, 21, 31]);" },
             { name: 'no fns → copy', code: 'assert.deepStrictEqual(mod.mapPipe([1, 2], []), [1, 2]);' },
+            { name: 'works on a frozen input', code: "const freeze = (v) => { if (Object(v) === v) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; }; const input = freeze([1, 2]); assert.deepStrictEqual(mod.mapPipe(input, [(n) => n * 2]), [2, 4]); assert.deepStrictEqual(input, [1, 2]);" },
           ],
           hint: 'map outside, reduce (the pipeline) inside.',
           why: 'Two higher-order tools nested: map supplies each element, and the inner reduce runs the pipeline on it. Equivalent to arr.map(pipe(...fns)) — composition lets the two spellings coexist.',
@@ -1232,8 +1241,8 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       options: [
         '`inc: () => { ... }`',
         '`inc: function () { ... }`',
-        '`inc: new Function()`',
-        'It is not valid syntax',
+        '`inc: new Function("{ ... }")`',
+        'It is not valid syntax in object literals',
       ],
       answer: 1,
       explanation:
@@ -1257,10 +1266,10 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       prompt:
         'In a module:\n```js\nconst user = { name: "Ada", getName() { return this.name; } };\nconst f = user.getName;\nf();\n```\nWhat happens at `f()`?',
       options: [
-        "Returns 'Ada' — f remembers user",
-        'A TypeError: this is undefined, so this.name blows up',
-        "Returns undefined silently",
-        "Returns the string 'name'",
+        'It returns \'Ada\', because `f` remembers `user`',
+        'A `TypeError`, because `this` is `undefined`',
+        'It returns `undefined` silently',
+        'It returns the string \'name\'',
       ],
       answer: 1,
       explanation:
@@ -1270,10 +1279,10 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       slug: 'quiz-arrow-in-object',
       prompt: 'Why is `greet: () => "Hi " + this.name` broken inside an object literal?',
       options: [
-        'Arrows cannot concatenate strings',
-        'The arrow has no own `this`; it inherits the surrounding (module) scope\u2019s this — not the object',
-        'Object literals forbid arrow properties',
-        'this.name is a syntax error in arrows',
+        'Arrows cannot concatenate strings with `+`, only template literals',
+        'The arrow has no own `this`; it uses the module\'s `this`',
+        'Object literals forbid arrow functions as property values',
+        '`this.name` is a syntax error inside any arrow function body',
       ],
       answer: 1,
       explanation:
@@ -1296,10 +1305,10 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       slug: 'quiz-call-borrow',
       prompt: 'What does `greet.call(otherUser)` do, where `greet` is a regular function using `this.name`?',
       options: [
-        'Throws — this cannot be overridden',
-        'Invokes greet with `this` explicitly set to otherUser',
-        'Permanently binds greet to otherUser',
-        'Copies greet onto otherUser',
+        'Throws, because `this` cannot be overridden once set',
+        'Calls `greet` with `this` set to `otherUser`',
+        'Permanently binds `greet` to `otherUser` for later calls',
+        'Copies `greet` onto `otherUser` as a method',
       ],
       answer: 1,
       explanation:
@@ -1310,10 +1319,10 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       prompt:
         'Inside a method `start() { setTimeout(() => this.tick(), 100); }` — why is the ARROW the right choice for the callback?',
       options: [
-        'Arrows run faster in timers',
-        'The arrow inherits `this` from start(), so this.tick() still targets the object; a regular function callback would get its own undefined this',
-        'setTimeout only accepts arrow functions',
-        'It is not — a regular function would behave identically',
+        'Arrows are scheduled before regular functions, so the tick runs on time',
+        'It keeps the `this` of `start()`, so `this.tick()` targets the object',
+        '`setTimeout` only accepts arrow functions as callbacks',
+        'It is not; a regular function callback would behave identically here too',
       ],
       answer: 1,
       explanation:
@@ -1419,6 +1428,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
           tests: [
             { name: 'deposit and withdraw', code: "assert.equal(typeof mod.makeAccount, 'function', 'export makeAccount'); const a = mod.makeAccount(100); assert.equal(a.deposit(50), 150); assert.equal(a.withdraw(30), 120);" },
             { name: 'overdraft refused', code: "const a = mod.makeAccount(10); assert.equal(a.withdraw(999), 'insufficient'); assert.equal(a.balance, 10);" },
+            { name: 'withdrawing the exact balance is allowed', code: 'const a = mod.makeAccount(40); assert.equal(a.withdraw(40), 0); assert.equal(a.balance, 0);' },
           ],
           hint: 'The shorthand property `balance,` seeds the state; methods guard then mutate this.balance.',
           why: 'The guard-before-mutate shape in withdraw keeps the object in a valid state — methods are where invariants live. `balance,` uses property shorthand to copy the parameter onto the object.',
@@ -1587,9 +1597,19 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
 );
 
 export default module_('applied-patterns', 'Applied Function Patterns', [
-  pureFunctionsLesson,
-  recursionLesson,
-  compositionLesson,
-  thisLesson,
+  finishLesson(pureFunctionsLesson, {
+    explain: explainBacks['pure-functions'],
+    prepend: pureFunctionsOpeners,
+    core: ['fix-accumulator', 'fix-global-read'],
+    retrieves: {
+      'append-item': RECIPE, 'remove-at': RECIPE, 'update-at': RECIPE, 'set-prop': RECIPE, 'remove-prop': RECIPE,
+      'increment-field': RECIPE, 'toggle-flag': RECIPE, 'mark-done': RECIPE, 'merge-settings': RECIPE,
+      'sort-copy': COPYING, 'reverse-copy': COPYING,
+    },
+  }),
+  finishLesson(recursionLesson, { explain: explainBacks.recursion }),
+  finishLesson(compositionLesson, { explain: explainBacks.composition }),
+  finishLesson(thisLesson, { explain: explainBacks['this-and-methods'] }),
+  testingLesson,
   systemsViewLesson,
 ]);

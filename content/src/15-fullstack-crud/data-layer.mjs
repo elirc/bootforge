@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 import { queryEx, mutationEx, TODOS_SEED, TODOS_MD, SETTINGS_SEED, SETTINGS_MD } from './_fx.mjs';
 
 // ---------- Lesson: repositories ----------
@@ -51,7 +52,7 @@ Hand a caller a direct reference into your store and every function in the codeb
         'A repository `findById` returns the stored object itself (not a copy). A handler then does `row.title = ""` for display purposes. What happens?',
       options: [
         'The stored row itself now has an empty title for every reader',
-        'Nothing — objects returned from functions are frozen',
+        'Nothing: JavaScript freezes an object when a function returns it to a caller',
         'An error, because repositories lock their rows',
         'Only that handler sees the change; objects are copied on assignment',
       ],
@@ -161,7 +162,7 @@ Hand a caller a direct reference into your store and every function in the codeb
         },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           title: p.title,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
@@ -270,6 +271,13 @@ Hand a caller a direct reference into your store and every function in the codeb
             'const a = repo.findAll();\n' +
             'a.push({ id: 999 });\n' +
             'assert.equal(repo.findAll().length, 1);',
+        },
+        {
+          name: 'rows returned by findAll are copies as well',
+          code:
+            "const repo = mod.makeReadRepo([{ id: 1, title: 'a' }]);\n" +
+            "repo.findAll()[0].title = 'hacked';\n" +
+            "assert.deepStrictEqual(repo.findById(1), { id: 1, title: 'a' }, 'findAll must copy each row out');",
         },
       ],
       hints: [
@@ -648,6 +656,15 @@ Hand a caller a direct reference into your store and every function in the codeb
             "inserted.title = 'scribble';\n" +
             "assert.deepStrictEqual(repo.findById(4), { title: 'c', id: 4 });",
         },
+        {
+          name: 'remove takes the row out of the store',
+          code:
+            "const repo = mod.makeAuditedRepo({ seedRows: [{ id: 1, title: 'a' }, { id: 2, title: 'b' }], now: () => 0 });\n" +
+            'assert.equal(repo.remove(1), true);\n' +
+            'assert.equal(repo.findById(1), null);\n' +
+            "assert.deepStrictEqual(repo.findAll(), [{ id: 2, title: 'b' }]);\n" +
+            'assert.equal(repo.remove(1), false);',
+        },
       ],
       hints: [
         'Wrap the three write paths of your CRUD repo with one record(action, id) helper.',
@@ -1004,7 +1021,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       prompt: 'Inside a transaction you ran one UPDATE, then discovered the business rule fails. What does `ROLLBACK` do?',
       options: [
         'Undoes every change made since BEGIN and ends the transaction',
-        'Undoes only the most recent statement',
+        'Undoes only the most recent statement and keeps the transaction open',
         'Marks the transaction failed but keeps the changes for inspection',
         'Retries the transaction from the top',
       ],
@@ -1051,7 +1068,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       explanation:
         'A transaction in miniature: work on a tentative copy (`next`), and on failure return the original untouched state. The second transfer debits alice to -20 on the copy, detects it, and discards the copy — alice still has 40, bob still has 60. BEGIN/ROLLBACK gives you this exact discard semantics over real tables.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'plan-transfer-pure',
       title: 'Pure transfer (warm-up for the real one)',
       prompt: code`
@@ -1178,6 +1195,22 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
             ACCOUNTS_SETUP +
             "mod.transfer(db, 'alice', 'bob', 100);\n" +
             "mod.transfer(db, 'bob', 'alice', 99999999);\n" +
+            "db.exec('BEGIN'); db.exec('COMMIT');",
+        },
+        {
+          name: 'sending exactly the whole balance is allowed',
+          code:
+            ACCOUNTS_SETUP +
+            "assert.deepStrictEqual(mod.transfer(db, 'bob', 'carol', 2500), { ok: true });\n" +
+            "assert.deepStrictEqual(db.prepare('SELECT balance_cents AS b FROM accounts WHERE id IN (?, ?) ORDER BY id').all('bob', 'carol').map((r) => r.b), [0, 2500]);",
+        },
+        {
+          name: 'a failing credit rolls back the debit and rethrows',
+          code:
+            ACCOUNTS_SETUP +
+            "db.exec(\"CREATE TRIGGER no_credit BEFORE UPDATE ON accounts WHEN NEW.id = 'carol' BEGIN SELECT RAISE(ABORT, 'credit failed'); END\");\n" +
+            "assert.throws(() => mod.transfer(db, 'alice', 'carol', 100), /credit failed/);\n" +
+            "assert.equal(db.prepare(\"SELECT balance_cents AS b FROM accounts WHERE id = 'alice'\").get().b, 10000, 'the debit must be rolled back');\n" +
             "db.exec('BEGIN'); db.exec('COMMIT');",
         },
       ],
@@ -1382,7 +1415,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       prompt: "A request handler starts failing with `cannot start a transaction within a transaction` on every call. What is the most likely bug?",
       options: [
         'A previous request left its transaction open without COMMIT or ROLLBACK',
-        'The database file is corrupted',
+        'The database file was corrupted by a crash, so SQLite refuses every new BEGIN',
         'Two different tables were written in one transaction, which is not allowed',
         'BEGIN was spelled in uppercase',
       ],
@@ -1419,7 +1452,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       explanation:
         'Splitting a bill, allocating a refund across line items, prorating a subscription — all hit the same invariant: the shares must sum EXACTLY to the original, and per-share rounding silently violates it. Floor-plus-distribute-remainder is the standard largest-remainder fix, and it stays in integers the whole way, continuing the integer-cents discipline.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'apply-ledger',
       title: 'Replay a ledger',
       prompt: code`
@@ -1443,6 +1476,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
           expect: { balances: { a: 5 }, failedIndices: [0] },
         },
         { args: [{ a: 5 }, []], expect: { balances: { a: 5 }, failedIndices: [] } },
+        { args: [{ a: 5 }, [{ from: 'a', to: 'b', cents: 5 }]], expect: { balances: { a: 0, b: 5 }, failedIndices: [] } },
       ],
       difficulty: 3,
       starter: 'export function applyLedger(balances, entries) {\n  // your code here\n}\n',
@@ -1563,6 +1597,15 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
             "mod.placeOrder(db, 'ada', [{ productId: 3, qty: 1 }]);\n" +
             "const second = mod.placeOrder(db, 'bob', [{ productId: 2, qty: 1 }]);\n" +
             'assert.equal(second.ok, true);',
+        },
+        {
+          name: 'ordering exactly the remaining stock succeeds and leaves 0',
+          code:
+            STOCK_SETUP +
+            "db.exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT NOT NULL, total_cents INTEGER NOT NULL);');\n" +
+            "db.exec('CREATE TABLE order_items (order_id INTEGER NOT NULL, product_id INTEGER NOT NULL, qty INTEGER NOT NULL);');\n" +
+            "assert.deepStrictEqual(mod.placeOrder(db, 'ada', [{ productId: 2, qty: 2 }]), { ok: true, orderId: 1, totalCents: 2 * 1999 });\n" +
+            "assert.equal(db.prepare('SELECT stock FROM products WHERE id = 2').get().stock, 0);",
         },
       ],
       hints: [
@@ -1910,6 +1953,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
             },
             { args: [[], 'init'], expect: '0001-init' },
             { args: [['0009-x'], 'y'], expect: '0010-y' },
+            { args: [['1203-x'], 'y'], expect: '1204-y' },
           ],
           sol: code`
             export function nextMigrationId(ids, name) {

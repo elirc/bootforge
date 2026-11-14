@@ -2,13 +2,28 @@ import { lesson, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs';
 
 // Warmup bridge: re-tests the async, module and error-handling skills Node.js Core builds on.
 
-export default lesson(
+/** Each warm-up item retrieves an idea owned by an earlier course (key ideas, wave 15). Tiers stay derived. */
+const RETRIEVES = {
+  'quiz-named-import': 'errors-modules/modules-and-data/small-public-api',
+  'quiz-side-effect-module': 'errors-modules/modules-and-data/no-side-effects-on-import',
+  'output-microtask-order': 'async-js/foundations/event-loop-order',
+  'output-await-throws': 'async-js/foundations/await-inside-try',
+  'parse-port-or-throw': 'errors-modules/errors/guard-the-boundary',
+  'load-all-settled': 'async-js/patterns/pick-the-combinator',
+  'first-ok': 'async-js/foundations/await-inside-try',
+};
+const withRetrieves = (l) => {
+  for (const ex of l.exercises) if (RETRIEVES[ex.id]) ex.retrieves = RETRIEVES[ex.id];
+  return l;
+};
+
+export default withRetrieves(lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
 ## What you should already have
 
-Node.js Core is about the runtime: process arguments, buffers, events, crypto, streams and async patterns. It assumes three skills from the earlier JavaScript courses:
+Node.js Core is about the runtime and the tools around it: process arguments and env, buffers, events, npm and tests, files, streams, a server on \`node:http\` and graceful shutdown. It assumes three skills from the earlier JavaScript courses:
 
 1. **Async control flow** (Async JavaScript). You know that \`await\` pauses only the current async function, that promise callbacks run as *microtasks* after the current synchronous code, and when to use sequential \`await\` or \`Promise.all\`.
 2. **Modules** (Errors, Modules & Defensive Code). You can export named functions, import them with \`import { x } from '...'\`, and keep a module free of side effects so it can be imported in a test.
@@ -60,10 +75,10 @@ These exercises re-test those habits before the runtime lessons start.
       slug: 'quiz-side-effect-module',
       prompt: 'Why do Node.js Core exercises take `env` or `argv` as parameters instead of reading `process.env` at the top of the module?',
       options: [
-        '`process.env` is not available in ES modules',
-        'Top-level reads run once at import time and tie the module to global state, so tests cannot supply their own values',
-        'Parameters are faster than property access',
-        'Node forbids reading `process` outside a function',
+        "`process.env` is undefined inside ES modules",
+        "A top-level read runs once at import and ties the module to global state",
+        "Reading a property at the top level is slower than passing it",
+        "Node forbids reading `process` outside a function body",
       ],
       answer: 1,
       skills: ['modules'],
@@ -129,6 +144,8 @@ These exercises re-test those habits before the runtime lessons start.
         { args: ['70000'], expect: { error: 'invalid port: 70000' } },
         { args: ['80a'], expect: { error: 'invalid port: 80a' } },
         { args: [''], expect: { error: 'invalid port: ' } },
+        { args: ['65535'], expect: { port: 65535 } },
+        { args: ['65536'], expect: { error: 'invalid port: 65536' } },
       ],
       starter:
         "export function parsePortOrThrow(text) {\n  // your code here\n}\n\n// Test helper (leave as-is): reports the result or the error message.\nexport function tryParse(text) {\n  try {\n    return { port: parsePortOrThrow(text) };\n  } catch (err) {\n    return { error: err.message };\n  }\n}\n",
@@ -198,6 +215,7 @@ These exercises re-test those habits before the runtime lessons start.
         { args: [[3]], expect: { value: 6 }, await: true },
         { args: [[-1, -2]], expect: { error: 'all failed' }, await: true },
         { args: [[]], expect: { error: 'all failed' }, await: true },
+        { args: [[0, 5]], expect: { value: 0 }, await: true },
       ],
       starter:
         "// Provided: resolves to n * 2, or rejects for negative n.\nexport async function attempt(n) {\n  if (n < 0) throw new Error('negative ' + n);\n  return n * 2;\n}\n\nexport async function firstOk(values) {\n  // your code here\n}\n\n// Test helper (leave as-is)\nexport async function report(values) {\n  try {\n    return { value: await firstOk(values) };\n  } catch (err) {\n    return { error: err.message };\n  }\n}\n",
@@ -209,4 +227,4 @@ These exercises re-test those habits before the runtime lessons start.
         '`return await` inside the `try` is the important detail: it waits for the promise to settle while the `catch` can still see it, so a rejection moves on to the next value. Without `await` the function would return the rejected promise and stop at the first failure. The final `throw` runs only after every attempt failed, including the empty-array case.',
     }),
   ]
-);
+));

@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, CLOCK, sha256b64url, hmacB64url } from './_auth.mjs';
+import { t, has, ref, S, CLOCK, sha256b64url, hmacB64url, explainBack } from './_auth.mjs';
 
 const M = 'oauth-oidc';
 
@@ -40,6 +40,9 @@ const LOGOUT_NONCE = jwt({ alg: 'HS256' }, { iss: ISS, aud: 'app-123', iat: 1500
 const LOGOUT_NOEVENT = jwt({ alg: 'HS256' }, { iss: ISS, aud: 'app-123', iat: 1500, sid: 'x', events: {} }, KEY);
 const LOGOUT_NOSUBJ = jwt({ alg: 'HS256' }, { iss: ISS, aud: 'app-123', iat: 1500, events: { [EVENT]: {} } }, KEY);
 const LOGOUT_ID = ID_OK; // an ID token is not a logout token
+// Survivor-killing fixtures (wave 15): two rules broken at once, so the check order is observable.
+const LOGOUT_NONCE_NOSUBJ = jwt({ alg: 'HS256' }, { iss: ISS, aud: 'app-123', iat: 1500, nonce: 'n', events: { [EVENT]: {} } }, KEY);
+const ID_ONE_AUD = jwt({ alg: 'HS256' }, { ...CLAIMS, aud: ['app-123'] }, KEY);
 
 // ---------- Lesson 1: the authorization-code flow ----------
 
@@ -94,10 +97,10 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
     slug: 'quiz-back-channel',
     prompt: 'Why does the provider redirect back with a short-lived code instead of the access token itself?',
     options: [
-      'The code travels through the browser and can leak, but it is single-use and useless without the client secret; tokens go server to server',
-      'Codes are shorter, so URLs stay under the length limit',
-      'Browsers cannot store access tokens',
-      'The code is encrypted while tokens are not',
+      'The code can leak via the browser but is useless alone; tokens go server to server',
+      'Codes are shorter than tokens, so the redirect URL stays under the browser length limit',
+      'Browsers cannot store access tokens, so the app has to fetch a fresh one on every page',
+      'The code is encrypted by the provider while tokens are not'
     ],
     answer: 0,
     hints: ['Think about where browser URLs end up: history, logs, Referer headers.'],
@@ -115,13 +118,14 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
     slug: 'worked-code-flow',
     title: 'Tracing one sign-in',
     prompt: 'Ana clicks "Sign in with ExampleID" on app.test. Predict each hop.',
+    tier: 'core',
     steps: [
       { text: 'app.test generates `state = "xyz"`, saves it in Ana\'s session, and redirects her to `https://id.example.com/authorize?response_type=code&client_id=app-123&redirect_uri=https://app.test/callback&scope=openid%20email&state=xyz`.',
         question: 'Where does Ana type her password?', options: ['On id.example.com', 'On app.test, which forwards it', 'Nowhere'], answer: 0 },
       { text: 'She authenticates at the provider, which shows a consent screen for "openid email". She approves. The provider redirects to `https://app.test/callback?code=SplxlO&state=xyz`.',
-        question: 'What must app.test check first?', options: ['That state equals the saved "xyz"', 'That the code is long enough', 'Nothing; call /token immediately'], answer: 0 },
+        question: 'What must app.test check first?', options: ['That state equals the saved "xyz"', 'That the code is at least 32 characters long', 'Nothing: call /token immediately, the provider checks it'], answer: 0 },
       { text: 'State matches, so this browser started the flow. app.test\'s server POSTs `grant_type=authorization_code&code=SplxlO&redirect_uri=https://app.test/callback` to `/token`, authenticating with its client id and secret.',
-        question: 'Why does the token request repeat redirect_uri?', options: ['The provider checks it matches the one the code was issued for', 'To tell the provider where to send the token'], answer: 0 },
+        question: 'Why does the token request repeat redirect_uri?', options: ['The provider checks it equals the one the code was issued for', 'To tell the provider where to send the tokens back to', 'So the provider can redirect the browser again after the exchange'], answer: 0 },
       { text: 'The provider checks the code (unused, unexpired, issued to this client for this redirect URI) and answers with JSON: an access token, its lifetime, and, because `openid` was requested, an ID token. app.test then creates its **own** session for Ana. Provider tokens are not used as app session cookies.' },
     ],
     hints: ['Each check binds one step to the previous one.'],
@@ -165,6 +169,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
       { args: ['https://app.test/callback?code=SplxlO&state=', ''], expect: { error: 'state-mismatch' } },
       { args: ['https://app.test/callback?error=access_denied&state=xyz', 'xyz'], expect: { error: 'access_denied' } },
       { args: ['https://app.test/callback?state=xyz', 'xyz'], expect: { error: 'missing-code' } },
+      { args: ['https://app.test/callback?error=access_denied&state=forged', 'xyz'], expect: { error: 'state-mismatch' } },
     ],
     starter: S('parseCallback(callbackUrl, expectedState)'),
     solution: code`
@@ -221,6 +226,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
       '}',
     ],
     distractors: ["  if (params.get('state')) return { code: params.get('code') };"],
+    groups: [[2, 3]],
     hints: ['Read the saved state, then remove it so it cannot be used twice.'],
     explanation: 'Deleting the saved state right after reading it makes every state single-use, even when the check fails. The distractor accepts any non-empty state, which is the same as having no state at all.',
     skills: ['authentication'],
@@ -371,6 +377,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         const as = mod.createAuthServer({ clients: { app: { secret: 's', redirectUris: ['https://app.test/cb'] } }, clock: makeClock(0), newCode: () => 'c', newToken: () => 't' });
         assert.deepStrictEqual(as.authorize({ response_type: 'code', client_id: 'app', redirect_uri: 'https://app.test/cb.evil.net', scope: 'x', state: 's' }, 'u1'), { error: 'invalid_request' });
         assert.deepStrictEqual(as.authorize({ response_type: 'code', client_id: 'ghost', redirect_uri: 'https://app.test/cb', scope: 'x', state: 's' }, 'u1'), { error: 'invalid_request' });
+        assert.deepStrictEqual(as.authorize({ response_type: 'token', client_id: 'ghost', redirect_uri: 'https://evil.example/cb', scope: 'x', state: 's' }, 'u1'), { error: 'invalid_request' }, 'never redirect, even with an error, before the client and redirect_uri are checked');
         assert.deepStrictEqual(as.authorize({ response_type: 'token', client_id: 'app', redirect_uri: 'https://app.test/cb', scope: 'x', state: 's1' }, 'u1'), { redirect: 'https://app.test/cb?error=unsupported_response_type&state=s1' });`),
       t('token endpoint checks', `${has('createAuthServer')} ${CLOCK}
         const clock = makeClock(0); let c = 0;
@@ -454,6 +461,17 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
     explanation: 'This is the same flow seen from the client: state binds the callback to a flow this browser started, and single use stops replays. Supporting several pending states avoids breaking users who open sign-in in two tabs.',
     skills: ['authentication', 'closures'],
   }),
+  explainBack({
+    slug: 'explain-code-flow',
+    title: 'Explain it: why a code, then a back channel',
+    prompt: 'explain why the authorization-code flow sends a short-lived code through the browser instead of the token, and what the `state` parameter protects.',
+    points: [
+      ['front-back', 'The browser (front channel) only carries a single-use code; the token is fetched server to server with the client secret (back channel).'],
+      ['state-csrf', '`state` binds the callback to a flow this browser started, so an attacker cannot inject their own code (login CSRF).'],
+    ],
+    answer: 'URLs leak through history, logs and Referer headers, so the browser only carries a code that is single-use, short-lived and worthless without the client secret; the token comes back on a direct server-to-server call. state is a random value saved in the session and checked on the callback, so a forged callback is rejected.',
+    explanation: 'Front channel for redirects, back channel for secrets: that split is the core of OAuth. state is the flow\'s CSRF token.',
+  }),
 ]);
 
 // ---------- Lesson 2: PKCE and OIDC ----------
@@ -520,10 +538,10 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
     slug: 'quiz-pkce-purpose',
     prompt: 'A mobile app uses the authorization-code flow without a client secret. What does PKCE protect against?',
     options: [
-      'An attacker who intercepts the authorization code redeeming it, since they lack the code_verifier',
-      'Phishing pages that imitate the provider\'s login screen',
-      'XSS in the mobile app',
-      'Expired access tokens',
+      'An attacker who intercepted the authorization code redeeming it themselves',
+      'Phishing pages that imitate the provider\'s login screen to steal passwords',
+      'XSS in the single-page app reading the access token out of the browser\'s local storage',
+      'Access tokens that expired being replayed against the API'
     ],
     answer: 0,
     hints: ['What does the attacker need besides the code?'],
@@ -595,13 +613,14 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
     slug: 'worked-id-token',
     title: 'Validating an ID token',
     prompt: 'Your app (client id `app-123`) receives an ID token after sign-in. You sent `nonce=n-0S6`. Walk through validation.',
+    tier: 'core',
     steps: [
       { text: 'Split the JWT into header, payload, and signature. The header says `{"alg":"HS256"}`. Recompute HMAC-SHA256 over `header.payload` with the shared key and compare in constant time. It matches.',
-        question: 'Another token arrives with header `{"alg":"none"}` and an empty signature. Accept it?', options: ['No; only the expected algorithm is allowed', 'Yes; there is no signature to check'], answer: 0 },
+        question: 'Another token arrives with header `{"alg":"none"}` and an empty signature. Accept it?', options: ['No: only the expected algorithm is allowed', 'Yes: with alg none there is no signature to check', 'Yes, but only if the payload claims all pass'], answer: 0 },
       { text: 'The algorithm comes from **your configuration**, never from the token. `none` is always rejected. Now the claims: `iss` is `https://id.example.com`, exactly the configured issuer.',
-        question: 'The token\'s `aud` is `"other-app"`. Is that acceptable if the signature is valid?', options: ['No; it was minted for a different client', 'Yes; the provider signed it'], answer: 0 },
+        question: 'The token\'s `aud` is `"other-app"`. Is that acceptable if the signature is valid?', options: ['No: it was minted for a different client', 'Yes: the provider signed it, so every client may trust it', 'Yes, as long as the sub matches a user'], answer: 0 },
       { text: 'A valid signature only proves the provider issued it, perhaps to another app. If you accepted it, any app that can obtain ID tokens for its users could log those users into **your** app. `aud` must include `app-123`.',
-        question: 'Everything checks out except `nonce`, which is missing. What now?', options: ['Reject; the nonce ties the token to this login attempt', 'Accept; nonce is optional'], answer: 0 },
+        question: 'Everything checks out except `nonce`, which is missing. What now?', options: ['Reject: the nonce is what ties the token to this login', 'Accept: the nonce is an optional claim in OpenID Connect', 'Accept, but store the token so it cannot be replayed'], answer: 0 },
       { text: 'You sent a nonce, so the token must echo it. A missing or different nonce suggests a token replayed from another session. Finally, compare `exp` and `iat` against the clock (allowing a little skew), then identify the user by `iss` + `sub`.' },
     ],
     hints: ['Each claim answers a different "is this token for me, now?" question.'],
@@ -656,6 +675,7 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
         [CLAIMS, { ...opts, now: 2000, skewSec: 30 }],
         [{ ...CLAIMS, iat: 1530 }, { ...opts, skewSec: 60 }],
         [{ ...CLAIMS, iat: 1530 }, opts],
+        [{ ...CLAIMS, iat: 1560 }, { ...opts, skewSec: 60 }],
         [{ iss: ISS, aud: 'x' }, opts],
       ];
       return list.map(([c, o]) => ({ args: [c, o], expect: claimProblems(c, o) }));
@@ -821,7 +841,9 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
         assert.equal(mod.verifyIdToken(tok, { ...opts, now: 2000, skewSec: 5 }).ok, true);
         assert.deepStrictEqual(mod.verifyIdToken(tok, { ...opts, now: 900 }), { ok: false, reason: 'iat' });
         assert.deepStrictEqual(mod.verifyIdToken(tok, { ...opts, nonce: 'other' }), { ok: false, reason: 'nonce' });
-        assert.deepStrictEqual(mod.verifyIdToken(tok, { ...opts, key: 'wrong' }), { ok: false, reason: 'bad-signature' });`),
+        assert.deepStrictEqual(mod.verifyIdToken(tok, { ...opts, key: 'wrong' }), { ok: false, reason: 'bad-signature' });
+        assert.deepStrictEqual(mod.verifyIdToken(tok, { ...opts, issuer: 'https://other', clientId: 'other' }), { ok: false, reason: 'iss' }, 'iss is checked before aud');
+        assert.equal(mod.verifyIdToken(${JSON.stringify(ID_ONE_AUD)}, opts).ok, true, 'a one-entry aud array needs no azp');`),
     ],
     hints: ['Pin the algorithm before computing anything.', 'Reuse your claim checks, but return at the first failure.'],
     explanation: 'The order encodes trust: nothing in the payload is believed until the header is pinned and the signature verifies. After that, each claim answers "is this token meant for this app, this login, right now?" Real providers use RS256 with published keys, but every step after "check the signature" is identical.',
@@ -870,17 +892,32 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_NONCE)}, opts), { ok: false, reason: 'nonce-present' });
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_NOEVENT)}, opts), { ok: false, reason: 'missing-event' });
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_NOSUBJ)}, opts), { ok: false, reason: 'missing-subject' });
-        assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_ID)}, opts), { ok: false, reason: 'missing-event' }, 'an ID token is not a logout token');`),
+        assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_ID)}, opts), { ok: false, reason: 'missing-event' }, 'an ID token is not a logout token');
+        assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_NONCE_NOSUBJ)}, opts), { ok: false, reason: 'nonce-present' }, 'the nonce rule is checked before the subject rule');`),
       t('signature, issuer, and audience', `${has('verifyLogoutToken')}
         const opts = { key: ${JSON.stringify(KEY)}, issuer: ${JSON.stringify(ISS)}, clientId: 'app-123' };
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_OK)}, { ...opts, key: 'nope' }), { ok: false, reason: 'bad-signature' });
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_OK)}, { ...opts, issuer: 'https://x' }), { ok: false, reason: 'iss' });
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_OK)}, { ...opts, clientId: 'other' }), { ok: false, reason: 'aud' });
+        assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_OK)}, { ...opts, key: 'nope', issuer: 'https://x' }), { ok: false, reason: 'bad-signature' }, 'nothing in the payload is trusted before the signature');
+        assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(LOGOUT_ID)}, { ...opts, clientId: 'other' }), { ok: false, reason: 'aud' }, 'audience before the event claim');
         assert.deepStrictEqual(mod.verifyLogoutToken(${JSON.stringify(ID_NONE)}, opts), { ok: false, reason: 'bad-alg' });
         assert.deepStrictEqual(mod.verifyLogoutToken('x.y', opts), { ok: false, reason: 'malformed' });`),
     ],
     hints: ['Signature and issuer/audience checks are the same as for ID tokens.', 'Then add the three logout-specific checks in the listed order.'],
     explanation: 'Logout tokens reuse the JWT verification skeleton, then add rules that make them impossible to confuse with ID tokens: a required event claim and a forbidden nonce. Without those, an attacker holding any valid ID token could post it to your logout endpoint and end sessions.',
+    skills: ['tokens', 'authentication'],
+  }),
+  explainBack({
+    slug: 'explain-id-token-checks',
+    title: 'Explain it: validating an ID token',
+    prompt: 'explain what PKCE adds to the code flow, and which checks an ID token must pass after its signature verifies.',
+    points: [
+      ['pkce', 'PKCE: only the party holding the code_verifier behind the code_challenge can redeem the code, so an intercepted code is useless.'],
+      ['claims', 'Pin the algorithm and verify the signature first, then iss, aud (and azp), exp/iat, and the nonce from this login.'],
+    ],
+    answer: 'PKCE sends a hash of a random verifier with the authorize request and the verifier itself with the token request, so a stolen code cannot be redeemed. After pinning alg and checking the signature, the ID token must have our issuer, our client in aud, a live exp and the nonce we sent.',
+    explanation: 'Signature proves who issued the token; the claims prove it was issued for this app, this login, right now.',
     skills: ['tokens', 'authentication'],
   }),
 ]);

@@ -1,6 +1,10 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 import warmupLesson from './warmup.mjs';
 import testWritingDrills from './test-writing.mjs';
+import errorCausesLesson from './error-causes.mjs';
+import { withExplain } from './explain.mjs';
+import { withOpeners } from './retrievals.mjs';
 
 // Local helper: codeEx where some cases return values and some must throw.
 // good: [{ args, expect }], bad: [{ args, msg }] (msg = plain-word regex fragment)
@@ -18,6 +22,7 @@ function throwEx(p) {
       name: `${p.fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) throws /${c.msg}/`,
       code: `assert.throws(() => mod.${p.fn}(...${JSON.stringify(c.args)}), /${c.msg}/);`,
     })),
+    ...(p.extraTests ?? []),
   ];
   return codeEx({
     slug: p.slug,
@@ -76,10 +81,10 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       skills: ['error-handling'],
       prompt: 'What happens to a function the moment it executes a `throw` statement?',
       options: [
-        'It finishes the current block, then exits',
-        'It stops immediately; control unwinds up the call stack until a `catch` (or the program crashes)',
-        'It returns `undefined` and logs a warning',
-        'It pauses until someone calls `.catch()` on it',
+        'It finishes the current block first, then leaves the function',
+        'It stops at once and unwinds to the nearest `catch`',
+        'It returns `undefined` from the function and logs a warning',
+        'It pauses the function until someone calls `.catch()` on it',
       ],
       answer: 1,
       explanation:
@@ -91,8 +96,8 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       options: [
         'Only when the `try` block throws',
         'Only when the `try` block succeeds',
-        'Always — after success, after a caught or uncaught throw, even after a `return` inside `try`',
-        'Only if there is no `catch` block',
+        'Always: after success, after a throw, even after a `return` in `try`',
+        'Only if there is no `catch` block, as a fallback for unhandled errors',
       ],
       answer: 2,
       explanation:
@@ -102,9 +107,9 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       slug: 'quiz-throw-error-object',
       prompt: 'Why is `throw new Error("bad input")` preferred over `throw "bad input"`?',
       options: [
-        'Strings cannot be thrown in strict mode',
-        '`Error` objects carry a stack trace and a `.message`, and `instanceof Error` checks work',
-        'Throwing strings is slower',
+        'Strings cannot be thrown at all once a module runs in strict mode',
+        'An Error carries a stack trace, and `instanceof Error` works',
+        'Throwing a plain string skips every `finally` block on the way up',
         'There is no difference',
       ],
       answer: 1,
@@ -115,10 +120,10 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       slug: 'quiz-uncaught',
       prompt: 'An error is thrown and nothing in the entire call stack catches it. What happens in a Node.js program?',
       options: [
-        'The error is silently discarded',
+        'The error is discarded, and the process keeps serving as if nothing happened',
         'The current function returns `undefined` and execution continues',
         'The process reports an uncaught exception and exits with a non-zero code',
-        'Node automatically retries the failing function',
+        'Node retries the function',
       ],
       answer: 2,
       explanation:
@@ -221,6 +226,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           prompt: "Export `lastItem(arr)` returning the last element of the array. If the array is empty, throw `new Error('empty array')`. Do not mutate the array.",
           good: [{ args: [[1, 2, 3]], expect: 3 }, { args: [['only']], expect: 'only' }],
           bad: [{ args: [[]], msg: 'empty array' }],
+          extraTests: [{ name: 'the array is left untouched', code: "const arr = Object.freeze([4, 5, 6]); assert.equal(mod.lastItem(arr), 6); assert.deepStrictEqual(arr, [4, 5, 6]);" }],
           sol: "export function lastItem(arr) {\n  if (arr.length === 0) throw new Error('empty array');\n  return arr[arr.length - 1];\n}",
           hints: ['Check `arr.length === 0` first.', 'Index the last element with `arr.length - 1` (or `arr.at(-1)`) — `pop()` would mutate.'],
           why: 'Indexing an empty array returns `undefined`, which looks like a valid element and hides the bug. Throwing makes the misuse impossible to miss. `arr[arr.length - 1]` reads without mutating, unlike `pop()`.',
@@ -289,9 +295,9 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           skills: ['error-handling', 'crud-validation'],
           title: 'Withdraw with a guard',
           fn: 'withdraw',
-          prompt: "Export `withdraw(balance, amount)` returning the new balance (`balance - amount`). Throw `new Error('amount must be positive')` if `amount <= 0`, and `new Error('insufficient funds')` if `amount > balance`.",
-          good: [{ args: [100, 30], expect: 70 }, { args: [50, 50], expect: 0 }],
-          bad: [{ args: [100, 0], msg: 'amount must be positive' }, { args: [10, 20], msg: 'insufficient funds' }],
+          prompt: "Export `withdraw(balance, amount)` returning the new balance (`balance - amount`). Throw `new Error('amount must be positive')` if `amount <= 0`, and `new Error('insufficient funds')` if `amount > balance`. Check the amount first: an overdrawn account asked for 0 reports the amount.",
+          good: [{ args: [100, 30], expect: 70 }, { args: [50, 50], expect: 0 }, { args: [10, 1], expect: 9 }],
+          bad: [{ args: [100, 0], msg: 'amount must be positive' }, { args: [10, 20], msg: 'insufficient funds' }, { args: [-5, 0], msg: 'amount must be positive' }],
           sol: code`
             export function withdraw(balance, amount) {
               if (amount <= 0) throw new Error('amount must be positive');
@@ -546,6 +552,8 @@ try {
 
 Line by line: \`extends Error\` makes instances real errors (stack trace, \`instanceof Error\` is true). \`super(message)\` **must** be called before touching \`this\`, and it is what populates \`.message\`. Setting \`name\` makes logs say \`NotFoundError: user 7 not found\`. The \`code\` property is our own convention — HTTP APIs ship exactly this shape (\`{ "error": "...", "code": "NOT_FOUND" }\`).
 
+A few exercises map error classes to HTTP status numbers before the HTTP course (course 9) explains them. For now read them as labels: **404** "not found", **400** "the request was invalid", **409** "conflicts with the current state", **500** "our fault". The point here is the mapping itself: one function, keyed on types, with unknown errors falling through to 500.
+
 ### Common mistakes
 
 - Forgetting \`super(message)\` — then \`.message\` is empty and \`this\` is unusable.
@@ -558,10 +566,10 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       skills: ['error-handling'],
       prompt: 'What is the main advantage of `class NotFoundError extends Error` over throwing plain `Error` objects?',
       options: [
-        'Subclassed errors run faster',
-        'Handlers can dispatch reliably with `instanceof NotFoundError` instead of parsing message text',
-        'Subclasses skip the stack-trace capture',
-        'Plain `Error` cannot be thrown from a class method',
+        'Subclassed errors are faster to construct and to throw',
+        'Handlers can branch on `instanceof NotFoundError`',
+        'Subclasses skip the stack-trace capture, which saves memory',
+        'A plain `Error` cannot be thrown from inside a class method',
       ],
       answer: 1,
       explanation:
@@ -571,10 +579,10 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       slug: 'quiz-super-message',
       prompt: 'Inside a class that `extends Error`, what does `super(message)` do — and what happens if you skip it and touch `this` first?',
       options: [
-        'It sets `.name`; skipping it is fine',
-        'It sets `.message` via the parent constructor; touching `this` before calling it throws a ReferenceError',
-        'It rethrows the error immediately',
-        'It is optional syntax sugar with no effect',
+        'It sets `.name`, so skipping it only changes how the error prints',
+        'It sets `.message`; `this` is unusable until it runs',
+        'It rethrows the error to the caller immediately',
+        'It is optional sugar with no effect on the error object',
       ],
       answer: 1,
       explanation:
@@ -598,10 +606,10 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       slug: 'quiz-error-codes',
       prompt: "Why do APIs put a stable `code` like `'NOT_FOUND'` on errors when the message already says \"user 7 not found\"?",
       options: [
-        'Codes make the error throw faster',
-        'Messages are for humans and may be reworded or translated; codes are a stable contract clients can branch on',
-        'JavaScript requires a `code` property on all errors',
-        'Codes replace the need for HTTP status codes',
+        'Codes make the error faster to throw',
+        'Messages get reworded; a code is a stable contract',
+        'JavaScript requires a `code` on errors',
+        'Codes replace HTTP status codes',
       ],
       answer: 1,
       explanation:
@@ -1184,10 +1192,10 @@ return errors.length ? { ok: false, errors } : { ok: true };
       slug: 'quiz-result-shape',
       prompt: 'What is the key property of a well-designed result object pattern?',
       options: [
-        'The success and failure objects share a discriminating field (like `ok`) the caller can branch on',
-        'It always includes a stack trace',
-        'The failure object must be `null`',
-        'It requires async/await',
+        'Both shapes share a field such as `ok` to branch on',
+        'It always includes a stack trace, just like a thrown Error',
+        'The failure object must be `null`, so callers can use `if`',
+        'It needs async/await',
       ],
       answer: 0,
       explanation:
@@ -1199,9 +1207,9 @@ return errors.length ? { ok: false, errors } : { ok: true };
       prompt: 'A signup form has three invalid fields. What does a validate-and-throw implementation report, versus a collecting validator?',
       options: [
         'Both report all three errors',
-        'Throwing reports only the first error hit; a collecting validator pushes all three into an array and reports them together',
+        'Throwing reports the first error only; collecting reports all three',
         'Throwing reports all three; collecting reports one',
-        'Neither can report more than one error',
+        'Neither can report more than one',
       ],
       answer: 1,
       explanation:
@@ -1211,10 +1219,10 @@ return errors.length ? { ok: false, errors } : { ok: true };
       slug: 'quiz-null-return',
       prompt: 'Why is `{ ok: false, error: "too short" }` a better failure value than plain `null`?',
       options: [
-        '`null` uses more memory',
-        'The result object carries the *reason*, so the caller can show or log something specific; `null` only says "it failed somehow"',
-        '`null` cannot be returned from a function',
-        'Result objects are required by strict mode',
+        'A result says why it failed; `null` only says that it did',
+        '`null` uses more memory than a small object in every engine',
+        '`null` cannot be returned from a function that also returns objects',
+        'Result objects are required by strict mode for any validator',
       ],
       answer: 1,
       explanation:
@@ -1288,6 +1296,8 @@ return errors.length ? { ok: false, errors } : { ok: true };
             { args: [5, 1, 10], expect: { ok: true, value: 5 } },
             { args: [0, 1, 10], expect: { ok: false, error: 'out of range' } },
             { args: [10, 1, 10], expect: { ok: true, value: 10 } },
+            { args: [1, 1, 10], expect: { ok: true, value: 1 } },
+            { args: [11, 1, 10], expect: { ok: false, error: 'out of range' } },
           ],
           sol: code`
             export function inRange(n, min, max) {
@@ -1309,6 +1319,8 @@ return errors.length ? { ok: false, errors } : { ok: true };
             { args: ['ab'], expect: { ok: false, error: 'too short' } },
             { args: ['abcdefghijklmnopq'], expect: { ok: false, error: 'too long' } },
             { args: ['ada lovelace'], expect: { ok: false, error: 'no spaces allowed' } },
+            { args: ['abcdefghijklmnop'], expect: { ok: true, value: 'abcdefghijklmnop' } },
+            { args: ['ada lovelace byron king'], expect: { ok: false, error: 'too long' } },
           ],
           sol: code`
             export function validateUsername(s) {
@@ -1333,6 +1345,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
             { args: ['@start.com'], expect: { ok: false, error: 'invalid email' } },
             { args: ['end@'], expect: { ok: false, error: 'invalid email' } },
             { args: ['two@@x.io'], expect: { ok: false, error: 'invalid email' } },
+            { args: ['a@b.co'], expect: { ok: true, value: 'a@b.co' } },
           ],
           sol: code`
             export function validateEmail(s) {
@@ -1357,6 +1370,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
             { args: [0], expect: { ok: true, value: 0 } },
             { args: [19.99], expect: { ok: false, error: 'must be an integer' } },
             { args: [-5], expect: { ok: false, error: 'must not be negative' } },
+            { args: [-1.5], expect: { ok: false, error: 'must be an integer' } },
           ],
           sol: code`
             export function validatePrice(n) {
@@ -1484,6 +1498,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
         { args: [{ username: 'a', email: 'nope', age: 9 }], expect: { ok: false, errors: ['username too short', 'email invalid', 'must be 13 or older'] } },
         { args: [{ username: '  jo  ', email: 'jo@x.io', age: 20 }], expect: { ok: false, errors: ['username too short'] } },
         { args: [{ username: 'grace', email: 'grace@x.io', age: 12 }], expect: { ok: false, errors: ['must be 13 or older'] } },
+        { args: [{ username: 'grace', email: 'grace@x.io', age: 13 }], expect: { ok: true } },
       ],
       starter: 'export function validateSignup(form) {\n  const errors = [];\n  // your code here\n}\n',
       solution: code`
@@ -1694,10 +1709,10 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       skills: ['crud-validation'],
       prompt: 'What does "fail fast" mean in practice?',
       options: [
-        'Optimize error paths for speed',
-        'Detect bad state at the earliest possible moment and throw there, instead of letting corrupt data travel onward',
-        'Always return early with a default value',
-        'Catch all exceptions as soon as they are thrown',
+        'Optimize the error paths so that failures cost less time',
+        'Detect bad state early and throw right there',
+        'Always return early with a default value instead of throwing',
+        'Catch every exception as soon as it is thrown',
       ],
       answer: 1,
       explanation:
@@ -1709,8 +1724,8 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       prompt: 'A settings function uses `const volume = input || 50`. The user sets volume to `0`. What happens, and what is the fix?',
       options: [
         'volume is 0 as intended; no fix needed',
-        'volume becomes 50 because `0` is falsy; use `input ?? 50`, which only replaces null/undefined',
-        'It throws because 0 is invalid',
+        'volume becomes 50, since 0 is falsy; use `input ?? 50`',
+        'It throws, because 0 is invalid',
         'volume becomes NaN; use `Number(input)`',
       ],
       answer: 1,
@@ -1721,10 +1736,10 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       slug: 'quiz-throw-or-default',
       prompt: 'Which situation calls for a thrown assertion rather than a fallback default?',
       options: [
-        "A URL query string's `page` parameter is absent",
+        'A URL query string\'s `page` parameter is absent from the request',
         'A user left an optional "nickname" field blank',
-        "An internal function documented as 'takes a user object' receives `undefined` from your own code",
-        'A config file omits an optional `theme` key',
+        'Your own code passes `undefined` to a function that needs a user',
+        'A config file leaves out an optional `theme` key',
       ],
       answer: 2,
       explanation:
@@ -1734,10 +1749,10 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       slug: 'quiz-boundary',
       prompt: 'Where should input validation live in a well-factored program?',
       options: [
-        'Sprinkled through every function that touches the data, to be safe',
-        'Once, at the boundary where untrusted data enters (request handler, form submit, file load) — the core then works with trusted values',
+        'Sprinkled through every function that touches the data, just to be safe',
+        'Once, where untrusted data enters: a handler, a form, a file',
+        'Nowhere: TypeScript types make runtime validation unnecessary',
         'Only in the database layer',
-        'Nowhere — TypeScript makes runtime validation unnecessary',
       ],
       answer: 1,
       explanation:
@@ -1937,7 +1952,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       explanation:
         'This re-implements optional chaining for dynamic paths: each hop first confirms the current node exists, because indexing into `undefined` throws. The final `?? fallback` also covers a path that resolves to `undefined` — while preserving legitimate falsy leaf values like `0` (pinned by the last test).',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'with-defaults',
       skills: ['crud-validation'],
       title: 'Merge config over defaults',
@@ -2106,6 +2121,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
         { name: 'garbage falls back', code: "assert.deepStrictEqual(mod.buildPagination({ page: 'abc', limit: 'xyz' }), { page: 1, limit: 20, offset: 0 });" },
         { name: 'limit clamped high and low', code: "assert.equal(mod.buildPagination({ limit: '5000' }).limit, 100); assert.equal(mod.buildPagination({ limit: '0' }).limit, 1);" },
         { name: 'negative page defaults to 1', code: "assert.deepStrictEqual(mod.buildPagination({ page: '-2', limit: '10' }), { page: 1, limit: 10, offset: 0 });" },
+        { name: 'page 0 defaults to 1, page 1 stays 1', code: "assert.deepStrictEqual(mod.buildPagination({ page: '0', limit: '10' }), { page: 1, limit: 10, offset: 0 }); assert.deepStrictEqual(mod.buildPagination({ page: '1', limit: '10' }), { page: 1, limit: 10, offset: 0 });" },
       ],
       hints: [
         'parseInt of undefined gives NaN — one Number.isInteger check covers missing and garbage alike.',
@@ -2120,9 +2136,10 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
 
 export default module_('errors', 'Errors & Defensive Code', [
   warmupLesson,
-  throwingLesson,
-  customErrorsLesson,
-  validationLesson,
+  withExplain(withOpeners(throwingLesson)),
+  withExplain(customErrorsLesson),
+  withExplain(errorCausesLesson),
+  withExplain(validationLesson),
   // write-the-test drills close out the defensive-coding lesson
-  { ...defensiveLesson, exercises: [...defensiveLesson.exercises, ...testWritingDrills] },
+  withExplain({ ...defensiveLesson, exercises: [...defensiveLesson.exercises, ...testWritingDrills] }),
 ]);

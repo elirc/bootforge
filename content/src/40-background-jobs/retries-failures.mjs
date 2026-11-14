@@ -6,56 +6,49 @@ const SQLITE = "const { DatabaseSync } = await import('node:sqlite');";
 
 // ---------- Lesson 1: backoff ----------
 
-const backoff = lesson('backoff', 'Retries with backoff and jitter', `
-## Retrying without making things worse
+const backoff = lesson('backoff', 'Job retry policy: schedules, budgets and breakers', `
+## Retrying jobs without making an outage worse
 
-Most job failures are temporary: a timeout, a 503 from a busy API, a dropped connection. Retrying fixes them. But retrying **immediately** usually fails again, and when thousands of jobs retry at once they can keep a struggling service down. Two ideas fix that.
+**Retrieve from course 4:** retry only transient failures, and wait a capped, exponentially growing delay with jitter between tries ([Async utilities](/lesson/async-js/patterns/async-utilities)). The first items check that you still have it; this lesson adds what changes when the thing being retried is a **job** in a queue instead of a call inside one request.
 
-**Exponential backoff** waits longer after each failure: 1 s, 2 s, 4 s, 8 s, up to a **cap**. In this course \`attempts\` is the number of tries that have already failed, so the delay before the next try is:
+### The retry lives on the job
 
-\`\`\`text
-delay = min(cap, base * factor ** (attempts - 1))
-\`\`\`
-
-**Jitter** adds randomness so retries spread out instead of arriving in synchronized waves. The two common forms:
-
-- **Full jitter**: \`random(0, exp)\`. Simple and spreads load best.
-- **Equal jitter**: \`exp / 2 + random(0, exp / 2)\`. Keeps a guaranteed minimum wait.
-
-Randomness makes tests flaky, so every function here takes \`rand\` as a parameter: a number in \`[0, 1)\` or a function returning one. Tests pass fixed values; production passes \`Math.random\`.
-
-### Worked example: a retry schedule
+An in-process retry loop sleeps. A worker must not: sleeping holds a worker slot (and maybe a lease) while nothing happens, and a deploy would lose the pending retry. Instead the worker **records the failure on the job** and hands it back to the queue:
 
 \`\`\`js
-const base = 1000, cap = 30000;
-for (let attempts = 1; attempts <= 7; attempts++) {
-  const exp = Math.min(cap, base * 2 ** (attempts - 1));
-  console.log(attempts, exp);
-}
-// 1 1000, 2 2000, 3 4000, 4 8000, 5 16000, 6 30000, 7 30000
+// attempts = tries that already failed (it went up when the job started)
+const delay = Math.min(cap, base * 2 ** (job.attempts - 1));
+return { ...job, status: 'scheduled', runAt: now + delay, lastError: err.message };
 \`\`\`
 
-After the first failure we wait \`base\` (1 s), not \`2 * base\`; that is why the exponent is \`attempts - 1\`. From attempt 6 the cap holds the delay at 30 s. The whole schedule spans about 91 s, which tells you how long a job can stay "in retry" before it gives up.
+The queue promotes the job when \`runAt\` arrives, and any worker may pick it up. The schedule is therefore **data**: you can read off how long a job may stay "in retry" before it is dead-lettered. With \`base\` 1 s, cap 30 s and 7 attempts that is about 91 s, which is useless for a password-reset email that expires after 2 minutes unless the policy also has a **deadline**.
 
-### Not every error deserves a retry
+Bound every job by both a **maximum attempt count** and a **deadline**. Permanent errors (validation, 404, \`err.retryable === false\`) skip the schedule and go straight to the dead-letter queue (next lesson). When the provider says when to come back (\`Retry-After\` on a 429), its number replaces your formula.
 
-A validation error or a 404 will fail the same way forever. Mark such errors **permanent** (\`err.retryable === false\`) and stop at once. When a server tells you how long to wait (a 429 with \`Retry-After\`), use its number instead of your formula. And bound retries by both a **maximum attempt count** and a **deadline**, so a job does not keep retrying long after its result stopped mattering.
+### Per-job policies cannot stop a retry storm
+
+When a dependency is down, **every** job fails, so every job retries: backoff spreads the retries out but does not reduce them. Two fleet-wide limits do:
+
+- A **retry budget** allows retries only up to a fraction of recent traffic (say 10%). Above that, failures go straight to "scheduled later" or the DLQ instead of hammering the provider.
+- A **circuit breaker** counts consecutive failures per dependency. After a threshold it **opens**: calls fail fast without touching the provider. After a cooldown it lets **one** trial call through (**half-open**); success closes it, failure opens it again.
+
+Both turn "10,000 jobs retrying against a dead API" into "a few probes until it recovers", which is also what lets the provider come back.
 
 ### Common mistakes
 
-- Using \`attempts\` instead of \`attempts - 1\` as the exponent, doubling every delay.
-- No cap, so the tenth retry waits 8 minutes and the twentieth waits six days.
+- Sleeping inside the worker between attempts instead of rescheduling the job.
+- No deadline, so a job retries long after its result stopped mattering.
 - Retrying permanent errors until \`maxAttempts\`, wasting capacity.
-- Calling \`Math.random()\` inside the function under test, so the tests cannot assert exact delays.
+- A breaker that lets every waiting caller through in half-open, recreating the stampede it was meant to stop.
 `, [
   quiz({
     slug: 'quiz-why-jitter',
     prompt: 'An API outage makes 10,000 jobs fail at the same moment. They all retry after exactly 1 s, then 2 s, then 4 s. What goes wrong?',
     options: [
-      'The retries arrive in synchronized waves that can knock the recovering API over again',
-      'Nothing; exponential backoff alone spreads the load',
-      'The jobs retry in random order',
-      'The queue runs out of job ids',
+      "The retries arrive in synchronized waves that hit the recovering API",
+      "Nothing goes wrong; exponential backoff by itself already spreads the load",
+      "The jobs retry in a random order, so older jobs can finish after newer ones",
+      "The queue runs out of job ids, because every retry is enqueued as a new job",
     ],
     answer: 0,
     hints: ['If every job uses the same formula and failed at the same time, when does each retry?'],
@@ -159,9 +152,17 @@ A validation error or a 404 will fail the same way forever. Mark such errors **p
       { text: 'Start with base 1 s, factor 2, cap 60 s. The waits after failures 1 to 7 would be 1, 2, 4, 8, 16, 32, 60 s.',
         question: 'How long have we waited in total after the 6th failure (before the 7th try)?', options: ['63 s', '32 s', '123 s'], answer: 0 },
       { text: '1 + 2 + 4 + 8 + 16 + 32 = 63 s. Adding the 60 s wait after failure 7 would reach 123 s, past the 2-minute deadline.',
-        question: 'What should maxAttempts be so the last try happens before 120 s?', options: ['7 (the 7th try starts at about 63 s)', '10', '3'], answer: 0 },
+        question: 'What should maxAttempts be so the last try happens before 120 s?', options: [
+          "7 (the 7th try starts at about 63 s)",
+          "10 (the cap is reached at attempt 10)",
+          "3 (only three tries fit before 63 s)",
+        ], answer: 0 },
       { text: 'With maxAttempts 7, the final try starts at about 63 s plus run time. As a second guard, also pass a `maxElapsedMs` of 120 s so a slow provider cannot push the last try past the deadline.',
-        question: 'The provider replies 429 with `Retry-After: 90`. At 63 s elapsed, what should the policy do?', options: ['Give up: 63 + 90 s exceeds the deadline', 'Wait 90 s and retry', 'Retry immediately'], answer: 0 },
+        question: 'The provider replies 429 with `Retry-After: 90`. At 63 s elapsed, what should the policy do?', options: [
+          "Give up: 63 + 90 s exceeds the deadline",
+          "Wait 90 s and retry once more before giving up",
+          "Retry immediately, since the cap was already reached",
+        ], answer: 0 },
       { text: 'A retry that would land after the deadline is pointless, so the policy stops with reason "deadline" and the job goes to the dead-letter queue. Bound retries by **attempts and time**, not attempts alone.' },
     ],
     hints: ['Sum the waits before the attempt you care about.'],
@@ -442,10 +443,10 @@ A DLQ with 4,000 entries is unreadable one by one. Group entries by job name and
     slug: 'quiz-poison',
     prompt: 'A job fails on every try because its payload references a product id that never existed. The queue retries without limit. What happens?',
     options: [
-      'It loops forever, wasting worker time and hiding the real problem',
-      'It eventually succeeds once the product is created',
-      'The queue detects it and deletes it automatically',
-      'It runs once and stops',
+      "It retries forever, wasting workers and hiding the real bug",
+      "It eventually succeeds once someone creates the missing product row",
+      "The queue notices the repeated failures and deletes the job by itself",
+      "It runs once and stops",
     ],
     answer: 0,
     hints: ['Will anything about the next try be different?'],
@@ -541,11 +542,23 @@ A DLQ with 4,000 entries is unreadable one by one. Group entries by job name and
     prompt: 'Monday morning the DLQ holds 3,200 `send-receipt` jobs. Work through the triage.',
     steps: [
       { text: 'Group entries by name and error signature. Two buckets: 3,150 x "SMTP 421 try again later" (reason exhausted) and 50 x "template receipt_v3 missing" (reason permanent).',
-        question: 'What does the large "exhausted" bucket most likely mean?', options: ['A provider outage outlasted the retry window', 'A bug in every job', 'Malformed payloads'], answer: 0 },
+        question: 'What does the large "exhausted" bucket most likely mean?', options: [
+          "A provider outage outlasted the retry window",
+          "A code bug that every single one of these jobs hits",
+          "Malformed payloads written by a broken producer",
+        ], answer: 0 },
       { text: 'The provider status page confirms an outage from 02:00 to 05:30. The retry window was about 15 minutes, so every job enqueued in that period ran out of attempts.',
-        question: 'Is it safe to redrive the 3,150 jobs now?', options: ['Yes, if the handler is idempotent and the provider has recovered', 'No, they must be deleted', 'Only one at a time by hand'], answer: 0 },
+        question: 'Is it safe to redrive the 3,150 jobs now?', options: [
+          "Yes, once the provider is back and the handler is idempotent",
+          "No, dead-lettered jobs must be deleted and re-created from scratch",
+          "Only one at a time, by hand, after reading each job's payload",
+        ], answer: 0 },
       { text: 'Redrive them with a fresh attempt count, in batches so the provider is not hit with 3,150 sends at once. The 50 permanent failures are different: a deploy removed `receipt_v3`.',
-        question: 'What should happen to the 50 template failures first?', options: ['Fix or restore the template, then redrive them', 'Redrive them immediately', 'Increase maxAttempts'], answer: 0 },
+        question: 'What should happen to the 50 template failures first?', options: [
+          "Fix or restore the template, then redrive them",
+          "Redrive them immediately, before the queue grows any more",
+          "Increase maxAttempts so they keep retrying until it works",
+        ], answer: 0 },
       { text: 'Restore the template, redrive the 50, and add an alert on DLQ growth so the next outage is noticed at 02:05 instead of Monday morning.' },
     ],
     hints: ['Grouping turns thousands of entries into a few decisions.'],
@@ -873,10 +886,10 @@ function processOnce(db, jobId, work) {
     slug: 'quiz-at-least-once',
     prompt: 'Your queue promises at-least-once delivery. What must every handler be prepared for?',
     options: [
-      'Running more than once for the same job, even after a previous run succeeded',
-      'Never running at all',
-      'Running exactly once, so no special care is needed',
-      'Running only after a manual approval',
+      "Running twice for the same job, even after a run succeeded",
+      "Never running at all",
+      "Running exactly once, so handlers need no special care for repeats",
+      "Running only after an operator approves the job in the dashboard",
     ],
     answer: 0,
     hints: ['What happens if a worker finishes the work and crashes before it acks?'],
@@ -919,11 +932,23 @@ function processOnce(db, jobId, work) {
     prompt: 'A `charge-order` job calls a payment API and then marks the order paid. Make it safe to run twice. Predict each step.',
     steps: [
       { text: 'Version 1: `await payments.charge(order.total); await db.markPaid(order.id);`. The worker crashes after the charge succeeds but before `markPaid`. The job is redelivered.',
-        question: 'What happens on the redelivery?', options: ['The customer is charged a second time', 'Nothing; the API remembers', 'The job is skipped'], answer: 0 },
+        question: 'What happens on the redelivery?', options: [
+          "The customer is charged a second time",
+          "Nothing; the payment API remembers the first call",
+          "The job is skipped because it already ran once",
+        ], answer: 0 },
       { text: 'The API has no idea the second call is a repeat. Fix: pass an idempotency key, `payments.charge(order.total, { idempotencyKey: job.id })`. The provider returns the original charge for a repeated key.',
-        question: 'Two workers run the job at the same moment (a lease expired). Is the charge still safe?', options: ['Yes, the provider deduplicates by key', 'No, both charges go through', 'Only if the workers share memory'], answer: 0 },
+        question: 'Two workers run the job at the same moment (a lease expired). Is the charge still safe?', options: [
+          "Yes, the provider deduplicates by key",
+          "No, both charges go through to the card",
+          "Only if both workers share the same memory",
+        ], answer: 0 },
       { text: 'The provider sees the same key twice and charges once. Now `markPaid` runs twice, but `UPDATE orders SET status = \'paid\'` writes an absolute value, so the second run changes nothing.',
-        question: 'What if `markPaid` instead did `paid_count = paid_count + 1`?', options: ['The counter would double on a redelivery', 'Still safe', 'It would throw'], answer: 0 },
+        question: 'What if `markPaid` instead did `paid_count = paid_count + 1`?', options: [
+          "The counter would double on a redelivery",
+          "Still safe, because the charge itself is deduplicated",
+          "It would throw on the second run",
+        ], answer: 0 },
       { text: 'Increments are not idempotent. Either write absolute values, or record the job id in a processed table with a unique key in the same transaction. Each step of the handler is now safe to repeat, so the whole handler is.' },
     ],
     hints: ['Check each step separately: is it safe to run twice?'],

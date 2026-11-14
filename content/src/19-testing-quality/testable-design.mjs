@@ -4,36 +4,52 @@ import { lesson, module_, codeEx, fnEx, quiz, outputEx, code } from '../_lib.mjs
 
 const pureFunctions = lesson(
   'pure-functions',
-  'Pure functions & pure cores',
+  'Testing pure cores with case tables',
   `
-## Pure code is trivially testable
+## Retrieve first: pure functions and pure cores
 
-A pure function depends only on its arguments and does nothing but return a value: no clocks, no counters, no console, no mutation of inputs. Testing one is a single line — call it, assert the result — with no setup, no teardown, and no way for test order to matter. Every impurity you remove deletes a category of test problems.
+You met pure functions in [Functions Deep: pure functions](/lesson/functions-deep/applied-patterns/pure-functions): the output depends only on the arguments, nothing is mutated, and I/O stays at the edges. The first two items below check that you still have it; this lesson adds only the **testing payoff**.
+
+## The test angle: tables for the core, one fake for the shell
+
+A pure core is tested with a **case table** and no setup: each row is input → expected output, written by hand. No \`beforeEach\`, no mocks, no clock, and the rows can run in any order. The impure shell around it (read the order, call the core, save, log) needs only one or two tests, with one fake per collaborator.
 
 ### Worked example
 
 ~~~js
-// Hard to test: hidden input (the real clock) and a hidden output (mutation)
-function tagOverdue(tasks) {
-  for (const t of tasks) t.overdue = t.dueMs < Date.now();
-  return tasks;
-}
-
-// Easy to test: everything flows through the signature
-function withOverdue(tasks, nowMs) {
-  return tasks.map((t) => ({ ...t, overdue: t.dueMs < nowMs }));
+// refunds.js: the decision is pure; the shell does the I/O
+export function refundDecision(order, today) {
+  const ageDays = (Date.parse(today) - Date.parse(order.paidOn)) / 86_400_000;
+  if (order.status !== 'paid') return { allowed: false, reason: 'not-paid' };
+  if (ageDays > 30) return { allowed: false, reason: 'too-old' };
+  return { allowed: true, amountCents: order.totalCents - order.shippingCents };
 }
 ~~~
 
-The first version reads Date.now() — a value the test cannot choose — and scribbles on its input, so a test must build fresh fixtures every time and can still flake at midnight. The second takes the time as a PARAMETER and returns NEW objects: a test passes nowMs: 1000 and a task due at 999, and the expected output is fully determined. Same business logic, radically different testability.
+~~~js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { refundDecision } from './refunds.js';
 
-The general move is called extracting a pure core: compute the DECISION as plain data in a pure function, and let a thin outer shell perform the side effects (writes, logs, network). The core gets exhaustive cheap tests; the shell gets a few.
+const order = { status: 'paid', paidOn: '2026-03-01', totalCents: 2500, shippingCents: 500 };
+const cases = [
+  ['refunds the goods, not the shipping', order, '2026-03-10', { allowed: true, amountCents: 2000 }],
+  ['day 30 is still allowed', order, '2026-03-31', { allowed: true, amountCents: 2000 }],
+  ['day 31 is too old', order, '2026-04-01', { allowed: false, reason: 'too-old' }],
+  ['an unpaid order is refused', { ...order, status: 'pending' }, '2026-03-02', { allowed: false, reason: 'not-paid' }],
+];
+for (const [name, input, today, expected] of cases) {
+  test(name, () => assert.deepStrictEqual(refundDecision(input, today), expected));
+}
+~~~
+
+Because \`today\` is an argument, the table can stand exactly on day 30 and day 31. Every expected value is a literal computed by hand, and \`deepStrictEqual\` checks the whole verdict, so a wrong \`reason\` fails too.
 
 ### Common mistakes
 
-- Reaching for Date.now(), Math.random(), or module-level mutable state inside logic code.
-- Mutating input arguments — callers (and tests) observe the damage later.
-- Testing the shell and core together, paying integration-test prices for unit-test questions.
+- Testing the core through the shell (a database and a logger) when a table row would do.
+- Writing expected values with the same formula the code uses.
+- Reaching for a mock library to test code that has no collaborators.
 `,
   [
     quiz({
@@ -57,10 +73,10 @@ The general move is called extracting a pure core: compute the DECISION as plain
       title: 'The untestable weekend check',
       prompt: 'isWeekend() reads new Date() internally and returns true on Saturdays and Sundays. Why is it hard to test, and what is the standard fix?',
       options: [
-        'It is slow; cache the Date object',
-        'Its result depends on when the test runs; pass the date (or a clock function) in as a parameter',
-        'Dates cannot be compared in JavaScript; use timestamps',
-        'It needs more assertions per test',
+        'new Date() is slow, so cache one Date object at module load and reuse it',
+        'It depends on the day the test runs; pass the date in',
+        'Dates cannot be compared with ===, so compare their getTime() values instead',
+        'It needs one test per weekday, run on each day of the week by a CI schedule',
       ],
       answer: 1,
       skills: ['test-design'],
@@ -90,94 +106,6 @@ The general move is called extracting a pure core: compute the DECISION as plain
       hints: ['The counter increments on every call — track its value.'],
       explanation:
         'The impure version gives a different answer to the identical question each time (11, then 12) because a hidden counter leaks into the result — a test asserting impureDouble(5) === 11 passes exactly once, then order and repetition start to matter. The pure version answers 10 every time, so its test can run alone, repeated, or in any order.',
-    }),
-    fnEx({
-      slug: 'add-days',
-      title: 'Date math without the clock',
-      prompt:
-        'Export addDays(epochMs, days) that returns the timestamp days * 86400000 milliseconds after epochMs. Negative day counts move backwards. No Date objects needed — this is plain arithmetic.',
-      fn: 'addDays',
-      skills: ['test-design', 'date-math'],
-      starter: 'export function addDays(epochMs, days) {\n  // one day is 86400000 ms\n}\n',
-      solution: 'export function addDays(epochMs, days) {\n  return epochMs + days * 86400000;\n}',
-      cases: [
-        { args: [0, 1], expect: 86400000 },
-        { args: [1700000000000, 2], expect: 1700172800000 },
-        { args: [86400000, -1], expect: 0 },
-        { args: [1700000000000, 0], expect: 1700000000000 },
-      ],
-      hints: ['86400000 = 24 * 60 * 60 * 1000.'],
-      explanation:
-        'Because the current time is a parameter rather than a call to the clock, every case is a fixed pair of integers with one hand-computable answer — the test suite is a table. Compare testing a version that computed "days from now" internally: every expected value would expire the moment it was written.',
-    }),
-    fnEx({
-      slug: 'apply-tax',
-      title: 'Deterministic money math',
-      prompt:
-        'Export applyTax(subtotalCents, taxPercent) that returns the total including tax, as Math.round(subtotalCents * (100 + taxPercent) / 100).',
-      fn: 'applyTax',
-      skills: ['test-design'],
-      starter: 'export function applyTax(subtotalCents, taxPercent) {\n  // integer cents in, integer cents out\n}\n',
-      solution: 'export function applyTax(subtotalCents, taxPercent) {\n  return Math.round((subtotalCents * (100 + taxPercent)) / 100);\n}',
-      cases: [
-        { args: [1000, 8], expect: 1080 },
-        { args: [999, 8], expect: 1079 },
-        { args: [0, 8], expect: 0 },
-        { args: [1000, 0], expect: 1000 },
-        { args: [150, 33], expect: 200 },
-      ],
-      hints: ['Work in integer cents and round once, at the end.', '999 * 108 / 100 = 1078.92 — check what Math.round does to it.'],
-      explanation:
-        'Pure money math makes the rounding rule itself testable: 999 cents at 8% lands on 1078.92, and the case pins round-to-nearest (1079) rather than truncation (1078). The 150/33 case (199.5 rounding to 200) sits exactly on a half-cent, locking the half-up behavior down. These are the cases a suite derived from happy round numbers never exercises.',
-    }),
-    codeEx({
-      slug: 'append-log',
-      title: 'Return new state, do not mutate',
-      prompt:
-        'Export appendLog(log, entry) that returns a NEW array consisting of the existing log entries followed by entry. The input array must not be modified.',
-      skills: ['test-design', 'immutability'],
-      starter: 'export function appendLog(log, entry) {\n  // return a NEW array; do not call log.push\n}\n',
-      solution: 'export function appendLog(log, entry) {\n  return [...log, entry];\n}',
-      tests: [
-        {
-          name: 'appends the entry',
-          code: "assert.equal(typeof mod.appendLog, 'function', 'export a function named appendLog'); assert.deepStrictEqual(mod.appendLog(['started'], 'saved'), ['started', 'saved']);",
-        },
-        {
-          name: 'leaves the input array untouched and returns a new one',
-          code: "const log = ['a']; const result = mod.appendLog(log, 'b'); assert.deepStrictEqual(log, ['a'], 'the original log must not change'); assert.notStrictEqual(result, log, 'return a new array');",
-        },
-        { name: 'works from an empty log', code: "assert.deepStrictEqual(mod.appendLog([], 'first'), ['first']);" },
-      ],
-      hints: ['Spread the old array into a new literal and add the entry at the end.'],
-      explanation:
-        'push would be shorter, but it turns the function into a hidden output: every other holder of the same array sees the change. Returning a fresh array keeps old references valid — which is exactly what makes snapshots in tests, undo stacks, and React state updates work. The identity assertion (notStrictEqual) is how a test states that requirement.',
-    }),
-    codeEx({
-      slug: 'with-status',
-      title: 'Copy-with-change for objects',
-      prompt:
-        'Export withStatus(order, status) that returns a NEW object with all of order’s properties plus status set to the given value (overwriting any existing status). The input object must not be modified.',
-      skills: ['test-design', 'immutability'],
-      starter: 'export function withStatus(order, status) {\n  // spread, then override\n}\n',
-      solution: 'export function withStatus(order, status) {\n  return { ...order, status };\n}',
-      tests: [
-        {
-          name: 'sets the status and keeps other fields',
-          code: "assert.equal(typeof mod.withStatus, 'function', 'export a function named withStatus'); assert.deepStrictEqual(mod.withStatus({ id: 7, totalCents: 500 }, 'paid'), { id: 7, totalCents: 500, status: 'paid' });",
-        },
-        {
-          name: 'does not mutate the input and returns a new object',
-          code: "const order = { id: 1, status: 'new' }; const result = mod.withStatus(order, 'shipped'); assert.deepStrictEqual(order, { id: 1, status: 'new' }, 'input must keep its old status'); assert.notStrictEqual(result, order);",
-        },
-        {
-          name: 'overwrites an existing status',
-          code: "assert.equal(mod.withStatus({ id: 2, status: 'new' }, 'cancelled').status, 'cancelled');",
-        },
-      ],
-      hints: ['Spread order first; a later property wins the collision.'],
-      explanation:
-        'Property order in the literal is the whole trick: spreading first and writing status after means the new value wins. The mutation test is the valuable one — it would catch the tempting order.status = status shortcut, which silently corrupts the caller’s object and every test fixture that gets reused after it.',
     }),
     fnEx({
       slug: 'decide-discount',
@@ -305,6 +233,10 @@ const injectedDependencies = lesson(
   'injected-dependencies',
   'Injecting clocks and loggers',
   `
+## Retrieve first: pass collaborators in
+
+[Engineering Practice: dependency injection](/lesson/engineering-practice/code-design/dependency-injection) showed the design: dependencies such as the clock and the logger arrive as parameters, and production wires in the real ones. This lesson is about what that buys a **test**.
+
 ## If you cannot remove the dependency, inject it
 
 Some logic genuinely needs the time, or needs to report progress. The testable version receives those collaborators as ARGUMENTS — a clock is just a function returning a number, a logger is just a function accepting a message — so production passes the real ones and tests pass fakes they fully control.
@@ -337,10 +269,10 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
       title: 'What injection buys',
       prompt: 'Why does passing a now parameter (or clock function) into time-dependent logic make it more testable?',
       options: [
-        'It makes the function run faster',
-        'Tests can set the time to any fixed instant — including exactly on a boundary — and get deterministic results',
-        'It avoids importing the Date module, which is deprecated',
-        'It prevents the function from ever being async',
+        'It makes the function faster, because Date.now() is a slow system call',
+        'The test picks the instant, even one exactly on a boundary',
+        'It removes the need for assertions, because the result can no longer vary',
+        'It lets the function run without Node, because Date is not available in tests',
       ],
       answer: 1,
       skills: ['test-design'],
@@ -353,10 +285,10 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
       title: 'The simplest fake logger',
       prompt: 'Code under test calls deps.log(message). What is the standard test fake, and what does the test assert?',
       options: [
-        'A real file logger writing to a temp directory; assert the file exists',
-        'const messages = []; pass (m) => messages.push(m); assert on the exact contents of messages',
-        'console.log, because it is built in',
-        'A logger that throws, to prove logging is optional',
+        'A real file logger writing to a temp directory; assert that the file exists',
+        'Push each message into an array; assert the exact array',
+        'console.log, because it is built in and its output shows up in the CI log',
+        'A logger that throws on every call, to prove the logging step is optional',
       ],
       answer: 1,
       skills: ['test-design', 'testing'],

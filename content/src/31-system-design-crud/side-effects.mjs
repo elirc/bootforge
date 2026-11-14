@@ -17,6 +17,8 @@ const cacheInvalidation = lesson(
   `
 ## What you already know
 
+**Recap.** Read replicas lag behind the primary, so a user's own reads go to the primary for a short window after they write ([Read replicas and caches](/lesson/system-design-fundamentals/scaling-reads/replicas-caches)); the first item retrieves it. Here the same problem appears in the cache, on the write path.
+
 - **Performance & Caching**: cache-aside reads, TTLs, LRU eviction and stampede protection.
 - **Full-Stack CRUD Patterns** (Systems view): caching layers on the request path.
 - **System Design Fundamentals** (scaling reads): read replicas, replication lag and read-your-writes routing.
@@ -553,9 +555,9 @@ const webhooksJobs = lesson(
   `
 ## What you already know
 
-- **System Design Fundamentals** (async and queues): the transactional outbox, at-least-once delivery and idempotent consumers. This lesson **applies** it to a CRUD create rather than re-teaching it.
-- **Web Security & Auth Fundamentals**: HMAC with \`node:crypto\`, and constant-time comparison with \`timingSafeEqual\`.
-- **Events, Queues & Real-Time Apps**: retries, dead-letter queues, and why "exactly once" is really "at least once plus dedupe".
+**Recap.** Retrying only transient failures with capped, jittered exponential backoff comes from **Asynchronous JavaScript** ([Async utilities](/lesson/async-js/patterns/async-utilities)); the first item retrieves it. Comparing secrets in constant time with \`timingSafeEqual\` comes from **Full-Stack CRUD Patterns** ([Auth tokens](/lesson/fullstack-crud/api-patterns/auth-tokens)).
+
+- **System Design Fundamentals** ([Reliable events](/lesson/system-design-fundamentals/async-queues/delivery-outbox)): where the outbox sits on the diagram and what it costs. **Background Jobs** builds the outbox relay and idempotent consumers in depth ([Transactional outbox](/lesson/background-jobs/outbox-observability/transactional-outbox)); this lesson **applies** them to a CRUD create and to webhooks.
 - **API Design & Data Contracts**: idempotency keys and versioned payloads.
 
 ## Side effects of CRUD
@@ -623,7 +625,7 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
         'There is no difference for hex strings',
       ],
       answer: 0,
-      hints: ['Recall the timing attacks discussion in Web Security & Auth Fundamentals.'],
+      hints: ['Recall why Full-Stack CRUD Patterns compares secrets with timingSafeEqual.'],
       explanation:
         'Early-exit comparison lets an attacker discover a valid signature byte by byte by measuring response times. timingSafeEqual requires equal-length buffers, so check the length (or decode to fixed-size bytes) first.',
     }),
@@ -640,7 +642,7 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
       hints: ['The sender cannot know whether the timed-out attempt was processed.'],
       skills: ['idempotency', 'reliability'],
       explanation:
-        'At-least-once delivery plus idempotent receivers is the practical form of exactly-once processing (Events, Queues & Real-Time Apps). The event id is the idempotency key; it must stay the same across retries even though the signature timestamp changes.',
+        'At-least-once delivery plus idempotent receivers is the practical form of exactly-once processing. The event id is the idempotency key; it must stay the same across retries even though the signature timestamp changes.',
     }),
     quiz({
       slug: 'quiz-outbox-crud',

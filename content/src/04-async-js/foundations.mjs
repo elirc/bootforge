@@ -1,5 +1,7 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import warmupLesson from './warmup.mjs';
+import { withExplain } from './explain.mjs';
+import { withOpeners } from './retrievals.mjs';
 
 // ---------- Lesson: the-event-loop ----------
 
@@ -37,10 +39,10 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       slug: 'quiz-single-thread',
       prompt: 'JavaScript is "single-threaded". What does that mean for your code?',
       options: [
-        'Only one file can be loaded per page',
-        'Only one piece of JS runs at a time; async callbacks wait until the current code finishes',
-        'Promises run on a second thread',
-        'You can only register one event listener',
+        'Only one script file can be loaded and executed per page or process',
+        'One piece of JS runs at a time; callbacks wait for the stack to clear',
+        'Promise callbacks run on a second thread, so they can interrupt a loop',
+        'Each event can only have one listener registered at any moment',
       ],
       answer: 1,
       explanation:
@@ -51,10 +53,10 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       skills: ['async-control-flow'],
       prompt: 'Both a `setTimeout(fn, 0)` and a `Promise.resolve().then(fn2)` are queued while sync code runs. Which callback runs first when the stack empties?',
       options: [
-        '`fn` — timers have priority',
-        '`fn2` — the microtask queue is fully drained before the next macrotask',
-        'Whichever was queued first',
-        'They run in parallel',
+        '`fn`: timers have priority over promises',
+        '`fn2`: all microtasks run before the next macrotask',
+        'Whichever of the two was queued first',
+        'Both at once, on two different threads',
       ],
       answer: 1,
       explanation:
@@ -64,10 +66,10 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       slug: 'quiz-settimeout-zero',
       prompt: 'What does the `0` in `setTimeout(fn, 0)` guarantee?',
       options: [
-        'fn runs immediately, before the next line',
-        'fn runs after at MOST 0ms of real time',
-        'Only that fn runs no sooner than now — it still waits for the stack to empty and microtasks to drain',
-        'fn is skipped',
+        'fn runs immediately, before the line after the setTimeout call',
+        'fn runs after at most 0 ms of real time, even while a loop is running',
+        'Only a minimum: fn still waits for the stack and the microtasks',
+        'fn is skipped, because a delay of 0 ms is treated as "never"',
       ],
       answer: 2,
       explanation:
@@ -78,10 +80,10 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       skills: ['async-control-flow'],
       prompt: 'When you call an `async` function, how much of its body runs immediately (synchronously)?',
       options: [
-        'None — the whole body is deferred',
-        'Everything up to the first `await`, then it suspends and the rest resumes as a microtask',
-        'The whole body runs synchronously; only the return is deferred',
-        'Only the first line',
+        'None of it: the whole body is deferred to a later microtask',
+        'Up to the first `await`; the rest resumes later as a microtask',
+        'The whole body runs synchronously; only the return value is deferred',
+        'Only the first line; every later line becomes its own microtask',
       ],
       answer: 1,
       explanation:
@@ -91,10 +93,10 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       slug: 'quiz-blocking',
       prompt: 'A `while` loop runs for 5 seconds straight. What happens to a `setTimeout` callback scheduled for 10ms that was queued before the loop?',
       options: [
-        'It runs in the middle of the loop, 10ms in',
-        'It runs only after the loop (and any queued microtasks) finish — roughly 5 seconds late',
-        'It is cancelled',
-        'It runs on a worker thread',
+        'It runs in the middle of the loop, about 10 ms after the loop started',
+        'After the loop and any queued microtasks: about 5 s late',
+        'It is cancelled: its due time passed',
+        'On a worker thread, at 10 ms',
       ],
       answer: 1,
       explanation:
@@ -104,10 +106,10 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       slug: 'quiz-queue-membership',
       prompt: 'Which list correctly sorts these into microtasks vs macrotasks: `.then` callbacks, `setTimeout` callbacks, `queueMicrotask` callbacks, the code after an `await`?',
       options: [
-        'All four are macrotasks',
-        'Micro: .then, queueMicrotask, post-await continuations. Macro: setTimeout',
-        'Micro: setTimeout. Macro: the rest',
-        'Micro: .then only. Macro: the other three',
+        'All four are macrotasks; only I/O callbacks count as microtasks',
+        'Micro: .then, queueMicrotask, after-await code. Macro: setTimeout',
+        'Micro: setTimeout, because its 0 ms delay is so short. Macro: the other three',
+        'Micro: .then callbacks only. Macro: setTimeout, queueMicrotask and await',
       ],
       answer: 1,
       explanation:
@@ -347,6 +349,8 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
         { name: 'number → false', code: 'assert.equal(mod.isThenable(5), false);' },
         { name: 'null → false', code: 'assert.equal(mod.isThenable(null), false);' },
         { name: 'object without then → false', code: 'assert.equal(mod.isThenable({}), false);' },
+        { name: 'a function with a then method → true', code: 'const fn = () => {}; fn.then = () => {}; assert.equal(mod.isThenable(fn), true, "functions can be thenables too");' },
+        { name: 'a string → false', code: "assert.equal(mod.isThenable('then'), false);" },
       ],
       hints: [
         'Guard null first (typeof null is "object"!), then check typeof v.then.',
@@ -444,10 +448,10 @@ This translation is called **promisification**, and it is mechanical enough to a
       skills: ['error-handling'],
       prompt: 'In the Node error-first callback convention `fn(args, (err, result) => ...)`, how does the callback signal success?',
       options: [
-        'err is a string describing success',
-        'It is called with `(null, result)` — a null error in the first slot',
-        'It is called with only one argument',
-        'It returns true',
+        'With `(\'ok\', result)`: a status string first',
+        'With `(null, result)`: a null error in the first slot',
+        'With one argument: `(result)`',
+        'It returns `true` instead',
       ],
       answer: 1,
       explanation:
@@ -457,8 +461,8 @@ This translation is called **promisification**, and it is mechanical enough to a
       slug: 'quiz-promise-states',
       prompt: 'Which state transitions can a promise make?',
       options: [
-        'pending → fulfilled → rejected, repeatedly',
-        'pending → fulfilled OR pending → rejected, exactly once — then it never changes',
+        'pending → fulfilled → rejected, repeatedly, as new results arrive',
+        'pending → fulfilled or pending → rejected, once, then frozen',
         'fulfilled → pending when awaited again',
         'Any state to any state',
       ],
@@ -469,7 +473,12 @@ This translation is called **promisification**, and it is mechanical enough to a
     quiz({
       slug: 'quiz-resolve-once',
       prompt: 'Inside an executor you call `resolve("first")` and then `resolve("second")`. What does the promise fulfill with?',
-      options: ["'second' — last call wins", "'first' — the first settle wins; later calls are ignored", 'An array of both', 'It rejects with an error about double resolution'],
+      options: [
+        '\'second\': the last call wins',
+        '\'first\': later resolve calls are ignored',
+        'An array of both values',
+        'It rejects: resolved twice',
+      ],
       answer: 1,
       explanation:
         'Settling is one-shot: the first resolve or reject fixes the outcome and every later call is a silent no-op. This is a safety property — and the exact mechanism you will exploit when implementing race in a later lesson.',
@@ -491,10 +500,10 @@ This translation is called **promisification**, and it is mechanical enough to a
       slug: 'quiz-pending-handlers',
       prompt: 'You attach `.then(fn)` to a promise that never settles. What happens to `fn`?',
       options: [
-        'It runs after a default 30s timeout',
-        'It never runs — handlers fire only when the promise settles',
-        'It runs immediately with undefined',
-        'It throws',
+        'It runs after a default 30-second timeout with an undefined value',
+        'It never runs: handlers fire only once the promise settles',
+        'It runs immediately with `undefined`, since nothing will ever settle it',
+        'It throws at once',
       ],
       answer: 1,
       explanation:
@@ -505,10 +514,10 @@ This translation is called **promisification**, and it is mechanical enough to a
       skills: ['async-control-flow'],
       prompt: 'What is the main win of wrapping callback APIs in promises?',
       options: [
-        'Promises make the underlying operation faster',
-        'Results become composable values: chainable, awaitable, combinable with Promise.all — with one error channel instead of per-callback err checks',
-        'Callbacks stop being used internally',
-        'It removes the need for error handling',
+        'Promises make the underlying file or network operation itself faster',
+        'Results become values you can chain, await and combine, with one error path',
+        'Node stops using callbacks internally once a function has been promisified',
+        'It removes the need for error handling, since promises cannot fail silently',
       ],
       answer: 1,
       explanation:
@@ -518,10 +527,10 @@ This translation is called **promisification**, and it is mechanical enough to a
       slug: 'quiz-resolve-vs-new',
       prompt: 'When should you reach for `new Promise(...)` instead of `Promise.resolve(value)` or just an async function?',
       options: [
-        'Always — new Promise is more explicit',
-        'Only when wrapping something that is NOT already promise-shaped: callback APIs, event listeners, timers',
-        'Whenever the value is an object',
-        'Never — new Promise is deprecated',
+        'Always: `new Promise` is more explicit and easier for reviewers to read',
+        'Only to wrap callback APIs, events or timers',
+        'Whenever the value is an object, because objects cannot be resolved directly',
+        'Never: the `new Promise` constructor is deprecated in modern JavaScript',
       ],
       answer: 1,
       explanation:
@@ -923,10 +932,10 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       slug: 'quiz-then-returns-new',
       prompt: 'What does `p.then(fn)` return?',
       options: [
-        'The same promise p, for chaining',
-        'A NEW promise representing fn’s eventual result',
-        'fn’s return value directly',
-        'undefined',
+        'The same promise `p`, for chaining',
+        'A new promise for fn\'s eventual result',
+        'fn\'s return value, directly',
+        '`undefined`; it only registers fn',
       ],
       answer: 1,
       explanation:
@@ -936,10 +945,10 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       slug: 'quiz-return-promise',
       prompt: 'Inside a `.then`, your handler returns ANOTHER promise. What does the next `.then` in the chain receive?',
       options: [
-        'The promise object itself',
-        'undefined',
-        'The value that inner promise eventually fulfills with — the chain waits and flattens',
-        'An array containing the promise',
+        'The promise object itself, passed along unopened as the value',
+        '`undefined`',
+        'The value that inner promise fulfills with',
+        'An array holding the promise',
       ],
       answer: 2,
       explanation:
@@ -950,10 +959,10 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       skills: ['error-handling'],
       prompt: 'A rejection happens in the FIRST step of a five-step .then chain with one .catch at the very end. Which handlers run?',
       options: [
-        'All five .then handlers, then the catch',
-        'None of the .then handlers — the rejection skips straight to the catch',
+        'All five .then handlers, each with undefined, then the catch at the end',
+        'None of them: the rejection skips to the catch',
         'Only the first .then',
-        'The catch runs first, then the .thens',
+        'The catch runs first, then the .then handlers resume with its result',
       ],
       answer: 1,
       explanation:
@@ -963,10 +972,10 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       slug: 'quiz-then-two-args',
       prompt: 'What is the difference between `.then(onOk, onErr)` and `.then(onOk).catch(onErr)`?',
       options: [
-        'No difference',
-        'In the two-argument form, onErr does NOT catch errors thrown by onOk; the separate .catch does',
-        'The two-argument form is faster, so it should be preferred',
-        '.catch only handles TypeErrors',
+        'No difference: both forms catch the same errors in the same places',
+        'With two arguments, onErr misses errors thrown inside onOk',
+        'The two-argument form is faster, so it should be preferred in hot paths',
+        '`.catch` only handles TypeErrors; other errors need the second argument',
       ],
       answer: 1,
       explanation:
@@ -976,10 +985,10 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       slug: 'quiz-finally-arg',
       prompt: 'What does the callback passed to `.finally(fn)` receive, and what happens to the chain’s value?',
       options: [
-        'It receives the value or error; its return value replaces the outcome',
-        'It receives nothing, and the original outcome passes through unchanged',
-        'It receives the value only on success',
-        'It receives a boolean indicating success',
+        'It receives the value or error, and its return value replaces the outcome',
+        'Nothing; the original outcome passes through',
+        'The value, on success only',
+        'A boolean: did it succeed?',
       ],
       answer: 1,
       explanation:
@@ -1336,7 +1345,12 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     quiz({
       slug: 'quiz-async-returns-promise',
       prompt: 'An async function’s body is `return 7;`. What does calling it produce?',
-      options: ['The number 7', 'A promise that fulfills with 7', 'undefined', 'A function returning 7'],
+      options: [
+        'The number 7, because the function never awaits anything',
+        'A promise that fulfills with 7',
+        '`undefined`',
+        'A function that returns 7 when it is called again',
+      ],
       answer: 1,
       explanation:
         'async rewrites the return channel: whatever you return becomes the fulfillment value of a promise. The caller must await (or .then) to get the 7 — there is no way to opt out of the wrapping.',
@@ -1347,8 +1361,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       options: [
         'A synchronous exception at the call site',
         'The returned promise rejects with that error',
-        'The function returns undefined',
-        'The process exits',
+        'It returns `undefined` with a warning',
+        'The process exits at once',
       ],
       answer: 1,
       explanation:
@@ -1357,7 +1371,12 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     quiz({
       slug: 'quiz-await-non-promise',
       prompt: 'What does `await 5` evaluate to inside an async function?',
-      options: ['A promise of 5', '5 — non-promises are wrapped and immediately unwrapped (after a microtask)', 'undefined', 'A TypeError'],
+      options: [
+        'A promise of 5, which the caller must await a second time to read',
+        '5, after one microtask',
+        'undefined, because await only produces values for real promises',
+        'A TypeError, because the operand of await must be a thenable',
+      ],
       answer: 1,
       explanation:
         'await coerces its operand with Promise.resolve: a plain value becomes an already-fulfilled promise, so you get the value back — one microtask later. This makes functions that sometimes return values and sometimes promises safe to await uniformly.',
@@ -1367,8 +1386,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       skills: ['async-control-flow'],
       prompt: 'You wrote `const user = fetchUser(1);` (missing await). What is `user.name`?',
       options: [
-        'The user’s name',
-        '`undefined` — user is a pending promise object, which has no name property',
+        'The user\'s name, because property access waits for the promise',
+        '`undefined`: `user` is a pending promise, not a user',
         'A promise of the name',
         'A ReferenceError',
       ],
@@ -1381,10 +1400,10 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       skills: ['error-handling'],
       prompt: 'Which failure does this catch? `try { const p = mightFail(); } catch (e) { ... }` — where mightFail returns a promise that later rejects.',
       options: [
-        'The rejection — try/catch sees everything in its block',
-        'Nothing: the promise was only CREATED in the try block; without await, the later rejection happens outside it',
-        'Only TypeErrors',
-        'It converts the rejection to undefined',
+        'The rejection, because try/catch sees everything started in its block',
+        'Nothing: without await, it rejects after the try ends',
+        'Only TypeErrors, since other rejections are reported as warnings',
+        'It returns `undefined`',
       ],
       answer: 1,
       explanation:
@@ -1394,10 +1413,10 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       slug: 'quiz-async-no-await',
       prompt: 'An `async` function contains no `await` at all. What is true?',
       options: [
-        'It is a syntax error',
-        'It behaves like a sync function except its result (and any throw) is still delivered through a promise',
-        'It runs on a worker thread',
-        'It returns its value directly, not a promise',
+        'It is a syntax error: an async function must contain at least one await',
+        'Like a sync function, but its result arrives as a promise',
+        'It runs on a worker thread, because async marks it as background work',
+        'It returns its value directly, not a promise, because nothing is awaited',
       ],
       answer: 1,
       explanation:
@@ -1699,6 +1718,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
             { name: 'valid user', code: "assert.equal(typeof mod.validateUser, 'function', 'export validateUser'); assert.equal(await mod.validateUser({ name: 'Ada', email: 'a@b.c' }), 'ok');" },
             { name: 'missing name rejects first', code: "await assert.rejects(mod.validateUser({ email: 'a@b.c' }), /missing name/);" },
             { name: 'missing email rejects', code: "await assert.rejects(mod.validateUser({ name: 'Ada' }), /missing email/);" },
+            { name: 'both missing → the name is reported', code: "await assert.rejects(mod.validateUser({}), /missing name/);" },
           ],
           hint: 'Guard clauses that throw, in the specified order; the happy path falls through to return.',
           why: 'Guard-clause validation — most specific failure first, throw immediately — works unchanged in async functions because throw maps onto the rejection channel. Each distinct error message gives callers something precise to match on, as the tests do.',
@@ -1826,8 +1846,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
 
 export default module_('foundations', 'Async Foundations', [
   warmupLesson,
-  eventLoopLesson,
-  promisesLesson,
-  chainingLesson,
-  asyncAwaitLesson,
+  withExplain(eventLoopLesson),
+  withExplain(withOpeners(promisesLesson)),
+  withExplain(chainingLesson),
+  withExplain(asyncAwaitLesson),
 ]);

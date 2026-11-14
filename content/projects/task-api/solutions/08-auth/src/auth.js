@@ -18,6 +18,9 @@ function passwordMatches(password, stored) {
 // Only a hash of the session token is stored, so a leaked database does not hand out working sessions.
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
+/** The token of an `Authorization: Bearer <token>` header, or null. */
+const bearerOf = (req) => /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1] ?? null;
+
 const emailOf = (body) => (typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '');
 
 export function authRouter({ db, now }) {
@@ -44,6 +47,10 @@ export function authRouter({ db, now }) {
     if (!user || !passwordMatches(password, user.password_hash)) {
       throw new ApiError(401, 'invalid_credentials', 'Email or password is incorrect.');
     }
+    // Rotation: signing in never upgrades a token the client already holds. If the request carries one,
+    // that session ends here, so a token someone planted or saw before the sign-in is useless after it.
+    const presented = bearerOf(req);
+    if (presented) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(presented));
     const token = randomBytes(32).toString('base64url');
     const expiresAt = now() + SESSION_MS;
     db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), user.id, expiresAt);
@@ -61,8 +68,8 @@ export function authRouter({ db, now }) {
 /** Middleware: lets the request through with req.user set, or answers 401. */
 export function requireAuth({ db, now }) {
   return (req, res, next) => {
-    const match = /^Bearer (.+)$/.exec(req.get('authorization') ?? '');
-    const tokenHash = match ? hashToken(match[1]) : null;
+    const token = bearerOf(req);
+    const tokenHash = token ? hashToken(token) : null;
     const session = tokenHash ? db.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?').get(tokenHash) : null;
     if (!session || session.expires_at <= now()) {
       throw new ApiError(401, 'unauthorized', 'Sign in and send your token in the Authorization header.');

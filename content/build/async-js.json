@@ -16,7 +16,7 @@
       {
        "id": "async-js/foundations/warmup-bridge/quiz-pass-vs-call",
        "type": "quiz",
-       "title": "Passing a callback",
+       "title": "Retrieve: Passing a callback",
        "prompt": "You want `onDone` to run after `save` finishes. Which call hands `save` a callback instead of running `onDone` right now?",
        "difficulty": 1,
        "xp": 5,
@@ -34,12 +34,14 @@
        "skills": [
         "async-js/foundations",
         "higher-order-functions"
-       ]
+       ],
+       "tier": "core",
+       "retrieves": "js-fundamentals/functions/pass-dont-call"
       },
       {
        "id": "async-js/foundations/warmup-bridge/output-closure-counter",
        "type": "output",
-       "title": "Two counters, two closures",
+       "title": "Retrieve: Two counters, two closures",
        "prompt": "Read the code below and predict exactly what it prints.",
        "difficulty": 1,
        "xp": 10,
@@ -52,12 +54,14 @@
        "skills": [
         "async-js/foundations",
         "closures"
-       ]
+       ],
+       "retrieves": "functions-deep/higher-order/closure-per-instance-state",
+       "tier": "extra"
       },
       {
        "id": "async-js/foundations/warmup-bridge/output-callback-order",
        "type": "output",
-       "title": "When does the callback run?",
+       "title": "Retrieve: When does the callback run?",
        "prompt": "Read the code below and predict exactly what it prints.",
        "difficulty": 1,
        "xp": 10,
@@ -70,12 +74,14 @@
        "skills": [
         "async-js/foundations",
         "higher-order-functions"
-       ]
+       ],
+       "retrieves": "functions-deep/higher-order/callback-contract",
+       "tier": "extra"
       },
       {
        "id": "async-js/foundations/warmup-bridge/map-with-index",
        "type": "code",
-       "title": "Write a callback-taking helper",
+       "title": "Retrieve: Write a callback-taking helper",
        "prompt": "Export `mapWith(items, cb)` that calls `cb(item, index)` for every element, in order, and returns a NEW array of the callback results. Do not use `Array.prototype.map` (write the loop yourself).",
        "difficulty": 1,
        "xp": 10,
@@ -104,12 +110,14 @@
        "skills": [
         "async-js/foundations",
         "higher-order-functions"
-       ]
+       ],
+       "tier": "core",
+       "retrieves": "functions-deep/higher-order/callback-contract"
       },
       {
        "id": "async-js/foundations/warmup-bridge/make-tally",
        "type": "code",
-       "title": "Private running total",
+       "title": "Retrieve: Private running total",
        "prompt": "Export `makeTally()` returning `{ add(n), total() }`. `add` adds `n` to a private running total and returns the new total; `total()` returns it without changing it. Two tallies must not share state, and the total must not be reachable as a property.",
        "difficulty": 2,
        "xp": 20,
@@ -138,12 +146,14 @@
        "skills": [
         "async-js/foundations",
         "closures"
-       ]
+       ],
+       "retrieves": "functions-deep/higher-order/closure-per-instance-state",
+       "tier": "extra"
       },
       {
        "id": "async-js/foundations/warmup-bridge/make-job-queue",
        "type": "code",
-       "title": "A tiny callback queue",
+       "title": "Retrieve: A tiny callback queue",
        "prompt": "Export `makeQueue()` returning `{ add(fn), size(), runAll() }`:\n- `add(fn)` stores the callback WITHOUT calling it\n- `size()` returns how many callbacks are waiting\n- `runAll()` calls the waiting callbacks in the order they were added (FIFO), empties the queue, and returns an array of their return values\n\nA callback added WHILE `runAll` is running must also run before `runAll` returns, after the ones already queued. This is the same rule the microtask queue follows.",
        "difficulty": 2,
        "xp": 20,
@@ -177,19 +187,21 @@
         "async-js/foundations",
         "closures",
         "higher-order-functions"
-       ]
+       ],
+       "tier": "core",
+       "retrieves": "functions-deep/higher-order/callback-contract"
       },
       {
        "id": "async-js/foundations/warmup-bridge/quiz-closure-sees-latest",
        "type": "quiz",
-       "title": "Closures see the current value",
+       "title": "Retrieve: Closures see the current value",
        "prompt": "let status = \"idle\"; const report = () => status; status = \"busy\"; — what does report() return when it is finally called?",
        "difficulty": 2,
        "xp": 15,
        "options": [
-        "\"idle\", because the closure captured the value at creation",
+        "\"idle\", because the closure copied the value when the function was created",
         "\"busy\", because the closure reads the variable when it runs",
-        "undefined",
+        "undefined: the variable was reassigned",
         "It throws a ReferenceError"
        ],
        "answerIndex": 1,
@@ -200,7 +212,9 @@
        "skills": [
         "async-js/foundations",
         "closures"
-       ]
+       ],
+       "retrieves": "functions-deep/higher-order/stale-closure",
+       "tier": "extra"
       }
      ]
     },
@@ -217,10 +231,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Only one file can be loaded per page",
-        "Only one piece of JS runs at a time; async callbacks wait until the current code finishes",
-        "Promises run on a second thread",
-        "You can only register one event listener"
+        "Only one script file can be loaded and executed per page or process",
+        "One piece of JS runs at a time; callbacks wait for the stack to clear",
+        "Promise callbacks run on a second thread, so they can interrupt a loop",
+        "Each event can only have one listener registered at any moment"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -237,10 +251,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`fn` — timers have priority",
-        "`fn2` — the microtask queue is fully drained before the next macrotask",
-        "Whichever was queued first",
-        "They run in parallel"
+        "`fn`: timers have priority over promises",
+        "`fn2`: all microtasks run before the next macrotask",
+        "Whichever of the two was queued first",
+        "Both at once, on two different threads"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -258,10 +272,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "fn runs immediately, before the next line",
-        "fn runs after at MOST 0ms of real time",
-        "Only that fn runs no sooner than now — it still waits for the stack to empty and microtasks to drain",
-        "fn is skipped"
+        "fn runs immediately, before the line after the setTimeout call",
+        "fn runs after at most 0 ms of real time, even while a loop is running",
+        "Only a minimum: fn still waits for the stack and the microtasks",
+        "fn is skipped, because a delay of 0 ms is treated as \"never\""
        ],
        "answerIndex": 2,
        "hints": [],
@@ -278,10 +292,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "None — the whole body is deferred",
-        "Everything up to the first `await`, then it suspends and the rest resumes as a microtask",
-        "The whole body runs synchronously; only the return is deferred",
-        "Only the first line"
+        "None of it: the whole body is deferred to a later microtask",
+        "Up to the first `await`; the rest resumes later as a microtask",
+        "The whole body runs synchronously; only the return value is deferred",
+        "Only the first line; every later line becomes its own microtask"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -299,10 +313,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It runs in the middle of the loop, 10ms in",
-        "It runs only after the loop (and any queued microtasks) finish — roughly 5 seconds late",
-        "It is cancelled",
-        "It runs on a worker thread"
+        "It runs in the middle of the loop, about 10 ms after the loop started",
+        "After the loop and any queued microtasks: about 5 s late",
+        "It is cancelled: its due time passed",
+        "On a worker thread, at 10 ms"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -319,10 +333,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "All four are macrotasks",
-        "Micro: .then, queueMicrotask, post-await continuations. Macro: setTimeout",
-        "Micro: setTimeout. Macro: the rest",
-        "Micro: .then only. Macro: the other three"
+        "All four are macrotasks; only I/O callbacks count as microtasks",
+        "Micro: .then, queueMicrotask, after-await code. Macro: setTimeout",
+        "Micro: setTimeout, because its 0 ms delay is so short. Macro: the other three",
+        "Micro: .then callbacks only. Macro: setTimeout, queueMicrotask and await"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -620,6 +634,14 @@
         {
          "name": "object without then → false",
          "code": "assert.equal(mod.isThenable({}), false);"
+        },
+        {
+         "name": "a function with a then method → true",
+         "code": "const fn = () => {}; fn.then = () => {}; assert.equal(mod.isThenable(fn), true, \"functions can be thenables too\");"
+        },
+        {
+         "name": "a string → false",
+         "code": "assert.equal(mod.isThenable('then'), false);"
         }
        ],
        "hints": [
@@ -660,6 +682,39 @@
         "async-js/foundations",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "async-js/foundations/the-event-loop/explain-microtasks-first",
+       "type": "written",
+       "title": "Explain it: promise before timer",
+       "prompt": "In 2–3 sentences, explain why `Promise.resolve().then(a)` runs before `setTimeout(b, 0)`, even when the timer was scheduled first.",
+       "solution": "Both callbacks wait for the current synchronous code to finish. Then the event loop drains the whole microtask queue, where promise reactions go, before it takes the next macrotask, which is where the timer callback sits. So `a` runs first even though the timer was scheduled earlier.",
+       "rubric": [
+        {
+         "id": "two-queues",
+         "label": "Names the two queues: promise reactions are microtasks, timer callbacks are macrotasks."
+        },
+        {
+         "id": "drain-order",
+         "label": "States that the loop drains every microtask before it takes the next macrotask."
+        },
+        {
+         "id": "sync-first",
+         "label": "Says both callbacks wait until the current synchronous code has finished."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which queue does each callback join, and which queue is emptied first?"
+       ],
+       "explanation": "The 0 in `setTimeout(fn, 0)` is a minimum delay, not a promise to run next. Being able to say \"microtasks drain before the next macrotask\" in one sentence is what lets you predict every ordering puzzle in this lesson.",
+       "xp": 20,
+       "skills": [
+        "async-js/foundations",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -669,6 +724,30 @@
      "explanation": "\n## Why promises exist\n\nBefore promises, async APIs took **error-first callbacks**: `loadUser(id, (err, user) => ...)`. Nesting several of these produces the \"pyramid of doom\", and every level must remember to check `err`. A **promise** is an object representing a future result. It is in one of three states: **pending**, then settled exactly once as **fulfilled** (with a value) or **rejected** (with a reason, conventionally an `Error`).\n\n### Worked example: wrapping a callback API\n\n```js\nfunction loadUser(id, cb) {               // old style\n  setTimeout(() => {\n    if (id > 0) cb(null, { id });\n    else cb(new Error('bad id'));\n  }, 10);\n}\n\nfunction loadUserAsync(id) {              // promise wrapper\n  return new Promise((resolve, reject) => {\n    loadUser(id, (err, user) => {\n      if (err) reject(err);\n      else resolve(user);\n    });\n  });\n}\n```\n\nLine by line: `new Promise(executor)` runs the executor **immediately**, handing it two functions. We call the legacy API and translate its callback: error → `reject`, success → `resolve`. The promise settles when one of them is called — and only the **first** call counts; later resolve/reject calls are silently ignored. If the executor **throws**, the promise rejects with the thrown error automatically.\n\nThis translation is called **promisification**, and it is mechanical enough to automate — you will write the generic version below.\n\n### Common mistakes\n\n- Forgetting to `reject` on the error path — the promise then hangs pending forever.\n- Calling `resolve` AND continuing into code that also calls `reject` — the second call is ignored, which can hide bugs.\n- Rejecting with strings instead of `Error` objects (you lose the stack trace).\n",
      "exercises": [
       {
+       "id": "async-js/foundations/callbacks-to-promises/quiz-who-calls-back",
+       "type": "quiz",
+       "title": "Retrieve: Who calls the callback",
+       "prompt": "From course 3: `readFile(path, (err, data) => { ... })`. Who decides when the arrow function runs, and what it receives?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`readFile` calls it once, with an error or the data",
+        "Your code calls it right after `readFile` returns",
+        "JavaScript calls it with no arguments when idle",
+        "It runs at once; `readFile` then waits on its result"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "You hand the function over; you never call it yourself."
+       ],
+       "explanation": "Inversion of control: `readFile` owns the callback and calls it when the file is read, passing `(err, data)` by the error-first convention. Functions Deep Dive owns this contract; this lesson wraps it in a promise, which settles exactly once.",
+       "retrieves": "functions-deep/higher-order/callback-contract",
+       "tier": "extra",
+       "skills": [
+        "async-js/foundations"
+       ]
+      },
+      {
        "id": "async-js/foundations/callbacks-to-promises/quiz-error-first",
        "type": "quiz",
        "title": "Quick check",
@@ -676,10 +755,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "err is a string describing success",
-        "It is called with `(null, result)` — a null error in the first slot",
-        "It is called with only one argument",
-        "It returns true"
+        "With `('ok', result)`: a status string first",
+        "With `(null, result)`: a null error in the first slot",
+        "With one argument: `(result)`",
+        "It returns `true` instead"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -697,8 +776,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "pending → fulfilled → rejected, repeatedly",
-        "pending → fulfilled OR pending → rejected, exactly once — then it never changes",
+        "pending → fulfilled → rejected, repeatedly, as new results arrive",
+        "pending → fulfilled or pending → rejected, once, then frozen",
         "fulfilled → pending when awaited again",
         "Any state to any state"
        ],
@@ -717,10 +796,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "'second' — last call wins",
-        "'first' — the first settle wins; later calls are ignored",
-        "An array of both",
-        "It rejects with an error about double resolution"
+        "'second': the last call wins",
+        "'first': later resolve calls are ignored",
+        "An array of both values",
+        "It rejects: resolved twice"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -757,10 +836,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It runs after a default 30s timeout",
-        "It never runs — handlers fire only when the promise settles",
-        "It runs immediately with undefined",
-        "It throws"
+        "It runs after a default 30-second timeout with an undefined value",
+        "It never runs: handlers fire only once the promise settles",
+        "It runs immediately with `undefined`, since nothing will ever settle it",
+        "It throws at once"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -777,10 +856,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Promises make the underlying operation faster",
-        "Results become composable values: chainable, awaitable, combinable with Promise.all — with one error channel instead of per-callback err checks",
-        "Callbacks stop being used internally",
-        "It removes the need for error handling"
+        "Promises make the underlying file or network operation itself faster",
+        "Results become values you can chain, await and combine, with one error path",
+        "Node stops using callbacks internally once a function has been promisified",
+        "It removes the need for error handling, since promises cannot fail silently"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -798,10 +877,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Always — new Promise is more explicit",
-        "Only when wrapping something that is NOT already promise-shaped: callback APIs, event listeners, timers",
-        "Whenever the value is an object",
-        "Never — new Promise is deprecated"
+        "Always: `new Promise` is more explicit and easier for reviewers to read",
+        "Only to wrap callback APIs, events or timers",
+        "Whenever the value is an object, because objects cannot be resolved directly",
+        "Never: the `new Promise` constructor is deprecated in modern JavaScript"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1270,6 +1349,39 @@
         "higher-order-functions",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "async-js/foundations/callbacks-to-promises/explain-promisify",
+       "type": "written",
+       "title": "Explain it: promisifying a callback API",
+       "prompt": "In 2–3 sentences, explain what promisifying `readFile(path, callback)` does, and why callers prefer the promise version.",
+       "solution": "Promisifying wraps the call in `new Promise`, passing a callback that calls `reject(err)` when the error-first argument is set and `resolve(data)` otherwise. The promise settles exactly once, and callers can `await` it inside try/catch instead of nesting callbacks and checking `err` by hand.",
+       "rubric": [
+        {
+         "id": "wrap-map",
+         "label": "Wraps the call in `new Promise` and maps the error-first argument to `reject`, the data to `resolve`."
+        },
+        {
+         "id": "settle-once",
+         "label": "Mentions that the promise settles exactly once."
+        },
+        {
+         "id": "caller-benefit",
+         "label": "Says callers can `await` it with try/catch (or chain it) instead of nesting callbacks and checking `err` by hand."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does the wrapper do with the two arguments of an error-first callback?"
+       ],
+       "explanation": "Every promisify helper, including Node's `util.promisify`, is this one mapping. Once a callback API is wrapped, the rest of the course (chaining, await, combinators) applies to it.",
+       "xp": 20,
+       "skills": [
+        "async-js/foundations",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -1286,10 +1398,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The same promise p, for chaining",
-        "A NEW promise representing fn’s eventual result",
-        "fn’s return value directly",
-        "undefined"
+        "The same promise `p`, for chaining",
+        "A new promise for fn's eventual result",
+        "fn's return value, directly",
+        "`undefined`; it only registers fn"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1306,10 +1418,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The promise object itself",
-        "undefined",
-        "The value that inner promise eventually fulfills with — the chain waits and flattens",
-        "An array containing the promise"
+        "The promise object itself, passed along unopened as the value",
+        "`undefined`",
+        "The value that inner promise fulfills with",
+        "An array holding the promise"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -1326,10 +1438,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "All five .then handlers, then the catch",
-        "None of the .then handlers — the rejection skips straight to the catch",
+        "All five .then handlers, each with undefined, then the catch at the end",
+        "None of them: the rejection skips to the catch",
         "Only the first .then",
-        "The catch runs first, then the .thens"
+        "The catch runs first, then the .then handlers resume with its result"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1347,10 +1459,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No difference",
-        "In the two-argument form, onErr does NOT catch errors thrown by onOk; the separate .catch does",
-        "The two-argument form is faster, so it should be preferred",
-        ".catch only handles TypeErrors"
+        "No difference: both forms catch the same errors in the same places",
+        "With two arguments, onErr misses errors thrown inside onOk",
+        "The two-argument form is faster, so it should be preferred in hot paths",
+        "`.catch` only handles TypeErrors; other errors need the second argument"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1367,10 +1479,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It receives the value or error; its return value replaces the outcome",
-        "It receives nothing, and the original outcome passes through unchanged",
-        "It receives the value only on success",
-        "It receives a boolean indicating success"
+        "It receives the value or error, and its return value replaces the outcome",
+        "Nothing; the original outcome passes through",
+        "The value, on success only",
+        "A boolean: did it succeed?"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1807,6 +1919,39 @@
         "async-js/foundations",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "async-js/foundations/promise-chaining/explain-then-returns",
+       "type": "written",
+       "title": "Explain it: the missing return",
+       "prompt": "In 2–3 sentences, explain why forgetting `return` inside a `.then` callback breaks the next step of the chain.",
+       "solution": "Each `.then` returns a new promise that settles with whatever its callback returns. Without `return`, the callback returns `undefined`, so the next step runs at once with `undefined` instead of waiting for the inner promise, and a rejection of that inner promise never reaches the chain's `.catch`.",
+       "rubric": [
+        {
+         "id": "new-promise",
+         "label": "States that each `.then` returns a new promise settled with whatever its callback returns."
+        },
+        {
+         "id": "undefined-early",
+         "label": "Says that without `return` the next step runs at once with `undefined` instead of waiting."
+        },
+        {
+         "id": "lost-rejection",
+         "label": "Notes that a rejection of the inner promise no longer reaches the chain's `.catch`."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What value does a callback without `return` hand to the next `.then`?"
+       ],
+       "explanation": "The chain only waits for promises it can see, and it sees exactly what each callback returns. That is why \"add the return\" fixes both the ordering bug and the swallowed error at once.",
+       "xp": 20,
+       "skills": [
+        "async-js/foundations",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -1823,10 +1968,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The number 7",
+        "The number 7, because the function never awaits anything",
         "A promise that fulfills with 7",
-        "undefined",
-        "A function returning 7"
+        "`undefined`",
+        "A function that returns 7 when it is called again"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1845,8 +1990,8 @@
        "options": [
         "A synchronous exception at the call site",
         "The returned promise rejects with that error",
-        "The function returns undefined",
-        "The process exits"
+        "It returns `undefined` with a warning",
+        "The process exits at once"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1863,10 +2008,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A promise of 5",
-        "5 — non-promises are wrapped and immediately unwrapped (after a microtask)",
-        "undefined",
-        "A TypeError"
+        "A promise of 5, which the caller must await a second time to read",
+        "5, after one microtask",
+        "undefined, because await only produces values for real promises",
+        "A TypeError, because the operand of await must be a thenable"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1883,8 +2028,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The user’s name",
-        "`undefined` — user is a pending promise object, which has no name property",
+        "The user's name, because property access waits for the promise",
+        "`undefined`: `user` is a pending promise, not a user",
         "A promise of the name",
         "A ReferenceError"
        ],
@@ -1904,10 +2049,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The rejection — try/catch sees everything in its block",
-        "Nothing: the promise was only CREATED in the try block; without await, the later rejection happens outside it",
-        "Only TypeErrors",
-        "It converts the rejection to undefined"
+        "The rejection, because try/catch sees everything started in its block",
+        "Nothing: without await, it rejects after the try ends",
+        "Only TypeErrors, since other rejections are reported as warnings",
+        "It returns `undefined`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -1925,10 +2070,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It is a syntax error",
-        "It behaves like a sync function except its result (and any throw) is still delivered through a promise",
-        "It runs on a worker thread",
-        "It returns its value directly, not a promise"
+        "It is a syntax error: an async function must contain at least one await",
+        "Like a sync function, but its result arrives as a promise",
+        "It runs on a worker thread, because async marks it as background work",
+        "It returns its value directly, not a promise, because nothing is awaited"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2277,6 +2422,10 @@
         {
          "name": "missing email rejects",
          "code": "await assert.rejects(mod.validateUser({ name: 'Ada' }), /missing email/);"
+        },
+        {
+         "name": "both missing → the name is reported",
+         "code": "await assert.rejects(mod.validateUser({}), /missing name/);"
         }
        ],
        "hints": [
@@ -2349,6 +2498,40 @@
         "async-control-flow",
         "error-handling"
        ]
+      },
+      {
+       "id": "async-js/foundations/async-await/explain-return-await",
+       "type": "written",
+       "title": "Explain it: return vs return await",
+       "prompt": "In 2–3 sentences, explain when `return await p` behaves differently from `return p` inside an async function.",
+       "solution": "They differ only inside `try`. With `return await p`, the function waits for `p` while still inside the `try`, so a rejection lands in its `catch` or `finally`. With `return p`, the promise leaves the function unsettled and the rejection goes straight to the caller. Outside a try block the two behave the same.",
+       "rubric": [
+        {
+         "id": "inside-try",
+         "label": "Says the difference only matters inside `try` (or with a `finally`)."
+        },
+        {
+         "id": "catch-sees",
+         "label": "Explains that `return await` keeps the function in the try until `p` settles, so its `catch` sees the rejection."
+        },
+        {
+         "id": "caller-gets",
+         "label": "Explains that plain `return p` hands the unsettled promise to the caller, who gets the rejection instead."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Where is the function suspended when `p` rejects, in each version?"
+       ],
+       "explanation": "This is the most common \"my catch never runs\" bug in async code. The rule is short: inside try, return await; elsewhere it makes no difference.",
+       "xp": 20,
+       "skills": [
+        "async-js/foundations",
+        "async-control-flow",
+        "error-handling"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -2371,10 +2554,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`[fastValue, slowValue]` — completion order",
-        "`[slowValue, fastValue]` — input order, always",
-        "Whichever order the event loop picks",
-        "Only the fast value"
+        "`[fastValue, slowValue]`: finish order",
+        "`[slowValue, fastValue]`: input order",
+        "Random: the event loop picks",
+        "Only `[fastValue]`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2412,9 +2595,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Fetching 10 user profiles by id",
-        "Each request needs data from the previous response (step 2 depends on step 1)",
-        "The operations return different types",
+        "Fetching 10 user profiles whose ids you already have",
+        "Step 2 needs data from step 1's response",
+        "The calls return different types",
         "There are more than 5 promises"
        ],
        "answerIndex": 1,
@@ -2432,10 +2615,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It hangs forever",
-        "`[]` — fulfilled immediately",
+        "It hangs",
+        "`[]`, immediately",
         "`undefined`",
-        "It throws a RangeError"
+        "A RangeError"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2452,10 +2635,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "No — every element must be a promise",
-        "Yes — non-promise values are treated as already fulfilled and appear as-is in the result array",
-        "Yes, but the values are dropped",
-        "Only if the values come last"
+        "No: every element must be a promise, or Promise.all rejects with a TypeError",
+        "Yes: plain values count as already fulfilled",
+        "Yes, but the plain values are dropped from the result array",
+        "Only at the end"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2472,10 +2655,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An array of doubled numbers",
-        "An array of PROMISES (each async call returns one) — you still need Promise.all to get the values",
-        "A single promise of the array",
-        "A syntax error"
+        "An array of doubled numbers, because map waits for each callback",
+        "An array of promises; you still need Promise.all",
+        "A single promise of the whole array, which can be awaited directly",
+        "A syntax error, because map does not accept an async callback"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2492,10 +2675,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Both ~100ms",
-        "Both ~300ms",
-        "Sequential ~300ms (sum of delays); parallel ~100ms (the slowest one)",
-        "Sequential ~100ms; parallel ~300ms"
+        "Both about 100 ms, because each operation is async",
+        "Both about 300 ms, because the thread runs one operation at a time",
+        "Sequential ~300 ms (the sum), parallel ~100 ms",
+        "Sequential about 100 ms; parallel about 300 ms, because it adds overhead"
        ],
        "answerIndex": 2,
        "hints": [],
@@ -2897,6 +3080,39 @@
         "async-js/patterns",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "async-js/patterns/parallel-vs-sequential/explain-when-parallel",
+       "type": "written",
+       "title": "Explain it: one by one or all at once",
+       "prompt": "In 2–3 sentences, explain how you decide between awaiting calls one by one and using `Promise.all`, and what each choice costs.",
+       "solution": "If a call needs the previous call's result, or the resource cannot take concurrent requests, await them one by one and pay the sum of the delays. Independent calls go into `Promise.all`, which takes about as long as the slowest call, returns results in input order and rejects as soon as one call fails.",
+       "rubric": [
+        {
+         "id": "dependency",
+         "label": "Decides by dependency: sequential when a call needs the previous result, or the resource forbids concurrent calls."
+        },
+        {
+         "id": "sum-vs-max",
+         "label": "States the cost: sequential takes the sum of the delays, `Promise.all` about the slowest one."
+        },
+        {
+         "id": "all-semantics",
+         "label": "Mentions that `Promise.all` keeps input order and rejects as soon as one call fails."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Ask what each call needs before it can start."
+       ],
+       "explanation": "The decision is about data flow and the resource, never about how many calls there are. Saying the cost as \"sum versus max\" makes the trade-off concrete in a code review.",
+       "xp": 20,
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -2913,10 +3129,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Whenever the promise was created inside the try block",
-        "Only when the rejecting promise is AWAITED inside the try block",
-        "Never — promises require .catch",
-        "Only for Error instances"
+        "Whenever the promise is created inside the try",
+        "Only when the rejecting promise is awaited inside the try",
+        "Never: only `.catch` can handle a rejection",
+        "Only for Error instances, not strings"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2933,10 +3149,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The catch block, retroactively",
-        "Nothing here — it becomes an unhandled rejection unless something later attaches await/catch",
-        "doSync()",
-        "It is automatically retried"
+        "The catch block, retroactively, as soon as the promise rejects",
+        "Nothing: it becomes an unhandled rejection",
+        "`doSync()`, as its argument",
+        "It is retried once"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2954,10 +3170,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Yes, if every input rejects",
-        "No — it always fulfills, with a status record per input",
-        "Yes, on the first rejection like Promise.all",
-        "Only with non-Error reasons"
+        "Yes, if every input rejects, with an AggregateError of all reasons",
+        "No: it always fulfills, with one record per input",
+        "Yes, on the first rejection, exactly as Promise.all does",
+        "Only for strings"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2974,10 +3190,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`{ ok: true/false, data }`",
-        "`{ status: 'fulfilled', value }` or `{ status: 'rejected', reason }`",
-        "`{ state: 'done', result }`",
-        "Just the values, with nulls for failures"
+        "`{ ok: true, data }` or `{ ok: false, error }` for each input",
+        "`{ status: 'fulfilled', value }` / `{ status: 'rejected', reason }`",
+        "`{ state: 'done', result }` for every input, whether it failed or not",
+        "Just the values in order, with `null` in the slots of failed inputs"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -2994,10 +3210,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It is a syntax error",
-        "The failure is silently swallowed — callers proceed with undefined data and the bug surfaces far away, with no trace",
-        "It re-throws automatically",
-        "Nothing — empty catch is best practice"
+        "It is a syntax error: a catch block must contain at least one statement",
+        "The failure is hidden; callers carry on with `undefined`",
+        "It re-throws automatically once the empty catch block has finished",
+        "Nothing: an empty catch is the recommended way to ignore expected errors"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -3015,9 +3231,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "After the try/catch — it always runs anyway",
-        "In a `finally` block — it runs on success, on caught errors, AND on re-thrown ones",
-        "In the catch block",
+        "After the try/catch, because code there always runs anyway",
+        "In `finally`: it runs on success, catch and rethrow",
+        "In the catch block, since cleanup is only needed when something failed",
         "Before the try"
        ],
        "answerIndex": 1,
@@ -3035,10 +3251,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "As close to the await as possible, always",
-        "At the layer that can actually DO something about the failure — retry, fall back, or report; layers that cannot should let it propagate",
-        "In every function, around every await",
-        "Only at the program entry point"
+        "As close to each await as possible, so no error can travel upward",
+        "Where the code can act on it: retry, fall back or report",
+        "In every function, wrapped around every await, to log each error once",
+        "Only at the program entry point, so every error ends up in one place"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -3497,6 +3713,573 @@
         "async-control-flow",
         "error-handling"
        ]
+      },
+      {
+       "id": "async-js/patterns/error-handling-async/explain-unawaited-catch",
+       "type": "written",
+       "title": "Explain it: the catch that never runs",
+       "prompt": "In 2–3 sentences, explain why `try { save(row); } catch (err) { ... }` does not catch a failed save when `save` is async.",
+       "solution": "Without `await`, `save(row)` returns a pending promise immediately and the `try` block finishes before anything fails. The rejection happens later, outside the try, so the `catch` never runs and the error becomes an unhandled rejection. Adding `await` keeps the function inside the try until the promise settles.",
+       "rubric": [
+        {
+         "id": "returns-pending",
+         "label": "Says `save(row)` returns a pending promise immediately, so the try block finishes before anything fails."
+        },
+        {
+         "id": "later-outside",
+         "label": "Says the rejection happens later, outside the try, and becomes an unhandled rejection."
+        },
+        {
+         "id": "fix-await",
+         "label": "Gives the fix: `await save(row)` inside the try."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "When does the try block end, and when does the promise reject?"
+       ],
+       "explanation": "try/catch only sees what happens while the function is inside the block. `await` is what keeps it there, which is also why `return await` matters inside try.",
+       "xp": 20,
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "await-pitfalls",
+     "title": "Await Pitfalls",
+     "explanation": "\n## Three bugs that pass code review\n\n`await` makes async code read like synchronous code. That is exactly why these bugs survive review: each one runs, and usually works in a demo.\n\n### 1. The floating promise\n\n```js\nasync function updateTask(db, audit, task) {\n  await db.save(task);\n  audit.record('task.updated', task.id);   // no await, no .catch\n  return { ok: true };\n}\n```\n\n`audit.record` returns a promise that nobody holds. If it rejects, the caller has already been told `{ ok: true }`, and since Node 15 an unhandled rejection **crashes the process** by default. Decide which of two things you mean:\n\n- the call is part of the operation: `await` it, so its failure is the operation's failure;\n- it is genuinely fire-and-forget (analytics, a welcome email): detach it **on purpose**, with a handler: `audit.record(...).catch((err) => log.warn(err.message))`.\n\n### 2. `forEach` with an async callback\n\n```js\nasync function importRows(rows, save) {\n  rows.forEach(async (row) => {\n    await save(row);\n  });\n  return 'done';   // runs before a single save has finished\n}\n```\n\nLine by line: `forEach` calls the callback for each row. Each call runs until its `await`, returns a pending promise, and `forEach` throws that promise away. So the loop ends at once, `'done'` is returned while every save is still in flight, and a failed save becomes an unhandled rejection. The fix depends on what you need:\n\n```js\nfor (const row of rows) await save(row);        // one at a time, in order\nawait Promise.all(rows.map((row) => save(row))); // all at once\n```\n\nThe same trap hides in `filter`, `some` and `find`: an async predicate returns a promise, and a promise is always truthy.\n\n### 3. Sequential awaits for independent work\n\n```js\nfor (const id of ids) {\n  users.push(await fetchUser(id));   // 10 ids × 100 ms ≈ 1 s\n}\n```\n\nThis is correct, just slow: each request waits for the previous one even though none of them needs the others' results. `await Promise.all(ids.map(fetchUser))` takes about as long as the slowest request (≈ 100 ms). When the server cannot take them all at once, cap the concurrency (the `mapLimit` pool you build in **Async Utilities**, two lessons on) instead of falling back to one at a time.\n\n### Common mistakes\n\n- \"Fixing\" the forEach bug with `await rows.forEach(...)`: `forEach` returns `undefined`, so the `await` waits for nothing.\n- Wrapping the floating call in `try/catch` without `await`: the rejection happens after the try block has ended.\n- Writing `void audit.record(...)` to silence a linter: it documents the intent but still crashes on rejection. Add the `.catch`.\n",
+     "exercises": [
+      {
+       "id": "async-js/patterns/await-pitfalls/quiz-await-foreach",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "An async function runs `await rows.forEach(async (row) => { await save(row); })`. What does that `await` wait for?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Nothing: `forEach` returns `undefined`, so it resolves at once",
+        "Every save: await collects the callbacks' promises",
+        "Only the first save; the rest run later",
+        "Each save in turn, one row at a time"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What does `forEach` itself return?"
+       ],
+       "explanation": "`forEach` always returns `undefined` and ignores whatever its callback returns. Awaiting `undefined` just yields one microtask, so the function carries on while every save is still pending. Use `for...of` with `await`, or `await Promise.all(rows.map(...))`.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/quiz-floating-rejection",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "In Node 22, a request handler calls `audit.record(event)` without `await` or `.catch`, and that promise rejects. What happens?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The rejection is unhandled, and by default Node ends the process",
+        "Nothing visible: the rejected promise is garbage-collected along with its error",
+        "The handler's next `await` throws it",
+        "Node logs a warning and carries on"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What has been the default for `--unhandled-rejections` since Node 15?"
+       ],
+       "explanation": "Since Node 15 the default mode is `throw`: an unhandled rejection is raised as an uncaught exception and the process exits. That turns a failed audit write into an outage. Either `await` the call so its failure is the request's failure, or detach it deliberately with `.catch(...)`.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/quiz-filter-async",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "`const active = users.filter(async (u) => await isActive(u));` Which users end up in `active`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Only the active users, once their promises resolve inside `filter`",
+        "All of them: each callback returns a promise, and a promise is truthy",
+        "None of them: `filter` treats each pending promise as the value `false`",
+        "The active users, but in completion order instead of input order"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "What does an async function return, and is that value truthy?"
+       ],
+       "explanation": "`filter` is synchronous: it tests the callback's return value immediately, and an async callback returns a promise object every time. Objects are truthy, so every user is kept. Resolve the checks first (`await Promise.all(users.map(isActive))`), then filter with the plain booleans.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/quiz-sequential-cost",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "A handler awaits ten independent 100 ms lookups one by one in a `for...of` loop. Roughly how long does it take, and what is the usual fix?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "About 100 ms; it is already parallel because each lookup is async",
+        "About 1 s; start every lookup first, then `await Promise.all(...)`",
+        "About 1 s; replace the loop with `forEach`, which runs callbacks in parallel",
+        "About 100 ms; but it rejects early, so wrap each lookup in a try/catch"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Does the second lookup start before the first one has finished?"
+       ],
+       "explanation": "Each `await` suspends the loop until that lookup finishes, so the total is the sum: 10 × 100 ms. Independent lookups should all start before anything is awaited, which costs only the slowest one. `forEach` would also start them together, but nothing would wait for them.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/output-foreach-returns-early",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "const log = [];\nconst save = async (row) => {\n  await new Promise((resolve) => setTimeout(resolve, 1));\n  log.push('saved ' + row);\n};\nasync function importRows(rows) {\n  rows.forEach(async (row) => {\n    await save(row);\n  });\n  log.push('returned');\n}\nasync function main() {\n  await importRows(['a', 'b']);\n  console.log(log.join(', '));\n  await new Promise((resolve) => setTimeout(resolve, 20));\n  console.log(log.join(', '));\n}\nmain();",
+       "expected": "returned\nreturned, saved a, saved b",
+       "hints": [
+        "When `importRows` finishes, has any timer inside `save` fired yet?"
+       ],
+       "explanation": "Awaiting `importRows` waits only for its own body, and the body does not wait for the saves: `forEach` discarded their promises. So the first line is just \"returned\". The saves finish later, and only the second print, after an explicit 20 ms wait, shows them. In production that second line never comes: the caller already reported success.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/trace-peak-in-flight",
+       "title": "Trace the in-flight counter",
+       "prompt": "Read the code and work out the value of each variable at each checkpoint. Type values as JavaScript literals: `3`, `\"done\"`, `[1, 2]`, `{ id: 1 }`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Line 6 is the moment a lookup starts waiting. In the loop, how many lookups are waiting at once?",
+        "Visits 4 to 6 come from the Promise.all, which starts all three lookups in the same tick."
+       ],
+       "explanation": "In the loop, each lookup finishes (active back to 0) before the next one starts, so the counter never passes 1. `Promise.all([1, 2, 3].map(lookup))` calls `lookup` three times before anything is awaited, so the second and third lookups start while the earlier ones are still waiting. An in-flight counter like this is how the tests in this lesson tell a sequential loop from a parallel one without measuring time.\n\n**The recorded values**\n\n1. Before line 6 (2nd time): `active` = `1`, `peak` = `1`\n2. Before line 6 (5th time): `active` = `2`, `peak` = `2`\n3. Before line 6 (6th time): `active` = `3`, `peak` = `3`\n\nStep through the whole run:\n\n~~~viz\n{\"kind\":\"trace\",\"title\":\"Step through the run\",\"lang\":\"js\",\"code\":\"let active = 0;\\nlet peak = 0;\\nasync function lookup(id) {\\n  active += 1;\\n  peak = Math.max(peak, active);\\n  await new Promise((resolve) => setTimeout(resolve, 10));\\n  active -= 1;\\n  return id;\\n}\\nasync function main() {\\n  for (const id of [1, 2, 3]) await lookup(id);\\n  console.log('sequential peak', peak);\\n  peak = 0;\\n  await Promise.all([1, 2, 3].map(lookup));\\n  console.log('parallel peak', peak);\\n}\\nmain();\",\"steps\":[{\"line\":6,\"vars\":[[\"id\",\"1\"],[\"active\",\"1\"],[\"peak\",\"1\"]],\"stack\":[\"lookup\",\"main\",\"(top level)\"],\"out\":0},{\"line\":6,\"vars\":[[\"id\",\"2\"],[\"active\",\"1\"],[\"peak\",\"1\"]],\"stack\":[\"lookup\",\"main\"],\"out\":0,\"clock\":10},{\"line\":6,\"vars\":[[\"id\",\"3\"],[\"active\",\"1\"],[\"peak\",\"1\"]],\"stack\":[\"lookup\",\"main\"],\"out\":0,\"clock\":20},{\"line\":6,\"vars\":[[\"id\",\"1\"],[\"active\",\"1\"],[\"peak\",\"1\"]],\"stack\":[\"lookup\",\"main\"],\"out\":1,\"clock\":30},{\"line\":6,\"vars\":[[\"id\",\"2\"],[\"active\",\"2\"],[\"peak\",\"2\"]],\"stack\":[\"lookup\",\"main\"],\"out\":1,\"clock\":30,\"timers\":[\"callback (line 6) → t=40ms\"]},{\"line\":6,\"vars\":[[\"id\",\"3\"],[\"active\",\"3\"],[\"peak\",\"3\"]],\"stack\":[\"lookup\",\"main\"],\"out\":1,\"clock\":30,\"timers\":[\"callback (line 6) → t=40ms\",\"callback (line 6) → t=40ms\"]},{\"line\":null,\"vars\":[],\"stack\":[],\"out\":2,\"note\":\"The program has finished.\",\"clock\":40}],\"output\":[\"sequential peak 1\",\"parallel peak 3\"]}\n~~~\n",
+       "type": "trace",
+       "code": "let active = 0;\nlet peak = 0;\nasync function lookup(id) {\n  active += 1;\n  peak = Math.max(peak, active);\n  await new Promise((resolve) => setTimeout(resolve, 10));\n  active -= 1;\n  return id;\n}\nasync function main() {\n  for (const id of [1, 2, 3]) await lookup(id);\n  console.log('sequential peak', peak);\n  peak = 0;\n  await Promise.all([1, 2, 3].map(lookup));\n  console.log('parallel peak', peak);\n}\nmain();",
+       "lang": "js",
+       "checkpoints": [
+        {
+         "line": 6,
+         "visit": 2,
+         "vars": [
+          {
+           "name": "active",
+           "value": "1"
+          },
+          {
+           "name": "peak",
+           "value": "1"
+          }
+         ]
+        },
+        {
+         "line": 6,
+         "visit": 5,
+         "vars": [
+          {
+           "name": "active",
+           "value": "2"
+          },
+          {
+           "name": "peak",
+           "value": "2"
+          }
+         ]
+        },
+        {
+         "line": 6,
+         "visit": 6,
+         "vars": [
+          {
+           "name": "active",
+           "value": "3"
+          },
+          {
+           "name": "peak",
+           "value": "3"
+          }
+         ]
+        }
+       ],
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/fix-foreach-import",
+       "type": "code",
+       "title": "Fix: the import that finishes too early",
+       "prompt": "`importRows(rows, save)` should save every row and resolve with the number of rows saved. It resolves before the saves finish, and a failed save crashes the process instead of rejecting `importRows`.\n\nFix it so that:\n- it resolves only after every `save(row)` has finished, with `rows.length`;\n- if any save rejects, `importRows` rejects with that error.\n\nOne at a time or all at once are both fine.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export async function importRows(rows, save) {\n  rows.forEach(async (row) => {\n    await save(row);\n  });\n  return rows.length;\n}",
+       "solution": "export async function importRows(rows, save) {\n  for (const row of rows) {\n    await save(row);\n  }\n  return rows.length;\n}",
+       "tests": [
+        {
+         "name": "waits for every save",
+         "code": "process.on('unhandledRejection', () => {}); assert.equal(typeof mod.importRows, 'function', 'export importRows'); const saved = []; const save = (row) => new Promise((resolve) => setTimeout(() => { saved.push(row); resolve(); }, 5)); const n = await mod.importRows(['a', 'b', 'c'], save); assert.equal(n, 3); assert.deepStrictEqual([...saved].sort(), ['a', 'b', 'c'], 'every save must have finished before importRows resolves');"
+        },
+        {
+         "name": "a failed save rejects importRows",
+         "code": "process.on('unhandledRejection', () => {}); const save = async (row) => { await new Promise((resolve) => setTimeout(resolve, 2)); if (row === 'b') throw new Error('row b failed'); }; await assert.rejects(mod.importRows(['a', 'b', 'c'], save), /row b failed/);"
+        },
+        {
+         "name": "empty input resolves with 0",
+         "code": "process.on('unhandledRejection', () => {}); assert.equal(await mod.importRows([], async () => { throw new Error('should not be called'); }), 0);"
+        }
+       ],
+       "hints": [
+        "What does `forEach` do with the promise each async callback returns?",
+        "Replace the `forEach` with a loop that can `await`, or collect the promises and await them together.",
+        "`for (const row of rows) await save(row);` waits for each save and lets a rejection propagate."
+       ],
+       "explanation": "`for...of` with `await` suspends `importRows` until each save settles, so the function resolves only when the work is done, and a rejection propagates out of the loop as the function's own rejection. `await Promise.all(rows.map((row) => save(row)))` is the parallel alternative and passes too. `await rows.forEach(...)` does not: it awaits `undefined`.",
+       "format": "debugging",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/parallel-lookups",
+       "type": "code",
+       "title": "Fix: ten lookups, one at a time",
+       "prompt": "`loadNames(ids, fetchUser)` is correct but slow: it awaits each lookup before starting the next, although the lookups do not depend on each other.\n\nMake the lookups run in parallel. Keep the names in the order of `ids`, and reject if any lookup rejects. The tests count how many lookups are in flight at once.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export async function loadNames(ids, fetchUser) {\n  const names = [];\n  for (const id of ids) {\n    const user = await fetchUser(id);\n    names.push(user.name);\n  }\n  return names;\n}",
+       "solution": "export async function loadNames(ids, fetchUser) {\n  const users = await Promise.all(ids.map((id) => fetchUser(id)));\n  return users.map((user) => user.name);\n}",
+       "tests": [
+        {
+         "name": "all lookups are in flight together",
+         "code": "assert.equal(typeof mod.loadNames, 'function', 'export loadNames'); let active = 0; let peak = 0; const fetchUser = async (id) => { active += 1; peak = Math.max(peak, active); await new Promise((resolve) => setTimeout(resolve, 5)); active -= 1; return { id, name: 'user' + id }; }; await mod.loadNames([1, 2, 3, 4], fetchUser); assert.equal(peak, 4, 'expected all 4 lookups in flight at once, saw at most ' + peak);"
+        },
+        {
+         "name": "names follow the order of ids, not completion order",
+         "code": "const fetchUser = (id) => new Promise((resolve) => setTimeout(() => resolve({ id, name: 'user' + id }), 20 - id * 5)); assert.deepStrictEqual(await mod.loadNames([1, 2, 3], fetchUser), ['user1', 'user2', 'user3']);"
+        },
+        {
+         "name": "a failed lookup rejects",
+         "code": "const fetchUser = async (id) => { if (id === 2) throw new Error('user 2 unavailable'); return { id, name: 'user' + id }; }; await assert.rejects(mod.loadNames([1, 2, 3], fetchUser), /user 2 unavailable/);"
+        },
+        {
+         "name": "no ids, no lookups",
+         "code": "let calls = 0; assert.deepStrictEqual(await mod.loadNames([], async () => { calls += 1; }), []); assert.equal(calls, 0);"
+        }
+       ],
+       "hints": [
+        "Start every lookup before you await any of them.",
+        "`ids.map((id) => fetchUser(id))` gives an array of promises; one `await Promise.all(...)` collects them in input order."
+       ],
+       "explanation": "`ids.map` calls `fetchUser` for every id in the same tick, so all four lookups are in flight before the single `await`. `Promise.all` returns results by input position, whatever order they finished in, and rejects as soon as one lookup fails. The in-flight counter proves the parallelism without timing anything.",
+       "format": "debugging",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/detach-on-purpose",
+       "type": "code",
+       "title": "Await one call, detach the other",
+       "prompt": "Export async `signUp(user, deps)` where `deps` is `{ save, sendWelcome, log }`:\n- `await deps.save(user)`: the response depends on it, so a failed save must reject `signUp`;\n- start `deps.sendWelcome(user)` but do **not** wait for it (email can be slow);\n- if the email rejects, call `deps.log('welcome email failed: ' + err.message)` instead of crashing;\n- resolve with `{ id: user.id }`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export async function signUp(user, deps) {\n  // your code here\n}\n",
+       "solution": "export async function signUp(user, deps) {\n  await deps.save(user);\n  deps.sendWelcome(user).catch((err) => {\n    deps.log('welcome email failed: ' + err.message);\n  });\n  return { id: user.id };\n}",
+       "tests": [
+        {
+         "name": "does not wait for the email",
+         "code": "assert.equal(typeof mod.signUp, 'function', 'export signUp'); const out = await mod.signUp({ id: 7 }, { save: async () => {}, sendWelcome: () => new Promise(() => {}), log: () => {} }); assert.deepStrictEqual(out, { id: 7 });"
+        },
+        {
+         "name": "a failed email is logged, not unhandled",
+         "code": "let unhandled = 0; const onUnhandled = () => { unhandled += 1; }; process.on('unhandledRejection', onUnhandled); const logs = []; try { await mod.signUp({ id: 1 }, { save: async () => {}, sendWelcome: async () => { throw new Error('smtp down'); }, log: (m) => logs.push(m) }); await new Promise((resolve) => setTimeout(resolve, 10)); } finally { process.off('unhandledRejection', onUnhandled); } assert.deepStrictEqual(logs, ['welcome email failed: smtp down']); assert.equal(unhandled, 0, 'the email rejection was not handled');"
+        },
+        {
+         "name": "a failed save rejects signUp and sends no email",
+         "code": "let sent = 0; await assert.rejects(mod.signUp({ id: 2 }, { save: async () => { throw new Error('db down'); }, sendWelcome: async () => { sent += 1; }, log: () => {} }), /db down/); assert.equal(sent, 0, 'do not email a user who was not saved');"
+        },
+        {
+         "name": "saves before emailing",
+         "code": "const order = []; await mod.signUp({ id: 3 }, { save: async () => { await new Promise((resolve) => setTimeout(resolve, 5)); order.push('save'); }, sendWelcome: async () => { order.push('email'); }, log: () => {} }); assert.deepStrictEqual(order, ['save', 'email']);"
+        }
+       ],
+       "hints": [
+        "Two calls, two policies: one is awaited, the other is started and given its own error handler.",
+        "`deps.sendWelcome(user).catch(...)` attaches a handler without waiting for the email."
+       ],
+       "explanation": "Awaiting `save` makes its failure the request's failure, which is right: there is no account without it. The email is detached deliberately: the handler starts it, attaches a `.catch` so a rejection is logged instead of crashing the process, and returns without waiting. A bare `deps.sendWelcome(user)` would pass the first test and fail the second; `await deps.sendWelcome(user)` would hang on the first.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/async-filter",
+       "type": "code",
+       "title": "Fix: the filter that keeps everyone",
+       "prompt": "`activeUsers(users, isActive)` should return only the users for whom the async check `isActive(user)` resolves to `true`, in input order. It returns every user. Fix it.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export async function activeUsers(users, isActive) {\n  return users.filter(async (user) => await isActive(user));\n}",
+       "solution": "export async function activeUsers(users, isActive) {\n  const flags = await Promise.all(users.map((user) => isActive(user)));\n  return users.filter((user, i) => flags[i]);\n}",
+       "tests": [
+        {
+         "name": "keeps only active users",
+         "code": "assert.equal(typeof mod.activeUsers, 'function', 'export activeUsers'); const users = [{ id: 1, on: true }, { id: 2, on: false }, { id: 3, on: true }]; const out = await mod.activeUsers(users, async (u) => u.on); assert.deepStrictEqual(out.map((u) => u.id), [1, 3]);"
+        },
+        {
+         "name": "input order, even when checks finish out of order",
+         "code": "const users = [{ id: 1 }, { id: 2 }, { id: 3 }]; const isActive = (u) => new Promise((resolve) => setTimeout(() => resolve(u.id !== 2), 15 - u.id * 4)); const out = await mod.activeUsers(users, isActive); assert.deepStrictEqual(out.map((u) => u.id), [1, 3]);"
+        },
+        {
+         "name": "nobody active",
+         "code": "assert.deepStrictEqual(await mod.activeUsers([{ id: 1 }], async () => false), []);"
+        }
+       ],
+       "hints": [
+        "What does the async predicate return to `filter`?",
+        "Resolve every check first, then filter with the plain booleans by index."
+       ],
+       "explanation": "`filter` tests whatever the callback returns right away, and an async callback returns a promise, which is truthy. Resolving the checks first with `Promise.all` gives an array of booleans in input order; filtering by index then keeps exactly the active users. A `for...of` loop that awaits each check and pushes the active ones also passes.",
+       "format": "debugging",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "data-transformation"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/spot-unawaited-permission",
+       "title": "Anyone can delete",
+       "prompt": "`canEdit(user, task)` is async and correctly resolves `false` for users who do not own the task. Yet any logged-in user can delete any task. Click the line that causes it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "What is the value of `allowed` before anything has been awaited?"
+       ],
+       "explanation": "Without `await`, `allowed` is a pending promise, and a promise is truthy, so `!allowed` is always `false` and the guard never fires. The fix is `const allowed = await canEdit(user, task);`. TypeScript's `no-misused-promises` and `no-floating-promises` lint rules catch exactly this.",
+       "type": "spot",
+       "code": "async function deleteTask(db, user, id) {\n  const task = await db.findTask(id);\n  if (!task) throw new NotFoundError('task ' + id);\n  const allowed = canEdit(user, task);\n  if (!allowed) throw new ForbiddenError('not your task');\n  await db.removeTask(id);\n}",
+       "bugLines": [
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "authorization"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/debug-import-job",
+       "title": "The nightly import that lies",
+       "prompt": "The nightly import job logs **\"imported 500 rows\"** in about 40 ms. The next morning the table holds anywhere from 0 to 120 new rows, and the job process sometimes exits with an error a few seconds after that log line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **The output that follows the \"imported\" line, including any crash** After the log line Node printed an unhandled rejection: `SQLITE_BUSY: database is locked`, then exited.\n2. **Replace `forEach` with `for...of` and `await insert(row)`** The job now takes 50 s, inserts all 500 rows, and a failed insert fails the job with a clear error.\n3. **Run the inserts through a pool of 10 (`mapLimit(rows, 10, insert)`)** About 5 s, no lock errors, and failures still reject the job.\n\nThe job now waits for its own work, fails loudly when an insert fails, and runs ten inserts at a time. A regression test asserts that the row count equals the input after the import resolves.\n\nThe symptoms (a success log that arrives too fast, missing rows, a crash after the log) all point at work nobody waited for. Once the work is awaited, speed is a separate decision: bounded concurrency, not \"all at once\".",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "Nothing else changed recently. The import takes far less time than 500 inserts should.",
+         "question": "What do you look at first?",
+         "options": [
+          {
+           "id": "a",
+           "text": "The output that follows the \"imported\" line, including any crash",
+           "result": "After the log line Node printed an unhandled rejection: `SQLITE_BUSY: database is locked`, then exited.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Add a retry around the whole job and run it again",
+           "result": "The rerun logs \"imported 500 rows\" in 40 ms again and inserts 90 rows. Retrying a job that does not wait for its own work changes nothing."
+          },
+          {
+           "id": "c",
+           "text": "Raise the database connection pool from 5 to 50",
+           "result": "More rows get in before the crash, and the database now reports lock contention. The log still appears after 40 ms."
+          }
+         ]
+        },
+        {
+         "text": "The insert loop is:\n\n```js\nrows.forEach(async (row) => {\n  await insert(row);\n});\nlog(`imported ${rows.length} rows`);\n```",
+         "question": "What is the fix?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Put `await` in front of `rows.forEach(...)`",
+           "result": "Still 40 ms: `forEach` returns `undefined`, so the `await` waits for nothing."
+          },
+          {
+           "id": "b",
+           "text": "Wrap the `forEach` in try/catch to stop the crash",
+           "result": "The crash continues: the inserts reject after the try block has ended, so nothing catches them."
+          },
+          {
+           "id": "c",
+           "text": "Replace `forEach` with `for...of` and `await insert(row)`",
+           "result": "The job now takes 50 s, inserts all 500 rows, and a failed insert fails the job with a clear error.",
+           "correct": true
+          }
+         ]
+        },
+        {
+         "text": "Correct, but 50 s is too slow for the night window, and the database accepts about 10 concurrent writers.",
+         "question": "How do you speed it up?",
+         "options": [
+          {
+           "id": "a",
+           "text": "`await Promise.all(rows.map(insert))` for all 500 rows at once",
+           "result": "Most inserts fail with `SQLITE_BUSY`: 500 concurrent writers against a database that handles about 10."
+          },
+          {
+           "id": "b",
+           "text": "Run the inserts through a pool of 10 (`mapLimit(rows, 10, insert)`)",
+           "result": "About 5 s, no lock errors, and failures still reject the job.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Keep the loop and move the job to an earlier start time",
+           "result": "It fits for now, but the job still takes 50 s and will outgrow the window as the data grows."
+          }
+         ]
+        }
+       ],
+       "resolution": "The job now waits for its own work, fails loudly when an insert fails, and runs ten inserts at a time. A regression test asserts that the row count equals the input after the import resolves.",
+       "format": "debugging",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "debugging"
+       ]
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/test-load-names",
+       "type": "code",
+       "title": "Write the tests: parallel lookups",
+       "prompt": "`loadNames(ids, fetchUser)` must look up every id **in parallel**, return the names **in the order of `ids`**, and **reject** if any lookup fails. Three broken versions shipped in the past. Write `node:test` tests that pass against the correct module and catch each broken version.\n\nYour tests choose `fetchUser`, so you control timing: a fake that waits `setTimeout` for a different number of milliseconds per id, and counts how many calls are in flight, is all you need.\n\n`load-names.js` (the correct version):\n\n```js\nexport async function loadNames(ids, fetchUser) {\n  const users = await Promise.all(ids.map((id) => fetchUser(id)));\n  return users.map((user) => user.name);\n}\n```\n\nWrite tests with `node:test` and `node:assert/strict` that import from `./load-names.js`. The grader runs your file against the correct module (every test must pass) and against 3 buggy versions (at least one test must fail for each).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "import { test, describe } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { loadNames } from './load-names.js';\n\ntest('describe the behaviour you check', () => {\n  // arrange inputs, call the function, assert the exact result\n});\n",
+       "solution": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { loadNames } from './load-names.js';\n\nconst wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));\n\ntest('runs the lookups in parallel', async () => {\n  let active = 0;\n  let peak = 0;\n  const fetchUser = async (id) => {\n    active += 1;\n    peak = Math.max(peak, active);\n    await wait(5);\n    active -= 1;\n    return { name: 'u' + id };\n  };\n  await loadNames([1, 2, 3], fetchUser);\n  assert.equal(peak, 3);\n});\n\ntest('keeps the order of ids when lookups finish out of order', async () => {\n  const fetchUser = async (id) => {\n    await wait(30 - id * 10);\n    return { name: 'u' + id };\n  };\n  assert.deepEqual(await loadNames([1, 2], fetchUser), ['u1', 'u2']);\n});\n\ntest('rejects when one lookup fails', async () => {\n  const fetchUser = async (id) => {\n    if (id === 2) throw new Error('lookup failed');\n    return { name: 'u' + id };\n  };\n  await assert.rejects(loadNames([1, 2], fetchUser), /lookup failed/);\n});",
+       "tests": [
+        {
+         "name": "passes against the correct implementation",
+         "input": {
+          "implementation": "load-names.js",
+          "expected": "every test passes"
+         },
+         "code": "suite.expectPass(await suite.run(\"export async function loadNames(ids, fetchUser) {\\n  const users = await Promise.all(ids.map((id) => fetchUser(id)));\\n  return users.map((user) => user.name);\\n}\"), \"the correct implementation\");"
+        },
+        {
+         "name": "catches: awaits one lookup at a time",
+         "input": {
+          "implementation": "load-names.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export async function loadNames(ids, fetchUser) {\\n  const names = [];\\n  for (const id of ids) names.push((await fetchUser(id)).name);\\n  return names;\\n}\"), \"awaits one lookup at a time\");"
+        },
+        {
+         "name": "catches: returns names in completion order",
+         "input": {
+          "implementation": "load-names.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export async function loadNames(ids, fetchUser) {\\n  const names = [];\\n  await Promise.all(ids.map((id) => fetchUser(id).then((user) => { names.push(user.name); })));\\n  return names;\\n}\"), \"returns names in completion order\");"
+        },
+        {
+         "name": "catches: hides a failed lookup",
+         "input": {
+          "implementation": "load-names.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export async function loadNames(ids, fetchUser) {\\n  const results = await Promise.allSettled(ids.map((id) => fetchUser(id)));\\n  return results.filter((r) => r.status === 'fulfilled').map((r) => r.value.name);\\n}\"), \"hides a failed lookup\");"
+        }
+       ],
+       "hints": [
+        "One test per promise in the contract: parallel, input order, rejection.",
+        "For order, make the first id the slowest. For parallelism, count calls in flight."
+       ],
+       "explanation": "Each broken version breaks exactly one promise of the contract, so each needs its own test. Timing tests stay deterministic when the fake decides the delays: the slow-first fake exposes completion-order results, the in-flight counter exposes the sequential loop, and a fake that throws for one id exposes `allSettled` hiding the failure.",
+       "format": "test-writing",
+       "skills": [
+        "async-js/patterns",
+        "testing",
+        "async-control-flow"
+       ],
+       "suite": {
+        "subject": "load-names.js"
+       }
+      },
+      {
+       "id": "async-js/patterns/await-pitfalls/explain-foreach-async",
+       "type": "written",
+       "title": "Explain it: forEach with an async callback",
+       "prompt": "In 2–3 sentences, explain why `rows.forEach(async (row) => { await save(row); })` is a bug, and name two correct replacements.",
+       "solution": "`forEach` calls the async callback and discards the promise it returns, so nothing waits for the saves: the function returns early and a failed save becomes an unhandled rejection. Use `for...of` with `await` to save rows one at a time, or `await Promise.all(rows.map(save))` to save them in parallel.",
+       "rubric": [
+        {
+         "id": "discards",
+         "label": "Says `forEach` discards the promise each callback returns, so nothing waits for the saves."
+        },
+        {
+         "id": "consequences",
+         "label": "Names a consequence: the function returns early, or a failed save becomes an unhandled rejection."
+        },
+        {
+         "id": "replacements",
+         "label": "Gives both replacements: `for...of` with `await`, and `await Promise.all(rows.map(...))`."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does `forEach` do with the value its callback returns?"
+       ],
+       "explanation": "The same reasoning covers `filter`, `some` and `reduce` with async callbacks: an array method that ignores or tests the callback's return value cannot wait for a promise.",
+       "xp": 20,
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -3513,8 +4296,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Fulfills with b's value — race waits for a success",
-        "Rejects at ~5ms with a's error — the first SETTLEMENT wins, fulfilled or rejected",
+        "Fulfills with b's value, because race waits for the first success",
+        "Rejects at ~5 ms with a's error",
         "Fulfills with both",
         "Stays pending"
        ],
@@ -3533,10 +4316,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "On the first rejection, with that error",
-        "Only when EVERY input rejects — with an AggregateError whose .errors lists all reasons",
-        "Never",
-        "After a 30s timeout"
+        "On the first rejection, with that error, just as Promise.all does",
+        "Only when every input rejects, with an AggregateError",
+        "Never: Promise.any waits until some input fulfills, however long it takes",
+        "After 30 s"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -3574,9 +4357,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Fulfills with undefined",
-        "Rejects with a RangeError",
-        "Stays pending FOREVER — there is no input that could ever settle it",
+        "Undefined, at once",
+        "Rejects: RangeError",
+        "Stays pending forever",
         "Fulfills with []"
        ],
        "answerIndex": 2,
@@ -3594,9 +4377,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It is cancelled automatically",
-        "It keeps running to completion — race only stopped WAITING for it; its eventual result is ignored",
-        "It rejects too",
+        "It is cancelled automatically as soon as another input settles",
+        "It keeps running; race just stops waiting for it",
+        "It rejects too, with an error saying that it lost the race",
         "It restarts"
        ],
        "answerIndex": 1,
@@ -3978,13 +4761,46 @@
         "async-js/patterns",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "async-js/patterns/combinators/explain-pick-combinator",
+       "type": "written",
+       "title": "Explain it: picking a combinator",
+       "prompt": "In 2–3 sentences, explain when you would use `Promise.allSettled` instead of `Promise.all`, and when `Promise.any` instead of `Promise.race`.",
+       "solution": "Use `allSettled` when partial failure is acceptable and you need every outcome, such as a dashboard whose widgets load independently; `all` is for all-or-nothing work. Use `any` when you want the first success and can ignore failures, such as mirrors; `race` settles on the first outcome, failure included, which suits timeouts.",
+       "rubric": [
+        {
+         "id": "allsettled-when",
+         "label": "allSettled: partial failure is acceptable and every outcome is needed (independent widgets, a report of failures)."
+        },
+        {
+         "id": "any-when",
+         "label": "any: the first success wins and failures can be ignored (mirrors, replicas)."
+        },
+        {
+         "id": "race-when",
+         "label": "race settles on the first outcome, rejection included, which suits timeouts."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "For each pair, ask what should happen when one input rejects."
+       ],
+       "explanation": "All four combinators differ only in how they treat a rejection. Naming a real situation for each is the quickest way to stop reaching for `Promise.all` by habit.",
+       "xp": 20,
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "async-utilities",
      "title": "Async Utilities",
-     "explanation": "\n## The toolkit every codebase rebuilds\n\nFour utilities appear, in some form, in every serious JavaScript project. All of them are small compositions of what you already know.\n\n### delay — the promisified timer\n\n```js\nconst delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));\nawait delay(100);   // pause this async function 100ms\n```\n\n`setTimeout` promisified with nothing to pass — resolve fires with `undefined` after the wait. Every other timing utility builds on it.\n\n### timeout — race the work against a deadline\n\n```js\nfunction withTimeout(promise, ms) {\n  const deadline = delay(ms).then(() => {\n    throw new Error('timed out');\n  });\n  return Promise.race([promise, deadline]);\n}\n```\n\nIf the work settles first, you get its result; if the deadline fires first, the race rejects. (The losing side keeps running — race never cancels.)\n\n### retry — try again on failure\n\n```js\nasync function retry(fn, attempts) {\n  let lastError;\n  for (let i = 0; i < attempts; i++) {\n    try {\n      return await fn();           // call fn FRESH each attempt\n    } catch (err) {\n      lastError = err;\n    }\n  }\n  throw lastError;\n}\n```\n\nThe parameter is a **function**, not a promise — a settled promise can never un-settle, so retrying requires manufacturing a NEW promise per attempt. This is the single most common retry bug.\n\n### Common mistakes\n\n- `retry(fetchUser(1), 3)` — passes one doomed promise instead of a factory.\n- A timeout wrapper that resolves instead of rejects, making failures look like data.\n",
+     "explanation": "\n## The toolkit every codebase rebuilds\n\nFour utilities appear, in some form, in every serious JavaScript project. All of them are small compositions of what you already know.\n\n### delay — the promisified timer\n\n```js\nconst delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));\nawait delay(100);   // pause this async function 100ms\n```\n\n`setTimeout` promisified with nothing to pass — resolve fires with `undefined` after the wait. Every other timing utility builds on it.\n\n### timeout — race the work against a deadline\n\n```js\nfunction withTimeout(promise, ms) {\n  const deadline = delay(ms).then(() => {\n    throw new Error('timed out');\n  });\n  return Promise.race([promise, deadline]);\n}\n```\n\nIf the work settles first, you get its result; if the deadline fires first, the race rejects. (The losing side keeps running — race never cancels. The **Cancellation** lesson fixes that with `AbortSignal`.)\n\n### retry — try again on failure\n\n```js\nasync function retry(fn, attempts) {\n  let lastError;\n  for (let i = 0; i < attempts; i++) {\n    try {\n      return await fn();           // call fn FRESH each attempt\n    } catch (err) {\n      lastError = err;\n    }\n  }\n  throw lastError;\n}\n```\n\nThe parameter is a **function**, not a promise — a settled promise can never un-settle, so retrying requires manufacturing a NEW promise per attempt. This is the single most common retry bug.\n\n### Common mistakes\n\n- `retry(fetchUser(1), 3)` — passes one doomed promise instead of a factory.\n- A timeout wrapper that resolves instead of rejects, making failures look like data.\n",
      "exercises": [
       {
        "id": "async-js/patterns/async-utilities/quiz-delay-impl",
@@ -3994,10 +4810,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`() => setTimeout(ms)`",
-        "`new Promise((resolve) => setTimeout(resolve, ms))` — resolve itself is the timer callback",
-        "`Promise.resolve(ms)`",
-        "`await setTimeout(ms)`"
+        "`() => setTimeout(ms)`, which returns the timer for the caller to await",
+        "`new Promise((resolve) => setTimeout(resolve, ms))`",
+        "`async () => { await setTimeout(ms); }`, which waits for the timer",
+        "`Promise.resolve(ms)`"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4014,10 +4830,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Functions are smaller than promises",
-        "A promise settles once and never changes — \"retrying\" it just re-reads the same failure. Only calling fn() again produces a fresh attempt",
-        "Promises cannot be stored in variables",
-        "So that this can be bound"
+        "Functions use less memory than promises when kept for several attempts",
+        "A settled promise replays its failure; only fn() starts a new attempt",
+        "Promises cannot be stored in variables or passed between functions",
+        "So that `this` can be bound to the retry helper on each attempt"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4034,10 +4850,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It cancels the slow operation",
-        "Racing the work against a delayed REJECTION means whichever finishes first decides the outcome — result if fast enough, timeout error if not",
-        "It makes the operation faster",
-        "It retries until the deadline"
+        "It cancels the slow operation as soon as the deadline promise wins",
+        "The first to settle wins: the result, or the timeout's rejection",
+        "It makes the slow operation faster by giving it a higher priority",
+        "It retries the operation in a loop until the deadline has passed"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4055,7 +4871,7 @@
        "xp": 5,
        "options": [
         "50",
-        "`undefined` — resolve is called with no arguments",
+        "`undefined`",
         "A timer id",
         "'done'"
        ],
@@ -4074,10 +4890,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Never — parallel is always better",
-        "When the target forbids or throttles concurrent access (rate-limited API, single DB connection, operations with ordering side effects)",
-        "When the array is empty",
-        "When items are strings"
+        "Never: parallel is always faster and so is always the better choice",
+        "When the target cannot take concurrent calls, or order matters",
+        "When the array is empty, so that Promise.all is not called with nothing",
+        "When the items are strings, because they cannot be processed in parallel"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -4227,7 +5043,8 @@
         "async-js/patterns",
         "async-control-flow",
         "error-handling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "async-js/patterns/async-utilities/with-fallback-timeout",
@@ -4290,7 +5107,8 @@
         "async-js/patterns",
         "async-control-flow",
         "error-handling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "async-js/patterns/async-utilities/map-series",
@@ -4436,6 +5254,10 @@
         {
          "name": "immediate success, no waiting needed",
          "code": "assert.equal(await mod.retryWithDelay(async () => 'fast', 3, 50), 'fast');"
+        },
+        {
+         "name": "waits between attempts, never before the first or after the last",
+         "code": "const events = []; const real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => { events.push('wait ' + ms); return real(() => { events.push('woke'); fn(...rest); }, ms); }; try { await assert.rejects(mod.retryWithDelay(async () => { events.push('call'); throw new Error('down'); }, 3, 7)); } finally { globalThis.setTimeout = real; } assert.deepStrictEqual(events, ['call', 'wait 7', 'woke', 'call', 'wait 7', 'woke', 'call']);"
         }
        ],
        "hints": [
@@ -4465,8 +5287,8 @@
          "code": "assert.equal(typeof mod.retryBroken, 'function', 'export retryBroken'); let calls = 0; const flaky = async () => { calls += 1; if (calls < 2) throw new Error('flake'); return 'ok'; }; assert.equal(await mod.retryBroken(flaky, 3), 'ok'); assert.equal(calls, 2, 'fn must be called fresh per attempt');"
         },
         {
-         "name": "still throws when truly broken",
-         "code": "await assert.rejects(mod.retryBroken(async () => { throw new Error('always'); }, 2), /always/);"
+         "name": "still throws when truly broken, after exactly `attempts` calls",
+         "code": "let calls = 0; await assert.rejects(mod.retryBroken(async () => { calls += 1; throw new Error('always'); }, 2), /always/); assert.equal(calls, 2, 'two attempts means two calls');"
         }
        ],
        "hints": [
@@ -4657,6 +5479,414 @@
         "async-control-flow"
        ],
        "reviewOf": "async-js/patterns/async-utilities/tw-retry-suite"
+      },
+      {
+       "id": "async-js/patterns/async-utilities/explain-retry-factory",
+       "type": "written",
+       "title": "Explain it: why retry takes a function",
+       "prompt": "In 2–3 sentences, explain why `retry` takes a function instead of a promise, and why real retries wait between attempts.",
+       "solution": "A promise settles once, so re-awaiting a rejected promise just replays the same failure; only calling the function again starts a fresh attempt. Waiting between attempts, ideally longer each time, gives a struggling service room to recover instead of hitting it again with every client at once.",
+       "rubric": [
+        {
+         "id": "settles-once",
+         "label": "Says a promise settles once, so re-awaiting it replays the same failure."
+        },
+        {
+         "id": "fresh-attempt",
+         "label": "Says calling the function again is what starts a fresh attempt."
+        },
+        {
+         "id": "backoff-why",
+         "label": "Explains the wait: it gives a struggling service time to recover instead of every client hitting it at once."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Can a rejected promise ever become fulfilled?"
+       ],
+       "explanation": "A function is a recipe for a new attempt; a promise is one attempt's outcome. Backoff is the second half of the same idea: retries are load, so space them out.",
+       "xp": 20,
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "cancellation",
+     "title": "Cancellation with AbortSignal",
+     "explanation": "\n## Stop the work, not just the waiting\n\nIn **Async Utilities** a timeout was a race: `Promise.race([work, deadline])`. The race stops *waiting*, but the request keeps running, holding a socket and doing work nobody will read. Real cancellation needs a way to tell the work itself to stop. JavaScript's standard tool is the **`AbortController`**:\n\n```js\nconst controller = new AbortController();\nconst res = fetch('/api/search?q=ada', { signal: controller.signal });\ncontroller.abort();   // the request is torn down; res rejects with an AbortError\n```\n\nThe controller holds the \"stop\" button; its `signal` is the read-only half you hand to the work. `fetch`, Node's `timers/promises` `setTimeout`, `stream.pipeline`, `fs.readFile` and `events.once` all accept `{ signal }`. A signal has `aborted` (a boolean), `reason` (why it stopped) and an `'abort'` event.\n\n### Deadlines and combining signals\n\n```js\nasync function getJson(url, { signal, timeoutMs = 5000 } = {}) {\n  const deadline = AbortSignal.timeout(timeoutMs);\n  const both = signal ? AbortSignal.any([signal, deadline]) : deadline;\n  const res = await fetch(url, { signal: both });\n  if (!res.ok) throw new Error('HTTP ' + res.status);\n  return res.json();\n}\n```\n\nLine by line: `AbortSignal.timeout(ms)` is a signal that aborts itself after `ms`, with a reason named **`TimeoutError`**. `AbortSignal.any([...])` aborts as soon as any input aborts, carrying that input's reason, so the request stops on a user cancel **or** the deadline. `controller.abort()` without an argument gives a reason named **`AbortError`**, which is how a `catch` tells \"the user left\" from \"the server was too slow\".\n\n### Making your own code cancellable\n\n```js\nfunction sleep(ms, signal) {\n  return new Promise((resolve, reject) => {\n    if (signal?.aborted) return reject(signal.reason);\n    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);\n    function onAbort() { clearTimeout(timer); reject(signal.reason); }\n    signal?.addEventListener('abort', onAbort, { once: true });\n  });\n}\n```\n\nThree duties: reject at once if the signal is already aborted, release the resource (`clearTimeout`) when it aborts, and remove the listener when the work finishes normally. In a loop, call `signal.throwIfAborted()` between steps.\n\n### Common mistakes\n\n- Passing the signal to the first request but not to the ones after it: cancelling then stops only half the work.\n- Treating an `AbortError` as a failure to report or retry. The caller asked for the stop; usually you just return.\n- Reusing an aborted controller. A signal aborts once and stays aborted: make a new controller per operation.\n",
+     "exercises": [
+      {
+       "id": "async-js/patterns/cancellation/quiz-abort-inflight-fetch",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "You call `controller.abort()` while `fetch(url, { signal: controller.signal })` is still waiting for the server. What does the `fetch` promise do?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "It rejects with a DOMException whose name is `AbortError`",
+        "It resolves with a Response whose status is 499, \"client closed request\"",
+        "It keeps waiting; abort only flips a flag",
+        "It resolves with `undefined`"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Aborting is a failure from the point of view of the awaiting code."
+       ],
+       "explanation": "Aborting tears down the request and rejects the pending promise with the signal's reason: a `DOMException` named `AbortError` when `abort()` is called without an argument. Code that awaits the fetch usually checks `err.name === 'AbortError'` and returns quietly, because the caller asked for the stop.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/quiz-signal-vs-race",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Why prefer `fetch(url, { signal: AbortSignal.timeout(2000) })` to racing the fetch against a 2-second timer promise?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "It is faster: the signal asks the server to answer before the deadline",
+        "The abort tears down the request, freeing its socket and work",
+        "`Promise.race` cannot accept a fetch, because fetch does not return a real promise",
+        "It retries the request once on timeout before it finally rejects"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "After a race settles, what happens to the request that lost?"
+       ],
+       "explanation": "A race only stops waiting: the losing fetch keeps its connection open and the server keeps working. A signal passed to fetch cancels the request, and the promise rejects with a `TimeoutError`. Nothing retries automatically; retry is a policy you add on top.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "reliability"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/quiz-combine-signals",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "A request should stop when the user navigates away (you hold `controller`) **or** after 5 seconds, whichever comes first. What do you pass as `signal`?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`AbortSignal.timeout(5000)` alone; navigation aborts the rest",
+        "`[controller.signal, AbortSignal.timeout(5000)]`",
+        "`AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])`",
+        "`controller.signal.any(AbortSignal.timeout(5000))`"
+       ],
+       "answerIndex": 2,
+       "hints": [
+        "There is a static helper that makes one signal out of several."
+       ],
+       "explanation": "`AbortSignal.any` returns a signal that aborts when the first of its inputs aborts, with that input's reason. `fetch` takes exactly one signal, and the method form does not exist. In a single-page app, navigating does not abort fetches for you: that is what the controller is for.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/quiz-timeout-or-cancel",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "A `catch` block around `await getJson(url, { signal, timeoutMs })` must show \"Too slow, try again\" for a timeout and nothing for a user cancel. What tells them apart?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`err.name`: `TimeoutError` for the deadline, `AbortError` for `abort()`",
+        "`err.message`, which always contains the word \"timeout\" for a deadline",
+        "`signal.aborted`, which is `true` for a cancel and `false` after a timeout",
+        "`err instanceof TimeoutError`, a global class that fetch throws on deadlines"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Both are DOMExceptions; they differ in one property."
+       ],
+       "explanation": "`AbortSignal.timeout` aborts with a DOMException named `TimeoutError`; `controller.abort()` with no argument uses one named `AbortError`. Matching on `name` is stable; messages differ between runtimes, there is no global `TimeoutError` class, and the caller's signal says nothing about the combined deadline.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/quiz-why-not-flag",
+       "type": "quiz",
+       "title": "Quick check",
+       "prompt": "Why use an `AbortSignal` rather than a home-made `{ cancelled: true }` flag that your loop checks?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "A flag cannot be read from inside an async function once it has awaited",
+        "Signals are faster to check than a property on a plain object",
+        "fetch, timers and streams accept a signal, so the stop reaches the I/O",
+        "A flag can only be set once, while a signal can be aborted and then reset"
+       ],
+       "answerIndex": 2,
+       "hints": [
+        "Who else understands the flag besides your own loop?"
+       ],
+       "explanation": "Your loop can check a flag between steps, but the fetch or stream in the middle of a step cannot see it, so it runs to completion. A signal is the shared protocol the platform understands. Signals cannot be reset either: one aborted signal per operation.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/output-abort-basics",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 1,
+       "xp": 10,
+       "code": "const controller = new AbortController();\nconst { signal } = controller;\nsignal.addEventListener('abort', () => console.log('abort event: ' + signal.reason.name));\nconsole.log(signal.aborted);\ncontroller.abort();\nconsole.log(signal.aborted);\ncontroller.abort();\nconsole.log('done');",
+       "expected": "false\nabort event: AbortError\ntrue\ndone",
+       "hints": [
+        "Does the second `abort()` fire the event again?"
+       ],
+       "explanation": "The listener runs synchronously inside the first `abort()`, so \"abort event: AbortError\" prints between `false` and `true`. A signal aborts only once: the second `abort()` does nothing, so there is no second event. The default reason is a DOMException named `AbortError`.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/output-any-reason",
+       "type": "output",
+       "title": "Predict the output",
+       "prompt": "Read the code below and predict exactly what it prints.",
+       "difficulty": 2,
+       "xp": 20,
+       "code": "const user = new AbortController();\nconst deadline = new AbortController();\nconst either = AbortSignal.any([user.signal, deadline.signal]);\nconsole.log(either.aborted);\ndeadline.abort('too slow');\nconsole.log(either.aborted, either.reason);\nuser.abort('user left');\nconsole.log(either.reason, user.signal.reason);",
+       "expected": "false\ntrue too slow\ntoo slow user left",
+       "hints": [
+        "The combined signal takes the reason of the first input to abort, and keeps it."
+       ],
+       "explanation": "The combined signal aborts as soon as `deadline` aborts, taking its reason \"too slow\". Aborting `user` later aborts `user.signal` with its own reason, but `either` is already aborted, so its reason stays \"too slow\". That is how a catch block learns which condition actually stopped the work.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/abortable-sleep",
+       "type": "code",
+       "title": "A cancellable sleep",
+       "prompt": "Export `sleep(ms, signal)`, returning a promise that resolves (with `undefined`) after `ms` milliseconds. `signal` is optional:\n- if `signal` is already aborted, reject with `signal.reason` immediately;\n- if it aborts while waiting, clear the timer and reject with `signal.reason`;\n- when the sleep finishes normally, remove your abort listener so long-lived signals do not collect listeners.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function sleep(ms, signal) {\n  // your code here\n}\n",
+       "solution": "export function sleep(ms, signal) {\n  return new Promise((resolve, reject) => {\n    if (signal && signal.aborted) {\n      reject(signal.reason);\n      return;\n    }\n    const onAbort = () => {\n      clearTimeout(timer);\n      reject(signal.reason);\n    };\n    const timer = setTimeout(() => {\n      if (signal) signal.removeEventListener('abort', onAbort);\n      resolve();\n    }, ms);\n    if (signal) signal.addEventListener('abort', onAbort, { once: true });\n  });\n}",
+       "tests": [
+        {
+         "name": "resolves after the delay without a signal",
+         "code": "assert.equal(typeof mod.sleep, 'function', 'export sleep'); let done = false; const p = mod.sleep(10).then(() => { done = true; }); await Promise.resolve(); assert.equal(done, false, 'must not resolve before the timer'); assert.equal(await p, undefined); assert.equal(done, true);"
+        },
+        {
+         "name": "abort while waiting rejects with the reason",
+         "code": "const c = new AbortController(); const p = mod.sleep(1000, c.signal); setTimeout(() => c.abort(new Error('stop')), 5); const started = Date.now(); await assert.rejects(p, /stop/); assert.ok(Date.now() - started < 500, 'should reject when aborted, not after the full delay');"
+        },
+        {
+         "name": "already aborted rejects at once, without a timer",
+         "code": "const c = new AbortController(); c.abort(); const real = globalThis.setTimeout; let timers = 0; globalThis.setTimeout = (...args) => { timers += 1; return real(...args); }; let p; try { p = mod.sleep(1000, c.signal); } finally { globalThis.setTimeout = real; } await assert.rejects(p, (err) => err.name === 'AbortError'); assert.equal(timers, 0, 'do not start a timer for an aborted signal');"
+        },
+        {
+         "name": "abort clears the timer",
+         "code": "const real = globalThis.clearTimeout; let cleared = 0; globalThis.clearTimeout = (id) => { cleared += 1; return real(id); }; try { const c = new AbortController(); const p = mod.sleep(1000, c.signal); c.abort(); await assert.rejects(p); } finally { globalThis.clearTimeout = real; } assert.ok(cleared >= 1, 'clear the pending timer when aborted');"
+        },
+        {
+         "name": "finishing normally removes the listener",
+         "code": "const { getEventListeners } = await import('node:events'); const c = new AbortController(); await mod.sleep(5, c.signal); assert.equal(getEventListeners(c.signal, 'abort').length, 0, 'remove the abort listener after a normal finish');"
+        }
+       ],
+       "hints": [
+        "Start inside `new Promise((resolve, reject) => ...)`; check `signal.aborted` first.",
+        "Keep the timer id and a named `onAbort` function, so each side can clean up the other.",
+        "The timer callback removes `onAbort`; `onAbort` clears the timer. `{ once: true }` handles the abort side's own listener."
+       ],
+       "explanation": "This is the contract every cancellable API follows: honour an already-aborted signal, release the resource on abort, and leave no listener behind on success. Node ships the same function as `setTimeout` from `node:timers/promises` (`await setTimeout(ms, undefined, { signal })`); writing it once shows what such APIs do for you.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "async-js/patterns/cancellation/get-json-deadline",
+       "type": "code",
+       "title": "Fetch JSON with a deadline and a cancel",
+       "prompt": "Export async `getJson(url, { fetch, timeoutMs, signal })`. `fetch` is injected (same shape as the real one); `signal` is optional.\n- Call `fetch(url, { signal })` with ONE signal that aborts on the caller's `signal` **or** after `timeoutMs` (use `AbortSignal.timeout` and `AbortSignal.any`).\n- If the response is not `ok`, throw `new Error('HTTP ' + res.status)`.\n- Otherwise resolve with `await res.json()`.\nDo not catch the abort: callers need its `name` (`TimeoutError` or `AbortError`).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export async function getJson(url, { fetch, timeoutMs, signal }) {\n  // your code here\n}\n",
+       "solution": "export async function getJson(url, { fetch, timeoutMs, signal }) {\n  const deadline = AbortSignal.timeout(timeoutMs);\n  const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;\n  const res = await fetch(url, { signal: combined });\n  if (!res.ok) throw new Error('HTTP ' + res.status);\n  return res.json();\n}",
+       "tests": [
+        {
+         "name": "returns the parsed body and passes a signal",
+         "code": "const makeFetch = (body, { delay = 0, status = 200 } = {}) => { const calls = []; const f = (url, opts = {}) => { calls.push({ url, opts }); return new Promise((resolve, reject) => { const signal = opts.signal; if (signal && signal.aborted) return reject(signal.reason); const timer = setTimeout(() => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }), delay); if (signal) signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true }); }); }; f.calls = calls; return f; }; assert.equal(typeof mod.getJson, 'function', 'export getJson'); const f = makeFetch({ id: 1 }); assert.deepStrictEqual(await mod.getJson('/api/tasks/1', { fetch: f, timeoutMs: 1000 }), { id: 1 }); assert.equal(f.calls[0].url, '/api/tasks/1'); assert.ok(f.calls[0].opts.signal instanceof AbortSignal, 'pass a signal to fetch');"
+        },
+        {
+         "name": "a slow server hits the deadline (TimeoutError)",
+         "code": "const makeFetch = (body, { delay = 0, status = 200 } = {}) => { const calls = []; const f = (url, opts = {}) => { calls.push({ url, opts }); return new Promise((resolve, reject) => { const signal = opts.signal; if (signal && signal.aborted) return reject(signal.reason); const timer = setTimeout(() => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }), delay); if (signal) signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true }); }); }; f.calls = calls; return f; }; const f = makeFetch({}, { delay: 2000 }); await assert.rejects(mod.getJson('/slow', { fetch: f, timeoutMs: 20 }), (err) => err.name === 'TimeoutError');"
+        },
+        {
+         "name": "the caller can cancel (AbortError)",
+         "code": "const makeFetch = (body, { delay = 0, status = 200 } = {}) => { const calls = []; const f = (url, opts = {}) => { calls.push({ url, opts }); return new Promise((resolve, reject) => { const signal = opts.signal; if (signal && signal.aborted) return reject(signal.reason); const timer = setTimeout(() => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }), delay); if (signal) signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true }); }); }; f.calls = calls; return f; }; const f = makeFetch({}, { delay: 2000 }); const c = new AbortController(); const p = mod.getJson('/slow', { fetch: f, timeoutMs: 1000, signal: c.signal }); setTimeout(() => c.abort(), 5); await assert.rejects(p, (err) => err.name === 'AbortError');"
+        },
+        {
+         "name": "an already-cancelled caller never waits",
+         "code": "const makeFetch = (body, { delay = 0, status = 200 } = {}) => { const calls = []; const f = (url, opts = {}) => { calls.push({ url, opts }); return new Promise((resolve, reject) => { const signal = opts.signal; if (signal && signal.aborted) return reject(signal.reason); const timer = setTimeout(() => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }), delay); if (signal) signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true }); }); }; f.calls = calls; return f; }; const f = makeFetch({}, { delay: 2000 }); const c = new AbortController(); c.abort(); await assert.rejects(mod.getJson('/x', { fetch: f, timeoutMs: 1000, signal: c.signal }), (err) => err.name === 'AbortError');"
+        },
+        {
+         "name": "a non-ok status throws HTTP <status>",
+         "code": "const makeFetch = (body, { delay = 0, status = 200 } = {}) => { const calls = []; const f = (url, opts = {}) => { calls.push({ url, opts }); return new Promise((resolve, reject) => { const signal = opts.signal; if (signal && signal.aborted) return reject(signal.reason); const timer = setTimeout(() => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }), delay); if (signal) signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true }); }); }; f.calls = calls; return f; }; const f = makeFetch({ error: 'nope' }, { status: 503 }); await assert.rejects(mod.getJson('/down', { fetch: f, timeoutMs: 1000 }), /HTTP 503/);"
+        }
+       ],
+       "hints": [
+        "`AbortSignal.timeout(timeoutMs)` is the deadline signal.",
+        "`AbortSignal.any([signal, deadline])` combines it with the caller's signal, when there is one.",
+        "Check `res.ok` before calling `res.json()`."
+       ],
+       "explanation": "One combined signal reaches the fetch, so whichever condition fires first tears the request down, and the rejection keeps its name: `TimeoutError` from the deadline, `AbortError` from the caller. Checking `res.ok` matters because fetch only rejects on network failure: a 503 is a successful fetch of an error response. This is the fetch client the HTTP course builds on.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow",
+        "error-handling"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "async-js/patterns/cancellation/latest-search-only",
+       "type": "code",
+       "title": "Only the latest search counts",
+       "prompt": "A search box calls `search(q)` on every keystroke, and slow responses for old queries must not overwrite newer results.\n\nExport `createSearch(fetchResults)`, where `fetchResults(q, signal)` returns a promise. It returns a function `search(q)` that:\n- aborts the previous call's request, if one is still running;\n- calls `fetchResults(q, signal)` with a fresh `AbortController`'s signal;\n- returns that promise (an aborted call therefore rejects with `AbortError`).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function createSearch(fetchResults) {\n  // your code here\n}\n",
+       "solution": "export function createSearch(fetchResults) {\n  let current = null;\n  return function search(q) {\n    if (current) current.abort();\n    const controller = new AbortController();\n    current = controller;\n    return fetchResults(q, controller.signal);\n  };\n}",
+       "tests": [
+        {
+         "name": "a newer search aborts the older one",
+         "code": "assert.equal(typeof mod.createSearch, 'function', 'export createSearch'); const signals = []; const fetchResults = (q, signal) => new Promise((resolve, reject) => { signals.push(signal); const t = setTimeout(() => resolve(['result for ' + q]), q.length === 1 ? 50 : 5); signal.addEventListener('abort', () => { clearTimeout(t); reject(signal.reason); }, { once: true }); }); const search = mod.createSearch(fetchResults); const first = search('a'); const second = search('ad'); await assert.rejects(first, (err) => err.name === 'AbortError'); assert.deepStrictEqual(await second, ['result for ad']); assert.equal(signals[0].aborted, true); assert.equal(signals[1].aborted, false);"
+        },
+        {
+         "name": "each call gets its own signal",
+         "code": "const signals = []; const search = mod.createSearch(async (q, signal) => { signals.push(signal); return q; }); await search('x'); await search('y'); assert.equal(signals.length, 2); assert.notEqual(signals[0], signals[1], 'use a fresh controller per call'); assert.ok(signals[1] instanceof AbortSignal);"
+        },
+        {
+         "name": "two search boxes do not abort each other",
+         "code": "const seen = []; const fetchResults = (q, signal) => { seen.push(signal); return new Promise(() => {}); }; const a = mod.createSearch(fetchResults); const b = mod.createSearch(fetchResults); a('one'); b('two'); assert.equal(seen[0].aborted, false, 'the controller belongs to one search function');"
+        }
+       ],
+       "hints": [
+        "Keep the current controller in a closure variable.",
+        "On each call: abort the previous controller (if any), make a new one, remember it, pass its signal."
+       ],
+       "explanation": "Aborting the previous request is the cleanest fix for the type-ahead race: the old response can never arrive, so it can never overwrite the newer one, and the server stops work nobody will read. The controller lives in the closure, so each search box tracks only its own requests. React effects use the same idea: abort in the cleanup function.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/process-until-aborted",
+       "type": "code",
+       "title": "Stop a batch between items",
+       "prompt": "Export async `processAll(items, handle, signal)`: await `handle(item)` for each item in order, and resolve with the number handled. Before each item, call `signal.throwIfAborted()`, so an abort stops the batch at the next item boundary with the signal's reason.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export async function processAll(items, handle, signal) {\n  // your code here\n}\n",
+       "solution": "export async function processAll(items, handle, signal) {\n  let count = 0;\n  for (const item of items) {\n    signal.throwIfAborted();\n    await handle(item);\n    count += 1;\n  }\n  return count;\n}",
+       "tests": [
+        {
+         "name": "handles every item when not aborted",
+         "code": "assert.equal(typeof mod.processAll, 'function', 'export processAll'); const seen = []; const n = await mod.processAll([1, 2, 3], async (x) => { seen.push(x); }, new AbortController().signal); assert.equal(n, 3); assert.deepStrictEqual(seen, [1, 2, 3]);"
+        },
+        {
+         "name": "an abort stops before the next item",
+         "code": "const c = new AbortController(); const seen = []; const handle = async (x) => { seen.push(x); if (x === 2) c.abort(); }; await assert.rejects(mod.processAll([1, 2, 3, 4], handle, c.signal), (err) => err.name === 'AbortError'); assert.deepStrictEqual(seen, [1, 2], 'items after the abort must not be handled');"
+        },
+        {
+         "name": "one item at a time: each handle finishes before the next starts",
+         "code": "const log = []; const handle = async (x) => { log.push('start ' + x); await new Promise((resolve) => setTimeout(resolve, 3)); log.push('end ' + x); }; const n = await mod.processAll([1, 2], handle, new AbortController().signal); assert.equal(n, 2); assert.deepStrictEqual(log, ['start 1', 'end 1', 'start 2', 'end 2']);"
+        },
+        {
+         "name": "already aborted handles nothing",
+         "code": "const c = new AbortController(); c.abort(new Error('shutting down')); let calls = 0; await assert.rejects(mod.processAll([1], async () => { calls += 1; }, c.signal), /shutting down/); assert.equal(calls, 0);"
+        }
+       ],
+       "hints": [
+        "`signal.throwIfAborted()` throws the signal's reason, or does nothing when the signal is not aborted."
+       ],
+       "explanation": "Not everything can be interrupted mid-step, but long batches should stop at the next safe boundary. `throwIfAborted` turns the check into one line, and because it throws `signal.reason`, the caller sees the same error whether the abort came before the batch or during it. Graceful shutdown in a worker is this loop with the signal aborted on SIGTERM.",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/spot-signal-not-forwarded",
+       "title": "Half-cancelled dashboard",
+       "prompt": "Leaving the dashboard aborts `signal`. The profile request stops, but the task-list request still runs to completion every time. Click the line that causes it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which requests can actually see the signal?"
+       ],
+       "explanation": "Only the first fetch receives `{ signal }`. The second request was never told about it, so aborting cannot reach it. Every call that does work on behalf of the operation needs the same signal: `fetch(url, { signal })` on line 3 as well.",
+       "type": "spot",
+       "code": "async function loadDashboard(signal) {\n  const me = await fetch('/api/me', { signal }).then((r) => r.json());\n  const tasks = await fetch('/api/tasks?owner=' + me.id).then((r) => r.json());\n  return { me, tasks };\n}",
+       "bugLines": [
+        3
+       ],
+       "format": "debugging",
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ]
+      },
+      {
+       "id": "async-js/patterns/cancellation/explain-abort-signal",
+       "type": "written",
+       "title": "Explain it: AbortSignal versus a race",
+       "prompt": "In 2–3 sentences, explain what passing an `AbortSignal` gives you that a `Promise.race` timeout does not, and how you combine a user cancel with a deadline.",
+       "solution": "Racing only stops waiting; the losing request keeps running. Passing an `AbortSignal` to fetch, timers or streams stops the work itself and rejects with an AbortError or TimeoutError. To stop on either a user cancel or a deadline, pass `AbortSignal.any([controller.signal, AbortSignal.timeout(ms)])`.",
+       "rubric": [
+        {
+         "id": "race-keeps-running",
+         "label": "Says a race only stops waiting: the losing request keeps running."
+        },
+        {
+         "id": "signal-stops-work",
+         "label": "Says an AbortSignal passed to fetch, timers or streams stops the work itself and rejects with AbortError or TimeoutError."
+        },
+        {
+         "id": "any-combines",
+         "label": "Combines both with `AbortSignal.any([controller.signal, AbortSignal.timeout(ms)])`."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What happens to the slow request after the race has settled?"
+       ],
+       "explanation": "Cancellation is a contract between the caller and the I/O: the signal travels down to whatever does the work. Every modern Node and browser API that waits on something accepts one.",
+       "xp": 20,
+       "skills": [
+        "async-js/patterns",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -4690,30 +5920,6 @@
        ]
       },
       {
-       "id": "async-js/patterns/systems-view/quiz-hedge-cost",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "A service sends a second, \"hedged\" copy of a read to another replica if the first has not answered within its p95 latency (the time 95% of requests finish within). About how much extra load does this add?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "Double the load, because every request is sent twice",
-        "About 5% more, because only the slowest ~5% of requests trigger a hedge",
-        "No extra load",
-        "It depends only on the number of replicas"
-       ],
-       "answerIndex": 1,
-       "hints": [
-        "What fraction of requests is still running at the p95 mark?"
-       ],
-       "explanation": "Waiting until the p95 mark means 95% of requests have already finished, so only about 1 in 20 sends a second copy. That small cost cuts the tail latency a lot, because the slowest requests now get a second chance on a healthy replica. Hedging immediately would double the load, which is why the hedge waits.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
        "id": "async-js/patterns/systems-view/quiz-timeout-not-cancel",
        "type": "quiz",
        "title": "Quick check",
@@ -4721,80 +5927,16 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It is cancelled automatically",
-        "It keeps running on the database. The caller just stopped waiting for it.",
-        "It is retried",
-        "The database crashes"
+        "It is cancelled automatically, once the race has a winner",
+        "It keeps running on the database; the caller stopped waiting",
+        "It is retried by the driver until the database finally answers",
+        "The database crashes, because the client hung up mid-query"
        ],
        "answerIndex": 1,
        "hints": [
         "Recall what happens to the losing promises in Promise.race."
        ],
        "explanation": "As the combinators lesson put it, the losers of a race keep running. A timeout protects the caller's latency, not the server's work. Under load, abandoned queries keep using database capacity, so real systems also pass a cancellation signal (such as `AbortController`) or set a timeout on the server side.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/quiz-concurrency-cap",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "A nightly job must re-index 200,000 records. The database allows 20 connections, shared with live user traffic. What is the best plan?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "`Promise.all(records.map(reindex))`, which finishes fastest",
-        "A worker pool such as `mapLimit(records, 5, reindex)`, which leaves most connections for user traffic",
-        "One record at a time with `await` in a loop, to be safe",
-        "Retry every failed record immediately in a tight loop"
-       ],
-       "answerIndex": 1,
-       "hints": [
-        "Who else needs those 20 connections?"
-       ],
-       "explanation": "Unbounded fan-out would try to open 200,000 operations at once, exhausting the 20 connections and stalling real users. Fully sequential processing is safe but needlessly slow. A small concurrency cap gives steady throughput and leaves room for live traffic. That is the `mapLimit` worker pool from Async Utilities, used for capacity planning.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "scalability"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/output-replica-settled",
-       "type": "output",
-       "title": "Predict the output",
-       "prompt": "Three replicas answer a read; one is down. Predict the output.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "const replicas = [\n  () => Promise.resolve({ value: 'v1', version: 1 }),\n  () => Promise.reject(new Error('replica-b down')),\n  () => Promise.resolve({ value: 'v2', version: 2 }),\n];\nasync function main() {\n  const results = await Promise.allSettled(replicas.map((read) => read()));\n  for (const r of results) {\n    console.log(r.status === 'fulfilled' ? 'ok ' + r.value.value : 'failed ' + r.reason.message);\n  }\n  const versions = results.filter((r) => r.status === 'fulfilled').map((r) => r.value.version);\n  console.log('newest version: ' + Math.max(...versions));\n}\nmain();",
-       "expected": "ok v1\nfailed replica-b down\nok v2\nnewest version: 2",
-       "hints": [
-        "allSettled results come back in input order.",
-        "Each result has either a value or a reason."
-       ],
-       "explanation": "`allSettled` keeps the input order and records each outcome, so the failure shows up in the middle without hiding the others. Two replicas answered with different versions because of replication lag, and the read keeps version 2, the newest. With `Promise.all` this snippet would have rejected at the first failure.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/output-any-replica",
-       "type": "output",
-       "title": "Predict the output",
-       "prompt": "First successful replica wins. Predict the output.",
-       "difficulty": 1,
-       "xp": 10,
-       "code": "const down = (name) => () => Promise.reject(new Error(name + ' down'));\nconst up = (name) => () => Promise.resolve(name + ' answered');\nasync function main() {\n  console.log(await Promise.any([down('a'), up('b'), up('c')].map((r) => r())));\n  try {\n    await Promise.any([down('a'), down('b')].map((r) => r()));\n  } catch (err) {\n    console.log(err.constructor.name + ': ' + err.errors.length + ' failures');\n  }\n}\nmain();",
-       "expected": "b answered\nAggregateError: 2 failures",
-       "hints": [
-        "any only rejects when every input rejects.",
-        "What kind of error collects many errors?"
-       ],
-       "explanation": "`Promise.any` ignores rejections while a success is still possible. Replica b is the first to fulfill, so its answer wins. b and c were both already resolved, and `any` takes the first in input order. When every replica fails, `any` rejects with an `AggregateError` whose `errors` array holds every individual failure. That is useful to log when a whole replica set is down.",
        "skills": [
         "async-js/patterns",
         "system-design",
@@ -4900,118 +6042,6 @@
        ]
       },
       {
-       "id": "async-js/patterns/systems-view/read-first",
-       "type": "code",
-       "title": "Fastest healthy replica",
-       "prompt": "When freshness is less important than speed, take the first replica that answers. Export async `readFirst(replicas)`, where each replica is a zero-argument async function. Return the first **successful** value. If every replica fails (or the list is empty), throw `new Error('all replicas failed')` instead of the raw `AggregateError`.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export async function readFirst(replicas) {\n  // your code here\n}\n",
-       "solution": "export async function readFirst(replicas) {\n  try {\n    return await Promise.any(replicas.map((read) => read()));\n  } catch {\n    throw new Error('all replicas failed');\n  }\n}",
-       "tests": [
-        {
-         "name": "skips failures",
-         "code": "assert.equal(typeof mod.readFirst, 'function', 'export readFirst'); const never = () => new Promise(() => {}); const out = await mod.readFirst([async () => { throw new Error('down'); }, never, async () => 'c']); assert.equal(out, 'c');"
-        },
-        {
-         "name": "all fail → clean error",
-         "code": "await assert.rejects(mod.readFirst([async () => { throw new Error('x'); }, async () => { throw new Error('y'); }]), (err) => err.message === 'all replicas failed' && !(err instanceof AggregateError));"
-        },
-        {
-         "name": "empty list fails cleanly",
-         "code": "await assert.rejects(mod.readFirst([]), /all replicas failed/);"
-        }
-       ],
-       "hints": [
-        "Promise.any gives you the first fulfillment.",
-        "Wrap it in try/catch to translate the AggregateError."
-       ],
-       "explanation": "`Promise.any` is exactly \"first success wins\", and it ignores a hung replica as long as another one answers. Translating the `AggregateError` into one clear message keeps the error contract simple for callers. The full error list is still worth logging. Compared with `readLatest`, this trades freshness for latency: it may return a lagging replica's older data.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/write-quorum",
-       "type": "code",
-       "title": "Quorum write",
-       "prompt": "A write is sent to every replica, and it counts as durable when at least `w` replicas acknowledge it. Export async `writeQuorum(writers, w)`. Call every writer, a zero-argument async function, in parallel and wait for all of them to settle. Return `{ acks, ok }`, where `acks` is the number that fulfilled and `ok` is `acks >= w`. Never reject.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export async function writeQuorum(writers, w) {\n  // your code here\n}\n",
-       "solution": "export async function writeQuorum(writers, w) {\n  const results = await Promise.allSettled(writers.map((write) => write()));\n  const acks = results.filter((r) => r.status === 'fulfilled').length;\n  return { acks, ok: acks >= w };\n}",
-       "tests": [
-        {
-         "name": "meets the quorum",
-         "code": "assert.equal(typeof mod.writeQuorum, 'function', 'export writeQuorum'); const ok = async () => 'ack'; const bad = async () => { throw new Error('down'); }; assert.deepStrictEqual(await mod.writeQuorum([ok, bad, ok], 2), { acks: 2, ok: true });"
-        },
-        {
-         "name": "misses the quorum",
-         "code": "const ok = async () => 'ack'; const bad = async () => { throw new Error('down'); }; assert.deepStrictEqual(await mod.writeQuorum([ok, bad, bad], 2), { acks: 1, ok: false });"
-        },
-        {
-         "name": "every replica is written",
-         "code": "let calls = 0; const ok = async () => { calls += 1; }; await mod.writeQuorum([ok, ok, ok], 1); assert.equal(calls, 3);"
-        },
-        {
-         "name": "never rejects",
-         "code": "const bad = async () => { throw new Error('down'); }; assert.deepStrictEqual(await mod.writeQuorum([bad], 1), { acks: 0, ok: false });"
-        }
-       ],
-       "hints": [
-        "allSettled, then count the fulfilled results."
-       ],
-       "explanation": "Writing to all replicas but requiring only `w` acknowledgements lets a write survive a dead replica. With N replicas, choosing `w` and the read count `r` so that `w + r > N` guarantees every read overlaps at least one replica holding the latest write. That rule comes from quorum-based databases. Here it is just `allSettled` and a count.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "consistency"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/dashboard-degrade",
-       "type": "code",
-       "title": "Dashboard with graceful degradation",
-       "prompt": "A dashboard calls one service per widget. Export async `loadDashboard(widgets)`, where `widgets` is an object of name → zero-argument async function. Start them **all at once** and wait for every one. Return `{ data, failed }`. `data` maps each successful widget's name to its value, and `failed` is an array of the names that rejected, in the object's key order.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export async function loadDashboard(widgets) {\n  // your code here\n}\n",
-       "solution": "export async function loadDashboard(widgets) {\n  const names = Object.keys(widgets);\n  const results = await Promise.allSettled(names.map((name) => widgets[name]()));\n  const data = {};\n  const failed = [];\n  results.forEach((r, i) => {\n    if (r.status === 'fulfilled') data[names[i]] = r.value;\n    else failed.push(names[i]);\n  });\n  return { data, failed };\n}",
-       "tests": [
-        {
-         "name": "renders what it can",
-         "code": "assert.equal(typeof mod.loadDashboard, 'function', 'export loadDashboard'); const out = await mod.loadDashboard({ sales: async () => 120, weather: async () => { throw new Error('503'); }, inbox: async () => 4 }); assert.deepStrictEqual(out, { data: { sales: 120, inbox: 4 }, failed: ['weather'] });"
-        },
-        {
-         "name": "all healthy",
-         "code": "assert.deepStrictEqual(await mod.loadDashboard({ a: async () => 1 }), { data: { a: 1 }, failed: [] });"
-        },
-        {
-         "name": "widgets load in parallel",
-         "code": "let started = 0; const slow = () => { started += 1; return new Promise(() => {}); }; mod.loadDashboard({ a: slow, b: slow, c: slow }); await Promise.resolve(); assert.equal(started, 3);"
-        },
-        {
-         "name": "empty dashboard",
-         "code": "assert.deepStrictEqual(await mod.loadDashboard({}), { data: {}, failed: [] });"
-        }
-       ],
-       "hints": [
-        "Object.keys gives the names; map them to calls.",
-        "allSettled keeps index order, so results[i] belongs to names[i]."
-       ],
-       "explanation": "Graceful degradation means one broken dependency costs one widget, not the page. `allSettled` makes that possible, and the index alignment between `names` and `results` maps each outcome back to its widget. Returning `failed` lets the UI show \"weather unavailable\" instead of a blank, and lets monitoring count which dependency is flaky.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
        "id": "async-js/patterns/systems-view/run-limited",
        "type": "code",
        "title": "Cap concurrent database calls",
@@ -5048,81 +6078,6 @@
         "async-js/patterns",
         "system-design",
         "scalability"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/retry-backoff-sleep",
-       "type": "code",
-       "title": "Retry with exponential backoff",
-       "prompt": "Your `retry(fn, attempts)` from Async Utilities retried immediately. Export async `retryBackoff(fn, attempts, baseMs, sleep)`. Call `fn()` fresh up to `attempts` times and return the first success. Before retry number `k` (k = 0 for the wait after the first failure), `await sleep(baseMs * 2 ** k)`. Do **not** sleep after the final failure: rethrow the last error.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export async function retryBackoff(fn, attempts, baseMs, sleep) {\n  // your code here\n}\n",
-       "solution": "export async function retryBackoff(fn, attempts, baseMs, sleep) {\n  let lastError;\n  for (let i = 0; i < attempts; i++) {\n    try {\n      return await fn();\n    } catch (err) {\n      lastError = err;\n      if (i < attempts - 1) await sleep(baseMs * 2 ** i);\n    }\n  }\n  throw lastError;\n}",
-       "tests": [
-        {
-         "name": "backs off between attempts",
-         "code": "assert.equal(typeof mod.retryBackoff, 'function', 'export retryBackoff'); const waits = []; const sleep = async (ms) => { waits.push(ms); }; let calls = 0; const fn = async () => { calls += 1; if (calls < 3) throw new Error('busy'); return 'done'; }; assert.equal(await mod.retryBackoff(fn, 5, 100, sleep), 'done'); assert.deepStrictEqual(waits, [100, 200]);"
-        },
-        {
-         "name": "no sleep after the last failure",
-         "code": "const waits = []; const sleep = async (ms) => { waits.push(ms); }; let calls = 0; await assert.rejects(mod.retryBackoff(async () => { calls += 1; throw new Error('fail ' + calls); }, 3, 50, sleep), /fail 3/); assert.deepStrictEqual(waits, [50, 100]); assert.equal(calls, 3);"
-        },
-        {
-         "name": "first success, no waiting",
-         "code": "const waits = []; assert.equal(await mod.retryBackoff(async () => 'ok', 3, 10, async (ms) => { waits.push(ms); }), 'ok'); assert.deepStrictEqual(waits, []);"
-        },
-        {
-         "name": "actually waits for sleep",
-         "code": "let release; const sleep = () => new Promise((r) => { release = r; }); let calls = 0; const p = mod.retryBackoff(async () => { calls += 1; if (calls === 1) throw new Error('x'); return 'second'; }, 2, 10, sleep); await Promise.resolve(); await Promise.resolve(); assert.equal(calls, 1, 'must not retry before sleep resolves'); release(); assert.equal(await p, 'second');"
-        }
-       ],
-       "hints": [
-        "Start from retry: a loop with try/catch.",
-        "In catch, sleep only when another attempt remains.",
-        "The delay for wait k is baseMs * 2 ** k."
-       ],
-       "explanation": "Growing delays give an overloaded dependency time to recover, while the fixed attempt count bounds the total wait. Skipping the sleep after the final failure returns the error to the caller as soon as it is known. The injected `sleep` both records the schedule and, in the last test, proves the retry really waits. Add jitter, as in the functions course, and this is a production-grade policy.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/batch-requests",
-       "type": "code",
-       "title": "Batch lookups to cut round trips",
-       "prompt": "Fetching 1,000 ids one by one costs 1,000 round trips. Export async `batchFetch(ids, size, fetchMany)`. Split `ids` into chunks of `size`, call `fetchMany(chunk)` (async, resolving to an array) **one batch at a time** so only one batch is in flight, and return all results concatenated in order. An empty `ids` makes no calls.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export async function batchFetch(ids, size, fetchMany) {\n  // your code here\n}\n",
-       "solution": "export async function batchFetch(ids, size, fetchMany) {\n  const out = [];\n  for (let i = 0; i < ids.length; i += size) {\n    const rows = await fetchMany(ids.slice(i, i + size));\n    out.push(...rows);\n  }\n  return out;\n}",
-       "tests": [
-        {
-         "name": "chunks and concatenates in order",
-         "code": "assert.equal(typeof mod.batchFetch, 'function', 'export batchFetch'); const calls = []; const fetchMany = async (chunk) => { calls.push(chunk); return chunk.map((id) => ({ id })); }; const out = await mod.batchFetch([1, 2, 3, 4, 5], 2, fetchMany); assert.deepStrictEqual(out, [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }]); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]);"
-        },
-        {
-         "name": "one batch in flight at a time",
-         "code": "let active = 0; let peak = 0; const fetchMany = async (chunk) => { active += 1; peak = Math.max(peak, active); await Promise.resolve(); active -= 1; return chunk; }; await mod.batchFetch([1, 2, 3, 4, 5, 6], 2, fetchMany); assert.equal(peak, 1);"
-        },
-        {
-         "name": "no ids, no calls",
-         "code": "let calls = 0; assert.deepStrictEqual(await mod.batchFetch([], 10, async () => { calls += 1; return []; }), []); assert.equal(calls, 0);"
-        }
-       ],
-       "hints": [
-        "Step a for loop by size and slice each chunk.",
-        "Await inside the loop to keep one batch in flight."
-       ],
-       "explanation": "Batching trades many small round trips for a few large ones: 1,000 ids at a batch size of 100 is 10 calls. Awaiting inside the loop deliberately keeps it sequential, the right choice when the downstream service rate-limits per client. Combine batching with `runLimited` when the downstream can take several batches at once.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "async-control-flow"
        ]
       },
       {
@@ -5164,142 +6119,6 @@
         "system-design",
         "caching"
        ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/semaphore",
-       "type": "code",
-       "title": "Async semaphore",
-       "prompt": "A semaphore hands out a fixed number of \"permits\", for example connections. Export `createSemaphore(max)`, which returns `{ acquire, release, inUse }`. `acquire()` returns a promise that resolves right away if fewer than `max` permits are in use. Otherwise it waits in a **first-in, first-out** queue. `release()` gives a permit back: if someone is waiting, the permit passes straight to the longest waiter. `inUse()` returns the number of permits currently held.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function createSemaphore(max) {\n  // your code here\n}\n",
-       "solution": "export function createSemaphore(max) {\n  let active = 0;\n  const waiting = [];\n  return {\n    acquire() {\n      if (active < max) {\n        active += 1;\n        return Promise.resolve();\n      }\n      return new Promise((resolve) => waiting.push(resolve));\n    },\n    release() {\n      const next = waiting.shift();\n      if (next) next();\n      else active -= 1;\n    },\n    inUse() {\n      return active;\n    },\n  };\n}",
-       "tests": [
-        {
-         "name": "grants up to max immediately",
-         "code": "assert.equal(typeof mod.createSemaphore, 'function', 'export createSemaphore'); const s = mod.createSemaphore(2); await s.acquire(); await s.acquire(); assert.equal(s.inUse(), 2);"
-        },
-        {
-         "name": "waits when full, resumes on release",
-         "code": "const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }; const s = mod.createSemaphore(1); await s.acquire(); let got = false; s.acquire().then(() => { got = true; }); await flush(); assert.equal(got, false, 'must wait while full'); s.release(); await flush(); assert.equal(got, true); assert.equal(s.inUse(), 1);"
-        },
-        {
-         "name": "waiters are served in order",
-         "code": "const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }; const s = mod.createSemaphore(1); await s.acquire(); const order = []; s.acquire().then(() => order.push('a')); s.acquire().then(() => order.push('b')); s.release(); await flush(); assert.deepStrictEqual(order, ['a']); s.release(); await flush(); assert.deepStrictEqual(order, ['a', 'b']);"
-        },
-        {
-         "name": "release with no waiters frees a permit",
-         "code": "const s = mod.createSemaphore(2); await s.acquire(); await s.acquire(); s.release(); assert.equal(s.inUse(), 1); s.release(); assert.equal(s.inUse(), 0);"
-        }
-       ],
-       "hints": [
-        "Keep an active count and an array of resolve functions for waiters.",
-        "acquire: grant if active < max, otherwise push a resolver.",
-        "release: hand the permit to the first waiter (active stays the same), or decrement active."
-       ],
-       "explanation": "Storing `resolve` functions turns a promise into a ticket that someone else redeems later, a closure and promise technique from this course. Handing the permit straight to the next waiter keeps the count exact, so no new caller can sneak in between. Connection pools, upload slots and worker limits in real servers are semaphores. `runLimited` is a semaphore specialized to one list.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/hedged-request-challenge",
-       "type": "code",
-       "title": "Challenge: hedged requests",
-       "prompt": "Tail latency kills user experience: 1 in 100 reads is very slow because some replica is overloaded. A **hedged request** sends a backup copy to the next replica if the current one is slow.\n\nExport `hedged(replicas, delayMs, sleep)`, which returns a promise. `replicas` is an array of zero-argument async functions, and `sleep(ms)` is an injected timer promise.\n\n- Call `replicas[0]` immediately.\n- Each time you launch replica `i`, also start `sleep(delayMs)`. When it resolves, if there is still no answer and no newer replica has been launched since, launch the next replica.\n- If a replica **rejects** and every launched replica has now failed, launch the next one immediately (fail over) without waiting for the timer.\n- Resolve with the **first fulfilled** value. After that, never launch another replica.\n- If every replica fails (or there are none), reject with `new Error('all replicas failed')`.",
-       "difficulty": 3,
-       "xp": 35,
-       "language": "js",
-       "starter": "export function hedged(replicas, delayMs, sleep) {\n  // your code here\n}\n",
-       "solution": "export function hedged(replicas, delayMs, sleep) {\n  return new Promise((resolve, reject) => {\n    let launched = 0;\n    let failed = 0;\n    let done = false;\n\n    function launch() {\n      if (done || launched >= replicas.length) return;\n      const i = launched;\n      launched += 1;\n      Promise.resolve()\n        .then(() => replicas[i]())\n        .then(\n          (value) => {\n            if (done) return;\n            done = true;\n            resolve(value);\n          },\n          () => {\n            failed += 1;\n            if (done) return;\n            if (failed === replicas.length) {\n              done = true;\n              reject(new Error('all replicas failed'));\n            } else if (failed === launched) {\n              launch();\n            }\n          }\n        );\n      if (launched < replicas.length) {\n        sleep(delayMs).then(() => {\n          if (!done && launched === i + 1) launch();\n        });\n      }\n    }\n\n    if (replicas.length === 0) reject(new Error('all replicas failed'));\n    else launch();\n  });\n}",
-       "tests": [
-        {
-         "name": "fast primary: no hedge",
-         "code": "assert.equal(typeof mod.hedged, 'function', 'export hedged'); const never = () => new Promise(() => {}); const calls = []; const out = await mod.hedged([async () => { calls.push(0); return 'a'; }, async () => { calls.push(1); return 'b'; }], 50, never); assert.equal(out, 'a'); assert.deepStrictEqual(calls, [0]);"
-        },
-        {
-         "name": "slow primary: hedge wins",
-         "code": "const calls = []; const out = await mod.hedged([() => { calls.push(0); return new Promise(() => {}); }, async () => { calls.push(1); return 'b'; }], 50, () => Promise.resolve()); assert.equal(out, 'b'); assert.deepStrictEqual(calls, [0, 1]);"
-        },
-        {
-         "name": "failed primary: immediate failover",
-         "code": "const never = () => new Promise(() => {}); const out = await mod.hedged([async () => { throw new Error('down'); }, async () => 'b'], 50, never); assert.equal(out, 'b');"
-        },
-        {
-         "name": "all fail → error",
-         "code": "const never = () => new Promise(() => {}); let calls = 0; const bad = async () => { calls += 1; throw new Error('down'); }; await assert.rejects(mod.hedged([bad, bad, bad], 50, never), /all replicas failed/); assert.equal(calls, 3);"
-        },
-        {
-         "name": "no hedge after success",
-         "code": "const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }; let fire; const sleep = () => new Promise((r) => { fire = r; }); let backupCalled = false; const out = await mod.hedged([async () => 'a', async () => { backupCalled = true; return 'b'; }], 50, sleep); assert.equal(out, 'a'); fire(); await flush(); assert.equal(backupCalled, false);"
-        },
-        {
-         "name": "empty list rejects",
-         "code": "const never = () => new Promise(() => {}); await assert.rejects(mod.hedged([], 50, never), /all replicas failed/);"
-        },
-        {
-         "name": "sleep gets delayMs; a stale timer does not double-launch",
-         "code": "const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }; const delays = []; const timers = []; const sleep = (ms) => { delays.push(ms); return new Promise((r) => timers.push(r)); }; const calls = []; const p = mod.hedged([async () => { calls.push(0); throw new Error('x'); }, () => { calls.push(1); return new Promise(() => {}); }, async () => { calls.push(2); return 'c'; }], 80, sleep); await flush(); assert.deepStrictEqual(calls, [0, 1]); timers[0](); await flush(); assert.deepStrictEqual(calls, [0, 1], 'primary timer is stale after failover'); timers[1](); assert.equal(await p, 'c'); assert.deepStrictEqual(calls, [0, 1, 2]); assert.ok(delays.every((d) => d === 80));"
-        }
-       ],
-       "hints": [
-        "Wrap everything in new Promise((resolve, reject) => ...) and keep launched, failed and done as closure variables.",
-        "Write a launch() function that starts the next replica, attaches success/failure handlers and arms a sleep timer for that launch.",
-        "A timer should only launch if nothing newer was launched since. Compare launched with the index the timer belongs to."
-       ],
-       "explanation": "This combines the course's async tools. A manually built promise resolves once, controlled by a `done` flag. Each launch arms its own timer, and comparing `launched` with the timer's index makes stale timers harmless. Failure counting turns \"all launched have failed\" into an immediate failover, and \"all replicas failed\" into a clean rejection. Hedging after a delay costs little extra load and removes most tail latency. Large systems use the technique for reads where a duplicate request is harmless.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "reliability"
-       ]
-      },
-      {
-       "id": "async-js/patterns/systems-view/cache-fallback-race",
-       "type": "code",
-       "title": "Fresh data or cached fallback",
-       "prompt": "A product page prefers fresh prices but must render quickly. Export async `freshOrFallback(primary, fallback, ms, sleep)`. Both `primary` and `fallback` are zero-argument async functions. Call `primary()` and race it against `sleep(ms)`. If primary **fulfills** first, return its value and do not call `fallback`. If the timer wins or primary rejects, return `await fallback()`. If the fallback also rejects, that error propagates.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export async function freshOrFallback(primary, fallback, ms, sleep) {\n  // your code here\n}\n",
-       "solution": "export async function freshOrFallback(primary, fallback, ms, sleep) {\n  const TIMED_OUT = Symbol('timeout');\n  try {\n    const result = await Promise.race([primary(), sleep(ms).then(() => TIMED_OUT)]);\n    if (result !== TIMED_OUT) return result;\n  } catch {\n    // primary failed: fall through to the fallback\n  }\n  return fallback();\n}",
-       "tests": [
-        {
-         "name": "fresh value wins",
-         "code": "assert.equal(typeof mod.freshOrFallback, 'function', 'export freshOrFallback'); const never = () => new Promise(() => {}); let fallbackCalls = 0; const out = await mod.freshOrFallback(async () => 'fresh', async () => { fallbackCalls += 1; return 'cached'; }, 100, never); assert.equal(out, 'fresh'); assert.equal(fallbackCalls, 0);"
-        },
-        {
-         "name": "slow primary → fallback",
-         "code": "const out = await mod.freshOrFallback(() => new Promise(() => {}), async () => 'cached', 100, () => Promise.resolve()); assert.equal(out, 'cached');"
-        },
-        {
-         "name": "failed primary → fallback",
-         "code": "const never = () => new Promise(() => {}); const out = await mod.freshOrFallback(async () => { throw new Error('500'); }, async () => 'cached', 100, never); assert.equal(out, 'cached');"
-        },
-        {
-         "name": "fallback failure propagates",
-         "code": "await assert.rejects(mod.freshOrFallback(() => new Promise(() => {}), async () => { throw new Error('cache empty'); }, 100, () => Promise.resolve()), /cache empty/);"
-        },
-        {
-         "name": "sleep receives ms",
-         "code": "const seen = []; await mod.freshOrFallback(async () => 1, async () => 2, 300, (ms) => { seen.push(ms); return new Promise(() => {}); }); assert.deepStrictEqual(seen, [300]);"
-        }
-       ],
-       "hints": [
-        "Race primary() against a sleep that resolves to a unique marker value.",
-        "Use try/catch so a rejected primary also leads to the fallback."
-       ],
-       "explanation": "Like a hedged request, this races a primary against a timer, but the backup is a different kind of source: a cache instead of another replica. A unique marker (a Symbol) tells \"the timer won\" apart from any real value, even `undefined`. Treating both slowness and failure as reasons to degrade keeps the page fast and available, and it trades freshness for availability on purpose.",
-       "skills": [
-        "async-js/patterns",
-        "system-design",
-        "reliability"
-       ],
-       "reviewOf": "async-js/patterns/systems-view/hedged-request-challenge"
       },
       {
        "id": "async-js/patterns/systems-view/review-notification-fanout",
@@ -6589,129 +7408,6 @@
         "async-control-flow",
         "type-narrowing"
        ]
-      },
-      {
-       "id": "async-js/practice-lab/fill-in/fill-vocab-states",
-       "title": "Promise vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "The From Callbacks to Promises lesson names all three."
-       ],
-       "explanation": "Every promise starts pending and settles exactly once, either fulfilled with a value or rejected with a reason.",
-       "type": "fill",
-       "template": "A promise that has not finished yet is ___. A promise that finished successfully is ___. A promise that is either fulfilled or rejected is called ___.",
-       "blanks": [
-        [
-         "pending"
-        ],
-        [
-         "fulfilled",
-         "resolved"
-        ],
-        [
-         "settled"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "async-js/practice-lab",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/practice-lab/fill-in/fill-vocab-loop",
-       "title": "Event loop vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Think about the two queues and what must be empty before either runs."
-       ],
-       "explanation": "Microtasks (promise reactions) run before the next macrotask (timers, I/O), and nothing queued runs until the current synchronous code has left the call stack.",
-       "type": "fill",
-       "template": "Promise callbacks are queued as ___. Timer callbacks are queued as tasks, also called ___. The event loop runs queued callbacks only when the call ___ is empty.",
-       "blanks": [
-        [
-         "microtasks",
-         "microtask"
-        ],
-        [
-         "macrotasks",
-         "macrotask"
-        ],
-        [
-         "stack"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "async-js/practice-lab",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/practice-lab/fill-in/fill-vocab-patterns",
-       "title": "Pattern vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "The Parallel vs Sequential lesson and mapLimit use these words."
-       ],
-       "explanation": "Sequential work takes the sum of all durations, parallel work takes about the longest one, and a concurrency limit sits in between to protect the server you are calling.",
-       "type": "fill",
-       "template": "Awaiting requests one after another inside a loop is ___ execution. Starting them all and awaiting them together is ___ execution. Capping how many run at the same time is called limiting ___.",
-       "blanks": [
-        [
-         "sequential",
-         "serial"
-        ],
-        [
-         "parallel",
-         "concurrent"
-        ],
-        [
-         "concurrency"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "async-js/practice-lab",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "async-js/practice-lab/fill-in/fill-vocab-systems",
-       "title": "Systems vocabulary",
-       "prompt": "Fill each blank with one word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "These come from the systems-view lesson of this course."
-       ],
-       "explanation": "Hedging trims tail latency, coalescing removes duplicate load, and a quorum write succeeds once a majority of replicas acknowledge it, even if some are slow or down.",
-       "type": "fill",
-       "template": "Sending a backup copy of a slow request to a second replica is a ___ request. Letting concurrent callers share one in-flight request for the same key is request ___. Requiring a majority of replicas to confirm a write is called a ___.",
-       "blanks": [
-        [
-         "hedged"
-        ],
-        [
-         "coalescing",
-         "deduplication"
-        ],
-        [
-         "quorum"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "async-js/practice-lab",
-        "system-design",
-        "reliability"
-       ]
       }
      ]
     },
@@ -7654,8 +8350,8 @@
          "text": "Only the two `console.log` calls ran: **A, E**. Now the call stack is empty. The microtask queue holds C then D; the task queue holds B.",
          "question": "What prints next?",
          "options": [
-          "B, because its timer was scheduled first",
-          "C then D, because microtasks run before the next task",
+          "B, because its timer was scheduled before either promise callback",
+          "C then D: microtasks run first",
           "D then C"
          ],
          "answerIndex": 1
@@ -7685,9 +8381,9 @@
          "text": "The wrapper must return a promise, so it starts with `return new Promise((resolve, reject) => { ... })`. Inside the executor we call the original API.",
          "question": "What callback do we pass to `getRow`?",
          "options": [
-          "`resolve`",
-          "`(err, row) => { if (err) reject(err); else resolve(row); }`",
-          "`reject`"
+          "`resolve`, passed straight in as the callback",
+          "`(err, row) => err ? reject(err) : resolve(row)`",
+          "`reject`, so that any argument it receives becomes the error"
          ],
          "answerIndex": 1
         },
@@ -7695,9 +8391,9 @@
          "text": "The callback translates the error-first convention into the two promise channels.\n\n```js\nfunction getRowAsync(id) {\n  return new Promise((resolve, reject) => {\n    getRow(id, (err, row) => {\n      if (err) reject(err);\n      else resolve(row);\n    });\n  });\n}\n```",
          "question": "How would you make this work for **any** error-first function, not just `getRow`?",
          "options": [
-          "Copy it for every function",
-          "Write `promisify(fn)` that returns `(...args) => new Promise(...)` and appends the callback to `args`",
-          "Use `Promise.all`"
+          "Copy the wrapper into every function and adjust the argument list",
+          "Write `promisify(fn)` returning a function that wraps the call",
+          "Use `Promise.all` on the callbacks so they all run as promises"
          ],
          "answerIndex": 1
         },
@@ -7728,8 +8424,8 @@
          "question": "What happens to the chain at that point?",
          "options": [
           "The chain fulfills with undefined",
-          "The callback throws a TypeError, so the promise from that `.then` rejects",
-          "The whole program crashes"
+          "The callback throws a TypeError, so that promise rejects",
+          "The program crashes"
          ],
          "answerIndex": 1
         },
@@ -7769,8 +8465,8 @@
          "text": "Mark the function `async`, then turn each `.then` into an `await` whose result is stored in a variable.",
          "question": "How do you express the `.catch(() => 0)` that covers every step?",
          "options": [
-          "Put `.catch` after the last await",
-          "Wrap all the awaits in one `try { ... } catch { return 0; }`",
+          "Put a `.catch` call after the last await, at the end of the function",
+          "Wrap the awaits in one try/catch that returns 0",
           "You cannot; async functions never fail"
          ],
          "answerIndex": 1
@@ -7779,8 +8475,9 @@
          "text": "One `try` around the whole body plays the role of the trailing `.catch`: any rejected `await` or thrown error lands in it.\n\n```js\nasync function getTotal(api, userId) {\n  try {\n    const user = await api.getUser(userId);\n    const cart = await api.getCart(user.cartId);\n    return cart.items.reduce((s, i) => s + i.price, 0);\n  } catch {\n    return 0;\n  }\n}\n```",
          "question": "Could the two awaits run in parallel with `Promise.all`?",
          "options": [
-          "Yes, always",
-          "No, because getCart needs user.cartId from the first result"
+          "Yes, always, because the three calls are all async",
+          "No: getCart needs user.cartId from the first result",
+          "Only for the last two calls, which already run in parallel inside the chain"
          ],
          "answerIndex": 1
         },
@@ -7820,9 +8517,9 @@
          "text": "Three sequential 100 ms calls take about 300 ms. But only the user call must come first; orders and notifications both need `user.id` and nothing from each other.",
          "question": "What is the fastest correct structure?",
          "options": [
-          "All three in one Promise.all",
-          "Await the user, then Promise.all for orders and notifications",
-          "Keep all three sequential"
+          "All three calls in a single Promise.all, started at the same time",
+          "Await the user, then Promise.all the other two",
+          "Keep all three sequential, because two of them need the user id"
          ],
          "answerIndex": 1
         },
@@ -7861,9 +8558,9 @@
          "text": "`Promise.all` would reject at the first failure and lose the rest of the results. `allSettled` gives one record per row, in the same order as `rows`.",
          "question": "How do you know which row a rejected record belongs to?",
          "options": [
-          "The record contains the row",
-          "Its index matches the row's index in `rows`",
-          "You cannot know"
+          "The record contains the row it came from, under a `row` key",
+          "Its index matches the row's index",
+          "You cannot know: allSettled returns the records in completion order"
          ],
          "answerIndex": 1
         },
@@ -7893,9 +8590,9 @@
          "text": "Return a `new Promise` and attach a handler to every input. Normalize each input with `Promise.resolve(p)` so plain values work too.",
          "question": "Inputs can finish in any order. How do you keep results in **input** order?",
          "options": [
-          "`results.push(value)`",
-          "Store each value at its index: `results[i] = value`",
-          "Sort the results at the end"
+          "`results.push(value)` as each promise fulfills",
+          "Store each value at its own index",
+          "Push them, then sort the results by value once all have arrived"
          ],
          "answerIndex": 1
         },
@@ -7904,7 +8601,7 @@
          "question": "So how do you know when every input has fulfilled?",
          "options": [
           "Check `results.length`",
-          "Keep a separate counter of how many are still pending",
+          "Count how many are still pending",
           "Wait a fixed time"
          ],
          "answerIndex": 1
@@ -7934,8 +8631,8 @@
          "text": "Create a timer promise that rejects after `ms`, and race it against the real promise: `Promise.race([promise, timer])`.",
          "question": "When `promise` wins after 10 ms with a 5000 ms timeout, what happens to the timer?",
          "options": [
-          "It is cancelled automatically",
-          "It keeps running for the full 5 seconds, then rejects a promise nobody is listening to",
+          "It is cancelled automatically once the race has settled",
+          "It runs its full 5 s, then rejects into the void",
           "It throws an uncaught error"
          ],
          "answerIndex": 1
@@ -8070,7 +8767,7 @@
          "question": "When should the entry be removed?",
          "options": [
           "Never; keep it as a cache",
-          "As soon as the promise settles, success or failure",
+          "As soon as the promise settles, either way",
           "Only after a success"
          ],
          "answerIndex": 1
@@ -8112,7 +8809,8 @@
          "question": "If the primary succeeds in 20 ms and `delayMs` is 50, does `backup()` need to be called?",
          "options": [
           "Yes, always",
-          "No, we can skip it once the primary has succeeded"
+          "No, not once the primary has succeeded",
+          "Only if the backup is faster"
          ],
          "answerIndex": 1
         },

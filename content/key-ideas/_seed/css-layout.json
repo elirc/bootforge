@@ -1,0 +1,326 @@
+{
+  "course": "css-layout",
+  "modules": {
+    "selectors-cascade": [
+      {
+        "id": "css-layout/selectors-cascade/low-flat-specificity",
+        "idea": "Keep specificity low and flat (classes, not ids or chains) so later rules can override predictably.",
+        "why": "Specificity wars produce !important everywhere.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "css-layout/selectors-cascade/specificity"
+        ],
+        "exercises": [
+          "css-layout/selectors-cascade/specificity/compare-specificity",
+          "css-layout/selectors-cascade/specificity/pseudo-specificity",
+          "css-layout/selectors-cascade/specificity/spot-base-ten",
+          "css-layout/selectors-cascade/specificity/specificity-calculator",
+          "css-layout/selectors-cascade/specificity/strongest-selector",
+          "css-layout/selectors-cascade/specificity/application-order",
+          "css-layout/selectors-cascade/specificity/specificity-functional",
+          "css-layout/selectors-cascade/specificity/card-specificity-parts"
+        ],
+        "laterCourses": [],
+        "sig": "specificity|!important"
+      },
+      {
+        "id": "css-layout/selectors-cascade/cascade-order",
+        "idea": "The cascade resolves by origin and importance, then specificity, then source order; inheritance covers text properties.",
+        "why": "Explains \"why is my style not applied\".",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/selectors-cascade/cascade-inheritance"
+        ],
+        "exercises": [
+          "css-layout/selectors-cascade/cascade-inheritance/cascade-winner",
+          "css-layout/selectors-cascade/cascade-inheritance/computed-color-chain",
+          "css-layout/selectors-cascade/cascade-inheritance/quiz-which-inherits",
+          "css-layout/selectors-cascade/cascade-inheritance/spot-inherited-margin",
+          "css-layout/selectors-cascade/cascade-inheritance/matches-compound",
+          "css-layout/selectors-cascade/cascade-inheritance/inherit-styles",
+          "css-layout/selectors-cascade/cascade-inheritance/layer-winner",
+          "css-layout/selectors-cascade/cascade-inheritance/resolve-tree"
+        ],
+        "laterCourses": [],
+        "sig": "cascade|inherit"
+      },
+      {
+        "id": "css-layout/selectors-cascade/layers-and-scoping",
+        "idea": "Scope component styles (classes, modules, layers) instead of global selectors.",
+        "why": "Global selectors leak across features.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "css-layout/selectors-cascade/cascade-inheritance",
+          "css-layout/selectors-cascade/specificity"
+        ],
+        "exercises": [
+          "css-layout/selectors-cascade/specificity/compare-specificity",
+          "css-layout/selectors-cascade/specificity/pseudo-specificity",
+          "css-layout/selectors-cascade/cascade-inheritance/cascade-winner",
+          "css-layout/selectors-cascade/cascade-inheritance/computed-color-chain",
+          "css-layout/selectors-cascade/specificity/quiz-id-vs-classes",
+          "css-layout/selectors-cascade/specificity/spot-base-ten",
+          "css-layout/selectors-cascade/cascade-inheritance/quiz-which-inherits",
+          "css-layout/selectors-cascade/cascade-inheritance/spot-inherited-margin"
+        ],
+        "laterCourses": [],
+        "sig": "@layer|CSS module|scoped style"
+      }
+    ],
+    "box-model": [
+      {
+        "id": "css-layout/box-model/border-box",
+        "idea": "Use box-sizing: border-box so width includes padding and border.",
+        "why": "Content-box math breaks layouts.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/box-model/box-sizing"
+        ],
+        "exercises": [
+          "css-layout/box-model/box-sizing/width-for-target",
+          "css-layout/box-model/box-sizing/quiz-border-box",
+          "css-layout/box-model/box-sizing/spot-border-box-margin",
+          "css-layout/box-model/box-sizing/rendered-size",
+          "css-layout/box-model/box-sizing/content-size",
+          "css-layout/box-model/box-sizing/box-report",
+          "css-layout/box-model/box-sizing/output-rendered-width",
+          "css-layout/box-model/box-sizing/parsons-rendered-width"
+        ],
+        "laterCourses": [],
+        "sig": "border-box|box-sizing"
+      },
+      {
+        "id": "css-layout/box-model/margin-collapse",
+        "idea": "Vertical margins collapse in normal flow; use gap or padding in layouts.",
+        "why": "Unexpected spacing bugs.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/box-model/margins-flow"
+        ],
+        "exercises": [
+          "css-layout/box-model/margins-flow/collapse-margins",
+          "css-layout/box-model/margins-flow/stack-height",
+          "css-layout/box-model/margins-flow/quiz-sibling-collapse",
+          "css-layout/box-model/margins-flow/spot-collapse-sum",
+          "css-layout/box-model/margins-flow/collapse-all",
+          "css-layout/box-model/margins-flow/auto-block-width",
+          "css-layout/box-model/margins-flow/resolve-auto-margins",
+          "css-layout/box-model/margins-flow/horizontal-overflow"
+        ],
+        "laterCourses": [],
+        "sig": "collapse|margin"
+      },
+      {
+        "id": "css-layout/box-model/flow-first",
+        "idea": "Normal flow is the default layout; reach for flex or grid only when flow is not enough.",
+        "why": "Over-positioned layouts are brittle.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "css-layout/box-model/margins-flow"
+        ],
+        "exercises": [
+          "css-layout/box-model/margins-flow/auto-block-width",
+          "css-layout/box-model/margins-flow/layout-blocks",
+          "css-layout/box-model/margins-flow/card-no-collapse"
+        ],
+        "laterCourses": [],
+        "sig": "normal flow"
+      }
+    ],
+    "flexbox": [
+      {
+        "id": "css-layout/flexbox/flex-one-dimension",
+        "idea": "Flexbox lays out one dimension along a main axis with cross-axis alignment.",
+        "why": "Toolbars, rows and centring.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/flexbox/flex-axes"
+        ],
+        "exercises": [
+          "css-layout/flexbox/flex-axes/flex-axes",
+          "css-layout/flexbox/flex-axes/justify-with-gap",
+          "css-layout/flexbox/flex-axes/quiz-column-justify",
+          "css-layout/flexbox/flex-axes/justify-offsets",
+          "css-layout/flexbox/flex-axes/wrap-lines",
+          "css-layout/flexbox/flex-axes/align-cross",
+          "css-layout/flexbox/flex-axes/visual-order",
+          "css-layout/flexbox/flex-axes/layout-flex-wrap"
+        ],
+        "laterCourses": [],
+        "sig": "flex|axis|justify|align"
+      },
+      {
+        "id": "css-layout/flexbox/min-width-zero",
+        "idea": "Flex items default to min-width: auto; set min-width: 0 to let long text shrink and truncate.",
+        "why": "The commonest overflow bug in tables and cards.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/flexbox/flex-sizing"
+        ],
+        "exercises": [
+          "css-layout/flexbox/flex-sizing/parse-flex",
+          "css-layout/flexbox/flex-sizing/flex-sizes",
+          "css-layout/flexbox/flex-sizing/spot-shrink-unweighted",
+          "css-layout/flexbox/flex-sizing/shrink-items",
+          "css-layout/flexbox/flex-sizing/sizes-from-shorthand",
+          "css-layout/flexbox/flex-sizing/flex-with-limits",
+          "css-layout/flexbox/flex-sizing/card-shrink-weighted",
+          "css-layout/flexbox/flex-sizing/worked-shrink"
+        ],
+        "laterCourses": [],
+        "sig": "min-width|shrink"
+      },
+      {
+        "id": "css-layout/flexbox/flex-shorthand",
+        "idea": "flex: 1 means grow from a zero basis; flex: auto grows from content size.",
+        "why": "Unequal columns surprise people.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/flexbox/flex-sizing"
+        ],
+        "exercises": [
+          "css-layout/flexbox/flex-sizing/parse-flex",
+          "css-layout/flexbox/flex-sizing/flex-sizes",
+          "css-layout/flexbox/flex-sizing/quiz-flex-one",
+          "css-layout/flexbox/flex-sizing/spot-shrink-unweighted",
+          "css-layout/flexbox/flex-sizing/grow-items",
+          "css-layout/flexbox/flex-sizing/shrink-items",
+          "css-layout/flexbox/flex-sizing/sizes-from-shorthand",
+          "css-layout/flexbox/flex-sizing/flex-with-limits"
+        ],
+        "laterCourses": [],
+        "sig": "flex: ?1|flex-basis"
+      }
+    ],
+    "grid": [
+      {
+        "id": "css-layout/grid/grid-two-dimensions",
+        "idea": "Grid lays out rows and columns together; fr units share free space.",
+        "why": "Page and dashboard layouts.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/grid/grid-tracks"
+        ],
+        "exercises": [
+          "css-layout/grid/grid-tracks/resolve-tracks",
+          "css-layout/grid/grid-tracks/quiz-fr-size",
+          "css-layout/grid/grid-tracks/spot-fr-gap",
+          "css-layout/grid/grid-tracks/resolve-minmax-tracks",
+          "css-layout/grid/grid-tracks/output-fr-sim",
+          "css-layout/grid/grid-tracks/worked-fr-gaps",
+          "css-layout/grid/grid-tracks/parsons-resolve-tracks",
+          "css-layout/grid/grid-tracks/fill-auto-fill"
+        ],
+        "laterCourses": [],
+        "sig": "grid|\\bfr\\b"
+      },
+      {
+        "id": "css-layout/grid/auto-fill-minmax",
+        "idea": "repeat(auto-fill, minmax(16rem, 1fr)) builds responsive card grids without media queries.",
+        "why": "The one grid recipe everyone uses.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "css-layout/grid/grid-tracks"
+        ],
+        "exercises": [
+          "css-layout/grid/grid-tracks/auto-fill-count",
+          "css-layout/grid/grid-tracks/repeat-item-width",
+          "css-layout/grid/grid-tracks/resolve-minmax-tracks"
+        ],
+        "laterCourses": [],
+        "sig": "minmax|auto-fill|auto-fit"
+      },
+      {
+        "id": "css-layout/grid/template-areas",
+        "idea": "Named template areas make page layouts readable and easy to rearrange.",
+        "why": "Readable layout code.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/grid/grid-areas"
+        ],
+        "exercises": [
+          "css-layout/grid/grid-areas/parse-areas",
+          "css-layout/grid/grid-areas/worked-area-lines"
+        ],
+        "laterCourses": [],
+        "sig": "template-areas|grid-area"
+      }
+    ],
+    "responsive-tokens": [
+      {
+        "id": "css-layout/responsive-tokens/mobile-first",
+        "idea": "Write mobile-first styles and add min-width media queries; use clamp() for fluid sizes.",
+        "why": "Most traffic is mobile.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/responsive-tokens/media-queries"
+        ],
+        "exercises": [
+          "css-layout/responsive-tokens/media-queries/matches-feature",
+          "css-layout/responsive-tokens/media-queries/quiz-mobile-first",
+          "css-layout/responsive-tokens/media-queries/spot-overlapping-breakpoints",
+          "css-layout/responsive-tokens/media-queries/matches-query",
+          "css-layout/responsive-tokens/media-queries/fluid-size",
+          "css-layout/responsive-tokens/media-queries/clamp-expression",
+          "css-layout/responsive-tokens/media-queries/resolve-responsive",
+          "css-layout/responsive-tokens/media-queries/worked-fluid-type"
+        ],
+        "laterCourses": [],
+        "sig": "mobile.first|clamp\\("
+      },
+      {
+        "id": "css-layout/responsive-tokens/tokens-as-custom-properties",
+        "idea": "Design tokens live in CSS custom properties and themes swap their values.",
+        "why": "Dark mode and theming in one place.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/responsive-tokens/design-tokens"
+        ],
+        "exercises": [
+          "css-layout/responsive-tokens/design-tokens/flatten-tokens",
+          "css-layout/responsive-tokens/design-tokens/resolve-token",
+          "css-layout/responsive-tokens/design-tokens/quiz-semantic-tokens",
+          "css-layout/responsive-tokens/design-tokens/spot-one-level-alias",
+          "css-layout/responsive-tokens/design-tokens/to-css-variables",
+          "css-layout/responsive-tokens/design-tokens/resolve-var",
+          "css-layout/responsive-tokens/design-tokens/theme-tokens",
+          "css-layout/responsive-tokens/design-tokens/build-tokens"
+        ],
+        "laterCourses": [],
+        "sig": "custom propert|design token"
+      },
+      {
+        "id": "css-layout/responsive-tokens/no-horizontal-scroll",
+        "idea": "Layouts never scroll horizontally at phone width.",
+        "why": "The first thing a mobile reviewer checks.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "css-layout/responsive-tokens/media-queries"
+        ],
+        "exercises": [
+          "css-layout/responsive-tokens/media-queries/matches-feature",
+          "css-layout/responsive-tokens/media-queries/cascade-at-width",
+          "css-layout/responsive-tokens/media-queries/quiz-mobile-first",
+          "css-layout/responsive-tokens/media-queries/spot-overlapping-breakpoints"
+        ],
+        "laterCourses": [],
+        "sig": "overflow|scroll"
+      }
+    ]
+  }
+}

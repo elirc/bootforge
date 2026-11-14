@@ -1,21 +1,10 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases, DB, PLAIN } from './_mock.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, workTheCase, arrange, clarifySteps, DB, PLAIN } from './_mock.mjs';
 
 const M = 'bulk-io';
 
 // ---------- solutions (also build-time references) ----------
-
-const SOL_LOAD = code`
-  export function importLoad(importsPerDay, p95Rows, maxRows, bytesPerRow, rowsPerSecPerWorker) {
-    return {
-      maxFileGb: Math.round(((maxRows * bytesPerRow) / 1e9) * 10) / 10,
-      p95Minutes: Math.round((p95Rows / rowsPerSecPerWorker / 60) * 10) / 10,
-      maxMinutes: Math.round((maxRows / rowsPerSecPerWorker / 60) * 10) / 10,
-      workersForDay: Math.ceil((importsPerDay * p95Rows) / (rowsPerSecPerWorker * 86400)),
-    };
-  }
-`;
-const loadRef = load(SOL_LOAD, 'importLoad');
 
 const SOL_CHUNKS = code`
   export function planChunks(totalRows, chunkSize, maxChunks) {
@@ -145,14 +134,11 @@ const PRE = `${DB} ${PLAIN} db.exec(${JSON.stringify(SCHEMA)}); const fresh = ()
 
 // ---------- Lesson A ----------
 
-const importAnswer = lesson('import-answer', 'Bulk import: the 45-minute answer', `
-## The prompt
+const REVEAL_ANSWER = `
 
-**Interviewer:** "Customers upload CSVs of up to 2 million contacts to import into their account, and can export all their contacts at any time. Design it."
+**After your attempt: what this answer had to cover**
 
-**What you already know:** course 48's \`csv-io\` lesson parsed CSV, mapped headers, validated rows and produced an import report with a dry run; course 32 built an export job with chunked reads (\`run-export-job\`); courses 31 and 40 built fair per-tenant scheduling (\`fair-order\`, \`round-robin\`). This case cites those and drills what none of them did: an import that is **resumable and idempotent at 2 million rows**.
-
-### Hidden requirements
+#### Hidden requirements
 
 - Row-level validation with a downloadable error report; **partial success** is fine.
 - Re-uploading the same file must not create duplicates.
@@ -160,26 +146,11 @@ const importAnswer = lesson('import-answer', 'Bulk import: the 45-minute answer'
 - One tenant's 2M-row import must not starve everyone else.
 - Exports are consistent snapshots.
 
-### Numbers
-
-500 imports a day, p95 200k rows, worst case 2M rows x 1 KB = 2 GB; exports up to 5M rows.
-
-### The answer in outline
+#### The answer in outline
 
 The browser uploads **directly to object storage** with a signed URL (the API never streams 2 GB). An \`imports\` row records the file, mapping and status. Workers stream-parse the file in **chunks** of a few thousand rows. Each chunk runs in one database transaction: validate (course 48's rules), **upsert by a natural key** (external id or email), and write a **checkpoint row** for (import, chunk) with its counts. A crash rolls back the open chunk; a restart skips chunks that have checkpoints. Progress and the final report are sums over checkpoints.
 
-### Worked example: the chunk transaction
-
-\`\`\`js
-db.exec('BEGIN');
-for (const r of chunk) upsert(db, r);                 // 1. idempotent by external id
-db.prepare('INSERT INTO import_checkpoints VALUES (?, ?, ?)').run(importId, i, counts); // 2.
-db.exec('COMMIT');                                     // 3. rows and checkpoint together
-\`\`\`
-
-Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2 records that this chunk is done *inside the same transaction* as its rows. Line 3 commits both or neither: if the worker dies before \`COMMIT\`, the chunk's rows and its checkpoint vanish together, so the restart redoes exactly that chunk. If the checkpoint were written after the commit, a crash in between would leave rows without a checkpoint and the counts would be wrong on resume.
-
-### Mid vs senior
+#### Mid vs senior
 
 | a mid answer says | a senior answer adds |
 |---|---|
@@ -188,19 +159,56 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
 | "show progress" | progress and the report are sums over checkpoints, so they survive crashes |
 | "queue imports" | per-tenant concurrency caps with fair scheduling across tenants (cite 31/40) |
 
-### Common mistakes
+#### Common mistakes
 
 - Streaming the 2 GB upload through the API servers.
 - One giant transaction for the whole file: hours of locks and a total rollback on any crash.
 - Progress counters kept in worker memory.
 - Treating a re-upload as new rows because the key is a generated id instead of the customer's id.
+`;
+
+const REVEAL_DEEP = `
+
+**After your attempt: what this answer had to cover**
+
+#### Mid vs senior
+
+| a mid answer says | a senior answer adds |
+|---|---|
+| "upsert by email" | mode (add / update / upsert) and a blank-cell policy, chosen by the customer per import |
+| "we can delete the imported rows" | a per-import change log; reverse only unmodified rows; list conflicts |
+| "exports read the table" | an as-of snapshot with keyset paging, and an expiring link (course 32) |
+| "error report CSV" | error reports contain PII: same retention and access rules as the data |
+
+#### Common mistakes
+
+- Treating blank cells as "clear this field" and wiping data customers never meant to touch.
+- Undo that deletes every row the import touched, including ones edited since.
+- OFFSET-paginated exports that skip or duplicate rows as data changes.
+- Error-report files kept forever in a public-ish bucket.
+`;
+
+const importAnswer = arrange(lesson('import-answer', 'Bulk import: the 45-minute answer', `
+## The prompt
+
+**Interviewer:** "Customers upload CSVs of up to 2 million contacts to import into their account, and can export all their contacts at any time. Design it."
+
+**What you already know:** the inventory-api project's CSV import step parsed CSV, mapped headers, validated rows and produced an import report with a dry run; courses 31 and 40 built fair per-tenant scheduling. This case cites those and drills what none of them did: an import that is **resumable and idempotent at 2 million rows**.
+
+**Recap.** Long data jobs run in small batches, each one idempotent and resumable from a durable cursor, so a crash costs one batch ([backfills and flags](/lesson/system-design-crud/schema-evolution/backfills-flags)). Slow work leaves the request: the API answers 202 with a job id and a worker does the rest ([request vs job](/lesson/background-jobs/foundations/request-vs-job)). The first two items retrieve both before the case starts.
+
+### Numbers (the interviewer's answer when you ask about scale)
+
+500 imports a day; p95 is 200k rows, the worst case 2M rows of about 1 KB each; one worker upserts about 2,000 rows per second; exports go up to 5M rows.
+
+${workTheCase('bulk-io')}
 `, [
   quiz({
     slug: 'quiz-import-clarify',
     title: 'The clarifying question that changes the design',
     prompt: 'Interviewer: "Questions?" Which question changes the import design the most?',
     options: [
-      'When a row matches an existing contact, should it update it, skip it, or create a new one?',
+      'When a row matches a contact, update, skip, or create?',
       'Should the upload button be blue or green?',
       'Do customers prefer commas or semicolons in their CSVs?',
       'How many people work on the contacts team?',
@@ -218,41 +226,121 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
   }),
   stepsEx({
     slug: 'worked-import-answer',
-    title: 'A complete bulk-import answer',
-    prompt: 'Walk through a full 45-minute import answer. Predict each move.',
+    title: 'Reveal: the model answer, step by step',
+    prompt: 'After your own mock answer: walk through the model 45-minute import answer and compare it with yours. Predict each move.',
     steps: [
       { text: '**Requirements.** Upload CSVs up to 2M rows, import into the account, export any time. Hidden: row-level errors with a report, partial success, idempotent re-upload, crash-safe resume, fairness across tenants, consistent exports.',
         question: 'How does a 2 GB file reach the system?',
-        options: ['Directly from the browser to object storage with a signed URL', 'Through the API servers as a multipart upload', 'As a base64 JSON body'], answer: 0 },
+        options: ['Browser to object storage, signed URL', 'Through the API servers as a multipart upload', 'As a base64 JSON body'], answer: 0 },
       { text: '**Numbers.** 500 imports a day at p95 200k rows is about 100M rows a day. At 2,000 rows per second per worker, a p95 import takes under 2 minutes and the 2M-row worst case about 17 minutes; a handful of workers covers the day.',
         question: 'What is the unit of work a worker processes and checkpoints?',
-        options: ['A chunk of a few thousand rows', 'The whole file', 'A single row'], answer: 0 },
+        options: ['A chunk of a few thousand rows', 'The whole file, so a failure rolls everything back', 'A single row'], answer: 0 },
       { text: '**Data.** `imports` (id, tenant, file key, mapping, status), `import_checkpoints` (import_id, chunk, created, updated, unchanged, errors) with primary key (import_id, chunk), `import_errors` (row number, field, message), and `contacts` with `UNIQUE (tenant_id, external_id)`.',
         question: 'The worker crashes halfway through chunk 600 of 1,000. What happens on restart?',
         options: ['Chunk 600 was rolled back; the restart skips chunks with checkpoints and redoes 600', 'The import starts over from chunk 0', 'Chunk 600 is marked failed and skipped'], answer: 0 },
       { text: '**Flow.** Upload completes, the API creates the import and enqueues it. A worker streams the file, and per chunk: validate rows (course 48), upsert valid ones by external id, record errors, write the checkpoint, commit. Progress is the sum over checkpoints.',
         question: 'The same customer re-uploads the same file next week. What happens to their contacts?',
-        options: ['Every row matches by external id and is unchanged, so nothing is duplicated', 'All contacts are created again', 'The import is rejected as a duplicate file'], answer: 0 },
+        options: ['Rows match by external id and are unchanged', 'All contacts are created again', 'The import is rejected because its checksum matches an earlier file'], answer: 0 },
       { text: '**Fairness.** One tenant\'s 2M rows is 1,000 chunks. Chunks, not imports, are scheduled: each tenant has a concurrency cap (say 2 chunks at once) and workers pick the next chunk round-robin across tenants (courses 31 and 40 built this scheduler). Small imports finish quickly even during a giant one.',
         question: 'How should a 5M-row export see a consistent snapshot while users keep editing?',
-        options: ['Read with a fixed as-of point (a snapshot transaction or version filter) using keyset pagination', 'Use OFFSET pagination and accept duplicates', 'Lock the contacts table during the export'], answer: 0 },
+        options: ['A fixed as-of point plus keyset pagination', 'OFFSET pagination, accepting the odd duplicate', 'Lock the contacts table for the length of the export'], answer: 0 },
       { text: '**Exports and wrap-up, senior extension.** Exports run as jobs (course 32\'s `run-export-job`): a keyset scan pinned to an as-of point writes the file to object storage and returns a signed, expiring link. Error reports contain customer data, so they get the same retention and access rules as the contacts. Name what you skipped: column-mapping UI, undo.' },
     ],
     hints: ['Upload path, chunk transaction, resume, fairness, export.'],
     explanation: 'The answer is anchored on one mechanism, the chunk transaction with a checkpoint, and everything else (resume, progress, report, fairness) is derived from chunks. That is what makes it feel designed rather than listed.',
     skills: ['system-design', 'background-jobs'],
   }),
-  fnEx({
-    slug: 'import-load',
-    title: 'Size the import workload',
-    prompt: 'Export `importLoad(importsPerDay, p95Rows, maxRows, bytesPerRow, rowsPerSecPerWorker)` returning `{ maxFileGb, p95Minutes, maxMinutes, workersForDay }`: the largest file in GB (1e9, one decimal); minutes for a p95 and a maximum import on one worker (one decimal); and `workersForDay = Math.ceil(importsPerDay * p95Rows / (rowsPerSecPerWorker * 86400))`, a deliberately pessimistic count that treats every import as p95.',
-    fn: 'importLoad',
-    cases: cases(loadRef, [[500, 200000, 2000000, 1000, 2000], [5000, 50000, 5000000, 600, 1500], [20, 10000, 100000, 300, 500]]),
-    starter: S('importLoad(importsPerDay, p95Rows, maxRows, bytesPerRow, rowsPerSecPerWorker)'),
-    solution: SOL_LOAD,
-    hints: ['Rows divided by rows per second gives seconds; divide by 60 for minutes.'],
-    explanation: 'Total volume is small (one worker covers the day on average), but a single 2M-row import takes about 17 minutes on one worker. The design problem is latency and fairness for individual imports, not throughput, which is why chunks and per-tenant scheduling matter more than the worker count.',
+  stepsEx({
+    slug: 'clarify-import',
+    title: 'Clarifying questions',
+    prompt: 'You have five minutes for questions. At each step, pick the question you would ask next; the interviewer\'s answer appears only after you choose.',
+    steps: clarifySteps('**Interviewer:** "Customers of our CRM import contacts from CSV files of up to 2 million rows, and export them too. Design import and export. Questions?"', [
+      { options: ['If some rows in a file are invalid, should the whole import fail?', 'Should the upload button be blue or green?', 'Do customers prefer commas or semicolons?'], answer: 0,
+        ask: 'If some rows in a file are invalid, should the whole import fail?',
+        reply: 'No. Import the good rows and give the customer a downloadable report of the bad ones, with the row number and the reason. Partial success is fine.' },
+      { options: ['How many people work on the contacts team today?', 'What if a customer uploads the same file twice?', 'Which CSV library does the backend use for parsing, and is it streaming?'], answer: 1,
+        ask: 'What if a customer uploads the same file twice?',
+        reply: 'They do it all the time, usually after fixing a few rows. A second upload must not create duplicate contacts.' },
+      { options: ['Workers get redeployed during the day: what if one dies halfway through a big file?', 'Can the import page show a progress bar?', 'Is there a maximum column count?'], answer: 0,
+        ask: 'Workers get redeployed during the day: what if one dies halfway through a big file?',
+        reply: 'That happens. A crash at row 1.2 million must not start over from zero, and it must not apply any row twice.' },
+      { options: ['Should the import email include a summary chart of created and updated rows?', 'Do imports from different customers share the same workers?', 'Are file names shown in the audit log?'], answer: 1,
+        ask: 'Do imports from different customers share the same workers?',
+        reply: 'Yes, one pool. Last quarter one customer\'s 2-million-row import blocked everyone else\'s small imports for an hour.' },
+      { options: ['Can customers keep editing contacts while an export runs?', 'Should exports be zipped?', 'Which time zone goes in the export file name, the customer\'s or ours?'], answer: 0,
+        ask: 'Can customers keep editing contacts while an export runs?',
+        reply: 'Yes, and the export must still be a consistent picture of the data, with no row twice and none missing.' },
+    ], '**What you surfaced:** partial success with a row report, idempotent re-uploads, resume after a crash without double-applying rows, fairness across tenants, and consistent exports under live edits. Each one becomes a chunk transaction, a natural key, a checkpoint, a scheduler rule or an as-of read.'),
+    hints: ['Ask what happens on bad rows, repeats, crashes, shared capacity and concurrent edits.'],
+    explanation: 'These five questions change the pipeline; colours, separators and file names do not. The timed [mock interview](/mock) scores which of these hidden requirements you find on your own.',
+    skills: ['system-design', 'requirements'],
+  }),
+  retrieve('system-design-crud/schema-evolution/batched-resumable-backfills', quiz({
+    slug: 'retrieve-import-batches',
+    title: 'A long data job that crashes',
+    tier: 'core',
+    prompt: 'A job must write 2 million rows and the worker may be redeployed at any moment. Which shape makes a crash cost the least?',
+    options: [
+      'One transaction for the whole file, so a crash rolls everything back cleanly and nothing is half done',
+      'Batches of a few thousand rows, each committed with a durable cursor, each safe to redo',
+      'Rows written one by one with no transaction, retried from the start on a crash',
+      'Keep the position in the worker\'s memory and hand it to the next worker during a graceful shutdown',
+    ],
+    answer: 1,
+    hints: ['How much work is lost, and how much is applied twice, on a crash?'],
+    explanation: 'Small idempotent batches with a durable cursor lose at most one batch and never double-apply a row. One giant transaction holds locks for minutes and throws away an hour of work on a crash; row by row with a restart duplicates everything already done; memory dies with the worker, which is exactly the case to survive.',
+    skills: ['background-jobs'],
+  })),
+  retrieve('background-jobs/foundations/when-to-background', quiz({
+    slug: 'retrieve-import-202',
+    title: 'Where does the import run?',
+    prompt: 'A customer clicks "Import" on a 2-million-row file. What should the HTTP request do?',
+    options: [
+      'Parse and insert every row before responding, so the customer sees the final counts immediately',
+      'Answer 202 with an import id; a background worker processes the file and reports progress',
+      'Keep the connection open with a streaming response until the last row is written',
+      'Reject files over 10k rows so every import fits inside one request',
+    ],
+    answer: 1,
+    hints: ['How long is 2 million rows at 2,000 per second?'],
+    explanation: 'Seventeen minutes of work does not belong in a request: timeouts, redeploys and retries would all restart it. The request records the import and answers 202 with its id; workers do the chunks, and the client polls or subscribes for progress.',
+    skills: ['background-jobs'],
+  })),
+  estimateEx({
+    slug: 'est-import-minutes',
+    title: 'Estimate the worst-case import',
+    tier: 'core',
+    prompt: 'From the numbers in the lesson: the worst-case file has 2M rows, and one worker upserts about 2,000 rows per second. **Estimate how long that import takes on one worker, in minutes.**',
+    unit: 'minutes',
+    answer: 17,
+    chain: '- 2,000,000 rows / 2,000 rows per second = 1,000 s\n- 1,000 s ≈ 17 minutes',
+    decides: 'Total daily volume fits one worker, but a single big import is long enough to need chunks, checkpoints and per-tenant scheduling: the problem is latency and fairness for one import, not throughput.',
     skills: ['capacity-estimation'],
+  }),
+  diagramEx({
+    slug: 'diagram-import',
+    title: 'Draw the import pipeline',
+    tier: 'core',
+    prompt: 'Draw import with the parts below (not every part belongs). The browser uploads the file straight to object storage, so no server buffers it. The API records the import and enqueues chunks, and no request waits for the import to run. Workers stream chunks from object storage and commit each chunk\'s rows and checkpoint together in the contacts database.',
+    parts: [['web', 'client', 'Browser'], ['api', 'service', 'Import API'], ['files', 'db', 'Object storage'], ['chunks', 'queue', 'Chunk queue'],
+      ['workers', 'worker', 'Import workers'], ['contacts', 'db', 'Contacts DB (rows + checkpoints)'], ['proxy', 'service', 'Upload proxy (buffers the file)']],
+    constraints: [
+      { rule: 'edge', from: 'web', to: 'files', label: 'The browser uploads straight to object storage' },
+      { rule: 'absent', node: 'proxy', label: 'No server buffers the whole file' },
+      { rule: 'edge', from: 'api', to: 'chunks', label: 'The API enqueues chunks instead of importing' },
+      { rule: 'noPath', from: 'api', to: 'workers', mode: 'sync', label: 'No request waits for the import to run' },
+      { rule: 'path', from: 'chunks', to: 'workers', label: 'Workers take chunks from the queue' },
+      { rule: 'edge', from: 'workers', to: 'files', label: 'Workers stream the file from object storage' },
+      { rule: 'edge', from: 'workers', to: 'contacts', label: 'Workers commit rows and checkpoints to the contacts database' },
+      { rule: 'acyclicSync' },
+    ],
+    reference: { elements: ['web', 'api', 'files', 'chunks', 'workers', 'contacts'], flows: [
+      ['web', 'api', 'sync', 'start import, get a signed URL'], ['web', 'files', 'sync', 'PUT the file (signed URL)'],
+      ['api', 'chunks', 'async', 'enqueue chunks'], ['chunks', 'workers', 'async', 'next chunk, fair per tenant'],
+      ['workers', 'files', 'sync', 'read a byte range'], ['workers', 'contacts', 'sync', 'upsert rows + checkpoint in one transaction']] },
+    hints: ['Where does a 2 GB file go first, and who is allowed to wait for it?'],
+    explanation: 'Signed-URL uploads keep 2 GB files off the API servers. The API only records the import and enqueues chunks, so the request returns at once with an import id. Each worker reads a byte range, upserts by external id, and writes the chunk checkpoint in the same transaction, which is what makes a crash resume without gaps or double-applied rows.',
+    skills: ['system-design', 'background-jobs'],
   }),
   fnEx({
     slug: 'plan-chunks',
@@ -283,6 +371,7 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
     explanation: 'Resume state is derived entirely from durable checkpoints, never from worker memory, so any worker can pick up any import. Out-of-order completion is normal with parallel chunk workers: chunk 3 can be done while 2 is not, so "the last finished chunk" is the wrong cursor.',
     skills: ['background-jobs', 'idempotency'],
     reviewOf: ref(M, 'import-answer', 'resumable-import'),
+    tier: 'core',
   }),
   outputEx({
     slug: 'output-reupload',
@@ -332,7 +421,7 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
     difficulty: 2,
     prompt: 'Interviewer: "A worker dies at row 1.2M of a 2M-row import. What happens?" Which answer is the senior one?',
     options: [
-      'The open chunk rolls back; its checkpoint never committed; a new worker resumes there and counts stay exact.',
+      'The open chunk rolls back with its checkpoint; another worker resumes there; counts stay exact.',
       'We restart the whole import from row 0; upserts by external id keep the data correct, so it simply takes longer.',
       'Rows stream through an exactly-once message broker into a distributed database, so a crash loses nothing.',
       'The import runs in one transaction for the whole file, so the crash rolls everything back and it is clean.',
@@ -389,7 +478,7 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
       ['senior-export-snapshot', 'Senior bar: Pins exports to an as-of point with keyset pagination and delivers via an expiring link.'],
     ]),
     hints: ['Name the unit of work early; everything else hangs off it.'],
-    explanation: 'Strong answers pick the chunk as the unit of atomicity, recovery and scheduling, and show the checkpoint living in the same transaction as the rows. The senior items are exactly the places where a design that "uses upserts" still gets counts, fairness or export consistency wrong.' + BAR,
+    explanation: 'Strong answers pick the chunk as the unit of atomicity, recovery and scheduling, and show the checkpoint living in the same transaction as the rows. The senior items are exactly the places where a design that "uses upserts" still gets counts, fairness or export consistency wrong.' + BAR + REVEAL_ANSWER,
     skills: ['system-design', 'background-jobs'],
   }),
   codeEx({
@@ -444,14 +533,45 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
     explanation: 'Real SQLite makes the guarantee concrete: the crash in chunk 1 leaves no trace of its first rows because they were inside the rolled-back transaction, and the resume skips chunk 0 by its checkpoint. Because the report sums checkpoints rather than counting in memory, the resumed import reports 8 created, exactly like the uninterrupted one, and a re-upload is all "unchanged". This merges the idempotent chunk writer and the resume logic into the one mechanism the case depends on.',
     skills: ['sql-transactions', 'idempotency'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-import-checkpoint',
+    title: 'Explain it back: the checkpoint and its rows',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why is each chunk\'s checkpoint written in the same transaction as the chunk\'s rows, and what happens when a worker dies mid-chunk?',
+    solution: 'The checkpoint is the resume cursor, so it must commit exactly when the rows commit: then a chunk is either fully applied and marked done, or neither. A worker that dies mid-chunk rolls back both, and the next worker redoes only that chunk, so nothing is skipped or applied twice.',
+    rubric: rubric([
+      ['same-tx', 'Commits the rows and the checkpoint together in one transaction.'],
+      ['crash', 'Says a mid-chunk crash rolls back both and only that chunk is redone.'],
+      ['why', 'Gives the why: this is what makes a reliable import resume without gaps or duplicates.'],
+    ]),
+    hints: ['What goes wrong if the checkpoint commits first, or last in a separate transaction?'],
+    explanation: 'A checkpoint written before the rows can skip a chunk; one written after, separately, can redo a committed chunk. Same transaction removes both windows, and upserts by external id make a redone chunk harmless anyway.',
+    skills: ['background-jobs', 'idempotency'],
+  }),
+]), ['retrieve-import-batches', 'clarify-import', 'retrieve-import-202', 'est-import-minutes', 'diagram-import', 'plan-chunks', 'resume-from', 'output-reupload', 'quiz-import-clarify', 'match-import-parts', 'quiz-import-senior', 'parsons-chunk-tx', 'written-import-mock', 'worked-import-answer', 'explain-import-checkpoint', 'card-import-checkpoint', 'resumable-import']);
 
 // ---------- Lesson B ----------
 
-const importDeepDive = lesson('import-deep-dive', 'Bulk import: deep dive and follow-up gauntlet', `
+const importDeepDive = arrange(lesson('import-deep-dive', 'Bulk import: deep dive and follow-up gauntlet', `
 ## After the 45 minutes
 
-The import pipeline is on the board (Lesson A). The interviewer now asks what "matching" really means, how a customer undoes a bad import, how progress is reported, and how exports stay consistent. Exports are deliberately an answer-shape topic here: course 32's \`run-export-job\` and \`export-chunk\` drills already built the mechanism.
+If you have not yet run this case timed, do it first in the [mock interview](/mock): this lesson drills the seams that round probes.
+
+The import pipeline is on the board (Lesson A). The interviewer now asks what "matching" really means, how a customer undoes a bad import, how progress is reported, and how exports stay consistent. Exports are deliberately an answer-shape topic here: the mechanism is a background job that reads at a fixed as-of point with keyset pagination.
+
+**Recap.** One tenant must not take every worker: bound concurrency per worker and per tenant ([concurrency limits](/lesson/background-jobs/queues-workers/concurrency-limits)), and watch the age of the oldest job, because age, not depth, says users are waiting ([job observability](/lesson/background-jobs/outbox-observability/job-observability)). The first two items retrieve both before the fairness follow-up.
+
+### From the answer, worked: the chunk transaction
+
+\`\`\`js
+db.exec('BEGIN');
+for (const r of chunk) upsert(db, r);                 // 1. idempotent by external id
+db.prepare('INSERT INTO import_checkpoints VALUES (?, ?, ?)').run(importId, i, counts); // 2.
+db.exec('COMMIT');                                     // 3. rows and checkpoint together
+\`\`\`
+
+Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2 records that this chunk is done *inside the same transaction* as its rows. Line 3 commits both or neither: if the worker dies before \`COMMIT\`, the chunk's rows and its checkpoint vanish together, so the restart redoes exactly that chunk. If the checkpoint were written after the commit, a crash in between would leave rows without a checkpoint and the counts would be wrong on resume.
 
 ### Deep dive 1: create, update, or skip
 
@@ -477,22 +597,6 @@ undoPlan(log, { c1: { phone: '111' }, c2: { phone: '555' } });
 \`\`\`
 
 Walking backwards, \`c2\` comes first: the import set its phone to 999, but someone has since changed it to 555, so restoring 222 would destroy their edit: conflict. \`c1\` still holds exactly what the import created, so it is deleted.
-
-### Mid vs senior
-
-| a mid answer says | a senior answer adds |
-|---|---|
-| "upsert by email" | mode (add / update / upsert) and a blank-cell policy, chosen by the customer per import |
-| "we can delete the imported rows" | a per-import change log; reverse only unmodified rows; list conflicts |
-| "exports read the table" | an as-of snapshot with keyset paging, and an expiring link (course 32) |
-| "error report CSV" | error reports contain PII: same retention and access rules as the data |
-
-### Common mistakes
-
-- Treating blank cells as "clear this field" and wiping data customers never meant to touch.
-- Undo that deletes every row the import touched, including ones edited since.
-- OFFSET-paginated exports that skip or duplicate rows as data changes.
-- Error-report files kept forever in a public-ish bucket.
 `, [
   quiz({
     slug: 'quiz-import-fairness-senior',
@@ -500,7 +604,7 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     difficulty: 2,
     prompt: 'Interviewer: "One tenant starts a 2M-row import and every other tenant\'s small import is stuck behind it. Fix it." Which answer is the senior one?',
     options: [
-      'Schedule chunks, not imports: a per-tenant chunk cap and round-robin across tenants, as courses 31 and 40 built.',
+      'Schedule chunks, not imports: a per-tenant cap and round-robin across tenants.',
       'Autoscale more workers onto the shared FIFO queue until the big import finishes fast enough not to block anyone else.',
       'Give each tenant a dedicated worker cluster and database so one tenant can never affect another.',
       'Reject any import larger than 100k rows and ask customers to split their files into smaller pieces.',
@@ -523,13 +627,13 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     steps: [
       { text: 'Existing contact c7: `{ email: "ana@x.test", phone: "555-0100", title: "CTO" }`. The CSV row for c7: `{ email: "ana@x.test", phone: "", title: "CEO" }`. The import mode is upsert.',
         question: 'With the common default blank-cell policy, what changes?',
-        options: ['Only the title; the blank phone keeps the existing value', 'The title, and the phone is cleared', 'Nothing, because the email matches'], answer: 0 },
+        options: ['Only the title; the phone is kept', 'The title, and the phone is cleared to match the blank cell', 'Nothing, because the email matches'], answer: 0 },
       { text: 'Blank means *keep* by default, so only `title` changes. A customer who really wants to clear phones chooses the *clear* policy explicitly in the import screen. The decision for each row is `update` with `fields: ["title"]`, and that field list goes into the change log.',
         question: 'Now the mode is add-only. What happens to c7?',
         options: ['It is skipped as already existing', 'It is updated anyway', 'A second c7 is created'], answer: 0 },
       { text: 'Add-only skips existing rows (reason `exists`) and update-only skips unknown ones (reason `not-found`). Both skip reasons go to the import report, so the customer can see why 3,000 rows did nothing.',
         question: 'Where should the matching mode and blank policy be stored?',
-        options: ['On the import record, so a resumed or audited import uses the same rules', 'In the worker\'s environment variables', 'Nowhere; they are applied in the browser'], answer: 0 },
+        options: ['On the import record, so a resume uses the same rules', 'In the worker\'s environment variables, read at start-up', 'Nowhere; they are applied in the browser'], answer: 0 },
       { text: 'The mode lives on the `imports` row next to the column mapping, so resume, undo and support all see the same rules the import ran with. This is the same pinning idea as the approval engine pinning a workflow version (case 6).' },
     ],
     hints: ['"Upsert" is three product decisions in a trench coat.'],
@@ -553,6 +657,7 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     hints: ['Handle the missing-contact cases first, then add-only, then the field comparison.'],
     explanation: 'The decision is pure and per row, so it runs inside the chunk transaction and its `fields` list feeds the change log for undo. With the default *keep* policy, the blank phone in the first case does not wipe the stored number; the *clear* policy turns the same row into a two-field update.',
     skills: ['crud-validation', 'data-transformation'],
+    tier: 'core',
   }),
   fnEx({
     slug: 'undo-plan',
@@ -581,6 +686,8 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
       [[{ at: 1000, rowsDone: 500 }], 1000],
       [[{ at: 0, rowsDone: 900 }, { at: 10000, rowsDone: 900 }], 1000],
       [[{ at: 0, rowsDone: 0 }, { at: 5000, rowsDone: 1000 }], 1000],
+      [[{ at: 0, rowsDone: 0 }, { at: 500, rowsDone: 1000 }], 3000],
+      [[{ at: 0, rowsDone: 0 }, { at: 4000, rowsDone: 2 }], 10],
     ]),
     starter: S('importEta(samples, totalRows)'),
     solution: SOL_ETA,
@@ -660,7 +767,7 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     title: 'A 20 GB upload',
     prompt: 'A customer uploads a 20 GB CSV, ten times the largest file you planned for. Which part of the design must change?',
     options: [
-      'Mostly limits and estimates: uploads already land in object storage and parsing streams in chunks',
+      'Mostly limits: uploads already go to object storage and parsing streams',
       'The API servers need much more memory and disk to buffer the whole upload before handing it to a worker',
       'The whole import must now run in one transaction',
       'The file must be loaded into the database before parsing',
@@ -685,7 +792,7 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
       ['senior-replica-resume', 'Senior bar: Moves the read off the primary and checkpoints the cursor so the export resumes.'],
     ]),
     hints: ['A page boundary should be a value, not a position.'],
-    explanation: 'The export follow-up tests whether you can explain an anomaly from first principles and then fix both its cause (OFFSET) and the deeper consistency issue (no single point in time). The mechanism is course 32\'s; the answer here is the shape.' + BAR,
+    explanation: 'The export follow-up tests whether you can explain an anomaly from first principles and then fix both its cause (OFFSET) and the deeper consistency issue (no single point in time). The mechanism is course 32\'s; the answer here is the shape.' + BAR + REVEAL_DEEP,
     skills: ['pagination', 'consistency'],
     reviewOf: ref(M, 'import-deep-dive', 'written-import-undo'),
   }),
@@ -711,6 +818,73 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     explanation: 'This follow-up rewards designing for reversibility: a change log, conflict-aware reversal, and an undo that is itself a safe job. Senior answers also think about the cost of keeping that history (PII, storage) and about preventing the incident with a preview.' + BAR,
     skills: ['senior-signals', 'data-lifecycle'],
   }),
-]);
+  retrieve('background-jobs/queues-workers/bounded-fair-concurrency', quiz({
+    slug: 'retrieve-import-fair',
+    title: 'One tenant, every worker',
+    tier: 'core',
+    prompt: 'One tenant starts a 2-million-row import and its 400 chunks fill the shared queue. Thirty other tenants have small imports waiting. What keeps their wait short?',
+    options: [
+      'Add workers until the queue drains, since more capacity always clears a backlog',
+      'A cap on in-flight chunks per tenant, with workers taking chunks round-robin across tenants',
+      'Process the queue strictly in arrival order, so every tenant is treated the same',
+      'Pause the big import at night',
+    ],
+    answer: 1,
+    hints: ['Fair to whom: the first arrival, or every tenant?'],
+    explanation: 'FIFO is "fair" to the first arrival and unfair to everyone behind it. A per-tenant cap bounds how many workers one tenant holds, and round-robin across tenants means a small import waits for at most one chunk per busy tenant. Autoscaling helps throughput but still serves the backlog first.',
+    skills: ['background-jobs'],
+  })),
+  retrieve('background-jobs/outbox-observability/watch-oldest-age', quiz({
+    slug: 'retrieve-import-age',
+    title: 'Which number pages someone?',
+    prompt: 'The import queue holds 2,000 chunks at 09:00 on a normal Monday. Which signal tells you customers are actually waiting too long?',
+    options: [
+      'Queue depth above 1,000 chunks',
+      'The age of the oldest queued chunk, per tenant, against a stated bound',
+      'Worker CPU above 80% for five minutes',
+      'The number of imports started in the last hour, compared with the same hour last week',
+    ],
+    answer: 1,
+    hints: ['A deep queue that drains fast is fine; which number says it is not draining?'],
+    explanation: 'Depth says how much work exists, not how long anyone waits: 2,000 chunks that drain in two minutes are fine. The age of the oldest chunk (per tenant, so one whale does not hide a starved small tenant) is the symptom a customer feels.',
+    skills: ['observability'],
+  })),
+  retrieve('design-follow-ups/failure/recovery-causes-outages', stepsEx({
+    slug: 'followups-import',
+    title: 'Three follow-ups: failure, scale, change',
+    prompt: 'Three follow-ups in the course 61 structures. Predict the strong first move for each.',
+    steps: [
+      { text: '**Follow-up 1, failure.** "The contacts database fails over at 10:00 while 40 imports are running. What happens when it is back?"',
+        question: 'What is the risk on recovery?',
+        options: ['Every worker retries at once', 'Imports lose rows that were committed before the failover, so customers must upload again', 'Nothing; chunks are idempotent'], answer: 0 },
+      { text: 'Chunks are idempotent, so correctness is fine; the danger is the recovery itself. Forty imports times several workers retrying at once is a thundering herd on a cold database. Retry with jitter, resume at a reduced per-tenant cap, and ramp up. **Follow-up 2, scale.** "Customers now upload 20 GB files." ',
+        question: 'What changes first?',
+        options: ['Limits and estimates; the pipeline already streams', 'The API servers need far more memory and disk to buffer each upload before a worker sees it', 'The whole import must run in one transaction'], answer: 0 },
+      { text: 'Uploads already go straight to object storage and workers read byte ranges, so the design holds; what changes is the per-file limit, the progress estimate, and how long a chunk may hold a lock. **Follow-up 3, change.** "Product wants imports to also update deals, not just contacts."',
+        question: 'What makes that safe to ship?',
+        options: ['A per-entity mapping, one natural key per entity, and a dry run', 'One shared import table for every entity type, with a JSON column for whatever fields arrive', 'Turning it on for everyone at once'], answer: 0 },
+      { text: 'Each entity needs its own natural key (deals by external deal id) and its own upsert rules; ship it behind a flag with a dry-run report first, so a customer sees "would create 120, update 40" before anything is written.' },
+    ],
+    hints: ['Recovery is its own load, the pipeline already streams, and every entity needs a key.'],
+    explanation: 'Failure answers include the recovery spike, scale answers say which limits move, and change answers ship behind a dry run. The [mock interview](/mock) injects follow-ups like these mid-answer.',
+    skills: ['system-design', 'senior-signals'],
+  })),
+  writtenEx({
+    slug: 'explain-import-export',
+    title: 'Explain it back: consistent exports',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: customers keep editing contacts while a 5M-row export runs. How does the export stay a consistent picture, and why not OFFSET pagination?',
+    solution: 'Pin one as-of point (a snapshot transaction or an updated_at cutoff with versions) and page by keyset on a stable key, so every row appears once as it was at that point. OFFSET shifts under concurrent inserts and deletes, which is how an export ends up with rows twice or missing.',
+    rubric: rubric([
+      ['as-of', 'Reads at one fixed as-of point (snapshot or cutoff).'],
+      ['keyset', 'Pages with keyset pagination on a stable key.'],
+      ['why', 'Gives the why: without it, an export taken during edits mixes states (duplicates or gaps).'],
+    ]),
+    hints: ['Two problems: which version of each row, and which rows.'],
+    explanation: 'The as-of point fixes *which version* of each row you export; keyset paging fixes *which rows*, because a key cursor does not move when other rows are inserted or deleted. The job then streams to object storage and notifies with a signed link.',
+    skills: ['sql-pagination'],
+  }),
+]), ['retrieve-import-fair', 'retrieve-import-age', 'quiz-import-fairness-senior', 'worked-import-deep-dive', 'upsert-decision', 'undo-plan', 'import-eta', 'output-undo-order', 'spot-resume-last-chunk', 'fill-upsert-sql', 'match-import-gauntlet', 'followups-import', 'quiz-twenty-gb', 'written-import-export', 'written-import-undo', 'explain-import-export', 'card-export-snapshot']);
 
 export default module_(M, 'Case 4: Bulk Import & Export', [importAnswer, importDeepDive]);

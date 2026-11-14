@@ -1,6 +1,9 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import testWritingDrills from './test-writing.mjs';
 import systemsViewLesson from './systems-view.mjs';
+import awaitPitfallsLesson from './await-pitfalls.mjs';
+import cancellationLesson from './cancellation.mjs';
+import { withExplain } from './explain.mjs';
 
 // ---------- Lesson: parallel-vs-sequential ----------
 
@@ -42,10 +45,10 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-all-order',
       prompt: '`Promise.all([slow, fast])` where `slow` takes 30ms and `fast` is already fulfilled. What is the result array?',
       options: [
-        '`[fastValue, slowValue]` — completion order',
-        '`[slowValue, fastValue]` — input order, always',
-        'Whichever order the event loop picks',
-        'Only the fast value',
+        '`[fastValue, slowValue]`: finish order',
+        '`[slowValue, fastValue]`: input order',
+        'Random: the event loop picks',
+        'Only `[fastValue]`',
       ],
       answer: 1,
       explanation:
@@ -69,9 +72,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-when-sequential',
       prompt: 'Which situation REQUIRES awaiting sequentially instead of using Promise.all?',
       options: [
-        'Fetching 10 user profiles by id',
-        'Each request needs data from the previous response (step 2 depends on step 1)',
-        'The operations return different types',
+        'Fetching 10 user profiles whose ids you already have',
+        'Step 2 needs data from step 1\'s response',
+        'The calls return different types',
         'There are more than 5 promises',
       ],
       answer: 1,
@@ -81,7 +84,12 @@ Choose **sequential** when each step needs the previous step's result, or when a
     quiz({
       slug: 'quiz-all-empty',
       prompt: 'What does `await Promise.all([])` evaluate to?',
-      options: ['It hangs forever', '`[]` — fulfilled immediately', '`undefined`', 'It throws a RangeError'],
+      options: [
+        'It hangs',
+        '`[]`, immediately',
+        '`undefined`',
+        'A RangeError',
+      ],
       answer: 1,
       explanation:
         '"Every element fulfilled" is vacuously true for an empty array, so Promise.all([]) fulfills at once with []. This makes code like Promise.all(items.map(f)) safe without special-casing empty input.',
@@ -90,10 +98,10 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-all-values',
       prompt: 'Is `Promise.all([fetchA(), 42, "hi"])` valid?',
       options: [
-        'No — every element must be a promise',
-        'Yes — non-promise values are treated as already fulfilled and appear as-is in the result array',
-        'Yes, but the values are dropped',
-        'Only if the values come last',
+        'No: every element must be a promise, or Promise.all rejects with a TypeError',
+        'Yes: plain values count as already fulfilled',
+        'Yes, but the plain values are dropped from the result array',
+        'Only at the end',
       ],
       answer: 1,
       explanation:
@@ -103,10 +111,10 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-map-async',
       prompt: 'What does `items.map(async (x) => x * 2)` return?',
       options: [
-        'An array of doubled numbers',
-        'An array of PROMISES (each async call returns one) — you still need Promise.all to get the values',
-        'A single promise of the array',
-        'A syntax error',
+        'An array of doubled numbers, because map waits for each callback',
+        'An array of promises; you still need Promise.all',
+        'A single promise of the whole array, which can be awaited directly',
+        'A syntax error, because map does not accept an async callback',
       ],
       answer: 1,
       explanation:
@@ -116,10 +124,10 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-all-duration',
       prompt: 'Three independent 100ms operations. Roughly how long do the sequential (await each) and parallel (Promise.all) versions take?',
       options: [
-        'Both ~100ms',
-        'Both ~300ms',
-        'Sequential ~300ms (sum of delays); parallel ~100ms (the slowest one)',
-        'Sequential ~100ms; parallel ~300ms',
+        'Both about 100 ms, because each operation is async',
+        'Both about 300 ms, because the thread runs one operation at a time',
+        'Sequential ~300 ms (the sum), parallel ~100 ms',
+        'Sequential about 100 ms; parallel about 300 ms, because it adds overhead',
       ],
       answer: 2,
       explanation:
@@ -578,10 +586,10 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-try-await',
       prompt: 'When does `try/catch` catch a promise rejection?',
       options: [
-        'Whenever the promise was created inside the try block',
-        'Only when the rejecting promise is AWAITED inside the try block',
-        'Never — promises require .catch',
-        'Only for Error instances',
+        'Whenever the promise is created inside the try',
+        'Only when the rejecting promise is awaited inside the try',
+        'Never: only `.catch` can handle a rejection',
+        'Only for Error instances, not strings',
       ],
       answer: 1,
       explanation:
@@ -593,10 +601,10 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       prompt:
         'Inside `try { const p = mightReject(); doSync(); } catch (e) { ... }` the promise `p` rejects AFTER the block exits. What catches it?',
       options: [
-        'The catch block, retroactively',
-        'Nothing here — it becomes an unhandled rejection unless something later attaches await/catch',
-        'doSync()',
-        'It is automatically retried',
+        'The catch block, retroactively, as soon as the promise rejects',
+        'Nothing: it becomes an unhandled rejection',
+        '`doSync()`, as its argument',
+        'It is retried once',
       ],
       answer: 1,
       explanation:
@@ -606,10 +614,10 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-allsettled-never-rejects',
       prompt: 'Can `Promise.allSettled(promises)` reject?',
       options: [
-        'Yes, if every input rejects',
-        'No — it always fulfills, with a status record per input',
-        'Yes, on the first rejection like Promise.all',
-        'Only with non-Error reasons',
+        'Yes, if every input rejects, with an AggregateError of all reasons',
+        'No: it always fulfills, with one record per input',
+        'Yes, on the first rejection, exactly as Promise.all does',
+        'Only for strings',
       ],
       answer: 1,
       explanation:
@@ -619,10 +627,10 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-allsettled-shape',
       prompt: 'What are the exact record shapes `Promise.allSettled` produces?',
       options: [
-        '`{ ok: true/false, data }`',
-        "`{ status: 'fulfilled', value }` or `{ status: 'rejected', reason }`",
-        "`{ state: 'done', result }`",
-        'Just the values, with nulls for failures',
+        '`{ ok: true, data }` or `{ ok: false, error }` for each input',
+        '`{ status: \'fulfilled\', value }` / `{ status: \'rejected\', reason }`',
+        '`{ state: \'done\', result }` for every input, whether it failed or not',
+        'Just the values in order, with `null` in the slots of failed inputs',
       ],
       answer: 1,
       explanation:
@@ -633,10 +641,10 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       skills: ['error-handling'],
       prompt: 'What is wrong with `catch (err) { }` (an empty catch) around an awaited call?',
       options: [
-        'It is a syntax error',
-        'The failure is silently swallowed — callers proceed with undefined data and the bug surfaces far away, with no trace',
-        'It re-throws automatically',
-        'Nothing — empty catch is best practice',
+        'It is a syntax error: a catch block must contain at least one statement',
+        'The failure is hidden; callers carry on with `undefined`',
+        'It re-throws automatically once the empty catch block has finished',
+        'Nothing: an empty catch is the recommended way to ignore expected errors',
       ],
       answer: 1,
       explanation:
@@ -646,9 +654,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-finally-cleanup',
       prompt: 'You must release a lock whether an awaited operation succeeds or fails. Where does the release go?',
       options: [
-        'After the try/catch — it always runs anyway',
-        'In a `finally` block — it runs on success, on caught errors, AND on re-thrown ones',
-        'In the catch block',
+        'After the try/catch, because code there always runs anyway',
+        'In `finally`: it runs on success, catch and rethrow',
+        'In the catch block, since cleanup is only needed when something failed',
         'Before the try',
       ],
       answer: 1,
@@ -659,10 +667,10 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-catch-placement',
       prompt: 'Where should a try/catch for an awaited call generally live?',
       options: [
-        'As close to the await as possible, always',
-        'At the layer that can actually DO something about the failure — retry, fall back, or report; layers that cannot should let it propagate',
-        'In every function, around every await',
-        'Only at the program entry point',
+        'As close to each await as possible, so no error can travel upward',
+        'Where the code can act on it: retry, fall back or report',
+        'In every function, wrapped around every await, to log each error once',
+        'Only at the program entry point, so every error ends up in one place',
       ],
       answer: 1,
       explanation:
@@ -1137,8 +1145,8 @@ Under the hood these are small loops over "attach a handler to each input" — e
       slug: 'quiz-race-first-settled',
       prompt: '`Promise.race([a, b])` — `a` REJECTS after 5ms, `b` fulfills after 20ms. What happens?',
       options: [
-        "Fulfills with b's value — race waits for a success",
-        "Rejects at ~5ms with a's error — the first SETTLEMENT wins, fulfilled or rejected",
+        'Fulfills with b\'s value, because race waits for the first success',
+        'Rejects at ~5 ms with a\'s error',
         'Fulfills with both',
         'Stays pending',
       ],
@@ -1150,10 +1158,10 @@ Under the hood these are small loops over "attach a handler to each input" — e
       slug: 'quiz-any-aggregate',
       prompt: 'When does `Promise.any(promises)` reject, and with what?',
       options: [
-        'On the first rejection, with that error',
-        'Only when EVERY input rejects — with an AggregateError whose .errors lists all reasons',
-        'Never',
-        'After a 30s timeout',
+        'On the first rejection, with that error, just as Promise.all does',
+        'Only when every input rejects, with an AggregateError',
+        'Never: Promise.any waits until some input fulfills, however long it takes',
+        'After 30 s',
       ],
       answer: 1,
       explanation:
@@ -1177,9 +1185,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
       slug: 'quiz-race-empty',
       prompt: 'What does `Promise.race([])` do?',
       options: [
-        'Fulfills with undefined',
-        'Rejects with a RangeError',
-        'Stays pending FOREVER — there is no input that could ever settle it',
+        'Undefined, at once',
+        'Rejects: RangeError',
+        'Stays pending forever',
         'Fulfills with []',
       ],
       answer: 2,
@@ -1190,9 +1198,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
       slug: 'quiz-losers-keep-running',
       prompt: 'After `Promise.race([slowQuery, timeout])` rejects via the timeout, what happens to `slowQuery`?',
       options: [
-        'It is cancelled automatically',
-        'It keeps running to completion — race only stopped WAITING for it; its eventual result is ignored',
-        'It rejects too',
+        'It is cancelled automatically as soon as another input settles',
+        'It keeps running; race just stops waiting for it',
+        'It rejects too, with an error saying that it lost the race',
         'It restarts',
       ],
       answer: 1,
@@ -1537,7 +1545,7 @@ function withTimeout(promise, ms) {
 }
 \`\`\`
 
-If the work settles first, you get its result; if the deadline fires first, the race rejects. (The losing side keeps running — race never cancels.)
+If the work settles first, you get its result; if the deadline fires first, the race rejects. (The losing side keeps running — race never cancels. The **Cancellation** lesson fixes that with \`AbortSignal\`.)
 
 ### retry — try again on failure
 
@@ -1567,10 +1575,10 @@ The parameter is a **function**, not a promise — a settled promise can never u
       slug: 'quiz-delay-impl',
       prompt: 'What is the standard implementation of `delay(ms)`?',
       options: [
-        '`() => setTimeout(ms)`',
-        '`new Promise((resolve) => setTimeout(resolve, ms))` — resolve itself is the timer callback',
+        '`() => setTimeout(ms)`, which returns the timer for the caller to await',
+        '`new Promise((resolve) => setTimeout(resolve, ms))`',
+        '`async () => { await setTimeout(ms); }`, which waits for the timer',
         '`Promise.resolve(ms)`',
-        '`await setTimeout(ms)`',
       ],
       answer: 1,
       explanation:
@@ -1580,10 +1588,10 @@ The parameter is a **function**, not a promise — a settled promise can never u
       slug: 'quiz-retry-fn-not-promise',
       prompt: 'Why must retry take a FUNCTION `fn` rather than a promise?',
       options: [
-        'Functions are smaller than promises',
-        'A promise settles once and never changes — "retrying" it just re-reads the same failure. Only calling fn() again produces a fresh attempt',
-        'Promises cannot be stored in variables',
-        'So that this can be bound',
+        'Functions use less memory than promises when kept for several attempts',
+        'A settled promise replays its failure; only fn() starts a new attempt',
+        'Promises cannot be stored in variables or passed between functions',
+        'So that `this` can be bound to the retry helper on each attempt',
       ],
       answer: 1,
       explanation:
@@ -1593,10 +1601,10 @@ The parameter is a **function**, not a promise — a settled promise can never u
       slug: 'quiz-race-timeout',
       prompt: 'Why is `Promise.race` the right tool for a timeout wrapper?',
       options: [
-        'It cancels the slow operation',
-        'Racing the work against a delayed REJECTION means whichever finishes first decides the outcome — result if fast enough, timeout error if not',
-        'It makes the operation faster',
-        'It retries until the deadline',
+        'It cancels the slow operation as soon as the deadline promise wins',
+        'The first to settle wins: the result, or the timeout\'s rejection',
+        'It makes the slow operation faster by giving it a higher priority',
+        'It retries the operation in a loop until the deadline has passed',
       ],
       answer: 1,
       explanation:
@@ -1605,7 +1613,12 @@ The parameter is a **function**, not a promise — a settled promise can never u
     quiz({
       slug: 'quiz-delay-value',
       prompt: 'What does `await delay(50)` evaluate to (with the standard implementation)?',
-      options: ['50', '`undefined` — resolve is called with no arguments', 'A timer id', "'done'"],
+      options: [
+        '50',
+        '`undefined`',
+        'A timer id',
+        '\'done\'',
+      ],
       answer: 1,
       explanation:
         'setTimeout invokes resolve with no meaningful argument, so the promise fulfills with undefined. delay is used purely for its timing side effect; wrap it (delayValue) when you want a value to arrive late.',
@@ -1614,10 +1627,10 @@ The parameter is a **function**, not a promise — a settled promise can never u
       slug: 'quiz-sequential-mapper',
       prompt: 'When is a SEQUENTIAL mapper (one item at a time) the right choice over Promise.all?',
       options: [
-        'Never — parallel is always better',
-        'When the target forbids or throttles concurrent access (rate-limited API, single DB connection, operations with ordering side effects)',
-        'When the array is empty',
-        'When items are strings',
+        'Never: parallel is always faster and so is always the better choice',
+        'When the target cannot take concurrent calls, or order matters',
+        'When the array is empty, so that Promise.all is not called with nothing',
+        'When the items are strings, because they cannot be processed in parallel',
       ],
       answer: 1,
       explanation:
@@ -1707,6 +1720,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'with-timeout',
+          tier: 'core',
           skills: ['async-control-flow', 'error-handling'],
           title: 'Timeout wrapper',
           prompt: "Export `withTimeout(promise, ms)`: fulfill with the promise's value if it settles within `ms` milliseconds; otherwise reject with `new Error('timed out')`. Use Promise.race.",
@@ -1750,6 +1764,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         },
         {
           slug: 'retry-util',
+          tier: 'core',
           skills: ['async-control-flow', 'error-handling'],
           title: 'retry(fn, attempts)',
           prompt:
@@ -1877,6 +1892,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
       (p) =>
         codeEx({
           slug: p.slug,
+          tier: p.tier,
           skills: p.skills,
           reviewOf: p.reviewOf,
           title: p.title,
@@ -1917,6 +1933,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
         { name: 'recovers after waits', code: "assert.equal(typeof mod.retryWithDelay, 'function', 'export retryWithDelay'); let calls = 0; const flaky = async () => { calls += 1; if (calls < 3) throw new Error('flake'); return 'ok'; }; assert.equal(await mod.retryWithDelay(flaky, 5, 2), 'ok'); assert.equal(calls, 3);" },
         { name: 'exhausts attempts → last error', code: "let calls = 0; const broken = async () => { calls += 1; throw new Error('err ' + calls); }; await assert.rejects(mod.retryWithDelay(broken, 2, 2), /err 2/); assert.equal(calls, 2);" },
         { name: 'immediate success, no waiting needed', code: "assert.equal(await mod.retryWithDelay(async () => 'fast', 3, 50), 'fast');" },
+        { name: 'waits between attempts, never before the first or after the last', code: "const events = []; const real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => { events.push('wait ' + ms); return real(() => { events.push('woke'); fn(...rest); }, ms); }; try { await assert.rejects(mod.retryWithDelay(async () => { events.push('call'); throw new Error('down'); }, 3, 7)); } finally { globalThis.setTimeout = real; } assert.deepStrictEqual(events, ['call', 'wait 7', 'woke', 'call', 'wait 7', 'woke', 'call']);" },
       ],
       hints: [
         'Compose retry with delay: `if (i > 0) await delay(ms)` at the top of the loop.',
@@ -1961,7 +1978,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
       `,
       tests: [
         { name: 'recovers from transient failures', code: "assert.equal(typeof mod.retryBroken, 'function', 'export retryBroken'); let calls = 0; const flaky = async () => { calls += 1; if (calls < 2) throw new Error('flake'); return 'ok'; }; assert.equal(await mod.retryBroken(flaky, 3), 'ok'); assert.equal(calls, 2, 'fn must be called fresh per attempt');" },
-        { name: 'still throws when truly broken', code: "await assert.rejects(mod.retryBroken(async () => { throw new Error('always'); }, 2), /always/);" },
+        { name: 'still throws when truly broken, after exactly `attempts` calls', code: "let calls = 0; await assert.rejects(mod.retryBroken(async () => { calls += 1; throw new Error('always'); }, 2), /always/); assert.equal(calls, 2, 'two attempts means two calls');" },
       ],
       hints: [
         'How many times does fn actually RUN in the starter? Count the fn() calls.',
@@ -2018,10 +2035,12 @@ The parameter is a **function**, not a promise — a settled promise can never u
 );
 
 export default module_('patterns', 'Async Patterns', [
-  parallelLesson,
-  errorHandlingLesson,
-  combinatorsLesson,
+  withExplain(parallelLesson),
+  withExplain(errorHandlingLesson),
+  withExplain(awaitPitfallsLesson),
+  withExplain(combinatorsLesson),
   // write-the-test drills close out the utilities lesson
-  { ...utilitiesLesson, exercises: [...utilitiesLesson.exercises, ...testWritingDrills] },
+  withExplain({ ...utilitiesLesson, exercises: [...utilitiesLesson.exercises, ...testWritingDrills] }),
+  withExplain(cancellationLesson),
   systemsViewLesson,
 ]);

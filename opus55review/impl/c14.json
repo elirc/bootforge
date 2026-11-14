@@ -1,0 +1,125 @@
+{
+  "meta": {
+    "courses": {
+      "ship-it-concepts": {
+        "summary": "The mental models behind shipping a Node service: git snapshots and refs, merges, rebase, bisect and small pull requests; package.json, semver and lockfiles; npm scripts, strict config and build-once artifacts; module formats, lint in CI and workspaces; Dockerfiles and CI pipelines; health checks, shutdown, rollouts, feature flags and incident logs. The practice is the ship-it project.",
+        "outcomes": [
+          "Explain git as snapshots and movable refs, and recover lost work with the reflog",
+          "Merge by intent, rebase only unshared work, and find a regression with bisect",
+          "Choose dependency sections, semver ranges and release bumps, and install reproducibly with npm ci",
+          "Load config strictly from the environment and promote one artifact through every environment",
+          "Read and fix a Dockerfile and a CI workflow for cache order, signals, secrets and least privilege",
+          "Pick liveness versus readiness checks, a rollout strategy and a flag rollout, and trace an incident through logs"
+        ],
+        "prerequisites": [
+          "node-core",
+          "express-api",
+          "fullstack-crud"
+        ]
+      }
+    },
+    "lessons": {
+      "ship-it-concepts/git-model/snapshots-and-refs": "After this lesson you can describe what a commit records and how branches and HEAD move, and list what a pull request will contain.",
+      "ship-it-concepts/git-model/focused-commits": "After this lesson you can split a messy working tree into small, single-purpose commits with clear messages and nothing that does not belong.",
+      "ship-it-concepts/git-model/reset-and-reflog": "After this lesson you can undo work safely with reset or revert and recover lost work from the reflog.",
+      "ship-it-concepts/git-history/merge-and-conflicts": "After this lesson you can predict whether a merge fast-forwards and resolve a conflict by combining both intents.",
+      "ship-it-concepts/git-history/rebase-and-fixup": "After this lesson you can rebase your own work, fold fixups in with autosquash, and say which history must never be rewritten.",
+      "ship-it-concepts/git-history/bisect": "After this lesson you can find the change that introduced a regression with bisect and say what makes its answer trustworthy.",
+      "ship-it-concepts/git-history/pull-requests": "After this lesson you can read remote-tracking state and open a small pull request that a reviewer can check quickly.",
+      "ship-it-concepts/packages-deps/package-json": "After this lesson you can file each package in the right section so the production install carries only what the server imports.",
+      "ship-it-concepts/packages-deps/semver": "After this lesson you can read caret and tilde ranges, including 0.x, and choose the version bump from what a change breaks for callers.",
+      "ship-it-concepts/packages-deps/lockfiles": "After this lesson you can say what a lockfile pins, why CI installs with npm ci, and what to question in a lockfile diff.",
+      "ship-it-concepts/config-scripts/npm-scripts": "After this lesson you can give a project one set of npm scripts that people, CI and Docker all run, and predict pre and post hooks.",
+      "ship-it-concepts/config-scripts/strict-config": "After this lesson you can write a config loader that reads environment variables strictly, reports every problem at once and refuses to start.",
+      "ship-it-concepts/config-scripts/build-once-promote": "After this lesson you can promote one artifact, identified by its digest, through every environment and fix config without rebuilding.",
+      "ship-it-concepts/modules-quality/module-formats": "After this lesson you can tell whether Node loads a file as an ES module or CommonJS and fix the errors that moving a project to ESM causes.",
+      "ship-it-concepts/modules-quality/lint-and-format": "After this lesson you can write an ESLint flat config and run lint and format checks in CI so they fail instead of fixing.",
+      "ship-it-concepts/modules-quality/workspaces": "After this lesson you can describe how npm workspaces link local packages with one root install and compute which packages a change affects.",
+      "ship-it-concepts/containers-ci/dockerfile-layers": "After this lesson you can read a Dockerfile, predict which steps rebuild, and order layers so code edits keep the install cached.",
+      "ship-it-concepts/containers-ci/well-behaved-images": "After this lesson you can fix a Dockerfile so the image is pinned, small, non-root and free of secrets, and the server can stop cleanly on deploy.",
+      "ship-it-concepts/containers-ci/ci-pipelines": "After this lesson you can find which jobs decide a pipeline's wall time and review a workflow for job order, installs, pinned actions and token scope.",
+      "ship-it-concepts/deploys-ops/health-checks": "After this lesson you can split liveness from readiness, mark dependencies critical or not, and say what the platform does on each failure.",
+      "ship-it-concepts/deploys-ops/graceful-shutdown": "After this lesson you can order a container's shutdown steps and predict which requests finish before the grace period ends.",
+      "ship-it-concepts/deploys-ops/rollouts": "After this lesson you can choose between rolling, blue-green and canary deploys and judge a canary against its baseline.",
+      "ship-it-concepts/deploys-ops/feature-flags": "After this lesson you can release code with a flag, roll it out by a stable hash bucket, and know when to remove it.",
+      "ship-it-concepts/deploys-ops/logs-incidents": "After this lesson you can tie errors to a deploy or flag change through version, request-id and flag fields, and mitigate first."
+    }
+  },
+  "archive": {
+    "git-workflow": {
+      "reason": "Git internals were simulated as plain data and learners never ran git (B-09). The practice now happens in the bf project ship-it, steps 1-5 and 10, with real git in seeded repositories (focused commits and .gitignore, a merge conflict, rebase -i with a fixup, a reflog rescue, bisect plus revert, an annotated release tag). Its mental-model quizzes, spot-the-bug items and worked examples moved to Ship It: concepts (modules git-model and git-history); the commit/merge/cherry-pick simulators were not carried over.",
+      "replacedBy": [
+        "ship-it-concepts"
+      ]
+    },
+    "node-tooling": {
+      "reason": "Its practice was building tools by hand (semver, dotenv and lockfile parsers, a lint engine, module resolvers) rather than using them (B-09). Ship It: concepts keeps its judgement items on package.json sections, semver ranges and bumps (including the 0.x caret), lockfiles and npm ci, npm scripts, strict env config (Boolean(\"false\")), module formats, linting and workspaces; the bf project ship-it, steps 6 and 10, applies them to a real service.",
+      "replacedBy": [
+        "ship-it-concepts"
+      ]
+    },
+    "deployment-ops": {
+      "reason": "Dockerfiles, pipelines and deploys were modeled as in-memory simulations (B-09). The real files are now practised in the bf project ship-it: step 7 (JSON logs, a health check that can fail, graceful SIGTERM shutdown), step 8 (Dockerfile) and step 9 (CI workflow). Ship It: concepts keeps the concept, spot and quiz items and is the home of what the project does not cover: health versus readiness checks, rolling, blue-green and canary deploys, feature flags with sticky percentage rollouts, and incident logs.",
+      "replacedBy": [
+        "ship-it-concepts"
+      ]
+    }
+  },
+  "paths": "Add ship-it-concepts (order 70, track tooling) wherever git-workflow, node-tooling or deployment-ops appeared in shared/tracks.ts PATHS or CORE_PHASES (none of the three is named there today, so probably nothing to change); suggested place: after engineering-practice and before or beside the ship-it project, since ship-it unlocks after engineering-practice.",
+  "ideaRenames": {},
+  "stepDocLinks": {
+    "note": "The ship-it step docs (content/projects/ship-it/steps/01-10, owned by pj2) still link 43-45 lessons in their 'Before you start' recall lines (lines 5-7) and 'If you are stuck' lists. c14 owns only the project.json lessons arrays, so these are left for the lead or pj2's successor. Replace by path; the one context-dependent case is git-workflow/commits-snapshots/snapshots-index, which maps by the idea on that line.",
+    "byPath": {
+      "/lesson/git-workflow/commits-snapshots/snapshots-index": "/lesson/ship-it-concepts/git-model/focused-commits on lines for the 'Stage deliberately...' idea and in 'Lessons:' lists (01 line 5 and 77, 03 line 6); /lesson/ship-it-concepts/git-model/snapshots-and-refs on lines for the 'A commit is a snapshot with parent pointers...' idea (02 line 7, 03 line 7, 04 line 5, 05 line 7, 10 line 7)",
+      "/lesson/git-workflow/collaboration/commit-messages": "/lesson/ship-it-concepts/git-model/focused-commits",
+      "/lesson/git-workflow/merging/merge-base-ff": "/lesson/ship-it-concepts/git-history/merge-and-conflicts",
+      "/lesson/git-workflow/merging/line-merges": "/lesson/ship-it-concepts/git-history/merge-and-conflicts",
+      "/lesson/git-workflow/rewriting-history/rebase-replay": "/lesson/ship-it-concepts/git-history/rebase-and-fixup",
+      "/lesson/git-workflow/rewriting-history/interactive-rebase": "/lesson/ship-it-concepts/git-history/rebase-and-fixup",
+      "/lesson/git-workflow/branches-refs/refs-head": "/lesson/ship-it-concepts/git-model/snapshots-and-refs",
+      "/lesson/git-workflow/branches-refs/revisions-reset": "/lesson/ship-it-concepts/git-model/reset-and-reflog",
+      "/lesson/git-workflow/collaboration/bisect": "/lesson/ship-it-concepts/git-history/bisect",
+      "/lesson/node-tooling/packages/package-json": "/lesson/ship-it-concepts/packages-deps/package-json",
+      "/lesson/node-tooling/packages/semver": "/lesson/ship-it-concepts/packages-deps/semver",
+      "/lesson/node-tooling/dependencies/lockfiles": "/lesson/ship-it-concepts/packages-deps/lockfiles",
+      "/lesson/node-tooling/scripts-config/npm-scripts": "/lesson/ship-it-concepts/config-scripts/npm-scripts",
+      "/lesson/node-tooling/scripts-config/env-config": "/lesson/ship-it-concepts/config-scripts/strict-config",
+      "/lesson/deployment-ops/config-environments/twelve-factor-config": "/lesson/ship-it-concepts/config-scripts/strict-config",
+      "/lesson/deployment-ops/config-environments/artifacts-promotion": "/lesson/ship-it-concepts/config-scripts/build-once-promote",
+      "/lesson/node-tooling/quality-monorepos/linting": "/lesson/ship-it-concepts/modules-quality/lint-and-format",
+      "/lesson/deployment-ops/containers/dockerfile-layers": "/lesson/ship-it-concepts/containers-ci/dockerfile-layers",
+      "/lesson/deployment-ops/containers/images-runtime": "/lesson/ship-it-concepts/containers-ci/well-behaved-images",
+      "/lesson/deployment-ops/ci-pipelines/pipeline-dag": "/lesson/ship-it-concepts/containers-ci/ci-pipelines",
+      "/lesson/deployment-ops/ci-pipelines/pipeline-practices": "/lesson/ship-it-concepts/containers-ci/ci-pipelines",
+      "/lesson/deployment-ops/health-deploys/health-checks": "/lesson/ship-it-concepts/deploys-ops/health-checks, except 07 line 6 (the SIGTERM idea): /lesson/ship-it-concepts/deploys-ops/graceful-shutdown",
+      "/lesson/deployment-ops/flags-ops/logs-incidents": "/lesson/ship-it-concepts/deploys-ops/logs-incidents"
+    },
+    "titles": {
+      "git-model/snapshots-and-refs": "Commits, branches and HEAD",
+      "git-model/focused-commits": "Staging and clean commits",
+      "git-model/reset-and-reflog": "Undo safely: reset, revert and the reflog",
+      "git-history/merge-and-conflicts": "Merges and conflicts",
+      "git-history/rebase-and-fixup": "Rebase, fixup and the golden rule",
+      "git-history/bisect": "Find a regression with bisect",
+      "packages-deps/package-json": "package.json: dependencies and devDependencies",
+      "packages-deps/semver": "Semver ranges and release bumps",
+      "packages-deps/lockfiles": "Lockfiles and npm ci",
+      "config-scripts/npm-scripts": "npm scripts: the project's command interface",
+      "config-scripts/strict-config": "Config from the environment, strictly",
+      "config-scripts/build-once-promote": "Build once, promote everywhere",
+      "modules-quality/lint-and-format": "Linting and formatting in CI",
+      "containers-ci/dockerfile-layers": "Dockerfile layers and the build cache",
+      "containers-ci/well-behaved-images": "Well-behaved images",
+      "containers-ci/ci-pipelines": "CI pipelines as a dependency graph",
+      "deploys-ops/health-checks": "Liveness and readiness checks",
+      "deploys-ops/graceful-shutdown": "Shutting down inside a container",
+      "deploys-ops/logs-incidents": "Logs, deploy markers and incidents"
+    }
+  },
+  "otherFilesForTheLead": {
+    "content/projects/ship-it/project.json skills": "Steps still carry module skills of the archived courses: git-workflow/commits-snapshots, git-workflow/merging, git-workflow/rewriting-history, git-workflow/branches-refs, git-workflow/collaboration, node-tooling/scripts-config, deployment-ops/health-deploys, deployment-ops/containers, deployment-ops/ci-pipelines. Suggested: ship-it-concepts/git-model, ship-it-concepts/git-history, ship-it-concepts/config-scripts, ship-it-concepts/deploys-ops, ship-it-concepts/containers-ci (the new course's module skills; concept skills such as version-control, deployment, npm-scripts are unchanged). c14 owns only the lessons arrays.",
+    "content/key-ideas/node-core.json laterCourses": "validated-env-config lists deployment-ops/config-environments/twelve-factor-config -> ship-it-concepts/config-scripts/strict-config (which now retrieves it); git-snapshots-pointers lists git-workflow -> ship-it-concepts/git-model (retrieved in snapshots-and-refs and focused-commits); graceful-shutdown lists deployment-ops/health-deploys/health-checks -> ship-it-concepts/deploys-ops/graceful-shutdown (retrieved there).",
+    "content/key-ideas/performance-caching.json laterCourses": "one entry 'deployment-ops' -> 'ship-it-concepts' (or drop it).",
+    "course-meta.json": "drop or keep the git-workflow, node-tooling and deployment-ops entries (archived courses still render); add the ship-it-concepts entry above."
+  }
+}

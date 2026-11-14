@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. A repository exposes domain methods (findById, listByOwner) and hides SQL, so handlers never build queries. [A repository over real SQLite](/lesson/data-access/repositories/repository-basics)
+2. Repository methods use bound parameters and return mapped domain objects. [The Task Repository](/lesson/project-task-api/persistence/repository)
+3. Handlers map outcomes to the house conventions: 201 + Location on create, 204 on delete, 404 for missing-or-not-yours, 409 on a stale version, 400 vs 422 as the house page says. [Create & Read Handlers](/lesson/project-task-api/handlers/create-read)
+
 ## Goal
 
 Store a task and read it back. This step sets up the three layers the rest of the project fills in:

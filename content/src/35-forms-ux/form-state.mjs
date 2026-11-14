@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested } from './_kit.mjs';
+import { drill, tested, withItems } from './_kit.mjs';
+import { SHAPE, REDUCER } from './_real.mjs';
 
 const C = 'forms-ux/form-state';
 
@@ -49,10 +50,10 @@ The browser hands you \`input.value\` as a **string**, even for \`type="number"\
     slug: 'quiz-why-initial',
     prompt: 'Why does a form model keep `initialValues` separately from `values`?',
     options: [
-      'To detect changes, build a minimal update, and reset the form',
-      'Because browsers require two copies for validation',
-      'So the form can be submitted twice',
-      'To store the error messages',
+      'To detect changes, reset, and send only what changed',
+      'Because browsers need a second copy to run validation',
+      'So the same form can be submitted twice without retyping',
+      'To store the error messages next to each original value',
     ],
     answer: 0,
     hints: ['Think about the "Save" button that is only enabled after you edit something.'],
@@ -74,7 +75,7 @@ The browser hands you \`input.value\` as a **string**, even for \`type="number"\
     explanation: '`"3" + 1` concatenates to `"31"` because input values are strings. `Number("")` is `0`, which would silently turn "no answer" into a real zero, so coercion code checks for the empty string first. `Boolean("false")` is `true` because the string is not empty, and a checkbox\'s `value` is `"on"` whether it is checked or not.',
   }),
   stepsEx({
-    slug: 'worked-set-in',
+    slug: 'worked-set-in', tier: 'core',
     title: 'Writing a nested field by path',
     prompt: 'Trace `setIn(values, "address.city", "Lyon")` where `values = { name: "Ada", address: { city: "Paris", zip: "75001" } }`.',
     steps: [
@@ -316,7 +317,7 @@ assert.deepStrictEqual(r.items, [{ qty: 1 }, { qty: 5 }]);`],
     explanation: 'Text-like inputs, including number inputs, always produce strings. Checkboxes are read through `checked`, radio groups produce a single chosen value, multi-selects and file inputs produce lists. Coercing each one correctly is the first job of a form model.',
   }),
   drill({
-    slug: 'handle-input', title: 'Challenge: one change handler for every input', difficulty: 3,
+    slug: 'handle-input', title: 'Challenge: one change handler for every input', difficulty: 3, frozen: true,
     prompt: [
       'Export `handleInput(values, event)` returning **new** values. `event` is `{ name, type, value, checked }`. `name` may be a dotted path.',
       '- `type: "checkbox"` with a name ending in `[]`: the field (name without `[]`) is an array. Add `value` when `checked`, remove it when not, and never add a duplicate.',
@@ -454,7 +455,7 @@ Libraries let you pick *when* validation runs: \`onChange\` (every keystroke), \
     options: [
       'Nothing yet; wait for blur or a submit attempt',
       'A red "Invalid email" message immediately',
-      'A browser alert',
+      'A browser alert box that explains the format',
       'Disable every other field until the email is valid',
     ],
     answer: 0,
@@ -468,14 +469,14 @@ Libraries let you pick *when* validation runs: \`onChange\` (every keystroke), \
     explanation: 'Touched drives when to show errors; dirty drives "unsaved changes" warnings and what to send in an update.',
   }),
   stepsEx({
-    slug: 'worked-reducer-trace',
+    slug: 'worked-reducer-trace', tier: 'core',
     title: 'Tracing a form through its reducer',
     prompt: 'Start: `values: { email: "" }`, `touched: {}`, `submitCount: 0`, and the rule "required". Show an error when `error && (touched || submitCount > 0)`.',
     steps: [
       { text: 'Action `change email "a"`. Values become `{ email: "a" }`. The email is not empty, so `errors.email` is `undefined`.',
-        question: 'Next, action `change email ""` (the user deletes it). Is the error shown?', options: ['No, the field is not touched yet', 'Yes, it is required', 'Only if dirty'], answer: 0 },
+        question: 'Next, action `change email ""` (the user deletes it). Is the error shown?', options: ['No, the field is not touched yet', 'Yes, because the empty value breaks the required rule', 'Only if the field is dirty'], answer: 0 },
       { text: '`errors.email` is now `"Required"`, but `touched.email` is not set and `submitCount` is 0, so nothing is shown yet.',
-        question: 'Action `blur email`. What changes, and is the error shown now?', options: ['touched.email becomes true, and the error shows', 'values change, and the error stays hidden', 'Nothing changes'], answer: 0 },
+        question: 'Action `blur email`. What changes, and is the error shown now?', options: ['touched.email becomes true, and the error shows', 'Only the value changes, and the error stays hidden for now', 'Nothing changes'], answer: 0 },
       { text: 'Blur marks the field touched. The error exists and the field is touched, so "Required" appears.',
         question: 'Action `change email "ada@x.io"`. What happens to the message?', options: ['It disappears, because the error is recomputed', 'It stays until the next blur', 'It changes to "Invalid email"'], answer: 0 },
       { text: 'After touching, validation runs live: the error becomes `undefined` and the message disappears immediately. The user is rewarded the moment they fix it, which is the behavior people expect.' },
@@ -509,7 +510,7 @@ Libraries let you pick *when* validation runs: \`onChange\` (every keystroke), \
     why: 'Deriving metadata in one function keeps every field component consistent. Note the four cases: dirty without touch, touched with error, hidden error, and an error revealed only by a submit attempt.',
   }),
   drill({
-    slug: 'form-reducer', title: 'The form reducer',
+    slug: 'form-reducer', tier: 'core', title: 'The form reducer', frozen: true,
     prompt: [
       'Export `formReducer(state, action)`. `state` is `{ initial, values, touched, errors, submitCount }`. Handle:',
       '- `{ type: "change", name, value }`: set the value and delete that field\'s error only.',
@@ -636,7 +637,7 @@ Libraries let you pick *when* validation runs: \`onChange\` (every keystroke), \
     skills: ['forms', 'consistency'],
   }),
   drill({
-    slug: 'rows-reducer', title: 'Repeatable rows with stable ids',
+    slug: 'rows-reducer', title: 'Repeatable rows with stable ids', frozen: true,
     prompt: [
       'A form has a list of rows, such as phone numbers, each `{ id, ... }`. Export `rowsReducer(rows, action)` returning a new array:',
       '- `{ type: "add", row }`: append.',
@@ -770,6 +771,8 @@ f.change('name', 'Ada'); f.change('email', 'a@x.io'); assert.deepStrictEqual(f.g
       ['reset and immutability', `const f = make(); const first = f.getState(); f.change('name', 'Ada'); f.blur('name');
 assert.equal(first.values.name, '', 'the first state must not be mutated'); assert.notEqual(f.getState(), first);
 f.reset(); assert.deepStrictEqual(f.getState(), { values: { name: '', email: '' }, touched: {}, errors: {}, submitCount: 0 });`],
+      ['after one submit, even untouched fields validate live', `const f = mod.createFormStore({ initialValues: { a: '' }, validate: (v) => (v.b === 'bad' ? { b: 'Bad' } : {}) });
+f.submit(); f.change('b', 'bad'); assert.deepStrictEqual(f.getState().errors, { b: 'Bad' });`],
       ['subscribe and unsubscribe', `const f = make(); const seen = []; const off = f.subscribe((s) => seen.push(s.values.name));
 f.change('name', 'A'); f.change('name', 'Ad'); off(); f.change('name', 'Ada');
 assert.deepStrictEqual(seen, ['A', 'Ad']);`],
@@ -818,4 +821,4 @@ assert.deepStrictEqual(seen, ['A', 'Ad']);`],
   }),
 ]);
 
-export default module_('form-state', 'Form State Models', [shape, reducer]);
+export default module_('form-state', 'Form State Models', [withItems(shape, SHAPE), withItems(reducer, REDUCER)]);

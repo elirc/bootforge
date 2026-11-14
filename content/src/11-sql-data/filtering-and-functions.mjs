@@ -90,6 +90,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           title: 'LIKE: contains',
           task: "Export `query` returning the `name` of products whose name contains `'book'` anywhere, ordered by `id`.",
           sql: "SELECT name FROM products WHERE name LIKE '%book%' ORDER BY id",
+          extra: "INSERT INTO products (id, name, category, price_cents, stock) VALUES (8, 'Bookshelf', 'furniture', 7999, 3), (9, 'Ebook reader', 'electronics', 9999, 4);",
           hint: 'Wrap the fragment in % on both sides.',
           why: "`'%book%'` matches 'book' at any position — only Notebook qualifies. Note SQLite's LIKE is case-insensitive for ASCII by default, so '%BOOK%' would match too; don't rely on that in other databases.",
         },
@@ -233,6 +234,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           prompt: `${p.task}\n\n${p.seed === 'users' ? USERS_MD : PRODUCTS_MD}`,
           seed: p.seed === 'users' ? USERS_SEED : PRODUCTS_SEED,
           sql: p.sql,
+          ...(p.extra ? { extraRows: p.extra } : {}),
           difficulty: 2,
           hints: [p.hint],
           explanation: p.why,
@@ -274,6 +276,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
       prompt: `Export \`query\` producing a one-row stock report for products that are **in stock** (\`stock > 0\`) and in the \`'electronics'\` or \`'office'\` categories: columns \`product_count\` (how many), \`total_units\` (sum of stock), and \`cheapest\` (lowest price_cents).\n\n${PRODUCTS_MD}`,
       seed: PRODUCTS_SEED,
       sql: "SELECT COUNT(*) AS product_count, SUM(stock) AS total_units, MIN(price_cents) AS cheapest FROM products WHERE stock > 0 AND category IN ('electronics', 'office')",
+      extraRows: "INSERT INTO products (id, name, category, price_cents, stock) VALUES (8, 'Webcam', 'electronics', 3999, 0), (9, 'Stapler', 'office', 599, 1);",
       difficulty: 3,
       hints: [
         'One WHERE with two conditions (stock > 0 AND category IN (...)), then three aggregates.',

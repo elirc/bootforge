@@ -1,6 +1,7 @@
 import { lesson, module_, codeEx, quiz, outputEx, code } from '../_lib.mjs';
 import { drills, starter } from './_perf.mjs';
 import systemsView from './systems-view.mjs';
+import { finish } from './reinforce.mjs';
 
 const C = 'performance-caching/http-caching';
 
@@ -19,6 +20,8 @@ const etags304 = lesson(
   'etags-304',
   'ETags, Validators and 304 Not Modified',
   `
+**Retrieve from course 15:** an ETag names one version of a resource, and a write that sends it back in \`If-Match\` gets 412 when someone changed the resource first ([ETags and idempotency keys](/lesson/fullstack-crud/api-patterns/caching-idempotency)). The first item checks that; this lesson covers the read side: revalidation with \`If-None-Match\`, weak comparison, and what a 304 does and does not save.
+
 ## Do not resend what the client already has
 
 An HTTP cache (the browser, a CDN, a proxy) can keep a response and reuse it. When its copy may be stale, it **revalidates** instead of downloading it again. It asks the server "has this changed since the version I have?" and, if not, the server answers **304 Not Modified** with **no body**.
@@ -47,7 +50,7 @@ conditionalGet({ method: 'GET', url: '/a', headers: { 'if-none-match': 'W/"x1"' 
 // { status: 304, headers: { etag: '"x1"' }, body: '' }
 \`\`\`
 
-Line by line: we split the header into tags and strip any \`W/\` prefix from both sides (weak comparison). If a tag matches, or the client sent \`*\`, we answer 304 with the ETag but no body, and the client reuses its stored copy. Otherwise we send 200 with the body **and** the ETag, so that next time the client can ask conditionally. A 304 saves the bandwidth of the body. The server may still do the work to compute the ETag, unless the ETag is stored alongside the data.
+Line by line: we split the header into tags and strip any \`W/\` prefix from both sides (weak comparison). If a tag matches, or the client sent \`*\`, we answer 304 with the ETag but no body, and the client reuses its stored copy. Otherwise we send 200 with the body **and** the ETag, so that next time the client can ask conditionally. A 304 saves the bandwidth of the body, **not the round trip**: the client still waits for the server's answer. Only freshness (\`max-age\`, next lesson) lets a client skip the request entirely. The server may also still do the work to compute the ETag, unless the ETag is stored alongside the data.
 
 ### Common mistakes
 
@@ -56,15 +59,15 @@ Line by line: we split the header into tags and strip any \`W/\` prefix from bot
 - Generating ETags from something non-deterministic (a timestamp, \`Math.random\`), so they never match.
 - Using weak comparison for \`If-Match\` on writes. Writes need **strong** comparison.
 `,
-  [
+  finish('http-caching/etags-304', [
     quiz({
       slug: 'quiz-304-body',
       prompt: 'A server determines that the client\'s cached copy is current. What does a correct 304 response contain?',
       options: [
-        'Status 304, validator headers such as ETag, and an empty body',
-        'Status 304 and the full body again',
-        'Status 200 with an empty body',
-        'Status 304 and the new ETag as the body',
+        'Status 304, the ETag and other validators, and an empty body',
+        'Status 304 and the full body again, so the client can compare the bytes',
+        'Status 200 with an empty body, which tells the client to keep its copy',
+        'Status 304 with the new ETag in the body so the client can store it',
       ],
       answer: 0,
       hints: ['The point of a 304 is to avoid sending something.'],
@@ -75,10 +78,10 @@ Line by line: we split the header into tags and strip any \`W/\` prefix from bot
       slug: 'quiz-weak-etag',
       prompt: 'The server\'s current ETag is `"v7"`. A request arrives with `If-None-Match: W/"v7"`. Should the server answer 304?',
       options: [
-        'Yes. If-None-Match uses weak comparison, which ignores the W/ prefix.',
-        'No. W/"v7" and "v7" are different strings.',
-        'Only if the request also has If-Modified-Since',
-        'No. Weak ETags are never valid in requests.',
+        'Yes: If-None-Match uses weak comparison, which ignores W/',
+        'No: W/"v7" and "v7" are different strings, so the tags do not match',
+        'Only if the request also carries an If-Modified-Since date that is satisfied',
+        'No: weak ETags are only valid in responses, never in request headers',
       ],
       answer: 0,
       hints: ["Which comparison function does HTTP use for If-None-Match?"],
@@ -216,6 +219,7 @@ Line by line: we split the header into tags and strip any \`W/\` prefix from bot
           tests: [
             { name: 'etag mismatch wins over a satisfied date', code: "assert.equal(typeof mod.isNotModified, 'function', 'export isNotModified'); const res = { etag: '\"v2\"', lastModifiedMs: Date.UTC(2026, 0, 1) }; const req = { method: 'GET', url: '/', headers: { 'if-none-match': '\"v1\"', 'if-modified-since': 'Fri, 02 Jan 2026 00:00:00 GMT' } }; assert.equal(mod.isNotModified(req, res), false);" },
             { name: 'etag match', code: "assert.equal(mod.isNotModified({ method: 'HEAD', url: '/', headers: { 'if-none-match': 'W/\"v2\"' } }, { etag: '\"v2\"', lastModifiedMs: 0 }), true);" },
+            { name: 'a date equal to Last-Modified is not modified', code: "const res = { etag: '\"v2\"', lastModifiedMs: Date.UTC(2026, 0, 2, 0, 0, 0, 400) }; assert.equal(mod.isNotModified({ method: 'GET', url: '/', headers: { 'if-modified-since': 'Fri, 02 Jan 2026 00:00:00 GMT' } }, res), true);" },
             { name: 'falls back to the date', code: "const res = { etag: '\"v2\"', lastModifiedMs: Date.UTC(2026, 0, 1) }; assert.equal(mod.isNotModified({ method: 'GET', url: '/', headers: { 'if-modified-since': 'Fri, 02 Jan 2026 00:00:00 GMT' } }, res), true); assert.equal(mod.isNotModified({ method: 'GET', url: '/', headers: {} }, res), false);" },
           ],
           hints: ['Check for the presence of if-none-match first and return its verdict directly.'],
@@ -234,6 +238,7 @@ Line by line: we split the header into tags and strip any \`W/\` prefix from bot
           tests: [
             { name: 'match proceeds, mismatch fails', code: "assert.equal(typeof mod.checkIfMatch, 'function', 'export checkIfMatch'); assert.equal(mod.checkIfMatch({ method: 'PUT', url: '/d/1', headers: { 'if-match': '\"v3\"' } }, '\"v3\"'), null); assert.deepStrictEqual(mod.checkIfMatch({ method: 'PUT', url: '/d/1', headers: { 'if-match': '\"v2\"' } }, '\"v3\"'), { status: 412 });" },
             { name: 'weak tags never match strongly', code: "assert.deepStrictEqual(mod.checkIfMatch({ method: 'PUT', url: '/', headers: { 'if-match': 'W/\"v3\"' } }, '\"v3\"'), { status: 412 }); assert.deepStrictEqual(mod.checkIfMatch({ method: 'PUT', url: '/', headers: { 'if-match': '\"v3\"' } }, 'W/\"v3\"'), { status: 412 });" },
+            { name: 'star proceeds for any existing representation, even a weak-tagged one', code: "assert.equal(mod.checkIfMatch({ method: 'PUT', url: '/', headers: { 'if-match': '*' } }, 'W/\"v3\"'), null);" },
             { name: 'star, lists and no header', code: "assert.equal(mod.checkIfMatch({ method: 'PUT', url: '/', headers: { 'if-match': '*' } }, '\"a\"'), null); assert.deepStrictEqual(mod.checkIfMatch({ method: 'PUT', url: '/', headers: { 'if-match': '*' } }, null), { status: 412 }); assert.equal(mod.checkIfMatch({ method: 'PUT', url: '/', headers: { 'if-match': '\"x\", \"a\"' } }, '\"a\"'), null); assert.equal(mod.checkIfMatch({ method: 'PUT', url: '/', headers: {} }, '\"a\"'), null);" },
           ],
           hints: ['Handle the missing header, then `*`, then the list.', 'Strong comparison: reject anything starting with W/ on either side.'],
@@ -310,6 +315,7 @@ Line by line: we split the header into tags and strip any \`W/\` prefix from bot
       `,
       tests: [
         { name: 'adds an etag, then answers 304', code: "assert.equal(typeof mod.withEtag, 'function', 'export withEtag'); const etagOf = (b) => '\"h' + b.length + '\"'; const app = mod.withEtag(() => ({ status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60', vary: 'accept' }, body: '{\"ok\":true}' }), etagOf); const first = app({ method: 'GET', url: '/x', headers: {} }); assert.equal(first.headers.etag, '\"h11\"'); assert.equal(first.body, '{\"ok\":true}'); assert.equal(first.headers['content-type'], 'application/json'); const second = app({ method: 'GET', url: '/x', headers: { 'if-none-match': 'W/\"h11\"' } }); assert.deepStrictEqual(second, { status: 304, headers: { 'cache-control': 'max-age=60', vary: 'accept', etag: '\"h11\"' }, body: '' });" },
+        { name: 'a stale tag gets the full response', code: "const app = mod.withEtag(() => ({ status: 200, headers: {}, body: 'fresh' }), () => '\"new\"'); const r = app({ method: 'GET', url: '/', headers: { 'if-none-match': '\"old\", W/\"older\"' } }); assert.equal(r.status, 200); assert.equal(r.body, 'fresh'); assert.equal(r.headers.etag, '\"new\"');" },
         { name: 'keeps a handler-provided etag', code: "const app = mod.withEtag(() => ({ status: 200, headers: { etag: '\"db-v9\"' }, body: 'row' }), () => '\"computed\"'); assert.equal(app({ method: 'GET', url: '/', headers: {} }).headers.etag, '\"db-v9\"'); assert.equal(app({ method: 'GET', url: '/', headers: { 'if-none-match': '\"a\", \"db-v9\"' } }).status, 304);" },
         { name: 'skips non-200, non-GET and non-string bodies', code: "const etagOf = () => '\"e\"'; const notFound = { status: 404, headers: {}, body: 'missing' }; assert.equal(mod.withEtag(() => notFound, etagOf)({ method: 'GET', url: '/', headers: { 'if-none-match': '*' } }), notFound); const created = { status: 200, headers: {}, body: 'ok' }; assert.equal(mod.withEtag(() => created, etagOf)({ method: 'POST', url: '/', headers: { 'if-none-match': '*' } }), created); const stream = { status: 200, headers: {}, body: null }; assert.equal(mod.withEtag(() => stream, etagOf)({ method: 'GET', url: '/', headers: {} }), stream);" },
         { name: 'HEAD gets headers without a body', code: "const app = mod.withEtag(() => ({ status: 200, headers: {}, body: 'hello' }), () => '\"t\"'); assert.deepStrictEqual(app({ method: 'HEAD', url: '/', headers: {} }), { status: 200, headers: { etag: '\"t\"' }, body: '' });" },
@@ -324,7 +330,7 @@ Line by line: we split the header into tags and strip any \`W/\` prefix from bot
         'Wrapping handlers means every GET endpoint gets conditional requests for free, the way Express\'s built-in etag support works. The gatekeeping matters. Error responses and POST results must not be turned into 304s, and a streamed or non-string body cannot be hashed. Preferring a handler-provided ETag lets endpoints use a cheap database version column instead of hashing large bodies. Trimming headers on the 304 follows the spec, which keeps validator and caching metadata but omits representation headers like content-type that describe a body that is not there.',
       skills: ['http-semantics', 'higher-order-functions'],
     }),
-  ]
+  ])
 );
 
 // ---------- Lesson: cache-control-vary ----------
@@ -373,15 +379,15 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
 - Varying on high-cardinality headers like \`User-Agent\`, which fragments the cache into thousands of near-identical copies. Normalize first (for example, map Accept-Encoding to br, gzip or identity).
 - Long \`max-age\` on URLs whose content changes. Use fingerprinted filenames (\`app.3f9a.js\`) with \`immutable\` instead.
 `,
-  [
+  finish('http-caching/cache-control-vary', [
     quiz({
       slug: 'quiz-no-cache-meaning',
       prompt: 'What is the difference between `Cache-Control: no-cache` and `Cache-Control: no-store`?',
       options: [
-        'no-cache allows storing but requires revalidation before each use. no-store forbids storing at all.',
-        'They are synonyms',
-        'no-cache forbids storing. no-store allows storing for one hour.',
-        'no-cache applies only to CDNs, and no-store only to browsers',
+        'no-cache may be stored but is revalidated before each use; no-store is never stored',
+        'They are synonyms; both forbid every cache from keeping any copy of the response',
+        'no-cache forbids storing; no-store allows storing, but only for one hour in browsers',
+        'no-cache applies only to CDNs and proxies, while no-store applies only to browsers',
       ],
       answer: 0,
       hints: ['One of them is about storage, the other about reuse without checking.'],
@@ -392,10 +398,10 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
       slug: 'quiz-vary-key',
       prompt: 'A server sends gzip or plain text depending on `Accept-Encoding`, but forgets `Vary: Accept-Encoding`. What can go wrong at a shared cache?',
       options: [
-        'The cache may serve the gzip version to a client that did not ask for (or cannot decode) gzip',
-        'Nothing, because caches inspect the body to decide',
-        'The cache refuses to store either version',
-        'Responses become uncacheable in browsers only',
+        'A shared cache may serve gzip bytes to a client that cannot decode them',
+        'Nothing: caches inspect the body bytes to decide which encoding to serve to whom',
+        'The cache refuses to store either version, so every request goes to the origin',
+        'Responses become uncacheable in browsers, though CDNs keep caching them normally',
       ],
       answer: 0,
       hints: ["Without Vary, what does the cache use as the key?"],
@@ -405,7 +411,7 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
     quiz({
       slug: 'quiz-private-dashboard',
       prompt: 'Which Cache-Control is most appropriate for a logged-in user\'s account dashboard that is fine to reuse for 30 seconds?',
-      options: ['`private, max-age=30`', '`public, max-age=30`', '`s-maxage=30`', '`immutable`'],
+      options: ['`private, max-age=30`', '`public, max-age=30, must-revalidate`', '`no-cache, s-maxage=30`', '`max-age=30, immutable`'],
       answer: 0,
       hints: ["Which caches should be allowed to keep one user's page?"],
       explanation:
@@ -467,6 +473,7 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
           tests: [
             { name: 'mixed directives', code: "assert.equal(typeof mod.parseCacheControl, 'function', 'export parseCacheControl'); assert.deepStrictEqual(mod.parseCacheControl('Public, MAX-AGE=300 ,s-maxage = 600, no-transform'), { public: true, 'max-age': 300, 's-maxage': 600, 'no-transform': true });" },
             { name: 'quoted and non-numeric values', code: "assert.deepStrictEqual(mod.parseCacheControl('private=\"set-cookie\", max-age=abc'), { private: 'set-cookie', 'max-age': 'abc' });" },
+            { name: 'an empty quoted value is an empty string', code: "assert.deepStrictEqual(mod.parseCacheControl('no-cache=\"\", max-age=5'), { 'no-cache': '', 'max-age': 5 });" },
             { name: 'missing and messy', code: "assert.deepStrictEqual(mod.parseCacheControl(undefined), {}); assert.deepStrictEqual(mod.parseCacheControl(' , no-store,, '), { 'no-store': true });" },
           ],
           hints: ['Split on commas, then on the FIRST "=" of each part.', 'Only all-digit values become numbers, so "abc" stays a string.'],
@@ -490,6 +497,8 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
             { name: 'precedence', code: "assert.equal(typeof mod.chooseCacheControl, 'function', 'export chooseCacheControl'); assert.equal(mod.chooseCacheControl({ sensitive: true, fingerprinted: true, perUser: true, maxAgeSec: 60 }), 'no-store'); assert.equal(mod.chooseCacheControl({ fingerprinted: true, perUser: true }), 'public, max-age=31536000, immutable');" },
             { name: 'per-user', code: "assert.equal(mod.chooseCacheControl({ perUser: true, maxAgeSec: 30 }), 'private, max-age=30'); assert.equal(mod.chooseCacheControl({ perUser: true }), 'private, no-cache');" },
             { name: 'public', code: "assert.equal(mod.chooseCacheControl({ maxAgeSec: 120 }), 'public, max-age=120'); assert.equal(mod.chooseCacheControl({}), 'no-cache');" },
+            { name: 'reads a frozen options object', code: "const opts = Object.freeze({ perUser: true, maxAgeSec: 5 }); assert.equal(mod.chooseCacheControl(opts), 'private, max-age=5'); assert.deepStrictEqual(opts, { perUser: true, maxAgeSec: 5 });" },
+            { name: 'a one-second lifetime still caches', code: "assert.equal(mod.chooseCacheControl({ maxAgeSec: 1 }), 'public, max-age=1'); assert.equal(mod.chooseCacheControl({ perUser: true, maxAgeSec: 1 }), 'private, max-age=1');" },
           ],
           hints: ['Use default values in the destructuring.', 'Return early in priority order.'],
           why: 'The order encodes risk. Leaking a secret is worst, so no-store beats everything. Fingerprinted assets can be cached forever because their URL changes when their content does. Per-user data must never reach a shared cache. Only then does a public max-age apply. Defaulting to no-cache rather than a guessed max-age keeps unknown responses correct at the cost of a revalidation.',
@@ -518,19 +527,24 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
           slug: 'is-storable',
           title: 'May a shared cache store this?',
           prompt: code`
-            Export \`isStorable(req, res)\` for a **shared** cache. Header names are lower-case, and Cache-Control directive names are case-insensitive. Return \`true\` only if all of these hold:
-            the method is GET; \`res.status\` is one of 200, 203, 204, 300, 301, 404, 410; neither request nor response Cache-Control has \`no-store\`;
-            the response is not \`private\`; and if the request has an \`authorization\` header, the response Cache-Control includes \`public\`, \`s-maxage\` or \`must-revalidate\`.
+            Export \`isStorable(req, res)\` for a **shared** cache (RFC 9111 section 3). Header names are lower-case, and Cache-Control directive names are case-insensitive. Return \`true\` only if all of these hold:
+
+            - the method is GET, and \`res.status\` is a final status other than 304 (200 to 599);
+            - neither the request nor the response Cache-Control has \`no-store\`, and the response is not \`private\`;
+            - if the request has an \`authorization\` header, the response Cache-Control includes \`public\`, \`s-maxage\` or \`must-revalidate\`;
+            - the response says how long it is fresh (\`max-age\`, \`s-maxage\` or an \`expires\` header) or is \`public\`, **or** its status is heuristically cacheable: 200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414 or 501.
           `,
           starter: starter('isStorable(req, res)'),
-          sol: "const CACHEABLE = new Set([200, 203, 204, 300, 301, 404, 410]);\nconst names = (h) => new Set((h ?? '').split(',').map((p) => p.split('=')[0].trim().toLowerCase()).filter(Boolean));\n\nexport function isStorable(req, res) {\n  if (req.method !== 'GET' || !CACHEABLE.has(res.status)) return false;\n  const reqCc = names(req.headers['cache-control']);\n  const resCc = names(res.headers['cache-control']);\n  if (reqCc.has('no-store') || resCc.has('no-store') || resCc.has('private')) return false;\n  if (req.headers.authorization !== undefined) {\n    return resCc.has('public') || resCc.has('s-maxage') || resCc.has('must-revalidate');\n  }\n  return true;\n}",
+          sol: "// RFC 9110 15.1: statuses a cache may store and give a heuristic lifetime without explicit freshness.\nconst HEURISTIC = new Set([200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414, 501]);\nconst names = (h) => new Set((h ?? '').split(',').map((p) => p.split('=')[0].trim().toLowerCase()).filter(Boolean));\n\nexport function isStorable(req, res) {\n  if (req.method !== 'GET' || res.status < 200 || res.status > 599 || res.status === 304) return false;\n  const reqCc = names(req.headers['cache-control']);\n  const resCc = names(res.headers['cache-control']);\n  if (reqCc.has('no-store') || resCc.has('no-store') || resCc.has('private')) return false;\n  const optedIn = resCc.has('public') || resCc.has('s-maxage') || resCc.has('must-revalidate');\n  if (req.headers.authorization !== undefined && !optedIn) return false;\n  const explicit = resCc.has('max-age') || resCc.has('s-maxage') || resCc.has('public') || res.headers.expires !== undefined;\n  return explicit || HEURISTIC.has(res.status);\n}",
           tests: [
             { name: 'ordinary cacheable response', code: "assert.equal(typeof mod.isStorable, 'function', 'export isStorable'); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 200, headers: { 'cache-control': 'max-age=60' } }), true); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 404, headers: {} }), true);" },
-            { name: 'method, status and no-store', code: "assert.equal(mod.isStorable({ method: 'POST', headers: {} }, { status: 200, headers: {} }), false); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 500, headers: {} }), false); assert.equal(mod.isStorable({ method: 'GET', headers: { 'cache-control': 'No-Store' } }, { status: 200, headers: {} }), false); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 200, headers: { 'cache-control': 'Private, max-age=60' } }), false);" },
-            { name: 'authorized requests need explicit permission', code: "const req = { method: 'GET', headers: { authorization: 'Bearer t' } }; assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 'max-age=60' } }), false); assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 'public, max-age=60' } }), true); assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 's-maxage=30' } }), true);" },
+            { name: 'heuristically cacheable statuses need no freshness header', code: "for (const status of [206, 301, 308, 405, 414, 501]) assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status, headers: {} }), true, status + ' is heuristically cacheable'); for (const status of [302, 307, 500, 503]) assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status, headers: {} }), false, status + ' needs explicit freshness');" },
+            { name: 'any final status with explicit freshness or public', code: "const get = { method: 'GET', headers: {} }; assert.equal(mod.isStorable(get, { status: 500, headers: { 'cache-control': 'max-age=10' } }), true); assert.equal(mod.isStorable(get, { status: 503, headers: { 'cache-control': 'Public' } }), true); assert.equal(mod.isStorable(get, { status: 302, headers: { expires: 'Thu, 01 Jan 2026 00:00:00 GMT' } }), true); assert.equal(mod.isStorable(get, { status: 502, headers: { 'cache-control': 's-maxage=5' } }), true); assert.equal(mod.isStorable(get, { status: 304, headers: { 'cache-control': 'max-age=60' } }), false); assert.equal(mod.isStorable(get, { status: 599, headers: { 'cache-control': 'max-age=1' } }), true, '599 is still a final status');" },
+            { name: 'method, status and no-store', code: "assert.equal(mod.isStorable({ method: 'POST', headers: {} }, { status: 200, headers: {} }), false); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 500, headers: {} }), false); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 101, headers: { 'cache-control': 'max-age=60' } }), false); assert.equal(mod.isStorable({ method: 'GET', headers: { 'cache-control': 'No-Store' } }, { status: 200, headers: {} }), false); assert.equal(mod.isStorable({ method: 'GET', headers: {} }, { status: 200, headers: { 'cache-control': 'Private, max-age=60' } }), false);" },
+            { name: 'authorized requests need explicit permission', code: "const req = { method: 'GET', headers: { authorization: 'Bearer t' } }; assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 'max-age=60' } }), false); assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 'public, max-age=60' } }), true); assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 's-maxage=30' } }), true); assert.equal(mod.isStorable(req, { status: 200, headers: { 'cache-control': 'public, no-store' } }), false, 'no-store wins over public'); assert.equal(mod.isStorable(req, { status: 500, headers: { 'cache-control': 'must-revalidate' } }), false, 'must-revalidate gives a 500 no lifetime');" },
           ],
-          hints: ['Collect the directive names of each Cache-Control header into a Set.', 'Check the authorization rule last.'],
-          why: 'Storability is a separate question from freshness: a 500 or a POST response should not enter the cache at all. The authorization rule is the important safety net. A response to an authenticated request is presumed personal, so a shared cache needs the origin to opt in explicitly before reusing it for anyone else.',
+          hints: ['Collect the directive names of each Cache-Control header into a Set.', 'Rule out the hard refusals first (method, status, no-store, private, authorization), then ask: explicit freshness, or a heuristically cacheable status?'],
+          why: 'Storability is a separate question from freshness. Any final status may be stored when the origin says so explicitly (max-age, s-maxage, Expires or public): a 503 with max-age=5 lets a CDN absorb a stampede during an outage. Without that, only the heuristically cacheable statuses of RFC 9110 may be stored, so an ordinary 500 or 302 stays out. The authorization rule is the safety net: a response to an authenticated request is presumed personal, so a shared cache needs the origin to opt in before reusing it for anyone else.',
           skills: ['http-semantics', 'authorization'],
         },
         {
@@ -707,6 +721,7 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
         { name: 'no-store and private are not cached', code: "let n = 0; const mk = (cc) => mod.createHttpCache({ now: () => 0, origin: () => { n++; return { status: 200, headers: { 'cache-control': cc }, body: 'x' }; } }); const a = mk('no-store'); a.fetch({ method: 'GET', url: '/', headers: {} }); a.fetch({ method: 'GET', url: '/', headers: {} }); const b = mk('private, max-age=60'); b.fetch({ method: 'GET', url: '/', headers: {} }); b.fetch({ method: 'GET', url: '/', headers: {} }); assert.equal(n, 4);" },
         { name: 'Vary separates variants', code: "let n = 0; const cache = mod.createHttpCache({ now: () => 0, origin: (req) => { n++; return { status: 200, headers: { 'cache-control': 'max-age=60', vary: 'Accept-Language' }, body: 'lang:' + (req.headers['accept-language'] ?? '-') }; } }); const get = (lang) => cache.fetch({ method: 'GET', url: '/home', headers: lang ? { 'accept-language': lang } : {} }); assert.equal(get('en').body, 'lang:en'); assert.equal(get('fr').body, 'lang:fr'); const again = get(' EN '); assert.equal(again.headers['x-cache'], 'HIT'); assert.equal(again.body, 'lang:en'); assert.equal(get(null).body, 'lang:-'); assert.equal(n, 3);" },
         { name: 'non-GET bypasses, s-maxage wins, no-cache always revalidates', code: "let t = 0; let n = 0; const cache = mod.createHttpCache({ now: () => t, origin: (req) => { n++; if (req.url === '/nc') return req.headers['if-none-match'] ? { status: 304, headers: {}, body: '' } : { status: 200, headers: { 'cache-control': 'no-cache, max-age=60', etag: '\"n\"' }, body: 'nc' }; return { status: 200, headers: { 'cache-control': 'max-age=1, s-maxage=100' }, body: 'p' }; } }); cache.fetch({ method: 'POST', url: '/p', headers: {} }); cache.fetch({ method: 'GET', url: '/p', headers: {} }); t = 50000; assert.equal(cache.fetch({ method: 'GET', url: '/p', headers: {} }).headers['x-cache'], 'HIT', 's-maxage=100 applies to a shared cache'); assert.equal(n, 2); cache.fetch({ method: 'GET', url: '/nc', headers: {} }); const r = cache.fetch({ method: 'GET', url: '/nc', headers: {} }); assert.equal(r.headers['x-cache'], 'REVALIDATED'); assert.equal(r.body, 'nc'); assert.equal(n, 4);" },
+        { name: 'revalidation does not touch the request', code: "let t = 0; const cache = mod.createHttpCache({ now: () => t, origin: (req) => (req.headers['if-none-match'] ? { status: 304, headers: {}, body: '' } : { status: 200, headers: { 'cache-control': 'max-age=1', etag: '\"e\"' }, body: 'b' }) }); cache.fetch({ method: 'GET', url: '/', headers: {} }); t = 5000; const req = { method: 'GET', url: '/', headers: { accept: 'text/html' } }; assert.equal(cache.fetch(req).headers['x-cache'], 'REVALIDATED'); assert.deepStrictEqual(req.headers, { accept: 'text/html' }, 'add if-none-match on a copy');" },
         { name: 'origin responses are not mutated', code: "const res = { status: 200, headers: { 'cache-control': 'max-age=60' }, body: 'x' }; const cache = mod.createHttpCache({ now: () => 0, origin: () => res }); cache.fetch({ method: 'GET', url: '/', headers: {} }); cache.fetch({ method: 'GET', url: '/', headers: {} }); assert.deepStrictEqual(res.headers, { 'cache-control': 'max-age=60' });" },
       ],
       hints: [
@@ -718,7 +733,7 @@ Line by line: \`*\` short-circuits to "no key". Header names are case-insensitiv
         'This puts the whole module together the way a CDN or browser cache does: storability rules decide what enters, Vary decides which stored variant answers, s-maxage or max-age decides freshness, and ETags turn expiry into a cheap 304 instead of a full download. The revalidation path is the payoff. A big body is fetched once, after which the origin only confirms "still current" while the cache keeps serving its stored copy and resets the freshness clock. Copying responses before adding age and x-cache headers keeps the cache from corrupting the objects it stores. That kind of shared-mutable-state bug is very hard to trace in a real proxy.',
       skills: ['http-semantics', 'caching'],
     }),
-  ]
+  ])
 );
 
 export default module_('http-caching', 'HTTP Caching', [etags304, cacheControlVary, systemsView]);

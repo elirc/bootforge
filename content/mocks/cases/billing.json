@@ -1,0 +1,393 @@
+{
+  "id": "billing",
+  "order": 1,
+  "title": "Subscription billing",
+  "summary": "B2B SaaS billing: plans and seats, renewals through a payment provider, dunning and entitlements.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "billing",
+    "lesson": "billing-answer",
+    "exercise": "design-mock-loops/billing/billing-answer/written-billing-mock"
+  },
+  "prompt": "Design billing for our B2B SaaS: monthly and annual plans, seat-based pricing, upgrades mid-cycle, invoices emailed on renewal, card payments through a provider like Stripe, and access cut off if payment keeps failing.",
+  "hidden": [
+    {
+      "id": "no-double",
+      "text": "Never double-invoice or double-charge, even when the billing job crashes and retries."
+    },
+    {
+      "id": "immutable",
+      "text": "Finalized invoices are immutable; corrections are credit notes."
+    },
+    {
+      "id": "entitlements",
+      "text": "Entitlement checks (\"may this tenant use SSO?\") happen on every request and must be fast."
+    },
+    {
+      "id": "local-time",
+      "text": "Customers span time zones, so \"the 1st\" is a local date."
+    }
+  ],
+  "numbers": "200k subscriptions; 60% renew on the 1st, inside a 2-hour window; the provider accepts about 25 charges per second on your account; every product request checks entitlements, about 20k checks per second.",
+  "clarify": [
+    {
+      "id": "pricing",
+      "q": "Is pricing only fixed fees billed in advance, or is there usage billed in arrears?",
+      "a": "Fixed plan and seat fees, billed in advance. Usage pricing may come next year, so do not paint yourself into a corner, but it is out of scope today."
+    },
+    {
+      "id": "retries",
+      "q": "What happens today when the billing job or a charge fails partway?",
+      "a": "Jobs do crash and get rerun. Finance has been burned before: a customer charged twice for the same month is a P1 incident. A rerun must never create a second invoice or a second charge.",
+      "reveals": [
+        "no-double"
+      ]
+    },
+    {
+      "id": "edits",
+      "q": "Can an invoice be changed after it has been sent to the customer?",
+      "a": "No. Once an invoice is finalized it may already be in the customer's accounting system. Mistakes are corrected with a credit note, never by editing the invoice.",
+      "reveals": [
+        "immutable"
+      ]
+    },
+    {
+      "id": "plan-checks",
+      "q": "How does the product decide what a tenant is allowed to use?",
+      "a": "Every request checks the tenant's plan: may this workspace use SSO, how many seats does it have. That check is on the hot path of the whole product, so it has to be fast.",
+      "reveals": [
+        "entitlements"
+      ]
+    },
+    {
+      "id": "where",
+      "q": "Where are customers, and what does \"renews on the 1st\" mean for them?",
+      "a": "Customers are worldwide. A renewal happens on the customer's own calendar date, so the 1st in Tokyo is not the 1st in Los Angeles.",
+      "reveals": [
+        "local-time"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many subscriptions are there, and how bunched up are renewals?",
+      "numbers": true,
+      "a": "200k subscriptions; 60% renew on the 1st, inside a 2-hour window; the provider accepts about 25 charges per second on your account; every product request checks entitlements, about 20k checks per second."
+    },
+    {
+      "id": "provider",
+      "q": "What does the payment provider give us, and what are its limits?",
+      "a": "Card charges that accept an idempotency key, a limit of about 25 charges per second on our account, and webhooks for payment results that can arrive late or more than once."
+    },
+    {
+      "id": "failing",
+      "q": "What should happen to access when payments keep failing?",
+      "a": "Retry a few times over about a week with a reminder email each time, then suspend access. Paying restores access right away."
+    },
+    {
+      "id": "logo",
+      "q": "Should invoice emails carry our logo and a custom footer?",
+      "a": "Use the brand template the marketing team already has. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "language",
+      "q": "Which programming language does the billing team prefer?",
+      "a": "Use whatever you are comfortable with. The language is not what this round is about.",
+      "noise": true
+    },
+    {
+      "id": "pdf",
+      "q": "Should the invoice PDF be portrait or landscape?",
+      "a": "Portrait, like every other invoice. That is a detail for later.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "billing-outage",
+      "structure": "failure",
+      "idea": "design-follow-ups/failure/recovery-causes-outages",
+      "ask": "Your payment provider is down from 00:00 to 03:00 UTC on the 1st, right in the renewal spike. What does your system do during and after the outage?",
+      "lookFor": [
+        "Invoices keep being built and finalized; only charging waits",
+        "Charges queue and retry with the same idempotency keys",
+        "Provider errors are not card declines, so nobody enters dunning",
+        "Catch-up time from the backlog and the provider limit",
+        "A circuit breaker and an alert on charge-queue age"
+      ],
+      "model": "During the outage the invoice run keeps going, because building and finalizing invoices does not need the provider; each charge goes onto a queue with its idempotency key. The charge worker classifies timeouts and 5xx as provider errors, not declines, opens a circuit breaker, and no subscription moves to past_due, so nobody loses access. After recovery the queue drains at the provider limit: about 120k charges at 25 per second is roughly 80 minutes. Retries reuse the same keys, so a charge that succeeded just before the outage is not repeated. I would add an alert on queue age and a daily invoice-versus-charge check."
+    },
+    {
+      "id": "billing-price-rise",
+      "structure": "change",
+      "idea": "design-follow-ups/change/rollout-is-part-of-design",
+      "ask": "Product wants to raise prices 20% for existing customers next quarter. How do you roll that out without a billing incident?",
+      "lookFor": [
+        "A new price version; price rows are never edited",
+        "Each subscription switches at its next renewal",
+        "Grandfathered customers and annual contracts handled explicitly",
+        "An idempotent migration dataset with a dry-run revenue diff",
+        "Cohorts with metrics and a stated rollback point"
+      ],
+      "model": "Prices are versioned rows that are never edited, and subscriptions point at a price id. The rise is a new version; each subscription moves to it at its next renewal, so no invoice mixes two prices, annual plans wait for their renewal, and grandfathered customers never get a migration row. The migration itself is a dataset of (subscription, effective period, new price) created by an idempotent job, reviewed with a dry-run revenue diff and a preview invoice from the real builder. I would migrate in cohorts (internal accounts, then 5% of one region), watch payment failures and churn, and roll back by deleting pending rows before a cohort renews."
+    },
+    {
+      "id": "billing-double-charge",
+      "structure": "correctness",
+      "idea": "design-follow-ups/correctness/reconcile-with-external",
+      "ask": "How would you know, with evidence, that no customer was charged twice last month?",
+      "lookFor": [
+        "States the invariants: one invoice per subscription and period, one charge per invoice",
+        "UNIQUE constraints enforce what the database can",
+        "A daily reconciliation of provider charges against invoices",
+        "Each mismatch is classified: auto-fix, review or page",
+        "Repairs (refunds, credit notes) are idempotent and audited"
+      ],
+      "model": "I would state the two invariants out loud: one invoice per subscription and period, and at most one successful charge per invoice. The first is a UNIQUE constraint; the second needs a check, because the charge lives at the provider. A daily job pulls the provider's charges and joins them to invoices by the idempotency key and amount, and reports three buckets: charges with no invoice, invoices charged twice, and paid invoices with no charge. A double charge is refunded automatically under a cap with a credit note and an audit row; anything over the cap goes to finance for review, and any non-zero count pages, because it means a key failed somewhere."
+    },
+    {
+      "id": "billing-10x",
+      "structure": "scale",
+      "idea": "design-follow-ups/scale/first-thing-to-saturate",
+      "ask": "We grow to 2 million subscriptions. What happens on the 1st?",
+      "lookFor": [
+        "Recomputes: 1.2M invoices in 2 hours is about 167 per second",
+        "Compares with the provider limit (25/s means about 13 hours)",
+        "Spreads renewals with a stable per-subscription offset and per-minute caps",
+        "Says entitlement reads are unaffected by this growth",
+        "Names what it would not do yet (no sharding of billing tables)"
+      ],
+      "model": "At 2M subscriptions, 60% on the 1st is 1.2M invoices; squeezed into 2 hours that is about 167 per second, far above the provider's 25 per second, so the run would take about 13 hours at the limit. The first wall is the provider, not our database. The cheapest lever is to spread charges across the day with a stable hash offset per subscription and a per-minute cap below the limit, and to ask the provider for a higher limit. Invoice creation itself is a few hundred inserts per second, which one database handles. Entitlement checks do not grow with renewals. I would not shard the billing tables yet; the trigger would be write load on the primary, not this spike."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "billing-dunning",
+      "say": "Skip the rest of that. Go deeper on dunning: walk me through exactly what happens when a charge fails.",
+      "lookFor": [
+        "States: active, past_due, suspended, canceled",
+        "Retries after 1, 3 and 5 days, suspension after the fourth failure",
+        "Duplicate webhooks and early timers are no-ops",
+        "A provider outage does not start the dunning clock"
+      ],
+      "model": "Dunning is a small state machine. A failed charge moves active to past_due and schedules retries after 1, 3 and 5 days with an email each time; a fourth failure suspends access; a success from any state restores access and resets the attempt count; canceled is terminal. The retry timer lives in a durable timer service, and the transition checks now >= nextRetryAt itself, so an early or duplicate timer does nothing. Webhooks arrive at least once, so a second payment_succeeded on an active subscription sends no second receipt. Provider errors are not declines and never advance the state."
+    },
+    {
+      "id": "billing-entitlements",
+      "say": "Let us skip ahead. Go deeper on entitlements: a tenant is suspended at 10:00:00. How long can they keep using paid features?",
+      "lookFor": [
+        "A per-tenant snapshot cached in the app tier",
+        "An invalidation event on every subscription change",
+        "A short TTL as the safety net, and the bound said out loud",
+        "Why not read the database: 20k checks per second for rarely changing data"
+      ],
+      "model": "Entitlements are a per-tenant snapshot (plan features plus add-ons, empty when suspended) cached in each app instance, because 20k checks per second against data that changes a few times a day should never touch the billing database. A subscription.changed event drops the tenant's snapshot everywhere, so suspension normally lands within a second or two; if an instance misses the event, a 60-second TTL caps the damage. So the answer is seconds normally and 60 seconds worst case, and I would say that number to the interviewer and to product."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Plans, seats, mid-cycle upgrades, renewal invoices, card charges and suspension, plus the unstated rules: never double-invoice or double-charge, finalized invoices are immutable (corrections are credit notes), entitlement checks are on the hot path, and renewals happen on the customer's local date."
+    },
+    {
+      "title": "Numbers",
+      "text": "60% of 200k is 120k invoices in 2 hours, about 17 per second, each with a provider call; entitlements are 20k reads per second against data that changes a few times a day."
+    },
+    {
+      "title": "Data model",
+      "text": "Plans and versioned prices that are never edited; subscriptions with price_id, seats, anchor day, time zone and status; invoices with status draft, finalized, paid or void and UNIQUE (subscription_id, period); invoice_lines; credit_notes; payment_attempts."
+    },
+    {
+      "title": "Billing run",
+      "text": "A job pages through subscriptions due today in each zone, inserts the draft with ON CONFLICT DO NOTHING, adds plan, seat and adjustment lines (mid-cycle upgrades land as proration adjustment lines, using the rules from course 16), finalizes, and charges with idempotency key inv-<id>. Verified provider webhooks, deduped by event id, move the invoice to paid or failed."
+    },
+    {
+      "title": "Dunning",
+      "text": "A failed charge moves the subscription to past_due; retries go out after 1, 3 and 5 days with emails, and a fourth failure suspends access. Success restores access and sends a receipt."
+    },
+    {
+      "title": "Entitlements",
+      "text": "A per-tenant snapshot (plan features plus add-ons, empty when suspended) cached in the app tier, invalidated by subscription-change events with a 60-second TTL as the safety net, so revocation is bounded and checks never hit the billing database."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "The renewal spike against the provider rate limit (spread with a stable per-subscription offset), and a daily comparison of provider charges against invoices to catch anything the keys missed."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-hidden-requirements",
+      "level": "mid",
+      "label": "Surfaces the unstated requirements: no double invoice or charge, immutable finalized invoices, fast entitlement checks, local-time renewals."
+    },
+    {
+      "id": "mid-data-model",
+      "level": "mid",
+      "label": "Sketches plans/prices, subscriptions, invoices with a status lifecycle, invoice lines, and credit notes."
+    },
+    {
+      "id": "mid-idempotent-run",
+      "level": "mid",
+      "label": "Makes the run idempotent with a unique (subscription, period) key and passes a provider idempotency key.",
+      "idea": "design-mock-loops/billing/unique-period-invoice"
+    },
+    {
+      "id": "mid-dunning",
+      "level": "mid",
+      "label": "Uses webhooks for payment status and a dunning schedule that ends in suspension and restores on success."
+    },
+    {
+      "id": "senior-spike-numbers",
+      "level": "senior",
+      "label": "Turns the 60%-in-2-hours figure into a per-second rate and checks it against the provider limit.",
+      "idea": "design-leveling/estimation/estimate-to-decide"
+    },
+    {
+      "id": "senior-entitlement-bound",
+      "level": "senior",
+      "label": "Serves entitlements from a cached snapshot with explicit invalidation and a stated staleness bound.",
+      "idea": "design-mock-loops/billing/entitlements-snapshot"
+    },
+    {
+      "id": "senior-detection",
+      "level": "senior",
+      "label": "Adds a way to detect drift between invoices and provider charges instead of trusting the keys alone.",
+      "idea": "design-follow-ups/correctness/reconcile-with-external"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "invoices table with a status",
+      "senior": "draft, finalized, paid, void; finalized rows are never edited"
+    },
+    {
+      "mid": "retry failed jobs",
+      "senior": "UNIQUE (subscription, period) plus provider idempotency keys, so retries are no-ops"
+    },
+    {
+      "mid": "check the plan on each request",
+      "senior": "a cached entitlement snapshot with explicit invalidation and a staleness bound"
+    },
+    {
+      "mid": "run billing at midnight",
+      "senior": "120k invoices in 2 hours vs the provider's rate limit, so spread the run"
+    }
+  ],
+  "mistakes": [
+    "Generating a fresh invoice id per attempt, so a retry creates a second invoice.",
+    "Editing a finalized invoice to fix it instead of issuing a credit note.",
+    "Computing \"the 1st\" in UTC for a customer in Tokyo or Los Angeles.",
+    "Reading entitlements by joining subscriptions and invoices on every request."
+  ],
+  "contrast": {
+    "mid": "Requirements: plans, seats, mid-cycle upgrades, renewal invoices, card payments and suspension. I would make sure we never double-invoice or double-charge, finalized invoices are never edited (credit notes fix mistakes), plan checks are fast, and renewals use the customer's local date.\n\nData model: plans and prices; subscriptions with plan, seats, anchor day, time zone and status; invoices with draft, finalized, paid and void; invoice lines; credit notes; payment attempts.\n\nBilling run: a job finds subscriptions due in each time zone, creates the invoice with a UNIQUE (subscription_id, period) key so a rerun skips existing ones, finalizes it, and charges the card with an idempotency key built from the invoice id.\n\nPayments: the provider's webhooks tell us paid or failed; we verify the signature and ignore duplicate event ids.\n\nDunning: a failed charge marks the subscription past_due, we retry after 1, 3 and 5 days with an email each time, and suspend after the last failure; paying restores access.\n\nEntitlements: we cache each tenant's plan features in the app so requests do not hit the billing tables. Next I would look at proration for mid-cycle upgrades.",
+    "deltas": [
+      {
+        "id": "spike-rate",
+        "senior": true,
+        "idea": "design-leveling/estimation/estimate-to-decide",
+        "text": "Turns the renewal bunching into a per-second rate and checks it against the provider's limit.",
+        "why": "The mid answer says \"a job\" but never asks whether 17 charges per second fits the provider; that number decides whether the run must be spread."
+      },
+      {
+        "id": "staleness",
+        "senior": true,
+        "idea": "design-mock-loops/billing/entitlements-snapshot",
+        "text": "States how quickly a suspension reaches the cached entitlements, with an invalidation event and a TTL bound.",
+        "why": "The mid answer caches entitlements but never says how stale they may be; the senior answer names the mechanism and the 60-second worst case."
+      },
+      {
+        "id": "drift",
+        "senior": true,
+        "idea": "design-follow-ups/correctness/invariants-checked-and-repaired",
+        "text": "Compares provider charges with invoices daily instead of trusting the keys alone.",
+        "why": "Keys prevent most duplicates; detection catches the ones a bug lets through. Only the senior answer has it."
+      },
+      {
+        "id": "versioned",
+        "senior": true,
+        "idea": "design-mock-loops/billing/immutable-invoices",
+        "text": "Keeps prices as versioned rows that are never edited.",
+        "why": "The mid answer lists \"plans and prices\"; versioning is what makes a later price change safe."
+      },
+      {
+        "id": "unique-key",
+        "senior": false,
+        "idea": "design-mock-loops/billing/unique-period-invoice",
+        "text": "Uses a UNIQUE (subscription_id, period) key so a rerun cannot create a second invoice.",
+        "why": "Both answers have it: it is part of the Mid bar."
+      },
+      {
+        "id": "webhooks",
+        "senior": false,
+        "idea": "api-integrations/webhooks/dedupe-ack-fast-process-later",
+        "text": "Verifies payment webhooks and ignores duplicate event ids.",
+        "why": "Both answers say this."
+      },
+      {
+        "id": "suspend",
+        "senior": false,
+        "idea": "design-mock-loops/billing/entitlements-snapshot",
+        "text": "Suspends access after the last failed retry and restores it on payment.",
+        "why": "Both answers describe the same dunning schedule."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "third-party"
+      },
+      "label": "The payment provider is on the diagram"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": [
+          "worker",
+          "queue"
+        ]
+      },
+      "label": "A job or queue runs the billing run off the request path"
+    },
+    {
+      "rule": "path",
+      "from": {
+        "kind": [
+          "worker",
+          "queue"
+        ]
+      },
+      "to": {
+        "kind": "third-party"
+      },
+      "label": "Renewal charges reach the provider from the billing job, not from a request"
+    },
+    {
+      "rule": "cacheInvalidated",
+      "label": "Any entitlement cache has an invalidation arrow"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    }
+  ],
+  "keyIdeas": [
+    "distributed-data/delivery-sagas/sagas-with-compensation",
+    "design-follow-ups/failure/recovery-causes-outages",
+    "design-follow-ups/change/rollout-is-part-of-design",
+    "design-follow-ups/correctness/reconcile-with-external",
+    "design-follow-ups/scale/first-thing-to-saturate",
+    "design-leveling/estimation/estimate-to-decide",
+    "design-mock-loops/billing/entitlements-snapshot",
+    "design-follow-ups/correctness/invariants-checked-and-repaired",
+    "design-mock-loops/billing/immutable-invoices",
+    "design-mock-loops/billing/unique-period-invoice",
+    "api-integrations/webhooks/dedupe-ack-fast-process-later",
+    "distributed-data/delivery-sagas/exactly-once-is-dedupe",
+    "security-architecture/governance/shrink-compliance-scope",
+    "design-follow-ups/correctness/exactly-once-under-pressure",
+    "api-integrations/errors-retries/every-call-has-a-timeout"
+  ]
+}

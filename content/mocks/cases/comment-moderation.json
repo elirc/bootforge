@@ -1,0 +1,378 @@
+{
+  "id": "comment-moderation",
+  "order": 18,
+  "title": "Comments with moderation",
+  "summary": "Comments on news articles with reader reports, a moderation queue where moderators approve or hide, and a thread that pages stably.",
+  "level": "mid",
+  "minutes": 25,
+  "source": {
+    "course": "crud-lists",
+    "module": "bulk-actions",
+    "lesson": "bulk-endpoint"
+  },
+  "prompt": "Design the API and data model for comments on news articles: readers post and report comments, moderators work through a queue and approve or hide them, and an article shows its thread a page at a time. Stay on the endpoints, the tables and the list queries.",
+  "hidden": [
+    {
+      "id": "author-sees-pending",
+      "text": "A pending or hidden comment is visible to its author (marked as such) and to moderators; everyone else gets 404 not_found, never 403."
+    },
+    {
+      "id": "one-decision",
+      "text": "Two moderators acting on the same comment must not overwrite each other: a decision carries the version it saw, and a stale one is 409 version_conflict."
+    },
+    {
+      "id": "reports",
+      "text": "A reader can report a comment once; three reports from different readers send an approved comment back to the queue."
+    },
+    {
+      "id": "stable-thread",
+      "text": "The thread answers { items, nextCursor } with an opaque cursor of created_at plus id, 20 by default and at most 100, and never repeats or skips a comment while the thread changes."
+    }
+  ],
+  "numbers": "3 million registered readers and 20,000 articles published a month. 400,000 comments a day and 25 million thread page views a day. The most-commented article gets 60,000 comments. Readers file 30,000 reports a day. 12 moderators work the queue in shifts. A thread page holds 20 comments by default, at most 100.",
+  "clarify": [
+    {
+      "id": "pending-visibility",
+      "q": "Who can see a comment that is waiting for moderation or has been hidden?",
+      "a": "Its author, marked as pending or hidden, and the moderators. Everyone else gets nothing: fetching it by id is a 404 not_found, like anything that is not yours in our API. Comments from accounts under 7 days old start as pending.",
+      "reveals": [
+        "author-sees-pending"
+      ]
+    },
+    {
+      "id": "two-mods",
+      "q": "What if two moderators open the same comment and decide differently?",
+      "a": "It happens at every shift change. Decisions carry the version the moderator saw, as all our updates do; the second gets 409 version_conflict with details.currentVersion and sees the first decision.",
+      "reveals": [
+        "one-decision"
+      ]
+    },
+    {
+      "id": "reporting",
+      "q": "What happens when readers report a comment?",
+      "a": "One report per reader per comment; a second one from the same reader does nothing. Three reports from different readers send an approved comment back to the queue.",
+      "reveals": [
+        "reports"
+      ]
+    },
+    {
+      "id": "thread-paging",
+      "q": "How is a long thread shown while new comments keep arriving and moderators hide old ones?",
+      "a": "Oldest first, a page at a time. Our lists answer { items, nextCursor }, 20 by default, at most 100, and nextCursor is null on the last page. A reader paging a busy thread must never see a comment twice or miss one.",
+      "reveals": [
+        "stable-thread"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many readers, comments and page views, and how many moderators?",
+      "numbers": true,
+      "a": "3 million registered readers and 20,000 articles published a month. 400,000 comments a day and 25 million thread page views a day. The most-commented article gets 60,000 comments. Readers file 30,000 reports a day. 12 moderators work the queue in shifts. A thread page holds 20 comments by default, at most 100."
+    },
+    {
+      "id": "queue-order",
+      "q": "In what order does the moderation queue show comments, and do moderators act one at a time?",
+      "a": "Oldest in the queue first, so nothing waits forever, with the report count shown. They also want to select a page of spam and hide it in one go, with a result per comment."
+    },
+    {
+      "id": "replies",
+      "q": "Are replies nested?",
+      "a": "One level only: a reply belongs to a top-level comment. Deeper threads are out of scope."
+    },
+    {
+      "id": "errors",
+      "q": "What should a rejected comment post look like?",
+      "a": "Our usual envelope, { \"error\": { \"code\", \"message\", \"details\"? } }: an empty body or one over 5,000 characters is 400 validation_failed with details naming body."
+    },
+    {
+      "id": "avatars",
+      "q": "Do comments show the reader's avatar?",
+      "a": "Yes, from the profile service. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "timezones",
+      "q": "Which time zone are comment timestamps shown in?",
+      "a": "The reader's local time, formatted by the client. It does not change anything here.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "comment-moderation-viral",
+      "structure": "whale",
+      "idea": "design-follow-ups/scale/whale-tenant",
+      "ask": "One breaking story gets 60,000 comments, 2,000 a minute at the peak, and 40% of all thread page views that hour. What hurts and what do you do?",
+      "lookFor": [
+        "Detects it per article, not from site totals",
+        "The first thread page is cached for anonymous readers for a few seconds; deeper pages are index range reads",
+        "A per-user, per-article posting limit (429 with Retry-After)",
+        "A product control: slow mode or closing comments on the article"
+      ],
+      "model": "Site totals look normal, so I watch per-article shares: one article with 40% of thread views and 2,000 posts a minute. Reads first: the first page of the approved thread is the same for every anonymous reader, so cache it for 5 seconds keyed by article and cursor; signed-in authors add their own pending comments from a small separate query. Deeper pages are index range reads on (article_id, parent_id, status, created_at, id), cheap even at 60,000 rows. Writes: a limit of 1 comment per 30 seconds per user per article answers 429 with Retry-After, which also slows spam. The editors get slow mode or closing comments as a switch on the article."
+    },
+    {
+      "id": "comment-moderation-report-race",
+      "structure": "correctness",
+      "idea": "project-task-api/persistence/invariants-as-constraints",
+      "ask": "Three readers report the same comment within 10 milliseconds, and one of them double-clicks. How do you make sure it enters the queue exactly once with a count of 3?",
+      "lookFor": [
+        "PRIMARY KEY (comment_id, reporter_id) makes the duplicate report a no-op",
+        "The count goes up only when the insert added a row, in the same transaction",
+        "The re-queue is a conditional transition (WHERE status = approved AND report_count >= 3)",
+        "A reconciliation compares report_count with the report rows"
+      ],
+      "model": "Invariants: one report per reader per comment, report_count equals the number of report rows, and a comment enters the queue once. PRIMARY KEY (comment_id, reporter_id) enforces the first: INSERT ... ON CONFLICT DO NOTHING, so the double-click adds nothing and still answers 200. Only when a row was added does the same transaction run report_count = report_count + 1. The re-queue is conditional: UPDATE comments SET status = 'pending', queued_at = now, version = version + 1 WHERE id = ? AND status = 'approved' AND report_count >= 3, so only the third report moves it, once. A nightly job compares report_count with COUNT(*) of reports and fixes drift."
+    },
+    {
+      "id": "comment-moderation-premod",
+      "structure": "change",
+      "idea": "design-follow-ups/change/rollout-is-part-of-design",
+      "ask": "The editors want pre-moderation per article for sensitive stories: every new comment starts pending. The election is tonight. How do you ship it?",
+      "lookFor": [
+        "A new migration adds a moderation mode with a default that keeps today's behavior",
+        "Deploy dark, then enable per article",
+        "Abort criteria (oldest pending age, queue size) written before",
+        "The switch affects new comments only, so rollback is the flag"
+      ],
+      "model": "Deploy is separate from release. A new migration adds articles.moderation_mode with DEFAULT 'post', so every existing article behaves as today; the create path sets status pending when the mode is 'pre'. That ships dark this afternoon. Release is per article: two test articles first, then the election coverage. Pre-moderation makes 12 moderators the bottleneck, so the abort criteria come first: if the oldest pending comment is older than 15 minutes or the queue passes 5,000, editors switch the article back or close comments. The switch affects only new comments; approved ones stay approved, so the rollback is just the flag."
+    },
+    {
+      "id": "comment-moderation-backlog",
+      "structure": "operability",
+      "idea": "design-follow-ups/operability/slis-from-journeys",
+      "ask": "At 3am the queue quietly grows: the moderation screen still loads, but nobody is approving anything. How would you know, and what do you alert on?",
+      "lookFor": [
+        "A journey SLI: share of pending comments decided within 30 minutes",
+        "The age of the oldest pending comment as the cause signal",
+        "Decisions per hour compared with the same hour last week; zero is a signal",
+        "Routing: a staffing gap pages the moderation lead, API errors page engineering"
+      ],
+      "model": "The journey is \"my comment gets decided soon\", so the SLI is the share of pending comments decided within 30 minutes, target 95%. The cause signal is the age of the oldest pending comment, one query on the (status, queued_at, id) index; above 30 minutes it alerts. Decisions per hour, against the same hour last week, show whether anyone is working; zero decisions for 20 minutes during a shift is the absence signal. Routing matters: a staffing gap pages the moderation lead, while 5xx errors on POST /comments/:id/moderation page engineering."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "comment-moderation-bulk",
+      "say": "Skip reports. Go deeper on the queue: a moderator selects 100 spam comments and hides them in one click. Design that endpoint.",
+      "lookFor": [
+        "Listed ids with the version each had on screen, capped at 100",
+        "Each item is version-checked in its own short transaction",
+        "A per-item result (hidden, version_conflict, not_found), never one \"done\"",
+        "One audit row per comment, linked by a bulk id"
+      ],
+      "model": "POST /moderation/bulk { action: \"hide\", reason: \"spam\", items: [{ id, version }] } accepts at most 100 listed items; more is 400 validation_failed naming items. For each item the server runs the normal decision in its own short transaction: UPDATE comments SET status = 'hidden', version = version + 1 WHERE id = ? AND version = ?, plus a moderation_actions row carrying the bulk id. The answer is 200 with one result per item, { id, result: \"hidden\" | \"version_conflict\" | \"not_found\" }, and counts, so the screen says \"97 hidden, 3 changed since you looked\". A retry changes nothing: the versions are already stale."
+    },
+    {
+      "id": "comment-moderation-thread",
+      "say": "Skip the moderation screen. Go deeper on the thread: a reader is on page 3 of a 60,000-comment thread while comments arrive and moderators hide old ones. Give me the query and the cursor.",
+      "lookFor": [
+        "Filters approved comments plus the reader's own, top-level only",
+        "ORDER BY created_at, id with a keyset condition, never OFFSET",
+        "A base64url cursor of [created_at, id], fetch limit + 1, nextCursor null on the last page",
+        "An index led by article_id that matches the sort"
+      ],
+      "model": "The page is SELECT ... FROM comments WHERE article_id = ? AND parent_id IS NULL AND (status = 'approved' OR author_id = ?) AND (created_at > ? OR (created_at = ? AND id > ?)) ORDER BY created_at, id LIMIT 21. With OFFSET 40, a comment hidden on page 1 would shift every later row and the reader would skip one; the keyset condition continues strictly after the last row seen. The cursor is base64url of [created_at, id] of the 20th row, and nextCursor is null when no 21st row came back. An index on (article_id, parent_id, status, created_at, id) serves it. A garbage cursor is 400 validation_failed naming cursor."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Readers post top-level comments and one level of replies, and report comments; moderators approve or hide from a queue, one at a time or in bulk; an article shows its thread oldest first, a page at a time. Hidden: pending and hidden comments are visible only to their author and moderators, others get 404 not_found; decisions carry a version and a stale one is 409 version_conflict; one report per reader, three re-queue an approved comment; the thread pages stably with { items, nextCursor }."
+    },
+    {
+      "title": "Numbers",
+      "text": "25 million thread views a day is about 300 a second on average and perhaps 1,500 at peak, against 5 comment writes a second: reads dominate, so the thread query must be index-served and the hot first page cacheable. 60,000 comments on one article rules out OFFSET paging. 12 moderators against 30,000 reports a day means bulk actions matter."
+    },
+    {
+      "title": "API",
+      "text": "POST /articles/:id/comments { body, parentId? } answers 201 with status approved or pending; GET /articles/:id/comments and GET /comments/:id/replies answer { items, nextCursor }; GET /comments/:id (404 for a pending or hidden comment that is not yours); POST /comments/:id/reports { reason } (200 if you already reported); GET /moderation/queue; POST /comments/:id/moderation { action: approve | hide, reason, version } (409 version_conflict with details.currentVersion); POST /moderation/bulk with up to 100 { id, version } items and per-item results. Errors use { \"error\": { \"code\", \"message\", \"details\"? } }, 400 validation_failed for bad fields; non-moderators get 403 on the moderation routes."
+    },
+    {
+      "title": "Data model",
+      "text": "comments (id, article_id, parent_id, author_id, body, status CHECK IN (pending, approved, hidden), report_count, queued_at, version, created_at, updated_at) with indexes (article_id, parent_id, status, created_at, id) for the thread and (status, queued_at, id) for the queue; reports (comment_id, reporter_id, reason, created_at) with PRIMARY KEY (comment_id, reporter_id); moderation_actions (comment_id, moderator_id, from_status, to_status, reason, bulk_id, created_at), append-only."
+    },
+    {
+      "title": "Visibility and decisions",
+      "text": "Visibility lives in the query: status = approved OR author_id = the reader, so a stranger cannot tell a hidden comment from a missing one. A decision is UPDATE comments SET status = ?, version = version + 1 WHERE id = ? AND version = ? plus a moderation_actions row in the same transaction; zero rows is 409 version_conflict. A report inserts with ON CONFLICT DO NOTHING, bumps report_count only when a row was added, and re-queues with WHERE status = approved AND report_count >= 3."
+    },
+    {
+      "title": "Lists and pagination",
+      "text": "The thread is ORDER BY created_at, id with a keyset condition after the cursor, limit default 20 and at most 100, fetching limit + 1; the cursor is base64url of [created_at, id] and nextCursor is null on the last page. The queue is the same over (queued_at, id). A cursor that does not decode is 400 validation_failed naming cursor."
+    },
+    {
+      "title": "Next steps",
+      "text": "API tests over HTTP for the unhappy paths: a stranger gets 404 for a hidden comment, a stale decision 409, a duplicate report adds no row, a bad cursor 400, a bulk of 101 items 400; then per-article pre-moderation and a 5-second cache for the hot first page."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-visibility",
+      "level": "mid",
+      "label": "Pending and hidden comments answer 404 to everyone but their author and moderators, filtered in the query.",
+      "idea": "project-task-api/auth-ownership/ownership-in-the-query"
+    },
+    {
+      "id": "mid-version",
+      "level": "mid",
+      "label": "Moderation decisions carry a version; a stale one is 409 version_conflict with details.currentVersion.",
+      "idea": "project-task-api/handlers/version-guarded-update"
+    },
+    {
+      "id": "mid-reports",
+      "level": "mid",
+      "label": "Reports are unique per (comment, reporter), and the third report sends the comment back to the queue.",
+      "idea": "project-task-api/persistence/invariants-as-constraints"
+    },
+    {
+      "id": "mid-thread",
+      "level": "mid",
+      "label": "The thread and the queue answer { items, nextCursor } with a cursor of created_at plus id and a capped limit.",
+      "idea": "project-task-api/lists-tests/list-contract"
+    },
+    {
+      "id": "senior-indexes",
+      "level": "senior",
+      "label": "Names the indexes that serve the lists: (article_id, parent_id, status, created_at, id) and (status, queued_at, id).",
+      "idea": "project-task-api/lists-tests/list-contract"
+    },
+    {
+      "id": "senior-bulk",
+      "level": "senior",
+      "label": "Bulk moderation caps the batch at 100, version-checks each item and answers per item.",
+      "idea": "crud-lists/bulk-actions/bounded-authorized-bulk-endpoint"
+    },
+    {
+      "id": "senior-tests",
+      "level": "senior",
+      "label": "Tests the unhappy paths over HTTP: stranger 404 on a hidden comment, stale decision 409, duplicate report adds no row, bad cursor 400.",
+      "idea": "project-task-api/lists-tests/test-unhappy-paths"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "filter hidden comments out of the thread",
+      "senior": "visibility in the query (approved, or the reader's own), so everyone else gets 404 even by id"
+    },
+    {
+      "mid": "moderators update the status",
+      "senior": "a version-guarded transition with an audit row in the same transaction"
+    },
+    {
+      "mid": "count reports",
+      "senior": "a report row unique per reader, the count bumped only on insert, and a conditional re-queue"
+    },
+    {
+      "mid": "paginate the thread",
+      "senior": "a keyset cursor over (created_at, id) on an index led by article_id, and bulk actions capped at 100 with per-item results"
+    }
+  ],
+  "mistakes": [
+    "Answering 403 for a hidden comment, which tells everyone it exists.",
+    "Paging the thread with OFFSET, so a comment hidden above the reader's page shifts every later row and one is skipped.",
+    "Counting reports with a counter alone, so a double-click or a retry counts twice.",
+    "A bulk \"hide all\" that reports one success for the batch and ignores the versions the moderator saw."
+  ],
+  "contrast": {
+    "mid": "Requirements: readers post and report comments on articles, moderators approve or hide from a queue, and the thread pages. Pending and hidden comments are visible only to their author and moderators, others get 404; decisions carry a version and a stale one is 409 version_conflict; one report per reader, and three re-queue a comment.\n\nAPI: POST /articles/:id/comments, GET /articles/:id/comments, POST /comments/:id/reports, GET /moderation/queue, POST /comments/:id/moderation with action and version. Errors use the house envelope with 400 validation_failed.\n\nData model: comments (article_id, parent_id, author_id, body, status, report_count, version, created_at), reports unique on (comment_id, reporter_id), and a moderation log.\n\nThread: approved comments oldest first plus the reader's own, as { items, nextCursor } with a cursor of created_at and id, 20 per page, at most 100. The queue lists pending comments oldest first the same way.",
+    "deltas": [
+      {
+        "id": "indexes",
+        "senior": true,
+        "idea": "project-task-api/lists-tests/list-contract",
+        "text": "Names the indexes behind the thread and the queue: (article_id, parent_id, status, created_at, id) and (status, queued_at, id).",
+        "why": "The mid answer pages correctly but never says what keeps a 60,000-comment thread fast."
+      },
+      {
+        "id": "bulk",
+        "senior": true,
+        "idea": "crud-lists/bulk-actions/bounded-authorized-bulk-endpoint",
+        "text": "Adds a bulk hide capped at 100 listed items, each version-checked, with a result per item.",
+        "why": "The mid answer has only one-at-a-time decisions, though 12 moderators face 30,000 reports a day."
+      },
+      {
+        "id": "audit",
+        "senior": true,
+        "idea": "crud-updates/change-history/attributable-history",
+        "text": "Writes an append-only moderation_actions row with the moderator, reason and from/to status in the decision transaction.",
+        "why": "The mid answer has \"a moderation log\" but not what it records or that it commits with the decision."
+      },
+      {
+        "id": "tests",
+        "senior": true,
+        "idea": "project-task-api/lists-tests/test-unhappy-paths",
+        "text": "Lists the unhappy-path tests: stranger 404 on a hidden comment, stale decision 409, duplicate report, bad cursor 400.",
+        "why": "Only the senior answer says how the visibility and report rules are proven."
+      },
+      {
+        "id": "visibility",
+        "senior": false,
+        "idea": "project-task-api/auth-ownership/ownership-in-the-query",
+        "text": "Shows pending and hidden comments only to their author and moderators, with 404 for everyone else.",
+        "why": "Both answers hide moderated comments without confirming they exist."
+      },
+      {
+        "id": "version",
+        "senior": false,
+        "idea": "project-task-api/handlers/version-guarded-update",
+        "text": "Guards moderation decisions with a version and answers 409 version_conflict.",
+        "why": "Both answers stop two moderators from overwriting each other."
+      },
+      {
+        "id": "unique-reports",
+        "senior": false,
+        "idea": "project-task-api/persistence/invariants-as-constraints",
+        "text": "Makes reports unique per (comment, reporter).",
+        "why": "Both answers let the database refuse a second report from the same reader."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "client"
+      },
+      "label": "Reader and moderator clients call the API"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "db"
+      },
+      "label": "One relational database holds comments, reports and moderation actions"
+    },
+    {
+      "rule": "path",
+      "from": {
+        "kind": "client"
+      },
+      "to": {
+        "kind": "db"
+      },
+      "label": "Requests reach the database through the API"
+    },
+    {
+      "rule": "noEdge",
+      "from": {
+        "kind": "client"
+      },
+      "to": {
+        "kind": "db"
+      },
+      "label": "Clients never talk to the database directly"
+    }
+  ],
+  "keyIdeas": [
+    "project-task-api/auth-ownership/ownership-in-the-query",
+    "project-task-api/handlers/version-guarded-update",
+    "project-task-api/persistence/invariants-as-constraints",
+    "project-task-api/lists-tests/list-contract",
+    "project-task-api/lists-tests/test-unhappy-paths",
+    "crud-lists/bulk-actions/bounded-authorized-bulk-endpoint",
+    "crud-updates/change-history/attributable-history",
+    "design-follow-ups/scale/whale-tenant",
+    "design-follow-ups/change/rollout-is-part-of-design",
+    "design-follow-ups/operability/slis-from-journeys"
+  ]
+}

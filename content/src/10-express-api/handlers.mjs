@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // The fake-res recorder the tests construct for every handler exercise.
 const RES =
@@ -14,6 +15,8 @@ const handlerBasicsLesson = lesson(
   'handler-basics',
   'Handlers & the Fake res',
   `
+> **Retrieve from course 9.** A handler's whole job is the answer: a status chosen by scenario (201 for create, 204 with no body, 404 for missing) and the error envelope \`{ error: { code, message } }\`, both owned by [HTTP & REST: status codes](/lesson/http-rest/http/status-codes). The opening items re-ask them; this lesson's new angle is the Express code that sends them.
+
 ## Express mechanics, minus the server
 
 An Express route handler is just a function of two arguments:
@@ -46,6 +49,15 @@ res.body        // { status: 'ok' }
 Walk through it: \`status(c)\` records the code **and returns \`res\`** — that return value is the whole trick behind the chain \`res.status(201).json(...)\`. \`json(b)\` records the body. After the handler runs, the test just inspects \`res.statusCode\` and \`res.body\`. Handlers return nothing; **responding IS the output**.
 
 One more convention: a **204 No Content** response calls \`res.status(204)\` and never calls \`json\` — the body stays \`undefined\`.
+
+### 400 or 422?
+
+Two client errors look alike, and this course keeps them apart from the first handler (the same rule as [HTTP & REST: status codes](/lesson/http-rest/http/status-codes) and the CRUD track's [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)):
+
+- **400** \`BAD_REQUEST\`: the request cannot be read. Malformed JSON, a body that is not an object, an id or query value that does not parse.
+- **422** \`VALIDATION\`: the body was read, and a field breaks a rule. \`name\` is missing, empty or the wrong type.
+
+The client's next move differs: a 400 means "send a request that makes sense", a 422 means "fix this field".
 
 ### Common mistakes
 
@@ -91,10 +103,10 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       slug: 'quiz-double-respond',
       prompt: 'In our simulation, a buggy handler calls `res.status(400).json(a)` and then later `res.status(200).json(b)`. What does the test observe?',
       options: [
-        'The first response wins — 400 with body `a`',
-        'The last calls win — 200 with body `b`',
-        'An exception on the second `json`',
-        'Both bodies, merged',
+        'The first response wins: 400 with body `a`, and the later calls are ignored',
+        'The last calls win: 200 with body `b`',
+        'An exception on the second `json`, because the response is already sent',
+        'Both bodies, merged into one object',
       ],
       answer: 1,
       explanation:
@@ -288,14 +300,14 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
     codeEx({
       slug: 'handler-greet',
       title: 'Greet by name',
-      prompt: `Export \`greet(req, res)\` that responds \`200\` with \`{ message: 'Hello, <name>!' }\` using \`req.body.name\`. When \`req.body\` is \`null\`/\`undefined\` or \`req.body.name\` is not a non-empty string, respond \`400\` with \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`.${CONV}`,
+      prompt: `Export \`greet(req, res)\` that responds \`200\` with \`{ message: 'Hello, <name>!' }\` using \`req.body.name\`. When \`req.body.name\` is missing or not a non-empty string (the body \`{}\` included), respond \`422\` with \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`: the body was read, and a field breaks a rule.${CONV}`,
       difficulty: 2,
       starter: 'export function greet(req, res) {\n  // your code here\n}\n',
       solution: code`
         export function greet(req, res) {
           const name = req.body?.name;
           if (typeof name !== 'string' || name === '') {
-            return res.status(400).json({ error: { code: 'VALIDATION', message: 'name is required' } });
+            return res.status(422).json({ error: { code: 'VALIDATION', message: 'name is required' } });
           }
           res.status(200).json({ message: \`Hello, \${name}!\` });
         }
@@ -306,24 +318,24 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
           code: `assert.equal(typeof mod.greet, 'function', 'export greet'); ${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: { name: 'Ada' } }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { message: 'Hello, Ada!' });`,
         },
         {
-          name: '400 on missing body',
-          code: `${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: null }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'name is required' } });`,
+          name: '422 on a body without a name',
+          code: `${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: {} }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'name is required' } });`,
         },
         {
-          name: '400 on empty name',
-          code: `${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: { name: '' } }, res); assert.equal(res.statusCode, 400);`,
+          name: '422 on empty name',
+          code: `${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: { name: '' } }, res); assert.equal(res.statusCode, 422);`,
         },
         {
-          name: '400 on non-string name',
-          code: `${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: { name: 42 } }, res); assert.equal(res.statusCode, 400);`,
+          name: '422 on non-string name',
+          code: `${RES} mod.greet({ method: 'POST', path: '/greet', headers: {}, body: { name: 42 } }, res); assert.equal(res.statusCode, 422);`,
         },
       ],
       hints: [
-        'Optional chaining `req.body?.name` survives a null body.',
-        'Validate first, respond 400 and RETURN, then the happy path below is unconditional.',
+        'Optional chaining `req.body?.name` reads the field without crashing if a body is missing.',
+        'Validate first, respond 422 and RETURN, then the happy path below is unconditional.',
       ],
       explanation:
-        'The validate-then-respond shape in miniature: the guard clause handles every bad input in one place (optional chaining collapses "no body" and "no name" into the same undefined), responds 400, and — crucially — `return`s so the success line cannot also run. This early-return discipline is the fix for the double-respond bug from the quiz.',
+        'The validate-then-respond shape in miniature: the guard clause handles every bad value of `name` in one place, responds 422 (a field broke a rule), and, crucially, `return`s so the success line cannot also run. This early-return discipline is the fix for the double-respond bug from the quiz.',
     }),
     codeEx({
       slug: 'handler-no-content',
@@ -587,7 +599,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
         '`req.params = { postId: \'10\' }`, `req.query = { page: \'2\' }`',
         '`req.params = { postId: 10, page: 2 }`',
         '`req.query = { postId: \'10\', page: \'2\' }`',
-        '`req.params = { postId: \'10\', page: \'2\' }`, `req.query = {}`',
+        '`req.params = { postId: \'10\', page: \'2\' }`',
       ],
       answer: 0,
       explanation:
@@ -743,6 +755,10 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
         {
           name: '400 on zero',
           code: `${RES} mod.getLimit({ method: 'GET', path: '/items', params: {}, query: { limit: '0' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 400);`,
+        },
+        {
+          name: 'limit=1 is the smallest valid value',
+          code: `${RES} mod.getLimit({ method: 'GET', path: '/items', params: {}, query: { limit: '1' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { limit: 1 });`,
         },
         {
           name: '400 on garbage',
@@ -1032,6 +1048,9 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
         { args: [{}], expect: { page: 1, perPage: 20, q: null } },
         { args: [{ page: '-1', perPage: '500', q: '  ' }], expect: { page: 1, perPage: 100, q: null } },
         { args: [{ page: 'x' }], expect: { page: 1, perPage: 20, q: null } },
+        { args: [{ page: '0', perPage: '0' }], expect: { page: 1, perPage: 20, q: null } },
+        { args: [{ page: '1', perPage: '1', q: 'a' }], expect: { page: 1, perPage: 1, q: 'a' } },
+        { args: [{ perPage: '100' }], expect: { page: 1, perPage: 100, q: null } },
       ],
       difficulty: 2,
       starter: 'export function parseListQuery(query) {\n  // your code here\n}\n',
@@ -1192,6 +1211,10 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
           code: `const h = mod.makeListItems(['a']); ${RES} h({ method: 'GET', path: '/items', params: {}, query: { page: 'x', perPage: '-5' }, headers: {}, body: null }, res); assert.deepStrictEqual(res.body.meta, { page: 1, perPage: 20, total: 1, totalPages: 1 });`,
         },
         {
+          name: 'page 0 and perPage 0 fall back to the defaults; perPage 1 is allowed',
+          code: `const h = mod.makeListItems(['a', 'b', 'c']); ${RES} h({ method: 'GET', path: '/items', params: {}, query: { page: '0', perPage: '0' }, headers: {}, body: null }, res); assert.deepStrictEqual(res.body.meta, { page: 1, perPage: 20, total: 3, totalPages: 1 }); const res2 = { statusCode: 200, body: undefined, headers: {}, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; }, set(k, v) { this.headers[k] = v; return this; }, end() { return this; } }; h({ method: 'GET', path: '/items', params: {}, query: { page: '2', perPage: '1' }, headers: {}, body: null }, res2); assert.deepStrictEqual(res2.body, { data: ['b'], meta: { page: 2, perPage: 1, total: 3, totalPages: 3 } });`,
+        },
+        {
           name: 'perPage capped at 100',
           code: `const h = mod.makeListItems([]); ${RES} h({ method: 'GET', path: '/items', params: {}, query: { perPage: '5000' }, headers: {}, body: null }, res); assert.deepStrictEqual(res.body.meta, { page: 1, perPage: 100, total: 0, totalPages: 0 });`,
         },
@@ -1216,6 +1239,8 @@ const crudLesson = lesson(
   'crud-handlers',
   'CRUD Handlers over a Store',
   `
+> **Retrieve from course 2.** A handler never sends a database row as it is: it maps the row to the API shape (pick, rename, convert, drop internal fields), the recipe from [Arrays & Objects: transformations](/lesson/arrays-objects/data-shaping/transformations). The first item re-asks it; here the new angle is where that mapping sits in a handler.
+
 ## Five handlers, one Map
 
 Real handlers talk to a database. Ours talk to a \`Map\` — same shape, no setup. The **factory pattern** carries the whole lesson:
@@ -1225,7 +1250,7 @@ export function makeUserHandlers(store) {   // store: Map of id → user
   return {
     list(req, res)   { res.status(200).json({ data: [...store.values()] }); },
     get(req, res)    { /* 200 or 404 */ },
-    create(req, res) { /* validate → 400, else insert → 201 */ },
+    create(req, res) { /* validate → 422, else insert → 201 */ },
     update(req, res) { /* 404 or merge → 200 */ },
     remove(req, res) { /* 404 or delete → 204 */ },
   };
@@ -1234,7 +1259,7 @@ export function makeUserHandlers(store) {   // store: Map of id → user
 
 The tests construct the store (\`new Map([['1', { id: '1', name: 'Ada' }]])\`), call your factory, and poke the handlers. Status conventions, which you already know from the HTTP course, now become **your** job to emit:
 
-- create: **201** with the new resource (validation failure → 400, and nothing is inserted)
+- create: **201** with the new resource; a field that breaks a rule → **422** \`VALIDATION\`, and a body that is not an object → **400** \`BAD_REQUEST\` (nothing is inserted in either case)
 - read/update: **200**, or **404** when the id is missing
 - delete: **204** with no body, or **404**
 
@@ -1287,10 +1312,10 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       slug: 'quiz-why-factory',
       prompt: 'Why do our CRUD handlers come from a factory (`makeUserHandlers(store)`) instead of importing a shared top-level `store`?',
       options: [
-        'Factories run faster',
+        'Factories run faster, because the store lookup is resolved once at startup',
         'Each test can inject its own store',
-        'Maps cannot be declared at module top level',
-        'Express requires factories',
+        'A `Map` declared at module top level is reset on every import',
+        'Express only accepts handlers that are returned from a function',
       ],
       answer: 1,
       explanation:
@@ -1300,10 +1325,10 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       slug: 'quiz-fresh-store-per-test',
       prompt: 'Every CRUD test in this lesson builds a FRESH store (`new Map([...])`) rather than sharing one across tests. What does that buy?',
       options: [
-        'Faster tests',
+        'Faster tests, since a new Map is cheaper than clearing an old one',
         'Isolation: test order stops mattering',
-        'Nothing — shared stores are equivalent',
-        'It is required by the assert library',
+        'Nothing: a shared store gives the same results in any order',
+        '`assert.deepStrictEqual` refuses to compare a Map it has seen before',
       ],
       answer: 1,
       explanation:
@@ -1418,18 +1443,22 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       title: 'Create (validate → 201)',
       prompt: code`
         Export \`makeCreate(store)\`. The handler:
-        1. Validates \`req.body.name\` is a non-empty string → otherwise \`400\` with \`{ error: { code: 'VALIDATION', message: 'name is required' } }\` and the store untouched.
-        2. Generates the id: String(numeric max of existing keys + 1), \`'1'\` for an empty store.
-        3. Inserts \`{ id, name }\` into the store and responds \`201\` with \`{ data: <the new user> }\`.
+        1. A body that is not an object (\`null\`, an array) cannot be read → \`400\` with \`{ error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } }\`.
+        2. Validates \`req.body.name\` is a non-empty string → otherwise \`422\` with \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`. In both failure cases the store stays untouched.
+        3. Generates the id: String(numeric max of existing keys + 1), \`'1'\` for an empty store.
+        4. Inserts \`{ id, name }\` into the store and responds \`201\` with \`{ data: <the new user> }\`.
       ` + CONV,
       difficulty: 2,
       starter: 'export function makeCreate(store) {\n  return (req, res) => {\n    // your code here\n  };\n}\n',
       solution: code`
         export function makeCreate(store) {
           return (req, res) => {
-            const name = req.body?.name;
+            if (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body)) {
+              return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } });
+            }
+            const name = req.body.name;
             if (typeof name !== 'string' || name === '') {
-              return res.status(400).json({ error: { code: 'VALIDATION', message: 'name is required' } });
+              return res.status(422).json({ error: { code: 'VALIDATION', message: 'name is required' } });
             }
             let max = 0;
             for (const key of store.keys()) max = Math.max(max, Number(key));
@@ -1454,21 +1483,21 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
           code: `const store = new Map([['1', { id: '1', name: 'A' }], ['3', { id: '3', name: 'C' }]]); const h = mod.makeCreate(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: { name: 'D' } }, res); assert.equal(res.body.data.id, '4'); assert.equal(store.size, 3);`,
         },
         {
-          name: 'invalid body → 400, store untouched',
-          code: `const store = new Map(); const h = mod.makeCreate(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: {} }, res); assert.equal(res.statusCode, 400); assert.equal(store.size, 0);`,
+          name: 'a body without a name → 422, store untouched',
+          code: `const store = new Map(); const h = mod.makeCreate(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: {} }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'name is required' } }); assert.equal(store.size, 0);`,
         },
         {
-          name: 'null body → 400',
-          code: `const store = new Map(); const h = mod.makeCreate(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 400);`,
+          name: 'null or array body → 400, store untouched',
+          code: `const store = new Map(); const h = mod.makeCreate(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } }); const res2 = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } }; h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: ['Ada'] }, res2); assert.equal(res2.statusCode, 400); assert.equal(store.size, 0);`,
         },
       ],
       hints: [
-        'Validate FIRST — a 400 must leave no trace in the store.',
+        'Check the body itself first (400), then its field (422). Neither failure may leave a trace in the store.',
         'The id scan is the nextId logic over store.keys().',
         'Build the user object once; set it AND send it.',
       ],
       explanation:
-        'The full create choreography: validate (and bail before any mutation — test 4 checks the store stayed clean), mint a collision-proof id, insert, respond 201 with the stored object. Responding with the SAME object you stored guarantees the client sees exactly what persistence saw — divergence there is a classic source of "it looked saved" bugs.',
+        'The full create choreography: check that the body is an object (400 when it cannot be read), validate its field (422 when it breaks a rule), bail before any mutation (tests 4 and 5 check the store stayed clean), mint a collision-proof id, insert, respond 201 with the stored object. Responding with the SAME object you stored guarantees the client sees exactly what persistence saw; divergence there is a classic source of "it looked saved" bugs.',
     }),
     codeEx({
       slug: 'crud-update',
@@ -1558,7 +1587,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
         'Nothing — the method name is cosmetic',
         'PUT replaces the stored object with the body; PATCH changes only the fields provided',
         'PATCH can only change one field per request',
-        'PUT merges the body into the stored object; PATCH replaces the stored object with the body',
+        'PUT merges the body into the stored object; PATCH replaces it with the body',
       ],
       answer: 1,
       explanation:
@@ -1585,7 +1614,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       title: 'Full replacement (PUT)',
       prompt: code`
         Export \`makeReplace(store)\` implementing PUT semantics:
-        - \`req.body.name\` must be a non-empty string → else \`400\` with \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`
+        - \`req.body.name\` must be a non-empty string → else \`422\` with \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`
         - missing id → \`404\` with \`{ error: { code: 'NOT_FOUND', message: 'user <id> not found' } }\`
         - otherwise the stored object becomes EXACTLY \`{ id, name }\` plus \`email\` ONLY if the body provided one — fields the body omits are dropped (that is what PUT means). Respond \`200\` with \`{ data }\`.
       ` + CONV,
@@ -1596,7 +1625,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
           return (req, res) => {
             const name = req.body?.name;
             if (typeof name !== 'string' || name === '') {
-              return res.status(400).json({ error: { code: 'VALIDATION', message: 'name is required' } });
+              return res.status(422).json({ error: { code: 'VALIDATION', message: 'name is required' } });
             }
             const id = req.params.id;
             if (!store.has(id)) {
@@ -1626,7 +1655,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
         },
         {
           name: 'validation first',
-          code: `const store = new Map([['1', { id: '1', name: 'Ada' }]]); const h = mod.makeReplace(store); ${RES} h({ method: 'PUT', path: '/users/1', params: { id: '1' }, query: {}, headers: {}, body: {} }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(store.get('1'), { id: '1', name: 'Ada' });`,
+          code: `const store = new Map([['1', { id: '1', name: 'Ada' }]]); const h = mod.makeReplace(store); ${RES} h({ method: 'PUT', path: '/users/1', params: { id: '1' }, query: {}, headers: {}, body: {} }, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(store.get('1'), { id: '1', name: 'Ada' });`,
         },
       ],
       hints: [
@@ -1697,7 +1726,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       slug: 'crud-create-conflict',
       title: 'Create with a uniqueness rule',
       prompt: code`
-        Export \`makeCreateUnique(store)\` — like create, plus a conflict check. Users are \`{ id, name, email }\`; \`req.body\` must have non-empty string \`name\` and \`email\` (→ \`400\`, \`{ error: { code: 'VALIDATION', message: 'name and email are required' } }\`). If any existing user already has the same email → \`409\` with \`{ error: { code: 'CONFLICT', message: "email '<email>' is already taken" } }\` and no insert. Otherwise insert with the max+1 id rule and respond \`201\` with \`{ data: user }\`.
+        Export \`makeCreateUnique(store)\` — like create, plus a conflict check. Users are \`{ id, name, email }\`; \`req.body\` must have non-empty string \`name\` and \`email\` (→ \`422\`, \`{ error: { code: 'VALIDATION', message: 'name and email are required' } }\`). If any existing user already has the same email → \`409\` with \`{ error: { code: 'CONFLICT', message: "email '<email>' is already taken" } }\` and no insert. Otherwise insert with the max+1 id rule and respond \`201\` with \`{ data: user }\`.
       ` + CONV,
       difficulty: 3,
       starter: 'export function makeCreateUnique(store) {\n  return (req, res) => {\n    // your code here\n  };\n}\n',
@@ -1707,7 +1736,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
             const name = req.body?.name;
             const email = req.body?.email;
             if (typeof name !== 'string' || name === '' || typeof email !== 'string' || email === '') {
-              return res.status(400).json({ error: { code: 'VALIDATION', message: 'name and email are required' } });
+              return res.status(422).json({ error: { code: 'VALIDATION', message: 'name and email are required' } });
             }
             for (const user of store.values()) {
               if (user.email === email) {
@@ -1736,15 +1765,15 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
         },
         {
           name: 'validation beats conflict check',
-          code: `const store = new Map([['1', { id: '1', name: 'Ada', email: 'a@x.io' }]]); const h = mod.makeCreateUnique(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: { email: 'a@x.io' } }, res); assert.equal(res.statusCode, 400);`,
+          code: `const store = new Map([['1', { id: '1', name: 'Ada', email: 'a@x.io' }]]); const h = mod.makeCreateUnique(store); ${RES} h({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: { email: 'a@x.io' } }, res); assert.equal(res.statusCode, 422);`,
         },
       ],
       hints: [
-        'Order: validate (400) → scan for conflict (409) → insert (201).',
+        'Order: validate (422) → scan for conflict (409) → insert (201).',
         'Loop store.values() for the email check.',
       ],
       explanation:
-        'The check order mirrors the status-code ladder from the HTTP course: malformed input (400) is judged before business-state conflicts (409), and only a fully-approved request mutates. In a real database this scan is a UNIQUE index and the 409 comes from catching its violation — but the handler shape, and the promise that failed requests leave no trace, are identical.',
+        'The check order mirrors the status-code ladder from the HTTP course: invalid input (422) is judged before business-state conflicts (409), and only a fully-approved request mutates. In a real database this scan is a UNIQUE index and the 409 comes from catching its violation — but the handler shape, and the promise that failed requests leave no trace, are identical.',
     }),
     quiz({
       slug: 'quiz-map-vs-object',
@@ -1777,7 +1806,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       explanation:
         "The collision scenario executed: after deleting '2', size-based minting proposes '3' — and `store.has('3')` is `true`, meaning a create would OVERWRITE user 3. Max-based minting proposes '4', safely fresh. One printed `true` is the entire argument for nextId.",
     }),
-    fnEx({
+    pureFnEx({
       slug: 'sort-ids-numerically',
       title: 'Sort string ids correctly',
       prompt:
@@ -1884,7 +1913,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
         Assemble everything. Export \`makeUserHandlers(store)\` returning \`{ list, get, create, update, remove }\` with exactly the behaviors drilled above:
         - \`list\`: 200 \`{ data: [...store.values()] }\`
         - \`get\`: 200 \`{ data }\` / 404 \`{ error: { code: 'NOT_FOUND', message: 'user <id> not found' } }\`
-        - \`create\`: body needs non-empty string \`name\` → else 400 \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`; insert \`{ id, name }\` with max+1 id; 201 \`{ data }\`
+        - \`create\`: body needs non-empty string \`name\` → else 422 \`{ error: { code: 'VALIDATION', message: 'name is required' } }\`; insert \`{ id, name }\` with max+1 id; 201 \`{ data }\`
         - \`update\`: 404 like get; else merge allowed fields \`name\`/\`email\` (when not undefined), store, 200 \`{ data }\`
         - \`remove\`: 404 like get; else delete, 204, no body
       ` + CONV,
@@ -1926,7 +1955,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
             create(req, res) {
               const name = req.body?.name;
               if (typeof name !== 'string' || name === '') {
-                return res.status(400).json({ error: { code: 'VALIDATION', message: 'name is required' } });
+                return res.status(422).json({ error: { code: 'VALIDATION', message: 'name is required' } });
               }
               let max = 0;
               for (const key of store.keys()) max = Math.max(max, Number(key));
@@ -1969,7 +1998,7 @@ const r4 = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; r
         },
         {
           name: 'create validates',
-          code: `const store = new Map(); const h = mod.makeUserHandlers(store); ${RES} h.create({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: {} }, res); assert.equal(res.statusCode, 400); assert.equal(store.size, 0);`,
+          code: `const store = new Map(); const h = mod.makeUserHandlers(store); ${RES} h.create({ method: 'POST', path: '/users', params: {}, query: {}, headers: {}, body: {} }, res); assert.equal(res.statusCode, 422); assert.equal(store.size, 0);`,
         },
       ],
       hints: [
@@ -1989,6 +2018,8 @@ const errorsLesson = lesson(
   'error-responses',
   'Consistent Error Responses',
   `
+> **Retrieve from courses 4 and 9.** Every failure answers with one envelope, \`{ error: { code, message } }\` ([HTTP & REST: JSON APIs](/lesson/http-rest/rest-and-urls/json-apis)), and a rejection is caught only where it is awaited inside the \`try\` ([Async JavaScript: async/await](/lesson/async-js/foundations/async-await)). The opening items re-ask both; this lesson builds the Express machinery on top.
+
 ## One shape, one mapping, one wrapper
 
 By now every error you have sent looks like \`{ error: { code, message } }\`. This lesson builds the machinery that makes that consistency automatic instead of disciplined:
@@ -1999,7 +2030,7 @@ By now every error you have sent looks like \`{ error: { code, message } }\`. Th
 \`\`\`js
 function toHttpError(err) {                    // err: { name, message }
   const table = {
-    ValidationError: { status: 400, code: 'VALIDATION' },
+    ValidationError: { status: 422, code: 'VALIDATION' },
     NotFoundError:   { status: 404, code: 'NOT_FOUND' },
     // ...
   };
@@ -2042,16 +2073,16 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       ],
       answer: 2,
       explanation:
-        "Unexpected error messages leak implementation detail (table names, file paths, library versions) that helps attackers and confuses users. The client gets `{ error: { code: 'INTERNAL', message: 'internal server error' } }` and learns 'our fault, not yours'; the real details and the stack trace go to your logs, where YOU can see them. Expected errors (400, 404...) carry real messages because you wrote those messages for clients on purpose.",
+        "Unexpected error messages leak implementation detail (table names, file paths, library versions) that helps attackers and confuses users. The client gets `{ error: { code: 'INTERNAL', message: 'internal server error' } }` and learns 'our fault, not yours'; the real details and the stack trace go to your logs, where YOU can see them. Expected errors (422, 404...) carry real messages because you wrote those messages for clients on purpose.",
     }),
     quiz({
       slug: 'quiz-throw-unhandled',
       prompt: 'In real Express 4, a SYNCHRONOUS throw inside a handler with no error middleware configured results in...',
       options: [
-        'The response hangs forever',
+        'The response hangs until the client gives up and closes the socket',
         'The default error handler sends a 500',
-        'The process crashes with an uncaught exception',
-        'A 404',
+        'The process crashes with an uncaught exception and every request fails',
+        'A 404, because the route is treated as unmatched',
       ],
       answer: 1,
       explanation:
@@ -2061,14 +2092,14 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       slug: 'quiz-error-name',
       prompt: 'Why tag errors with a `name` like `\'NotFoundError\'` instead of the handler choosing a status number at the throw site?',
       options: [
-        'Names are shorter than numbers',
+        'Names are shorter to type than three-digit status numbers',
         'One central table maps error names to HTTP',
-        'HTTP statuses cannot be stored in variables',
-        'It avoids typos in status codes',
+        'A status number thrown at the site is lost when the stack unwinds',
+        'It avoids typos in status codes, since the linter checks names',
       ],
       answer: 1,
       explanation:
-        "A service function that throws `NotFoundError` can be reused from a CLI, a queue worker, or a test — none of which know what a 404 is. The throw site states WHAT went wrong in domain language, so business logic stays protocol-free; the HTTP layer owns the translation, in exactly one place, so the mapping is consistent. If the team later decides validation failures should be 422 instead of 400, that is a one-line change.",
+        "A service function that throws `NotFoundError` can be reused from a CLI, a queue worker, or a test — none of which know what a 404 is. The throw site states WHAT went wrong in domain language, so business logic stays protocol-free; the HTTP layer owns the translation, in exactly one place, so the mapping is consistent. If the team later moves a status (say, 422 instead of 400 for validation, as this course chose), that is a one-line change.",
     }),
     outputEx({
       slug: 'output-error-name',
@@ -2091,10 +2122,10 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       slug: 'status-for-error',
       title: 'Error name → status',
       prompt:
-        "Export `statusForError(name)` mapping: `'ValidationError'` → 400, `'AuthError'` → 401, `'ForbiddenError'` → 403, `'NotFoundError'` → 404, `'ConflictError'` → 409, anything else → 500.",
+        "Export `statusForError(name)` mapping: `'ValidationError'` → 422, `'AuthError'` → 401, `'ForbiddenError'` → 403, `'NotFoundError'` → 404, `'ConflictError'` → 409, anything else → 500.",
       fn: 'statusForError',
       cases: [
-        { args: ['ValidationError'], expect: 400 },
+        { args: ['ValidationError'], expect: 422 },
         { args: ['AuthError'], expect: 401 },
         { args: ['ForbiddenError'], expect: 403 },
         { args: ['NotFoundError'], expect: 404 },
@@ -2107,7 +2138,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       solution: code`
         export function statusForError(name) {
           const table = {
-            ValidationError: 400,
+            ValidationError: 422,
             AuthError: 401,
             ForbiddenError: 403,
             NotFoundError: 404,
@@ -2125,14 +2156,14 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       title: 'The full translation',
       prompt: code`
         Export \`toHttpError(err)\` where \`err\` is \`{ name, message }\`. Return \`{ status, body }\`:
-        - Known names map as before, with codes: ValidationError→400 \`'VALIDATION'\`, AuthError→401 \`'UNAUTHORIZED'\`, ForbiddenError→403 \`'FORBIDDEN'\`, NotFoundError→404 \`'NOT_FOUND'\`, ConflictError→409 \`'CONFLICT'\` — and the body keeps \`err.message\`.
+        - Known names map as before, with codes: ValidationError→422 \`'VALIDATION'\`, AuthError→401 \`'UNAUTHORIZED'\`, ForbiddenError→403 \`'FORBIDDEN'\`, NotFoundError→404 \`'NOT_FOUND'\`, ConflictError→409 \`'CONFLICT'\` — and the body keeps \`err.message\`.
         - Any other name → \`{ status: 500, body: { error: { code: 'INTERNAL', message: 'internal server error' } } }\` — the original message is NOT leaked.
         Body shape: \`{ error: { code, message } }\`.
       `,
       fn: 'toHttpError',
       cases: [
         { args: [{ name: 'NotFoundError', message: 'user 9 not found' }], expect: { status: 404, body: { error: { code: 'NOT_FOUND', message: 'user 9 not found' } } } },
-        { args: [{ name: 'ValidationError', message: 'name is required' }], expect: { status: 400, body: { error: { code: 'VALIDATION', message: 'name is required' } } } },
+        { args: [{ name: 'ValidationError', message: 'name is required' }], expect: { status: 422, body: { error: { code: 'VALIDATION', message: 'name is required' } } } },
         { args: [{ name: 'ConflictError', message: 'email taken' }], expect: { status: 409, body: { error: { code: 'CONFLICT', message: 'email taken' } } } },
         { args: [{ name: 'TypeError', message: "Cannot read properties of undefined (reading 'id')" }], expect: { status: 500, body: { error: { code: 'INTERNAL', message: 'internal server error' } } } },
       ],
@@ -2141,7 +2172,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       solution: code`
         export function toHttpError(err) {
           const table = {
-            ValidationError: { status: 400, code: 'VALIDATION' },
+            ValidationError: { status: 422, code: 'VALIDATION' },
             AuthError: { status: 401, code: 'UNAUTHORIZED' },
             ForbiddenError: { status: 403, code: 'FORBIDDEN' },
             NotFoundError: { status: 404, code: 'NOT_FOUND' },
@@ -2305,12 +2336,12 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
     codeEx({
       slug: 'send-validation-details',
       title: 'Error envelope with details',
-      prompt: `Export \`sendValidationErrors(res, errors)\` where \`errors\` is an array of \`{ field, message }\`. Respond \`400\` with \`{ error: { code: 'VALIDATION', message: 'validation failed', details: errors } }\` — the standard envelope plus a \`details\` array for the field-level specifics.${CONV}`,
+      prompt: `Export \`sendValidationErrors(res, errors)\` where \`errors\` is an array of \`{ field, message }\`. Respond \`422\` with \`{ error: { code: 'VALIDATION', message: 'validation failed', details: errors } }\` — the standard envelope plus a \`details\` array for the field-level specifics.${CONV}`,
       difficulty: 2,
       starter: 'export function sendValidationErrors(res, errors) {\n  // your code here\n}\n',
       solution: code`
         export function sendValidationErrors(res, errors) {
-          res.status(400).json({
+          res.status(422).json({
             error: { code: 'VALIDATION', message: 'validation failed', details: errors },
           });
         }
@@ -2318,11 +2349,11 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       tests: [
         {
           name: 'wraps the details',
-          code: `assert.equal(typeof mod.sendValidationErrors, 'function', 'export sendValidationErrors'); ${RES} mod.sendValidationErrors(res, [{ field: 'name', message: 'name is required' }]); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'validation failed', details: [{ field: 'name', message: 'name is required' }] } });`,
+          code: `assert.equal(typeof mod.sendValidationErrors, 'function', 'export sendValidationErrors'); ${RES} mod.sendValidationErrors(res, [{ field: 'name', message: 'name is required' }]); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'validation failed', details: [{ field: 'name', message: 'name is required' }] } });`,
         },
         {
-          name: 'empty details still 400 with the shape',
-          code: `${RES} mod.sendValidationErrors(res, []); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body.error.details, []);`,
+          name: 'empty details still 422 with the shape',
+          code: `${RES} mod.sendValidationErrors(res, []); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body.error.details, []);`,
         },
       ],
       hints: ['The envelope grows a third key, details, INSIDE error.'],
@@ -2333,14 +2364,14 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       slug: 'with-error-handling',
       title: 'Challenge: the catch-all wrapper',
       prompt: code`
-        Export \`withErrorHandling(handler)\` returning a new handler that calls \`handler(req, res)\` inside try/catch. On a throw, translate with the toHttpError table (same codes/statuses as before — ValidationError/400/VALIDATION, AuthError/401/UNAUTHORIZED, ForbiddenError/403/FORBIDDEN, NotFoundError/404/NOT_FOUND, ConflictError/409/CONFLICT, anything else → 500 with code 'INTERNAL' and the fixed message 'internal server error') and respond accordingly. Non-throwing handlers behave exactly as before.
+        Export \`withErrorHandling(handler)\` returning a new handler that calls \`handler(req, res)\` inside try/catch. On a throw, translate with the toHttpError table (same codes/statuses as before — ValidationError/422/VALIDATION, AuthError/401/UNAUTHORIZED, ForbiddenError/403/FORBIDDEN, NotFoundError/404/NOT_FOUND, ConflictError/409/CONFLICT, anything else → 500 with code 'INTERNAL' and the fixed message 'internal server error') and respond accordingly. Non-throwing handlers behave exactly as before.
       ` + CONV,
       difficulty: 3,
       starter: 'export function withErrorHandling(handler) {\n  return (req, res) => {\n    // your code here\n  };\n}\n',
       solution: code`
         export function withErrorHandling(handler) {
           const table = {
-            ValidationError: { status: 400, code: 'VALIDATION' },
+            ValidationError: { status: 422, code: 'VALIDATION' },
             AuthError: { status: 401, code: 'UNAUTHORIZED' },
             ForbiddenError: { status: 403, code: 'FORBIDDEN' },
             NotFoundError: { status: 404, code: 'NOT_FOUND' },
@@ -2370,7 +2401,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
         },
         {
           name: 'maps a thrown ValidationError',
-          code: `const h = mod.withErrorHandling((req, res) => { const e = new Error('name is required'); e.name = 'ValidationError'; throw e; }); ${RES} h({}, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'name is required' } });`,
+          code: `const h = mod.withErrorHandling((req, res) => { const e = new Error('name is required'); e.name = 'ValidationError'; throw e; }); ${RES} h({}, res); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'name is required' } });`,
         },
         {
           name: 'unknown throw → generic 500, message hidden',
@@ -2500,7 +2531,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       solution: code`
         export function wrapAll(handlers) {
           const table = {
-            ValidationError: { status: 400, code: 'VALIDATION' },
+            ValidationError: { status: 422, code: 'VALIDATION' },
             AuthError: { status: 401, code: 'UNAUTHORIZED' },
             ForbiddenError: { status: 403, code: 'FORBIDDEN' },
             NotFoundError: { status: 404, code: 'NOT_FOUND' },
@@ -2553,7 +2584,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       slug: 'quiz-wrapper-placement',
       prompt: 'Using the wrapper approach, which statement about a new `createOrder` handler is true?',
       options: [
-        'It must try/catch its own validation errors and send the 400 itself',
+        'It must try/catch its own validation errors and send the 422 itself',
         'It can throw domain errors and never import a status code',
         'It must return error objects instead of throwing',
         'It needs its own copy of the error table',

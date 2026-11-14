@@ -3,7 +3,10 @@ import restAndUrls from './09-http-rest/rest-and-urls.mjs';
 import warmup from './09-http-rest/warmup.mjs';
 import systemsView from './09-http-rest/systems-view.mjs';
 import practiceLab from './09-http-rest/practice-lab.mjs';
+import { fetchLesson, browserRulesLesson } from './09-http-rest/client-and-browser.mjs';
+import { openapiLesson } from './09-http-rest/openapi.mjs';
 import { applyMeta } from './09-http-rest/_tags.mjs';
+import { applyCoreShape } from './09-http-rest/explain-backs.mjs';
 
 // Concept skills (CONTENT_GUIDE "Concept skills"): lesson path -> skill -> slugs.
 const TAGS = {
@@ -25,12 +28,10 @@ const TAGS = {
   },
   'http/status-codes': {
     'http-semantics': [
-      'quiz-401-vs-403', 'quiz-301-vs-302', 'quiz-200-error-body', 'output-status-families', 'pick-created', 'pick-no-content',
-      'pick-bad-input', 'pick-missing-auth', 'pick-forbidden', 'pick-not-found', 'pick-conflict', 'pick-server-bug', 'pick-rate-limit',
-      'pick-dependency-down', 'categorize-code', 'status-text', 'is-success', 'is-client-error', 'is-server-error', 'pick-status',
-      'should-retry', 'status-summary',
+      'quiz-401-vs-403', 'quiz-301-vs-302', 'quiz-200-error-body', 'output-status-families', 'categorize-code', 'is-success',
+      'is-client-error', 'should-retry', 'status-summary',
     ],
-    'error-contracts': ['quiz-200-error-body', 'pick-status'],
+    'error-contracts': ['quiz-200-error-body'],
     'data-transformation': ['status-summary'],
   },
   'http/headers-and-content': {
@@ -83,15 +84,20 @@ const REVIEWS = {
   'rest-and-urls/request-validation/validate-new-user': 'rest-and-urls/request-validation/process-registration',
 };
 
-export default applyMeta(
+export default applyCoreShape(applyMeta(
   {
     id: 'http-rest',
     order: 9,
     title: 'HTTP & REST',
     description:
-      "Speak the web's protocol fluently: requests and responses, method semantics, status codes, headers, URLs, and the REST conventions every JSON API is built on.",
-    modules: [{ ...http, lessons: [warmup, ...http.lessons] }, { ...restAndUrls, lessons: [...restAndUrls.lessons, systemsView] }, practiceLab],
+      "Speak the web's protocol fluently: requests and responses, method semantics, status codes, headers, URLs, the REST conventions every JSON API is built on, reading an OpenAPI contract, and the client side: a fetch client, cookies, CORS and CSRF.",
+    modules: [
+      { ...http, lessons: [warmup, ...http.lessons] },
+      { ...restAndUrls, lessons: [...restAndUrls.lessons, openapiLesson, systemsView] },
+      { id: 'client-and-browser', title: 'The Client Side: fetch, Cookies & CORS', lessons: [fetchLesson, browserRulesLesson] },
+      practiceLab,
+    ],
   },
   TAGS,
   REVIEWS
-);
+));

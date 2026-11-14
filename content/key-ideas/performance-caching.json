@@ -1,0 +1,446 @@
+{
+  "course": "performance-caching",
+  "modules": {
+    "measuring-cost": [
+      {
+        "id": "performance-caching/measuring-cost/accidental-quadratic",
+        "idea": "A find, includes or filter inside a loop is O(n²); build an index (a Map or Set) once, outside the loop.",
+        "why": "Endpoints that are instant with 100 test rows time out at 10,000 real ones.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/measuring-cost/accidental-quadratic"
+        ],
+        "exercises": [
+          "performance-caching/measuring-cost/accidental-quadratic/unique-ordered",
+          "performance-caching/measuring-cost/accidental-quadratic/quiz-hidden-loop",
+          "performance-caching/measuring-cost/accidental-quadratic/output-spread-copies",
+          "performance-caching/measuring-cost/accidental-quadratic/explain-index-not-scan",
+          "performance-caching/measuring-cost/accidental-quadratic/count-tags-linear",
+          "performance-caching/measuring-cost/accidental-quadratic/quiz-reduce-spread",
+          "performance-caching/measuring-cost/accidental-quadratic/output-count-includes",
+          "performance-caching/measuring-cost/accidental-quadratic/intersect-ids",
+          "performance-caching/measuring-cost/accidental-quadratic/sync-permissions",
+          "performance-caching/measuring-cost/accidental-quadratic/quiz-fixed-inner-loop",
+          "performance-caching/measuring-cost/accidental-quadratic/reconcile-records"
+        ],
+        "laterCourses": [
+          "interview-coding/hashing-pointers/hash-maps"
+        ],
+        "sig": "O\\(n\\^?2\\)|O\\(n²\\)|quadratic"
+      },
+      {
+        "id": "performance-caching/measuring-cost/n-plus-one",
+        "idea": "N+1 queries (one query per row) are fixed by batching the unique ids into one WHERE id IN (...) query, or a join, and indexing the results by id.",
+        "why": "Each round trip has a fixed cost however fast the query is, so N+1 dominates pages and is the most common ORM performance bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/measuring-cost/indexing-batching"
+        ],
+        "exercises": [
+          "performance-caching/measuring-cost/indexing-batching/load-authors-batched",
+          "performance-caching/measuring-cost/indexing-batching/quiz-n-plus-one",
+          "performance-caching/measuring-cost/indexing-batching/output-count-round-trips",
+          "performance-caching/measuring-cost/indexing-batching/review-n-plus-one",
+          "performance-caching/measuring-cost/indexing-batching/explain-batch-n-plus-one",
+          "performance-caching/measuring-cost/indexing-batching/order-line-totals",
+          "performance-caching/measuring-cost/indexing-batching/load-in-chunks",
+          "performance-caching/measuring-cost/indexing-batching/quiz-parallel-still-n",
+          "performance-caching/measuring-cost/indexing-batching/attach-authors",
+          "performance-caching/measuring-cost/indexing-batching/batch-loader"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one/detecting-n-plus-one"
+        ],
+        "sig": "N\\+1|n \\+ 1"
+      },
+      {
+        "id": "performance-caching/measuring-cost/measure-first",
+        "idea": "Estimate and count the cost (operations, round trips, query counts) before optimizing, and fix the biggest cost first.",
+        "why": "Guess-driven optimization adds complexity without speed; a back-of-envelope count shows which loop or trip actually matters.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "performance-caching/measuring-cost/accidental-quadratic",
+          "performance-caching/measuring-cost/indexing-batching"
+        ],
+        "exercises": [
+          "performance-caching/measuring-cost/accidental-quadratic/est-nested-loop-cost",
+          "performance-caching/measuring-cost/accidental-quadratic/quiz-growth-order",
+          "performance-caching/measuring-cost/accidental-quadratic/output-halving-vs-linear",
+          "performance-caching/measuring-cost/accidental-quadratic/quiz-drop-constant-factors",
+          "performance-caching/measuring-cost/accidental-quadratic/output-count-includes",
+          "performance-caching/measuring-cost/indexing-batching/output-count-round-trips"
+        ],
+        "laterCourses": [
+          "debugging-craft/perf-reports/perf-memory"
+        ],
+        "sig": "measure (first|before)|profil(e|ing)|benchmark"
+      }
+    ],
+    "memoization": [
+      {
+        "id": "performance-caching/memoization/memo-key-completeness",
+        "idea": "A memo key must include every input that changes the result, normalized so equivalent calls share an entry, and memo caches need a bound.",
+        "why": "Incomplete keys serve one caller's result to another; unbounded caches leak memory.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/memoization/memo-keys"
+        ],
+        "exercises": [
+          "performance-caching/memoization/memo-keys/price-quote-normalized",
+          "performance-caching/memoization/memo-keys/quiz-join-key-collision",
+          "performance-caching/memoization/memo-keys/output-object-key",
+          "performance-caching/memoization/memo-keys/review-memo-key",
+          "performance-caching/memoization/memo-keys/explain-memo-key",
+          "performance-caching/memoization/memo-keys/memoize-with-key",
+          "performance-caching/memoization/memo-keys/memoize-json",
+          "performance-caching/memoization/memo-keys/memoize-bounded",
+          "performance-caching/memoization/memo-keys/memoize-multi"
+        ],
+        "laterCourses": [
+          "react-patterns/render-performance/memo-rules"
+        ],
+        "sig": "memo(iz\\w*)? key|cache key"
+      },
+      {
+        "id": "performance-caching/memoization/dedupe-in-flight",
+        "idea": "Share one in-flight promise between concurrent callers and evict it on rejection so failures are retried.",
+        "why": "Storing the value after await lets a burst of callers all miss (a thundering herd); a cached rejection fails forever.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/memoization/promise-dedupe"
+        ],
+        "exercises": [
+          "performance-caching/memoization/promise-dedupe/memoize-async",
+          "performance-caching/memoization/promise-dedupe/quiz-cache-promise",
+          "performance-caching/memoization/promise-dedupe/output-naive-await-cache",
+          "performance-caching/memoization/promise-dedupe/explain-inflight-dedupe",
+          "performance-caching/memoization/promise-dedupe/output-shared-promise",
+          "performance-caching/memoization/promise-dedupe/single-flight",
+          "performance-caching/memoization/promise-dedupe/fetch-all-dedupe",
+          "performance-caching/memoization/promise-dedupe/forget-rejections",
+          "performance-caching/memoization/promise-dedupe/quiz-cache-rejection"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state/query-cache"
+        ],
+        "sig": "in.?flight|dedupe (the )?request|thundering herd"
+      },
+      {
+        "id": "performance-caching/memoization/invalidate-without-stale-writes",
+        "idea": "When a cached or in-flight entry is invalidated, a load that started earlier must not write its result back: check the entry is still yours, or compare a generation counter.",
+        "why": "A slow load that finishes after an update silently restores the old data.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/memoization/promise-dedupe"
+        ],
+        "exercises": [
+          "performance-caching/memoization/promise-dedupe/config-loader-invalidate",
+          "performance-caching/memoization/promise-dedupe/deduped-fetcher",
+          "performance-caching/memoization/promise-dedupe/refreshable-value",
+          "performance-caching/memoization/promise-dedupe/forget-rejections"
+        ],
+        "laterCourses": [],
+        "sig": "generation counter|stale write|invalidat\\w+ .{0,30}in.?flight"
+      }
+    ],
+    "caches": [
+      {
+        "id": "performance-caching/caches/lru-and-ttl",
+        "idea": "LRU bounds memory by evicting the least recently used entry; TTL bounds staleness. Most caches need both, sized from the hot set and the allowed staleness.",
+        "why": "Caches without bounds become memory leaks or stale-data bugs.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/caches/lru-ttl"
+        ],
+        "exercises": [
+          "performance-caching/caches/lru-ttl/simulate-ttl",
+          "performance-caching/caches/lru-ttl/quiz-lru-evicts",
+          "performance-caching/caches/lru-ttl/output-ttl-trace",
+          "performance-caching/caches/lru-ttl/est-cache-memory",
+          "performance-caching/caches/lru-ttl/explain-lru-ttl",
+          "performance-caching/caches/lru-ttl/simulate-lru",
+          "performance-caching/caches/lru-ttl/output-map-order",
+          "performance-caching/caches/lru-ttl/lru-basic",
+          "performance-caching/caches/lru-ttl/ttl-cache",
+          "performance-caching/caches/lru-ttl/ttl-lru"
+        ],
+        "laterCourses": [],
+        "sig": "\\bLRU\\b|\\bTTL\\b"
+      },
+      {
+        "id": "performance-caching/caches/cache-aside-invalidate",
+        "idea": "Cache-aside reads through the cache and, on a write, updates the database first and then invalidates every affected key; stale-while-revalidate trades freshness for latency.",
+        "why": "Forgotten or early invalidation is the classic stale-data bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/caches/cache-patterns"
+        ],
+        "exercises": [
+          "performance-caching/caches/cache-patterns/cache-aside-get",
+          "performance-caching/caches/cache-patterns/quiz-invalidate-order",
+          "performance-caching/caches/cache-patterns/output-cache-aside-trace",
+          "performance-caching/caches/cache-patterns/explain-cache-aside",
+          "performance-caching/caches/cache-patterns/invalidate-on-write",
+          "performance-caching/caches/cache-patterns/read-through-async",
+          "performance-caching/caches/cache-patterns/write-through",
+          "performance-caching/caches/cache-patterns/tagged-cache",
+          "performance-caching/caches/cache-patterns/quiz-swr-state",
+          "performance-caching/caches/cache-patterns/plan-read",
+          "performance-caching/caches/cache-patterns/swr-cache"
+        ],
+        "laterCourses": [
+          "system-design-crud/side-effects/cache-invalidation"
+        ],
+        "sig": "cache.aside|invalidat|stale.while.revalidate"
+      },
+      {
+        "id": "performance-caching/caches/private-data-cache-keys",
+        "idea": "Cache keys for private data include the user or tenant; a shared key serves one user's data to another.",
+        "why": "Cross-user data leaks through caches are real incidents.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "performance-caching/caches/cache-patterns",
+          "performance-caching/http-caching/cache-control-vary"
+        ],
+        "exercises": [
+          "performance-caching/caches/cache-patterns/review-cache-key-leak",
+          "performance-caching/http-caching/cache-control-vary/quiz-private-dashboard",
+          "performance-caching/http-caching/cache-control-vary/choose-cache-control",
+          "performance-caching/caches/cache-patterns/invalidate-prefix",
+          "performance-caching/http-caching/systems-view/quiz-private-tier",
+          "performance-caching/http-caching/cache-control-vary/is-storable"
+        ],
+        "laterCourses": [
+          "system-design-crud/multi-tenancy/tenant-scoping"
+        ],
+        "sig": "cache key.{0,40}(user|tenant)|(user|tenant).{0,40}cache key|shared cache.{0,40}(user|private)"
+      }
+    ],
+    "rate-control": [
+      {
+        "id": "performance-caching/rate-control/debounce-vs-throttle",
+        "idea": "Debounce waits for quiet (search-as-you-type, autosave); throttle caps the rate during a burst (scroll, drag).",
+        "why": "Picking the wrong one floods the API or makes the UI feel frozen.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/rate-control/debounce-throttle"
+        ],
+        "exercises": [
+          "performance-caching/rate-control/debounce-throttle/debounce-trailing",
+          "performance-caching/rate-control/debounce-throttle/quiz-debounce-vs-throttle",
+          "performance-caching/rate-control/debounce-throttle/output-debounce-trace",
+          "performance-caching/rate-control/debounce-throttle/typeahead",
+          "performance-caching/rate-control/debounce-throttle/explain-debounce-throttle",
+          "performance-caching/rate-control/debounce-throttle/output-throttle-trace",
+          "performance-caching/rate-control/debounce-throttle/debounce-cancel",
+          "performance-caching/rate-control/debounce-throttle/debounce-leading",
+          "performance-caching/rate-control/debounce-throttle/throttle-leading",
+          "performance-caching/rate-control/debounce-throttle/throttle-trailing",
+          "performance-caching/rate-control/debounce-throttle/debounce-max-wait"
+        ],
+        "laterCourses": [
+          "forms-ux/async-validation/async-checks",
+          "read-react/crud-search/search-url"
+        ],
+        "sig": "debounce|throttle"
+      },
+      {
+        "id": "performance-caching/rate-control/bounded-queues-shed-load",
+        "idea": "Protect a slow dependency with bounded queues and request coalescing, and reject (503/429) or drop the oldest when full.",
+        "why": "Unbounded queues turn slowness into outages: latency and memory climb until the process dies.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/rate-control/coalescing-backpressure"
+        ],
+        "exercises": [
+          "performance-caching/rate-control/coalescing-backpressure/bounded-queue",
+          "performance-caching/rate-control/coalescing-backpressure/quiz-unbounded-queue",
+          "performance-caching/rate-control/coalescing-backpressure/output-coalesce-trace",
+          "performance-caching/rate-control/coalescing-backpressure/debug-export-backlog",
+          "performance-caching/rate-control/coalescing-backpressure/explain-bounded-queue",
+          "performance-caching/rate-control/coalescing-backpressure/quiz-reject-vs-drop",
+          "performance-caching/rate-control/coalescing-backpressure/output-bounded-queue",
+          "performance-caching/rate-control/coalescing-backpressure/dropping-queue",
+          "performance-caching/rate-control/coalescing-backpressure/coalescer",
+          "performance-caching/rate-control/coalescing-backpressure/map-limit",
+          "performance-caching/rate-control/coalescing-backpressure/work-queue"
+        ],
+        "laterCourses": [
+          "system-design-fundamentals/async-queues/queues-backpressure",
+          "background-jobs/queues-workers/concurrency-limits"
+        ],
+        "sig": "bounded queue|load shed|shed load|back.?pressure|coalesc"
+      },
+      {
+        "id": "performance-caching/rate-control/fake-schedulers",
+        "idea": "Test timing logic with an injected clock or fake scheduler, never with real sleeps.",
+        "why": "Real-time tests are slow and flaky, and they cannot hit an exact boundary such as 199 ms versus 200 ms.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/rate-control/debounce-throttle"
+        ],
+        "exercises": [
+          "performance-caching/rate-control/debounce-throttle/debounce-trailing",
+          "performance-caching/rate-control/debounce-throttle/quiz-fake-scheduler",
+          "performance-caching/rate-control/debounce-throttle/output-debounce-trace",
+          "performance-caching/rate-control/debounce-throttle/typeahead",
+          "performance-caching/rate-control/debounce-throttle/debounce-cancel",
+          "performance-caching/rate-control/debounce-throttle/debounce-flush",
+          "performance-caching/caches/lru-ttl/quiz-ttl-clock",
+          "performance-caching/caches/lru-ttl/output-ttl-trace"
+        ],
+        "laterCourses": [
+          "testing-quality/testable-design/injected-dependencies"
+        ],
+        "sig": "fake (clock|scheduler|timer)|mock\\.timers"
+      }
+    ],
+    "http-caching": [
+      {
+        "id": "performance-caching/http-caching/etag-304",
+        "idea": "An ETag with If-None-Match lets the server answer 304 Not Modified, which saves the body's bandwidth but not the round trip.",
+        "why": "Misunderstanding 304 leads to wrong latency expectations; only freshness (max-age) saves the trip.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "performance-caching/http-caching/etags-304"
+        ],
+        "exercises": [
+          "performance-caching/http-caching/etags-304/conditional-get",
+          "performance-caching/http-caching/etags-304/quiz-304-body",
+          "performance-caching/http-caching/etags-304/output-inm-parse",
+          "performance-caching/http-caching/etags-304/explain-revalidation",
+          "performance-caching/http-caching/etags-304/validator-precedence",
+          "performance-caching/http-caching/etags-304/etag-matches",
+          "performance-caching/http-caching/etags-304/quiz-weak-etag",
+          "performance-caching/http-caching/etags-304/parse-if-none-match",
+          "performance-caching/http-caching/etags-304/not-modified-since",
+          "performance-caching/http-caching/etags-304/etag-middleware"
+        ],
+        "laterCourses": [],
+        "sig": "\\b304\\b|If-None-Match"
+      },
+      {
+        "id": "performance-caching/http-caching/cache-control-for-user-data",
+        "idea": "Use Cache-Control: private or no-store for user data and public max-age with immutable for fingerprinted assets; any final status may be stored when it has explicit freshness.",
+        "why": "A public cache header on an account page leaks it through CDNs, and immutable on an unversioned file pins users to old code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/http-caching/cache-control-vary"
+        ],
+        "exercises": [
+          "performance-caching/http-caching/cache-control-vary/choose-cache-control",
+          "performance-caching/http-caching/cache-control-vary/quiz-no-cache-meaning",
+          "performance-caching/http-caching/cache-control-vary/review-cache-headers",
+          "performance-caching/http-caching/cache-control-vary/explain-cache-control",
+          "performance-caching/http-caching/cache-control-vary/quiz-private-dashboard",
+          "performance-caching/http-caching/cache-control-vary/freshness-lifetime",
+          "performance-caching/http-caching/cache-control-vary/is-storable",
+          "performance-caching/http-caching/cache-control-vary/parse-cache-control",
+          "performance-caching/http-caching/cache-control-vary/output-parse-cc"
+        ],
+        "laterCourses": [
+          "ship-it-concepts"
+        ],
+        "sig": "Cache-Control|no-store|private"
+      },
+      {
+        "id": "performance-caching/http-caching/cache-key-includes-variance",
+        "idea": "A cache key must include everything that varies the response (method, URL, and the request headers named in Vary).",
+        "why": "Missing key parts serve the wrong variant, such as gzip bytes or the wrong language, to everyone.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "performance-caching/http-caching/cache-control-vary"
+        ],
+        "exercises": [
+          "performance-caching/http-caching/cache-control-vary/output-cache-key",
+          "performance-caching/http-caching/cache-control-vary/cache-key-vary",
+          "performance-caching/http-caching/cache-control-vary/quiz-vary-key",
+          "performance-caching/http-caching/cache-control-vary/normalize-encoding",
+          "performance-caching/http-caching/cache-control-vary/select-variant",
+          "performance-caching/http-caching/cache-control-vary/http-cache"
+        ],
+        "laterCourses": [],
+        "sig": "cache key|\\bVary\\b"
+      }
+    ],
+    "frontend": [
+      {
+        "id": "performance-caching/frontend/vitals-budgets",
+        "idea": "LCP (largest content painted, 2.5 s or less) and INP (interaction to next paint, 200 ms or less) at the 75th percentile of real visits are the frontend budgets; name the metric before choosing a fix.",
+        "why": "A fast laptop hides what phones on slow networks feel, and a fix for one metric does nothing for the other.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "performance-caching/frontend/frontend-performance"
+        ],
+        "exercises": [
+          "performance-caching/frontend/frontend-performance/est-bundle-download",
+          "performance-caching/frontend/frontend-performance/quiz-inp-cause",
+          "performance-caching/frontend/frontend-performance/debug-slow-typing",
+          "performance-caching/frontend/frontend-performance/explain-frontend-budget",
+          "performance-caching/frontend/frontend-performance/quiz-lcp-element"
+        ],
+        "laterCourses": [
+          "react-patterns/render-performance/memo-rules"
+        ],
+        "sig": "\\bLCP\\b|\\bINP\\b|Largest Contentful|Interaction to Next Paint|Web Vitals"
+      },
+      {
+        "id": "performance-caching/frontend/ship-less-up-front",
+        "idea": "Ship less before the first paint: split code by route with dynamic import, load the hero image eagerly, and lazy-load below-the-fold images with width and height set.",
+        "why": "Every kilobyte before the first view delays LCP on slow phones, and images without dimensions shift the layout.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/frontend/frontend-performance"
+        ],
+        "exercises": [
+          "performance-caching/frontend/frontend-performance/quiz-lcp-element",
+          "performance-caching/frontend/frontend-performance/quiz-route-split",
+          "performance-caching/frontend/frontend-performance/quiz-cls-dimensions",
+          "performance-caching/frontend/frontend-performance/image-attrs",
+          "performance-caching/frontend/frontend-performance/review-product-page",
+          "performance-caching/frontend/frontend-performance/est-bundle-download"
+        ],
+        "laterCourses": [],
+        "sig": "code.?split|route.?split|loading=\"lazy\"|lazy\\(\\(\\) =>"
+      },
+      {
+        "id": "performance-caching/frontend/render-only-visible",
+        "idea": "Render only the visible window of a long list (virtualization): the rows mounted are about viewport height ÷ row height plus overscan, whatever the list length.",
+        "why": "Re-rendering thousands of rows per key press is the classic INP failure.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "performance-caching/frontend/frontend-performance"
+        ],
+        "exercises": [
+          "performance-caching/frontend/frontend-performance/visible-range",
+          "performance-caching/frontend/frontend-performance/output-visible-window",
+          "performance-caching/frontend/frontend-performance/est-rows-rendered",
+          "performance-caching/frontend/frontend-performance/quiz-inp-cause",
+          "performance-caching/frontend/frontend-performance/debug-slow-typing"
+        ],
+        "laterCourses": [
+          "dom-browser/rendering/keyed-lists"
+        ],
+        "sig": "virtualiz|windowing|visible (rows|window)"
+      }
+    ]
+  }
+}

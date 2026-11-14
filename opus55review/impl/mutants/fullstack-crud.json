@@ -1,0 +1,259 @@
+{
+ "course": "fullstack-crud",
+ "generatedAt": "2026-11-14T17:38:26.947Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 347,
+ "mutable": 161,
+ "mutants": 704,
+ "killed": 685,
+ "survived": 19,
+ "exercisesWithSurvivors": 16,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 157,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 168,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 14,
+   "survived": 2
+  },
+  "sql-order-direction": {
+   "generated": 14,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 22,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 51,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 106,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 74,
+   "survived": 8
+  },
+  "off-by-one": {
+   "generated": 66,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 19,
+   "survived": 9
+  },
+  "no-await": {
+   "generated": 1,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 5,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 3,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 4,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "fullstack-crud/api-patterns/auth-tokens/read-token": [
+   {
+    "class": "guard-order",
+    "description": "guard `payload === null || typeof payload !== '` and guard `typeof payload.sub !== 'string' || typeo` swapped",
+    "line": 4,
+    "diff": "      const payload = JSON.parse(Buffer.from(token, 'base64url').toString());\n-     if (payload === null || typeof payload !== 'object') return null;\n-     if (typeof payload.sub !== 'string' || typeof payload.exp !== 'number') return null;\n+     if (typeof payload.sub !== 'string' || typeof payload.exp !== 'number') return null;\n+     if (payload === null || typeof payload !== 'object') return null;\n      return payload;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "fullstack-crud/api-patterns/caching-idempotency/precondition-status": [
+   {
+    "class": "guard-order",
+    "description": "guard `(method === 'GET' || method === 'HEAD') ` and guard `(method === 'PUT' || method === 'PATCH' ` swapped",
+    "line": 8,
+    "diff": "    const { method, headers } = req;\n-   if ((method === 'GET' || method === 'HEAD') && headers['if-none-match'] !== undefined) {\n-     return lists(headers['if-none-match'], currentEtag) ? 304 : null;\n+   if ((method === 'PUT' || method === 'PATCH' || method === 'DELETE') && headers['if-match'] !== undefined) {\n+     return lists(headers['if-match'], currentEtag) ? null : 412;\n    }\n  …\n    }\n-   if ((method === 'PUT' || method === 'PATCH' || method === 'DELETE') && headers['if-match'] !== undefined) {\n-     return lists(headers['if-match'], currentEtag) ? null : 412;\n+   if ((method === 'GET' || method === 'HEAD') && headers['if-none-match'] !== undefined) {\n+     return lists(headers['if-none-match'], currentEtag) ? 304 : null;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "fullstack-crud/api-patterns/filtering-sorting/apply-filters": [
+   {
+    "class": "guard-order",
+    "description": "guard `op === 'gte'` and guard `op === 'lte'` swapped",
+    "line": 5,
+    "diff": "      return String(row[field]).toLowerCase().includes(String(value).toLowerCase());\n-   if (op === 'gte') return row[field] >= value;\n-   if (op === 'lte') return row[field] <= value;\n+   if (op === 'lte') return row[field] <= value;\n+   if (op === 'gte') return row[field] >= value;\n    return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `op === 'contains'` and guard `op === 'gte'` swapped",
+    "line": 3,
+    "diff": "    if (op === 'eq') return row[field] === value;\n-   if (op === 'contains')\n-     return String(row[field]).toLowerCase().includes(String(value).toLowerCase());\n-   if (op === 'gte') return row[field] >= value;\n+   if (op === 'gte') return row[field] >= value;\n+   if (op === 'contains')\n+     return String(row[field]).toLowerCase().includes(String(value).toLowerCase());\n    if (op === 'lte') return row[field] <= value;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "fullstack-crud/api-patterns/filtering-sorting/compare-rows": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[field] < b[field]`",
+    "line": 4,
+    "diff": "      if (a[field] === b[field]) continue;\n-     const base = a[field] < b[field] ? -1 : 1;\n+     const base = a[field] <= b[field] ? -1 : 1;\n      return dir === 'desc' ? -base : base;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/api-patterns/filtering-sorting/query-pipeline-challenge": [
+   {
+    "class": "guard-order",
+    "description": "guard `op === 'gte'` and guard `op === 'lte'` swapped",
+    "line": 12,
+    "diff": "        return String(row[field]).toLowerCase().includes(String(value).toLowerCase());\n-     if (op === 'gte') return row[field] >= value;\n-     if (op === 'lte') return row[field] <= value;\n+     if (op === 'lte') return row[field] <= value;\n+     if (op === 'gte') return row[field] >= value;\n      return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `op === 'contains'` and guard `op === 'gte'` swapped",
+    "line": 10,
+    "diff": "      if (op === 'eq') return row[field] === value;\n-     if (op === 'contains')\n-       return String(row[field]).toLowerCase().includes(String(value).toLowerCase());\n-     if (op === 'gte') return row[field] >= value;\n+     if (op === 'gte') return row[field] >= value;\n+     if (op === 'contains')\n+       return String(row[field]).toLowerCase().includes(String(value).toLowerCase());\n      if (op === 'lte') return row[field] <= value;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "fullstack-crud/api-patterns/filtering-sorting/sort-rows": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[field] < b[field]`",
+    "line": 5,
+    "diff": "        if (a[field] === b[field]) continue;\n-       const base = a[field] < b[field] ? -1 : 1;\n+       const base = a[field] <= b[field] ? -1 : 1;\n        return dir === 'desc' ? -base : base;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "fullstack-crud/api-patterns/pagination/page-window": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `totalPages <= width`",
+    "line": 2,
+    "diff": "  export function pageWindow(page, totalPages, width) {\n-   if (totalPages <= width) {\n+   if (totalPages < width) {\n      return Array.from({ length: totalPages }, (_, i) => i + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/api-patterns/pagination/paginate-query-challenge": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 3,
+    "diff": "    let page = Number.parseInt(query.page, 10);\n-   if (Number.isNaN(page) || page < 1) page = 1;\n+   if (Number.isNaN(page) || page <= 1) page = 1;\n    let limit = Number.parseInt(query.limit, 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/api-patterns/pagination/parse-pagination": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 3,
+    "diff": "    let page = Number.parseInt(query.page, 10);\n-   if (Number.isNaN(page) || page < 1) page = 1;\n+   if (Number.isNaN(page) || page <= 1) page = 1;\n    let limit = Number.parseInt(query.limit, 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/api-patterns/pagination/ticket-cursor-mode": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.createdAt < b.createdAt`",
+    "line": 40,
+    "diff": "  export function compareTasks(a, b) {\n-   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;\n+   if (a.createdAt !== b.createdAt) return a.createdAt <= b.createdAt ? 1 : -1;\n    return b.id - a.id;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/data-layer/migrations-thinking/validate-migration-ids": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `id <= prev`",
+    "line": 11,
+    "diff": "      seen.add(id);\n-     if (prev !== null && id <= prev) {\n+     if (prev !== null && id < prev) {\n        errors.push('out of order: ' + id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/data-layer/sql-crud-integration/sql-group-by-done": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY done` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT done, COUNT(*) AS n FROM todos GROUP BY done ORDER BY done\n+ SELECT done, COUNT(*) AS n FROM todos GROUP BY done\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "fullstack-crud/data-layer/sql-crud-integration/sql-open-per-user": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY u.name` removed",
+    "line": 6,
+    "diff": "  GROUP BY u.id\n- ORDER BY u.name\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "fullstack-crud/integration/capstone-drills/final-boss": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 52,
+    "diff": "        let page = Number.parseInt(query.page, 10);\n-       if (Number.isNaN(page) || page < 1) page = 1;\n+       if (Number.isNaN(page) || page <= 1) page = 1;\n        let limit = Number.parseInt(query.limit, 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "fullstack-crud/integration/optimistic-ui-sync/project-state": [
+   {
+    "class": "guard-order",
+    "description": "guard `op.type === 'add'` and guard `op.type === 'update'` swapped",
+    "line": 2,
+    "diff": "  function applyOp(items, op) {\n-   if (op.type === 'add') return [...items, { ...op.item }];\n-   if (op.type === 'update')\n-     return items.map((it) => (it.id === op.id ? { ...it, ...op.patch } : it));\n+   if (op.type === 'update')\n+     return items.map((it) => (it.id === op.id ? { ...it, ...op.patch } : it));\n+   if (op.type === 'add') return [...items, { ...op.item }];\n    if (op.type === 'remove') return items.filter((it) => it.id !== op.id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `op.type === 'update'` and guard `op.type === 'remove'` swapped",
+    "line": 3,
+    "diff": "    if (op.type === 'add') return [...items, { ...op.item }];\n-   if (op.type === 'update')\n-     return items.map((it) => (it.id === op.id ? { ...it, ...op.patch } : it));\n-   if (op.type === 'remove') return items.filter((it) => it.id !== op.id);\n+   if (op.type === 'remove') return items.filter((it) => it.id !== op.id);\n+   if (op.type === 'update')\n+     return items.map((it) => (it.id === op.id ? { ...it, ...op.patch } : it));\n    return items;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "fullstack-crud/integration/service-layer/ticket-assign-todos": [
+   {
+    "class": "guard-order",
+    "description": "guard `!title` and guard `title.length > 80` swapped",
+    "line": 27,
+    "diff": "        const title = typeof input?.title === 'string' ? input.title.trim() : '';\n-       if (!title) return fail('validation', 'title is required');\n-       if (title.length > 80) return fail('validation', 'title is too long');\n+       if (title.length > 80) return fail('validation', 'title is too long');\n+       if (!title) return fail('validation', 'title is required');\n        const todo = {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 145
+}

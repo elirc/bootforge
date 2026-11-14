@@ -1,0 +1,239 @@
+{
+  "course": "crud-lists",
+  "modules": {
+    "list-states": [
+      {
+        "id": "crud-lists/list-states/five-list-states",
+        "idea": "A list screen has distinct loading, refreshing, empty, no-match (filters active), error and stale-error states, each with its own message and action.",
+        "why": "Collapsing them confuses users (\"no tasks yet\" when they filtered everything out, or a blank table on refresh).",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/list-states/view-states"],
+        "exercises": [
+          "crud-lists/list-states/view-states/list-view",
+          "crud-lists/list-states/view-states/quiz-no-matches",
+          "crud-lists/list-states/view-states/empty-message",
+          "crud-lists/list-states/view-states/match-view-states",
+          "crud-lists/list-states/view-states/worked-orders-list",
+          "crud-lists/list-states/view-states/explain-list-states"
+        ],
+        "laterCourses": ["project:task-web/states", "react-patterns/boundaries-suspense"]
+      },
+      {
+        "id": "crud-lists/list-states/keep-rows-while-refetching",
+        "idea": "Keep the current rows on screen while refetching or after a failed refetch, drop responses for an older query, and reset page and selection when filters change.",
+        "why": "Blank flashes lose the scroll position, and late responses show rows for a filter the user already left.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["crud-lists/list-states/view-states"],
+        "exercises": [
+          "crud-lists/list-states/view-states/spot-blank-refresh",
+          "crud-lists/list-states/view-states/list-reducer",
+          "crud-lists/list-states/view-states/ticket-assignee-filter",
+          "crud-lists/list-states/view-states/append-page",
+          "crud-lists/list-states/view-states/list-view"
+        ],
+        "laterCourses": ["react-patterns/server-state"]
+      },
+      {
+        "id": "crud-lists/list-states/versioned-saved-views",
+        "idea": "Saved views store filters and columns by stable id and are reconciled with the current columns on read: renames mapped, removed ones dropped, new ones appended with defaults.",
+        "why": "Saved views that break or hide new columns after a release generate tickets.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/list-states/saved-views"],
+        "exercises": [
+          "crud-lists/list-states/saved-views/visible-columns",
+          "crud-lists/list-states/saved-views/review-saved-views",
+          "crud-lists/list-states/saved-views/quiz-new-column",
+          "crud-lists/list-states/saved-views/spot-new-columns-hidden",
+          "crud-lists/list-states/saved-views/reconcile-columns",
+          "crud-lists/list-states/saved-views/is-modified",
+          "crud-lists/list-states/saved-views/match-view-changes",
+          "crud-lists/list-states/saved-views/explain-saved-views"
+        ],
+        "laterCourses": ["project:task-web/filters"]
+      },
+      {
+        "id": "crud-lists/list-states/relative-date-filters",
+        "idea": "A saved date filter stores a token (today, next 7 days) resolved per request into a half-open range from the viewer's today in their zone; date-only fields compare as strings.",
+        "why": "Stored dates freeze a view on the day it was saved, and the server's today is the wrong day for many users.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/list-states/date-filters"],
+        "exercises": [
+          "crud-lists/list-states/date-filters/due-range",
+          "crud-lists/list-states/date-filters/list-by-due",
+          "crud-lists/list-states/date-filters/quiz-store-the-token",
+          "crud-lists/list-states/date-filters/spot-between-week",
+          "crud-lists/list-states/date-filters/retrieve-created-today",
+          "crud-lists/list-states/date-filters/explain-date-filters"
+        ],
+        "laterCourses": ["project:task-web/filters"]
+      }
+    ],
+    "selection": [
+      {
+        "id": "crud-lists/selection/select-by-id",
+        "idea": "Selection is a list of ids plus an anchor, not indexes; the header counts visible rows only and shift-ranges use the display order.",
+        "why": "Index selection hits the wrong rows after a re-sort, and an empty page must not show a checked header.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["crud-lists/selection/page-selection"],
+        "exercises": [
+          "crud-lists/selection/page-selection/quiz-header-some",
+          "crud-lists/selection/page-selection/header-state",
+          "crud-lists/selection/page-selection/ticket-shift-click-other-page",
+          "crud-lists/selection/page-selection/spot-empty-header",
+          "crud-lists/selection/page-selection/range-select",
+          "crud-lists/selection/page-selection/output-vacuous-every",
+          "crud-lists/selection/page-selection/explain-selection-model"
+        ],
+        "laterCourses": ["read-react/identity"]
+      },
+      {
+        "id": "crud-lists/selection/all-matching-is-a-filter",
+        "idea": "\"Select all matching\" is a filter plus exclusions, not a list of ids; the server resolves it in its own scope, pinned to the selection time, and the UI states the count.",
+        "why": "Bulk actions over 10,000 rows cannot ship id lists, and a client filter is just input.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["crud-lists/selection/all-matching"],
+        "exercises": [
+          "crud-lists/selection/all-matching/quiz-why-not-ids",
+          "crud-lists/selection/all-matching/review-archive-matching",
+          "crud-lists/selection/all-matching/toggle-row",
+          "crud-lists/selection/all-matching/selection-count",
+          "crud-lists/selection/all-matching/bulk-payload",
+          "crud-lists/selection/all-matching/resolve-selection",
+          "crud-lists/selection/all-matching/explain-all-matching"
+        ],
+        "laterCourses": ["design-mock-loops/bulk-io"]
+      },
+      {
+        "id": "crud-lists/selection/revalidate-selection",
+        "idea": "Clear the selection when filters change and re-count it on the server before acting, so an action never applies to rows the user can no longer see.",
+        "why": "Hidden selected rows get bulk-archived or deleted.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/selection/page-selection", "crud-lists/selection/all-matching"],
+        "exercises": [
+          "crud-lists/selection/all-matching/count-selection",
+          "crud-lists/selection/all-matching/spot-all-mode-sticks",
+          "crud-lists/selection/page-selection/ticket-shift-click-other-page",
+          "crud-lists/selection/all-matching/selection-breakdown",
+          "crud-lists/selection/all-matching/worked-select-all-banner",
+          "crud-lists/selection/all-matching/match-selection-modes"
+        ],
+        "laterCourses": ["crud-lists/bulk-actions"]
+      }
+    ],
+    "bulk-actions": [
+      {
+        "id": "crud-lists/bulk-actions/honest-partial-failure",
+        "idea": "Bulk actions run in sequential batches, report per-item results honestly, keep failed rows selected and retry only transient failures.",
+        "why": "Lying success messages destroy trust, and retrying permanent failures repeats the same error.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/bulk-actions/bulk-client"],
+        "exercises": [
+          "crud-lists/bulk-actions/bulk-client/summarize-bulk",
+          "crud-lists/bulk-actions/bulk-client/review-bulk-runner",
+          "crud-lists/bulk-actions/bulk-client/quiz-partial-toast",
+          "crud-lists/bulk-actions/bulk-client/spot-promise-all",
+          "crud-lists/bulk-actions/bulk-client/retry-plan",
+          "crud-lists/bulk-actions/bulk-client/run-bulk",
+          "crud-lists/bulk-actions/bulk-client/explain-partial-failure"
+        ],
+        "laterCourses": ["background-jobs/retries-failures", "project:inventory-api/csv-import"]
+      },
+      {
+        "id": "crud-lists/bulk-actions/bounded-authorized-bulk-endpoint",
+        "idea": "A bulk endpoint validates and caps the envelope, loads items with one owner-scoped query, reports other tenants' ids as not_found, and answers 200 with per-item results.",
+        "why": "Bulk endpoints are IDOR and DoS amplifiers.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/bulk-actions/bulk-endpoint"],
+        "exercises": [
+          "crud-lists/bulk-actions/bulk-endpoint/validate-bulk-body",
+          "crud-lists/bulk-actions/bulk-endpoint/ticket-split-bulk-handler",
+          "crud-lists/bulk-actions/bulk-endpoint/spot-bulk-idor",
+          "crud-lists/bulk-actions/bulk-endpoint/classify-bulk",
+          "crud-lists/bulk-actions/bulk-endpoint/bulk-archive",
+          "crud-lists/bulk-actions/bulk-endpoint/quiz-bulk-status",
+          "crud-lists/bulk-actions/bulk-endpoint/explain-bulk-endpoint"
+        ],
+        "laterCourses": ["auth-flows/authorization", "background-jobs/foundations"]
+      },
+      {
+        "id": "crud-lists/bulk-actions/count-and-undo",
+        "idea": "Destructive bulk actions state the exact count before acting, choose best-effort or atomic per operation, and offer undo, or a typed confirmation when irreversible.",
+        "why": "Bulk mistakes are large mistakes.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": ["crud-lists/bulk-actions/bulk-client", "crud-lists/bulk-actions/bulk-endpoint"],
+        "exercises": [
+          "crud-lists/bulk-actions/bulk-client/quiz-partial-toast",
+          "crud-lists/bulk-actions/bulk-endpoint/match-bulk-modes",
+          "crud-lists/bulk-actions/bulk-client/match-bulk-ui",
+          "crud-lists/bulk-actions/bulk-client/next-selection",
+          "crud-lists/bulk-actions/bulk-endpoint/worked-bulk-endpoint"
+        ],
+        "laterCourses": ["crud-lists/row-edits"]
+      }
+    ],
+    "row-edits": [
+      {
+        "id": "crud-lists/row-edits/per-row-save-queue",
+        "idea": "Inline edits save per row in order, one request in flight with later edits merged, so a slow earlier save cannot overwrite a later one; a failure keeps the draft.",
+        "why": "Fast editors otherwise lose their own edits.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/row-edits/inline-edit"],
+        "exercises": [
+          "crud-lists/row-edits/inline-edit/merge-pending",
+          "crud-lists/row-edits/inline-edit/cell-reducer",
+          "crud-lists/row-edits/inline-edit/review-inline-commit",
+          "crud-lists/row-edits/inline-edit/spot-lost-draft",
+          "crud-lists/row-edits/inline-edit/row-saver",
+          "crud-lists/row-edits/inline-edit/worked-row-queue",
+          "crud-lists/row-edits/inline-edit/explain-inline-edit"
+        ],
+        "laterCourses": ["project:task-web/edit", "debugging-craft/async-bugs"]
+      },
+      {
+        "id": "crud-lists/row-edits/show-conflicts",
+        "idea": "When an inline save gets a 409 or 412, keep the draft, show the server's newer value, and let the user overwrite or discard; never re-send silently.",
+        "why": "Silent overwrite loses someone's work.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["crud-lists/row-edits/inline-edit"],
+        "exercises": [
+          "crud-lists/row-edits/inline-edit/review-inline-commit",
+          "crud-lists/row-edits/inline-edit/retrieve-inline-412",
+          "crud-lists/row-edits/inline-edit/quiz-escape",
+          "crud-lists/row-edits/inline-edit/spot-lost-draft",
+          "crud-lists/row-edits/inline-edit/cell-reducer"
+        ],
+        "laterCourses": ["project:task-web/edit", "project-task-api/handlers"]
+      },
+      {
+        "id": "crud-lists/row-edits/undo-over-confirm",
+        "idea": "Delete immediately and offer Undo through a soft delete and a restore window; the restore write re-checks owner, deleted state and window, and a purge runs after.",
+        "why": "Users click through confirmations; undo actually prevents loss.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["crud-lists/row-edits/undo-delete"],
+        "exercises": [
+          "crud-lists/row-edits/undo-delete/undo-queue",
+          "crud-lists/row-edits/undo-delete/ticket-review-undo-delete",
+          "crud-lists/row-edits/undo-delete/quiz-which-undo",
+          "crud-lists/row-edits/undo-delete/spot-ghost-undo",
+          "crud-lists/row-edits/undo-delete/restore-response",
+          "crud-lists/row-edits/undo-delete/restore-task",
+          "crud-lists/row-edits/undo-delete/explain-undo-delete"
+        ],
+        "laterCourses": ["project:task-web/delete", "data-access/transactions-lifecycle"]
+      }
+    ]
+  }
+}

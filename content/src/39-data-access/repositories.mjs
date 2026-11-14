@@ -23,11 +23,13 @@ const TO_USER = code`
 const repositoryBasics = lesson('repository-basics', 'A repository over real SQLite', `
 ## Where this course starts
 
-In **SQL & Data** you wrote queries, and in **Full-Stack CRUD** you built repositories over plain arrays. This course puts the two together and goes further: real SQLite behind every repository, a query builder you can trust, the ideas inside ORMs (identity map, unit of work, lazy loading), N+1 queries, transactions that span repositories, migrations, and soft deletes.
+**Recap.** In [Full-Stack CRUD: repositories](/lesson/fullstack-crud/data-layer/repositories) a repository hid storage behind domain methods (\`findById\`, \`list\`, \`create\`) and copied rows in and out, so handlers never knew the store. The retrieval items at the top of this lesson check that idea; everything below is the new angle: what the repository owns once **real SQL** sits behind it.
 
-## What a repository is
+## What changes over a real database
 
-A **repository** looks like a collection of domain objects: \`findById\`, \`findByEmail\`, \`create\`, \`rename\`. Callers never see SQL, column names, or the database driver. That gives you one place to fix a query, one place to map rows to objects, and a seam where tests can swap in a fake.
+The repository now owns three things that an array store never had: the **SQL text** (always parameterized), the **mapping** from rows to domain objects, and the **translation of driver errors** (\`UNIQUE constraint failed\`) into errors the caller understands. Callers still see only the contract: arguments, return shape, and the not-found value.
+
+This course builds on that: real SQLite behind every repository, a query builder you can trust, reading what ORMs emit, the ideas inside ORMs (identity map, unit of work, lazy loading), N+1 queries, transactions that span repositories, migrations, and soft deletes.
 
 ## The node:sqlite API you need
 
@@ -73,7 +75,7 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
     slug: 'quiz-repository-role',
     prompt: 'A route handler calls `users.findByEmail(email)`. Which detail should the handler **not** need to know?',
     options: [
-      'The table and column names, and that the query uses a `?` placeholder',
+      'The table and column names behind the query',
       'That the method returns `null` when no user matches',
       'That the returned object has a `displayName` property',
       'That the method takes an email address',
@@ -397,6 +399,8 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
 // ---------- Lesson 2: data mappers and contracts ----------
 
 const dataMappers = lesson('data-mappers', 'Data mappers and repository contracts', `
+**Recap.** In [Arrays & Objects: transformations](/lesson/arrays-objects/data-shaping/transformations) you mapped database rows to the API shape with an explicit object literal (pick, rename, derive, never pass internal columns through), and in [Full-Stack CRUD](/lesson/fullstack-crud/data-layer/repositories) your repositories copied rows in and out. This lesson adds the data-layer angle: the mapper runs in **both directions**, applies SQLite's storage conventions, and lives in exactly one place per entity.
+
 ## Two shapes for the same data
 
 A table row and a domain object are different shapes:
@@ -443,7 +447,7 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
   quiz({
     slug: 'quiz-sqlite-boolean',
     prompt: 'A column is declared `is_admin INTEGER NOT NULL DEFAULT 0` and you store `1` for admins. What does `db.prepare("SELECT is_admin FROM users WHERE id = 1").get().is_admin` return for an admin?',
-    options: ['The number `1`', 'The boolean `true`', 'The string `"1"`', '`null`'],
+    options: ['The number `1`', '`true`', '`"1"`', '`null`'],
     answer: 0,
     hints: ['SQLite has no boolean storage class.'],
     explanation: 'SQLite stores booleans as integers, and the driver returns them as numbers. The mapper is where `1` becomes `true`, so the rest of the app never sees the storage detail.',
@@ -540,11 +544,11 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
     prompt: 'Goal: make an in-memory user repository that can stand in for the SQLite one in unit tests.',
     steps: [
       { text: 'The in-memory version stores users in a `Map`. First draft of `findById`: `return users.get(id);`.',
-        question: 'What does it return for a missing id, and how does that compare to the SQLite repository?', options: ['`undefined`, while SQLite returns `null`', '`null`, same as SQLite', 'It throws'], answer: 0 },
+        question: 'What does it return for a missing id, and how does that compare to the SQLite repository?', options: ['`undefined`, while SQLite returns `null`', '`null`, the same value the SQLite repository returns', 'It throws a RangeError for an unknown key'], answer: 0 },
       { text: 'Already the fakes differ: `Map#get` gives `undefined`. A test written against the fake (`=== undefined`) would pass, then the real repository returns `null` in production. Fix: `users.get(id) ?? null`.',
-        question: 'A caller does `const u = repo.findById(1); u.displayName = "X";` then calls `findById(1)` again. What does the fake return?', options: ['The changed name, because it handed out its stored object', 'The original name', 'null'], answer: 0 },
+        question: 'A caller does `const u = repo.findById(1); u.displayName = "X";` then calls `findById(1)` again. What does the fake return?', options: ['The changed name, `"X"`', 'The original name, because `Map#get` returns a copy', '`null`, because the stored entry was modified'], answer: 0 },
       { text: 'The fake leaks its internal objects. SQLite always returns fresh objects, so the fake must return copies: `{ ...users.get(id) }`.',
-        question: 'How do you catch the next difference before it reaches production?', options: ['Write one contract test and run it against both implementations', 'Test only the fake, since it is faster', 'Read both implementations carefully'], answer: 0 },
+        question: 'How do you catch the next difference before it reaches production?', options: ['Run one contract test against both', 'Test only the fake, since it is faster', 'Read both implementations carefully'], answer: 0 },
       { text: 'A **contract test** is a function that takes a repository factory and asserts the shared behavior: `null` for missing, copies out, updates persist, admin never set by create. Run it against the SQLite repo and the fake; when both pass, the fake is safe to use.' },
     ],
     hints: ['Compare what `Map#get` and `stmt.get` return, then what each hands back.'],
@@ -680,17 +684,6 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
     hints: ['Store your own object built from the input fields; never store the input itself.', 'Return `{ ...stored }` from every method.'],
     explanation: 'A real database never shares memory with its callers: every read builds new objects. A fake that hands out its stored objects lets tests pass while hiding mutation bugs, so copying on the way in and the way out is what makes it a faithful stand-in.',
     skills: ['immutability', 'testing'],
-  }),
-  fillEx({
-    slug: 'fill-contract-vocab',
-    title: 'Fakes and contracts',
-    mode: 'text',
-    prompt: 'Fill in the testing vocabulary from this lesson.',
-    template: 'An ___ repository keeps rows in a Map so unit tests run fast. A ___ test runs the same assertions against every implementation, so the fake and the SQLite repository cannot drift apart.',
-    blanks: [['in-memory', 'in memory', 'fake'], ['contract']],
-    hints: ['The second word is also used for agreements between services.'],
-    explanation: 'The in-memory fake trades realism for speed. The contract test buys the realism back by proving the fake behaves like the real repository on everything callers depend on.',
-    skills: ['testing'],
   }),
   codeEx({
     slug: 'repo-contract-test',

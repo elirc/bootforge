@@ -132,13 +132,14 @@ test('a task created between two page requests does not repeat or shift results'
 
 test('bad query values are a 400 that names the parameter', () => withApp(async ({ api }) => {
   await createTask(api);
-  validationError(await api('GET', '/tasks?status=archived'), ['status']);
-  validationError(await api('GET', '/tasks?priority=urgent'), ['priority']);
-  validationError(await api('GET', '/tasks?sort=dueDate'), ['sort']);
-  validationError(await api('GET', '/tasks?order=up'), ['order']);
-  validationError(await api('GET', '/tasks?limit=0'), ['limit']);
-  validationError(await api('GET', '/tasks?limit=101'), ['limit']);
-  validationError(await api('GET', '/tasks?limit=ten'), ['limit']);
-  validationError(await api('GET', '/tasks?cursor=not-a-cursor'), ['cursor']);
-  validationError(await api('GET', '/tasks?limit=0&sort=size'), ['limit', 'sort']);
+  // A query value that does not parse is a 400 (the body rule, 422, is for fields of a body that was read).
+  validationError(await api('GET', '/tasks?status=archived'), ['status'], 400);
+  validationError(await api('GET', '/tasks?priority=urgent'), ['priority'], 400);
+  validationError(await api('GET', '/tasks?sort=dueDate'), ['sort'], 400);
+  validationError(await api('GET', '/tasks?order=up'), ['order'], 400);
+  validationError(await api('GET', '/tasks?limit=0'), ['limit'], 400);
+  validationError(await api('GET', '/tasks?limit=101'), ['limit'], 400);
+  validationError(await api('GET', '/tasks?limit=ten'), ['limit'], 400);
+  validationError(await api('GET', '/tasks?cursor=not-a-cursor'), ['cursor'], 400);
+  validationError(await api('GET', '/tasks?limit=0&sort=size'), ['limit', 'sort'], 400);
 }));

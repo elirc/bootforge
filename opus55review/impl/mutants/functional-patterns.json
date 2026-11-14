@@ -1,0 +1,121 @@
+{
+ "course": "functional-patterns",
+ "generatedAt": "2026-11-13T02:05:59.281Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 250,
+ "mutable": 101,
+ "mutants": 264,
+ "killed": 256,
+ "survived": 8,
+ "exercisesWithSurvivors": 5,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 107,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 43,
+   "survived": 4
+  },
+  "off-by-one": {
+   "generated": 17,
+   "survived": 2
+  },
+  "equality-flip": {
+   "generated": 40,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 31,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 19,
+   "survived": 2
+  },
+  "constant-return": {
+   "generated": 7,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "functional-patterns/fp-utilities/systems-view/rebuild-from-snapshot": [
+   {
+    "class": "mutate-input",
+    "description": "`{ ...state, … }` → `Object.assign(state, …)` (writes into the input)",
+    "line": 5,
+    "diff": "      case 'renamed':\n-       return { ...state, owner: event.owner, version: event.seq };\n+       return Object.assign(state, { owner: event.owner, version: event.seq });\n      case 'deposited':",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   },
+   {
+    "class": "mutate-input",
+    "description": "`{ ...state, … }` → `Object.assign(state, …)` (writes into the input)",
+    "line": 9,
+    "diff": "      case 'withdrew':\n-       return { ...state, balance: state.balance - event.amount, version: event.seq };\n+       return Object.assign(state, { balance: state.balance - event.amount, version: event.seq });\n      default:",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ],
+  "functional-patterns/fp-utilities/time-state-machines/debounced-times": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < events.length`",
+    "line": 3,
+    "diff": "    const fires = [];\n-   for (let i = 0; i < events.length; i++) {\n+   for (let i = 0; i <= events.length; i++) {\n      const fireAt = events[i] + delay;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>=` → `>` in `events[i + 1] >= fireAt`",
+    "line": 5,
+    "diff": "      const fireAt = events[i] + delay;\n-     if (i === events.length - 1 || events[i + 1] >= fireAt) {\n+     if (i === events.length - 1 || events[i + 1] > fireAt) {\n        fires.push(fireAt);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "functional-patterns/generators/generator-basics/gen-interleave": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `i < len`",
+    "line": 3,
+    "diff": "    const len = Math.max(a.length, b.length);\n-   for (let i = 0; i < len; i++) {\n+   for (let i = 0; i <= len; i++) {\n      if (i < a.length) yield a[i];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "functional-patterns/generators/lazy-sequences/lazy-pipeline-challenge": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `arg <= 0`",
+    "line": 9,
+    "diff": "    } else if (kind === 'take') {\n-     if (arg <= 0) return;\n+     if (arg <= 1) return;\n      let taken = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `arg <= 0`",
+    "line": 9,
+    "diff": "    } else if (kind === 'take') {\n-     if (arg <= 0) return;\n+     if (arg < 0) return;\n      let taken = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "functional-patterns/generators/lazy-sequences/lazy-take": [
+   {
+    "class": "off-by-one",
+    "description": "`0` → `1` in `n <= 0`",
+    "line": 2,
+    "diff": "  export function* take(iterable, n) {\n-   if (n <= 0) return;\n+   if (n <= 1) return;\n    let taken = 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 213
+}

@@ -59,7 +59,7 @@ el.innerHTML = '<p>' + escape(comment) + '</p>';
   quiz({
     slug: 'quiz-password-storage', title: 'Storing passwords',
     prompt: 'How should a server store user passwords?',
-    options: ['A slow, salted password hash such as bcrypt, scrypt, or argon2', 'AES encryption with a key stored in the environment', 'SHA-256 of the password', 'Base64 encoding'],
+    options: ['A slow, salted hash: bcrypt, scrypt or argon2', 'AES encryption with a key stored in the environment', 'SHA-256 of the password with a site-wide pepper', 'Base64 encoding, so the value is not readable'],
     answer: 0,
     hints: ['If the database leaks, what makes guessing expensive?'],
     explanation: 'Password hashes are deliberately slow and use a unique salt per user, so a leaked database cannot be cracked with fast lookups. Encryption is reversible by anyone who gets the key, plain SHA-256 is far too fast to resist guessing, and base64 is just an encoding.',
@@ -84,13 +84,13 @@ el.innerHTML = '<p>' + escape(comment) + '</p>';
     steps: [
       { text: 'Ada logs in to `bank.example`. The server sets `Cookie: session=abc` (without `SameSite`). Later, in another tab, she opens `evil.example`, which contains a hidden form that auto-submits `POST https://bank.example/transfer` with `to=mallory&amount=500`.',
         question: 'Does the browser attach Ada\'s bank session cookie to that POST?',
-        options: ['Yes, cookies go to bank.example regardless of which site started the request', 'No, browsers never send cookies across tabs', 'Only if Ada clicks the form'], answer: 0 },
+        options: ['Yes: the cookie goes with any request to bank.example', 'No: browsers never send cookies across different tabs', 'Only if Ada clicks the hidden form herself'], answer: 0 },
       { text: 'Without `SameSite`, the browser attaches cookies for `bank.example` to any request to that domain. The bank sees a valid session and performs the transfer. The attacker never saw the cookie; they only made the browser use it.',
         question: 'Which defense stops this most simply in modern browsers?',
-        options: ['Make the session cookie SameSite=Lax', 'Use HTTPS', 'Make the cookie HttpOnly'], answer: 0 },
+        options: ['Make the session cookie SameSite=Lax', 'Serve every page over HTTPS only', 'Make the session cookie HttpOnly too'], answer: 0 },
       { text: '`SameSite=Lax` keeps the cookie off cross-site POSTs, so the forged request arrives unauthenticated. `HttpOnly` stops JavaScript reading the cookie (an XSS defense), and HTTPS stops eavesdropping, but neither stops the browser from sending it.',
         question: 'What extra defense also works for older browsers and non-cookie edge cases?',
-        options: ['A per-session CSRF token the server checks on every state-changing request', 'Renaming the cookie', 'Longer session expiry'], answer: 0 },
+        options: ['A per-session CSRF token checked on every write', 'Renaming the cookie so attackers cannot guess it', 'A shorter session expiry, so stolen cookies age out'], answer: 0 },
       { text: 'A **CSRF token** is a random value embedded in the bank\'s own forms (or sent in a header by its JavaScript). `evil.example` cannot read it, so its forged request lacks the token and is rejected. Checking the `Origin` header is another cheap layer.' },
     ],
     hints: ['The attacker does not steal the cookie; they borrow it.'],
@@ -139,11 +139,12 @@ el.innerHTML = '<p>' + escape(comment) + '</p>';
   }),
   drill({
     slug: 'safe-redirect', title: 'Block open redirects',
-    prompt: 'Export `isSafeRedirect(target, allowedHosts)`. Return `true` only for: a relative path that starts with a single `/` (not `//` and not `/\\`) and contains no backslashes; or an absolute `https:` URL whose hostname is exactly one of `allowedHosts`. Reject anything with leading or trailing whitespace, any other scheme (`javascript:`, `http:`, `data:`), and anything that does not parse.',
+    prompt: 'Export `isSafeRedirect(target, allowedHosts)`. Return `true` only for: a relative path that starts with a single `/` (not `//` and not `/\\`) and contains no backslashes; or an absolute `https:` URL whose hostname is exactly one of `allowedHosts`. Reject anything with leading or trailing whitespace, any control character (codes 0–31 and 127) anywhere, any other scheme (`javascript:`, `http:`, `data:`), and anything that does not parse.',
     fn: 'isSafeRedirect', params: 'target, allowedHosts',
     sol: code`
       export function isSafeRedirect(target, allowedHosts) {
         if (typeof target !== 'string' || target !== target.trim() || target === '') return false;
+        if (/[\\x00-\\x1f\\x7f]/.test(target)) return false;
         if (target.startsWith('/')) return !target.startsWith('//') && !target.includes('\\\\');
         let url;
         try { url = new URL(target); } catch { return false; }
@@ -154,6 +155,7 @@ el.innerHTML = '<p>' + escape(comment) + '</p>';
       [['https://shop.example/orders', ['shop.example']], true],
       [['//evil.example/phish', ['shop.example']], false],
       [['/\\evil.example', ['shop.example']], false],
+      [['/\t/evil.example', ['shop.example']], false],
       [['https://shop.example.evil.example/', ['shop.example']], false],
       [['http://shop.example/', ['shop.example']], false],
       [['javascript:alert(1)', ['shop.example']], false],
@@ -161,7 +163,7 @@ el.innerHTML = '<p>' + escape(comment) + '</p>';
       [['dashboard', ['shop.example']], false],
     ],
     hints: ['Handle relative paths first: one leading slash, no backslashes.', 'For absolute URLs, parse with `new URL` and compare `hostname` exactly.'],
-    why: 'Browsers treat `//host` and `/\\host` as links to another site, so "starts with a slash" alone is not enough. Exact hostname comparison stops look-alikes such as `shop.example.evil.example`, which a `startsWith` or `includes` check would allow. Open redirects matter because they make phishing links look trustworthy.',
+    why: 'Browsers treat `//host` and `/\\host` as links to another site, and they strip tab and newline before parsing, so `/<tab>/host` is one too: "starts with a slash" alone is not enough. Exact hostname comparison stops look-alikes such as `shop.example.evil.example`, which a `startsWith` or `includes` check would allow. Open redirects matter because they make phishing links look trustworthy.',
     skills: ['crud-validation', 'injection-defense'],
   }),
   spotEx({
@@ -364,7 +366,7 @@ class LRUCache {
   quiz({
     slug: 'quiz-lcp-fix', title: 'Improving LCP',
     prompt: 'A product page\'s LCP element is a 2 MB hero image that is discovered late because JavaScript inserts it after loading. Which change most directly improves LCP?',
-    options: ['Serve a properly sized, compressed image in the initial HTML, with a preload or high fetch priority', 'Add more event listeners to the page', 'Minify the CSS of the footer', 'Increase the cache lifetime of the analytics script'],
+    options: ['A right-sized, compressed hero image, preloaded in the HTML', 'Add more event listeners so the page reacts sooner', 'Minify the CSS of the footer to shrink the stylesheet', 'Raise the cache lifetime of the third-party analytics script'],
     answer: 0,
     hints: ['LCP is about when the largest element appears.'],
     explanation: 'LCP waits for the hero image, so the fix is to make it smaller (right size, modern format, compression) and discoverable early (in the HTML, preloaded or with `fetchpriority="high"`). The other changes do not touch the LCP element.',

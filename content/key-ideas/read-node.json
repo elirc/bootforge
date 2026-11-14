@@ -1,0 +1,323 @@
+{
+  "course": "read-node",
+  "modules": {
+    "events-streams": [
+      {
+        "id": "read-node/events-streams/emitter-error-and-leaks",
+        "idea": "An EventEmitter with no \"error\" listener crashes the process on error, and listeners added per request leak.",
+        "why": "Process crashes and MaxListeners warnings in production.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/events-streams/emitters"
+        ],
+        "exercises": [
+          "read-node/events-streams/emitters/quiz-error-event",
+          "read-node/events-streams/emitters/spot-listener-per-request",
+          "read-node/events-streams/emitters/match-emitter-facts",
+          "read-node/events-streams/emitters/explain-emitter-error"
+        ],
+        "laterCourses": [
+          "debugging-craft/perf-reports"
+        ]
+      },
+      {
+        "id": "read-node/events-streams/emit-after-subscribe",
+        "idea": "emit() calls the listeners that exist right now, synchronously, so an event emitted before anyone subscribes is lost; defer the first event.",
+        "why": "Events from constructors vanish silently, and \"the ready handler never ran\" is hard to debug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/events-streams/emitters"
+        ],
+        "exercises": [
+          "read-node/events-streams/emitters/fix-ready-event",
+          "read-node/events-streams/emitters/spot-emit-in-constructor",
+          "read-node/events-streams/emitters/trace-emit-order"
+        ],
+        "laterCourses": []
+      },
+      {
+        "id": "read-node/events-streams/once-and-remove",
+        "idea": "Use once() or remove listeners when done; per-request listeners on long-lived emitters leak memory.",
+        "why": "MaxListenersExceeded warnings are leaks.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/events-streams/emitters"
+        ],
+        "exercises": [
+          "read-node/events-streams/emitters/explain-emitter-error",
+          "read-node/events-streams/emitters/spot-listener-per-request",
+          "read-node/events-streams/emitters/trace-emit-order",
+          "read-node/events-streams/emitters/match-emitter-facts"
+        ],
+        "laterCourses": [
+          "debugging-craft/perf-reports"
+        ]
+      },
+      {
+        "id": "read-node/events-streams/read-pipelines",
+        "idea": "Read a stream pipeline for backpressure and error propagation: pipe() without pipeline() leaks on error.",
+        "why": "Retrieves files-streams' backpressure rule.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/events-streams/streams"
+        ],
+        "exercises": [
+          "read-node/events-streams/streams/quiz-pipe-vs-pipeline",
+          "read-node/events-streams/streams/walk-backpressure",
+          "read-node/events-streams/streams/trace-transform-pipeline",
+          "read-node/events-streams/streams/explain-pipeline"
+        ],
+        "laterCourses": [
+          "files-streams/streams-backpressure"
+        ]
+      },
+      {
+        "id": "read-node/events-streams/carry-the-chunk-tail",
+        "idea": "A chunk can end anywhere, even inside a line or a CRLF, so a line reader carries the unfinished tail into the next chunk and flushes it at the end.",
+        "why": "Chunk-boundary bugs pass every small test and cut real records in half.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/events-streams/streams"
+        ],
+        "exercises": [
+          "read-node/events-streams/streams/test-line-splitter",
+          "read-node/events-streams/streams/fix-line-splitter",
+          "read-node/events-streams/streams/spot-chunk-boundary"
+        ],
+        "laterCourses": [
+          "files-streams"
+        ]
+      }
+    ],
+    "crud-api": [
+      {
+        "id": "read-node/crud-api/repository-review",
+        "idea": "Review repository code for bound parameters, owner scoping in every query, and consistent row mapping.",
+        "why": "Retrieves the data-access and authorization rules in code review.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/crud-api/repositories"
+        ],
+        "exercises": [
+          "read-node/crud-api/repositories/fix-update-unscoped",
+          "read-node/crud-api/repositories/test-repo-scoping",
+          "read-node/crud-api/repositories/test-repo-pagination",
+          "read-node/crud-api/repositories/spot-sql-injection",
+          "read-node/crud-api/repositories/spot-limit-plus-one",
+          "read-node/crud-api/repositories/spot-ignore-changes",
+          "read-node/crud-api/repositories/quiz-bound-like",
+          "read-node/crud-api/repositories/fix-search-like"
+        ],
+        "laterCourses": [
+          "data-access/repositories",
+          "auth-flows/authorization"
+        ]
+      },
+      {
+        "id": "read-node/crud-api/handler-contract-review",
+        "idea": "Review handlers against the house contract: status codes, 404 for missing or not yours, a consistent error body, and no leaked internals.",
+        "why": "Phase 0 found an existence oracle in this very course.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-node/crud-api/rest-handlers"
+        ],
+        "exercises": [
+          "read-node/crud-api/rest-handlers/test-handler-statuses",
+          "read-node/crud-api/rest-handlers/quiz-status-script",
+          "read-node/crud-api/rest-handlers/walk-404-vs-403",
+          "read-node/crud-api/rest-handlers/spot-string-param",
+          "read-node/crud-api/rest-handlers/spot-owner-from-body",
+          "read-node/crud-api/rest-handlers/spot-silent-ignore",
+          "read-node/crud-api/rest-handlers/test-etag-flow"
+        ],
+        "laterCourses": [
+          "project-task-api/handlers",
+          "crud-updates"
+        ]
+      },
+      {
+        "id": "read-node/crud-api/delete-is-idempotent",
+        "idea": "DELETE is idempotent because of its effect, not its status: a repeat answers 404, the same as for a missing or someone else's record, and never 500.",
+        "why": "Retried deletes are common, and \"same status code\" is a misconception that led this course to teach an existence oracle.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/crud-api/rest-handlers"
+        ],
+        "exercises": [
+          "read-node/crud-api/rest-handlers/fix-delete-unscoped",
+          "read-node/crud-api/rest-handlers/spot-delete-unscoped",
+          "read-node/crud-api/rest-handlers/quiz-status-script",
+          "read-node/crud-api/rest-handlers/explain-handler-contract"
+        ],
+        "laterCourses": [
+          "project-task-api/handlers"
+        ]
+      },
+      {
+        "id": "read-node/crud-api/transaction-and-n1-review",
+        "idea": "Spot multi-statement writes without a transaction and queries inside loops.",
+        "why": "The two commonest data bugs in Node code review.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/crud-api/transactions"
+        ],
+        "exercises": [
+          "read-node/crud-api/transactions/test-order-writes",
+          "read-node/crud-api/transactions/fix-wrong-order-id",
+          "read-node/crud-api/transactions/spot-wrong-order-id",
+          "read-node/crud-api/transactions/spot-n-plus-one",
+          "read-node/crud-api/transactions/fix-transfer-tx",
+          "read-node/crud-api/transactions/quiz-check-then-update",
+          "read-node/crud-api/transactions/explain-transaction-n1"
+        ],
+        "laterCourses": [
+          "data-access/n-plus-one",
+          "data-access/transactions-lifecycle"
+        ]
+      }
+    ],
+    "crud-ops": [
+      {
+        "id": "read-node/crud-ops/idempotency-key-storage",
+        "idea": "An idempotent write stores the key with the response under a unique constraint, replays the response on retry, and rejects the same key with a different body.",
+        "why": "Retrieves idempotency in the concrete server-side form.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/crud-ops/idempotency"
+        ],
+        "exercises": [
+          "read-node/crud-ops/idempotency/test-idempotent-payments",
+          "read-node/crud-ops/idempotency/fix-weak-fingerprint",
+          "read-node/crud-ops/idempotency/spot-lookup-by-body",
+          "read-node/crud-ops/idempotency/spot-weak-fingerprint",
+          "read-node/crud-ops/idempotency/walk-idempotency-crash",
+          "read-node/crud-ops/idempotency/explain-idempotency-code"
+        ],
+        "laterCourses": [
+          "project:inventory-api/csv-import",
+          "api-integrations/errors-retries"
+        ]
+      },
+      {
+        "id": "read-node/crud-ops/soft-delete-reads",
+        "idea": "Check that every read path filters soft-deleted rows, and that restore and unique constraints still work.",
+        "why": "Retrieves data-access' scopes rule.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/crud-ops/idempotency"
+        ],
+        "exercises": [
+          "read-node/crud-ops/idempotency/test-idempotent-payments",
+          "read-node/crud-ops/idempotency/spot-soft-delete"
+        ],
+        "laterCourses": [
+          "data-access/transactions-lifecycle",
+          "project:task-api/delete"
+        ]
+      },
+      {
+        "id": "read-node/crud-ops/limits-use-current-state",
+        "idea": "A limit is checked against what is already there (paid so far, stock held), and a ledger records each movement, not the running total.",
+        "why": "Checking each request alone lets partial payments overpay an invoice; ledgers with balances can't be reconciled.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/crud-ops/idempotency"
+        ],
+        "exercises": [
+          "read-node/crud-ops/idempotency/quiz-retry-sequence",
+          "read-node/crud-ops/idempotency/spot-overpay",
+          "read-node/crud-ops/idempotency/spot-ledger-total",
+          "read-node/crud-ops/idempotency/test-payment-limits"
+        ],
+        "laterCourses": []
+      }
+    ],
+    "handlers-workers": [
+      {
+        "id": "read-node/handlers-workers/express4-async-errors",
+        "idea": "In Express 4 an async handler's rejection must be forwarded with next(err) or a wrapper; Express 5 forwards it, and error middleware takes four arguments.",
+        "why": "Unforwarded rejections hang requests.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/handlers-workers/middleware"
+        ],
+        "exercises": [
+          "read-node/handlers-workers/middleware/test-mini-framework",
+          "read-node/handlers-workers/middleware/fix-framework-async-errors",
+          "read-node/handlers-workers/middleware/quiz-error-handler-arity",
+          "read-node/handlers-workers/middleware/explain-middleware-flow"
+        ],
+        "laterCourses": [
+          "project-task-api/handlers",
+          "debugging-craft/async-bugs"
+        ]
+      },
+      {
+        "id": "read-node/handlers-workers/middleware-order-is-behaviour",
+        "idea": "Middleware order is behaviour: parsers, auth, routes, the 404 handler, then the error handler last.",
+        "why": "Misordered middleware skips auth or swallows errors.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/handlers-workers/middleware"
+        ],
+        "exercises": [
+          "read-node/handlers-workers/middleware/quiz-onion-order",
+          "read-node/handlers-workers/middleware/spot-missing-return",
+          "read-node/handlers-workers/middleware/match-middleware-bugs"
+        ],
+        "laterCourses": [
+          "project-task-api/handlers"
+        ]
+      },
+      {
+        "id": "read-node/handlers-workers/retry-policy-boundaries",
+        "idea": "Read a retry loop at its boundary: when the attempt counter moves, < versus <=, and which errors are permanent and must not be retried.",
+        "why": "Off-by-one retries send duplicate emails and exceed rate limits; retried permanent errors become poison jobs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-node/handlers-workers/worker-hunt"
+        ],
+        "exercises": [
+          "read-node/handlers-workers/worker-hunt/test-worker-limits",
+          "read-node/handlers-workers/worker-hunt/fix-attempt-count",
+          "read-node/handlers-workers/worker-hunt/spot-attempt-count",
+          "read-node/handlers-workers/worker-hunt/walk-worker-permanent",
+          "read-node/handlers-workers/worker-hunt/explain-retry-policy"
+        ],
+        "laterCourses": [
+          "background-jobs/retries-failures"
+        ]
+      },
+      {
+        "id": "read-node/handlers-workers/queue-order-and-copies",
+        "idea": "A queue is push + shift (first in, first out), retries go to the back, and the worker queues a copy of each job, never the caller's object.",
+        "why": "LIFO and shared job objects reorder or merge work without any error.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-node/handlers-workers/worker-hunt"
+        ],
+        "exercises": [
+          "read-node/handlers-workers/worker-hunt/test-worker-order",
+          "read-node/handlers-workers/worker-hunt/spot-lifo-queue"
+        ],
+        "laterCourses": []
+      }
+    ]
+  }
+}

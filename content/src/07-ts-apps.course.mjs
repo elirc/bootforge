@@ -68,6 +68,7 @@ const REVIEWS = {
   'modeling/type-safe-state/wizard-reducer': 'modeling/type-safe-state/form-reducer-challenge',
   'modeling/runtime-validation/parse-user': 'modeling/runtime-validation/parse-config-challenge',
   'modeling/api-types/keys-to-camel': 'modeling/api-types/deep-keys-to-camel-challenge',
+  'modeling/schema-first-types/user-schema': 'modeling/schema-first-types/object-schema-challenge',
 };
 
 export default applyMeta(
@@ -76,7 +77,7 @@ export default applyMeta(
     order: 7,
     title: 'TypeScript for Applications',
     description:
-      'Generics, constraints, discriminated unions, runtime validation, and DTO mapping — the type techniques real codebases lean on every day.',
+      'Generics, constraints, discriminated unions, type guards, schema-first types, and DTO mapping — the type techniques real codebases lean on every day, written by you and checked by the compiler.',
     modules: [{ ...generics, lessons: [warmup, ...generics.lessons] }, { ...modeling, lessons: [...modeling.lessons, systemsView] }, practiceLab],
   },
   TAGS,

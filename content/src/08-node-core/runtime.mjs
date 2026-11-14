@@ -53,10 +53,10 @@ Line by line: the env object is just data, so the test passes a literal; the dig
       slug: 'quiz-env-strings',
       prompt: 'With `PORT=3000 DEBUG=false node app.mjs`, what are `typeof process.env.PORT` and the truthiness of `process.env.DEBUG`?',
       options: [
-        "`'number'`, and falsy",
-        "`'string'`, and TRUTHY — `'false'` is a non-empty string",
-        "`'string'`, and falsy",
-        "`'boolean'`, and falsy",
+        "`'number'` for PORT, and DEBUG is falsy",
+        "`'string'`, and DEBUG is truthy: `'false'` is a non-empty string",
+        "`'string'` for PORT, and DEBUG is falsy because it reads as false",
+        "`'boolean'` for DEBUG, so it is falsy",
       ],
       answer: 1,
       explanation:
@@ -66,10 +66,10 @@ Line by line: the env object is just data, so the test passes a literal; the dig
       slug: 'quiz-env-param',
       prompt: 'Why do the functions in this lesson take `env` as a PARAMETER instead of reading `process.env` inside?',
       options: [
-        'process.env is read-only',
-        'Tests can pass a plain object — no mutating (and forgetting to restore) the real environment, no order-dependent tests',
-        'It is faster',
-        'process.env is not available in ES modules',
+        "process.env is read-only inside a function, so writes would throw",
+        "Tests can pass a plain object, not the real environment",
+        "Passing a parameter is faster than a property lookup on every call",
+        "process.env is not available inside ES modules, only in CommonJS files",
       ],
       answer: 1,
       explanation:
@@ -147,6 +147,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             { args: [{ HOST: 'db.local' }, 'HOST', 'localhost'], expect: 'db.local' },
             { args: [{}, 'HOST', 'localhost'], expect: 'localhost' },
             { args: [{ HOST: '' }, 'HOST', 'localhost'], expect: 'localhost' },
+            { args: [{ HOST: 'h' }, 'HOST', 'localhost'], expect: 'h' },
           ],
           starter: 'export function envString(env, key, fallback) {\n  // your code here\n}\n',
           sol: code`
@@ -482,6 +483,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
         { args: [{ PORT: '8080', DEBUG: 'true', APP_NAME: 'api' }], expect: { port: 8080, debug: true, name: 'api' } },
         { args: [{}], expect: { port: 3000, debug: false, name: 'app' } },
         { args: [{ PORT: 'abc', DEBUG: 'FALSE', APP_NAME: '' }], expect: { port: 3000, debug: false, name: 'app' } },
+        { args: [{ APP_NAME: 'x' }], expect: { port: 3000, debug: false, name: 'x' } },
       ],
       difficulty: 2,
       starter: 'export function loadConfig(env) {\n  // combine the envInt / envBool / envString rules\n}\n',
@@ -609,10 +611,10 @@ url.searchParams.get('nope')   // null
       slug: 'quiz-why-posix',
       prompt: 'Why do these exercises require `import { posix } from "node:path"` instead of the default `path` export?',
       options: [
-        'posix is faster',
-        'The default export switches separators by OS (backslashes on Windows), so outputs — and tests — would differ per machine; posix always uses `/`',
-        'The default export cannot join more than two segments',
-        'posix supports URLs too',
+        "posix is faster on every platform",
+        "The default export uses `\\` on Windows, so output would differ per machine",
+        "The default export can only join two segments, while posix takes any number",
+        "posix also parses URLs and query strings",
       ],
       answer: 1,
       explanation:
@@ -848,6 +850,7 @@ url.searchParams.get('nope')   // null
           cases: [
             { args: ['https://x.io/users/42/posts'], expect: ['users', '42', 'posts'] },
             { args: ['https://x.io/'], expect: [] },
+            { args: ["https://x.io/a/b"], expect: ["a", "b"] },
           ],
           starter: 'export function pathSegments(url) {\n  // pathname, then the splitPath trick\n}\n',
           sol: code`
@@ -1109,10 +1112,10 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
       slug: 'quiz-base64-security',
       prompt: 'A teammate stores API tokens "encoded in base64 for security". What is the security value?',
       options: [
-        'Strong — base64 cannot be reversed without the key',
-        'None — base64 is a reversible public encoding; decoding needs one function call and no secret',
-        'Moderate — it slows attackers down meaningfully',
-        'It depends on the base64 alphabet used',
+        "Strong, because base64 cannot be reversed without the key",
+        "None: anyone can decode base64 with one call and no secret",
+        "Moderate: it slows an attacker down",
+        "It depends on the alphabet: base64url is harder to decode",
       ],
       answer: 1,
       explanation:
@@ -1130,10 +1133,10 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
       slug: 'quiz-truncate-bytes',
       prompt: 'You must fit a UTF-8 string into 10 bytes. What is wrong with `s.slice(0, 10)`?',
       options: [
-        'Nothing — slice counts bytes',
-        'slice counts CHARACTERS, so the result may still exceed 10 bytes — and a byte-level cut could also split a multi-byte character',
-        'slice rounds up to the next character',
-        'slice throws on multi-byte strings',
+        "Nothing: slice counts bytes",
+        "slice counts characters, so the result can still be over 10 bytes",
+        "slice rounds up to the next whole character, so it can return 11 characters",
+        "slice throws a RangeError on multi-byte strings",
       ],
       answer: 1,
       explanation:
@@ -1481,7 +1484,12 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
     quiz({
       slug: 'quiz-once-vs-on',
       prompt: 'After `emitter.once("tick", fn)`, the event "tick" is emitted three times. How many times does `fn` run?',
-      options: ['3', '1 — once removes the listener after its first call', '0', 'It throws on the second emit'],
+      options: [
+        "3, because once only stops it from being added again",
+        "1",
+        "0, because once waits for the next tick",
+        "It runs once, then throws on the second emit",
+      ],
       answer: 1,
       explanation:
         'once is on + automatic removal after the first invocation. It is the tool for one-shot lifecycle moments — first connection, ready signals, one-time initialization — where a manual "did this already run" flag would otherwise creep in.',
@@ -1490,10 +1498,10 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
       slug: 'quiz-emit-return',
       prompt: 'What does `emitter.emit("save", data)` return?',
       options: [
-        'A promise that resolves when listeners finish',
-        'The array of listener return values',
-        '`true` if at least one listener existed for "save", else `false`',
-        'undefined',
+        "A promise that resolves when every listener has finished",
+        "An array of the listeners' return values",
+        "`true` if \"save\" had at least one listener, otherwise `false`",
+        "`undefined`, because events are fire-and-forget",
       ],
       answer: 2,
       explanation:
@@ -1503,10 +1511,10 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
       slug: 'quiz-off-reference',
       prompt: 'Why does `emitter.off("tick", () => console.log("hi"))` fail to remove the listener added by `emitter.on("tick", () => console.log("hi"))`?',
       options: [
-        'off only works on once-listeners',
-        'The two arrow functions are DIFFERENT function objects — off removes by reference identity, not by source code',
-        'off requires the listener index',
-        'It does remove it',
+        "off only works on listeners added with once",
+        "The two arrows are different function objects",
+        "off needs the listener's index in the array, not the function itself",
+        "It does remove it: off compares listeners by source code",
       ],
       answer: 1,
       explanation:
@@ -1516,10 +1524,10 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
       slug: 'quiz-emit-sync',
       prompt: 'In `emitter.on("x", () => log.push("listener")); emitter.emit("x"); log.push("after");` — what order does `log` end up in?',
       options: [
-        "['after', 'listener'] — listeners run on the next tick",
-        "['listener', 'after'] — emit invokes listeners synchronously before returning",
-        'Unpredictable',
-        "['after'] only — emit queues but never runs listeners without await",
+        "['after', 'listener'], because listeners run on the next tick",
+        "['listener', 'after']: emit calls listeners before it returns",
+        "Unpredictable: it depends on the event loop",
+        "['after'] only, because emit queues listeners",
       ],
       answer: 1,
       explanation:
@@ -1744,6 +1752,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
         { name: 'named listeners run before any-listeners', code: "const bus = mod.createAnyBus(); const log = []; bus.onAny(() => log.push('any')); bus.on('e', () => log.push('named')); bus.emit('e'); assert.deepStrictEqual(log, ['named', 'any']);" },
         { name: 'wildcard alone makes emit return true', code: "const bus = mod.createAnyBus(); bus.onAny(() => {}); assert.equal(bus.emit('anything'), true);" },
         { name: 'no listeners at all → false', code: "const bus = mod.createAnyBus(); assert.equal(bus.emit('x'), false);" },
+        { name: 'one named listener alone makes emit return true', code: "const bus = mod.createAnyBus(); bus.on('e', () => {}); assert.equal(bus.emit('e'), true); assert.equal(bus.emit('other'), false);" },
       ],
       hints: [
         'Wildcard listeners live OUTSIDE the name map — a plain array.',
@@ -1794,6 +1803,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
       tests: [
         { name: 'history records every emit in order', code: "assert.equal(typeof mod.createEventLog, 'function', 'export createEventLog'); const bus = mod.createEventLog(); bus.emit('a', 1); bus.emit('b', 2); assert.deepStrictEqual(bus.history(), [{ name: 'a', payload: 1 }, { name: 'b', payload: 2 }]);" },
         { name: 'records even with no listeners', code: "const bus = mod.createEventLog(); bus.emit('ghost', null); assert.equal(bus.history().length, 1);" },
+        { name: 'emit returns true with one listener, false with none', code: "const bus = mod.createEventLog(); assert.equal(bus.emit('a', 1), false); bus.on('a', () => {}); assert.equal(bus.emit('a', 2), true);" },
         { name: 'replay re-delivers the sequence', code: "const bus = mod.createEventLog(); bus.emit('a', 1); bus.emit('b', 2); const log = []; bus.replay((name, payload) => log.push(name + payload)); assert.deepStrictEqual(log, ['a1', 'b2']);" },
         { name: 'history returns copies — mutating it does not corrupt the log', code: "const bus = mod.createEventLog(); bus.emit('a', 1); const h = bus.history(); h.pop(); h.push({ name: 'fake', payload: 0 }); assert.deepStrictEqual(bus.history(), [{ name: 'a', payload: 1 }]);" },
       ],

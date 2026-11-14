@@ -2,8 +2,10 @@ import runtime from './08-node-core/runtime.mjs';
 import nodePatterns from './08-node-core/node-patterns.mjs';
 import warmup from './08-node-core/warmup.mjs';
 import practiceLab from './08-node-core/practice-lab.mjs';
+import workbench from './08-node-core/workbench.mjs';
 import systemsView from './08-node-core/systems-view.mjs';
 import { applyMeta } from './08-node-core/_tags.mjs';
+import { applyCoreShape } from './08-node-core/explain-backs.mjs';
 
 // Concept skills (CONTENT_GUIDE "Concept skills"): lesson path -> skill -> slugs.
 const TAGS = {
@@ -45,14 +47,6 @@ const TAGS = {
     closures: ['byte-counter', 'chunk-buffer', 'buffered-writer', 'line-splitter-challenge'],
     'data-transformation': ['rechunk', 'batch-items', 'chunk-stats'],
   },
-  'node-patterns/async-node': {
-    'async-control-flow': [
-      'quiz-error-first', 'quiz-micro-macro', 'quiz-promisify', 'quiz-all-rejects', 'quiz-sequential-await', 'output-event-loop',
-      'async-sum', 'delayed-double', 'delay', 'delay-value', 'fetch-user-both', 'promisify', 'with-timeout', 'timeout-fallback',
-      'all-settled-lite', 'retry', 'map-series', 'race-first', 'map-concurrency-challenge',
-    ],
-    'error-handling': ['quiz-error-first', 'quiz-all-rejects', 'fetch-user-both', 'with-timeout', 'timeout-fallback', 'all-settled-lite', 'retry'],
-  },
 };
 
 // Review alternates: alternate exercise -> the difficulty-3 challenge it stands in for.
@@ -64,18 +58,24 @@ const REVIEWS = {
   'node-patterns/crypto-and-ids/verify-hash': 'node-patterns/crypto-and-ids/integrity-check-challenge',
   'node-patterns/json-config/merge-config': 'node-patterns/json-config/deep-merge-challenge',
   'node-patterns/streams-concepts/chunk-buffer': 'node-patterns/streams-concepts/line-splitter-challenge',
-  'node-patterns/async-node/map-series': 'node-patterns/async-node/map-concurrency-challenge',
+  'node-patterns/files-and-json/json-store': 'node-patterns/files-and-json/store-queue-challenge',
+  'node-patterns/http-server/todo-server': 'node-patterns/http-server/body-limit-challenge',
 };
 
-export default applyMeta(
+export default applyCoreShape(applyMeta(
   {
     id: 'node-core',
     order: 8,
     title: 'Node.js Core',
     description:
-      'argv, env, paths, URLs, buffers, events, crypto, config, streams, and async patterns — the runtime machinery under every backend.',
-    modules: [{ ...runtime, lessons: [warmup, ...runtime.lessons] }, { ...nodePatterns, lessons: [...nodePatterns.lessons, systemsView] }, practiceLab],
+      'Real Node: env and config, paths and buffers, events, the workbench (npm scripts, .env, --watch, --inspect, node --test, git), files with an atomic JSON store, stream pipelines, a server on node:http, and graceful shutdown.',
+    modules: [
+      { ...runtime, lessons: [warmup, ...runtime.lessons] },
+      workbench,
+      { ...nodePatterns, lessons: [...nodePatterns.lessons, systemsView] },
+      practiceLab,
+    ],
   },
   TAGS,
   REVIEWS
-);
+));

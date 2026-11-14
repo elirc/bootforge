@@ -156,6 +156,30 @@ assert.deepStrictEqual(balances(), [ { id: 1, balance_cents: 10000 }, { id: 2, b
 `,
         },
         {
+          name: 'a failure AFTER the debit succeeded (the credit throws) rolls the debit back too',
+          code: `
+assert.equal(typeof mod.transfer, 'function', 'export a function named transfer');
+${ACCOUNTS_SETUP}
+// The second UPDATE of this transfer (the credit) fails, as a dropped connection or a trigger would.
+let updates = 0;
+const flaky = {
+  exec: (sql) => db.exec(sql),
+  prepare: (sql) => {
+    const stmt = db.prepare(sql);
+    if (!/^\\s*UPDATE/i.test(sql)) return stmt;
+    return {
+      run: (...args) => { updates += 1; if (updates === 2) throw new Error('injected failure on the credit'); return stmt.run(...args); },
+      get: (...args) => stmt.get(...args),
+      all: (...args) => stmt.all(...args),
+    };
+  },
+};
+assert.throws(() => mod.transfer(flaky, 1, 2, 4000), /injected failure/, 'the failure must reach the caller');
+assert.deepStrictEqual(balances(), [ { id: 1, balance_cents: 10000 }, { id: 2, balance_cents: 2500 } ], 'the debit had already run: only BEGIN ... ROLLBACK can undo it');
+assert.deepStrictEqual(mod.transfer(db, 1, 2, 1000), { from: 9000, to: 3500 }, 'and the connection must be usable afterwards');
+`,
+        },
+        {
           name: 'after a failure the connection is clean: a following transfer succeeds',
           code: `
 assert.equal(typeof mod.transfer, 'function', 'export a function named transfer');

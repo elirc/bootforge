@@ -1,0 +1,130 @@
+{
+  "course": "regex-text",
+  "modules": {
+    "regex-basics": [
+      {
+        "id": "regex-text/regex-basics/anchor-validators",
+        "idea": "A validation regex needs ^ and $ anchors; without them it accepts any string that merely contains a match.",
+        "why": "Unanchored allowlists let \"title; DROP TABLE\" or \"<script>\" through as long as one allowed part appears.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/regex-basics/quantifiers-anchors"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/quantifiers-anchors/is-username",
+          "regex-text/regex-basics/quantifiers-anchors/quiz-anchors",
+          "regex-text/regex-basics/quantifiers-anchors/output-anchored",
+          "regex-text/regex-basics/quantifiers-anchors/is-zip",
+          "regex-text/regex-basics/quantifiers-anchors/is-iso-shape",
+          "regex-text/regex-basics/redos-review/spot-unanchored-allowlist",
+          "regex-text/regex-basics/redos-review/review-signup-validators",
+          "regex-text/regex-basics/quantifiers-anchors/explain-anchored-validators"
+        ],
+        "laterCourses": [],
+        "sig": "anchor\\w* (a |the )?(regex|pattern)|\\^ and \\$"
+      },
+      {
+        "id": "regex-text/regex-basics/explicit-classes",
+        "idea": "Describe allowed shapes with explicit classes and bounded quantifiers ([a-z0-9-]{1,64}) rather than . and unbounded *.",
+        "why": ". and * accept far more than the field allows, including separators and very long input.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "regex-text/regex-basics/quantifiers-anchors"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/quantifiers-anchors/is-username",
+          "regex-text/regex-basics/quantifiers-anchors/quiz-plus-vs-star",
+          "regex-text/regex-basics/quantifiers-anchors/quiz-negated-class",
+          "regex-text/regex-basics/quantifiers-anchors/is-hex-color",
+          "regex-text/regex-basics/quantifiers-anchors/contains-ellipsis",
+          "regex-text/regex-basics/quantifiers-anchors/has-whole-word"
+        ],
+        "laterCourses": [],
+        "sig": "character class|bounded quantifier"
+      },
+      {
+        "id": "regex-text/regex-basics/named-groups",
+        "aliases": [
+          "regex-text/groups-captures/named-groups",
+          "regex-text/string-methods/matchall-iterates"
+        ],
+        "idea": "Extract fields with named groups and read m.groups; use matchAll (with g) to get every match together with its groups.",
+        "why": "match with g drops the groups, and positional indexes shift whenever someone adds a group.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/regex-basics/extract-with-groups"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/extract-with-groups/parse-date-named",
+          "regex-text/regex-basics/extract-with-groups/extract-hashtags",
+          "regex-text/regex-basics/extract-with-groups/quiz-named-access",
+          "regex-text/regex-basics/extract-with-groups/quiz-match-indexing",
+          "regex-text/regex-basics/extract-with-groups/quiz-match-g-shape",
+          "regex-text/regex-basics/extract-with-groups/output-match-forms",
+          "regex-text/regex-basics/extract-with-groups/split-version",
+          "regex-text/regex-basics/extract-with-groups/extract-numbers",
+          "regex-text/regex-basics/extract-with-groups/word-positions",
+          "regex-text/regex-basics/extract-with-groups/explain-named-groups"
+        ],
+        "laterCourses": [],
+        "sig": "named (capture )?groups?|matchAll"
+      },
+      {
+        "id": "regex-text/regex-basics/replacer-functions",
+        "aliases": [
+          "regex-text/string-methods/replacer-functions",
+          "regex-text/string-methods/split-on-patterns"
+        ],
+        "idea": "Use $1 or $<name> for simple substitutions and pass a function to replace when the new text needs logic; add g for every match.",
+        "why": "A template cannot compute (double, look up, escape), and without g only the first match changes.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/regex-basics/replacer-functions"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/replacer-functions/double-numbers",
+          "regex-text/regex-basics/replacer-functions/censor-words",
+          "regex-text/regex-basics/replacer-functions/quiz-replacer-args",
+          "regex-text/regex-basics/replacer-functions/output-split-replacer",
+          "regex-text/regex-basics/replacer-functions/quiz-dollar-patterns",
+          "regex-text/regex-basics/replacer-functions/swap-date-format",
+          "regex-text/regex-basics/replacer-functions/output-replace-forms",
+          "regex-text/regex-basics/replacer-functions/quiz-replace-first",
+          "regex-text/regex-basics/replacer-functions/markdown-bold",
+          "regex-text/regex-basics/replacer-functions/explain-replacer-functions"
+        ],
+        "laterCourses": [],
+        "sig": "replacer function|\\$<\\w+>"
+      },
+      {
+        "id": "regex-text/regex-basics/linear-and-stateless",
+        "aliases": [
+          "regex-text/regex-basics/global-flag-lastindex",
+          "regex-text/practical-parsing/regex-is-not-a-parser"
+        ],
+        "idea": "Keep validation regexes linear and stateless: cap the length first, never nest quantifiers like (a+)+, and do not reuse a g regex with test().",
+        "why": "Nested quantifiers backtrack exponentially (one request pins a CPU), and a g flag makes test() alternate on the same input.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/regex-basics/redos-review"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/redos-review/is-safe-tag",
+          "regex-text/regex-basics/redos-review/review-signup-validators",
+          "regex-text/regex-basics/redos-review/quiz-redos",
+          "regex-text/regex-basics/redos-review/output-lastindex",
+          "regex-text/regex-basics/redos-review/quiz-lastindex-fix",
+          "regex-text/regex-basics/redos-review/quiz-why-not-split",
+          "regex-text/regex-basics/redos-review/explain-redos"
+        ],
+        "laterCourses": [],
+        "sig": "\\bReDoS\\b|catastrophic backtracking|lastIndex"
+      }
+    ]
+  }
+}

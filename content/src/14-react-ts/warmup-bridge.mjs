@@ -1,5 +1,5 @@
 import { lesson, quiz, outputEx, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx, tsPureFnEx, TS_CONVENTION } from './_shared.mjs';
 
 export default lesson(
   'warmup-bridge',
@@ -161,7 +161,7 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
       explanation:
         '`actions.reduce(counter, start)` is exactly what React does with dispatched actions. The count goes 1 → 3 → 3 (unknown action) → 8 → 0 → 1, and `label` survives because every case spreads the old state. `start` is never mutated, and an unknown action returns the same reference.',
     }),
-    tsFnEx({
+    tsPureFnEx({
       slug: 'cart-reducer-union',
       title: 'Typed reducer over an action union',
       prompt: code`
@@ -178,11 +178,12 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
       difficulty: 2,
       skills: ['reducers', 'discriminated-unions'],
       cases: [
-        { args: [{}, { type: 'add', sku: 'pen' }], expect: { pen: 1 } },
-        { args: [{ pen: 1 }, { type: 'add', sku: 'pen' }], expect: { pen: 2 } },
-        { args: [{ pen: 2, ink: 1 }, { type: 'remove', sku: 'pen' }], expect: { ink: 1 } },
-        { args: [{ pen: 2 }, { type: 'setQty', sku: 'pen', qty: 5 }], expect: { pen: 5 } },
-        { args: [{ pen: 2, ink: 1 }, { type: 'setQty', sku: 'ink', qty: 0 }], expect: { pen: 2 } },
+        { args: [{}, { type: 'add', sku: 'pen' }], expect: { pen: 1 }, freshRef: 0 },
+        { args: [{ pen: 1 }, { type: 'add', sku: 'pen' }], expect: { pen: 2 }, freshRef: 0 },
+        { args: [{ pen: 2, ink: 1 }, { type: 'remove', sku: 'pen' }], expect: { ink: 1 }, freshRef: 0 },
+        { args: [{ pen: 2 }, { type: 'setQty', sku: 'pen', qty: 5 }], expect: { pen: 5 }, freshRef: 0 },
+        { args: [{ pen: 2 }, { type: 'setQty', sku: 'pen', qty: 1 }], expect: { pen: 1 }, freshRef: 0 },
+        { args: [{ pen: 2, ink: 1 }, { type: 'setQty', sku: 'ink', qty: 0 }], expect: { pen: 2 }, freshRef: 0 },
         { args: [{ pen: 2 }, { type: 'explode' }], expect: { pen: 2 } },
       ],
       starter: code`
@@ -235,7 +236,7 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
       options: [
         'Generics make the component render faster',
         'TypeScript checks `T` at runtime and throws on a wrong item type',
-        'The type parameter ties `renderItem`’s argument to the item type at each call site',
+        'It ties `renderItem`’s argument to the item type at each call',
         'Generics make `items` readonly, so List cannot mutate the array it receives',
       ],
       answer: 2,

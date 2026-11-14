@@ -1,0 +1,328 @@
+{
+  "course": "js-fundamentals",
+  "modules": {
+    "values": [
+      {
+        "id": "js-fundamentals/values/return-not-print",
+        "idea": "A function hands its result back with return (and export makes it importable); console.log only prints, so callers and tests never see it.",
+        "why": "Every exercise, test and API handler depends on returned values; \"it prints the right thing\" is the first beginner bug reviewers see.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "js-fundamentals/values/how-exercises-work"
+        ],
+        "exercises": [
+          "js-fundamentals/values/how-exercises-work/line-cents",
+          "js-fundamentals/values/how-exercises-work/fix-missing-return",
+          "js-fundamentals/values/how-exercises-work/quiz-which-version-passes",
+          "js-fundamentals/values/how-exercises-work/output-return-vs-print",
+          "js-fundamentals/values/how-exercises-work/explain-return-and-export"
+        ],
+        "laterCourses": [
+          "functions-deep/higher-order/callbacks",
+          "node-core/workbench/node-test",
+          "testing-quality"
+        ],
+        "sig": "console\\.log.{0,60}return|returns? undefined|prints? (but|instead)"
+      },
+      {
+        "id": "js-fundamentals/values/const-by-default",
+        "idea": "Declare with const by default and let only when the binding is reassigned; const fixes the binding, not the object it points to.",
+        "why": "Accidental reassignment and \"the const array changed\" confusion are daily review comments, and React state relies on the distinction.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "js-fundamentals/values/variables",
+          "js-fundamentals/functions/scope-basics"
+        ],
+        "exercises": [
+          "js-fundamentals/values/variables/quiz-const-reassign",
+          "js-fundamentals/values/variables/explain-const-let",
+          "js-fundamentals/values/variables/output-let-reassign"
+        ],
+        "laterCourses": [
+          "arrays-objects/objects/destructuring-and-spread",
+          "react-state/state-mechanics/usestate-semantics"
+        ],
+        "sig": "\\bconst\\b.{0,40}\\blet\\b|\\blet\\b.{0,40}\\bconst\\b|reassign"
+      },
+      {
+        "id": "js-fundamentals/values/null-undefined-typeof",
+        "idea": "typeof tells primitives apart; undefined means \"never set\", null means \"deliberately empty\", and typeof null is \"object\".",
+        "why": "API payloads and DB rows mix null and missing fields; mixing them up breaks PATCH semantics and validation.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "js-fundamentals/values/primitive-types"
+        ],
+        "exercises": [
+          "js-fundamentals/values/primitive-types/describe-value",
+          "js-fundamentals/values/primitive-types/quiz-typeof-null",
+          "js-fundamentals/values/primitive-types/output-typeof-chain",
+          "js-fundamentals/values/primitive-types/explain-typeof-gaps",
+          "js-fundamentals/values/primitive-types/is-undefined-extra",
+          "js-fundamentals/values/primitive-types/safe-type-report"
+        ],
+        "laterCourses": [
+          "ts-basics/unions-narrowing/narrowing",
+          "arrays-objects/objects/object-basics",
+          "crud-updates/patch-semantics/absent-null-value"
+        ],
+        "sig": "null (vs|or|and) undefined|undefined (vs|or|and) null|typeof null"
+      },
+      {
+        "id": "js-fundamentals/values/integer-cents",
+        "idea": "Do money math in integer cents and format only for display; floating point makes 0.1 + 0.2 !== 0.3.",
+        "why": "Rounding drift in totals, invoices and discounts is a real, costly defect class in CRUD apps.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "js-fundamentals/values/numbers-math"
+        ],
+        "exercises": [
+          "js-fundamentals/values/numbers-math/cents-to-display",
+          "js-fundamentals/values/numbers-math/total-cents",
+          "js-fundamentals/values/numbers-math/quiz-float",
+          "js-fundamentals/values/numbers-math/explain-integer-cents",
+          "js-fundamentals/values/numbers-math/price-breakdown"
+        ],
+        "laterCourses": [
+          "arrays-objects/data-shaping/transformations",
+          "dates-formatting/formatting/numbers-validation",
+          "project-expenses"
+        ],
+        "sig": "cents|floating.point|0\\.1 \\+ 0\\.2"
+      },
+      {
+        "id": "js-fundamentals/values/strings-template-methods",
+        "idea": "Build display text with template literals and the core string methods (slice, trim, padStart, includes, split) instead of manual concatenation and index loops.",
+        "why": "Labels, slugs, masks and CSV lines are everyday work; knowing the built-ins avoids buggy hand-rolled loops.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "js-fundamentals/values/strings"
+        ],
+        "exercises": [
+          "js-fundamentals/values/strings/output-slice",
+          "js-fundamentals/values/strings/mask-email",
+          "js-fundamentals/values/strings/title-case",
+          "js-fundamentals/values/strings/slugify"
+        ],
+        "laterCourses": [
+          "regex-text",
+          "dates-formatting/formatting/date-patterns"
+        ],
+        "sig": "template literal|padStart|padEnd"
+      }
+    ],
+    "control-flow": [
+      {
+        "id": "js-fundamentals/control-flow/strict-equality-falsy",
+        "idea": "Compare with === and know the falsy values (false, 0, \"\", null, undefined, NaN); truthiness checks treat all of them as \"missing\".",
+        "why": "Loose equality and truthiness bugs (0 items treated as no data) show up in validation, rendering and query defaults.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "js-fundamentals/control-flow/comparisons-and-truthiness"
+        ],
+        "exercises": [
+          "js-fundamentals/control-flow/comparisons-and-truthiness/quiz-falsy-list",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/explain-or-vs-nullish",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/is-falsy",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/same-value",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/truthiness-challenge",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/quiz-loose-vs-strict"
+        ],
+        "laterCourses": [
+          "ts-basics/unions-narrowing/narrowing",
+          "react-fundamentals/components/conditional-rendering"
+        ],
+        "sig": "falsy|truthy|loose equality|== vs ==="
+      },
+      {
+        "id": "js-fundamentals/control-flow/nullish-vs-or",
+        "idea": "Use ?? for defaults when 0, \"\" or false are valid values; || replaces every falsy value.",
+        "why": "page=0, price 0 and empty-string defaults are classic production bugs in query parsing and forms.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "js-fundamentals/control-flow/comparisons-and-truthiness"
+        ],
+        "exercises": [
+          "js-fundamentals/control-flow/comparisons-and-truthiness/output-or-vs-nullish",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/explain-or-vs-nullish",
+          "js-fundamentals/control-flow/comparisons-and-truthiness/settings-default"
+        ],
+        "laterCourses": [
+          "express-api/handlers/route-params-and-query",
+          "api-design/resource-modeling/query-contracts",
+          "forms-ux/form-state/state-shape"
+        ],
+        "sig": "\\?\\?|nullish"
+      },
+      {
+        "id": "js-fundamentals/control-flow/guard-clauses",
+        "idea": "Check invalid cases first and return early (guard clauses) so the happy path is not nested.",
+        "why": "Handlers and validators read top-down as a list of rejections; nesting hides missing cases.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "js-fundamentals/control-flow/conditionals"
+        ],
+        "exercises": [
+          "js-fundamentals/control-flow/conditionals/guard-clause-discount",
+          "js-fundamentals/control-flow/conditionals/explain-guard-order",
+          "js-fundamentals/control-flow/conditionals/validate-user-challenge"
+        ],
+        "laterCourses": [
+          "errors-modules/errors/defensive-coding",
+          "express-api/handlers/crud-handlers"
+        ],
+        "sig": "guard clause|early return|return early"
+      },
+      {
+        "id": "js-fundamentals/control-flow/single-pass-accumulators",
+        "idea": "Summarize a list in one loop with accumulators (sum, count, min/max) and break as soon as the answer is known.",
+        "why": "It is the mental model behind reduce, SQL aggregates and every report endpoint.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "js-fundamentals/control-flow/loops"
+        ],
+        "exercises": [
+          "js-fundamentals/control-flow/loops/quiz-break-continue",
+          "js-fundamentals/control-flow/loops/explain-accumulator-placement",
+          "js-fundamentals/control-flow/loops/count-vowels",
+          "js-fundamentals/control-flow/loops/first-negative",
+          "js-fundamentals/control-flow/loops/sum-until-limit",
+          "js-fundamentals/control-flow/loops/contains-value",
+          "js-fundamentals/control-flow/loops/running-totals",
+          "js-fundamentals/control-flow/loops/max-in-array"
+        ],
+        "laterCourses": [
+          "arrays-objects/arrays/reduce-and-sort",
+          "sql-data/queries/grouping"
+        ],
+        "sig": "accumulator|single pass|one pass"
+      },
+      {
+        "id": "js-fundamentals/control-flow/switch-or-lookup",
+        "idea": "Map one value to many outcomes with a switch that has a default (or a lookup object); keep the ternary for one short either/or.",
+        "why": "Status-to-label, action-to-handler and role-to-permission mappings are everywhere; a missing default is a silent bug.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "js-fundamentals/control-flow/switch-and-ternary"
+        ],
+        "exercises": [
+          "js-fundamentals/control-flow/switch-and-ternary/http-status-text",
+          "js-fundamentals/control-flow/switch-and-ternary/traffic-light",
+          "js-fundamentals/control-flow/switch-and-ternary/quiz-switch-fallthrough",
+          "js-fundamentals/control-flow/switch-and-ternary/output-ternary",
+          "js-fundamentals/control-flow/switch-and-ternary/explain-switch-break",
+          "js-fundamentals/control-flow/switch-and-ternary/day-type",
+          "js-fundamentals/control-flow/switch-and-ternary/season-of",
+          "js-fundamentals/control-flow/switch-and-ternary/pluralize"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/discriminated-unions",
+          "react-state/state-mechanics/reducers"
+        ],
+        "sig": "\\bswitch\\b|lookup (table|object|map)"
+      }
+    ],
+    "functions": [
+      {
+        "id": "js-fundamentals/functions/pass-dont-call",
+        "idea": "Functions are values: pass save, not save(); calling it hands over its result instead of the function.",
+        "why": "onClick={save()} and setTimeout(work(), 100) are among the most common React and async bugs.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "js-fundamentals/functions/declaring-functions",
+          "js-fundamentals/functions/arrow-functions"
+        ],
+        "exercises": [
+          "js-fundamentals/functions/declaring-functions/pass-function-as-value",
+          "js-fundamentals/functions/declaring-functions/explain-fn-vs-call"
+        ],
+        "laterCourses": [
+          "functions-deep/higher-order/functions-as-values",
+          "react-fundamentals/lists-and-state-concepts/events-and-updates",
+          "async-js/foundations/warmup-bridge"
+        ],
+        "sig": "instead of calling|calls? it immediately|pass (the )?function|not call(ing)? it"
+      },
+      {
+        "id": "js-fundamentals/functions/defaults-rest-early-return",
+        "idea": "Default parameters apply only when the argument is undefined; rest parameters collect the remainder; return early to end the function.",
+        "why": "Options objects and variadic helpers are the shape of most utility code.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "js-fundamentals/functions/parameters-and-returns"
+        ],
+        "exercises": [
+          "js-fundamentals/functions/parameters-and-returns/join-words",
+          "js-fundamentals/functions/parameters-and-returns/output-rest-gather",
+          "js-fundamentals/functions/parameters-and-returns/explain-defaults-rest",
+          "js-fundamentals/functions/parameters-and-returns/sum-all",
+          "js-fundamentals/functions/parameters-and-returns/count-args",
+          "js-fundamentals/functions/parameters-and-returns/longest-word",
+          "js-fundamentals/functions/parameters-and-returns/max-of-rest",
+          "js-fundamentals/functions/parameters-and-returns/avg-of-rest"
+        ],
+        "laterCourses": [
+          "functions-deep/higher-order/function-factories"
+        ],
+        "sig": "default param|rest param"
+      },
+      {
+        "id": "js-fundamentals/functions/arrow-object-return",
+        "idea": "An arrow function that returns an object literal needs parentheses: x => ({ id: x }); braces alone are a block that returns undefined.",
+        "why": "This silently produces arrays of undefined in map-to-DTO code.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "js-fundamentals/functions/arrow-functions"
+        ],
+        "exercises": [
+          "js-fundamentals/functions/arrow-functions/arrow-triple",
+          "js-fundamentals/functions/arrow-functions/explain-arrow-bodies",
+          "js-fundamentals/functions/arrow-functions/arrow-is-positive",
+          "js-fundamentals/functions/arrow-functions/arrow-full-greeting",
+          "js-fundamentals/functions/arrow-functions/arrow-make-user",
+          "js-fundamentals/functions/arrow-functions/convert-to-arrows",
+          "js-fundamentals/functions/arrow-functions/quiz-arrow-object"
+        ],
+        "laterCourses": [
+          "arrays-objects/data-shaping/transformations",
+          "react-state/state-mechanics/immutable-updates"
+        ],
+        "sig": "=> \\(\\{|implicit (object )?return|object literal"
+      },
+      {
+        "id": "js-fundamentals/functions/block-scope-closure",
+        "idea": "let and const are block scoped, and an inner function keeps access to the variables of the scope it was created in (a closure).",
+        "why": "This is the foundation for closures, factories, hooks and stale-state bugs taught later.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "js-fundamentals/functions/scope-basics"
+        ],
+        "exercises": [
+          "js-fundamentals/functions/scope-basics/no-shadow-sum",
+          "js-fundamentals/functions/scope-basics/fix-shadow-bug",
+          "js-fundamentals/functions/scope-basics/quiz-block-scope",
+          "js-fundamentals/functions/scope-basics/output-shadowing",
+          "js-fundamentals/functions/scope-basics/explain-shadowing",
+          "js-fundamentals/functions/scope-basics/output-closure-counter"
+        ],
+        "laterCourses": [
+          "functions-deep/higher-order/closures"
+        ],
+        "sig": "closure"
+      }
+    ]
+  }
+}

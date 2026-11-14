@@ -81,22 +81,6 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
 `,
   [
     quiz({
-      slug: 'quiz-client-is-replica',
-      title: 'The client copy in system terms',
-      skills: [SD, 'consistency'],
-      prompt: 'In system-design terms, what is the data your React app keeps in state after fetching `/todos`?',
-      options: [
-        'The source of truth: the server should sync from the client',
-        'A replica of server data that can lag behind it (eventually consistent)',
-        'A strongly consistent mirror, because HTTP is reliable',
-        'A write-ahead log that the database replays',
-      ],
-      answer: 1,
-      hints: ['Who else can change the todos after you fetched them?'],
-      explanation:
-        'The database stays authoritative; the client holds a copy that is correct only as of the moment it was fetched. Other users and failed writes make it drift, so client code needs a convergence strategy (revalidation, reconciliation) exactly like a read replica does.',
-    }),
-    quiz({
       slug: 'quiz-swr-tradeoff',
       title: 'What stale-while-revalidate buys',
       skills: [SD, 'caching'],
@@ -104,7 +88,7 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       options: [
         'It gives up a little freshness to get instant responses, then converges in the background',
         'It gives up correctness forever to save bandwidth',
-        'It blocks rendering until the fresh value arrives',
+        'It blocks rendering until the fresh value arrives, using the cache only on errors',
         'It avoids network requests entirely',
       ],
       answer: 0,
@@ -119,32 +103,15 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       prompt:
         'Two optimistic ops are pending on a post: like (#1) then add-comment (#2). The server rejects #1. What is the correct way to update the screen?',
       options: [
-        'Subtract one like from the current view',
+        'Subtract one like from the current view, which exactly undoes what op #1 added',
         'Reload the whole page',
-        'Drop op #1 from the pending list and recompute the view from confirmed data plus the remaining pending ops',
-        'Ignore the rejection; the next poll will fix it',
+        'Drop op #1, then recompute the view from confirmed data plus the remaining ops',
+        'Ignore the rejection, because the next poll returns the true count and overwrites the view',
       ],
       answer: 2,
       hints: ['The view is a projection: confirmed state plus pending ops.'],
       explanation:
-        'Recomputing from confirmed state plus the surviving pending ops is always correct, no matter how many other ops interleaved. Inverse arithmetic breaks as soon as ops do not commute or the server changed the value in between; ignoring the rejection leaves the user looking at a lie.',
-    }),
-    quiz({
-      slug: 'quiz-thundering-herd',
-      title: 'Fifty components, one request',
-      skills: [SD, 'caching'],
-      prompt:
-        'A dashboard mounts 50 widgets that each call `useQuery("/me")` in the same render. With 10,000 users opening the dashboard at 9:00, what should the client data layer do?',
-      options: [
-        'Send 50 requests per user; the server can scale',
-        'Deduplicate by query key so all 50 widgets share one in-flight request',
-        'Make each widget wait a random delay before fetching',
-        'Store `/me` in localStorage forever',
-      ],
-      answer: 1,
-      hints: ['Recall `dedupe-key` from the fetch lesson.'],
-      explanation:
-        'Deduplicating by key turns 500,000 requests into 10,000 at the moment of peak load. Random delays only spread the herd out, and caching forever trades the herd for permanently stale data.',
+        'Recomputing from confirmed state plus the surviving pending ops is always correct, no matter how many other ops interleaved. Inverse arithmetic breaks as soon as ops do not commute or the server changed the value in between; ignoring the rejection leaves the user looking at a lie until some later poll happens to correct it.',
     }),
     outputEx({
       slug: 'output-swr-trace',
@@ -168,65 +135,6 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       hints: ['Compute age = now - 1000 for each line; the comparisons are strict `<`.'],
       explanation:
         'Ages are 0, 59, 60, 299 and 300. Strict `<` means age 60 is already stale and age 300 is already expired. Boundary behavior matters at scale: an off-by-one in the threshold shifts when thousands of clients refetch.',
-    }),
-    outputEx({
-      slug: 'output-reconcile-trace',
-      title: 'Predict the output: confirmed plus pending',
-      skills: [SD, 'reducers'],
-      code: code`
-        const apply = (n, op) => (op.type === 'like' ? n + 1 : op.type === 'unlike' ? n - 1 : n);
-        let confirmed = 10;
-        let pending = [{ id: 1, type: 'like' }, { id: 2, type: 'like' }];
-        const view = () => pending.reduce(apply, confirmed);
-        console.log('optimistic', view());
-        // server rejects op 1
-        pending = pending.filter((p) => p.id !== 1);
-        console.log('after reject', view());
-        // server confirms op 2 and reports the true count (someone else liked too)
-        pending = pending.filter((p) => p.id !== 2);
-        confirmed = 12;
-        console.log('after confirm', view());
-      `,
-      hints: ['The view is always `confirmed` plus whatever is still pending.'],
-      explanation:
-        'Optimistic view: 10 + 2 = 12. Rejecting op 1 leaves one pending like, so 11. On confirmation the server reports 12 (another user also liked), and the pending list is empty, so the view shows the authoritative 12. No inverse arithmetic was ever needed.',
-    }),
-    fnEx({
-      slug: 'freshness',
-      title: 'Classify a cache entry',
-      skills: [SD, 'caching'],
-      prompt: code`
-        Export \`freshness(entry, now, opts)\` returning \`'missing' | 'fresh' | 'stale' | 'expired'\`.
-        - \`entry\` is \`null\` (never fetched) or \`{ data, fetchedAt }\`; \`now\` is a number you are given (simulated clock).
-        - \`opts = { staleAfter, expireAfter }\`; age = now - fetchedAt.
-        - age < staleAfter: fresh; age < expireAfter: stale; otherwise expired.
-      `,
-      fn: 'freshness',
-      cases: [
-        { args: [null, 50, { staleAfter: 10, expireAfter: 100 }], expect: 'missing' },
-        { args: [{ data: 1, fetchedAt: 40 }, 45, { staleAfter: 10, expireAfter: 100 }], expect: 'fresh' },
-        { args: [{ data: 1, fetchedAt: 40 }, 50, { staleAfter: 10, expireAfter: 100 }], expect: 'stale' },
-        { args: [{ data: 1, fetchedAt: 40 }, 139, { staleAfter: 10, expireAfter: 100 }], expect: 'stale' },
-        { args: [{ data: 1, fetchedAt: 40 }, 140, { staleAfter: 10, expireAfter: 100 }], expect: 'expired' },
-        { args: [{ data: null, fetchedAt: 0 }, 0, { staleAfter: 0, expireAfter: 5 }], expect: 'stale' },
-      ],
-      starter: code`
-        export function freshness(entry, now, { staleAfter, expireAfter }) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function freshness(entry, now, { staleAfter, expireAfter }) {
-          if (!entry) return 'missing';
-          const age = now - entry.fetchedAt;
-          if (age < staleAfter) return 'fresh';
-          if (age < expireAfter) return 'stale';
-          return 'expired';
-        }
-      `,
-      hints: ['Handle the missing entry first.', 'Compute the age once, then compare against each threshold with strict `<`.'],
-      explanation:
-        'Classifying age into bands is the core of every client cache. The clock is injected, so the function is pure and the boundary cases (exactly staleAfter, exactly expireAfter) are testable.',
     }),
     fnEx({
       slug: 'swr-read',
@@ -266,60 +174,6 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       hints: ['Look up `cache[key]`; missing behaves like expired.', 'Only the stale band returns data AND revalidate: true.'],
       explanation:
         'The return value is a decision record: what to render and whether to hit the network. Separating the decision from the act of fetching keeps the policy pure; a hook would call this and then trigger the request.',
-    }),
-    pureFnEx({
-      slug: 'query-cache-reducer',
-      title: 'A query cache reducer with stale-if-error',
-      skills: [SD, 'reducers'],
-      prompt: code`
-        Reuse the fetch reducer from **Fetching: States, Reducers, and Races**, but keyed: a whole cache of queries.
-        Export \`queryCache(state, action)\`. \`state\` is \`{ [key]: { data, fetchedAt, inFlight, error } }\`.
-        - \`{ type: 'start', key }\`: set \`inFlight: true\` for key (create \`{ data: null, fetchedAt: null, inFlight: true, error: null }\` if new). Keep other fields.
-        - \`{ type: 'success', key, data, at }\`: \`{ data, fetchedAt: at, inFlight: false, error: null }\`.
-        - \`{ type: 'failure', key, error }\`: \`inFlight: false\`, \`error\` set, **keep the old data and fetchedAt** (stale-if-error: a flaky network should not blank the screen).
-        - Unknown actions return the same state. Never mutate \`state\`.
-      `,
-      fn: 'queryCache',
-      cases: [
-        { args: [{}, { type: 'start', key: 'me' }], expect: { me: { data: null, fetchedAt: null, inFlight: true, error: null } }, freshRef: 0 },
-        {
-          args: [{ me: { data: null, fetchedAt: null, inFlight: true, error: null } }, { type: 'success', key: 'me', data: 'Ada', at: 7 }],
-          expect: { me: { data: 'Ada', fetchedAt: 7, inFlight: false, error: null } },
-        },
-        {
-          args: [{ me: { data: 'Ada', fetchedAt: 7, inFlight: true, error: null }, t: { data: [], fetchedAt: 1, inFlight: false, error: null } }, { type: 'failure', key: 'me', error: 'timeout' }],
-          expect: { me: { data: 'Ada', fetchedAt: 7, inFlight: false, error: 'timeout' }, t: { data: [], fetchedAt: 1, inFlight: false, error: null } },
-        },
-        {
-          args: [{ me: { data: 'Ada', fetchedAt: 7, inFlight: false, error: 'timeout' } }, { type: 'start', key: 'me' }],
-          expect: { me: { data: 'Ada', fetchedAt: 7, inFlight: true, error: 'timeout' } },
-        },
-        { args: [{ me: { data: 1, fetchedAt: 1, inFlight: false, error: null } }, { type: 'noop' }], expect: { me: { data: 1, fetchedAt: 1, inFlight: false, error: null } } },
-      ],
-      starter: code`
-        export function queryCache(state, action) {
-          // your code here
-          return state;
-        }
-      `,
-      solution: code`
-        const EMPTY = { data: null, fetchedAt: null, inFlight: false, error: null };
-        export function queryCache(state, action) {
-          switch (action.type) {
-            case 'start':
-              return { ...state, [action.key]: { ...(state[action.key] ?? EMPTY), inFlight: true } };
-            case 'success':
-              return { ...state, [action.key]: { data: action.data, fetchedAt: action.at, inFlight: false, error: null } };
-            case 'failure':
-              return { ...state, [action.key]: { ...(state[action.key] ?? EMPTY), inFlight: false, error: action.error } };
-            default:
-              return state;
-          }
-        }
-      `,
-      hints: ['Each case spreads `state` and replaces exactly one key.', 'For failure, spread the old entry so data and fetchedAt survive.'],
-      explanation:
-        'A keyed reducer is the core of client query caches. Keeping old data on failure is the client-side version of serving stale content when the origin is down: a degraded but useful screen instead of an empty one.',
     }),
     fnEx({
       slug: 'dedupe-requests',
@@ -362,231 +216,6 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       hints: ['A Set of "busy" keys starts with the in-flight ones.', 'When you decide to send a key, add it to the busy set so later duplicates are skipped.'],
       explanation:
         'The busy set is shared between "already in flight" and "just scheduled", so a key is requested at most once per page no matter how many components ask. At peak traffic this one function is the difference between N and N times widget-count origin requests.',
-    }),
-    pureFnEx({
-      slug: 'project-view',
-      title: 'Project confirmed data plus pending writes',
-      skills: [SD, 'immutability'],
-      prompt: code`
-        Export \`projectView(confirmed, pending)\`: \`confirmed\` is an array of \`{ id, title, done }\` from the server;
-        \`pending\` is an ordered array of optimistic ops:
-        - \`{ type: 'add', item }\`: append the item
-        - \`{ type: 'toggle', id }\`: flip done on that item (ignore if missing)
-        - \`{ type: 'remove', id }\`: drop that item
-        Return the array the UI should show. Do not mutate inputs (immutable updates from **Immutable Updates**).
-      `,
-      fn: 'projectView',
-      cases: [
-        {
-          args: [[{ id: 1, title: 'a', done: false }], [{ type: 'toggle', id: 1 }, { type: 'add', item: { id: 2, title: 'b', done: false } }]],
-          expect: [{ id: 1, title: 'a', done: true }, { id: 2, title: 'b', done: false }],
-          freshRef: 0,
-        },
-        {
-          args: [[{ id: 1, title: 'a', done: false }, { id: 2, title: 'b', done: true }], [{ type: 'remove', id: 1 }, { type: 'toggle', id: 2 }]],
-          expect: [{ id: 2, title: 'b', done: false }],
-        },
-        { args: [[{ id: 1, title: 'a', done: false }], [{ type: 'toggle', id: 9 }]], expect: [{ id: 1, title: 'a', done: false }] },
-        { args: [[{ id: 1, title: 'a', done: false }], []], expect: [{ id: 1, title: 'a', done: false }], freshRef: 0 },
-      ],
-      starter: code`
-        export function projectView(confirmed, pending) {
-          // your code here
-          return confirmed;
-        }
-      `,
-      solution: code`
-        function applyOp(items, op) {
-          switch (op.type) {
-            case 'add': return [...items, op.item];
-            case 'toggle': return items.map((t) => (t.id === op.id ? { ...t, done: !t.done } : t));
-            case 'remove': return items.filter((t) => t.id !== op.id);
-            default: return items;
-          }
-        }
-        export function projectView(confirmed, pending) {
-          return pending.reduce(applyOp, [...confirmed]);
-        }
-      `,
-      hints: ['Write a small reducer `applyOp(items, op)`.', 'Fold it over pending starting from a COPY of confirmed, so even an empty pending list returns a new array.'],
-      explanation:
-        'The UI is derived state: confirmed data plus a replay of pending ops. Because confirmed is never touched, rollback is free: remove an op and re-project.',
-    }),
-    pureFnEx({
-      slug: 'reconcile-ack',
-      title: 'Reconcile a server acknowledgement',
-      skills: [SD, 'consistency'],
-      prompt: code`
-        State is \`{ confirmed: Item[], pending: { opId, op }[] }\`, items are \`{ id, title, done }\`.
-        Export \`reconcile(state, ack)\` where \`ack\` is \`{ opId, ok, item? }\`:
-        - If \`ok\`: remove that opId from pending and **upsert the server's \`item\`** into confirmed by id (replace if present, else append). The server's copy wins over your guess.
-        - If not ok: remove that opId from pending; confirmed is unchanged (the projection rolls back by itself).
-        - An unknown opId (already handled, or a duplicate ack) returns the same \`state\` unchanged.
-        Return a new state; never mutate.
-      `,
-      fn: 'reconcile',
-      cases: [
-        {
-          args: [{ confirmed: [{ id: 1, title: 'a', done: false }], pending: [{ opId: 'x', op: { type: 'toggle', id: 1 } }] }, { opId: 'x', ok: true, item: { id: 1, title: 'a', done: true } }],
-          expect: { confirmed: [{ id: 1, title: 'a', done: true }], pending: [] },
-          freshRef: 0,
-        },
-        {
-          args: [{ confirmed: [], pending: [{ opId: 'y', op: { type: 'add', item: { id: 'tmp', title: 'b', done: false } } }] }, { opId: 'y', ok: true, item: { id: 42, title: 'b', done: false } }],
-          expect: { confirmed: [{ id: 42, title: 'b', done: false }], pending: [] },
-        },
-        {
-          args: [{ confirmed: [{ id: 1, title: 'a', done: false }], pending: [{ opId: 'x', op: { type: 'toggle', id: 1 } }, { opId: 'z', op: { type: 'remove', id: 1 } }] }, { opId: 'x', ok: false }],
-          expect: { confirmed: [{ id: 1, title: 'a', done: false }], pending: [{ opId: 'z', op: { type: 'remove', id: 1 } }] },
-        },
-        {
-          args: [{ confirmed: [{ id: 1, title: 'a', done: false }], pending: [] }, { opId: 'x', ok: true, item: { id: 1, title: 'a', done: true } }],
-          expect: { confirmed: [{ id: 1, title: 'a', done: false }], pending: [] },
-        },
-      ],
-      starter: code`
-        export function reconcile(state, ack) {
-          // your code here
-          return state;
-        }
-      `,
-      solution: code`
-        export function reconcile(state, ack) {
-          if (!state.pending.some((p) => p.opId === ack.opId)) return state;
-          const pending = state.pending.filter((p) => p.opId !== ack.opId);
-          if (!ack.ok) return { confirmed: state.confirmed, pending };
-          const exists = state.confirmed.some((t) => t.id === ack.item.id);
-          const confirmed = exists
-            ? state.confirmed.map((t) => (t.id === ack.item.id ? ack.item : t))
-            : [...state.confirmed, ack.item];
-          return { confirmed, pending };
-        }
-      `,
-      hints: ['Check for an unknown opId first and return early.', 'Upsert: map-replace when the id exists, otherwise append.'],
-      explanation:
-        'Acknowledgements can be duplicated or arrive after a retry, so an unknown opId must be a no-op: the client version of an idempotent consumer. On success the server item replaces the guess, which also swaps temporary client ids for real ones.',
-    }),
-    fnEx({
-      slug: 'merge-by-version',
-      title: 'Merge a server push by version',
-      skills: [SD, 'consistency'],
-      prompt: code`
-        Real-time pushes and refetch responses can arrive out of order (the race from the fetch lesson, now across many records).
-        Every record carries a server-assigned \`version\` number that only increases.
-        Export \`mergeByVersion(local, incoming)\`: both are arrays of \`{ id, version, ... }\`.
-        Return an array with one record per id: the record with the **higher** version wins; on a tie keep the local one.
-        Order: local ids first in their order, then new ids from incoming in their order.
-      `,
-      fn: 'mergeByVersion',
-      cases: [
-        {
-          args: [[{ id: 1, version: 3, v: 'old' }], [{ id: 1, version: 4, v: 'new' }]],
-          expect: [{ id: 1, version: 4, v: 'new' }],
-        },
-        {
-          args: [[{ id: 1, version: 5, v: 'mine' }], [{ id: 1, version: 4, v: 'late' }]],
-          expect: [{ id: 1, version: 5, v: 'mine' }],
-        },
-        {
-          args: [[{ id: 1, version: 2, v: 'L' }, { id: 2, version: 1, v: 'x' }], [{ id: 3, version: 1, v: 'n' }, { id: 1, version: 2, v: 'R' }]],
-          expect: [{ id: 1, version: 2, v: 'L' }, { id: 2, version: 1, v: 'x' }, { id: 3, version: 1, v: 'n' }],
-        },
-        { args: [[], [{ id: 'a', version: 1 }]], expect: [{ id: 'a', version: 1 }] },
-      ],
-      starter: code`
-        export function mergeByVersion(local, incoming) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function mergeByVersion(local, incoming) {
-          const byId = new Map(local.map((r) => [r.id, r]));
-          for (const r of incoming) {
-            const cur = byId.get(r.id);
-            if (!cur || r.version > cur.version) byId.set(r.id, r);
-          }
-          return [...byId.values()];
-        }
-      `,
-      hints: ['A Map keeps insertion order and setting an existing key keeps its position.', 'Replace only when incoming.version is strictly greater.'],
-      explanation:
-        'Version numbers make out-of-order delivery harmless: an old message can never overwrite a newer one. This is how replicas apply change streams safely, and it is why servers should return a version or updatedAt with every record.',
-    }),
-    pureFnEx({
-      slug: 'invalidate-by-tag',
-      title: 'Invalidate cached queries by tag',
-      skills: [SD, 'caching'],
-      prompt: code`
-        After a mutation succeeds, cached queries that might include the changed data must be marked stale.
-        Each cache entry is \`{ data, tags, stale }\`. Export \`invalidate(cache, tags)\` returning a NEW cache where
-        every entry whose \`tags\` contains ANY of the given tags has \`stale: true\`. Other entries are returned unchanged
-        (same object reference is fine). Do not mutate the input.
-      `,
-      fn: 'invalidate',
-      cases: [
-        {
-          args: [{ 'todos?page=1': { data: [1], tags: ['todos'], stale: false }, me: { data: 'Ada', tags: ['user:1'], stale: false } }, ['todos']],
-          expect: { 'todos?page=1': { data: [1], tags: ['todos'], stale: true }, me: { data: 'Ada', tags: ['user:1'], stale: false } },
-          freshRef: 0,
-        },
-        {
-          args: [{ a: { data: 1, tags: ['todo:5', 'todos'], stale: false }, b: { data: 2, tags: ['todo:6'], stale: false } }, ['todo:6', 'todo:5']],
-          expect: { a: { data: 1, tags: ['todo:5', 'todos'], stale: true }, b: { data: 2, tags: ['todo:6'], stale: true } },
-        },
-        { args: [{ a: { data: 1, tags: [], stale: false } }, ['x']], expect: { a: { data: 1, tags: [], stale: false } } },
-      ],
-      starter: code`
-        export function invalidate(cache, tags) {
-          // your code here
-          return cache;
-        }
-      `,
-      solution: code`
-        export function invalidate(cache, tags) {
-          const hit = new Set(tags);
-          const out = {};
-          for (const [key, entry] of Object.entries(cache)) {
-            out[key] = entry.tags.some((t) => hit.has(t)) ? { ...entry, stale: true } : entry;
-          }
-          return out;
-        }
-      `,
-      hints: ['Build a new object; copy each entry.', 'Only the matching entries need a spread with `stale: true`.'],
-      explanation:
-        'Tag-based invalidation decouples writers from readers: a mutation does not need to know every query key that shows todos, only the tag. Marking entries stale (instead of deleting them) keeps the stale-while-revalidate behavior: old data shows while the refetch runs.',
-    }),
-    fnEx({
-      slug: 'poll-interval',
-      title: 'Adaptive polling interval',
-      skills: [SD, 'reliability'],
-      prompt: code`
-        Polling has a cost multiplied by every open tab. Export \`pollInterval(unchanged, hidden, opts)\` with
-        \`opts = { base, max }\` (milliseconds):
-        - If the tab is \`hidden\`, return \`max\` (background tabs poll rarely).
-        - Otherwise double the base for each consecutive poll that returned unchanged data: \`base * 2 ** unchanged\`, capped at \`max\`.
-      `,
-      fn: 'pollInterval',
-      cases: [
-        { args: [0, false, { base: 1000, max: 30000 }], expect: 1000 },
-        { args: [3, false, { base: 1000, max: 30000 }], expect: 8000 },
-        { args: [5, false, { base: 1000, max: 30000 }], expect: 30000 },
-        { args: [0, true, { base: 1000, max: 30000 }], expect: 30000 },
-        { args: [1, false, { base: 500, max: 600 }], expect: 600 },
-      ],
-      starter: code`
-        export function pollInterval(unchanged, hidden, { base, max }) {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function pollInterval(unchanged, hidden, { base, max }) {
-          if (hidden) return max;
-          return Math.min(max, base * 2 ** unchanged);
-        }
-      `,
-      hints: ['Check `hidden` first.', '`Math.min(max, base * 2 ** unchanged)`.'],
-      explanation:
-        'With 20,000 tabs, a fixed 1 s poll is 20,000 requests per second. Backing off when nothing changes, and slowing hidden tabs to the maximum, cuts that by an order of magnitude with no visible cost to users, the same exponential backoff idea used for retries in Asynchronous JavaScript.',
     }),
     writtenEx({
       slug: 'review-live-likes',

@@ -1,0 +1,193 @@
+{
+ "course": "react-ts",
+ "generatedAt": "2026-11-14T13:58:44.090Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 281,
+ "mutable": 95,
+ "mutants": 366,
+ "killed": 351,
+ "survived": 15,
+ "exercisesWithSurvivors": 9,
+ "byClass": {
+  "constant-return": {
+   "generated": 58,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 108,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 28,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 71,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 33,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 30,
+   "survived": 2
+  },
+  "off-by-one": {
+   "generated": 21,
+   "survived": 1
+  },
+  "guard-order": {
+   "generated": 15,
+   "survived": 12
+  },
+  "no-await": {
+   "generated": 2,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "react-ts/typed-components/generic-components/move-sort-keys": [
+   {
+    "class": "guard-order",
+    "description": "guard `a[key] < b[key]` and guard `a[key] > b[key]` swapped",
+    "line": 9,
+    "diff": "    return [...rows].sort((a, b) => {\n-     if (a[key] < b[key]) return -1 * sign;\n-     if (a[key] > b[key]) return 1 * sign;\n+     if (a[key] > b[key]) return 1 * sign;\n+     if (a[key] < b[key]) return -1 * sign;\n      return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[key] > b[key]`",
+    "line": 10,
+    "diff": "      if (a[key] < b[key]) return -1 * sign;\n-     if (a[key] > b[key]) return 1 * sign;\n+     if (a[key] >= b[key]) return 1 * sign;\n      return 0;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[key] < b[key]`",
+    "line": 9,
+    "diff": "    return [...rows].sort((a, b) => {\n-     if (a[key] < b[key]) return -1 * sign;\n+     if (a[key] <= b[key]) return -1 * sign;\n      if (a[key] > b[key]) return 1 * sign;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "react-ts/typed-components/generic-components/sort-by-accessor": [
+   {
+    "class": "guard-order",
+    "description": "guard `ka < kb` and guard `ka > kb` swapped",
+    "line": 10,
+    "diff": "      const kb = getKey(b);\n-     if (ka < kb) return -1 * sign;\n-     if (ka > kb) return 1 * sign;\n+     if (ka > kb) return 1 * sign;\n+     if (ka < kb) return -1 * sign;\n      return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-ts/typed-components/generic-components/toggle-sort-dir": [
+   {
+    "class": "guard-order",
+    "description": "guard `current === 'none'` and guard `current === 'asc'` swapped",
+    "line": 4,
+    "diff": "  export function nextSortState(current: SortState): SortState {\n-   if (current === 'none') return 'asc';\n-   if (current === 'asc') return 'desc';\n+   if (current === 'asc') return 'desc';\n+   if (current === 'none') return 'asc';\n    return 'none';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-ts/typed-logic/forms-typed/registration-challenge": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `email.slice(at + 1)`",
+    "line": 12,
+    "diff": "      const at = email.indexOf('@');\n-     const valid = at > 0 && email.indexOf('@', at + 1) === -1 && email.slice(at + 1).includes('.');\n+     const valid = at > 0 && email.indexOf('@', at + 1) === -1 && email.slice(at + 0).includes('.');\n      if (!valid) errors.email = 'Invalid email';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "react-ts/typed-logic/forms-typed/validator-email": [
+   {
+    "class": "guard-order",
+    "description": "guard `at < 1` and guard `value.indexOf('@', at + 1) !== -1` swapped",
+    "line": 3,
+    "diff": "    const at = value.indexOf('@');\n-   if (at < 1) return 'Invalid email';\n-   if (value.indexOf('@', at + 1) !== -1) return 'Invalid email';\n+   if (value.indexOf('@', at + 1) !== -1) return 'Invalid email';\n+   if (at < 1) return 'Invalid email';\n    if (!value.slice(at + 1).includes('.')) return 'Invalid email';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `value.indexOf('@', at + 1) !== -1` and guard `!value.slice(at + 1).includes('.')` swapped",
+    "line": 4,
+    "diff": "    if (at < 1) return 'Invalid email';\n-   if (value.indexOf('@', at + 1) !== -1) return 'Invalid email';\n-   if (!value.slice(at + 1).includes('.')) return 'Invalid email';\n+   if (!value.slice(at + 1).includes('.')) return 'Invalid email';\n+   if (value.indexOf('@', at + 1) !== -1) return 'Invalid email';\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-ts/typed-logic/systems-view/decide-attempt": [
+   {
+    "class": "guard-order",
+    "description": "guard `s === null || s === 408 || s === 429 || ` and guard `s === 401` swapped",
+    "line": 11,
+    "diff": "    }\n-   if (s === null || s === 408 || s === 429 || s >= 500)\n-     return attempt < maxRetries ? { action: 'retry' } : { action: 'fail', error: 'retries-exhausted' };\n-   if (s === 401) return { action: 'fail', error: 'unauthorized' };\n+   if (s === 401) return { action: 'fail', error: 'unauthorized' };\n+   if (s === null || s === 408 || s === 429 || s >= 500)\n+     return attempt < maxRetries ? { action: 'retry' } : { action: 'fail', error: 'retries-exhausted' };\n    return { action: 'fail', error: 'http-' + s };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-ts/typed-logic/systems-view/remote-reducer": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'success'` and guard `state.status === 'failure'` swapped",
+    "line": 12,
+    "diff": "      case 'fetch':\n-       if (state.status === 'success') return { status: 'refreshing', data: state.data };\n-       if (state.status === 'failure') return state.data !== null ? { status: 'refreshing', data: state.data } : { status: 'loading' };\n+       if (state.status === 'failure') return state.data !== null ? { status: 'refreshing', data: state.data } : { status: 'loading' };\n+       if (state.status === 'success') return { status: 'refreshing', data: state.data };\n        if (state.status === 'idle') return { status: 'loading' };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'failure'` and guard `state.status === 'idle'` swapped",
+    "line": 13,
+    "diff": "        if (state.status === 'success') return { status: 'refreshing', data: state.data };\n-       if (state.status === 'failure') return state.data !== null ? { status: 'refreshing', data: state.data } : { status: 'loading' };\n-       if (state.status === 'idle') return { status: 'loading' };\n+       if (state.status === 'idle') return { status: 'loading' };\n+       if (state.status === 'failure') return state.data !== null ? { status: 'refreshing', data: state.data } : { status: 'loading' };\n        return state;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'refreshing'` and guard `state.status === 'loading'` swapped",
+    "line": 19,
+    "diff": "      case 'reject':\n-       if (state.status === 'refreshing') return { status: 'failure', error: action.error, data: state.data };\n-       if (state.status === 'loading') return { status: 'failure', error: action.error, data: null };\n+       if (state.status === 'loading') return { status: 'failure', error: action.error, data: null };\n+       if (state.status === 'refreshing') return { status: 'failure', error: action.error, data: state.data };\n        return state;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-ts/typed-logic/systems-view/retry-client-challenge": [
+   {
+    "class": "guard-order",
+    "description": "guard `s === 408 || s === 429 || s >= 500` and guard `s === 401` swapped",
+    "line": 10,
+    "diff": "    if (s >= 200 && s < 300) return 'ok';\n-   if (s === 408 || s === 429 || s >= 500) return 'retry';\n-   if (s === 401) return 'auth';\n+   if (s === 401) return 'auth';\n+   if (s === 408 || s === 429 || s >= 500) return 'retry';\n    return 'fatal';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `s >= 200 && s < 300` and guard `s === 408 || s === 429 || s >= 500` swapped",
+    "line": 9,
+    "diff": "    if (s === null) return 'retry';\n-   if (s >= 200 && s < 300) return 'ok';\n-   if (s === 408 || s === 429 || s >= 500) return 'retry';\n+   if (s === 408 || s === 429 || s >= 500) return 'retry';\n+   if (s >= 200 && s < 300) return 'ok';\n    if (s === 401) return 'auth';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "react-ts/typed-logic/typed-api-client/typed-task-list-hook": [
+   {
+    "class": "guard-order",
+    "description": "guard `state.status === 'pending'` and guard `state.status === 'error'` swapped",
+    "line": 34,
+    "diff": "    const { state, reload } = useTaskList(api);\n-   if (state.status === 'pending') return <p role=\"status\">Loading tasks...</p>;\n+   if (state.status === 'error') {\n+     return (\n+       <div>\n+         <p role=\"alert\">Could not load tasks: {state.error.message}</p>\n+         <button onClick={reload}>Retry</button>\n+       </div>\n+     );\n+   }\n    if (state.status === 'error') {\n  …\n    if (state.status === 'pending') return <p role=\"status\">Loading tasks...</p>;\n-   if (state.status === 'error') {\n-     return (\n-       <div>\n-         <p role=\"alert\">Could not load tasks: {state.error.message}</p>\n-         <button onClick={reload}>Retry</button>\n-       </div>\n-     );\n-   }\n+   if (state.status === 'pending') return <p role=\"status\">Loading tasks...</p>;\n    return (",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 236
+}

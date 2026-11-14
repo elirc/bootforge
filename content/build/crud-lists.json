@@ -12,8 +12,34 @@
     {
      "id": "view-states",
      "title": "Loading, Empty, and Error States",
-     "explanation": "\n## A list screen has more than two states\n\n\"Show a spinner, then show the rows\" covers the happy path once. A real list screen spends a lot of its life somewhere else:\n\n| state | when | what the user should see |\n|---|---|---|\n| `loading` | first fetch, nothing to show yet | skeleton rows |\n| `refreshing` | a refetch while old rows exist | the old rows plus a small spinner (never blank the table) |\n| `error` | first fetch failed | a full error panel with Retry |\n| `error-stale` | a refetch failed, old rows exist | the old rows plus a banner (\"Could not refresh · Retry\") |\n| `empty` | loaded, zero rows, **no filters** | onboarding: \"No projects yet. Create your first project.\" |\n| `no-matches` | loaded, zero rows, **filters active** | \"No projects match 2 filters.\" + **Clear filters** |\n| `ready` | loaded, some rows | the table |\n\nThe two most common mistakes are wiping the table on every refetch (the screen flashes and the scroll position resets) and showing the onboarding message when the user simply filtered everything out (\"No projects yet\"? I have 300!).\n\n(*React with TypeScript* models loading vs refreshing in a remote-data reducer, and *Client State & Data Fetching* covers stale-while-revalidate caches. This lesson builds on them with what is specific to list screens: empty vs no-matches, and what a query change must reset.)\n\n### Worked example: deriving the view\n\n```js\nfunction listView({ status, items, hasFilters }) {\n  if (status === 'loading') return items === null ? 'loading' : 'refreshing';\n  if (status === 'error') return items === null ? 'error' : 'error-stale';\n  if (items.length === 0) return hasFilters ? 'no-matches' : 'empty';\n  return 'ready';\n}\n```\n\nLine by line: `items` is `null` until the first successful load, and it **keeps its old value** while a refetch is in flight or after a refetch fails. That one rule produces the refreshing and stale-error states. Empty is split by whether filters are active.\n\n### Resetting state when the query changes\n\nWhen a filter changes, the result set changes, so **page** goes back to 1 (page 7 of the old results may not exist) and the **selection** is cleared (selected rows may no longer be visible, and a bulk action must never hit rows the user cannot see). A sort change keeps the same rows, so selection can stay, but the page still resets.\n\n### Common mistakes\n\n- Setting `items = null` when a refetch starts.\n- One \"empty\" message for both \"nothing exists\" and \"nothing matches\".\n- Keeping the page number after a filter change, which lands the user on an empty page 7.\n- Keeping a selection of rows that no longer match the query.\n",
+     "explanation": "\n## Retrieve first: requests finish out of order\n\n*React State Management* modelled a fetch as a status union and dropped responses that arrive for a request that is no longer current ([Fetch Lifecycle](/lesson/react-state/effects-and-data/fetch-lifecycle)). A list screen fetches on every filter, sort and page change, so it needs that rule all the time.\n\n## A list screen has more than two states\n\n\"Show a spinner, then show the rows\" covers the happy path once. A real list screen spends a lot of its life somewhere else:\n\n| state | when | what the user should see |\n|---|---|---|\n| `loading` | first fetch, nothing to show yet | skeleton rows |\n| `refreshing` | a refetch while old rows exist | the old rows plus a small spinner (never blank the table) |\n| `error` | first fetch failed | a full error panel with Retry |\n| `error-stale` | a refetch failed, old rows exist | the old rows plus a banner (\"Could not refresh · Retry\") |\n| `empty` | loaded, zero rows, **no filters** | onboarding: \"No projects yet. Create your first project.\" |\n| `no-matches` | loaded, zero rows, **filters active** | \"No projects match 2 filters.\" + **Clear filters** |\n| `ready` | loaded, some rows | the table |\n\nThe two most common mistakes are wiping the table on every refetch (the screen flashes and the scroll position resets) and showing the onboarding message when the user simply filtered everything out (\"No projects yet\"? I have 300!).\n\n(*React with TypeScript* models loading vs refreshing in a remote-data reducer, and *Client State & Data Fetching* covers stale-while-revalidate caches. This lesson builds on them with what is specific to list screens: empty vs no-matches, and what a query change must reset.)\n\n### Worked example: deriving the view\n\n```js\nfunction listView({ status, items, hasFilters }) {\n  if (status === 'loading') return items === null ? 'loading' : 'refreshing';\n  if (status === 'error') return items === null ? 'error' : 'error-stale';\n  if (items.length === 0) return hasFilters ? 'no-matches' : 'empty';\n  return 'ready';\n}\n```\n\nLine by line: `items` is `null` until the first successful load, and it **keeps its old value** while a refetch is in flight or after a refetch fails. That one rule produces the refreshing and stale-error states. Empty is split by whether filters are active.\n\n### Resetting state when the query changes\n\nWhen a filter changes, the result set changes, so **page** goes back to 1 (page 7 of the old results may not exist) and the **selection** is cleared (selected rows may no longer be visible, and a bulk action must never hit rows the user cannot see). A sort change keeps the same rows, so selection can stay, but the page still resets.\n\n### Infinite scroll with a cursor\n\nCursor-paged lists answer with the house shape `{ items, nextCursor }` ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)). The screen appends each page to the rows it has, stops asking when `nextCursor` is `null`, and drops a page that answers an older query: after a filter change, the next page of the *old* filter must never be appended. A query change starts again from the first page with no cursor. If the server answers 400 for the cursor (it expired, or was made for another sort), the client also restarts from the first page, deliberately and visibly, because the server never restarts silently.\n\n### Common mistakes\n\n- Setting `items = null` when a refetch starts.\n- One \"empty\" message for both \"nothing exists\" and \"nothing matches\".\n- Keeping the page number after a filter change, which lands the user on an empty page 7.\n- Keeping a selection of rows that no longer match the query.\n",
      "exercises": [
+      {
+       "id": "crud-lists/list-states/view-states/retrieve-stale-list-response",
+       "type": "quiz",
+       "title": "Retrieve: The slow response for the old filter",
+       "prompt": "The user filters by `open`, then quickly by `done`. The `open` response is slow and arrives **after** the `done` response. What should the list show?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The `done` rows, and the late `open` response is dropped",
+        "The `open` rows, because that response arrived last",
+        "Both sets merged, de-duplicated by id",
+        "An error, because two responses arrived for one list"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Which request matches what the filter bar says now?"
+       ],
+       "explanation": "Only the response for the current query may update the screen. Tag each request with its query (or a request id) and ignore responses for anything older, otherwise the screen shows `open` rows under a `done` filter.",
+       "skills": [
+        "crud-lists/list-states",
+        "state-management",
+        "async-control-flow"
+       ],
+       "retrieves": "react-state/effects-and-data/fetch-status-and-races",
+       "tier": "extra"
+      },
       {
        "id": "crud-lists/list-states/view-states/quiz-no-matches",
        "type": "quiz",
@@ -569,14 +595,202 @@
         "state-management"
        ],
        "tier": "core"
+      },
+      {
+       "id": "crud-lists/list-states/view-states/append-page",
+       "type": "code",
+       "title": "Retrieve: Append a cursor page to the list",
+       "prompt": "Export `appendPage(state, response)` for an infinite-scroll list. `state` is `{ query, items, nextCursor }` (`items` is `null` before the first page); `response` is `{ query, items, nextCursor }` from the house list shape plus the query it answered. Return a NEW state:\n\n- a response whose `query` differs from `state.query` is stale: return `state` itself, unchanged;\n- otherwise append `response.items` to the current items (an empty list when `null`), skipping any id that is already on screen, and take the response's `nextCursor`.\n\nDo not modify the inputs (the tests freeze them).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function appendPage(state, response) {\n  // your code here\n}\n",
+       "solution": "export function appendPage(state, response) {\n  if (response.query !== state.query) return state;\n  const current = state.items ?? [];\n  const seen = new Set(current.map((item) => item.id));\n  const fresh = response.items.filter((item) => !seen.has(item.id));\n  return { ...state, items: [...current, ...fresh], nextCursor: response.nextCursor };\n}",
+       "tests": [
+        {
+         "name": "appendPage({\"query\":\"status=open\",\"items\":null,\"nextCursor\":null}, {\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7}],\"nextCursor\":\"c1\"}) → {\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7}],\"nextCursor\":\"c1\"} (inputs frozen)",
+         "input": [
+          {
+           "query": "status=open",
+           "items": null,
+           "nextCursor": null
+          },
+          {
+           "query": "status=open",
+           "items": [
+            {
+             "id": 9
+            },
+            {
+             "id": 7
+            }
+           ],
+           "nextCursor": "c1"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.appendPage, 'function', 'export a function named appendPage');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"query\":\"status=open\",\"items\":null,\"nextCursor\":null},{\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7}],\"nextCursor\":\"c1\"}]);\n      let got;\n      try { got = mod.appendPage(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('appendPage must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7}],\"nextCursor\":\"c1\"});\n    "
+        },
+        {
+         "name": "appendPage({\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7}],\"nextCursor\":\"c1\"}, {\"query\":\"status=open\",\"items\":[{\"id\":7},{\"id\":4}],\"nextCursor\":null}) → {\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7},{\"id\":4}],\"nextCursor\":null} (inputs frozen)",
+         "input": [
+          {
+           "query": "status=open",
+           "items": [
+            {
+             "id": 9
+            },
+            {
+             "id": 7
+            }
+           ],
+           "nextCursor": "c1"
+          },
+          {
+           "query": "status=open",
+           "items": [
+            {
+             "id": 7
+            },
+            {
+             "id": 4
+            }
+           ],
+           "nextCursor": null
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.appendPage, 'function', 'export a function named appendPage');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7}],\"nextCursor\":\"c1\"},{\"query\":\"status=open\",\"items\":[{\"id\":7},{\"id\":4}],\"nextCursor\":null}]);\n      let got;\n      try { got = mod.appendPage(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('appendPage must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"query\":\"status=open\",\"items\":[{\"id\":9},{\"id\":7},{\"id\":4}],\"nextCursor\":null});\n    "
+        },
+        {
+         "name": "appendPage({\"query\":\"status=done\",\"items\":null,\"nextCursor\":null}, {\"query\":\"status=open\",\"items\":[{\"id\":9}],\"nextCursor\":\"c1\"}) → {\"query\":\"status=done\",\"items\":null,\"nextCursor\":null} (inputs frozen)",
+         "input": [
+          {
+           "query": "status=done",
+           "items": null,
+           "nextCursor": null
+          },
+          {
+           "query": "status=open",
+           "items": [
+            {
+             "id": 9
+            }
+           ],
+           "nextCursor": "c1"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.appendPage, 'function', 'export a function named appendPage');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"query\":\"status=done\",\"items\":null,\"nextCursor\":null},{\"query\":\"status=open\",\"items\":[{\"id\":9}],\"nextCursor\":\"c1\"}]);\n      let got;\n      try { got = mod.appendPage(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('appendPage must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"query\":\"status=done\",\"items\":null,\"nextCursor\":null});\n    "
+        },
+        {
+         "name": "appendPage({\"query\":\"q=ship\",\"items\":[],\"nextCursor\":\"c2\"}, {\"query\":\"q=ship\",\"items\":[],\"nextCursor\":null}) → {\"query\":\"q=ship\",\"items\":[],\"nextCursor\":null} (inputs frozen)",
+         "input": [
+          {
+           "query": "q=ship",
+           "items": [],
+           "nextCursor": "c2"
+          },
+          {
+           "query": "q=ship",
+           "items": [],
+           "nextCursor": null
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.appendPage, 'function', 'export a function named appendPage');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"query\":\"q=ship\",\"items\":[],\"nextCursor\":\"c2\"},{\"query\":\"q=ship\",\"items\":[],\"nextCursor\":null}]);\n      let got;\n      try { got = mod.appendPage(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('appendPage must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"query\":\"q=ship\",\"items\":[],\"nextCursor\":null});\n    "
+        }
+       ],
+       "hints": [
+        "Check the query first; a stale page changes nothing.",
+        "Put the ids already on screen in a `Set`, `filter` the new page against it, and spread both lists into a new array."
+       ],
+       "explanation": "*Full-Stack CRUD* built the keyset query behind `nextCursor`; this is the client half. Comparing the response's query with the current one is the race rule from React State applied to pages, and skipping ids already shown keeps a row from appearing twice when data shifts between requests. `nextCursor: null` is how the screen knows to stop asking.",
+       "skills": [
+        "crud-lists/list-states",
+        "pagination",
+        "state-management"
+       ],
+       "retrieves": "fullstack-crud/api-patterns/cursor-over-offset",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/list-states/view-states/explain-list-states",
+       "type": "written",
+       "title": "Explain: the states of a list screen",
+       "prompt": "In 2–3 sentences, explain how a list screen tells loading from refreshing and empty from no-matches, and what a filter change must reset.",
+       "solution": "Items stay null until the first load and keep their old value during a refetch or after a failed one, which separates loading from refreshing and error from a stale-error banner. Zero rows with filters active is no-matches, without filters it is empty. A filter change resets the page to 1 and clears the selection, because the old rows may be gone.",
+       "rubric": [
+        {
+         "id": "facts",
+         "label": "Status, whether a previous result exists, and whether filters are active decide the state."
+        },
+        {
+         "id": "reset-why",
+         "label": "A filter change resets the page and the selection, because the old page and the selected rows may no longer exist in the result."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which three facts decide the state?"
+       ],
+       "explanation": "Seven states from three facts: that is what lets the screen keep its rows on refresh and say the right thing when nothing shows.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/list-states",
+        "state-management"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "saved-views",
      "title": "Saved Views and Column Preferences",
-     "explanation": "\n## Users customise list screens\n\nPower users of a CRUD app want to save **views**: a name plus filters, sort and column layout (\"My open high-priority tickets\"). The hard parts are not storing them. They are:\n\n1. **The app changes underneath saved data.** Columns get added, removed and renamed after a user saved their layout.\n2. **Choosing which view opens by default.** The user's own default beats the team's, which beats the system default.\n3. **Showing \"modified\".** Once the user tweaks a filter, the view name should show \"· modified\" with a Save button, and that needs a reliable comparison.\n\n### Reconciling saved columns\n\nSaved: `[{ id: 'title', visible: true }, { id: 'owner', visible: false }, { id: 'legacy', visible: true }]`. Current column definitions: `title`, `assignee` (renamed from `owner`), `priority` (new, visible by default).\n\n```js\nreconcileColumns(saved, defs, { owner: 'assignee' });\n// [ { id: 'title', visible: true },\n//   { id: 'assignee', visible: false },   // rename applied, choice kept\n//   { id: 'priority', visible: true } ]   // new column appended with its default\n```\n\nLine by line: `legacy` no longer exists, so it is dropped. `owner` maps to `assignee` and keeps the user's choice (hidden). `priority` is new, so it is appended at the end with its default visibility. The user's order and choices survive and nothing disappears silently.\n\n### Comparing views\n\nCompare a **canonical** form: filter keys in sorted order, filter arrays sorted (`['b', 'a']` and `['a', 'b']` mean the same filter), and empty filters dropped. Sort and column order *are* meaningful, so compare them as-is.\n\n### Common mistakes\n\n- Iterating only the saved columns, so new columns never appear for users with saved layouts.\n- Resetting a user's whole layout whenever the column set changes.\n- Comparing filter objects with `JSON.stringify` directly, so key order makes an unchanged view look \"modified\".\n- Sharing a view by encoding its full state in a URL that breaks when columns are renamed. Share the view id instead.\n",
+     "explanation": "\n## Users customise list screens\n\nPower users of a CRUD app want to save **views**: a name plus filters, sort and column layout (\"My open high-priority tickets\"). The hard parts are not storing them. They are:\n\n1. **The app changes underneath saved data.** Columns get added, removed and renamed after a user saved their layout.\n2. **Choosing which view opens by default.** The user's own default beats the team's, which beats the system default.\n3. **Showing \"modified\".** Once the user tweaks a filter, the view name should show \"· modified\" with a Save button, and that needs a reliable comparison.\n\n### Reconciling saved columns\n\nSaved: `[{ id: 'title', visible: true }, { id: 'owner', visible: false }, { id: 'legacy', visible: true }]`. Current column definitions: `title`, `assignee` (renamed from `owner`), `priority` (new, visible by default).\n\n```js\nreconcileColumns(saved, defs, { owner: 'assignee' });\n// [ { id: 'title', visible: true },\n//   { id: 'assignee', visible: false },   // rename applied, choice kept\n//   { id: 'priority', visible: true } ]   // new column appended with its default\n```\n\nLine by line: `legacy` no longer exists, so it is dropped. `owner` maps to `assignee` and keeps the user's choice (hidden). `priority` is new, so it is appended at the end with its default visibility. The user's order and choices survive and nothing disappears silently.\n\n### Comparing views\n\nCompare a **canonical** form: filter keys in sorted order, filter arrays sorted (`['b', 'a']` and `['a', 'b']` mean the same filter), and empty filters dropped. Sort and column order *are* meaningful, so compare them as-is.\n\n### Common mistakes\n\n- Iterating only the saved columns, so new columns never appear for users with saved layouts.\n- Resetting a user's whole layout whenever the column set changes.\n- Comparing filter objects with `JSON.stringify` directly, so key order makes an unchanged view look \"modified\".\n- Sharing a view by encoding its full state in a URL that breaks when columns are renamed. Share the view id instead.\n\n### One default per owner, enforced by the schema\n\n\"At most one default view per user\" is a rule the database can keep for you, the way *SQL & Data Modeling* used UNIQUE constraints ([Constraints and Integrity](/lesson/sql-data/mutations-and-modeling/constraints-and-integrity)): a **partial** unique index, `CREATE UNIQUE INDEX one_default ON views(scope, owner_id) WHERE is_default = 1`. Making a view the default then clears the old default and sets the new one in one transaction.\n",
      "exercises": [
+      {
+       "id": "crud-lists/list-states/saved-views/one-default-view",
+       "type": "code",
+       "title": "Retrieve: One default view per owner (real SQLite)",
+       "prompt": "Export `createViewsSchema(db)` that creates `views(id INTEGER PRIMARY KEY, scope TEXT NOT NULL, owner_id INTEGER NOT NULL, name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0)` and lets the **database** enforce two rules:\n\n- names are unique per `(scope, owner_id)`;\n- each `(scope, owner_id)` has at most one view with `is_default = 1` (any number of non-default views is fine).\n\nAlso export `makeDefault(db, scope, ownerId, viewId)`: in one transaction, clear the owner's current default and set `viewId` as the default; return `false` (changing nothing) when `viewId` is not one of that owner's views in that scope, otherwise `true`.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function createViewsSchema(db) {\n  // your code here\n}\n\nexport function makeDefault(db, scope, ownerId, viewId) {\n  // your code here\n}\n",
+       "solution": "export function createViewsSchema(db) {\n  db.exec(`\n    CREATE TABLE views(id INTEGER PRIMARY KEY, scope TEXT NOT NULL, owner_id INTEGER NOT NULL, name TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(scope, owner_id, name));\n    CREATE UNIQUE INDEX one_default_view ON views(scope, owner_id) WHERE is_default = 1;\n  `);\n}\n\nexport function makeDefault(db, scope, ownerId, viewId) {\n  db.exec('BEGIN IMMEDIATE');\n  try {\n    const view = db.prepare('SELECT id FROM views WHERE id = ? AND scope = ? AND owner_id = ?').get(viewId, scope, ownerId);\n    if (!view) { db.exec('ROLLBACK'); return false; }\n    db.prepare('UPDATE views SET is_default = 0 WHERE scope = ? AND owner_id = ? AND is_default = 1').run(scope, ownerId);\n    db.prepare('UPDATE views SET is_default = 1 WHERE id = ?').run(viewId);\n    db.exec('COMMIT');\n    return true;\n  } catch (error) {\n    db.exec('ROLLBACK');\n    throw error;\n  }\n}",
+       "tests": [
+        {
+         "name": "a second default for the same owner is refused by the database",
+         "code": "assert.equal(typeof mod.createViewsSchema, 'function', 'export a function named createViewsSchema'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createViewsSchema(db); const add = (id, scope, owner, name, def) => db.prepare('INSERT INTO views VALUES (?, ?, ?, ?, ?)').run(id, scope, owner, name, def); const defaults = (scope, owner) => db.prepare('SELECT id FROM views WHERE scope = ? AND owner_id = ? AND is_default = 1 ORDER BY id').all(scope, owner).map((r) => r.id); add(1, 'user', 7, 'Mine', 1); add(2, 'user', 7, 'Open', 0); add(3, 'user', 7, 'Done', 0); assert.throws(() => add(4, 'user', 7, 'Late', 1), /UNIQUE/i); add(5, 'user', 8, 'Theirs', 1); add(6, 'team', 7, 'Team', 1); assert.deepStrictEqual(defaults('user', 7), [1]);"
+        },
+        {
+         "name": "names are unique per owner and scope",
+         "code": "assert.equal(typeof mod.createViewsSchema, 'function', 'export a function named createViewsSchema'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createViewsSchema(db); const add = (id, scope, owner, name, def) => db.prepare('INSERT INTO views VALUES (?, ?, ?, ?, ?)').run(id, scope, owner, name, def); const defaults = (scope, owner) => db.prepare('SELECT id FROM views WHERE scope = ? AND owner_id = ? AND is_default = 1 ORDER BY id').all(scope, owner).map((r) => r.id); add(1, 'user', 7, 'Mine', 0); assert.throws(() => add(2, 'user', 7, 'Mine', 0), /UNIQUE/i); add(3, 'user', 8, 'Mine', 0); add(4, 'team', 7, 'Mine', 0);"
+        },
+        {
+         "name": "makeDefault moves the default in one step",
+         "code": "assert.equal(typeof mod.makeDefault, 'function', 'export a function named makeDefault'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createViewsSchema(db); const add = (id, scope, owner, name, def) => db.prepare('INSERT INTO views VALUES (?, ?, ?, ?, ?)').run(id, scope, owner, name, def); const defaults = (scope, owner) => db.prepare('SELECT id FROM views WHERE scope = ? AND owner_id = ? AND is_default = 1 ORDER BY id').all(scope, owner).map((r) => r.id); add(1, 'user', 7, 'Mine', 1); add(2, 'user', 7, 'Open', 0); add(5, 'user', 8, 'Theirs', 1); assert.equal(mod.makeDefault(db, 'user', 7, 2), true); assert.deepStrictEqual(defaults('user', 7), [2]); assert.deepStrictEqual(defaults('user', 8), [5]); assert.equal(mod.makeDefault(db, 'user', 7, 2), true); assert.deepStrictEqual(defaults('user', 7), [2]);"
+        },
+        {
+         "name": "a failed switch keeps the old default",
+         "code": "assert.equal(typeof mod.makeDefault, 'function', 'export a function named makeDefault'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createViewsSchema(db); const add = (id, scope, owner, name, def) => db.prepare('INSERT INTO views VALUES (?, ?, ?, ?, ?)').run(id, scope, owner, name, def); const defaults = (scope, owner) => db.prepare('SELECT id FROM views WHERE scope = ? AND owner_id = ? AND is_default = 1 ORDER BY id').all(scope, owner).map((r) => r.id); add(1, 'user', 7, 'Mine', 1); add(2, 'user', 7, 'Open', 0); db.exec(\"CREATE TRIGGER boom BEFORE UPDATE OF is_default ON views WHEN NEW.id = 2 AND NEW.is_default = 1 BEGIN SELECT RAISE(ABORT, 'disk'); END;\"); assert.throws(() => mod.makeDefault(db, 'user', 7, 2)); assert.deepStrictEqual(defaults('user', 7), [1], 'clearing the old default must roll back with the failed write'); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        },
+        {
+         "name": "another owner's view cannot become your default",
+         "code": "assert.equal(typeof mod.makeDefault, 'function', 'export a function named makeDefault'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); mod.createViewsSchema(db); const add = (id, scope, owner, name, def) => db.prepare('INSERT INTO views VALUES (?, ?, ?, ?, ?)').run(id, scope, owner, name, def); const defaults = (scope, owner) => db.prepare('SELECT id FROM views WHERE scope = ? AND owner_id = ? AND is_default = 1 ORDER BY id').all(scope, owner).map((r) => r.id); add(1, 'user', 7, 'Mine', 1); add(5, 'user', 8, 'Theirs', 0); assert.equal(mod.makeDefault(db, 'user', 7, 5), false); assert.equal(mod.makeDefault(db, 'team', 7, 1), false); assert.deepStrictEqual(defaults('user', 7), [1]); assert.deepStrictEqual(defaults('user', 8), []); db.exec('BEGIN'); db.exec('ROLLBACK');"
+        }
+       ],
+       "hints": [
+        "A table-level `UNIQUE(scope, owner_id, name)` covers the names; a partial index `... WHERE is_default = 1` covers the defaults.",
+        "In `makeDefault`, check the view belongs to the owner first, then clear the old default before setting the new one, all inside one transaction."
+       ],
+       "explanation": "A partial unique index constrains only the rows that match its `WHERE`, which is exactly \"at most one default\": non-default views are unconstrained. Clearing before setting keeps the index satisfied at every statement, and the ownership check stops a user from adopting someone else's view by id.",
+       "skills": [
+        "crud-lists/list-states",
+        "schema-design",
+        "sql-transactions"
+       ],
+       "retrieves": "sql-data/mutations-and-modeling/constraints-guard-integrity",
+       "tier": "extra"
+      },
       {
        "id": "crud-lists/list-states/saved-views/quiz-new-column",
        "type": "quiz",
@@ -854,7 +1068,8 @@
         "crud-lists/list-states",
         "data-transformation"
        ],
-       "reviewOf": "crud-lists/list-states/saved-views/reconcile-columns"
+       "reviewOf": "crud-lists/list-states/saved-views/reconcile-columns",
+       "tier": "core"
       },
       {
        "id": "crud-lists/list-states/saved-views/resolve-view",
@@ -1310,6 +1525,381 @@
         "crud-lists/list-states",
         "state-management"
        ]
+      },
+      {
+       "id": "crud-lists/list-states/saved-views/review-saved-views",
+       "title": "Review: the saved views service",
+       "prompt": "This PR adds saved views to the ticket list. Views have `{ id, scope, ownerId, filters, columns, isDefault }`; the lesson's rules apply. Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** The first default of **anyone** wins: another user's or another team's default opens on this user's screen. Match `ownerId` (user, then the user's team, then system) as in `resolveView`.\n- **Line 7 · Bug.** Only saved columns are considered, so a column added after the view was saved never appears. Append the defs that are not in the saved layout, with their default visibility.\n- **Line 11 · Bug.** Comparing raw JSON makes key order and the order of values inside a filter count as changes, so an unchanged view shows \"modified\". Compare a canonical form (sorted keys, sorted de-duplicated values, empties dropped).\n\nEach of the three functions breaks one of the lesson's rules: resolve the default by owner, reconcile columns with the current defs, and compare views canonically.",
+       "tier": "core",
+       "type": "review",
+       "code": "export function openView(views, user) {\n  return views.find((v) => v.isDefault) ?? views.find((v) => v.scope === 'system') ?? null;\n}\n\nexport function columnsFor(view, defs) {\n  const known = new Set(defs.map((d) => d.id));\n  return view.columns.filter((c) => known.has(c.id) && c.visible).map((c) => c.id);\n}\n\nexport function isModified(view, current) {\n  return JSON.stringify(view.filters) !== JSON.stringify(current.filters) || view.sort !== current.sort;\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "The first default of **anyone** wins: another user's or another team's default opens on this user's screen. Match `ownerId` (user, then the user's team, then system) as in `resolveView`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "Only saved columns are considered, so a column added after the view was saved never appears. Append the defs that are not in the saved layout, with their default visibility."
+        },
+        {
+         "from": 11,
+         "to": 11,
+         "category": "bug",
+         "note": "Comparing raw JSON makes key order and the order of values inside a filter count as changes, so an unchanged view shows \"modified\". Compare a canonical form (sorted keys, sorted de-duplicated values, empties dropped)."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-lists/list-states",
+        "code-reading",
+        "state-management"
+       ]
+      },
+      {
+       "id": "crud-lists/list-states/saved-views/explain-saved-views",
+       "type": "written",
+       "title": "Explain: saved views that survive change",
+       "prompt": "In 2–3 sentences, explain how a saved column layout should react when the product adds or removes a column, and how the app decides that a view is \"modified\".",
+       "solution": "The saved layout keeps the user's order and choices: removed columns are dropped, renamed ones mapped, and new columns appended with their default visibility, because the user never decided about them. \"Modified\" compares a canonical form of the filters (sorted keys and values, empties dropped) and the sort and columns exactly.",
+       "rubric": [
+        {
+         "id": "reconcile",
+         "label": "Saved order and choices kept; unknown columns dropped, renames mapped, new columns appended with defaults."
+        },
+        {
+         "id": "canonical-why",
+         "label": "Canonical filter comparison, because key and value order would otherwise mark an unchanged view as modified."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did the user decide, and what did they never see?"
+       ],
+       "explanation": "Saved views are data that outlives the product's column set; reconciling at read time and comparing canonically keep them trustworthy.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/list-states",
+        "state-management"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "date-filters",
+     "title": "Date Filters: Today, Overdue, Next 7 Days",
+     "explanation": "\n## Retrieve first: instants, dates and zones\n\n*Dates, Time Zones & Formatting* owns the rules this lesson uses: instants are stored in UTC ([Instants](/lesson/dates-formatting/timestamps/epoch-and-iso)), a due date is a date-only `YYYY-MM-DD` value ([Date-Only Fields](/lesson/dates-formatting/calendar-logic/date-only-fields)), a user's \"today\" is the date of now in their stored IANA zone ([The User's Today](/lesson/dates-formatting/formatting/users-today)), and ranges are half-open ([Ranges and Overlap](/lesson/dates-formatting/calendar-logic/ranges-and-overlap)). Here they meet the filter bar of a list screen.\n\n## A saved view stores the rule, not the dates\n\n\"Due today\", saved in March, must still mean *today* in June, and must mean Tuesday for a colleague in Tokyo while it is still Monday in New York. So the view stores a **token**, `{ due: 'today' }`, and the server resolves it on every request, for the person viewing:\n\n1. **today** is the calendar date of `now` in the viewer's stored zone;\n2. the token becomes a **half-open** date range `[from, before)`;\n3. a date-only column compares as text: `due_date >= ? AND due_date < ?`.\n\n| token | range |\n|---|---|\n| `today` | `[today, today + 1)` |\n| `tomorrow` | `[today + 1, today + 2)` |\n| `next-7-days` | `[today, today + 7)` |\n| `overdue` | `due_date < today`, open tasks only |\n| `none` | `due_date IS NULL` |\n\n### Worked example\n\n```js\n// 02:30 UTC on 9 March is still 8 March, 22:30, in New York.\nconst today = localDate(Date.UTC(2026, 2, 9, 2, 30), 'America/New_York'); // '2026-03-08'\ndueRange('next-7-days', today); // { from: '2026-03-08', before: '2026-03-15' }\n```\n\nLine by line: the date comes from the viewer's zone, not the server's and not UTC (UTC would say the 9th). The range ends **before** the 15th, so a task due on the 15th belongs to the next week's window, never to both. Adding days is calendar math on the date string, so month ends, leap days and DST changes cannot shift it.\n\n**Instants are different.** \"Created today\" filters `created_at`, an instant. The day becomes the two instants of local midnight and the next local midnight, converted to UTC, and the query is `created_at >= ? AND created_at < ?`. On a DST day those are 23 or 25 hours apart.\n\n### Common mistakes\n\n- Storing the resolved dates in the saved view, so \"Due today\" freezes on the day it was saved.\n- Computing today in the server's zone or in UTC.\n- `BETWEEN` with an inclusive end, so the boundary day shows up in two windows.\n- Turning a due date into an instant (`new Date('2026-03-08')` is UTC midnight, which New York displays as 7 March).\n",
+     "exercises": [
+      {
+       "id": "crud-lists/list-states/date-filters/retrieve-users-today",
+       "type": "quiz",
+       "title": "Retrieve: Whose today?",
+       "prompt": "A user whose stored zone is `Asia/Tokyo` (UTC+9) opens \"Due today\" at `2026-03-09T16:30:00Z`. Which date is *today* for this request?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "2026-03-10, the date of that instant in Tokyo",
+        "2026-03-09, the date of that instant in UTC",
+        "The date on the server, which runs in its own zone",
+        "2026-03-09, because the instants are stored in UTC"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Add nine hours to 16:30 on 9 March."
+       ],
+       "explanation": "16:30 UTC plus nine hours is 01:30 on 10 March in Tokyo, so this user's today is the 10th. Storing instants in UTC is right, but \"today\" is a calendar date in the viewer's zone, never the server's.",
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time"
+       ],
+       "retrieves": "dates-formatting/formatting/today-in-user-zone",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/retrieve-due-date-string",
+       "type": "quiz",
+       "title": "Retrieve: A due date is not an instant",
+       "prompt": "A task has `due_date = '2026-03-08'`. The list renders it with `new Date(due).toLocaleDateString('en-US', { timeZone: 'America/New_York' })`. What does a New York user see?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "3/7/2026, a day early",
+        "3/8/2026, as stored",
+        "3/9/2026, a day late",
+        "Invalid Date, because there is no time part"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "A date-only ISO string parses as midnight UTC."
+       ],
+       "explanation": "`new Date('2026-03-08')` is midnight UTC, which is the evening of 7 March in New York. A due date is a calendar date: keep it as the string, compare it as a string, and display it without converting it to an instant.",
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time"
+       ],
+       "retrieves": "dates-formatting/calendar-logic/date-only-fields",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/quiz-store-the-token",
+       "type": "quiz",
+       "title": "What a saved date filter stores",
+       "prompt": "On 1 March a user saves the view \"Due in the next 7 days\". What should the saved view store?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The token `next-7-days`, resolved again on every request",
+        "The range `2026-03-01` to `2026-03-08` that was on screen",
+        "The ids of the tasks that matched when it was saved",
+        "The range as UTC instants, so every zone sees the same rows"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What should the view show when it is opened on 20 March?"
+       ],
+       "explanation": "A saved view is a rule. Storing the dates freezes it on 1 March, storing ids freezes it completely, and UTC instants ignore that the next seven days start at a different moment in every zone. The token is resolved for each viewer, on each request.",
+       "skills": [
+        "crud-lists/list-states",
+        "state-management",
+        "dates-time"
+       ]
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/due-range",
+       "type": "code",
+       "title": "Turn a date token into a half-open range",
+       "prompt": "Export `dueRange(token, today)`, where `today` is a date-only string `'YYYY-MM-DD'` (already computed in the viewer's zone). Return:\n\n- `'today'` → `{ from: today, before: <today + 1 day> }`\n- `'tomorrow'` → `{ from: <today + 1>, before: <today + 2> }`\n- `'next-7-days'` → `{ from: today, before: <today + 7> }`\n- `'overdue'` → `{ before: today }`\n- `'none'` → `{ isNull: true }`\n- any other token (including `'constructor'`) → `null`\n\nAdd days with calendar math on the date string (`Date.UTC(y, m - 1, d + n)` and `toISOString().slice(0, 10)`), so month and year ends work.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function dueRange(token, today) {\n  // your code here\n}\n",
+       "solution": "const DAY_TOKENS = {\n  today: (d) => ({ from: d, before: addDays(d, 1) }),\n  tomorrow: (d) => ({ from: addDays(d, 1), before: addDays(d, 2) }),\n  'next-7-days': (d) => ({ from: d, before: addDays(d, 7) }),\n  overdue: (d) => ({ before: d }),\n  none: () => ({ isNull: true }),\n};\n\n// Calendar math on a date-only 'YYYY-MM-DD' string, with Date.UTC as a plain calendar.\nfunction addDays(day, n) {\n  const [y, m, d] = day.split('-').map(Number);\n  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);\n}\n\nexport function dueRange(token, today) {\n  return Object.hasOwn(DAY_TOKENS, token) ? DAY_TOKENS[token](today) : null;\n}",
+       "tests": [
+        {
+         "name": "dueRange(\"today\", \"2026-03-08\") → {\"from\":\"2026-03-08\",\"before\":\"2026-03-09\"} (inputs frozen)",
+         "input": [
+          "today",
+          "2026-03-08"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"today\",\"2026-03-08\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"from\":\"2026-03-08\",\"before\":\"2026-03-09\"});\n    "
+        },
+        {
+         "name": "dueRange(\"tomorrow\", \"2026-02-28\") → {\"from\":\"2026-03-01\",\"before\":\"2026-03-02\"} (inputs frozen)",
+         "input": [
+          "tomorrow",
+          "2026-02-28"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"tomorrow\",\"2026-02-28\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"from\":\"2026-03-01\",\"before\":\"2026-03-02\"});\n    "
+        },
+        {
+         "name": "dueRange(\"next-7-days\", \"2026-12-28\") → {\"from\":\"2026-12-28\",\"before\":\"2027-01-04\"} (inputs frozen)",
+         "input": [
+          "next-7-days",
+          "2026-12-28"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"next-7-days\",\"2026-12-28\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"from\":\"2026-12-28\",\"before\":\"2027-01-04\"});\n    "
+        },
+        {
+         "name": "dueRange(\"next-7-days\", \"2028-02-25\") → {\"from\":\"2028-02-25\",\"before\":\"2028-03-03\"} (inputs frozen)",
+         "input": [
+          "next-7-days",
+          "2028-02-25"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"next-7-days\",\"2028-02-25\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"from\":\"2028-02-25\",\"before\":\"2028-03-03\"});\n    "
+        },
+        {
+         "name": "dueRange(\"today\", \"2026-03-31\") → {\"from\":\"2026-03-31\",\"before\":\"2026-04-01\"} (inputs frozen)",
+         "input": [
+          "today",
+          "2026-03-31"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"today\",\"2026-03-31\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"from\":\"2026-03-31\",\"before\":\"2026-04-01\"});\n    "
+        },
+        {
+         "name": "dueRange(\"overdue\", \"2026-03-08\") → {\"before\":\"2026-03-08\"} (inputs frozen)",
+         "input": [
+          "overdue",
+          "2026-03-08"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"overdue\",\"2026-03-08\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"before\":\"2026-03-08\"});\n    "
+        },
+        {
+         "name": "dueRange(\"none\", \"2026-03-08\") → {\"isNull\":true} (inputs frozen)",
+         "input": [
+          "none",
+          "2026-03-08"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"none\",\"2026-03-08\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"isNull\":true});\n    "
+        },
+        {
+         "name": "dueRange(\"yesterday\", \"2026-03-08\") → null (inputs frozen)",
+         "input": [
+          "yesterday",
+          "2026-03-08"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"yesterday\",\"2026-03-08\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        },
+        {
+         "name": "dueRange(\"constructor\", \"2026-03-08\") → null (inputs frozen)",
+         "input": [
+          "constructor",
+          "2026-03-08"
+         ],
+         "code": "\n      assert.equal(typeof mod.dueRange, 'function', 'export a function named dueRange');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([\"constructor\",\"2026-03-08\"]);\n      let got;\n      try { got = mod.dueRange(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('dueRange must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, null);\n    "
+        }
+       ],
+       "hints": [
+        "A table from token to a small function keeps each rule on one line; look tokens up with `Object.hasOwn`.",
+        "Write `addDays(day, n)`: split the string into numbers, build `new Date(Date.UTC(y, m - 1, d + n))`, and take `toISOString().slice(0, 10)`. `Date.UTC` rolls 32 March over to 1 April for you.",
+        "Every range is half-open: `before` is the first day that is **not** included."
+       ],
+       "explanation": "Each token is a rule about calendar days, so the result is date-only strings that the query can compare directly. Half-open ranges tile without overlap: today's `before` is tomorrow's `from`. Using `Date.UTC` as a plain calendar (not as a moment in time) is what keeps month ends and leap years right in every zone.",
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time",
+        "data-transformation"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/list-by-due",
+       "type": "code",
+       "title": "Query a list by a date token (real SQLite)",
+       "prompt": "Export `listByDue(db, ownerId, token, today)` for `tasks(id, owner_id, title, due_date TEXT NULL, done INTEGER)`, where `due_date` is a date-only `'YYYY-MM-DD'` string. The starter gives you `dueRange` from the previous exercise.\n\n- Unknown token → `null`.\n- Otherwise return the ids of the owner's tasks in the token's range, ordered by `due_date`, then `id`: `due_date >= from` (when there is a `from`) and `due_date < before`; `none` means `due_date IS NULL`; `overdue` also requires `done = 0`.\n\nUse placeholders for every value.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "const DAY_TOKENS = {\n  today: (d) => ({ from: d, before: addDays(d, 1) }),\n  tomorrow: (d) => ({ from: addDays(d, 1), before: addDays(d, 2) }),\n  'next-7-days': (d) => ({ from: d, before: addDays(d, 7) }),\n  overdue: (d) => ({ before: d }),\n  none: () => ({ isNull: true }),\n};\n\n// Calendar math on a date-only 'YYYY-MM-DD' string, with Date.UTC as a plain calendar.\nfunction addDays(day, n) {\n  const [y, m, d] = day.split('-').map(Number);\n  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);\n}\n\n// GIVEN\nexport function dueRange(token, today) {\n  return Object.hasOwn(DAY_TOKENS, token) ? DAY_TOKENS[token](today) : null;\n}\n\nexport function listByDue(db, ownerId, token, today) {\n  // your code here\n}\n",
+       "solution": "const DAY_TOKENS = {\n  today: (d) => ({ from: d, before: addDays(d, 1) }),\n  tomorrow: (d) => ({ from: addDays(d, 1), before: addDays(d, 2) }),\n  'next-7-days': (d) => ({ from: d, before: addDays(d, 7) }),\n  overdue: (d) => ({ before: d }),\n  none: () => ({ isNull: true }),\n};\n\n// Calendar math on a date-only 'YYYY-MM-DD' string, with Date.UTC as a plain calendar.\nfunction addDays(day, n) {\n  const [y, m, d] = day.split('-').map(Number);\n  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);\n}\n\nexport function dueRange(token, today) {\n  return Object.hasOwn(DAY_TOKENS, token) ? DAY_TOKENS[token](today) : null;\n}\n\nexport function listByDue(db, ownerId, token, today) {\n  const range = dueRange(token, today);\n  if (!range) return null;\n  const where = ['owner_id = ?'];\n  const params = [ownerId];\n  if (range.isNull) where.push('due_date IS NULL');\n  else {\n    if (range.from) { where.push('due_date >= ?'); params.push(range.from); }\n    where.push('due_date < ?');\n    params.push(range.before);\n    if (token === 'overdue') where.push('done = 0');\n  }\n  return db.prepare('SELECT id FROM tasks WHERE ' + where.join(' AND ') + ' ORDER BY due_date, id').all(...params).map((row) => row.id);\n}",
+       "tests": [
+        {
+         "name": "today and next 7 days are half-open",
+         "code": "assert.equal(typeof mod.listByDue, 'function', 'export a function named listByDue'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0); INSERT INTO tasks VALUES (1,1,'Pay rent','2026-03-01',0),(2,1,'Call Ana','2026-03-08',0),(3,1,'Ship v2','2026-03-08',1),(4,1,'Review','2026-03-09',0),(5,1,'Plan Q2','2026-03-14',0),(6,1,'Retro','2026-03-15',0),(7,1,'Someday',NULL,0),(8,2,'Theirs','2026-03-08',0),(9,1,'Taxes','2026-02-28',1);\"); assert.deepStrictEqual(mod.listByDue(db, 1, 'today', '2026-03-08'), [2, 3]); assert.deepStrictEqual(mod.listByDue(db, 1, 'next-7-days', '2026-03-08'), [2, 3, 4, 5]); assert.deepStrictEqual(mod.listByDue(db, 1, 'next-7-days', '2026-03-09'), [4, 5, 6]); assert.deepStrictEqual(mod.listByDue(db, 1, 'tomorrow', '2026-03-08'), [4]);"
+        },
+        {
+         "name": "overdue skips done tasks, none means no date",
+         "code": "assert.equal(typeof mod.listByDue, 'function', 'export a function named listByDue'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0); INSERT INTO tasks VALUES (1,1,'Pay rent','2026-03-01',0),(2,1,'Call Ana','2026-03-08',0),(3,1,'Ship v2','2026-03-08',1),(4,1,'Review','2026-03-09',0),(5,1,'Plan Q2','2026-03-14',0),(6,1,'Retro','2026-03-15',0),(7,1,'Someday',NULL,0),(8,2,'Theirs','2026-03-08',0),(9,1,'Taxes','2026-02-28',1);\"); assert.deepStrictEqual(mod.listByDue(db, 1, 'overdue', '2026-03-08'), [1]); assert.deepStrictEqual(mod.listByDue(db, 1, 'none', '2026-03-08'), [7]); assert.equal(mod.listByDue(db, 1, 'someday', '2026-03-08'), null);"
+        },
+        {
+         "name": "scoped to the owner",
+         "code": "assert.equal(typeof mod.listByDue, 'function', 'export a function named listByDue'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0); INSERT INTO tasks VALUES (1,1,'Pay rent','2026-03-01',0),(2,1,'Call Ana','2026-03-08',0),(3,1,'Ship v2','2026-03-08',1),(4,1,'Review','2026-03-09',0),(5,1,'Plan Q2','2026-03-14',0),(6,1,'Retro','2026-03-15',0),(7,1,'Someday',NULL,0),(8,2,'Theirs','2026-03-08',0),(9,1,'Taxes','2026-02-28',1);\"); assert.deepStrictEqual(mod.listByDue(db, 2, 'today', '2026-03-08'), [8]); assert.deepStrictEqual(mod.listByDue(db, 3, 'today', '2026-03-08'), []);"
+        },
+        {
+         "name": "ordered by due date, then id",
+         "code": "assert.equal(typeof mod.listByDue, 'function', 'export a function named listByDue'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0); INSERT INTO tasks VALUES (1,1,'Pay rent','2026-03-01',0),(2,1,'Call Ana','2026-03-08',0),(3,1,'Ship v2','2026-03-08',1),(4,1,'Review','2026-03-09',0),(5,1,'Plan Q2','2026-03-14',0),(6,1,'Retro','2026-03-15',0),(7,1,'Someday',NULL,0),(8,2,'Theirs','2026-03-08',0),(9,1,'Taxes','2026-02-28',1);\"); db.exec(\"INSERT INTO tasks VALUES (10,1,'Early','2026-03-02',0)\"); assert.deepStrictEqual(mod.listByDue(db, 1, 'overdue', '2026-03-09'), [1, 10, 2]);"
+        },
+        {
+         "name": "values are bound, not concatenated",
+         "code": "assert.equal(typeof mod.listByDue, 'function', 'export a function named listByDue'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0); INSERT INTO tasks VALUES (1,1,'Pay rent','2026-03-01',0),(2,1,'Call Ana','2026-03-08',0),(3,1,'Ship v2','2026-03-08',1),(4,1,'Review','2026-03-09',0),(5,1,'Plan Q2','2026-03-14',0),(6,1,'Retro','2026-03-15',0),(7,1,'Someday',NULL,0),(8,2,'Theirs','2026-03-08',0),(9,1,'Taxes','2026-02-28',1);\"); const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.listByDue(db, 1, 'next-7-days', '2026-03-08'); assert.ok(sqls.every((s) => !/2026|\\b1\\b/.test(s)), 'use placeholders: ' + sqls.join(' | '));"
+        }
+       ],
+       "hints": [
+        "Collect WHERE fragments and parameters side by side, starting with the owner.",
+        "A date-only column compares as text: `due_date >= ?` and `due_date < ?` with the strings from `dueRange`.",
+        "Only `overdue` adds `done = 0`; only `none` uses `IS NULL` and no range."
+       ],
+       "explanation": "The range comes from one pure function and the query only compares strings, so the same SQL is right in every zone and on every DST day. `ORDER BY due_date, id` gives a stable order when several tasks share a day. The owner scope is the first condition, as in every list query.",
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time",
+        "injection-defense"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/spot-between-week",
+       "title": "Retrieve: A task shows up in two weeks",
+       "prompt": "The planner shows \"This week\" and \"Next week\" side by side. A task due on the 15th appears in **both** columns. (`addDays` is correct and dates are `YYYY-MM-DD` strings.) Click the faulty line.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Is `BETWEEN` inclusive at both ends?"
+       ],
+       "explanation": "`BETWEEN` includes both ends, so the following Monday belongs to this week and to the next. Use the half-open form `due_date >= ? AND due_date < ?`: each window ends where the next one begins.",
+       "type": "spot",
+       "code": "function weekQuery(db, ownerId, monday) {\n  const start = monday;\n  const end = addDays(monday, 7);\n  return db.prepare('SELECT id FROM tasks WHERE owner_id = ? AND due_date BETWEEN ? AND ? ORDER BY due_date, id')\n    .all(ownerId, start, end).map((row) => row.id);\n}",
+       "bugLines": [
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time",
+        "debugging"
+       ],
+       "retrieves": "dates-formatting/calendar-logic/half-open-overlap",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/retrieve-created-today",
+       "type": "quiz",
+       "title": "Retrieve: \"Created today\" on a DST day",
+       "prompt": "`created_at` holds UTC instants. A New York user filters \"Created today\" on 8 March 2026, the day the clocks jump from 02:00 EST to 03:00 EDT. Which condition is right?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "created_at >= '2026-03-08T05:00:00Z' AND created_at < '2026-03-09T04:00:00Z'",
+        "created_at >= '2026-03-08T00:00:00Z' AND created_at < '2026-03-09T00:00:00Z'",
+        "created_at >= '2026-03-08T05:00:00Z' AND created_at < '2026-03-09T05:00:00Z'",
+        "date(created_at) = '2026-03-08', comparing only the stored date part"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Local midnight is 05:00 UTC before the jump; the next midnight is in EDT (UTC-4)."
+       ],
+       "explanation": "The local day runs from midnight EST (05:00Z) to midnight EDT (04:00Z the next day): 23 hours. The UTC day is the wrong day for this user, adding 24 hours includes an hour of 9 March, and `date(created_at)` takes the UTC date.",
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time"
+       ],
+       "retrieves": "dates-formatting/timestamps/store-utc-instants",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/list-states/date-filters/explain-date-filters",
+       "type": "written",
+       "title": "Explain: relative date filters",
+       "prompt": "In 2–3 sentences, explain what a saved \"Due today\" view stores and how the server turns it into a query for the person viewing it.",
+       "solution": "The view stores the token today, never dates. On each request the server takes the calendar date of now in the viewer's stored zone, turns the token into a half-open range [today, tomorrow), and compares the date-only due_date as strings, so the view stays right next month and in every zone.",
+       "rubric": [
+        {
+         "id": "token",
+         "label": "The view stores a relative token, not resolved dates or ids."
+        },
+        {
+         "id": "resolve",
+         "label": "Resolved per request: today in the viewer's zone, then a half-open range compared as date strings."
+        },
+        {
+         "id": "why",
+         "label": "Why: stored dates freeze the view, and the server's or UTC's today is the wrong day for many users."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What is stored, and what happens on each request?"
+       ],
+       "explanation": "A date filter is a rule about the viewer's calendar. Storing the rule and resolving it per request is what keeps saved views correct over time and across zones.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/list-states",
+        "dates-time",
+        "state-management"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -1455,6 +2045,18 @@
           ]
          ],
          "code": "\n      assert.equal(typeof mod.headerState, 'function', 'export a function named headerState');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[1,2],[1,2,9]]);\n      let got;\n      try { got = mod.headerState(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('headerState must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"all\");\n    "
+        },
+        {
+         "name": "headerState([5], [5]) → \"all\" (inputs frozen)",
+         "input": [
+          [
+           5
+          ],
+          [
+           5
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.headerState, 'function', 'export a function named headerState');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[5],[5]]);\n      let got;\n      try { got = mod.headerState(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('headerState must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, \"all\");\n    "
         }
        ],
        "hints": [
@@ -1543,6 +2145,19 @@
           []
          ],
          "code": "\n      assert.equal(typeof mod.toggleAllVisible, 'function', 'export a function named toggleAllVisible');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[3,1],[]]);\n      let got;\n      try { got = mod.toggleAllVisible(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('toggleAllVisible must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [3,1]);\n    "
+        },
+        {
+         "name": "toggleAllVisible([3], [8,3]) → [8] (inputs frozen)",
+         "input": [
+          [
+           3
+          ],
+          [
+           8,
+           3
+          ]
+         ],
+         "code": "\n      assert.equal(typeof mod.toggleAllVisible, 'function', 'export a function named toggleAllVisible');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([[3],[8,3]]);\n      let got;\n      try { got = mod.toggleAllVisible(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('toggleAllVisible must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, [8]);\n    "
         }
        ],
        "hints": [
@@ -1753,6 +2368,10 @@
          "code": "assert.equal(typeof mod.selectionReducer, 'function', 'export a function named selectionReducer'); let s = { selected: [1], anchor: 99 }; s = mod.selectionReducer(s, { type: 'toggle', id: 4, shift: true, orderedIds: [3, 4, 5] }); assert.deepStrictEqual(s, { selected: [1, 4], anchor: 4 });"
         },
         {
+         "name": "toggleAll on a one-row page",
+         "code": "assert.equal(typeof mod.selectionReducer, 'function', 'export a function named selectionReducer'); const s = mod.selectionReducer({ selected: [8, 1], anchor: 1 }, { type: 'toggleAll', visibleIds: [1] }); assert.deepStrictEqual(s, { selected: [8], anchor: null });"
+        },
+        {
          "name": "toggleAll and clear",
          "code": "assert.equal(typeof mod.selectionReducer, 'function', 'export a function named selectionReducer'); let s = { selected: [8], anchor: 8 }; s = mod.selectionReducer(s, { type: 'toggleAll', visibleIds: [1, 2] }); assert.deepStrictEqual(s, { selected: [8, 1, 2], anchor: null }); s = mod.selectionReducer(s, { type: 'toggleAll', visibleIds: [1, 2] }); assert.deepStrictEqual(s, { selected: [8], anchor: null }); assert.deepStrictEqual(mod.selectionReducer(s, { type: 'clear' }), { selected: [], anchor: null });"
         },
@@ -1891,14 +2510,68 @@
         "state-management"
        ],
        "tier": "core"
+      },
+      {
+       "id": "crud-lists/selection/page-selection/explain-selection-model",
+       "type": "written",
+       "title": "Explain: the selection model",
+       "prompt": "In 2–3 sentences, explain what a table stores for its row selection and how it derives the header checkbox and a shift-click range from it.",
+       "solution": "It stores the selected ids plus the anchor of the last plain click, and derives the rest. The header is all, some or none from the visible rows only (an empty page is none), and shift-click selects by position in the current display order, because ids say nothing about which rows lie between two clicks on screen.",
+       "rubric": [
+        {
+         "id": "ids-anchor",
+         "label": "Selection is data: a list of ids plus an anchor; everything else is derived."
+        },
+        {
+         "id": "display-order-why",
+         "label": "Ranges use display positions (not id values) and the header counts visible rows only, with an empty page as none."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What is stored, and what is computed from it?"
+       ],
+       "explanation": "Keeping selection as ids and deriving the header and ranges is what lets it survive paging, sorting and refreshes without surprises.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/selection",
+        "state-management"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "all-matching",
      "title": "Select All Matching",
-     "explanation": "\n## \"Select all 2,431 matching\"\n\nWhen the user ticks the header on page 1 of 2,431 results, the polished pattern is a banner: *\"25 selected. **Select all 2,431 matching tasks**\"*. Clicking it cannot mean \"download 2,431 ids\". The selection switches to a different **mode**:\n\n```js\n{ mode: 'ids', ids: [4, 9, 12] }                 // explicit selection\n{ mode: 'all', excluded: [7] }                   // everything matching the filters, except 7\n```\n\nIn `all` mode, unticking a row adds it to `excluded`, ticking it again removes it, and the count is `total - excluded.length`. The bulk request sends the **filters** plus the exclusions, and the server resolves the actual rows.\n\n### Worked example: toggling in both modes\n\n```js\ntoggleRow({ mode: 'ids', ids: [4, 9] }, 9);   // { mode: 'ids', ids: [4] }\ntoggleRow({ mode: 'all', excluded: [] }, 9);  // { mode: 'all', excluded: [9] }\ntoggleRow({ mode: 'all', excluded: [9] }, 9); // { mode: 'all', excluded: [] }\n```\n\nLine by line: in `ids` mode a toggle edits the list of chosen rows. In `all` mode it edits the list of **rejected** rows. The same click has the opposite effect on the stored array, which is why both modes live behind one `toggleRow` function.\n\n### Server-side resolution\n\nThe server rebuilds the set with the same filters (**always** scoped to what the user may access), subtracts the exclusions, and guards against drift:\n\n- rows created after the user clicked should not be swept in silently. Send the selection time (or the max id seen) and add `AND id <= ?` or `AND created_at <= ?`;\n- if the count the server finds differs a lot from the count the user confirmed, ask again before acting.\n\n### Common mistakes\n\n- Keeping `all` mode after the filters change. The selection now means a different set of rows.\n- Sending thousands of ids in a request body.\n- Resolving the filter on the server without the user's access scope.\n- Counting `all` mode as `total` and forgetting the exclusions.\n",
+     "explanation": "\n## \"Select all 2,431 matching\"\n\nWhen the user ticks the header on page 1 of 2,431 results, the polished pattern is a banner: *\"25 selected. **Select all 2,431 matching tasks**\"*. Clicking it cannot mean \"download 2,431 ids\". The selection switches to a different **mode**:\n\n```js\n{ mode: 'ids', ids: [4, 9, 12] }                 // explicit selection\n{ mode: 'all', excluded: [7] }                   // everything matching the filters, except 7\n```\n\nIn `all` mode, unticking a row adds it to `excluded`, ticking it again removes it, and the count is `total - excluded.length`. The bulk request sends the **filters** plus the exclusions, and the server resolves the actual rows.\n\n### Worked example: toggling in both modes\n\n```js\ntoggleRow({ mode: 'ids', ids: [4, 9] }, 9);   // { mode: 'ids', ids: [4] }\ntoggleRow({ mode: 'all', excluded: [] }, 9);  // { mode: 'all', excluded: [9] }\ntoggleRow({ mode: 'all', excluded: [9] }, 9); // { mode: 'all', excluded: [] }\n```\n\nLine by line: in `ids` mode a toggle edits the list of chosen rows. In `all` mode it edits the list of **rejected** rows. The same click has the opposite effect on the stored array, which is why both modes live behind one `toggleRow` function.\n\n### Server-side resolution\n\nThe server rebuilds the set with the same filters (**always** scoped to what the user may access), subtracts the exclusions, and guards against drift:\n\n- rows created after the user clicked should not be swept in silently. Send the selection time (or the max id seen) and add `AND id <= ?` or `AND created_at <= ?`;\n- if the count the server finds differs a lot from the count the user confirmed, ask again before acting.\n\n### Common mistakes\n\n- Keeping `all` mode after the filters change. The selection now means a different set of rows.\n- Sending thousands of ids in a request body.\n- Resolving the filter on the server without the user's access scope.\n- Counting `all` mode as `total` and forgetting the exclusions.\n\n### Counting before acting\n\nThe confirmation dialog says *\"Archive 2,388 tasks: 2,301 open, 87 blocked\"*. That breakdown is one query over the resolved set, and it reads best as named steps: a CTE `selected` that applies the owner scope, the filter and the exclusions, then a `GROUP BY` over it (*Advanced SQL & Data Modeling*, [CTEs](/lesson/sql-advanced/subqueries-ctes/ctes)). Filters that mean \"has no match elsewhere\" (unassigned, assignee no longer on the team) are anti-joins: write them with `NOT EXISTS`, because `NOT IN` over a column that holds a NULL matches nothing ([Self and Anti-Joins](/lesson/sql-advanced/joins-mastery/self-and-anti-joins)).\n",
      "exercises": [
+      {
+       "id": "crud-lists/selection/all-matching/retrieve-not-in-null",
+       "type": "quiz",
+       "title": "Retrieve: The filter that matches nothing",
+       "prompt": "The filter \"assignee has left the team\" is `assignee_id NOT IN (SELECT user_id FROM team_members WHERE team_id = ?)`. One team_members row is a pending invite with `user_id = NULL`. What does \"select all matching\" select?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Nothing at all, whatever the assignees are",
+        "Exactly the tasks whose assignee left the team",
+        "Every task, including the unassigned ones",
+        "Only the tasks that have no assignee at all"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What is `5 NOT IN (1, 2, NULL)` in SQL?"
+       ],
+       "explanation": "With a NULL in the list, `x NOT IN (...)` is never true (it is NULL), so the filter matches no rows and the dialog says 0. Write the anti-join as `NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = ? AND m.user_id = t.assignee_id)`, which ignores the NULL row.",
+       "skills": [
+        "crud-lists/selection",
+        "sql-joins"
+       ],
+       "retrieves": "sql-advanced/joins-mastery/anti-join",
+       "tier": "extra"
+      },
       {
        "id": "crud-lists/selection/all-matching/quiz-why-not-ids",
        "type": "quiz",
@@ -2236,6 +2909,10 @@
        "solution": "export function resolveSelection(db, payload, { ownerId, maxId }) {\n  if (Array.isArray(payload.ids)) {\n    if (!payload.ids.length) return [];\n    const marks = payload.ids.map(() => '?').join(', ');\n    return db.prepare('SELECT id FROM tasks WHERE owner_id = ? AND id IN (' + marks + ') ORDER BY id').all(ownerId, ...payload.ids).map((r) => r.id);\n  }\n  const where = ['owner_id = ?', 'id <= ?'];\n  const params = [ownerId, maxId];\n  const filter = payload.filter ?? {};\n  if (Object.hasOwn(filter, 'status')) { where.push('status = ?'); params.push(filter.status); }\n  if (Object.hasOwn(filter, 'assigneeId')) {\n    if (filter.assigneeId === null) where.push('assignee_id IS NULL');\n    else { where.push('assignee_id = ?'); params.push(filter.assigneeId); }\n  }\n  const excluded = payload.excludeIds ?? [];\n  if (excluded.length) { where.push('id NOT IN (' + excluded.map(() => '?').join(', ') + ')'); params.push(...excluded); }\n  return db.prepare('SELECT id FROM tasks WHERE ' + where.join(' AND ') + ' ORDER BY id').all(...params).map((r) => r.id);\n}",
        "tests": [
         {
+         "name": "rows come back in id order even when the engine scans differently",
+         "code": "assert.equal(typeof mod.resolveSelection, 'function', 'export a function named resolveSelection'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL, assignee_id INTEGER); INSERT INTO tasks(id, owner_id, status, assignee_id) VALUES (1,1,'open',5),(2,1,'open',NULL),(3,1,'done',5),(4,1,'open',6),(5,2,'open',5),(6,1,'open',5),(7,1,'blocked',5);\"); db.exec('PRAGMA reverse_unordered_selects = ON'); assert.deepStrictEqual(mod.resolveSelection(db, { ids: [6, 1, 4] }, { ownerId: 1, maxId: 100 }), [1, 4, 6]); assert.deepStrictEqual(mod.resolveSelection(db, { filter: { status: 'open' }, excludeIds: [] }, { ownerId: 1, maxId: 100 }), [1, 2, 4, 6]);"
+        },
+        {
          "name": "explicit ids are scoped to the owner",
          "code": "assert.equal(typeof mod.resolveSelection, 'function', 'export a function named resolveSelection'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL, assignee_id INTEGER); INSERT INTO tasks(id, owner_id, status, assignee_id) VALUES (1,1,'open',5),(2,1,'open',NULL),(3,1,'done',5),(4,1,'open',6),(5,2,'open',5),(6,1,'open',5),(7,1,'blocked',5);\"); assert.deepStrictEqual(mod.resolveSelection(db, { ids: [5, 1, 99, 3] }, { ownerId: 1, maxId: 100 }), [1, 3]);"
         },
@@ -2315,7 +2992,8 @@
         "injection-defense",
         "sql-aggregation"
        ],
-       "reviewOf": "crud-lists/selection/all-matching/resolve-selection"
+       "reviewOf": "crud-lists/selection/all-matching/resolve-selection",
+       "tier": "core"
       },
       {
        "id": "crud-lists/selection/all-matching/spot-all-mode-sticks",
@@ -2427,6 +3105,119 @@
         "crud-lists/selection",
         "state-management"
        ]
+      },
+      {
+       "id": "crud-lists/selection/all-matching/selection-breakdown",
+       "type": "code",
+       "title": "Retrieve: Break the selection down by status (real SQLite)",
+       "prompt": "Export `selectionBreakdown(db, ownerId, filter, excludeIds)` for the same `tasks` table. Return `[{ status, n }]` ordered by `status`: how many of the selected tasks have each status, for a dialog such as \"2 open, 1 blocked\".\n\nThe selected tasks are the owner's rows matching `filter.assigneeId` when that key is present (`null` means unassigned), minus `excludeIds`. Write ONE query with a CTE named `selected` that applies those conditions, and group over it. Use placeholders for every value.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function selectionBreakdown(db, ownerId, filter, excludeIds) {\n  // your code here\n}\n",
+       "solution": "export function selectionBreakdown(db, ownerId, filter, excludeIds) {\n  const where = ['owner_id = ?'];\n  const params = [ownerId];\n  if (Object.hasOwn(filter, 'assigneeId')) {\n    if (filter.assigneeId === null) where.push('assignee_id IS NULL');\n    else { where.push('assignee_id = ?'); params.push(filter.assigneeId); }\n  }\n  if (excludeIds.length) { where.push('id NOT IN (' + excludeIds.map(() => '?').join(', ') + ')'); params.push(...excludeIds); }\n  const sql = 'WITH selected AS (SELECT id, status FROM tasks WHERE ' + where.join(' AND ') + ') '\n    + 'SELECT status, COUNT(*) AS n FROM selected GROUP BY status ORDER BY status';\n  return db.prepare(sql).all(...params).map((row) => ({ status: row.status, n: row.n }));\n}",
+       "tests": [
+        {
+         "name": "counts the whole selection by status",
+         "code": "assert.equal(typeof mod.selectionBreakdown, 'function', 'export a function named selectionBreakdown'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL, assignee_id INTEGER); INSERT INTO tasks(id, owner_id, status, assignee_id) VALUES (1,1,'open',5),(2,1,'open',NULL),(3,1,'done',5),(4,1,'open',6),(5,2,'open',5),(6,1,'open',5),(7,1,'blocked',5);\"); assert.deepStrictEqual(mod.selectionBreakdown(db, 1, {}, []), [{ status: 'blocked', n: 1 }, { status: 'done', n: 1 }, { status: 'open', n: 4 }]);"
+        },
+        {
+         "name": "applies the filter and the exclusions",
+         "code": "assert.equal(typeof mod.selectionBreakdown, 'function', 'export a function named selectionBreakdown'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL, assignee_id INTEGER); INSERT INTO tasks(id, owner_id, status, assignee_id) VALUES (1,1,'open',5),(2,1,'open',NULL),(3,1,'done',5),(4,1,'open',6),(5,2,'open',5),(6,1,'open',5),(7,1,'blocked',5);\"); assert.deepStrictEqual(mod.selectionBreakdown(db, 1, { assigneeId: 5 }, [6]), [{ status: 'blocked', n: 1 }, { status: 'done', n: 1 }, { status: 'open', n: 1 }]); assert.deepStrictEqual(mod.selectionBreakdown(db, 1, { assigneeId: null }, []), [{ status: 'open', n: 1 }]); assert.deepStrictEqual(mod.selectionBreakdown(db, 2, {}, [5]), []);"
+        },
+        {
+         "name": "one query, with a CTE named selected",
+         "code": "assert.equal(typeof mod.selectionBreakdown, 'function', 'export a function named selectionBreakdown'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL, assignee_id INTEGER); INSERT INTO tasks(id, owner_id, status, assignee_id) VALUES (1,1,'open',5),(2,1,'open',NULL),(3,1,'done',5),(4,1,'open',6),(5,2,'open',5),(6,1,'open',5),(7,1,'blocked',5);\"); const sqls = []; const orig = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.selectionBreakdown(db, 1, { assigneeId: 6 }, [77]); assert.equal(sqls.length, 1, 'use one query'); assert.match(sqls[0], /WITH\\s+selected\\s+AS/i, 'name the step with a CTE called selected'); assert.ok(!/\\b(77|6)\\b/.test(sqls[0]), 'bind every value as a parameter');"
+        }
+       ],
+       "hints": [
+        "Build the WHERE list and its parameters the same way as in `confirmCount`, then put them inside `WITH selected AS (...)`.",
+        "Shape: `WITH selected AS (SELECT id, status FROM tasks WHERE ...) SELECT status, COUNT(*) AS n FROM selected GROUP BY status ORDER BY status`."
+       ],
+       "explanation": "The CTE names the step that matters (\"these are the selected rows\") and the outer query only counts them, so the same `selected` block can feed the count, the breakdown and the eventual UPDATE. *Advanced SQL* introduced CTEs as readable steps; here the step is the user's selection, scoped to the owner like every other query on the list.",
+       "skills": [
+        "crud-lists/selection",
+        "sql-aggregation",
+        "injection-defense"
+       ],
+       "retrieves": "sql-advanced/subqueries-ctes/ctes-name-steps",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/selection/all-matching/review-archive-matching",
+       "title": "Review: archive \"all matching\" on the server",
+       "prompt": "This PR adds the server side of \"Select all matching → Archive\". The payload is `{ filter: { status }, excludeIds, selectedAt }`; `user` is the authenticated user. Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** No owner scope: \"all matching\" archives every organisation's matching tasks. Start the conditions with `owner_id = ?` from the session.\n- **Line 4 · Security.** The excluded ids are concatenated into the SQL, so `\"0) OR (1=1\"` changes the query. Bind them: one `?` per id.\n- **Line 5 · Bug.** `selectedAt` is ignored, so tasks created after the user confirmed the count are swept in. Add `AND created_at <= ?` (or `id <= maxId`).\n- **Line 6 · Performance.** One prepared UPDATE per row, outside a transaction: thousands of statements, and a failure half-way leaves the archive half done. Use one set-based `UPDATE ... WHERE` with the same conditions, inside a transaction.\n\nThe fix applies the lesson's server-side rules: owner scope first, every value bound, the selection pinned to the moment it was confirmed, and one set-based write.",
+       "tier": "core",
+       "type": "review",
+       "code": "export function archiveMatching(db, user, payload, now) {\n  const where = ['status = ?'];\n  const params = [payload.filter.status];\n  if (payload.excludeIds.length) where.push('id NOT IN (' + payload.excludeIds.join(', ') + ')');\n  const ids = db.prepare('SELECT id FROM tasks WHERE ' + where.join(' AND ')).all(...params).map((r) => r.id);\n  for (const id of ids) db.prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run(now, id);\n  return { archived: ids.length };\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "No owner scope: \"all matching\" archives every organisation's matching tasks. Start the conditions with `owner_id = ?` from the session."
+        },
+        {
+         "from": 4,
+         "to": 4,
+         "category": "security",
+         "note": "The excluded ids are concatenated into the SQL, so `\"0) OR (1=1\"` changes the query. Bind them: one `?` per id."
+        },
+        {
+         "from": 5,
+         "to": 5,
+         "category": "bug",
+         "note": "`selectedAt` is ignored, so tasks created after the user confirmed the count are swept in. Add `AND created_at <= ?` (or `id <= maxId`)."
+        },
+        {
+         "from": 6,
+         "to": 6,
+         "category": "performance",
+         "note": "One prepared UPDATE per row, outside a transaction: thousands of statements, and a failure half-way leaves the archive half done. Use one set-based `UPDATE ... WHERE` with the same conditions, inside a transaction."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-lists/selection",
+        "authorization",
+        "code-reading"
+       ]
+      },
+      {
+       "id": "crud-lists/selection/all-matching/explain-all-matching",
+       "type": "written",
+       "title": "Explain: select all matching",
+       "prompt": "In 2–3 sentences, explain what \"select all matching\" sends to the server and what the server must do before it acts on it.",
+       "solution": "It sends the filter plus the rows the user unticked, never thousands of ids. The server rebuilds the set from that filter inside its own owner scope, bounded by the selection time so new rows are not swept in, and re-counts it; any filter change on the client resets the selection, because it now means a different set.",
+       "rubric": [
+        {
+         "id": "filter-plus-exclusions",
+         "label": "The selection is a filter plus exclusions, not a list of every id."
+        },
+        {
+         "id": "server-scope-why",
+         "label": "The server applies its own owner scope and the selection time, because client filters are just input and data changes after the click."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What travels, and what the server adds to it?"
+       ],
+       "explanation": "The pattern keeps requests small and makes the large, risky case explicit, with the server as the authority on what \"matching\" means.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/selection",
+        "state-management",
+        "authorization"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -2544,7 +3335,8 @@
        "skills": [
         "crud-lists/bulk-actions",
         "error-handling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "crud-lists/bulk-actions/bulk-client/retry-plan",
@@ -2736,7 +3528,7 @@
        "tests": [
         {
          "name": "batches in order, one at a time",
-         "code": "assert.equal(typeof mod.runBulk, 'function', 'export a function named runBulk'); const calls = []; let active = 0; let maxActive = 0; const send = async (batch) => { calls.push(batch); active++; maxActive = Math.max(maxActive, active); await new Promise((r) => setTimeout(r, 5)); active--; return { results: batch.map((id) => ({ id, ok: true })) }; }; const out = await mod.runBulk([1, 2, 3, 4, 5], { size: 2, send }); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]); assert.equal(maxActive, 1, 'batches must run one at a time'); assert.equal(out.length, 5);"
+         "code": "assert.equal(typeof mod.runBulk, 'function', 'export a function named runBulk'); const calls = []; let active = 0; let maxActive = 0; const send = async (batch) => { calls.push(batch); active++; maxActive = Math.max(maxActive, active); await new Promise((r) => setTimeout(r, 5)); active--; return { results: batch.map((id) => ({ id, ok: true })) }; }; const out = await mod.runBulk([1, 2, 3, 4, 5], { size: 2, send }); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]); assert.equal(maxActive, 1, 'batches must run one at a time'); assert.equal(out.length, 5); calls.length = 0; await mod.runBulk([1, 2, 3, 4], { size: 2, send }); assert.deepStrictEqual(calls, [[1, 2], [3, 4]], 'no extra empty batch');"
         },
         {
          "name": "a failed batch does not lose the others",
@@ -2872,14 +3664,140 @@
         "crud-lists/bulk-actions",
         "error-handling"
        ]
+      },
+      {
+       "id": "crud-lists/bulk-actions/bulk-client/review-bulk-runner",
+       "title": "Review: the client's bulk archive",
+       "prompt": "This PR adds \"Archive selected\" to the task list. `send(batch)` posts one batch to the bulk endpoint and resolves to `{ results: [{ id, ok, error? }] }` (or rejects on a network failure). Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 4 · Bug.** All batches run at once, and one rejected batch rejects the whole `Promise.all`, so the results of the batches that did succeed are lost. Send the batches one at a time with a try/catch per batch.\n- **Line 7 · Bug.** The toast claims every task was archived even when some failed. Say \"118 archived, 2 failed\".\n- **Line 8 · Bug.** Clearing the selection throws away exactly the rows the user needs next: keep the failed (and unanswered) rows selected.\n- **Line 9 · Bug.** Every failure is retried, including permanent ones (`locked`, `not_found`), and silently. Retry only transient errors (`network`, `timeout`, `rate_limited`), and let the user see the outcome.\n\nThe lesson's five rules (batches, per-item results, an honest summary, retry only what can succeed, keep failures selected) each fix one line here.",
+       "tier": "core",
+       "type": "review",
+       "code": "export async function archiveSelected(ids, { send, toast, setSelection }) {\n  const batches = [];\n  for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));\n  const responses = await Promise.all(batches.map((batch) => send(batch)));\n  const results = responses.flatMap((r) => r.results);\n  const failed = results.filter((r) => !r.ok);\n  toast(failed.length === results.length ? 'Archive failed' : 'Archived ' + ids.length + ' tasks');\n  setSelection([]);\n  for (const r of failed) await send([r.id]);\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 4,
+         "to": 4,
+         "category": "bug",
+         "note": "All batches run at once, and one rejected batch rejects the whole `Promise.all`, so the results of the batches that did succeed are lost. Send the batches one at a time with a try/catch per batch."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "The toast claims every task was archived even when some failed. Say \"118 archived, 2 failed\"."
+        },
+        {
+         "from": 8,
+         "to": 8,
+         "category": "bug",
+         "note": "Clearing the selection throws away exactly the rows the user needs next: keep the failed (and unanswered) rows selected."
+        },
+        {
+         "from": 9,
+         "to": 9,
+         "category": "bug",
+         "note": "Every failure is retried, including permanent ones (`locked`, `not_found`), and silently. Retry only transient errors (`network`, `timeout`, `rate_limited`), and let the user see the outcome."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-lists/bulk-actions",
+        "error-handling",
+        "code-reading"
+       ]
+      },
+      {
+       "id": "crud-lists/bulk-actions/bulk-client/explain-partial-failure",
+       "type": "written",
+       "title": "Explain: honest partial failure",
+       "prompt": "In 2–3 sentences, explain how a bulk action on the client should run and report its work when some items fail.",
+       "solution": "It sends the ids in batches one after another, keeps a result per item, and reports honestly (\"118 archived, 2 failed\") instead of a success toast. The failed rows stay selected and Retry re-sends only transient failures, because locked or missing items would fail the same way again.",
+       "rubric": [
+        {
+         "id": "batches-results",
+         "label": "Sequential batches with a result per item; a failed batch marks only its own ids."
+        },
+        {
+         "id": "honest-why",
+         "label": "An honest summary, failures kept selected, and retries only for transient errors, because permanent ones fail again."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "How does it send, what does it say, and what does Retry do?"
+       ],
+       "explanation": "Partial failure is the normal case for bulk work; the UI is correct when it tells the truth and leaves the user able to act on what remains.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/bulk-actions",
+        "error-handling"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "bulk-endpoint",
      "title": "Designing a Bulk Endpoint",
-     "explanation": "\n## One request, many results\n\nA bulk endpoint (`POST /tasks/bulk-archive` with `{ \"ids\": [...] }`) answers with a result **per item**, plus a summary:\n\n```json\n{\n  \"summary\": { \"ok\": 2, \"failed\": 2 },\n  \"results\": [\n    { \"id\": 1, \"status\": \"archived\" },\n    { \"id\": 3, \"status\": \"unchanged\" },\n    { \"id\": 2, \"status\": \"locked\" },\n    { \"id\": 9, \"status\": \"not_found\" }\n  ]\n}\n```\n\nThe HTTP status is `200` when the request itself was processed, even if some items failed. (WebDAV's `207 Multi-Status` exists, but most JSON APIs use `200` with per-item results.) Request-level problems get request-level errors: a malformed body is `400`, too many items is `400` with a clear code.\n\n### Rules that matter\n\n- **Validate the envelope**: `ids` must be a non-empty array of positive integers; de-duplicate it; cap its size (e.g. 500), so one request cannot lock the database for a minute.\n- **Authorise per item**: an id the user may not see is reported as `not_found`, exactly like a missing one. A different status would confirm that the record exists.\n- **Idempotent items**: archiving an already-archived task is `unchanged`, a success, so retries are safe.\n- **Pick a mode and say so**: *best-effort* applies every item that can be applied; *atomic* applies all or nothing in one transaction. Atomic suits operations whose parts only make sense together (moving line items between invoices); best-effort suits independent records (archiving tasks).\n\n### Worked example: classify, then apply\n\n```js\nconst rows = db.prepare('SELECT id, status, archived_at FROM tasks WHERE owner_id = ? AND id IN (' + marks + ')').all(ownerId, ...ids);\n// classify each requested id: not_found | locked | unchanged | archivable\n```\n\nLine by line: one owner-scoped query loads every requested row, so other tenants' rows are simply absent and become `not_found`. Classification is pure. Only then do the writes happen: in one transaction for atomic mode, or for the archivable ids only in best-effort mode.\n\n### Common mistakes\n\n- Looking rows up by id without the owner scope (an IDOR, one request at a time).\n- Returning `403` for other tenants' ids, which leaks existence.\n- A single `500` for the whole request because one item failed. Item failures (locked, not found) belong in the results; only an unexpected database error should abort the request, rolled back.\n- No size cap.\n",
+     "explanation": "\n## One request, many results\n\nA bulk endpoint (`POST /tasks/bulk-archive` with `{ \"ids\": [...] }`) answers with a result **per item**, plus a summary:\n\n```json\n{\n  \"summary\": { \"ok\": 2, \"failed\": 2 },\n  \"results\": [\n    { \"id\": 1, \"status\": \"archived\" },\n    { \"id\": 3, \"status\": \"unchanged\" },\n    { \"id\": 2, \"status\": \"locked\" },\n    { \"id\": 9, \"status\": \"not_found\" }\n  ]\n}\n```\n\nThe HTTP status is `200` when the request itself was processed, even if some items failed. (WebDAV's `207 Multi-Status` exists, but most JSON APIs use `200` with per-item results.) Request-level problems get request-level errors, by the [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions): a body that is not an object is `400`; an envelope that breaks a rule (`ids` missing, a bad id, too many ids) is `422` with a stable code. Item-level problems never change the request's status.\n\n**Atomic mode is JSON Patch at the request level.** *Partial Updates & Change History* applied a patch on a copy and kept it only when every operation succeeded. Atomic bulk mode does the same with rows: classify every id first, and write all of them in one transaction only if none is blocked.\n\n### Rules that matter\n\n- **Validate the envelope**: `ids` must be a non-empty array of positive integers; de-duplicate it; cap its size (e.g. 500), so one request cannot lock the database for a minute.\n- **Authorise per item**: an id the user may not see is reported as `not_found`, exactly like a missing one. A different status would confirm that the record exists.\n- **Idempotent items**: archiving an already-archived task is `unchanged`, a success, so retries are safe.\n- **Pick a mode and say so**: *best-effort* applies every item that can be applied; *atomic* applies all or nothing in one transaction. Atomic suits operations whose parts only make sense together (moving line items between invoices); best-effort suits independent records (archiving tasks).\n\n### Worked example: classify, then apply\n\n```js\nconst rows = db.prepare('SELECT id, status, archived_at FROM tasks WHERE owner_id = ? AND id IN (' + marks + ')').all(ownerId, ...ids);\n// classify each requested id: not_found | locked | unchanged | archivable\n```\n\nLine by line: one owner-scoped query loads every requested row, so other tenants' rows are simply absent and become `not_found`. Classification is pure. Only then do the writes happen: in one transaction for atomic mode, or for the archivable ids only in best-effort mode.\n\n### Common mistakes\n\n- Looking rows up by id without the owner scope (an IDOR, one request at a time).\n- Returning `403` for other tenants' ids, which leaks existence.\n- A single `500` for the whole request because one item failed. Item failures (locked, not found) belong in the results; only an unexpected database error should abort the request, rolled back.\n- No size cap.\n",
      "exercises": [
+      {
+       "id": "crud-lists/bulk-actions/bulk-endpoint/retrieve-bulk-envelope-status",
+       "type": "quiz",
+       "title": "Retrieve: Which envelope error is a 400?",
+       "prompt": "Under the house conventions, which body sent to `POST /tasks/bulk-archive` gets **400** rather than 422?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`[1, 2, 3]`: an array where the envelope object is expected",
+        "`{ \"ids\": [] }`: the ids array is present but empty",
+        "`{ \"ids\": [1, \"2\"] }`: one of the ids is a string",
+        "`{ \"ids\": [...600 ids] }`: more ids than the cap of 500"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Which body cannot be read as the envelope at all?"
+       ],
+       "explanation": "An array is not the `{ ids }` object the contract describes, so nothing can be checked: 400. The other three are envelopes that were read and broke a rule (non-empty, integers, size cap): 422 with `ids_required`, `invalid_id` or `too_many`.",
+       "skills": [
+        "crud-lists/bulk-actions",
+        "error-contracts",
+        "crud-validation"
+       ],
+       "retrieves": "crud-updates/patch-semantics/house-api-conventions",
+       "tier": "extra"
+      },
+      {
+       "id": "crud-lists/bulk-actions/bulk-endpoint/retrieve-atomic-bulk",
+       "type": "quiz",
+       "title": "Retrieve: What \"atomic\" promises",
+       "prompt": "An atomic bulk move of 3 line items finds that item 2 is locked. What does the endpoint do?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Writes nothing, and reports item 2 as locked and the others as skipped",
+        "Moves items 1 and 3, and reports item 2 as locked",
+        "Moves item 1, stops at item 2, and leaves item 3 untouched",
+        "Moves all three, since the lock only matters for single edits"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Recall what a JSON Patch does when one operation fails."
+       ],
+       "explanation": "Atomic means all or nothing, exactly like a JSON Patch with a failing operation: the request is classified first and nothing is written unless every item can be. Moving 1 and 3 is best-effort mode; stopping half-way is the bug atomic mode exists to prevent.",
+       "skills": [
+        "crud-lists/bulk-actions",
+        "sql-transactions"
+       ],
+       "retrieves": "crud-updates/json-patch/json-patch-atomic",
+       "tier": "extra"
+      },
       {
        "id": "crud-lists/bulk-actions/bulk-endpoint/quiz-bulk-status",
        "type": "quiz",
@@ -3034,6 +3952,19 @@
          "code": "\n      assert.equal(typeof mod.validateBulkBody, 'function', 'export a function named validateBulkBody');\n      const got = mod.validateBulkBody(...[null,2]);\n      assert.deepStrictEqual(got, {\"ok\":false,\"code\":\"ids_required\"});\n    "
         },
         {
+         "name": "validateBulkBody({\"ids\":[4,2]}, 2) → {\"ok\":true,\"ids\":[4,2]}",
+         "input": [
+          {
+           "ids": [
+            4,
+            2
+           ]
+          },
+          2
+         ],
+         "code": "\n      assert.equal(typeof mod.validateBulkBody, 'function', 'export a function named validateBulkBody');\n      const got = mod.validateBulkBody(...[{\"ids\":[4,2]},2]);\n      assert.deepStrictEqual(got, {\"ok\":true,\"ids\":[4,2]});\n    "
+        },
+        {
          "name": "validateBulkBody({\"ids\":[1,\"x\",3]}, 2) → {\"ok\":false,\"code\":\"invalid_id\"}",
          "input": [
           {
@@ -3065,7 +3996,7 @@
         "Three guards, each with an early return: `Array.isArray` plus a length check, then `every` over the elements, then the size of the de-duplicated list.",
         "Shape: `const unique = [...new Set(ids)]; if (unique.length > max) return { ok: false, code: 'too_many' };` and the success value returns `unique`, not the original array."
        ],
-       "explanation": "Envelope validation is request-level: a bad envelope gets one 400, before any item is looked at. De-duplicating before the size check means a client is not penalised for sending the same id twice.",
+       "explanation": "Envelope validation is request-level: a bad envelope gets one 422 with a stable code, before any item is looked at. De-duplicating before the size check means a client is not penalised for sending the same id twice.",
        "skills": [
         "crud-lists/bulk-actions",
         "crud-validation"
@@ -3086,6 +4017,10 @@
         {
          "name": "every class, owner-scoped",
          "code": "assert.equal(typeof mod.classifyArchive, 'function', 'export a function named classifyArchive'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','locked','done')), archived_at INTEGER); INSERT INTO tasks(id, owner_id, status, archived_at) VALUES (1,1,'open',NULL),(2,1,'locked',NULL),(3,1,'done',500),(4,2,'open',NULL),(5,1,'done',NULL);\"); assert.deepStrictEqual(mod.classifyArchive(db, [1, 2, 3, 4, 9], 1), [{ id: 1, status: 'archivable' }, { id: 2, status: 'locked' }, { id: 3, status: 'unchanged' }, { id: 4, status: 'not_found' }, { id: 9, status: 'not_found' }]);"
+        },
+        {
+         "name": "an archived row is unchanged even when it is locked",
+         "code": "assert.equal(typeof mod.classifyArchive, 'function', 'export a function named classifyArchive'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','locked','done')), archived_at INTEGER); INSERT INTO tasks(id, owner_id, status, archived_at) VALUES (1,1,'open',NULL),(2,1,'locked',NULL),(3,1,'done',500),(4,2,'open',NULL),(5,1,'done',NULL);\"); db.exec(\"INSERT INTO tasks VALUES (6,1,'locked',700)\"); assert.deepStrictEqual(mod.classifyArchive(db, [6, 2], 1), [{ id: 6, status: 'unchanged' }, { id: 2, status: 'locked' }]);"
         },
         {
          "name": "one query, order preserved",
@@ -3126,6 +4061,10 @@
         {
          "name": "atomic applies all when clear",
          "code": "assert.equal(typeof mod.bulkArchive, 'function', 'export a function named bulkArchive'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','locked','done')), archived_at INTEGER); INSERT INTO tasks(id, owner_id, status, archived_at) VALUES (1,1,'open',NULL),(2,1,'locked',NULL),(3,1,'done',500),(4,2,'open',NULL),(5,1,'done',NULL);\"); const out = mod.bulkArchive(db, [1, 3, 5], 1, { mode: 'atomic', now: 900 }); assert.equal(out.applied, true); assert.deepStrictEqual(out.summary, { ok: 3, failed: 0 }); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE archived_at = 900').get().n, 2);"
+        },
+        {
+         "name": "a locked row that is already archived is a success",
+         "code": "assert.equal(typeof mod.bulkArchive, 'function', 'export a function named bulkArchive'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','locked','done')), archived_at INTEGER); INSERT INTO tasks(id, owner_id, status, archived_at) VALUES (1,1,'open',NULL),(2,1,'locked',NULL),(3,1,'done',500),(4,2,'open',NULL),(5,1,'done',NULL);\"); db.exec(\"INSERT INTO tasks VALUES (6,1,'locked',700)\"); const out = mod.bulkArchive(db, [6, 1], 1, { mode: 'atomic', now: 900 }); assert.deepStrictEqual(out, { applied: true, summary: { ok: 2, failed: 0 }, results: [{ id: 6, status: 'unchanged' }, { id: 1, status: 'archived' }] });"
         },
         {
          "name": "other tenants are never touched",
@@ -3210,7 +4149,7 @@
        "type": "written",
        "title": "Review: a bulk reassign endpoint",
        "prompt": "Review this pull request adding `POST /tickets/bulk-reassign` with body `{ ids, assigneeId }`.\n\n```js\napp.post('/tickets/bulk-reassign', requireUser, async (req, res) => {\n  const { ids, assigneeId } = req.body;\n  try {\n    await Promise.all(ids.map((id) => tickets.update(id, { assigneeId })));\n    res.json({ ok: true });\n  } catch (e) {\n    res.status(500).json({ error: 'reassign failed' });\n  }\n});\n```\n\nList the problems (with the request or situation that exposes each), and describe the corrected design: validation, authorization, per-item results, mode, and limits.",
-       "solution": "Problems:\n1. No envelope validation: ids may be missing, a string, contain duplicates or 50,000 entries; assigneeId is unchecked (could be a user from another org, or null when that is not allowed).\n2. No authorization: tickets.update(id) updates any ticket id in any organization (IDOR at bulk scale); the user may also lack permission to reassign.\n3. Promise.all fires every update concurrently (load spike, pool exhaustion) and rejects on the first failure; some updates have already happened, but the client gets a 500 \"reassign failed\", so it retries and reassigns again.\n4. The response has no per-item results, so the UI cannot tell what happened.\n5. No idempotency for already-assigned tickets; no audit/notification consideration.\n\nCorrected design: validate {ids: non-empty array of positive ints, de-duplicated, max 500; assigneeId: an active member of the caller's org (or null if unassigning is allowed)}; load all tickets with one org-scoped query; classify each id: not_found (missing or other org), forbidden_state (closed tickets, if the rule says so), unchanged (already assigned to that user), reassignable; best-effort mode (tickets are independent) with updates in one transaction or chunks, scoped by org in the UPDATE; respond 200 {summary: {ok, failed}, results: [{id, status}]}; 400 for envelope errors with codes ids_required/invalid_id/too_many/invalid_assignee; write audit entries and notifications through an outbox after commit.",
+       "solution": "Problems:\n1. No envelope validation: ids may be missing, a string, contain duplicates or 50,000 entries; assigneeId is unchecked (could be a user from another org, or null when that is not allowed).\n2. No authorization: tickets.update(id) updates any ticket id in any organization (IDOR at bulk scale); the user may also lack permission to reassign.\n3. Promise.all fires every update concurrently (load spike, pool exhaustion) and rejects on the first failure; some updates have already happened, but the client gets a 500 \"reassign failed\", so it retries and reassigns again.\n4. The response has no per-item results, so the UI cannot tell what happened.\n5. No idempotency for already-assigned tickets; no audit/notification consideration.\n\nCorrected design: validate {ids: non-empty array of positive ints, de-duplicated, max 500; assigneeId: an active member of the caller's org (or null if unassigning is allowed)}; load all tickets with one org-scoped query; classify each id: not_found (missing or other org), forbidden_state (closed tickets, if the rule says so), unchanged (already assigned to that user), reassignable; best-effort mode (tickets are independent) with updates in one transaction or chunks, scoped by org in the UPDATE; respond 200 {summary: {ok, failed}, results: [{id, status}]}; 422 for envelope errors with codes ids_required/invalid_id/too_many/invalid_assignee (400 only for a body that is not an object); write audit entries and notifications through an outbox after commit.",
        "rubric": [
         {
          "id": "validation",
@@ -3307,14 +4246,14 @@
          "text": "Body: `{ \"ids\": [...] }`. First, validate the envelope: non-empty array of positive integers, de-duplicated, at most 500.",
          "question": "The body has 600 distinct ids. Response?",
          "options": [
-          "400 with code too_many, nothing processed",
+          "422 with code too_many, nothing processed",
           "200 processing the first 500",
           "413 Payload Too Large with no body, before reading any of the ids"
          ],
          "answerIndex": 0
         },
         {
-         "text": "A request-level 400 with a stable code tells the client to send smaller batches. With a valid envelope, load all requested rows in one owner-scoped query and classify each id.",
+         "text": "A request-level 422 with a stable code tells the client to send smaller batches. With a valid envelope, load all requested rows in one owner-scoped query and classify each id.",
          "question": "An id belongs to another tenant. Class?",
          "options": [
           "not_found",
@@ -3336,7 +4275,7 @@
        "id": "crud-lists/bulk-actions/bulk-endpoint/ticket-split-bulk-handler",
        "type": "code",
        "title": "Ticket: split the bulk archive handler",
-       "prompt": "**TECH-131 · Split the bulk archive handler (no behaviour change)**\n\n`bulkArchive` is one 60-line function that parses the body, classifies every task, counts the results and writes. Bulk delete and bulk reassign are next, and they need the same parsing and counting. Split the function so those parts can be reused and tested on their own.\n\n**Acceptance criteria**\n\n- Export `parseBulkBody(body)`. It returns `{ ok: true, ids, mode }` (ids de-duplicated, first occurrences kept; `mode` defaults to `'best-effort'`) or `{ ok: false, error }`, where `error` is exactly the error object the handler sends today (`{ code: 'ids_required' }`, `{ code: 'invalid_id' }`, `{ code: 'too_many', max: 100 }`, `{ code: 'invalid_mode' }`), checked in today's order.\n- Export `classifyTask(task, user)`. It returns `'not_found'`, `'unchanged'`, `'locked'` or `'archived'` with today's rules. `task` may be `null`.\n- Export `summarize(results)`. It returns `{ archived, unchanged, failed }`: `archived` and `unchanged` count results with that status, every other status counts as failed.\n- `bulkArchive` uses the three functions and responds exactly as it does now, with the same writes.\n- **Structural check:** the tests read the source of `bulkArchive` with `String(bulkArchive)`. It must call `parseBulkBody(`, `classifyTask(` and `summarize(`, and it must have at most 25 lines of code (blank lines and comment-only lines are not counted) with no line longer than 140 characters. It has about 60 now.\n\n*(Simulation: `req` is a plain object `{ method, params, query, body, user }`. `res` is a recorder from the tests: `statusCode` starts at 200; `status(code)`, `json(body)`, `set(name, value)` and `end()` record and return `res`.)*\n\n*(The fake `repo` has `get(id)`, which returns the task or `null`, and `update(id, fields)`.)*",
+       "prompt": "**TECH-131 · Split the bulk archive handler (no behaviour change)**\n\n`bulkArchive` is one 60-line function that parses the body, classifies every task, counts the results and writes. Bulk delete and bulk reassign are next, and they need the same parsing and counting. Split the function so those parts can be reused and tested on their own.\n\n**Acceptance criteria**\n\n- Export `parseBulkBody(body)`. It returns `{ ok: true, ids, mode }` (ids de-duplicated, first occurrences kept; `mode` defaults to `'best-effort'`) or `{ ok: false, error }`, where `error` is exactly the error object the handler sends today (`{ code: 'ids_required' }`, `{ code: 'invalid_id' }`, `{ code: 'too_many', max: 100 }`, `{ code: 'invalid_mode' }`), checked in today's order.\n- Export `classifyTask(task, user)`. It returns `'not_found'`, `'unchanged'`, `'locked'` or `'archived'` with today's rules. `task` may be `null`.\n- Export `summarize(results)`. It returns `{ archived, unchanged, failed }`: `archived` and `unchanged` count results with that status, every other status counts as failed.\n- `bulkArchive` uses the three functions and responds exactly as it does now, with the same writes.\n- **Structural check:** the tests read the source of `bulkArchive` with `String(bulkArchive)`. It must call `parseBulkBody(`, `classifyTask(` and `summarize(`, and it must have at most 25 lines of code (blank lines and comment-only lines are not counted) with no line longer than 140 characters. It has about 60 now.\n\n**House note:** this handler predates the [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions) and answers `400` for every envelope error, where the house uses `422` for an envelope that breaks a rule. Keep the 400s: a no-behaviour-change refactor does not change statuses. Moving to 422 is a contract change with its own ticket, because clients branch on the status.\n\n*(Simulation: `req` is a plain object `{ method, params, query, body, user }`. `res` is a recorder from the tests: `statusCode` starts at 200; `status(code)`, `json(body)`, `set(name, value)` and `end()` record and return `res`.)*\n\n*(The fake `repo` has `get(id)`, which returns the task or `null`, and `update(id, fields)`.)*",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
@@ -3555,6 +4494,40 @@
         "crud-validation"
        ],
        "tier": "core"
+      },
+      {
+       "id": "crud-lists/bulk-actions/bulk-endpoint/explain-bulk-endpoint",
+       "type": "written",
+       "title": "Explain: a bounded, authorised bulk endpoint",
+       "prompt": "In 2–3 sentences, explain what a bulk endpoint checks before it touches any item, how it loads and reports the items, and why another tenant's id is reported as `not_found`.",
+       "solution": "It validates the envelope first (non-empty, de-duplicated positive ids under a cap), answering 422 with a stable code. It loads every requested row with one owner-scoped query and answers 200 with a result per item and a summary; another tenant's id is not_found like a missing one, because a different answer would confirm the record exists.",
+       "rubric": [
+        {
+         "id": "envelope",
+         "label": "Envelope validated first, with a size cap and a request-level 422."
+        },
+        {
+         "id": "scoped-results",
+         "label": "One owner-scoped query, 200 with per-item results and a summary; unchanged counts as success."
+        },
+        {
+         "id": "not-found-why",
+         "label": "Why not_found for other tenants: any other status leaks that the id exists."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Envelope, scope, results."
+       ],
+       "explanation": "Bulk endpoints multiply every single-item rule by the number of ids, so the envelope cap and the owner scope matter even more than on single records.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/bulk-actions",
+        "authorization",
+        "http-semantics"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -3567,8 +4540,34 @@
     {
      "id": "inline-edit",
      "title": "Inline Editing",
-     "explanation": "\n## Editing a cell in place\n\nInline editing (click a cell, type, press Enter) makes list screens feel fast, and it is full of small state bugs. Model each editable cell as a tiny state machine:\n\n| mode | meaning | events it accepts |\n|---|---|---|\n| `view` | showing the stored value | `start` |\n| `editing` | an input with a `draft` | `input`, `commit`, `cancel` |\n| `saving` | request in flight; input read-only | `saved`, `failed` |\n| `error` | save failed; the draft is **kept** with a message | `input`, `commit`, `cancel` |\n\nKeyboard conventions: **Enter** commits, **Escape** cancels (restores the stored value), **Tab** commits and moves to the next cell. Committing an unchanged draft goes straight back to `view` without a request.\n\n### Worked example\n\n```js\nlet s = { mode: 'view', value: 'Ship', draft: null, error: null };\ns = cellReducer(s, { type: 'start' });                 // editing, draft 'Ship'\ns = cellReducer(s, { type: 'input', text: 'Ship v2' });\ns = cellReducer(s, { type: 'commit' });                // saving\ns = cellReducer(s, { type: 'failed', message: 'Title is locked' });\n// { mode: 'error', value: 'Ship', draft: 'Ship v2', error: 'Title is locked' }\n```\n\nLine by line: `start` copies the stored value into the draft. `commit` with a changed draft moves to `saving` (the component sends the request on entering that mode). A failure keeps the user's text and shows the message, so they can fix it or press Escape. Throwing the draft away on failure is the most user-hostile bug in inline editing.\n\n### Several edits to one row\n\nA user can edit the title, Tab to the status and change it before the first save returns. Sending both requests at once lets responses arrive out of order: the older response lands last and overwrites the newer value on screen. A **per-row save queue** fixes it: one request in flight per row; later edits wait and are **merged** into one follow-up patch.\n\n### Common mistakes\n\n- Dropping the draft when a save fails.\n- Sending a request for an unchanged value.\n- Concurrent saves for the same row, so an older response overwrites a newer edit.\n- Accepting `input` while `saving`, so the text changes underneath the request that is already sending it.\n",
+     "explanation": "\n## Editing a cell in place\n\nInline editing (click a cell, type, press Enter) makes list screens feel fast, and it is full of small state bugs. Model each editable cell as a tiny state machine:\n\n| mode | meaning | events it accepts |\n|---|---|---|\n| `view` | showing the stored value | `start` |\n| `editing` | an input with a `draft` | `input`, `commit`, `cancel` |\n| `saving` | request in flight; input read-only | `saved`, `failed` |\n| `error` | save failed; the draft is **kept** with a message | `input`, `commit`, `cancel` |\n\nKeyboard conventions: **Enter** commits, **Escape** cancels (restores the stored value), **Tab** commits and moves to the next cell. Committing an unchanged draft goes straight back to `view` without a request.\n\n### Worked example\n\n```js\nlet s = { mode: 'view', value: 'Ship', draft: null, error: null };\ns = cellReducer(s, { type: 'start' });                 // editing, draft 'Ship'\ns = cellReducer(s, { type: 'input', text: 'Ship v2' });\ns = cellReducer(s, { type: 'commit' });                // saving\ns = cellReducer(s, { type: 'failed', message: 'Title is locked' });\n// { mode: 'error', value: 'Ship', draft: 'Ship v2', error: 'Title is locked' }\n```\n\nLine by line: `start` copies the stored value into the draft. `commit` with a changed draft moves to `saving` (the component sends the request on entering that mode). A failure keeps the user's text and shows the message, so they can fix it or press Escape. Throwing the draft away on failure is the most user-hostile bug in inline editing.\n\n### Several edits to one row\n\nA user can edit the title, Tab to the status and change it before the first save returns. Sending both requests at once lets responses arrive out of order: the older response lands last and overwrites the newer value on screen. A **per-row save queue** fixes it: one request in flight per row; later edits wait and are **merged** into one follow-up patch.\n\n### When someone else saved first\n\nInline saves carry the row's version, as an ETag in `If-Match` (*Full-Stack CRUD*, [Caching & Idempotency](/lesson/fullstack-crud/api-patterns/caching-idempotency)) or as `version` in the body. A stale one comes back as **412** or **409** `version_conflict` ([House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions)). The cell then goes to `error` with the draft kept and a message such as \"Changed by Ana: now *Ship v3*\", offering to overwrite or discard. Never re-send automatically with the new version: that is a lost update with extra steps.\n\n### Common mistakes\n\n- Dropping the draft when a save fails.\n- Sending a request for an unchanged value.\n- Concurrent saves for the same row, so an older response overwrites a newer edit.\n- Accepting `input` while `saving`, so the text changes underneath the request that is already sending it.\n",
      "exercises": [
+      {
+       "id": "crud-lists/row-edits/inline-edit/retrieve-inline-412",
+       "type": "quiz",
+       "title": "Retrieve: An inline save loses the race",
+       "prompt": "An inline title save sends `If-Match: \"v7\"`. A colleague saved the same task a moment earlier, so the server answers **412**. What should the cell do?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Keep the draft, show the newer value, and let the user overwrite or discard",
+        "Re-send the same patch with the new ETag so the user's edit wins",
+        "Replace the draft with the colleague's value and close the editor",
+        "Show a generic \"Save failed\" and reload the whole list"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Whose edit should silently disappear?"
+       ],
+       "explanation": "412 means \"your copy is stale\". The user decides: their draft stays, and they see what changed. Re-sending with the new ETag throws away the colleague's save without anyone deciding, and dropping the draft or reloading throws away the user's typing.",
+       "skills": [
+        "crud-lists/row-edits",
+        "consistency",
+        "state-management"
+       ],
+       "retrieves": "fullstack-crud/api-patterns/etags-and-idempotency-keys",
+       "tier": "extra"
+      },
       {
        "id": "crud-lists/row-edits/inline-edit/quiz-escape",
        "type": "quiz",
@@ -3816,7 +4815,8 @@
         "crud-lists/row-edits",
         "reducers",
         "state-management"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "crud-lists/row-edits/inline-edit/spot-lost-draft",
@@ -3930,7 +4930,8 @@
         "crud-lists/row-edits",
         "data-transformation"
        ],
-       "reviewOf": "crud-lists/row-edits/inline-edit/row-saver"
+       "reviewOf": "crud-lists/row-edits/inline-edit/row-saver",
+       "tier": "core"
       },
       {
        "id": "crud-lists/row-edits/inline-edit/row-saver",
@@ -4089,13 +5090,83 @@
         "crud-lists/row-edits",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "crud-lists/row-edits/inline-edit/review-inline-commit",
+       "title": "Review: committing an inline edit",
+       "prompt": "This PR replaces the cell reducer with a direct save function for the task table. `setCell` re-renders the cell; `api.patch(rowId, patch)` resolves to the saved row or rejects with an error. Flag each problem and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Performance.** It saves even when the draft equals the stored value. An unchanged commit goes straight back to `view` without a request.\n- **Line 4 · Bug.** Each commit sends its own request, so two quick edits on one row are two requests in flight and the older response can land last, overwriting the newer value. Send through the per-row queue.\n- **Line 7 · Bug.** A failed save throws the user's draft away. Go to `error` and keep the draft, so the user can fix it, retry or cancel; for a version conflict, show the newer value too.\n\nThe reducer the PR removes existed for exactly these three rules: no request for an unchanged value, one request in flight per row, and a failure keeps the draft.",
+       "tier": "core",
+       "type": "review",
+       "code": "export async function commitCell(cell, api, setCell) {\n  setCell({ ...cell, mode: 'saving' });\n  try {\n    const saved = await api.patch(cell.rowId, { [cell.field]: cell.draft });\n    setCell({ mode: 'view', value: saved[cell.field], draft: null, error: null });\n  } catch (error) {\n    setCell({ mode: 'view', value: cell.value, draft: null, error: error.message });\n  }\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "performance",
+         "note": "It saves even when the draft equals the stored value. An unchanged commit goes straight back to `view` without a request."
+        },
+        {
+         "from": 4,
+         "to": 4,
+         "category": "bug",
+         "note": "Each commit sends its own request, so two quick edits on one row are two requests in flight and the older response can land last, overwriting the newer value. Send through the per-row queue."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "A failed save throws the user's draft away. Go to `error` and keep the draft, so the user can fix it, retry or cancel; for a version conflict, show the newer value too."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "crud-lists/row-edits",
+        "state-management",
+        "code-reading"
+       ]
+      },
+      {
+       "id": "crud-lists/row-edits/inline-edit/explain-inline-edit",
+       "type": "written",
+       "title": "Explain: safe inline edits",
+       "prompt": "In 2–3 sentences, explain how an inline-editable cell handles a failed save, and why saves for one row go through a queue.",
+       "solution": "The cell is a small state machine: a failed save moves it to error with the draft kept, and an unchanged commit sends nothing. Saves for one row go through a queue with one request in flight and later edits merged, because two concurrent requests can answer out of order and an older value would overwrite a newer one.",
+       "rubric": [
+        {
+         "id": "keep-draft",
+         "label": "A failure keeps the draft (error mode); an unchanged commit sends no request."
+        },
+        {
+         "id": "queue-why",
+         "label": "One request in flight per row, later edits merged, because out-of-order responses overwrite newer values."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What happens on failure, and what goes wrong with two requests at once?"
+       ],
+       "explanation": "Inline editing feels fast only when it never loses typing and never flickers back to an older value.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/row-edits",
+        "state-management",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
     {
      "id": "undo-delete",
      "title": "Undoable Deletes",
-     "explanation": "\n## \"Task deleted · Undo\"\n\nA confirmation dialog on every delete slows people down, and they click through it anyway. The friendlier pattern is to **delete immediately and offer Undo** for a few seconds. There are two ways to build it, and they behave differently.\n\n**A. Deferred delete (client-side).** Hide the row at once and schedule the real `DELETE` for 5 seconds later; Undo cancels the timer. Simple, and no server changes are needed. But other tabs and devices still see the row for 5 seconds, and if the tab closes before the timer fires, the pending deletes must be **flushed** when the page is hidden (listen for `visibilitychange` to `hidden` as well as `pagehide`, because mobile browsers may never fire `pagehide`), using `fetch(..., { method: 'DELETE', keepalive: true })`, or they are lost. (`navigator.sendBeacon` can only POST, so it needs a POST-based delete endpoint; keepalive bodies are limited to about 64 KiB.)\n\n**B. Soft delete (server-side).** `DELETE` sets `deleted_at` immediately; lists exclude deleted rows; Undo calls `POST /tasks/:id/restore` within a **restore window**; a job purges rows whose window has passed. Every device agrees at once, and a \"Trash\" view comes for free. (*Data Access Layers* covers soft-delete scopes, the trash TTL and purging in repositories. This lesson covers the undo flow around them and the owner-scoped, race-safe restore write.)\n\n### Worked example: a deferred-delete queue\n\n```js\nconst queue = makeUndoQueue({ delayMs: 5000, schedule, cancel, commit });\nqueue.remove(7);     // row 7 hidden, commit(7) scheduled in 5 s\nqueue.undo(7);       // timer cancelled, row 7 visible again → true\nqueue.remove(8);\nqueue.flush();       // page is closing: commit(8) now, cancel its timer\n```\n\nLine by line: `schedule` and `cancel` are injected (in the browser, `setTimeout`/`clearTimeout`), which makes the queue testable without waiting. `undo` only works while the delete is still pending. `flush` commits everything pending at once and cancels the timers, so nothing commits twice.\n\n### Common mistakes\n\n- An Undo that \"restores\" a row the server already deleted, because the queue forgot the commit had happened.\n- No flush on page close, so deferred deletes silently never happen.\n- Soft-deleted rows still appearing in counts, search or unique-name checks.\n- A restore endpoint that ignores ownership, or that works forever.\n",
+     "explanation": "\n## \"Task deleted · Undo\"\n\nA confirmation dialog on every delete slows people down, and they click through it anyway. The friendlier pattern is to **delete immediately and offer Undo** for a few seconds. There are two ways to build it, and they behave differently.\n\n**A. Deferred delete (client-side).** Hide the row at once and schedule the real `DELETE` for 5 seconds later; Undo cancels the timer. Simple, and no server changes are needed. But other tabs and devices still see the row for 5 seconds, and if the tab closes before the timer fires, the pending deletes must be **flushed** when the page is hidden (listen for `visibilitychange` to `hidden` as well as `pagehide`, because mobile browsers may never fire `pagehide`), using `fetch(..., { method: 'DELETE', keepalive: true })`, or they are lost. (`navigator.sendBeacon` can only POST, so it needs a POST-based delete endpoint; keepalive bodies are limited to about 64 KiB.)\n\n**B. Soft delete (server-side).** `DELETE` sets `deleted_at` immediately; lists exclude deleted rows; Undo calls `POST /tasks/:id/restore` within a **restore window**; a job purges rows whose window has passed. Every device agrees at once, and a \"Trash\" view comes for free. (*Data Access Layers* covers soft-delete scopes, the trash TTL and purging in repositories. This lesson covers the undo flow around them and the owner-scoped, race-safe restore write.)\n\n### Worked example: a deferred-delete queue\n\n```js\nconst queue = makeUndoQueue({ delayMs: 5000, schedule, cancel, commit });\nqueue.remove(7);     // row 7 hidden, commit(7) scheduled in 5 s\nqueue.undo(7);       // timer cancelled, row 7 visible again → true\nqueue.remove(8);\nqueue.flush();       // page is closing: commit(8) now, cancel its timer\n```\n\nLine by line: `schedule` and `cancel` are injected (in the browser, `setTimeout`/`clearTimeout`), which makes the queue testable without waiting. `undo` only works while the delete is still pending. `flush` commits everything pending at once and cancels the timers, so nothing commits twice.\n\n### Common mistakes\n\n- An Undo that \"restores\" a row the server already deleted, because the queue forgot the commit had happened.\n- No flush on page close, so deferred deletes silently never happen.\n- Soft-deleted rows still appearing in counts, search or unique-name checks.\n- A restore endpoint that ignores ownership, or that works forever.\n\n**House note:** `POST /tasks/:id/restore` is an action endpoint, so it follows the [House API Conventions](/lesson/crud-updates/patch-semantics/house-conventions): restoring a task that is already live is a 200 (a retry), a task that is missing or not yours is a 404, and a restore after the window is a 409 with a stable code.\n",
      "exercises": [
       {
        "id": "crud-lists/row-edits/undo-delete/quiz-which-undo",
@@ -4247,12 +5318,12 @@
        "id": "crud-lists/row-edits/undo-delete/restore-response",
        "type": "code",
        "title": "Restore outcome → HTTP response",
-       "prompt": "Export `restoreResponse(result)`. Map the result of a restore attempt to `{ status, body }`: `{ ok: true }` → `200` with body `{ restored: true }`; `not_found` → `404`; `not_deleted` and `expired` → `409`. Error bodies are `{ error: { code } }` with the error string as the code. (The window check itself is practised in *Data Access Layers*.)",
+       "prompt": "Export `restoreResponse(result)`. Map the result of a restore attempt to `{ status, body }` by the house conventions: `{ ok: true }` → `200` with body `{ restored: true }`; `not_deleted` → also `200` with `{ restored: true }` (a retried restore that already took effect); `not_found` → `404`; `expired` → `409`. Error bodies are `{ error: { code } }` with the error string as the code; any other error → `500` with `{ error: { code: \"internal\" } }`. (The window check itself is practised in *Data Access Layers*.)",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
        "starter": "export function restoreResponse(result) {\n  // your code here\n}\n",
-       "solution": "export function restoreResponse(result) {\n  if (result.ok) return { status: 200, body: { restored: true } };\n  const status = result.error === 'not_found' ? 404 : 409;\n  return { status, body: { error: { code: result.error } } };\n}",
+       "solution": "export function restoreResponse(result) {\n  if (result.ok || result.error === 'not_deleted') return { status: 200, body: { restored: true } };\n  if (result.error === 'not_found') return { status: 404, body: { error: { code: 'not_found' } } };\n  if (result.error === 'expired') return { status: 409, body: { error: { code: 'expired' } } };\n  return { status: 500, body: { error: { code: 'internal' } } };\n}",
        "tests": [
         {
          "name": "restoreResponse({\"ok\":true}) → {\"status\":200,\"body\":{\"restored\":true}} (inputs frozen)",
@@ -4284,22 +5355,32 @@
          "code": "\n      assert.equal(typeof mod.restoreResponse, 'function', 'export a function named restoreResponse');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"ok\":false,\"error\":\"expired\"}]);\n      let got;\n      try { got = mod.restoreResponse(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('restoreResponse must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"status\":409,\"body\":{\"error\":{\"code\":\"expired\"}}});\n    "
         },
         {
-         "name": "restoreResponse({\"ok\":false,\"error\":\"not_deleted\"}) → {\"status\":409,\"body\":{\"error\":{\"code\":\"not_deleted\"}}} (inputs frozen)",
+         "name": "restoreResponse({\"ok\":false,\"error\":\"not_deleted\"}) → {\"status\":200,\"body\":{\"restored\":true}} (inputs frozen)",
          "input": [
           {
            "ok": false,
            "error": "not_deleted"
           }
          ],
-         "code": "\n      assert.equal(typeof mod.restoreResponse, 'function', 'export a function named restoreResponse');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"ok\":false,\"error\":\"not_deleted\"}]);\n      let got;\n      try { got = mod.restoreResponse(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('restoreResponse must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"status\":409,\"body\":{\"error\":{\"code\":\"not_deleted\"}}});\n    "
+         "code": "\n      assert.equal(typeof mod.restoreResponse, 'function', 'export a function named restoreResponse');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"ok\":false,\"error\":\"not_deleted\"}]);\n      let got;\n      try { got = mod.restoreResponse(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('restoreResponse must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"status\":200,\"body\":{\"restored\":true}});\n    "
+        },
+        {
+         "name": "restoreResponse({\"ok\":false,\"error\":\"disk_full\"}) → {\"status\":500,\"body\":{\"error\":{\"code\":\"internal\"}}} (inputs frozen)",
+         "input": [
+          {
+           "ok": false,
+           "error": "disk_full"
+          }
+         ],
+         "code": "\n      assert.equal(typeof mod.restoreResponse, 'function', 'export a function named restoreResponse');\n      const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\n      const args = freeze([{\"ok\":false,\"error\":\"disk_full\"}]);\n      let got;\n      try { got = mod.restoreResponse(...args); }\n      catch (error) {\n        if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) assert.fail('restoreResponse must not modify its inputs (' + error.message + ')');\n        throw error;\n      }\n      assert.deepStrictEqual(got, {\"status\":500,\"body\":{\"error\":{\"code\":\"internal\"}}});\n    "
         }
        ],
        "hints": [
-        "Only one failure is a missing resource; the others conflict with the current state of the row.",
-        "Return the success response first. For failures, compute the status from `result.error` and put the same string into the body as the code.",
-        "Shape: `const status = result.error === 'not_found' ? 404 : 409; return { status, body: { error: { code: result.error } } };`."
+        "A restore is an action: if the task is already live, the action already took effect.",
+        "One branch per known result, in the order of the prompt, and a final 500 for anything unexpected.",
+        "Shape: `if (result.ok || result.error === 'not_deleted') return { status: 200, body: { restored: true } };` then the 404, the 409 and the 500."
        ],
-       "explanation": "A task of another tenant and a missing task both answer 404, so restores cannot be used to probe ids. \"Already restored\" and \"too late\" are conflicts with current state, and the stable code lets the UI show the right message (\"This task was already restored\" or \"The undo window has passed\").",
+       "explanation": "Restore is an action endpoint, so the house rule for actions applies: a retry that finds the task already live answers 200, which keeps a double-clicked Undo harmless. A task of another tenant and a missing task both answer 404, so restores cannot be used to probe ids. \"Too late\" is a conflict with the current state (409 with a stable code, so the UI can say \"The undo window has passed\"), and an outcome nobody planned is a plain 500.",
        "skills": [
         "crud-lists/row-edits",
         "http-semantics"
@@ -4332,6 +5413,10 @@
         {
          "name": "the write is owner-scoped",
          "code": "assert.equal(typeof mod.restoreTask, 'function', 'export a function named restoreTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, deleted_at INTEGER); INSERT INTO tasks(id, owner_id, title, deleted_at) VALUES (1,1,'Ship',NULL),(2,1,'Old',1000),(3,1,'Recent',9000),(4,2,'Theirs',9500);\"); const orig = db.prepare.bind(db); let fired = false; db.prepare = (sql) => { if (/^\\s*UPDATE/i.test(sql) && !fired) { fired = true; orig('UPDATE tasks SET owner_id = 2 WHERE id = 3').run(); } return orig(sql); }; const out = mod.restoreTask(db, 3, 1, 10000, 5000); assert.equal(out.ok, false); assert.equal(db.prepare('SELECT deleted_at FROM tasks WHERE id = 3').get().deleted_at, 9000);"
+        },
+        {
+         "name": "the window edge is still inside the window",
+         "code": "assert.equal(typeof mod.restoreTask, 'function', 'export a function named restoreTask'); process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON'); const plain = (v) => JSON.parse(JSON.stringify(v)); db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, deleted_at INTEGER); INSERT INTO tasks(id, owner_id, title, deleted_at) VALUES (1,1,'Ship',NULL),(2,1,'Old',1000),(3,1,'Recent',9000),(4,2,'Theirs',9500);\"); assert.equal(mod.purgeExpired(db, 14000, 5000), 1, 'a row deleted exactly one window ago is not purged yet'); assert.deepStrictEqual(mod.restoreTask(db, 3, 1, 14000, 5000), { ok: true }); assert.equal(db.prepare('SELECT deleted_at FROM tasks WHERE id = 3').get().deleted_at, null);"
         },
         {
          "name": "purge removes only expired rows",
@@ -4480,12 +5565,12 @@
        "id": "crud-lists/row-edits/undo-delete/ticket-review-undo-delete",
        "type": "code",
        "title": "Ticket: review the undo PR, then fix it",
-       "prompt": "**PR #402 · \"Undo for deleted tasks\"** is assigned to you for review. The starter is the PR branch: everything above the marker comment is on main and works; `restoreTask`, `purgeExpired` and `undoableCount` are new.\n\nThe team's rules for this feature (from the design note):\n\n1. **One 404 for everything the caller may not see.** A missing task and a task of another organisation get the same `404` `{ error: { code: 'not_found' } }`. Never a 403: it would confirm that the id exists.\n2. **Restore only inside the window.** A task can be restored while `now - deletedAt <= UNDO_WINDOW_MS`. After that the response is `410` `{ error: { code: 'undo_expired' } }` and the task stays deleted.\n3. **Restore is safe to retry.** Restoring a task that is not deleted responds `200` with the task, like the first successful call.\n4. **The purge removes only what can no longer be restored**: rows with `now - deletedAt > UNDO_WINDOW_MS`. It returns how many rows it removed.\n5. **Every read is scoped to the caller's organisation**, counts included.\n\n**Your task:** review the three new functions against the five rules, then fix every violation you find. The code on main must keep working.",
+       "prompt": "**PR #402 · \"Undo for deleted tasks\"** is assigned to you for review. The starter is the PR branch: everything above the marker comment is on main and works; `restoreTask`, `purgeExpired` and `undoableCount` are new.\n\nThe team's rules for this feature (from the design note):\n\n1. **One 404 for everything the caller may not see.** A missing task and a task of another organisation get the same `404` `{ error: { code: 'not_found' } }`. Never a 403: it would confirm that the id exists.\n2. **Restore only inside the window.** A task can be restored while `now - deletedAt <= UNDO_WINDOW_MS`. After that the response is `409` `{ error: { code: 'undo_expired' } }` and the task stays deleted.\n3. **Restore is safe to retry.** Restoring a task that is not deleted responds `200` with the task, like the first successful call.\n4. **The purge removes only what can no longer be restored**: rows with `now - deletedAt > UNDO_WINDOW_MS`. It returns how many rows it removed.\n5. **Every read is scoped to the caller's organisation**, counts included.\n\n**Your task:** review the three new functions against the five rules, then fix every violation you find. The code on main must keep working.",
        "difficulty": 2,
        "xp": 20,
        "language": "js",
        "starter": "// tasks/softDelete.js: delete with a server-side undo window.\n// A deleted task keeps its row, with deletedAt set (milliseconds). It can be restored for UNDO_WINDOW_MS;\n// after that the nightly purge removes the row for good. 'store' is a Map of id -> task.\n\nexport const UNDO_WINDOW_MS = 30000;\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\n// A task the caller may see: it exists and belongs to the caller's organisation.\nconst visibleTo = (task, user) => Boolean(task) && task.orgId === user.orgId;\nconst publicTask = (task) => ({ id: task.id, title: task.title, done: task.done });\n\n// GET /tasks: the live tasks of the caller's organisation, by id.\nexport function listTasks(store, user) {\n  const items = [...store.values()]\n    .filter((task) => visibleTo(task, user) && task.deletedAt === null)\n    .sort((a, b) => a.id - b.id)\n    .map(publicTask);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// GET /tasks/:id. A deleted task and another organisation's task look the same: 404.\nexport function getTask(store, user, id) {\n  const task = store.get(id);\n  if (!visibleTo(task, user) || task.deletedAt !== null) return notFound;\n  return { status: 200, body: publicTask(task) };\n}\n\n// DELETE /tasks/:id. The response tells the client until when Undo can be offered.\nexport function deleteTask(store, user, id, now) {\n  const task = store.get(id);\n  if (!visibleTo(task, user) || task.deletedAt !== null) return notFound;\n  store.set(id, { ...task, deletedAt: now, deletedBy: user.id });\n  return { status: 200, body: { deleted: true, undoUntil: now + UNDO_WINDOW_MS } };\n}\n\n// ---- added in PR #402: \"Undo for deleted tasks\" ----\n\n// POST /tasks/:id/restore\nexport function restoreTask(store, user, id, now) {\n  const task = store.get(id);\n  if (!task) return notFound;\n  if (task.orgId !== user.orgId) return { status: 403, body: { error: { code: 'forbidden' } } };\n  store.set(id, { ...task, deletedAt: null, deletedBy: null });\n  return { status: 200, body: publicTask(task) };\n}\n\n// Nightly job: remove the rows whose undo window has passed. Returns how many rows it removed.\nexport function purgeExpired(store, now) {\n  let removed = 0;\n  for (const [id, task] of store) {\n    if (task.deletedAt !== null && now - task.deletedAt >= 0) {\n      store.delete(id);\n      removed++;\n    }\n  }\n  return removed;\n}\n\n// How many deleted tasks the caller can still restore (the \"Recently deleted\" badge).\nexport function undoableCount(store, user, now) {\n  return [...store.values()]\n    .filter((task) => task.deletedAt !== null && now - task.deletedAt <= UNDO_WINDOW_MS)\n    .length;\n}\n",
-       "solution": "// tasks/softDelete.js: delete with a server-side undo window.\n// A deleted task keeps its row, with deletedAt set (milliseconds). It can be restored for UNDO_WINDOW_MS;\n// after that the nightly purge removes the row for good. 'store' is a Map of id -> task.\n\nexport const UNDO_WINDOW_MS = 30000;\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\n// A task the caller may see: it exists and belongs to the caller's organisation.\nconst visibleTo = (task, user) => Boolean(task) && task.orgId === user.orgId;\nconst publicTask = (task) => ({ id: task.id, title: task.title, done: task.done });\n\n// GET /tasks: the live tasks of the caller's organisation, by id.\nexport function listTasks(store, user) {\n  const items = [...store.values()]\n    .filter((task) => visibleTo(task, user) && task.deletedAt === null)\n    .sort((a, b) => a.id - b.id)\n    .map(publicTask);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// GET /tasks/:id. A deleted task and another organisation's task look the same: 404.\nexport function getTask(store, user, id) {\n  const task = store.get(id);\n  if (!visibleTo(task, user) || task.deletedAt !== null) return notFound;\n  return { status: 200, body: publicTask(task) };\n}\n\n// DELETE /tasks/:id. The response tells the client until when Undo can be offered.\nexport function deleteTask(store, user, id, now) {\n  const task = store.get(id);\n  if (!visibleTo(task, user) || task.deletedAt !== null) return notFound;\n  store.set(id, { ...task, deletedAt: now, deletedBy: user.id });\n  return { status: 200, body: { deleted: true, undoUntil: now + UNDO_WINDOW_MS } };\n}\n\n// ---- added in PR #402: \"Undo for deleted tasks\" ----\n\n// POST /tasks/:id/restore\nexport function restoreTask(store, user, id, now) {\n  const task = store.get(id);\n  if (!visibleTo(task, user)) return notFound;\n  if (task.deletedAt === null) return { status: 200, body: publicTask(task) };\n  if (now - task.deletedAt > UNDO_WINDOW_MS) return { status: 410, body: { error: { code: 'undo_expired' } } };\n  store.set(id, { ...task, deletedAt: null, deletedBy: null });\n  return { status: 200, body: publicTask(task) };\n}\n\n// Nightly job: remove the rows whose undo window has passed. Returns how many rows it removed.\nexport function purgeExpired(store, now) {\n  let removed = 0;\n  for (const [id, task] of store) {\n    if (task.deletedAt !== null && now - task.deletedAt > UNDO_WINDOW_MS) {\n      store.delete(id);\n      removed++;\n    }\n  }\n  return removed;\n}\n\n// How many deleted tasks the caller can still restore (the \"Recently deleted\" badge).\nexport function undoableCount(store, user, now) {\n  return [...store.values()]\n    .filter((task) => visibleTo(task, user) && task.deletedAt !== null && now - task.deletedAt <= UNDO_WINDOW_MS)\n    .length;\n}\n",
+       "solution": "// tasks/softDelete.js: delete with a server-side undo window.\n// A deleted task keeps its row, with deletedAt set (milliseconds). It can be restored for UNDO_WINDOW_MS;\n// after that the nightly purge removes the row for good. 'store' is a Map of id -> task.\n\nexport const UNDO_WINDOW_MS = 30000;\n\nconst notFound = { status: 404, body: { error: { code: 'not_found' } } };\n// A task the caller may see: it exists and belongs to the caller's organisation.\nconst visibleTo = (task, user) => Boolean(task) && task.orgId === user.orgId;\nconst publicTask = (task) => ({ id: task.id, title: task.title, done: task.done });\n\n// GET /tasks: the live tasks of the caller's organisation, by id.\nexport function listTasks(store, user) {\n  const items = [...store.values()]\n    .filter((task) => visibleTo(task, user) && task.deletedAt === null)\n    .sort((a, b) => a.id - b.id)\n    .map(publicTask);\n  return { status: 200, body: { items, total: items.length } };\n}\n\n// GET /tasks/:id. A deleted task and another organisation's task look the same: 404.\nexport function getTask(store, user, id) {\n  const task = store.get(id);\n  if (!visibleTo(task, user) || task.deletedAt !== null) return notFound;\n  return { status: 200, body: publicTask(task) };\n}\n\n// DELETE /tasks/:id. The response tells the client until when Undo can be offered.\nexport function deleteTask(store, user, id, now) {\n  const task = store.get(id);\n  if (!visibleTo(task, user) || task.deletedAt !== null) return notFound;\n  store.set(id, { ...task, deletedAt: now, deletedBy: user.id });\n  return { status: 200, body: { deleted: true, undoUntil: now + UNDO_WINDOW_MS } };\n}\n\n// ---- added in PR #402: \"Undo for deleted tasks\" ----\n\n// POST /tasks/:id/restore\nexport function restoreTask(store, user, id, now) {\n  const task = store.get(id);\n  if (!visibleTo(task, user)) return notFound;\n  if (task.deletedAt === null) return { status: 200, body: publicTask(task) };\n  if (now - task.deletedAt > UNDO_WINDOW_MS) return { status: 409, body: { error: { code: 'undo_expired' } } };\n  store.set(id, { ...task, deletedAt: null, deletedBy: null });\n  return { status: 200, body: publicTask(task) };\n}\n\n// Nightly job: remove the rows whose undo window has passed. Returns how many rows it removed.\nexport function purgeExpired(store, now) {\n  let removed = 0;\n  for (const [id, task] of store) {\n    if (task.deletedAt !== null && now - task.deletedAt > UNDO_WINDOW_MS) {\n      store.delete(id);\n      removed++;\n    }\n  }\n  return removed;\n}\n\n// How many deleted tasks the caller can still restore (the \"Recently deleted\" badge).\nexport function undoableCount(store, user, now) {\n  return [...store.values()]\n    .filter((task) => visibleTo(task, user) && task.deletedAt !== null && now - task.deletedAt <= UNDO_WINDOW_MS)\n    .length;\n}\n",
        "tests": [
         {
          "name": "existing: delete hides the task and answers with the undo deadline",
@@ -4501,7 +5586,7 @@
         },
         {
          "name": "rule 2: after the window the restore is refused",
-         "code": "assert.equal(typeof mod.restoreTask, 'function', 'export a function named restoreTask'); const T0 = 1000000; const W = 30000; const task = (id, orgId, title) => [id, { id, orgId, title, done: false, deletedAt: null, deletedBy: null }]; const store = new Map([task(1, 1, 'Write spec'), task(2, 1, 'Fix login'), task(3, 2, 'Other org')]); const ana = { id: 10, orgId: 1 }; const eve = { id: 20, orgId: 2 }; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; mod.deleteTask(store, ana, 1, T0); const res = mod.restoreTask(store, ana, 1, T0 + W + 1); assert.deepStrictEqual(res, { status: 410, body: { error: { code: 'undo_expired' } } }); assert.equal(store.get(1).deletedAt, T0); assert.deepStrictEqual(mod.getTask(store, ana, 1), NOT_FOUND);"
+         "code": "assert.equal(typeof mod.restoreTask, 'function', 'export a function named restoreTask'); const T0 = 1000000; const W = 30000; const task = (id, orgId, title) => [id, { id, orgId, title, done: false, deletedAt: null, deletedBy: null }]; const store = new Map([task(1, 1, 'Write spec'), task(2, 1, 'Fix login'), task(3, 2, 'Other org')]); const ana = { id: 10, orgId: 1 }; const eve = { id: 20, orgId: 2 }; const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }; mod.deleteTask(store, ana, 1, T0); const res = mod.restoreTask(store, ana, 1, T0 + W + 1); assert.deepStrictEqual(res, { status: 409, body: { error: { code: 'undo_expired' } } }); assert.equal(store.get(1).deletedAt, T0); assert.deepStrictEqual(mod.getTask(store, ana, 1), NOT_FOUND);"
         },
         {
          "name": "rule 3: restoring a live task is a successful no-op",
@@ -4519,7 +5604,7 @@
        "hints": [
         "Take the rules one at a time and read each new function against them. Compare the new code with the functions on main: `getTask` and `deleteTask` already show how this module decides what a caller may see and how it answers when they may not.",
         "`restoreTask` needs three decisions in this order: may the caller see the task (reuse `visibleTo`), is it deleted at all, and is it still inside the window. `purgeExpired` and `undoableCount` each have one condition to correct; write both window comparisons next to rule 2 and rule 4 and check the boundary value `now - deletedAt === UNDO_WINDOW_MS`.",
-        "Shape of the fixed restore: `if (!visibleTo(task, user)) return notFound;` then `if (task.deletedAt === null) return <200 with the task>;` then `if (now - task.deletedAt > UNDO_WINDOW_MS) return <410 undo_expired>;` and only then the `store.set`. The purge uses the same `>` comparison; the count adds `visibleTo(task, user) &&`."
+        "Shape of the fixed restore: `if (!visibleTo(task, user)) return notFound;` then `if (task.deletedAt === null) return <200 with the task>;` then `if (now - task.deletedAt > UNDO_WINDOW_MS) return <409 undo_expired>;` and only then the `store.set`. The purge uses the same `>` comparison; the count adds `visibleTo(task, user) &&`."
        ],
        "explanation": "The PR broke four of the five rules. `restoreTask` answered 403 for another organisation's task, which tells the caller that the id exists, and it never looked at the window, so a task could be restored long after the client stopped offering Undo. `purgeExpired` compared with `>= 0`, which removes every deleted row the moment the job runs, including rows the user can still restore. `undoableCount` counted every organisation's deleted tasks. Rule 3 already held, and the tests keep it that way. The fix reuses `visibleTo` and the same window comparison everywhere. The most common partial fix corrects `restoreTask` and stops: the purge still deletes restorable rows, which only shows up when the nightly job runs inside someone's undo window.",
        "format": "ticket",
@@ -4527,6 +5612,35 @@
         "crud-lists/row-edits",
         "authorization",
         "idempotency"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "crud-lists/row-edits/undo-delete/explain-undo-delete",
+       "type": "written",
+       "title": "Explain: undo instead of confirm",
+       "prompt": "In 2–3 sentences, explain why a list deletes immediately and offers Undo, and what a server-side restore must check.",
+       "solution": "A confirmation on every delete slows people down and gets clicked through anyway, so the list deletes at once and offers Undo. With a server-side soft delete every device hides the row immediately, and the restore re-checks in its UPDATE that the row is the caller's, still deleted and inside the window, so it cannot race the purge.",
+       "rubric": [
+        {
+         "id": "undo-over-confirm",
+         "label": "Delete immediately with Undo, because dialogs are friction that users click through."
+        },
+        {
+         "id": "conditional-restore",
+         "label": "The restore write re-checks owner, still deleted and the window, so it cannot cross owners or race the purge."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Why not a dialog, and what does the restore's UPDATE check?"
+       ],
+       "explanation": "Undo is friendlier than confirmation only when the server makes it correct for every device and every race.",
+       "xp": 20,
+       "skills": [
+        "crud-lists/row-edits",
+        "data-integrity"
        ],
        "tier": "core"
       }
@@ -4582,7 +5696,7 @@
        "hints": [],
        "explanation": "A request-level error code would make clients treat the successful items as failures.",
        "type": "flashcard",
-       "back": "`200` with per-item results and a summary. Request-level errors (bad envelope, too many items) are `400`.",
+       "back": "`200` with per-item results and a summary. Request-level errors (bad envelope, too many items) are `422` with a stable code; a body that is not an object is `400`.",
        "skills": [
         "crud-lists/practice-lab",
         "http-semantics"
@@ -4805,75 +5919,6 @@
        "mode": "code",
        "skills": [
         "crud-lists/practice-lab"
-       ]
-      },
-      {
-       "id": "crud-lists/practice-lab/fill-in/fill-lab-bulk-codes",
-       "title": "Bulk envelope errors",
-       "prompt": "Fill in the status codes.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Request-level errors versus item-level results."
-       ],
-       "explanation": "Envelope problems are request-level 400s (some APIs use 413 or 422 for the cap); item failures inside a processed request still give 200 with per-item results.",
-       "type": "fill",
-       "template": "Body has no ids array: ___\nBody has 600 ids, the cap is 500: ___\nBest-effort run, 3 of 50 items locked: ___",
-       "blanks": [
-        [
-         "400",
-         "422"
-        ],
-        [
-         "400",
-         "413",
-         "422"
-        ],
-        [
-         "200"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "crud-lists/practice-lab",
-        "http-semantics"
-       ]
-      },
-      {
-       "id": "crud-lists/practice-lab/fill-in/fill-lab-cell",
-       "title": "Cell transitions",
-       "prompt": "Complete the cell state machine.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "A failure never throws away what the user typed."
-       ],
-       "explanation": "Escape and no-op commits return to view without a request; failures keep the draft in the error mode.",
-       "type": "fill",
-       "template": "Escape while editing → mode ___\nCommit with an unchanged draft → mode ___\nSave failed → mode ___, draft is ___",
-       "blanks": [
-        [
-         "view"
-        ],
-        [
-         "view"
-        ],
-        [
-         "error"
-        ],
-        [
-         "kept",
-         "preserved",
-         "unchanged",
-         "kept as typed",
-         "retained",
-         "kept intact"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "crud-lists/practice-lab",
-        "state-management"
        ]
       },
       {

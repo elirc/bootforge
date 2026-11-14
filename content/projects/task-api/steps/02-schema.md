@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. Invariants live in the schema (NOT NULL, CHECK, UNIQUE, foreign keys) so the database rejects bad data whichever code path writes it. [Schema & Constraints](/lesson/project-task-api/persistence/schema)
+2. Migrations are ordered, recorded and applied once; an applied migration is never edited, a new one is added. [Migrations and seeding](/lesson/data-access/transactions-lifecycle/migrations-seeding)
+3. Primary keys, foreign keys, NOT NULL, UNIQUE and CHECK constraints are the last defence against bad data and races. [CREATE TABLE: Keys, Defaults, Types](/lesson/sql-data/mutations-and-modeling/schema-design)
+
 ## Goal
 
 Give the app a database schema, and a way to change that schema later without losing data. You write

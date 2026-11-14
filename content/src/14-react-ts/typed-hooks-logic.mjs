@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx } from './_shared.mjs';
 
 export default lesson(
   'typed-hooks-logic',
-  'Custom-Hook Logic as Pure Functions',
+  'Custom-Hook Logic Outside the Hook',
   `
-${TS_CONVENTION}
-
 ## The hook is a wrapper; the logic is a function
 
 A custom hook like \`useCounter\` is 90% plain logic and 10% React wiring. We extract the 90% and type it:
@@ -56,7 +54,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       options: [
         'React forbids plain helper functions inside a hook body, so logic must live outside',
         'The logic becomes a pure function you can test with plain asserts',
-        'It avoids re-renders',
+        'It avoids re-renders, since a hook that calls helpers re-runs less often',
         'Hooks re-run their whole body each render, so inline logic would reset the count',
       ],
       answer: 1,
@@ -232,30 +230,6 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
           `,
           hint: 'Clamp the page exactly like getPageInfo, then slice(start, start + pageSize).',
           why: 'slice gracefully truncates past the end, so the short last page needs no special case. The duplication with getPageInfo is intentional in the drill — in a codebase, paginate would CALL getPageInfo so the two can never disagree.',
-          d: 2,
-        },
-        {
-          slug: 'showing-text',
-          fn: 'rangeText',
-          desc: `builds the "Showing X–Y of Z" label: \`rangeText(totalItems: number, pageSize: number, page: number)\` returns \`'Showing <start+1>-<end> of <total>'\` using the clamped window, or \`'No results'\` when totalItems is 0. (Plain hyphen between the numbers.)`,
-          cases: [
-            { args: [45, 10, 2], expect: 'Showing 11-20 of 45' },
-            { args: [45, 10, 5], expect: 'Showing 41-45 of 45' },
-            { args: [0, 10, 1], expect: 'No results' },
-            { args: [3, 10, 1], expect: 'Showing 1-3 of 3' },
-          ],
-          sol: code`
-            export function rangeText(totalItems: number, pageSize: number, page: number): string {
-              if (totalItems === 0) return 'No results';
-              const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-              const clamped = Math.min(totalPages, Math.max(1, page));
-              const start = (clamped - 1) * pageSize;
-              const end = Math.min(start + pageSize, totalItems);
-              return 'Showing ' + (start + 1) + '-' + end + ' of ' + totalItems;
-            }
-          `,
-          hint: 'Zero-items guard first; then the same window math; display is start+1 because humans count from 1.',
-          why: 'The `start + 1` is the classic zero-based-to-one-based display shift — slice indexes start at 0, humans start at 1. Deriving the label from the same math as the slice guarantees the text never contradicts the rows on screen.',
           d: 2,
         },
       ],
@@ -474,66 +448,6 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
           why: 'Clamp ORDER matters: upper bound first, then lower, so that near the end the window slides left but never below 1. Every pager with a sliding window (Google-style) runs exactly this arithmetic.',
           d: 2,
         },
-        {
-          slug: 'cycle-index',
-          fn: 'cycleIndex',
-          desc: 'moves a carousel/list index with wrap-around: `cycleIndex(current: number, delta: number, length: number)` returns `(current + delta) mod length`, correct for NEGATIVE results (JS % keeps the sign!). Length is at least 1. `cycleIndex(0, -1, 3)` → `2`.',
-          cases: [
-            { args: [0, 1, 3], expect: 1 },
-            { args: [2, 1, 3], expect: 0 },
-            { args: [0, -1, 3], expect: 2 },
-            { args: [1, -5, 3], expect: 2 },
-            { args: [0, 0, 1], expect: 0 },
-          ],
-          sol: code`
-            export function cycleIndex(current: number, delta: number, length: number): number {
-              return ((current + delta) % length + length) % length;
-            }
-          `,
-          hint: 'The double-mod idiom: ((x % n) + n) % n.',
-          why: "JavaScript's % is a remainder, not a modulo: `-1 % 3` is `-1`, which would index backwards off the array. The ((x % n) + n) % n idiom produces the mathematician's always-positive answer — memorize it; every carousel, roving tab index, and keyboard menu needs it.",
-          d: 2,
-        },
-        {
-          slug: 'step-value',
-          fn: 'stepValue',
-          desc: 'implements a number-input stepper: `stepValue(current: number, dir: 1 | -1, step: number, min: number, max: number)` moves by `dir * step` and clamps into [min, max].',
-          cases: [
-            { args: [10, 1, 5, 0, 20], expect: 15 },
-            { args: [18, 1, 5, 0, 20], expect: 20 },
-            { args: [2, -1, 5, 0, 20], expect: 0 },
-            { args: [0, -1, 1, 0, 9], expect: 0 },
-          ],
-          sol: code`
-            export function stepValue(current: number, dir: 1 | -1, step: number, min: number, max: number): number {
-              return Math.min(max, Math.max(min, current + dir * step));
-            }
-          `,
-          hint: 'current + dir * step, then the min/max clamp sandwich.',
-          why: 'The `dir: 1 | -1` literal type is a tiny API win: callers cannot pass 2 or 0, so "one step" is enforced by the signature. The clamp keeps repeated clicks pinned at the rails instead of overshooting.',
-          d: 1,
-        },
-        {
-          slug: 'percent-complete',
-          fn: 'percentComplete',
-          desc: 'for progress UIs: `percentComplete(done: number, total: number)` returns the whole-number percentage (Math.round), 0 when total is 0, clamped to [0, 100] even for weird inputs (done > total or negative).',
-          cases: [
-            { args: [1, 4], expect: 25 },
-            { args: [0, 0], expect: 0 },
-            { args: [5, 4], expect: 100 },
-            { args: [-1, 4], expect: 0 },
-            { args: [2, 3], expect: 67 },
-          ],
-          sol: code`
-            export function percentComplete(done: number, total: number): number {
-              if (total <= 0) return 0;
-              return Math.min(100, Math.max(0, Math.round((done / total) * 100)));
-            }
-          `,
-          hint: 'Guard total <= 0, then round and clamp.',
-          why: 'Progress data arrives dirty — totals of zero mid-load, done counts briefly exceeding totals during optimistic updates. The function absorbs all of it so the progress bar component stays a dumb width-setter.',
-          d: 1,
-        },
       ],
       (p) =>
         tsFnEx({
@@ -612,6 +526,10 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
             assert.equal(typeof mod.makeListLogic, 'function', 'export makeListLogic');
             const l = mod.makeListLogic([]).add('a').add('b');
             assert.deepStrictEqual(l.items, ['a', 'b']);
+            const start = ['x'];
+            const added = mod.makeListLogic(start).add('y');
+            assert.deepStrictEqual(added.items, ['x', 'y']);
+            assert.deepStrictEqual(start, ['x'], 'add must not push into the original array');
             assert.equal(l.count, 2);
             assert.equal(l.isEmpty, false);
           `,
@@ -631,6 +549,8 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
             const l = mod.makeListLogic(['a']);
             assert.strictEqual(l.removeAt(5), l);
             assert.strictEqual(l.removeAt(-1), l);
+            assert.strictEqual(l.removeAt(1), l, 'index === items.length is out of range too');
+            assert.deepStrictEqual(mod.makeListLogic(['a', 'b']).removeAt(0).items, ['b'], 'index 0 is in range');
           `,
         },
         {
@@ -687,6 +607,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
             { args: [95, 20, 100, 50], expect: { first: 4, last: 9 } },
             { args: [980, 20, 100, 50], expect: { first: 49, last: 49 } },
             { args: [0, 20, 100, 0], expect: { first: 0, last: -1 } },
+            { args: [0, 20, 100, 1], expect: { first: 0, last: 0 } },
           ],
           sol: code`
             export function visibleWindow(
@@ -704,25 +625,6 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
           hint: 'floor for the first row; the last PIXEL of the viewport (scrollTop + height - 1) determines the last row.',
           why: 'This arithmetic is the heart of every virtualized list (react-window and friends): render only rows [first, last] out of 100k. The -1 in the last-pixel computation avoids rendering a row that starts exactly one pixel below the fold.',
           d: 2,
-        },
-        {
-          slug: 'debounce-decision',
-          fn: 'shouldFire',
-          desc: 'models throttle bookkeeping: `shouldFire(lastFiredAt: number | null, now: number, intervalMs: number)` returns true when lastFiredAt is null OR `now - lastFiredAt >= intervalMs`.',
-          cases: [
-            { args: [null, 1000, 300], expect: true },
-            { args: [800, 1000, 300], expect: false },
-            { args: [700, 1000, 300], expect: true },
-            { args: [1000, 1000, 300], expect: false },
-          ],
-          sol: code`
-            export function shouldFire(lastFiredAt: number | null, now: number, intervalMs: number): boolean {
-              return lastFiredAt === null || now - lastFiredAt >= intervalMs;
-            }
-          `,
-          hint: 'Null means never fired; otherwise compare the elapsed time.',
-          why: 'Separating the DECISION (pure, testable with plain numbers) from the clock (impure) is why this has four trivial tests instead of flaky timer tests. The hook supplies Date.now(); this function supplies the policy.',
-          d: 1,
         },
       ],
       (p) =>
@@ -746,7 +648,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
         'Reducers are always better',
         'When you need actions as data, for logging, replay, undo, or devtools',
         'When transitions are async, since a reducer case can await and a method cannot',
-        'Logic objects cannot be immutable',
+        'When state must stay immutable, since methods on a logic object mutate it',
       ],
       answer: 1,
       explanation:

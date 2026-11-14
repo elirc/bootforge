@@ -581,6 +581,9 @@ const conditionalRendering = [
           assert.equal(rtl.screen.getByRole('status', { hidden: true }).textContent, 'Loading tasks...');
           absent(rtl.screen.queryByRole('list', { hidden: true }), 'do not render the list while loading');
           assert.equal(view.container.textContent, 'Loading tasks...');
+          rtl.cleanup();
+          const empty = rtl.render(h(mod.TaskList, { loading: true, tasks: [] }));
+          assert.equal(empty.container.textContent, 'Loading tasks...', 'loading wins even when the list is still empty');
         `,
       },
       {
@@ -692,6 +695,15 @@ const conditionalRendering = [
           assert.equal(rtl.screen.getAllByRole('listitem', { hidden: true }).length, 2);
           assert.ok(rtl.screen.getByText('1 of 2 done'));
           absent(rtl.screen.queryByRole('alert', { hidden: true }));
+        `,
+      },
+      {
+        name: 'a single task is a list, not the empty state',
+        code: need('TaskList') + code`
+          rtl.render(h(mod.TaskList, { loading: false, error: '', tasks: [{ id: 't9', title: 'Ship it', done: true }], onRetry: () => {} }));
+          assert.equal(rtl.screen.getAllByRole('listitem', { hidden: true }).length, 1);
+          assert.ok(rtl.screen.getByText('1 of 1 done'));
+          absent(rtl.screen.queryByText('No tasks yet'));
         `,
       },
     ],

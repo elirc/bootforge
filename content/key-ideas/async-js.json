@@ -1,0 +1,238 @@
+{
+  "course": "async-js",
+  "modules": {
+    "foundations": [
+      {
+        "id": "async-js/foundations/event-loop-order",
+        "idea": "Synchronous code runs to completion, then all queued microtasks (promise callbacks), then the next timer or I/O callback.",
+        "why": "Predicting order explains flaky tests, \"why is this undefined\" logs and UI flicker.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/foundations/the-event-loop"
+        ],
+        "exercises": [
+          "async-js/foundations/the-event-loop/defer-micro",
+          "async-js/foundations/the-event-loop/output-promise-vs-timeout",
+          "async-js/foundations/the-event-loop/explain-microtasks-first",
+          "async-js/foundations/the-event-loop/schedule-macro",
+          "async-js/foundations/the-event-loop/record-order-challenge",
+          "async-js/foundations/the-event-loop/quiz-micro-vs-macro",
+          "async-js/foundations/the-event-loop/quiz-settimeout-zero",
+          "async-js/foundations/the-event-loop/quiz-sync-until-await"
+        ],
+        "laterCourses": [
+          "node-core/runtime/events",
+          "read-js/async-order/event-loop"
+        ],
+        "sig": "microtask|event loop"
+      },
+      {
+        "id": "async-js/foundations/wrap-callbacks-once",
+        "idea": "Wrap callback or timer APIs in new Promise once; a promise settles exactly once, and later resolve or reject calls are ignored.",
+        "why": "Promisified helpers (delay, readFile wrappers) appear in every codebase.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/foundations/callbacks-to-promises"
+        ],
+        "exercises": [
+          "async-js/foundations/callbacks-to-promises/promisify-generic",
+          "async-js/foundations/callbacks-to-promises/quiz-resolve-once",
+          "async-js/foundations/callbacks-to-promises/output-resolve-once",
+          "async-js/foundations/callbacks-to-promises/wait-from-cb",
+          "async-js/foundations/callbacks-to-promises/delayed-echo",
+          "async-js/foundations/callbacks-to-promises/quiz-why-promisify",
+          "async-js/foundations/callbacks-to-promises/even-or-reject",
+          "async-js/foundations/callbacks-to-promises/explain-promisify"
+        ],
+        "laterCourses": [
+          "node-core/node-patterns/files-and-json"
+        ],
+        "sig": "new Promise|promisif"
+      },
+      {
+        "id": "async-js/foundations/return-in-then",
+        "idea": "Each .then returns a new promise: return the value or promise you need next, and a .catch recovers so the chain continues.",
+        "why": "A forgotten return in a chain silently passes undefined downstream.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/foundations/promise-chaining"
+        ],
+        "exercises": [
+          "async-js/foundations/promise-chaining/chain-double-twice",
+          "async-js/foundations/promise-chaining/quiz-then-returns-new",
+          "async-js/foundations/promise-chaining/output-catch-recover",
+          "async-js/foundations/promise-chaining/output-missing-return",
+          "async-js/foundations/promise-chaining/chain-all-fns",
+          "async-js/foundations/promise-chaining/extract-field",
+          "async-js/foundations/promise-chaining/safe-parse-chain",
+          "async-js/foundations/promise-chaining/explain-then-returns"
+        ],
+        "laterCourses": [
+          "read-js/async-order/async-bugs"
+        ],
+        "sig": "\\.then\\("
+      },
+      {
+        "id": "async-js/foundations/await-inside-try",
+        "idea": "A rejection is caught by try/catch only when it is awaited inside the try; return without await lets it escape.",
+        "why": "Error-handling middleware and transaction rollbacks depend on this rule.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/foundations/async-await"
+        ],
+        "exercises": [
+          "async-js/foundations/async-await/total-price-propagate",
+          "async-js/foundations/async-await/explain-return-await",
+          "async-js/foundations/async-await/quiz-trycatch-scope",
+          "async-js/foundations/async-await/output-throw-caught-by-caller",
+          "async-js/foundations/async-await/with-fallback",
+          "async-js/foundations/async-await/rethrow-context",
+          "async-js/patterns/error-handling-async/quiz-try-await",
+          "async-js/patterns/error-handling-async/fix-try-without-await"
+        ],
+        "laterCourses": [
+          "express-api/handlers/error-responses",
+          "errors-modules/errors/throwing-and-catching"
+        ],
+        "sig": "await.{0,40}try|try.{0,60}await|without await|return await"
+      }
+    ],
+    "patterns": [
+      {
+        "id": "async-js/patterns/parallel-when-independent",
+        "idea": "Start independent calls together and await them with Promise.all; await one after another only when a step needs the previous result.",
+        "why": "Accidental sequential awaits are the most common cause of slow endpoints and pages.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "async-js/patterns/parallel-vs-sequential"
+        ],
+        "exercises": [
+          "async-js/patterns/parallel-vs-sequential/fetch-all-parallel",
+          "async-js/patterns/parallel-vs-sequential/parallel-squares",
+          "async-js/patterns/parallel-vs-sequential/quiz-all-order",
+          "async-js/patterns/parallel-vs-sequential/output-all-order",
+          "async-js/patterns/parallel-vs-sequential/quiz-when-sequential",
+          "async-js/patterns/parallel-vs-sequential/fetch-sequential-required",
+          "async-js/patterns/await-pitfalls/parallel-lookups",
+          "async-js/patterns/parallel-vs-sequential/explain-when-parallel"
+        ],
+        "laterCourses": [
+          "fullstack-crud/integration/service-layer",
+          "performance-caching/measuring-cost/indexing-batching",
+          "react-state/effects-and-data/fetch-lifecycle"
+        ],
+        "sig": "Promise\\.all\\b|sequential(ly)? await|in parallel"
+      },
+      {
+        "id": "async-js/patterns/floating-promises",
+        "idea": "forEach(async ...) and filter(async ...) do not wait, and a missing await leaves a floating promise whose error nobody sees.",
+        "why": "Lost writes and unhandled rejections in production often trace back to this.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "async-js/patterns/await-pitfalls"
+        ],
+        "exercises": [
+          "async-js/patterns/await-pitfalls/fix-foreach-import",
+          "async-js/patterns/await-pitfalls/quiz-await-foreach",
+          "async-js/patterns/await-pitfalls/output-foreach-returns-early",
+          "async-js/patterns/await-pitfalls/spot-unawaited-permission",
+          "async-js/patterns/await-pitfalls/quiz-floating-rejection",
+          "async-js/patterns/await-pitfalls/async-filter",
+          "async-js/patterns/await-pitfalls/quiz-filter-async",
+          "async-js/patterns/await-pitfalls/explain-foreach-async"
+        ],
+        "laterCourses": [
+          "read-js/async-order/async-bugs",
+          "read-node",
+          "express-api/handlers/error-responses"
+        ],
+        "sig": "forEach\\(async|floating promise|missing await|unawaited|not awaited|forgot(ten)? (the )?await"
+      },
+      {
+        "id": "async-js/patterns/pick-the-combinator",
+        "idea": "Promise.all fails fast, allSettled reports every outcome, race takes the first to settle, any takes the first success.",
+        "why": "Dashboards and batch jobs need partial-failure reporting, not all-or-nothing.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/patterns/combinators",
+          "async-js/patterns/error-handling-async"
+        ],
+        "exercises": [
+          "async-js/patterns/error-handling-async/collect-errors",
+          "async-js/patterns/combinators/fastest-value",
+          "async-js/patterns/combinators/my-race",
+          "async-js/patterns/error-handling-async/output-allsettled-statuses",
+          "async-js/patterns/combinators/quiz-race-first-settled",
+          "async-js/patterns/combinators/output-race-rejection-wins",
+          "async-js/patterns/combinators/explain-pick-combinator",
+          "async-js/patterns/error-handling-async/settle-all-manual"
+        ],
+        "laterCourses": [
+          "api-integrations",
+          "background-jobs"
+        ],
+        "sig": "allSettled|Promise\\.race|Promise\\.any"
+      },
+      {
+        "id": "async-js/patterns/timeout-retry-backoff",
+        "idea": "Give every remote call a timeout, retry only transient failures by calling the function again (a settled promise cannot be retried), and space retries with capped backoff.",
+        "why": "A promise settles once, so only a fresh call is a new attempt, and waiting between attempts gives a struggling service room to recover instead of every client hitting it at once.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/patterns/async-utilities"
+        ],
+        "exercises": [
+          "async-js/patterns/async-utilities/retry-util",
+          "async-js/patterns/async-utilities/with-timeout",
+          "async-js/patterns/async-utilities/quiz-race-timeout",
+          "async-js/patterns/async-utilities/explain-retry-factory",
+          "async-js/patterns/async-utilities/quiz-retry-fn-not-promise",
+          "async-js/patterns/async-utilities/retry-with-delay",
+          "async-js/patterns/async-utilities/fix-retry-stale-promise",
+          "async-js/patterns/async-utilities/with-fallback-timeout",
+          "async-js/patterns/async-utilities/timeout-all",
+          "async-js/patterns/async-utilities/tw-retry-suite"
+        ],
+        "laterCourses": [
+          "http-rest",
+          "api-integrations/errors-retries/timeouts-retries",
+          "system-design-fundamentals/reliability/failure-handling"
+        ],
+        "sig": "retr(y|ies)|backoff|jitter"
+      },
+      {
+        "id": "async-js/patterns/abort-signal",
+        "idea": "Cancel async work with AbortController or AbortSignal.timeout, pass the signal down to fetch and helpers, and run cleanup once.",
+        "why": "Stale responses overwrite fresh UI state and abandoned requests waste server capacity.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "async-js/patterns/cancellation"
+        ],
+        "exercises": [
+          "async-js/patterns/cancellation/abortable-sleep",
+          "async-js/patterns/cancellation/get-json-deadline",
+          "async-js/patterns/cancellation/quiz-abort-inflight-fetch",
+          "async-js/patterns/cancellation/output-any-reason",
+          "async-js/patterns/cancellation/explain-abort-signal",
+          "async-js/patterns/cancellation/latest-search-only",
+          "async-js/patterns/cancellation/process-until-aborted",
+          "async-js/patterns/cancellation/quiz-signal-vs-race"
+        ],
+        "laterCourses": [
+          "react-state/effects-and-data/fetch-lifecycle",
+          "dom-browser/network-routing/fetch-abort"
+        ],
+        "sig": "AbortController|AbortSignal"
+      }
+    ]
+  }
+}

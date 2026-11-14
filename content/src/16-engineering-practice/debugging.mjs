@@ -12,10 +12,10 @@ export const warmup = quiz({
   title: 'What closes a ticket?',
   prompt: 'Ticket: "Setting stock to 0 does nothing." You change one line and the reporter\'s exact request now works. What is the strongest evidence that the ticket is fixed?',
   options: [
-    'The reporter\'s request works, so the ticket can close',
-    'A test reproducing the report now passes, AND tests for neighbouring cases (omitted fields, invalid values, unchanged inputs) still pass',
-    'The code coverage percentage went up',
-    'The function is shorter than before',
+    'The reporter\'s exact request now returns the right stock, so the ticket can close',
+    'A test for the report passes, and tests for neighbouring cases still pass',
+    'Coverage of the inventory module went up, so the changed path is now tested',
+    'The fix is one line, so it cannot change any other field or caller',
   ],
   answer: 1,
   skills: ['testing'],
@@ -145,6 +145,7 @@ export const exercises = [
     `,
     tests: [
       { name: 'uppercase extensions and paths are normalized', input: {"uploads":[{"filename":"reports/Q3 Summary.PDF","mime":"Application/PDF ","size":1200},{"filename":"..\\..\\avatar.png","mime":"image/png","size":5000000},{"filename":"photo.v2.jpeg","mime":"image/jpeg","size":1}]}, code: `assert.equal(typeof mod.sanitizeUpload, 'function', 'export sanitizeUpload'); assert.deepStrictEqual(mod.sanitizeUpload({filename:'reports/Q3 Summary.PDF',mime:'Application/PDF ',size:1200}),{name:'Q3 Summary.PDF',ext:'pdf',mime:'application/pdf',size:1200}); assert.deepStrictEqual(mod.sanitizeUpload({filename:'..\\\\..\\\\avatar.png',mime:'image/png',size:5000000}),{name:'avatar.png',ext:'png',mime:'image/png',size:5000000}); assert.deepStrictEqual(mod.sanitizeUpload({filename:'photo.v2.jpeg',mime:'image/jpeg',size:1}),{name:'photo.v2.jpeg',ext:'jpeg',mime:'image/jpeg',size:1});` },
+      { name: 'a one-letter name is a valid name', input: {"filename":"a.pdf","mime":"application/pdf","size":10}, code: `assert.deepStrictEqual(mod.sanitizeUpload({filename:'a.pdf',mime:'application/pdf',size:10}),{name:'a.pdf',ext:'pdf',mime:'application/pdf',size:10});` },
       { name: 'double extensions, hidden files, and missing names are rejected', input: {"filenames":["invoice.pdf.exe",".png","noext","dir/","   ",42]}, code: `for (const filename of ['invoice.pdf.exe','.png','noext','dir/','   ',42]) assert.throws(()=>mod.sanitizeUpload({filename,mime:'application/pdf',size:10}), Error, String(filename));` },
       { name: 'mime mismatches and bad sizes are rejected', input: {"cases":["png declared image/jpeg","pdf size 0","pdf size 5000001","pdf size 1.5","pdf size string","jpg mime missing"]}, code: `for (const meta of [{filename:'a.png',mime:'image/jpeg',size:10},{filename:'a.pdf',mime:'application/pdf',size:0},{filename:'a.pdf',mime:'application/pdf',size:5000001},{filename:'a.pdf',mime:'application/pdf',size:1.5},{filename:'a.pdf',mime:'application/pdf',size:'10'},{filename:'a.jpg',size:10}]) assert.throws(()=>mod.sanitizeUpload(meta), Error, JSON.stringify(meta));` },
     ],

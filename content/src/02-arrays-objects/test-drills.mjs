@@ -1,5 +1,6 @@
 import { code } from '../_lib.mjs';
 import { suiteEx } from './_suite.mjs';
+import { testEx } from '../_testing.mjs';
 
 // Write-the-test drills appended to late data-shaping lessons.
 
@@ -50,55 +51,100 @@ export const groupBySuite = suiteEx({
     'Each part of the fixture targets a plausible bug. A repeated team catches last-wins indexing and reversed group order. The record with team `0` catches truthiness checks used where an existence check was needed. The JSON snapshot catches in-place sorting, which still returns correct groups because sort is stable, so only checking the input reveals it. The empty-input assertion covers the base case of the accumulator.',
 });
 
-export const toggleSuite = suiteEx({
+// Real node:test suite (testEx): the learner imports toggleTodo from ./todos.js and writes test() blocks.
+export const toggleSuite = testEx({
   slug: 'test-toggle-todo',
+  tier: 'core',
   title: 'Write the toggleTodo immutability tests',
+  subject: 'todos.js',
   skills: ['testing', 'immutability'],
-  contract: code`
-    Candidate signature: \`toggleTodo(todos, id)\`, where todos look like \`{ id, text, done }\`.
-    - It returns a NEW array.
-    - The todo whose \`id\` matches is replaced by a NEW object with \`done\` flipped (true → false, false → true) and every other field kept.
-    - All other todos are the SAME object references as in the input.
-    - Neither the input array nor any todo object is mutated.
-    - An unknown id returns a new array holding the same todos.
+  prompt: code`
+    \`toggleTodo(todos, id)\` is used by a React list, so its contract is strict:
+    - it returns a NEW array;
+    - the todo whose \`id\` matches is replaced by a NEW object with \`done\` flipped (true → false, false → true) and every other field kept;
+    - all other todos are the SAME object references as in the input;
+    - neither the input array nor any todo object is mutated;
+    - an unknown id returns a new array holding the same todos.
+
+    Write tests that pin down every line of that contract. Test only what callers can observe: return values, identities and the input afterwards.
   `,
-  solution: code`
-    import assert from 'node:assert/strict';
-
-    export function verify(candidate) {
-      const a = { id: 1, text: 'write', done: false };
-      const b = { id: 2, text: 'ship', done: true };
-      const todos = [a, b];
-      const snapshot = JSON.stringify(todos);
-
-      const out = candidate(todos, 1);
-      assert.deepStrictEqual(out, [{ id: 1, text: 'write', done: true }, b]);
-      assert.notStrictEqual(out, todos);
-      assert.notStrictEqual(out[0], a);
-      assert.strictEqual(out[1], b);
-      assert.equal(JSON.stringify(todos), snapshot);
-
-      assert.equal(candidate(todos, 2)[1].done, false);
-
-      const none = candidate(todos, 99);
-      assert.deepStrictEqual(none, todos);
-      assert.notStrictEqual(none, todos);
+  implementation: code`
+    export function toggleTodo(todos, id) {
+      return todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
     }
   `,
-  candidates: [
-    ['accepts the map + spread implementation', '(todos, id) => todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))', true],
-    ['accepts a loop + Object.assign implementation', '(todos, id) => { const out = []; for (const t of todos) out.push(t.id === id ? Object.assign({}, t, { done: !t.done }) : t); return out; }', true],
-    ['detects mutating the matching todo object', '(todos, id) => todos.map((t) => { if (t.id === id) t.done = !t.done; return t; })', false],
-    ['detects returning the same array after replacing in place', '(todos, id) => { const i = todos.findIndex((t) => t.id === id); if (i >= 0) todos[i] = { ...todos[i], done: !todos[i].done }; return todos; }', false],
-    ['detects setting done to true instead of flipping it', '(todos, id) => todos.map((t) => (t.id === id ? { ...t, done: true } : t))', false],
-    ['detects dropping the other fields of the toggled todo', '(todos, id) => todos.map((t) => (t.id === id ? { id: t.id, done: !t.done } : t))', false],
-    ['detects needlessly copying every untouched todo', '(todos, id) => todos.map((t) => (t.id === id ? { ...t, done: !t.done } : { ...t }))', false],
+  alsoCorrect: [
+    code`
+      export function toggleTodo(todos, id) {
+        const out = [];
+        for (const t of todos) out.push(t.id === id ? Object.assign({}, t, { done: !t.done }) : t);
+        return out;
+      }
+    `,
   ],
+  bugs: [
+    { name: 'mutates the matching todo object', replace: ['(t.id === id ? { ...t, done: !t.done } : t)', '(t.id === id ? Object.assign(t, { done: !t.done }) : t)'] },
+    { name: 'returns the same array after replacing in place', source: code`
+      export function toggleTodo(todos, id) {
+        const i = todos.findIndex((t) => t.id === id);
+        if (i >= 0) todos[i] = { ...todos[i], done: !todos[i].done };
+        return todos;
+      }
+    ` },
+    { name: 'sets done to true instead of flipping it', replace: ['done: !t.done', 'done: true'] },
+    { name: 'drops the other fields of the toggled todo', replace: ['{ ...t, done: !t.done }', '{ id: t.id, done: !t.done }'] },
+    { name: 'copies every untouched todo', replace: [': t));', ': { ...t }));'], hidden: true },
+  ],
+  solution: code`
+    import { test } from 'node:test';
+    import assert from 'node:assert/strict';
+    import { toggleTodo } from './todos.js';
+
+    const fixture = () => {
+      const a = { id: 1, text: 'write', done: false };
+      const b = { id: 2, text: 'ship', done: true };
+      return { a, b, todos: [a, b] };
+    };
+
+    test('flips the matching todo into a new object and keeps its fields', () => {
+      const { a, b, todos } = fixture();
+      const out = toggleTodo(todos, 1);
+      assert.deepStrictEqual(out, [{ id: 1, text: 'write', done: true }, b]);
+      assert.notStrictEqual(out[0], a);
+    });
+
+    test('flips done: true back to false', () => {
+      const { todos } = fixture();
+      assert.equal(toggleTodo(todos, 2)[1].done, false);
+    });
+
+    test('returns a new array and keeps untouched todos by reference', () => {
+      const { b, todos } = fixture();
+      const out = toggleTodo(todos, 1);
+      assert.notStrictEqual(out, todos);
+      assert.strictEqual(out[1], b);
+    });
+
+    test('leaves the input array and its todos unchanged', () => {
+      const { todos } = fixture();
+      const before = JSON.stringify(todos);
+      toggleTodo(todos, 1);
+      assert.equal(JSON.stringify(todos), before);
+    });
+
+    test('an unknown id gives a new array with the same todos', () => {
+      const { a, b, todos } = fixture();
+      const out = toggleTodo(todos, 99);
+      assert.notStrictEqual(out, todos);
+      assert.strictEqual(out[0], a);
+      assert.strictEqual(out[1], b);
+    });
+  `,
   hints: [
     'Keep references to the original todo objects in variables so you can compare identities with strictEqual and notStrictEqual.',
     'Toggle a todo that starts as done: true as well. A "set to true" bug only shows up when the value has to flip the other way.',
     'Snapshot the input with JSON.stringify before calling, then compare afterward to catch mutation.',
   ],
   explanation:
-    'Immutability contracts have three observable parts: the returned containers are new, the original values are unchanged, and untouched elements keep their identity. Checking only the returned values would accept the mutating candidates. `notStrictEqual` on the array and the toggled todo, `strictEqual` on the untouched todo, and the JSON snapshot each rule out a different class of bug. Toggling a todo that is already done catches the "always set true" shortcut.',
+    'Immutability contracts have three observable parts: the returned containers are new, the original values are unchanged, and untouched elements keep their identity. Checking only the returned values would accept the mutating versions. `notStrictEqual` on the array and the toggled todo, `strictEqual` on the untouched todo, and the JSON snapshot each rule out a different class of bug. Toggling a todo that is already done catches the "always set true" shortcut. Each `test()` block names one clause of the contract, so a failure tells you which promise broke.',
 });

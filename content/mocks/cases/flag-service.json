@@ -1,0 +1,359 @@
+{
+  "id": "flag-service",
+  "order": 3,
+  "title": "Feature-flag service",
+  "summary": "An internal flag service for 40 services and two apps: targeting, percentage rollouts, a fast kill switch and an audit trail.",
+  "source": {
+    "course": "design-mock-loops",
+    "module": "flag-service",
+    "lesson": "flags-answer",
+    "exercise": "design-mock-loops/flag-service/flags-answer/written-flags-mock"
+  },
+  "prompt": "Design an internal feature-flag service used by 40 services and our web and mobile apps: targeting rules, percentage rollouts, a kill switch that takes effect in seconds, and an audit trail of who changed what.",
+  "hidden": [
+    {
+      "id": "local-eval",
+      "text": "Evaluation must not add a network hop per request: SDKs evaluate locally."
+    },
+    {
+      "id": "survive-down",
+      "text": "Flags must keep working if the service is down."
+    },
+    {
+      "id": "same-variant",
+      "text": "The same user gets the same variant on frontend and backend."
+    },
+    {
+      "id": "prereqs",
+      "text": "Flags can have prerequisites (\"`new_checkout` only if `payments_v2` is on\"), and cycles must be impossible."
+    }
+  ],
+  "numbers": "2k flags of about 1.5 KB each; 300 SDK instances; 1M evaluations per second in total; about 50 changes a day; a kill switch must take effect within 5 s.",
+  "clarify": [
+    {
+      "id": "network",
+      "q": "May an evaluation make a network call per request, or must SDKs evaluate locally?",
+      "a": "No network hop per evaluation. Our services are latency-sensitive, so SDKs must evaluate in process.",
+      "reveals": [
+        "local-eval"
+      ]
+    },
+    {
+      "id": "outage",
+      "q": "What should happen to running services if the flag service itself is down?",
+      "a": "Flags must keep working. A flag-service outage must never take checkout down, including for instances that start during the outage.",
+      "reveals": [
+        "survive-down"
+      ]
+    },
+    {
+      "id": "consistency",
+      "q": "Do the web app and the backend need to agree on which variant a user gets?",
+      "a": "Yes. If the frontend shows the new checkout and the backend runs the old one, things break. The same user must get the same variant everywhere.",
+      "reveals": [
+        "same-variant"
+      ]
+    },
+    {
+      "id": "dependencies",
+      "q": "Can one flag depend on another?",
+      "a": "Yes: \"new_checkout only if payments_v2 is on\". Teams already ask for it, and nobody has thought about what stops a loop.",
+      "reveals": [
+        "prereqs"
+      ]
+    },
+    {
+      "id": "scale",
+      "q": "How many flags, SDK instances and evaluations are we talking about?",
+      "numbers": true,
+      "a": "2k flags of about 1.5 KB each; 300 SDK instances; 1M evaluations per second in total; about 50 changes a day; a kill switch must take effect within 5 s."
+    },
+    {
+      "id": "kill-speed",
+      "q": "How fast must the kill switch take effect?",
+      "a": "Within about 5 seconds everywhere. When something is on fire we flip it off and expect it to stop."
+    },
+    {
+      "id": "audit",
+      "q": "What must the audit trail answer?",
+      "a": "Who changed which flag, when, from what to what, and why. Compliance asks for it after incidents."
+    },
+    {
+      "id": "case-style",
+      "q": "Should flag names use snake_case or camelCase?",
+      "a": "Pick one and lint for it. It does not change the design.",
+      "noise": true
+    },
+    {
+      "id": "ui-owner",
+      "q": "Which team owns the admin UI styling?",
+      "a": "The platform team. Not relevant to this round.",
+      "noise": true
+    },
+    {
+      "id": "export",
+      "q": "Should the audit log export be CSV or JSON?",
+      "a": "Either. Decide later with compliance.",
+      "noise": true
+    }
+  ],
+  "followUps": [
+    {
+      "id": "flags-bad-change",
+      "structure": "change",
+      "idea": "design-follow-ups/change/rollout-is-part-of-design",
+      "ask": "Last month someone flipped a targeting rule that sent 100% of traffic to an unfinished checkout path, and checkout was down for 20 minutes. Make that much less likely without slowing the 50 changes a day or the kill switch.",
+      "lookFor": [
+        "Frames it as missing guardrails, not a careless person",
+        "Review only for flags tagged critical, with an exposure diff",
+        "Progressive rollout of risky changes instead of 0 to 100%",
+        "Ramp steps gated on guardrail metrics with automatic revert, errors attributed to a config version",
+        "Kill switches stay exempt, and success is measured (time to detect and revert)"
+      ],
+      "model": "The cause was a system that let a rule reach 100% instantly with no review and no signal tying checkout errors to the change. Flags get a risk tag; changes to critical flags need a second reviewer and show an exposure diff (\"this rule matches 100% of users\"). Critical changes roll out progressively (1%, 10%, 50%, 100% over minutes) using the existing bucketing, each step gated on checkout error rate and latency tagged by flag version, with automatic revert and a page to the owner. Kill switches are a turn-off-only change type and skip review and ramping. I would track time to detect and time to revert for flag-caused incidents."
+    },
+    {
+      "id": "flags-exposure",
+      "structure": "scale",
+      "idea": "design-follow-ups/scale/first-thing-to-saturate",
+      "ask": "Data science wants exposure logs for every experiment: which user saw which variant. We do 1M evaluations per second. How do you capture that without melting the pipeline?",
+      "lookFor": [
+        "Logs the first exposure per user, flag and variant per window, not every evaluation",
+        "Estimates the volume with and without dedupe",
+        "Ships exposures asynchronously in batches, off the request path, dropping and counting when full",
+        "Records the snapshot version or rule id with each exposure",
+        "Names the caveats (per-instance dedupe, speculative evaluation)"
+      ],
+      "model": "An experiment needs the first exposure, not every evaluation, so the SDK logs only for flags marked as experiments, once per (user, flag, variant) per hour and again when the variant changes. Logging everything would be about 86 billion rows a day; with dedupe it is roughly active users times running experiments, a few million. The SDK keeps the dedupe set in a bounded LRU and ships batches asynchronously, dropping and counting drops if the buffer fills, never blocking a request. Each exposure carries the snapshot version and rule id. Caveats: a user hitting several instances is logged a few times, which analytics dedupes by key, and exposure should be logged where the variant is shown."
+    },
+    {
+      "id": "flags-3am",
+      "structure": "operability",
+      "idea": "design-follow-ups/operability/alert-on-absence",
+      "ask": "How would you know at 3am that SDKs have stopped receiving flag updates?",
+      "lookFor": [
+        "SDKs report the snapshot version they hold",
+        "An alert on instances more than N seconds behind the latest version",
+        "A synthetic canary flag flipped regularly and observed end to end",
+        "Pages only when the kill-switch budget is at risk; stragglers become tickets"
+      ],
+      "model": "Every SDK reports the version it holds in a heartbeat, so the service knows the propagation state per instance. The journey SLI is \"share of instances at the latest version within 5 seconds of a publish\". A synthetic canary flag is flipped every minute and read back by a probe in each region, which catches a broken stream even when nobody publishes. I would page when more than a few percent of instances are over 30 seconds behind, because that breaks the kill-switch promise, and open a ticket for a single straggler."
+    },
+    {
+      "id": "flags-offline",
+      "structure": "failure",
+      "idea": "production-architecture/fault-isolation/static-stability",
+      "ask": "Mobile clients can be offline for days. What happens when you hit the kill switch while they are offline?",
+      "lookFor": [
+        "They keep their cached snapshot and cannot see the kill",
+        "A max age on cached kill-switch-relevant flags, then the safe value",
+        "On reconnect, fetch a full snapshot before evaluating",
+        "Server-side enforcement for anything that must stop immediately"
+      ],
+      "model": "An offline client keeps evaluating its cached snapshot, so it cannot see the kill until it reconnects. For flags that guard risky paths, the snapshot carries a max age: after, say, 24 hours offline the client falls back to the flag's safe value instead of trusting stale config. On reconnect the client fetches a full snapshot before evaluating again, not a delta. Anything that must stop immediately, such as a broken payment call, also needs a server-side check, because the client is not under our control."
+    }
+  ],
+  "redirects": [
+    {
+      "id": "flags-distribution",
+      "say": "Skip that. Go deeper on distribution: how does a change reach 300 SDK instances in under 5 seconds?",
+      "lookFor": [
+        "A full snapshot to bootstrap (CDN or object storage) plus a persisted last-known-good",
+        "A streaming connection (SSE) that sends deltas fromVersion to toVersion",
+        "A delta that does not start at the SDK's version forces a full resync",
+        "Polling as the fallback"
+      ],
+      "model": "Every publish bumps a global version. SDKs bootstrap from a full snapshot on a CDN and persist it as last-known-good, then hold an SSE stream that sends small deltas labelled fromVersion and toVersion. An SDK applies a delta only if it starts at the version it holds; otherwise it missed one and fetches a full snapshot. If the stream drops, the SDK polls the current version every 30 seconds. With 50 changes a day the deltas are tiny, so the 5-second budget is mostly the stream fan-out, which I would measure per hop."
+    },
+    {
+      "id": "flags-prereqs",
+      "say": "Let us skip ahead. Go deeper on prerequisites: what stops someone creating a loop between two flags?",
+      "lookFor": [
+        "Validates the prerequisite graph at publish time, in the publish transaction",
+        "Rejects missing references and cycles before the version is bumped",
+        "Evaluation can then assume an acyclic graph",
+        "The audit row records the rejected or accepted change"
+      ],
+      "model": "The publish runs in one transaction: load the current flags, apply the change, and validate the prerequisite graph before bumping the version. Validation rejects references to missing flags and any cycle (a depth-first search with a visiting set), and the error names the cycle so the author can fix it. Because invalid configs never get a version, SDKs can evaluate prerequisites recursively without guarding against loops. The audit row records who tried what and the reason."
+    }
+  ],
+  "modelAnswer": [
+    {
+      "title": "Requirements",
+      "text": "Targeting, percentage rollouts, a kill switch in seconds, and an audit trail; hidden: evaluation must be local, flags must work while the service is down, a user must see the same variant on frontend and backend, and prerequisites must not form cycles."
+    },
+    {
+      "title": "Numbers",
+      "text": "1M evaluations per second rules out remote evaluation; 2k flags at 1.5 KB is a 3 MB snapshot; 50 changes a day is tiny, so distribution, not storage, is the problem."
+    },
+    {
+      "title": "Data model and publish",
+      "text": "Postgres tables for flags (rules, variations, prerequisites, owner, tags), flag_versions (global version, diff, actor, reason) and audit. A publish runs in one transaction: validate the prerequisite graph (no missing references, no cycles), bump the global version, write the diff and the audit row."
+    },
+    {
+      "title": "Distribution",
+      "text": "SDKs bootstrap from a full snapshot on a CDN, then hold an SSE stream that sends deltas with fromVersion and toVersion; a delta that does not start at the SDK's version triggers a full fetch, and polling the current version every 30 s is the fallback."
+    },
+    {
+      "title": "Service down",
+      "text": "SDKs keep evaluating their in-memory snapshot, new instances boot from a persisted last-known-good copy, and only changes are blocked; defaults are used only with no snapshot at all."
+    },
+    {
+      "title": "Kill switch",
+      "text": "It is a normal publish with priority; streaming instances see it in about a second, and each SDK reports its version so we can alert on any instance more than 30 s behind."
+    },
+    {
+      "title": "Same variant everywhere",
+      "text": "Frontend (via an edge evaluation endpoint) and backend use the same deterministic bucketing on a stable user id, as course 45 showed."
+    },
+    {
+      "title": "Next deep dive",
+      "text": "Guardrails for risky changes, and exposure logging at 1M evaluations per second."
+    }
+  ],
+  "rubric": [
+    {
+      "id": "mid-local-eval",
+      "level": "mid",
+      "label": "Makes evaluation local in SDKs and explains why from the 1M-per-second number.",
+      "idea": "design-mock-loops/flag-service/evaluate-locally-fail-static"
+    },
+    {
+      "id": "mid-versioned",
+      "level": "mid",
+      "label": "Publishes versioned changes with an audit row in one transaction.",
+      "idea": "design-mock-loops/flag-service/guard-flag-changes"
+    },
+    {
+      "id": "mid-distribution",
+      "level": "mid",
+      "label": "Distributes snapshots plus deltas, with a resync when a version is missed."
+    },
+    {
+      "id": "mid-down",
+      "level": "mid",
+      "label": "Keeps flags working when the service is down via an in-memory and persisted snapshot.",
+      "idea": "production-architecture/fault-isolation/static-stability"
+    },
+    {
+      "id": "senior-validation",
+      "level": "senior",
+      "label": "Validates prerequisites (missing references, cycles) at publish time, not at evaluation.",
+      "idea": "design-mock-loops/flag-service/stable-bucketing-and-validation"
+    },
+    {
+      "id": "senior-propagation-measured",
+      "level": "senior",
+      "label": "Measures propagation (SDK-reported versions) and alerts on stragglers against the 5 s target.",
+      "idea": "design-follow-ups/operability/alert-on-absence"
+    }
+  ],
+  "midSenior": [
+    {
+      "mid": "SDKs poll the service",
+      "senior": "stream deltas, poll as fallback, version gaps force a full resync"
+    },
+    {
+      "mid": "cache flags locally",
+      "senior": "persisted last-known-good, so a cold start works while the service is down"
+    },
+    {
+      "mid": "store flags in a table",
+      "senior": "validate every publish: prerequisites exist, no cycles, audit who and why"
+    },
+    {
+      "mid": "it updates quickly",
+      "senior": "a propagation budget per hop and a measured p99 with straggler alerts"
+    }
+  ],
+  "mistakes": [
+    "Evaluating flags with a remote call per request (1M per second through one service).",
+    "Applying deltas without checking the version they start from.",
+    "No persisted snapshot: every deploy during an outage boots with defaults.",
+    "Accepting a flag change that creates a prerequisite cycle, then discovering it at evaluation time."
+  ],
+  "contrast": {
+    "mid": "Requirements: targeting rules, percentage rollouts, a kill switch in seconds, an audit trail. Evaluation must be local in the SDKs, flags must keep working when the service is down, users must see the same variant on frontend and backend, and prerequisites must not loop.\n\nData model: Postgres tables for flags (rules, variations, prerequisites), flag versions and an audit table; every publish bumps a global version and writes the audit row in the same transaction.\n\nDistribution: SDKs download a full snapshot at start, then get deltas over a streaming connection; if a delta does not match their version they fetch the full snapshot again, and they poll as a fallback.\n\nOutages: SDKs keep evaluating from memory and save the last snapshot to disk so a new instance can start while the service is down.\n\nKill switch: a normal publish, delivered over the stream within seconds. Same variant: both sides hash the same user key into the same bucket.",
+    "deltas": [
+      {
+        "id": "publish-validation",
+        "senior": true,
+        "idea": "design-mock-loops/flag-service/stable-bucketing-and-validation",
+        "text": "Validates prerequisites (missing references and cycles) at publish time, not at evaluation.",
+        "why": "The mid answer names the requirement but not where it is enforced; the senior answer rejects bad graphs before they get a version."
+      },
+      {
+        "id": "propagation",
+        "senior": true,
+        "idea": "design-mock-loops/flag-service/evaluate-locally-fail-static",
+        "text": "Measures propagation from SDK-reported versions and alerts on stragglers against the 5-second target.",
+        "why": "The mid answer says \"within seconds\"; the senior answer can prove it and knows when it is false."
+      },
+      {
+        "id": "numbers-decide",
+        "senior": true,
+        "idea": "design-leveling/estimation/estimate-to-decide",
+        "text": "Uses the 1M evaluations per second to rule out remote evaluation, and sizes the snapshot.",
+        "why": "Only the senior answer shows which number forced the design."
+      },
+      {
+        "id": "resync",
+        "senior": false,
+        "idea": "design-mock-loops/flag-service/evaluate-locally-fail-static",
+        "text": "Fetches a full snapshot when a delta does not start at the SDK's version.",
+        "why": "Both answers have the version-gap resync."
+      },
+      {
+        "id": "lkg",
+        "senior": false,
+        "idea": "production-architecture/fault-isolation/static-stability",
+        "text": "Persists a last-known-good snapshot so new instances start during an outage.",
+        "why": "Both answers keep flags working when the service is down."
+      },
+      {
+        "id": "audit-tx",
+        "senior": false,
+        "idea": "design-mock-loops/flag-service/guard-flag-changes",
+        "text": "Writes the audit row in the same transaction as the publish.",
+        "why": "Both answers do this."
+      }
+    ]
+  },
+  "diagramChecks": [
+    {
+      "rule": "exists",
+      "node": {
+        "kind": "db"
+      },
+      "label": "A flag store holds versioned config"
+    },
+    {
+      "rule": "exists",
+      "node": {
+        "kind": [
+          "cdn",
+          "cache"
+        ]
+      },
+      "label": "Snapshots are served from a CDN or cache, not the database"
+    },
+    {
+      "rule": "acyclicSync",
+      "label": "No cycle among sync calls"
+    },
+    {
+      "rule": "cacheInvalidated",
+      "label": "Any cache has an invalidation arrow"
+    }
+  ],
+  "keyIdeas": [
+    "design-follow-ups/change/rollout-is-part-of-design",
+    "design-follow-ups/scale/first-thing-to-saturate",
+    "design-follow-ups/operability/alert-on-absence",
+    "production-architecture/fault-isolation/static-stability",
+    "design-mock-loops/flag-service/stable-bucketing-and-validation",
+    "design-mock-loops/flag-service/evaluate-locally-fail-static",
+    "design-leveling/estimation/estimate-to-decide",
+    "design-mock-loops/flag-service/guard-flag-changes"
+  ]
+}

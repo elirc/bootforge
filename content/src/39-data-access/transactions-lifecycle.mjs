@@ -8,7 +8,9 @@ const MEM = "const { DatabaseSync } = await import('node:sqlite');\nconst mem = 
 
 // ---------- Lesson 1: transactions across repositories ----------
 
-const crossRepo = lesson('cross-repo-transactions', 'Transactions across repositories', `
+const crossRepo = lesson('cross-repo-transactions', 'One transaction per use case', `
+**Recap.** [Full-Stack CRUD: transactions and consistency](/lesson/fullstack-crud/data-layer/transactions-and-consistency) wrapped multi-step writes in one transaction so they land together or not at all, and [Advanced SQL: transactions](/lesson/sql-advanced/transactions-upserts/transactions) kept that transaction short, with no network waits inside it. The new question here is **who** opens the transaction when the steps live in different repositories.
+
 ## Who owns the transaction?
 
 Say \`users.merge()\` and \`posts.reassign()\` each wrap their own work in \`BEGIN\`/\`COMMIT\`. A service calls both. If the second fails, the first has already committed, and the data is half-merged. Worse, if one repository's method calls another's, SQLite throws \`cannot start a transaction within a transaction\`.
@@ -68,7 +70,7 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
     slug: 'quiz-repo-transactions',
     prompt: '`postsRepo.reassign()` and `usersRepo.remove()` each run `BEGIN ... COMMIT` internally. A merge service calls `reassign` and then `remove`, and `remove` fails. What state is the database in?',
     options: [
-      'Posts are reassigned but the user still exists: a half-finished merge',
+      'Half-merged: posts moved, the user still exists',
       'Nothing changed, because both calls were in one request',
       'The user is removed but the posts are not',
       'Everything is rolled back automatically by SQLite',
@@ -89,9 +91,9 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
     prompt: 'A "close account" use case anonymizes the user\'s comments, unpublishes their posts, and soft-deletes the user. Each step lives in a different repository.',
     steps: [
       { text: 'Today each repository method wraps itself in a transaction. A failure in the third step leaves comments anonymized and posts unpublished for an account that is still active.',
-        question: 'Where should `BEGIN` and `COMMIT` live?', options: ['In the closeAccount service, around all three calls', 'In each repository method, as now', 'In the HTTP router'], answer: 0 },
+        question: 'Where should `BEGIN` and `COMMIT` live?', options: ['In the closeAccount service', 'In each repository method, as now', 'In the HTTP router, around the whole request'], answer: 0 },
       { text: 'The service owns the boundary: `withTransaction(db, () => { comments.anonymize(...); posts.unpublish(...); users.softDelete(...); })`. Repository methods just run statements on the shared connection.',
-        question: 'A later feature makes `users.softDelete` call `sessions.revokeAll` inside its own `withTransaction`. What happens with a plain BEGIN-based helper?', options: ['It throws: cannot start a transaction within a transaction', 'It silently commits the outer transaction', 'It works'], answer: 0 },
+        question: 'A later feature makes `users.softDelete` call `sessions.revokeAll` inside its own `withTransaction`. What happens with a plain BEGIN-based helper?', options: ['It throws: nested BEGIN is not allowed', 'It silently commits the outer transaction', 'It works: SQLite nests transactions'], answer: 0 },
       { text: 'Nested BEGIN fails. Make the helper depth-aware: the outermost call uses BEGIN/COMMIT, inner calls use SAVEPOINT/RELEASE.',
         question: 'Revoking sessions fails inside its savepoint and the caller catches the error. What is undone?', options: ['Only the session revocation', 'The whole close-account transaction', 'Nothing'], answer: 0 },
       { text: '`ROLLBACK TO` the savepoint undoes only the inner work; the outer transaction continues and can still commit. If the error is not caught, it propagates to the outermost level, which rolls back everything.' },
@@ -441,7 +443,7 @@ const MIG = [
 const migrations = lesson('migrations-seeding', 'Migrations and seeding', `
 ## Migrations as code
 
-In **Full-Stack CRUD** you planned which migrations still needed to run. Here you build the runner over real SQLite, with two production features: a **checksum** for each applied migration and **down** scripts for rollback.
+**Recap.** [Full-Stack CRUD: migrations](/lesson/fullstack-crud/data-layer/migrations-thinking) set the rule: schema changes live in ordered migrations recorded in a ledger, and an applied migration is never edited, only followed by a new one. Here you build the **runner** that enforces that rule over real SQLite, with two production features: a **checksum** for each applied migration and **down** scripts for rollback.
 
 A migration is \`{ id, up, down }\`. The runner keeps a ledger table:
 
@@ -494,10 +496,10 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
     slug: 'quiz-transactional-ddl',
     prompt: 'A migration runs `CREATE TABLE tags (...); CREATE INDEX bad_syntax ON;` inside `BEGIN`, and the second statement fails. After `ROLLBACK`, does the `tags` table exist in SQLite?',
     options: [
-      'No, SQLite DDL is transactional, so the CREATE TABLE is undone too',
-      'Yes, DDL always auto-commits',
-      'Yes, but it is empty',
-      'Only until the connection closes',
+      'No: in SQLite the CREATE TABLE rolls back too',
+      'Yes, because DDL statements always auto-commit in SQLite',
+      'Yes, but it is empty because only the rows rolled back',
+      'Only until the connection closes, then it disappears',
     ],
     answer: 0,
     hints: ['SQLite treats schema changes like any other write.'],
@@ -570,9 +572,9 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
     prompt: 'The ledger contains `001_users` and `002_posts`. The code ships `001`, `002`, and a new `003_post_views`.',
     steps: [
       { text: 'The runner ensures `schema_migrations` exists, reads it, and computes checksums of the shipped `up` texts.',
-        question: 'Someone fixed a typo in a comment inside `001_users` after it was deployed. What should the runner do?', options: ['Stop with a checksum mismatch before applying anything', 'Re-run 001', 'Ignore it, comments do not matter'], answer: 0 },
+        question: 'Someone fixed a typo in a comment inside `001_users` after it was deployed. What should the runner do?', options: ['Stop with a checksum mismatch', 'Re-run 001 so the new text is applied', 'Ignore it, comments do not matter'], answer: 0 },
       { text: 'Any change to applied text is a mismatch, comment or not; the runner cannot tell harmless edits from real ones. Suppose the checksums match. Pending is `[003_post_views]`.',
-        question: 'What runs inside the transaction for 003?', options: ['The ALTER TABLE and the ledger INSERT', 'Only the ALTER TABLE', 'Every migration again'], answer: 0 },
+        question: 'What runs inside the transaction for 003?', options: ['The ALTER and its ledger row', 'Only the ALTER TABLE statement itself', 'Every migration again, from 001 onward'], answer: 0 },
       { text: '`BEGIN; ALTER TABLE posts ADD COLUMN views ...; INSERT INTO schema_migrations ...; COMMIT;`.',
         question: 'The ALTER fails because the column already exists (someone added it by hand). What does the ledger show afterward?', options: ['Still only 001 and 002', '001, 002, and 003', 'Empty'], answer: 0 },
       { text: 'The rollback removes the ledger insert along with the failed DDL, so the ledger stays truthful. The runner rethrows; an operator fixes the drift and reruns.' },
@@ -975,9 +977,9 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
     slug: 'quiz-partial-unique',
     prompt: 'Users have `email TEXT UNIQUE` and soft deletes. A user deletes their account, then signs up again with the same email. What happens, and what fixes it?',
     options: [
-      'The insert fails on the UNIQUE constraint; replace it with a unique index `WHERE deleted_at IS NULL`',
+      'The insert fails; switch to a partial unique index',
       'It works, because UNIQUE ignores soft-deleted rows',
-      'It fails; the only fix is to hard-delete accounts',
+      'It fails, and the only fix is to hard-delete old accounts',
       'It works but creates two live accounts',
     ],
     answer: 0,
@@ -1011,9 +1013,9 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
     prompt: 'Convert a posts repository from hard deletes to soft deletes.',
     steps: [
       { text: '`remove(id)` changes from `DELETE FROM posts WHERE id = ?` to `UPDATE posts SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`.',
-        question: 'Why add `AND deleted_at IS NULL` to the UPDATE?', options: ['So deleting twice keeps the original deletion time and reports no change', 'Because SQLite requires it', 'To make the query faster'], answer: 0 },
+        question: 'Why add `AND deleted_at IS NULL` to the UPDATE?', options: ['So a second delete keeps the first timestamp', 'Because SQLite requires a guard on every UPDATE', 'To make the query use the deleted_at index'], answer: 0 },
       { text: 'Without the guard, a second delete would overwrite `deleted_at` and lose the original time. With it, `changes === 0` tells you the post was already gone.',
-        question: '`findById`, `list`, and `search` all need the filter. How do you avoid forgetting one?', options: ['Build every query through one function that adds the default scope', 'Add a code comment', 'Filter results in the route handler'], answer: 0 },
+        question: '`findById`, `list`, and `search` all need the filter. How do you avoid forgetting one?', options: ['Route every query through one scoped builder', 'Add a code comment above each query', 'Filter deleted rows out in each route handler afterwards'], answer: 0 },
       { text: 'A single query-building path adds `deleted_at IS NULL` by default, and admin screens opt out with `withTrashed()`.',
         question: 'A post is soft-deleted. What about its comments?', options: ['Soft-delete them with the same timestamp, in the same transaction', 'Leave them visible', 'Hard-delete them'], answer: 0 },
       { text: 'Cascading the soft delete with the **same** timestamp lets `restore` bring back exactly the comments that were deleted with the post, not ones removed earlier for other reasons.' },

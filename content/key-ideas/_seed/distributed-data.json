@@ -1,0 +1,427 @@
+{
+  "course": "distributed-data",
+  "modules": {
+    "isolation-locking": [
+      {
+        "id": "distributed-data/isolation-locking/anomaly-to-fix",
+        "idea": "Know which anomalies each isolation level allows (lost update, write skew) and fix each with a row lock, a constraint, a version check, or SERIALIZABLE plus retry.",
+        "why": "Read-modify-write bugs are the most common data corruption in CRUD apps.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/isolation-locking/isolation-anomalies"
+        ],
+        "exercises": [
+          "distributed-data/isolation-locking/isolation-anomalies/classify-anomaly",
+          "distributed-data/isolation-locking/isolation-anomalies/snapshot-run",
+          "distributed-data/isolation-locking/isolation-anomalies/quiz-doctors",
+          "distributed-data/isolation-locking/isolation-anomalies/spot-snapshot-read",
+          "distributed-data/isolation-locking/isolation-anomalies/read-committed-run",
+          "distributed-data/isolation-locking/isolation-anomalies/retry-serializable"
+        ],
+        "laterCourses": [
+          "project:inventory-api/ledger",
+          "project:task-api/update",
+          "mock:approvals"
+        ],
+        "senior": "Chooses the cheapest fix that makes the anomaly impossible and explains its contention cost."
+      },
+      {
+        "id": "distributed-data/isolation-locking/lock-ordering",
+        "idea": "Deadlocks come from taking locks in different orders; lock rows in a fixed order and retry the transaction chosen as victim.",
+        "why": "Transfers and multi-row updates deadlock under load.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/isolation-locking/locks-deadlocks"
+        ],
+        "exercises": [
+          "distributed-data/isolation-locking/locks-deadlocks/wait-for-cycles",
+          "distributed-data/isolation-locking/locks-deadlocks/choose-victim",
+          "distributed-data/isolation-locking/locks-deadlocks/spot-transfer-order",
+          "distributed-data/isolation-locking/locks-deadlocks/can-deadlock",
+          "distributed-data/isolation-locking/locks-deadlocks/transfer-ordered",
+          "distributed-data/isolation-locking/locks-deadlocks/resolve-deadlocks"
+        ],
+        "laterCourses": [
+          "project:inventory-api/transfers"
+        ],
+        "senior": "Explains how to detect it in production (deadlock logs, retry metrics)."
+      },
+      {
+        "id": "distributed-data/isolation-locking/constraints-beat-checks",
+        "idea": "Where possible, let the database enforce the invariant (unique, check, exclusion constraint, conditional update) instead of read-then-check in code.",
+        "why": "Constraints are race-free by construction.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "distributed-data/isolation-locking/isolation-anomalies",
+          "distributed-data/isolation-locking/locks-deadlocks"
+        ],
+        "exercises": [
+          "distributed-data/isolation-locking/isolation-anomalies/classify-anomaly",
+          "distributed-data/isolation-locking/isolation-anomalies/quiz-doctors",
+          "distributed-data/isolation-locking/locks-deadlocks/quiz-skip-locked",
+          "distributed-data/isolation-locking/isolation-anomalies/retry-serializable",
+          "distributed-data/isolation-locking/isolation-anomalies/serializable-run",
+          "distributed-data/isolation-locking/locks-deadlocks/transfer-ordered"
+        ],
+        "laterCourses": [
+          "project:inventory-api/reservations",
+          "crud-relations"
+        ],
+        "senior": "Names the invariants that cannot be constraints and how they are protected."
+      }
+    ],
+    "replication-failover": [
+      {
+        "id": "distributed-data/replication-failover/replica-lag-read-your-writes",
+        "idea": "Asynchronous replicas lag, so read-your-writes needs routing that user's reads to the primary for a window or waiting for a replication position.",
+        "why": "\"I saved it and it disappeared\" is replica lag.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/replication-failover/quorums-repair"
+        ],
+        "exercises": [
+          "distributed-data/replication-failover/quorums-repair/quorum-props",
+          "distributed-data/replication-failover/quorums-repair/read-repair",
+          "distributed-data/replication-failover/quorums-repair/quiz-quorum-overlap",
+          "distributed-data/replication-failover/quorums-repair/spot-quorum-overlap",
+          "distributed-data/replication-failover/quorums-repair/topology-for",
+          "distributed-data/replication-failover/quorums-repair/anti-entropy-diff"
+        ],
+        "laterCourses": [
+          "design-follow-ups/scale",
+          "mock:*"
+        ],
+        "senior": "Quantifies the lag and picks a per-endpoint policy."
+      },
+      {
+        "id": "distributed-data/replication-failover/fencing-tokens",
+        "idea": "Failover needs leases and fencing tokens so a deposed primary or worker cannot keep writing (split brain).",
+        "why": "Split brain corrupts data silently.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/replication-failover/failover-fencing"
+        ],
+        "exercises": [
+          "distributed-data/replication-failover/failover-fencing/create-leases",
+          "distributed-data/replication-failover/failover-fencing/fenced-store",
+          "distributed-data/replication-failover/failover-fencing/quiz-fencing",
+          "distributed-data/replication-failover/failover-fencing/spot-promote-priority",
+          "distributed-data/replication-failover/failover-fencing/promote-replica",
+          "distributed-data/replication-failover/failover-fencing/split-brain-intervals"
+        ],
+        "laterCourses": [
+          "background-jobs/queues-workers"
+        ],
+        "senior": "Applies the same idea to job leases and cron leaders."
+      },
+      {
+        "id": "distributed-data/replication-failover/quorum-overlap",
+        "idea": "R + W > N guarantees overlapping replicas, which is not linearizability on its own.",
+        "why": "A frequent overclaim in interviews.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "distributed-data/replication-failover/quorums-repair"
+        ],
+        "exercises": [
+          "distributed-data/replication-failover/quorums-repair/quorum-props",
+          "distributed-data/replication-failover/quorums-repair/read-repair",
+          "distributed-data/replication-failover/quorums-repair/quiz-quorum-overlap",
+          "distributed-data/replication-failover/quorums-repair/spot-quorum-overlap",
+          "distributed-data/replication-failover/quorums-repair/anti-entropy-diff",
+          "distributed-data/replication-failover/quorums-repair/sloppy-write"
+        ],
+        "laterCourses": [
+          "design-follow-ups/correctness"
+        ],
+        "senior": "Explains sloppy quorums and what they give up."
+      }
+    ],
+    "consistency": [
+      {
+        "id": "distributed-data/consistency/consistency-per-operation",
+        "idea": "Choose consistency per operation (balances and uniqueness strong, feeds and counters eventual) rather than for the whole system.",
+        "why": "Blanket strong or eventual answers down-level.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "distributed-data/consistency/session-guarantees",
+          "distributed-data/consistency/cap-pacelc-clocks"
+        ],
+        "exercises": [
+          "distributed-data/consistency/session-guarantees/pick-replica",
+          "distributed-data/consistency/session-guarantees/update-session",
+          "distributed-data/consistency/cap-pacelc-clocks/during-partition",
+          "distributed-data/consistency/cap-pacelc-clocks/op-policy",
+          "distributed-data/consistency/session-guarantees/quiz-linearizable-vs-serializable",
+          "distributed-data/consistency/session-guarantees/spot-write-lsn-only"
+        ],
+        "laterCourses": [
+          "mock:*",
+          "design-follow-ups/correctness"
+        ],
+        "senior": "Maps each operation to its guarantee in a table and prices the latency."
+      },
+      {
+        "id": "distributed-data/consistency/clocks-are-not-order",
+        "idea": "Wall clocks do not order events across machines; use sequence numbers, versions or hybrid logical clocks.",
+        "why": "Last-write-wins on timestamps loses data.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "distributed-data/consistency/cap-pacelc-clocks"
+        ],
+        "exercises": [
+          "distributed-data/consistency/cap-pacelc-clocks/compare-vc",
+          "distributed-data/consistency/cap-pacelc-clocks/lww-losers",
+          "distributed-data/consistency/cap-pacelc-clocks/written-just-pick-ap",
+          "distributed-data/consistency/cap-pacelc-clocks/quiz-crdt-counter",
+          "distributed-data/consistency/cap-pacelc-clocks/output-compare-vc",
+          "distributed-data/consistency/cap-pacelc-clocks/match-cap-clocks"
+        ],
+        "laterCourses": [
+          "crud-updates/change-history",
+          "mock:metering"
+        ],
+        "senior": "Names where skew bites in their design (cutoffs, expiry)."
+      },
+      {
+        "id": "distributed-data/consistency/read-your-writes-as-ux",
+        "idea": "Many consistency complaints are solved by read-your-writes: the user sees their own change at once even if others see it later.",
+        "why": "Far cheaper than global strong consistency.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/consistency/session-guarantees"
+        ],
+        "exercises": [
+          "distributed-data/consistency/session-guarantees/pick-replica",
+          "distributed-data/consistency/session-guarantees/update-session",
+          "distributed-data/consistency/session-guarantees/spot-write-lsn-only",
+          "distributed-data/consistency/session-guarantees/monotonic-violations",
+          "distributed-data/consistency/session-guarantees/route-session",
+          "distributed-data/consistency/session-guarantees/worked-lsn-token"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state"
+        ],
+        "senior": "Combines client optimistic state with a server session guarantee."
+      }
+    ],
+    "delivery-sagas": [
+      {
+        "id": "distributed-data/delivery-sagas/exactly-once-is-dedupe",
+        "idea": "Exactly-once effects are at-least-once delivery plus idempotent processing end to end; record-then-send can lose, send-then-record can duplicate.",
+        "why": "The most common senior follow-up; phase 0 found a wrong model answer here.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/delivery-sagas/end-to-end-semantics"
+        ],
+        "exercises": [
+          "distributed-data/delivery-sagas/end-to-end-semantics/chain-semantics",
+          "distributed-data/delivery-sagas/end-to-end-semantics/crash-matrix",
+          "distributed-data/delivery-sagas/end-to-end-semantics/quiz-exactly-once-effects",
+          "distributed-data/delivery-sagas/end-to-end-semantics/spot-dedupe-window",
+          "distributed-data/delivery-sagas/end-to-end-semantics/dedupe-horizon",
+          "distributed-data/delivery-sagas/end-to-end-semantics/run-pipeline"
+        ],
+        "laterCourses": [
+          "design-follow-ups/correctness",
+          "background-jobs/retries-failures",
+          "mock:billing"
+        ],
+        "senior": "Says which side of the trade-off the business prefers (lose vs duplicate) and adds a reconciliation job."
+      },
+      {
+        "id": "distributed-data/delivery-sagas/sagas-with-compensation",
+        "idea": "A saga runs local transactions with compensating actions; 2PC blocks when the coordinator fails and is rare in web stacks.",
+        "why": "Multi-service checkouts need one or the other.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/delivery-sagas/sagas-2pc"
+        ],
+        "exercises": [
+          "distributed-data/delivery-sagas/sagas-2pc/crossing-invariants",
+          "distributed-data/delivery-sagas/sagas-2pc/compensations-for",
+          "distributed-data/delivery-sagas/sagas-2pc/quiz-pivot",
+          "distributed-data/delivery-sagas/sagas-2pc/spot-duplicate-event",
+          "distributed-data/delivery-sagas/sagas-2pc/saga-reducer",
+          "distributed-data/delivery-sagas/sagas-2pc/two-phase-commit"
+        ],
+        "laterCourses": [
+          "mock:approvals"
+        ],
+        "senior": "Designs the compensation for a step that cannot be undone (email sent)."
+      },
+      {
+        "id": "distributed-data/delivery-sagas/order-per-key-only",
+        "idea": "Ordering holds only per partition or key, so consumers rely on per-entity order and versions, not global order.",
+        "why": "Global ordering assumptions break at scale.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "distributed-data/delivery-sagas/end-to-end-semantics"
+        ],
+        "exercises": [
+          "distributed-data/delivery-sagas/end-to-end-semantics/chain-semantics",
+          "distributed-data/delivery-sagas/end-to-end-semantics/crash-matrix",
+          "distributed-data/delivery-sagas/end-to-end-semantics/quiz-exactly-once-effects",
+          "distributed-data/delivery-sagas/end-to-end-semantics/keyed-processor",
+          "distributed-data/delivery-sagas/end-to-end-semantics/run-pipeline",
+          "distributed-data/delivery-sagas/end-to-end-semantics/worked-crash-points"
+        ],
+        "laterCourses": [
+          "api-integrations/webhooks"
+        ],
+        "senior": "Drops out-of-order updates by entity version."
+      }
+    ],
+    "cdc-derived": [
+      {
+        "id": "distributed-data/cdc-derived/no-dual-writes",
+        "idea": "Never write the database and a broker or index separately; use an outbox or change data capture.",
+        "why": "Dual writes drift silently.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/cdc-derived/cdc-vs-outbox"
+        ],
+        "exercises": [
+          "distributed-data/cdc-derived/cdc-vs-outbox/row-changes-to-events",
+          "distributed-data/cdc-derived/cdc-vs-outbox/poll-changes",
+          "distributed-data/cdc-derived/cdc-vs-outbox/quiz-dual-write-cdc",
+          "distributed-data/cdc-derived/cdc-vs-outbox/spot-resurrected-doc",
+          "distributed-data/cdc-derived/cdc-vs-outbox/to-domain-event",
+          "distributed-data/cdc-derived/cdc-vs-outbox/choose-capture"
+        ],
+        "laterCourses": [
+          "background-jobs/outbox-observability",
+          "mock:audit-platform"
+        ],
+        "senior": "Chooses outbox vs CDC by ownership and schema-coupling cost."
+      },
+      {
+        "id": "distributed-data/cdc-derived/derived-is-rebuildable",
+        "idea": "Derived stores (search, caches, read models) are rebuildable from the source of truth and apply changes by version to survive reordering.",
+        "why": "Lets you repair rather than patch by hand.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/cdc-derived/derived-correctness"
+        ],
+        "exercises": [
+          "distributed-data/cdc-derived/derived-correctness/bucket-checksums",
+          "distributed-data/cdc-derived/derived-correctness/snapshot-then-catch-up",
+          "distributed-data/cdc-derived/derived-correctness/quiz-catch-up-from",
+          "distributed-data/cdc-derived/derived-correctness/spot-unsorted-hash",
+          "distributed-data/cdc-derived/derived-correctness/diff-buckets",
+          "distributed-data/cdc-derived/derived-correctness/drift-report"
+        ],
+        "laterCourses": [
+          "design-follow-ups/correctness"
+        ],
+        "senior": "Plans the backfill and dual-run for a rebuild without downtime."
+      },
+      {
+        "id": "distributed-data/cdc-derived/backfill-then-stream",
+        "idea": "A new derived store starts from a snapshot backfill plus the change stream from the snapshot's position, so nothing falls in the gap.",
+        "why": "Gaps between backfill and stream lose data silently.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/cdc-derived/cdc-vs-outbox",
+          "distributed-data/cdc-derived/derived-correctness"
+        ],
+        "exercises": [
+          "distributed-data/cdc-derived/cdc-vs-outbox/row-changes-to-events",
+          "distributed-data/cdc-derived/derived-correctness/snapshot-then-catch-up",
+          "distributed-data/cdc-derived/cdc-vs-outbox/spot-resurrected-doc",
+          "distributed-data/cdc-derived/derived-correctness/quiz-catch-up-from",
+          "distributed-data/cdc-derived/cdc-vs-outbox/apply-to-index",
+          "distributed-data/cdc-derived/derived-correctness/diff-buckets"
+        ],
+        "laterCourses": [
+          "production-architecture/live-data"
+        ],
+        "senior": "Verifies with counts or checksums before switching reads."
+      }
+    ],
+    "event-sourcing-workflows": [
+      {
+        "id": "distributed-data/event-sourcing-workflows/event-sourcing-rarely",
+        "idea": "Event sourcing gives audit and replay at the cost of schema evolution and complexity; most CRUD apps need an audit table instead.",
+        "why": "Knowing when not to is the senior answer.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs"
+        ],
+        "exercises": [
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/quiz-when-not-es",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/spot-projection-replay",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/project-balances",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/projection-lag",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/create-event-store",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/worked-read-after-write"
+        ],
+        "laterCourses": [
+          "crud-updates/change-history",
+          "mock:audit-platform"
+        ],
+        "senior": "Names the specific requirement (temporal queries, regulator replay) that would justify it."
+      },
+      {
+        "id": "distributed-data/event-sourcing-workflows/durable-timers-and-replay",
+        "idea": "Durable workflows persist state and timers so steps resume after a crash; step handlers must be deterministic or idempotent.",
+        "why": "Approval and onboarding flows are long-running workflows.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "distributed-data/event-sourcing-workflows/durable-workflows"
+        ],
+        "exercises": [
+          "distributed-data/event-sourcing-workflows/durable-workflows/create-timer-store",
+          "distributed-data/event-sourcing-workflows/durable-workflows/nondeterminism-check",
+          "distributed-data/event-sourcing-workflows/durable-workflows/quiz-determinism",
+          "distributed-data/event-sourcing-workflows/durable-workflows/spot-late-payment",
+          "distributed-data/event-sourcing-workflows/durable-workflows/fire-due",
+          "distributed-data/event-sourcing-workflows/durable-workflows/order-process"
+        ],
+        "laterCourses": [
+          "mock:approvals",
+          "background-jobs/scheduling"
+        ],
+        "senior": "Handles a stale timer firing after the state moved on."
+      },
+      {
+        "id": "distributed-data/event-sourcing-workflows/cqrs-without-event-sourcing",
+        "idea": "Separate read models (CQRS) fed by an outbox give most of the benefit without event sourcing.",
+        "why": "Avoids adopting a whole architecture for one need.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs"
+        ],
+        "exercises": [
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/spot-projection-replay",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/project-balances",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/projection-lag",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/create-event-store",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/worked-read-after-write",
+          "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/written-should-we-es"
+        ],
+        "laterCourses": [
+          "background-jobs/outbox-observability"
+        ],
+        "senior": "States the lag the read model may have."
+      }
+    ]
+  }
+}

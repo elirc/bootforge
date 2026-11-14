@@ -1,5 +1,5 @@
-import { lesson, module_, codeEx, fnEx, quiz, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, reviewEx, retrieve, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, USABLE, HOUSE_LINK } from '../_crud.mjs';
 import { ticketSplitBulkHandler } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
@@ -63,6 +63,7 @@ Send batches one after another (or with a small concurrency limit, as in *Asynch
   }),
   fnEx({
     slug: 'summarize-bulk',
+    tier: 'core',
     title: 'Summarise the results',
     prompt: 'Export `summarizeBulk(results, verb)`. Each result is `{ id, ok, error? }`. Return `{ message, failedIds, reasons }`: `message` is `"<n> <verb>"` when nothing failed, `"<m> failed"` when nothing succeeded, else `"<n> <verb>, <m> failed"`; `failedIds` lists failed ids in input order; `reasons` counts failures by `error`.',
     fn: 'summarizeBulk',
@@ -152,7 +153,7 @@ export function splitRetryable(results) {
   return ids.map((id) => byId.get(id) ?? { id, ok: false, error: 'network' });
 }`,
     tests: [
-      t('batches in order, one at a time', `assert.equal(typeof mod.runBulk, 'function', 'export a function named runBulk'); const calls = []; let active = 0; let maxActive = 0; const send = async (batch) => { calls.push(batch); active++; maxActive = Math.max(maxActive, active); await new Promise((r) => setTimeout(r, 5)); active--; return { results: batch.map((id) => ({ id, ok: true })) }; }; const out = await mod.runBulk([1, 2, 3, 4, 5], { size: 2, send }); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]); assert.equal(maxActive, 1, 'batches must run one at a time'); assert.equal(out.length, 5);`),
+      t('batches in order, one at a time', `assert.equal(typeof mod.runBulk, 'function', 'export a function named runBulk'); const calls = []; let active = 0; let maxActive = 0; const send = async (batch) => { calls.push(batch); active++; maxActive = Math.max(maxActive, active); await new Promise((r) => setTimeout(r, 5)); active--; return { results: batch.map((id) => ({ id, ok: true })) }; }; const out = await mod.runBulk([1, 2, 3, 4, 5], { size: 2, send }); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]); assert.equal(maxActive, 1, 'batches must run one at a time'); assert.equal(out.length, 5); calls.length = 0; await mod.runBulk([1, 2, 3, 4], { size: 2, send }); assert.deepStrictEqual(calls, [[1, 2], [3, 4]], 'no extra empty batch');`),
       t('a failed batch does not lose the others', `assert.equal(typeof mod.runBulk, 'function'); const send = async (batch) => { if (batch.includes(3)) throw new Error('offline'); return { results: batch.map((id) => ({ id, ok: id !== 2, ...(id === 2 ? { error: 'locked' } : {}) })) }; }; const out = await mod.runBulk([1, 2, 3, 4, 5], { size: 2, send }); assert.deepStrictEqual(out, [{ id: 1, ok: true }, { id: 2, ok: false, error: 'locked' }, { id: 3, ok: false, error: 'network' }, { id: 4, ok: false, error: 'network' }, { id: 5, ok: true }]);`),
       t('results come back in ids order', `assert.equal(typeof mod.runBulk, 'function'); const send = async (batch) => ({ results: [...batch].reverse().map((id) => ({ id, ok: true })) }); const out = await mod.runBulk([7, 8, 9], { size: 3, send }); assert.deepStrictEqual(out.map((r) => r.id), [7, 8, 9]);`),
     ],
@@ -235,6 +236,47 @@ export async function runBulkWithRetry(ids, { size, send, maxAttempts }) {
     explanation: 'Each behaviour keeps the user in control: failures stay visible, a batch failure is attributed to its own ids, and retries target only what can succeed.',
     skills: ['error-handling'],
   }),
+  reviewEx({
+    slug: 'review-bulk-runner',
+    tier: 'core',
+    title: 'Review: the client\'s bulk archive',
+    prompt: 'This PR adds "Archive selected" to the task list. `send(batch)` posts one batch to the bulk endpoint and resolves to `{ results: [{ id, ok, error? }] }` (or rejects on a network failure). Flag each problem and tag it.',
+    code: code`
+      export async function archiveSelected(ids, { send, toast, setSelection }) {
+        const batches = [];
+        for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+        const responses = await Promise.all(batches.map((batch) => send(batch)));
+        const results = responses.flatMap((r) => r.results);
+        const failed = results.filter((r) => !r.ok);
+        toast(failed.length === results.length ? 'Archive failed' : 'Archived ' + ids.length + ' tasks');
+        setSelection([]);
+        for (const r of failed) await send([r.id]);
+      }
+    `,
+    issues: [
+      { match: 'await Promise.all(batches.map', category: 'bug', note: 'All batches run at once, and one rejected batch rejects the whole `Promise.all`, so the results of the batches that did succeed are lost. Send the batches one at a time with a try/catch per batch.' },
+      { match: "'Archived ' + ids.length + ' tasks'", category: 'bug', note: 'The toast claims every task was archived even when some failed. Say "118 archived, 2 failed".' },
+      { match: 'setSelection([]);', category: 'bug', note: 'Clearing the selection throws away exactly the rows the user needs next: keep the failed (and unanswered) rows selected.' },
+      { match: 'for (const r of failed) await send([r.id]);', category: 'bug', note: 'Every failure is retried, including permanent ones (`locked`, `not_found`), and silently. Retry only transient errors (`network`, `timeout`, `rate_limited`), and let the user see the outcome.' },
+    ],
+    explanation: 'The lesson\'s five rules (batches, per-item results, an honest summary, retry only what can succeed, keep failures selected) each fix one line here.',
+    skills: ['error-handling', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-partial-failure',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: honest partial failure',
+    prompt: 'In 2–3 sentences, explain how a bulk action on the client should run and report its work when some items fail.',
+    solution: 'It sends the ids in batches one after another, keeps a result per item, and reports honestly ("118 archived, 2 failed") instead of a success toast. The failed rows stay selected and Retry re-sends only transient failures, because locked or missing items would fail the same way again.',
+    rubric: [
+      { id: 'batches-results', label: 'Sequential batches with a result per item; a failed batch marks only its own ids.' },
+      { id: 'honest-why', label: 'An honest summary, failures kept selected, and retries only for transient errors, because permanent ones fail again.' },
+    ],
+    hints: ['How does it send, what does it say, and what does Retry do?'],
+    explanation: 'Partial failure is the normal case for bulk work; the UI is correct when it tells the truth and leaves the user able to act on what remains.',
+    skills: ['error-handling'],
+  }),
 ]);
 
 // ---------- Lesson 6: designing a bulk endpoint ----------
@@ -258,7 +300,9 @@ A bulk endpoint (\`POST /tasks/bulk-archive\` with \`{ "ids": [...] }\`) answers
 }
 \`\`\`
 
-The HTTP status is \`200\` when the request itself was processed, even if some items failed. (WebDAV's \`207 Multi-Status\` exists, but most JSON APIs use \`200\` with per-item results.) Request-level problems get request-level errors: a malformed body is \`400\`, too many items is \`400\` with a clear code.
+The HTTP status is \`200\` when the request itself was processed, even if some items failed. (WebDAV's \`207 Multi-Status\` exists, but most JSON APIs use \`200\` with per-item results.) Request-level problems get request-level errors, by the ${HOUSE_LINK}: a body that is not an object is \`400\`; an envelope that breaks a rule (\`ids\` missing, a bad id, too many ids) is \`422\` with a stable code. Item-level problems never change the request's status.
+
+**Atomic mode is JSON Patch at the request level.** *Partial Updates & Change History* applied a patch on a copy and kept it only when every operation succeeded. Atomic bulk mode does the same with rows: classify every id first, and write all of them in one transaction only if none is blocked.
 
 ### Rules that matter
 
@@ -283,6 +327,36 @@ Line by line: one owner-scoped query loads every requested row, so other tenants
 - A single \`500\` for the whole request because one item failed. Item failures (locked, not found) belong in the results; only an unexpected database error should abort the request, rolled back.
 - No size cap.
 `, [
+  retrieve('crud-updates/patch-semantics/house-api-conventions', quiz({
+    slug: 'retrieve-bulk-envelope-status',
+    title: 'Which envelope error is a 400?',
+    prompt: 'Under the house conventions, which body sent to `POST /tasks/bulk-archive` gets **400** rather than 422?',
+    options: [
+      '`[1, 2, 3]`: an array where the envelope object is expected',
+      '`{ "ids": [] }`: the ids array is present but empty',
+      '`{ "ids": [1, "2"] }`: one of the ids is a string',
+      '`{ "ids": [...600 ids] }`: more ids than the cap of 500',
+    ],
+    answer: 0,
+    hints: ['Which body cannot be read as the envelope at all?'],
+    explanation: 'An array is not the `{ ids }` object the contract describes, so nothing can be checked: 400. The other three are envelopes that were read and broke a rule (non-empty, integers, size cap): 422 with `ids_required`, `invalid_id` or `too_many`.',
+    skills: ['error-contracts', 'crud-validation'],
+  })),
+  retrieve('crud-updates/json-patch/json-patch-atomic', quiz({
+    slug: 'retrieve-atomic-bulk',
+    title: 'What "atomic" promises',
+    prompt: 'An atomic bulk move of 3 line items finds that item 2 is locked. What does the endpoint do?',
+    options: [
+      'Writes nothing, and reports item 2 as locked and the others as skipped',
+      'Moves items 1 and 3, and reports item 2 as locked',
+      'Moves item 1, stops at item 2, and leaves item 3 untouched',
+      'Moves all three, since the lock only matters for single edits',
+    ],
+    answer: 0,
+    hints: ['Recall what a JSON Patch does when one operation fails.'],
+    explanation: 'Atomic means all or nothing, exactly like a JSON Patch with a failing operation: the request is classified first and nothing is written unless every item can be. Moving 1 and 3 is best-effort mode; stopping half-way is the bug atomic mode exists to prevent.',
+    skills: ['sql-transactions'],
+  })),
   quiz({
     slug: 'quiz-bulk-status',
     prompt: 'A best-effort bulk archive of 50 ids processed normally: 48 archived, 2 were locked. Which HTTP status fits the response?',
@@ -318,11 +392,12 @@ Line by line: one owner-scoped query loads every requested row, so other tenants
       { args: [{ ids: [1, 2, 3] }, 2], expect: { ok: false, code: 'too_many' } },
       { args: [{ ids: [1, 1, 1] }, 2], expect: { ok: true, ids: [1] } },
       { args: [null, 2], expect: { ok: false, code: 'ids_required' } },
+      { args: [{ ids: [4, 2] }, 2], expect: { ok: true, ids: [4, 2] } },
       { args: [{ ids: [1, 'x', 3] }, 2], expect: { ok: false, code: 'invalid_id' } },
       { args: [{ ids: [9007199254740992] }, 10], expect: { ok: false, code: 'invalid_id' } },
     ],
     hints: ['Check shape, then elements, then size after de-duplication.', 'Three guards, each with an early return: `Array.isArray` plus a length check, then `every` over the elements, then the size of the de-duplicated list.', 'Shape: `const unique = [...new Set(ids)]; if (unique.length > max) return { ok: false, code: \'too_many\' };` and the success value returns `unique`, not the original array.'],
-    explanation: 'Envelope validation is request-level: a bad envelope gets one 400, before any item is looked at. De-duplicating before the size check means a client is not penalised for sending the same id twice.',
+    explanation: 'Envelope validation is request-level: a bad envelope gets one 422 with a stable code, before any item is looked at. De-duplicating before the size check means a client is not penalised for sending the same id twice.',
     skills: ['crud-validation'],
   }),
   codeEx({
@@ -344,6 +419,7 @@ Line by line: one owner-scoped query loads every requested row, so other tenants
 }`,
     tests: [
       t('every class, owner-scoped', `${has('classifyArchive')} ${DB} ${BULK_SQL} assert.deepStrictEqual(mod.classifyArchive(db, [1, 2, 3, 4, 9], 1), [{ id: 1, status: 'archivable' }, { id: 2, status: 'locked' }, { id: 3, status: 'unchanged' }, { id: 4, status: 'not_found' }, { id: 9, status: 'not_found' }]);`),
+      t('an archived row is unchanged even when it is locked', `${has('classifyArchive')} ${DB} ${BULK_SQL} db.exec("INSERT INTO tasks VALUES (6,1,'locked',700)"); assert.deepStrictEqual(mod.classifyArchive(db, [6, 2], 1), [{ id: 6, status: 'unchanged' }, { id: 2, status: 'locked' }]);`),
       t('one query, order preserved', `${has('classifyArchive')} ${DB} ${BULK_SQL} let runs = 0; const orig = db.prepare.bind(db); db.prepare = (sql) => { const st = orig(sql); return { all: (...a) => { runs++; return st.all(...a); }, get: (...a) => { runs++; return st.get(...a); }, run: (...a) => { runs++; return st.run(...a); }, iterate: (...a) => { runs++; return st.iterate(...a); } }; }; assert.deepStrictEqual(mod.classifyArchive(db, [5, 1, 2], 1).map((r) => r.id), [5, 1, 2]); assert.equal(runs, 1, 'load all rows with one query execution, not one per id');`),
     ],
     hints: ['`WHERE owner_id = ? AND id IN (?, ?, ...)`.', 'Index the rows by id, then walk the requested ids.'],
@@ -396,6 +472,7 @@ Return \`{ applied, summary: { ok, failed }, results: [{ id, status }] }\` with 
       t('best-effort applies what it can', `${has('bulkArchive')} ${DB} ${BULK_SQL} const out = mod.bulkArchive(db, [1, 2, 3, 4, 5], 1, { mode: 'best-effort', now: 900 }); assert.deepStrictEqual(out, { applied: true, summary: { ok: 3, failed: 2 }, results: [{ id: 1, status: 'archived' }, { id: 2, status: 'locked' }, { id: 3, status: 'unchanged' }, { id: 4, status: 'not_found' }, { id: 5, status: 'archived' }] }); assert.deepStrictEqual(plain(db.prepare('SELECT id, archived_at FROM tasks ORDER BY id').all()), [{ id: 1, archived_at: 900 }, { id: 2, archived_at: null }, { id: 3, archived_at: 500 }, { id: 4, archived_at: null }, { id: 5, archived_at: 900 }]);`),
       t('atomic applies nothing when blocked', `${has('bulkArchive')} ${DB} ${BULK_SQL} const out = mod.bulkArchive(db, [1, 2, 5], 1, { mode: 'atomic', now: 900 }); assert.deepStrictEqual(out, { applied: false, summary: { ok: 0, failed: 3 }, results: [{ id: 1, status: 'skipped' }, { id: 2, status: 'locked' }, { id: 5, status: 'skipped' }] }); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE archived_at = 900').get().n, 0);`),
       t('atomic applies all when clear', `${has('bulkArchive')} ${DB} ${BULK_SQL} const out = mod.bulkArchive(db, [1, 3, 5], 1, { mode: 'atomic', now: 900 }); assert.equal(out.applied, true); assert.deepStrictEqual(out.summary, { ok: 3, failed: 0 }); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE archived_at = 900').get().n, 2);`),
+      t('a locked row that is already archived is a success', `${has('bulkArchive')} ${DB} ${BULK_SQL} db.exec("INSERT INTO tasks VALUES (6,1,'locked',700)"); const out = mod.bulkArchive(db, [6, 1], 1, { mode: 'atomic', now: 900 }); assert.deepStrictEqual(out, { applied: true, summary: { ok: 2, failed: 0 }, results: [{ id: 6, status: 'unchanged' }, { id: 1, status: 'archived' }] });`),
       t('other tenants are never touched', `${has('bulkArchive')} ${DB} ${BULK_SQL} const out = mod.bulkArchive(db, [4], 1, { mode: 'best-effort', now: 900 }); assert.deepStrictEqual(out.results, [{ id: 4, status: 'not_found' }]); assert.equal(db.prepare('SELECT archived_at FROM tasks WHERE id = 4').get().archived_at, null);`),
       t('an unexpected database error aborts the whole request', `${has('bulkArchive')} ${DB} ${BULK_SQL} db.exec("CREATE TRIGGER boom BEFORE UPDATE ON tasks WHEN NEW.id = 5 BEGIN SELECT RAISE(ABORT, 'disk'); END;"); assert.throws(() => mod.bulkArchive(db, [1, 5], 1, { mode: 'best-effort', now: 900 })); assert.equal(db.prepare('SELECT archived_at FROM tasks WHERE id = 1').get().archived_at, null); ${USABLE}`),
     ],
@@ -462,7 +539,7 @@ List the problems (with the request or situation that exposes each), and describ
 4. The response has no per-item results, so the UI cannot tell what happened.
 5. No idempotency for already-assigned tickets; no audit/notification consideration.
 
-Corrected design: validate {ids: non-empty array of positive ints, de-duplicated, max 500; assigneeId: an active member of the caller's org (or null if unassigning is allowed)}; load all tickets with one org-scoped query; classify each id: not_found (missing or other org), forbidden_state (closed tickets, if the rule says so), unchanged (already assigned to that user), reassignable; best-effort mode (tickets are independent) with updates in one transaction or chunks, scoped by org in the UPDATE; respond 200 {summary: {ok, failed}, results: [{id, status}]}; 400 for envelope errors with codes ids_required/invalid_id/too_many/invalid_assignee; write audit entries and notifications through an outbox after commit.`,
+Corrected design: validate {ids: non-empty array of positive ints, de-duplicated, max 500; assigneeId: an active member of the caller's org (or null if unassigning is allowed)}; load all tickets with one org-scoped query; classify each id: not_found (missing or other org), forbidden_state (closed tickets, if the rule says so), unchanged (already assigned to that user), reassignable; best-effort mode (tickets are independent) with updates in one transaction or chunks, scoped by org in the UPDATE; respond 200 {summary: {ok, failed}, results: [{id, status}]}; 422 for envelope errors with codes ids_required/invalid_id/too_many/invalid_assignee (400 only for a body that is not an object); write audit entries and notifications through an outbox after commit.`,
     rubric: [
       { id: 'validation', label: 'Calls out missing envelope validation, including size cap, duplicates and checking that the assignee belongs to the org.' },
       { id: 'authz', label: 'Identifies the cross-tenant update (no org scope) and requires a scoped lookup or UPDATE.' },
@@ -500,8 +577,8 @@ Corrected design: validate {ids: non-empty array of positive ints, de-duplicated
     steps: [
       { text: 'Body: `{ "ids": [...] }`. First, validate the envelope: non-empty array of positive integers, de-duplicated, at most 500.',
         question: 'The body has 600 distinct ids. Response?',
-        options: ['400 with code too_many, nothing processed', '200 processing the first 500', '413 Payload Too Large with no body, before reading any of the ids'], answer: 0 },
-      { text: 'A request-level 400 with a stable code tells the client to send smaller batches. With a valid envelope, load all requested rows in one owner-scoped query and classify each id.',
+        options: ['422 with code too_many, nothing processed', '200 processing the first 500', '413 Payload Too Large with no body, before reading any of the ids'], answer: 0 },
+      { text: 'A request-level 422 with a stable code tells the client to send smaller batches. With a valid envelope, load all requested rows in one owner-scoped query and classify each id.',
         question: 'An id belongs to another tenant. Class?',
         options: ['not_found', 'forbidden', 'locked'], answer: 0 },
       { text: 'Missing and not-yours look identical. Tasks are independent, so the mode is best-effort: archive the archivable rows in one transaction and answer `200 { summary, results }`. Retrying the same request later reports the archived ones as `unchanged`, which is safe.' },
@@ -511,6 +588,22 @@ Corrected design: validate {ids: non-empty array of positive ints, de-duplicated
     skills: ['http-semantics'],
   }),
   ticketSplitBulkHandler,
+  writtenEx({
+    slug: 'explain-bulk-endpoint',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: a bounded, authorised bulk endpoint',
+    prompt: 'In 2–3 sentences, explain what a bulk endpoint checks before it touches any item, how it loads and reports the items, and why another tenant\'s id is reported as `not_found`.',
+    solution: 'It validates the envelope first (non-empty, de-duplicated positive ids under a cap), answering 422 with a stable code. It loads every requested row with one owner-scoped query and answers 200 with a result per item and a summary; another tenant\'s id is not_found like a missing one, because a different answer would confirm the record exists.',
+    rubric: [
+      { id: 'envelope', label: 'Envelope validated first, with a size cap and a request-level 422.' },
+      { id: 'scoped-results', label: 'One owner-scoped query, 200 with per-item results and a summary; unchanged counts as success.' },
+      { id: 'not-found-why', label: 'Why not_found for other tenants: any other status leaks that the id exists.' },
+    ],
+    hints: ['Envelope, scope, results.'],
+    explanation: 'Bulk endpoints multiply every single-item rule by the number of ids, so the envelope cap and the owner scope matter even more than on single records.',
+    skills: ['authorization', 'http-semantics'],
+  }),
 ]);
 
 export default module_(M, 'Bulk Actions', [bulkClient, bulkEndpoint]);

@@ -618,7 +618,7 @@ const idsJson = lesson(
 
 - **SQL & Data Modeling**: \`INTEGER PRIMARY KEY\` autoincrement ids, normalized tables, joins.
 - **Advanced SQL & Data Modeling**: indexes as B-trees, and when denormalizing is worth it.
-- **Web Security & Auth Fundamentals**: guessable identifiers invite enumeration (IDOR), and random values must come from a real source of randomness.
+- **Express APIs** and **Full-Stack CRUD Patterns**: guessable identifiers invite enumeration (IDOR), and random values must come from a real source of randomness.
 - **System Design Fundamentals** (scaling writes): ids that must be generated on many machines without coordination.
 
 ## Three kinds of id

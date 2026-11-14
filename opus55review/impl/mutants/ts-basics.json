@@ -1,0 +1,175 @@
+{
+ "course": "ts-basics",
+ "generatedAt": "2026-11-14T00:16:54.985Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 314,
+ "mutable": 120,
+ "mutants": 330,
+ "killed": 317,
+ "survived": 13,
+ "exercisesWithSurvivors": 10,
+ "byClass": {
+  "constant-return": {
+   "generated": 72,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 15,
+   "survived": 13
+  },
+  "early-return-empty": {
+   "generated": 122,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 52,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 36,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 13,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 13,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 7,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "ts-basics/type-annotations/warmup-bridge/describe-value": [
+   {
+    "class": "guard-order",
+    "description": "guard `v === null` and guard `Array.isArray(v)` swapped",
+    "line": 2,
+    "diff": "  export function describeValue(v) {\n-   if (v === null) return 'null';\n-   if (Array.isArray(v)) return 'array';\n+   if (Array.isArray(v)) return 'array';\n+   if (v === null) return 'null';\n    return typeof v;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/narrowing/ts-describe-any-input": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof v === 'boolean'` and guard `typeof v === 'number'` swapped",
+    "line": 3,
+    "diff": "    if (v === null) return 'null';\n-   if (typeof v === 'boolean') return 'boolean';\n-   if (typeof v === 'number') return 'number';\n+   if (typeof v === 'number') return 'number';\n+   if (typeof v === 'boolean') return 'boolean';\n    if (Array.isArray(v)) return `list of ${v.length}`;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `v === null` and guard `typeof v === 'boolean'` swapped",
+    "line": 2,
+    "diff": "  export function classify(v: string | number | boolean | null | string[]): string {\n-   if (v === null) return 'null';\n-   if (typeof v === 'boolean') return 'boolean';\n+   if (typeof v === 'boolean') return 'boolean';\n+   if (v === null) return 'null';\n    if (typeof v === 'number') return 'number';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof v === 'number'` and guard `Array.isArray(v)` swapped",
+    "line": 4,
+    "diff": "    if (typeof v === 'boolean') return 'boolean';\n-   if (typeof v === 'number') return 'number';\n-   if (Array.isArray(v)) return `list of ${v.length}`;\n+   if (Array.isArray(v)) return `list of ${v.length}`;\n+   if (typeof v === 'number') return 'number';\n    return `text of ${v.length}`;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/systems-view/ts-is-order-request": [
+   {
+    "class": "guard-order",
+    "description": "guard `!('orderId' in x) || typeof x.orderId !=` and guard `!('quantity' in x) || typeof x.quantity ` swapped",
+    "line": 3,
+    "diff": "    if (typeof x !== 'object' || x === null || Array.isArray(x)) return false;\n-   if (!('orderId' in x) || typeof x.orderId !== 'string' || x.orderId === '') return false;\n-   if (!('quantity' in x) || typeof x.quantity !== 'number' || !Number.isInteger(x.quantity) || x.quantity <= 0) return false;\n+   if (!('quantity' in x) || typeof x.quantity !== 'number' || !Number.isInteger(x.quantity) || x.quantity <= 0) return false;\n+   if (!('orderId' in x) || typeof x.orderId !== 'string' || x.orderId === '') return false;\n    if ('express' in x && x.express !== undefined && typeof x.express !== 'boolean') return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/systems-view/ts-overall-status": [
+   {
+    "class": "guard-order",
+    "description": "guard `checks.length === 0` and guard `checks.some((c) => c.status === 'down')` swapped",
+    "line": 9,
+    "diff": "  export function overallStatus(checks: Health[]): Status {\n-   if (checks.length === 0) return 'down';\n-   if (checks.some((c) => c.status === 'down')) return 'down';\n+   if (checks.some((c) => c.status === 'down')) return 'down';\n+   if (checks.length === 0) return 'down';\n    if (checks.some((c) => c.status === 'degraded')) return 'degraded';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/systems-view/ts-to-http": [
+   {
+    "class": "guard-order",
+    "description": "guard `r.kind === 'found'` and guard `r.kind === 'missing'` swapped",
+    "line": 7,
+    "diff": "  export function toHttp(r: LookupResult): { status: number; body: object } {\n-   if (r.kind === 'found') return { status: 200, body: r.item };\n-   if (r.kind === 'missing') return { status: 404, body: { error: 'not found: ' + r.id } };\n+   if (r.kind === 'missing') return { status: 404, body: { error: 'not found: ' + r.id } };\n+   if (r.kind === 'found') return { status: 200, body: r.item };\n    return { status: 400, body: { error: r.reason } };",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/union-types/ts-format-cell-challenge": [
+   {
+    "class": "guard-order",
+    "description": "guard `value === null` and guard `typeof value === 'boolean'` swapped",
+    "line": 2,
+    "diff": "  export function formatCell(value: string | number | boolean | null): string {\n-   if (value === null) return '—';\n-   if (typeof value === 'boolean') return value ? 'yes' : 'no';\n+   if (typeof value === 'boolean') return value ? 'yes' : 'no';\n+   if (value === null) return '—';\n    if (typeof value === 'number') return value.toFixed(2);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `typeof value === 'boolean'` and guard `typeof value === 'number'` swapped",
+    "line": 3,
+    "diff": "    if (value === null) return '—';\n-   if (typeof value === 'boolean') return value ? 'yes' : 'no';\n-   if (typeof value === 'number') return value.toFixed(2);\n+   if (typeof value === 'number') return value.toFixed(2);\n+   if (typeof value === 'boolean') return value ? 'yes' : 'no';\n    return value;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/union-types/ts-http-label": [
+   {
+    "class": "guard-order",
+    "description": "guard `status === 200` and guard `status === 404` swapped",
+    "line": 2,
+    "diff": "  export function httpLabel(status: 200 | 404 | 500): string {\n-   if (status === 200) return 'OK';\n-   if (status === 404) return 'Not Found';\n+   if (status === 404) return 'Not Found';\n+   if (status === 200) return 'OK';\n    return 'Server Error';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/union-types/ts-status-label": [
+   {
+    "class": "guard-order",
+    "description": "guard `s === 'pending'` and guard `s === 'active'` swapped",
+    "line": 4,
+    "diff": "  export function statusLabel(s: Status): string {\n-   if (s === 'pending') return 'Waiting';\n-   if (s === 'active') return 'In progress';\n+   if (s === 'active') return 'In progress';\n+   if (s === 'pending') return 'Waiting';\n    return 'Complete';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/unknown-and-any/error-message-of": [
+   {
+    "class": "guard-order",
+    "description": "guard `err instanceof Error` and guard `typeof err === 'string'` swapped",
+    "line": 2,
+    "diff": "  export function messageOf(err: unknown): string {\n-   if (err instanceof Error) return err.message;\n-   if (typeof err === 'string') return err;\n+   if (typeof err === 'string') return err;\n+   if (err instanceof Error) return err.message;\n    return 'Unknown error';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "ts-basics/unions-narrowing/unknown-and-any/parse-quantity": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof input === 'number'` and guard `typeof input === 'string' && /^\\d+$/.tes` swapped",
+    "line": 2,
+    "diff": "  export function parseQuantity(input: unknown): number | null {\n-   if (typeof input === 'number') {\n-     return Number.isInteger(input) && input >= 0 ? input : null;\n+   if (typeof input === 'string' && /^\\d+$/.test(input)) {\n+     return Number(input);\n    }\n  …\n    }\n-   if (typeof input === 'string' && /^\\d+$/.test(input)) {\n-     return Number(input);\n+   if (typeof input === 'number') {\n+     return Number.isInteger(input) && input >= 0 ? input : null;\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 284
+}

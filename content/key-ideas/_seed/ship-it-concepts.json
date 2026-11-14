@@ -1,0 +1,541 @@
+{
+  "course": "ship-it-concepts",
+  "modules": {
+    "git-model": [
+      {
+        "id": "ship-it-concepts/git-model/snapshots-and-refs",
+        "idea": "A commit is a snapshot with parent pointers; branches and HEAD are movable refs, so committed work is almost never lost (the reflog remembers).",
+        "why": "Removes git fear: you can experiment and recover.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "git-workflow/commits-snapshots/snapshots-index",
+          "git-workflow/commits-snapshots/history-dag",
+          "git-workflow/branches-refs/refs-head"
+        ],
+        "exercises": [
+          "git-workflow/commits-snapshots/snapshots-index/hash-blob",
+          "git-workflow/commits-snapshots/snapshots-index/commit-all",
+          "git-workflow/commits-snapshots/history-dag/root-commits",
+          "git-workflow/commits-snapshots/history-dag/range-commits",
+          "git-workflow/branches-refs/refs-head/resolve-head",
+          "git-workflow/branches-refs/refs-head/orphaned-commits"
+        ],
+        "laterCourses": [
+          "project:ship-it/reflog-rescue"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-model/focused-commits",
+        "idea": "Stage deliberately to make small commits that each do one thing, with a subject that says what and a body that says why.",
+        "why": "Reviewable history is what makes bisect and revert work later.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "git-workflow/commits-snapshots/snapshots-index",
+          "git-workflow/collaboration/commit-messages"
+        ],
+        "exercises": [
+          "git-workflow/commits-snapshots/snapshots-index/commit-all",
+          "git-workflow/collaboration/commit-messages/lint-message",
+          "git-workflow/commits-snapshots/snapshots-index/spot-status-unstaged",
+          "git-workflow/collaboration/commit-messages/quiz-good-subject",
+          "git-workflow/commits-snapshots/snapshots-index/stage-file",
+          "git-workflow/commits-snapshots/snapshots-index/git-status"
+        ],
+        "laterCourses": [
+          "project:ship-it/commit-hygiene",
+          "read-codebase/refactor-review"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-model/reset-modes-and-reflog",
+        "idea": "reset --soft, --mixed and --hard differ in what they touch (ref, index, working tree); after a bad reset, the reflog recovers the commit.",
+        "why": "The most common \"I lost my work\" moment.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "git-workflow/branches-refs/revisions-reset"
+        ],
+        "exercises": [
+          "git-workflow/branches-refs/revisions-reset/reset-to",
+          "git-workflow/branches-refs/revisions-reset/reflog-lines",
+          "git-workflow/branches-refs/revisions-reset/recoverable-commits",
+          "git-workflow/branches-refs/revisions-reset/output-reset-modes",
+          "git-workflow/branches-refs/revisions-reset/fill-reset-reflog"
+        ],
+        "laterCourses": [
+          "project:ship-it/reflog-rescue"
+        ]
+      }
+    ],
+    "git-history": [
+      {
+        "id": "ship-it-concepts/git-history/merge-vs-rebase",
+        "idea": "Merge keeps history as it happened; rebase replays commits as new ones, so never rebase commits others already have.",
+        "why": "Force-pushed shared branches destroy teammates' work.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "git-workflow/rewriting-history/rebase-replay",
+          "git-workflow/rewriting-history/interactive-rebase",
+          "git-workflow/merging/merge-base-ff"
+        ],
+        "exercises": [
+          "git-workflow/rewriting-history/rebase-replay/cherry-pick-all",
+          "git-workflow/rewriting-history/interactive-rebase/todo-for",
+          "git-workflow/merging/merge-base-ff/merge-kind",
+          "git-workflow/merging/merge-base-ff/merged-branches",
+          "git-workflow/rewriting-history/rebase-replay/quiz-new-ids",
+          "git-workflow/rewriting-history/rebase-replay/spot-replay-order"
+        ],
+        "laterCourses": [
+          "project:ship-it/rebase-fixup",
+          "project:ship-it/merge-conflict"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-history/resolve-by-intent",
+        "idea": "A conflict means both sides changed the same lines since the merge base; resolve by understanding both intents, then rerun the tests.",
+        "why": "Mechanical \"take mine\" resolutions silently drop teammates' fixes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "git-workflow/merging/line-merges"
+        ],
+        "exercises": [
+          "git-workflow/merging/line-merges/merge-line",
+          "git-workflow/merging/line-merges/conflict-stats",
+          "git-workflow/merging/line-merges/quiz-conflict-sections",
+          "git-workflow/merging/line-merges/spot-both-order",
+          "git-workflow/merging/line-merges/merge-aligned",
+          "git-workflow/merging/line-merges/find-markers"
+        ],
+        "laterCourses": [
+          "project:ship-it/merge-conflict"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-history/bisect-needs-small-commits",
+        "idea": "Bisect finds the first bad commit in about log2(n) steps, given a reliable test and small commits.",
+        "why": "The fastest way to find a regression in an unfamiliar codebase.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "git-workflow/collaboration/bisect"
+        ],
+        "exercises": [
+          "git-workflow/collaboration/bisect/max-bisect-steps",
+          "git-workflow/collaboration/bisect/first-bad-linear",
+          "git-workflow/collaboration/bisect/quiz-bisect-steps",
+          "git-workflow/collaboration/bisect/spot-bisect-forever",
+          "git-workflow/collaboration/bisect/classify-exit",
+          "git-workflow/collaboration/bisect/bisect-next"
+        ],
+        "laterCourses": [
+          "debugging-craft/logging-bisection",
+          "project:ship-it/bisect"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/git-history/small-prs-with-context",
+        "idea": "Small pull requests with a description of why, how to test and the risk get reviewed quickly and well.",
+        "why": "Review latency is a team's main delivery bottleneck.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "git-workflow/collaboration/remotes-prs"
+        ],
+        "exercises": [
+          "git-workflow/collaboration/remotes-prs/pr-blockers",
+          "git-workflow/collaboration/remotes-prs/spot-stale-approval",
+          "git-workflow/collaboration/remotes-prs/can-merge",
+          "git-workflow/collaboration/remotes-prs/review-comment-rewrite",
+          "git-workflow/collaboration/remotes-prs/match-review-labels"
+        ],
+        "laterCourses": [
+          "read-codebase/refactor-review",
+          "new:ai-assisted-dev"
+        ]
+      }
+    ],
+    "packages-deps": [
+      {
+        "id": "ship-it-concepts/packages-deps/semver-ranges-and-bumps",
+        "idea": "^ allows minor and patch updates, ~ only patch, and a 0.x caret is narrower; choose the release bump from what the change breaks for callers.",
+        "why": "Wrong ranges cause surprise upgrades; wrong bumps break consumers.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "node-tooling/packages/semver"
+        ],
+        "exercises": [
+          "node-tooling/packages/semver/parse-semver",
+          "node-tooling/packages/semver/max-satisfying",
+          "node-tooling/packages/semver/quiz-caret-zero",
+          "node-tooling/packages/semver/spot-caret-zero",
+          "node-tooling/packages/semver/compare-semver",
+          "node-tooling/packages/semver/sort-versions"
+        ],
+        "laterCourses": [
+          "project:ship-it/release"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/packages-deps/lockfile-and-npm-ci",
+        "idea": "Commit the lockfile and install with npm ci in CI and Docker, so every install is the same tree.",
+        "why": "\"Works on my machine\" dependency drift.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/dependencies/lockfiles",
+          "node-tooling/dependencies/dep-trees"
+        ],
+        "exercises": [
+          "node-tooling/dependencies/lockfiles/lock-diff",
+          "node-tooling/dependencies/lockfiles/lock-in-sync",
+          "node-tooling/dependencies/lockfiles/quiz-ci-vs-install",
+          "node-tooling/dependencies/lockfiles/spot-integrity-hex",
+          "node-tooling/dependencies/lockfiles/audit-lock",
+          "node-tooling/dependencies/lockfiles/review-lock-diff"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow",
+          "project:ship-it/dockerfile"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/packages-deps/deps-vs-devdeps",
+        "idea": "Runtime packages go in dependencies and build or test tools in devDependencies, so production installs can omit dev.",
+        "why": "Smaller, safer images and fewer prod vulns.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/packages/package-json"
+        ],
+        "exercises": [
+          "node-tooling/packages/package-json/publish-readiness",
+          "node-tooling/packages/package-json/quiz-test-runner-section",
+          "node-tooling/packages/package-json/spot-jest-in-deps",
+          "node-tooling/packages/package-json/dep-section",
+          "node-tooling/packages/package-json/production-deps",
+          "node-tooling/packages/package-json/validate-manifest"
+        ],
+        "laterCourses": [
+          "project:ship-it/package-config"
+        ]
+      }
+    ],
+    "config-scripts": [
+      {
+        "id": "ship-it-concepts/config-scripts/strict-config-fail-fast",
+        "idea": "Config comes from the environment, parsed strictly and validated at startup, failing fast and listing every problem at once (Boolean(\"false\") is true).",
+        "why": "Misread env vars cause the most embarrassing prod incidents.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/scripts-config/env-config",
+          "deployment-ops/config-environments/twelve-factor-config"
+        ],
+        "exercises": [
+          "node-tooling/scripts-config/env-config/parse-dotenv",
+          "node-tooling/scripts-config/env-config/serialize-dotenv",
+          "deployment-ops/config-environments/twelve-factor-config/env-key-to-path",
+          "deployment-ops/config-environments/twelve-factor-config/explain-config",
+          "node-tooling/scripts-config/env-config/quiz-precedence",
+          "node-tooling/scripts-config/env-config/spot-boolean-env"
+        ],
+        "laterCourses": [
+          "project:ship-it/package-config",
+          "api-integrations/client-design"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/config-scripts/build-once-promote",
+        "idea": "Build one artifact and promote it unchanged through environments; only config differs.",
+        "why": "Rebuilding per environment ships untested bits.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/config-environments/artifacts-promotion"
+        ],
+        "exercises": [
+          "deployment-ops/config-environments/artifacts-promotion/artifact-version",
+          "deployment-ops/config-environments/artifacts-promotion/what-is-where",
+          "deployment-ops/config-environments/artifacts-promotion/quiz-rebuild-for-prod",
+          "deployment-ops/config-environments/artifacts-promotion/artifact-digest",
+          "deployment-ops/config-environments/artifacts-promotion/find-baked-config",
+          "deployment-ops/config-environments/artifacts-promotion/promotion-check"
+        ],
+        "laterCourses": [
+          "project:ship-it/release",
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/config-scripts/scripts-are-the-interface",
+        "idea": "npm scripts are the project's command interface (dev, test, start, build), and pre/post hooks run implicitly.",
+        "why": "New teammates and CI run the same commands.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/scripts-config/npm-scripts"
+        ],
+        "exercises": [
+          "node-tooling/scripts-config/npm-scripts/script-plan",
+          "node-tooling/scripts-config/npm-scripts/lifecycle-run",
+          "node-tooling/scripts-config/npm-scripts/quiz-pre-post",
+          "node-tooling/scripts-config/npm-scripts/spot-windows-env",
+          "node-tooling/scripts-config/npm-scripts/package-env",
+          "node-tooling/scripts-config/npm-scripts/portable-script"
+        ],
+        "laterCourses": [
+          "project:ship-it/package-config"
+        ]
+      }
+    ],
+    "modules-quality": [
+      {
+        "id": "ship-it-concepts/modules-quality/which-module-format",
+        "idea": "A file's module format comes from its extension and the nearest package.json \"type\"; ESM can import CommonJS, while CommonJS needs dynamic import() for ESM.",
+        "why": "ERR_REQUIRE_ESM and default-export confusion cost hours.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/module-resolution/esm-cjs",
+          "node-tooling/module-resolution/resolution"
+        ],
+        "exercises": [
+          "node-tooling/module-resolution/esm-cjs/module-format",
+          "node-tooling/module-resolution/esm-cjs/esm-exports-list",
+          "node-tooling/module-resolution/resolution/resolve-bare-legacy",
+          "node-tooling/module-resolution/esm-cjs/quiz-js-default",
+          "node-tooling/module-resolution/esm-cjs/spot-dirname-esm",
+          "node-tooling/module-resolution/resolution/quiz-esm-extension"
+        ],
+        "laterCourses": [
+          "errors-modules"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/modules-quality/format-and-lint-in-ci",
+        "idea": "Formatters end style debates, linters catch bug patterns, and both run in CI so review time goes to behaviour.",
+        "why": "Style nits are review waste.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/quality-monorepos/linting"
+        ],
+        "exercises": [
+          "node-tooling/quality-monorepos/linting/tokenize",
+          "node-tooling/quality-monorepos/linting/apply-fixes",
+          "node-tooling/quality-monorepos/linting/quiz-linter-vs-formatter",
+          "node-tooling/quality-monorepos/linting/spot-eqeqeq-includes",
+          "node-tooling/quality-monorepos/linting/rule-no-var",
+          "node-tooling/quality-monorepos/linting/rule-eqeqeq"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow",
+          "read-codebase/refactor-review"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/modules-quality/workspaces-one-lockfile",
+        "idea": "Monorepo workspaces share one lockfile and link local packages, so a change to a shared package is tested with its dependents.",
+        "why": "Monorepos are common in 2026 full-stack teams.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-tooling/quality-monorepos/monorepos"
+        ],
+        "exercises": [
+          "node-tooling/quality-monorepos/monorepos/workspace-glob",
+          "node-tooling/quality-monorepos/monorepos/cascade-bumps",
+          "node-tooling/quality-monorepos/monorepos/quiz-workspaces",
+          "node-tooling/quality-monorepos/monorepos/spot-prefix-affected",
+          "node-tooling/quality-monorepos/monorepos/list-workspaces",
+          "node-tooling/quality-monorepos/monorepos/workspace-graph"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/containers-ci"
+        ]
+      }
+    ],
+    "containers-ci": [
+      {
+        "id": "ship-it-concepts/containers-ci/layer-order-for-cache",
+        "idea": "Order Dockerfile layers from least to most often changed: package files, npm ci, then source, so code edits reuse the dependency layer.",
+        "why": "Slow CI builds are mostly a layer-order problem.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/containers/dockerfile-layers"
+        ],
+        "exercises": [
+          "deployment-ops/containers/dockerfile-layers/parse-dockerfile",
+          "deployment-ops/containers/dockerfile-layers/wasted-rebuilds",
+          "deployment-ops/containers/dockerfile-layers/quiz-which-steps-rebuild",
+          "deployment-ops/containers/dockerfile-layers/spot-copy-before-install",
+          "deployment-ops/containers/dockerfile-layers/match-copy-sources",
+          "deployment-ops/containers/dockerfile-layers/layer-keys"
+        ],
+        "laterCourses": [
+          "project:ship-it/dockerfile"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/containers-ci/well-behaved-container",
+        "idea": "Containers run as non-root, use exec-form CMD so SIGTERM reaches node, carry no baked-in secrets, and exclude junk with .dockerignore.",
+        "why": "Each item maps to a real incident or security finding.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/containers/images-runtime"
+        ],
+        "exercises": [
+          "deployment-ops/containers/images-runtime/apply-dockerignore",
+          "deployment-ops/containers/images-runtime/graceful-server",
+          "deployment-ops/containers/images-runtime/spot-close-db-first",
+          "deployment-ops/containers/images-runtime/lint-dockerfile",
+          "deployment-ops/containers/images-runtime/effective-env",
+          "deployment-ops/containers/images-runtime/final-image-files"
+        ],
+        "laterCourses": [
+          "project:ship-it/dockerfile"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/containers-ci/ci-as-dag",
+        "idea": "CI is a dependency graph: fast checks first, independent jobs in parallel, deploy only after tests on the same commit, actions pinned and tokens least-privilege.",
+        "why": "Pipelines are both a speed and a supply-chain risk.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/ci-pipelines/pipeline-dag",
+          "deployment-ops/ci-pipelines/pipeline-practices"
+        ],
+        "exercises": [
+          "deployment-ops/ci-pipelines/pipeline-dag/validate-pipeline",
+          "deployment-ops/ci-pipelines/pipeline-dag/retry-plan",
+          "deployment-ops/ci-pipelines/pipeline-practices/expand-matrix",
+          "deployment-ops/ci-pipelines/pipeline-practices/prune-pipeline",
+          "deployment-ops/ci-pipelines/pipeline-dag/quiz-pipeline-wall-time",
+          "deployment-ops/ci-pipelines/pipeline-dag/spot-stage-level"
+        ],
+        "laterCourses": [
+          "project:ship-it/ci-workflow"
+        ]
+      }
+    ],
+    "deploys-ops": [
+      {
+        "id": "ship-it-concepts/deploys-ops/liveness-vs-readiness",
+        "idea": "Liveness means \"restart me\", readiness means \"send me traffic\"; readiness may check dependencies, liveness must not.",
+        "why": "A liveness check on the database restarts the whole fleet during a DB blip.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/health-deploys/health-checks"
+        ],
+        "exercises": [
+          "deployment-ops/health-deploys/health-checks/aggregate-health",
+          "deployment-ops/health-deploys/health-checks/outage-windows",
+          "deployment-ops/health-deploys/health-checks/quiz-liveness-db",
+          "deployment-ops/health-deploys/health-checks/spot-liveness-deps",
+          "deployment-ops/health-deploys/health-checks/health-tracker",
+          "deployment-ops/health-deploys/health-checks/readiness"
+        ],
+        "laterCourses": [
+          "project:ship-it/ops-endpoints",
+          "production-architecture/fault-isolation"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/graceful-shutdown",
+        "idea": "On SIGTERM, stop accepting connections, finish in-flight requests, then exit, with a hard timeout.",
+        "why": "Every deploy otherwise drops requests.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "deployment-ops/health-deploys/health-checks",
+          "deployment-ops/health-deploys/rollout-strategies"
+        ],
+        "exercises": [
+          "deployment-ops/health-deploys/health-checks/readiness",
+          "deployment-ops/health-deploys/health-checks/worked-health-endpoint",
+          "deployment-ops/health-deploys/health-checks/parsons-readyz"
+        ],
+        "laterCourses": [
+          "project:ship-it/ops-endpoints",
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/rollout-blast-radius",
+        "idea": "Rolling, blue-green and canary deploys trade cost against blast radius; a canary needs comparison metrics and an automatic rollback.",
+        "why": "Rollout choice is a staple senior interview follow-up.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/health-deploys/rollout-strategies"
+        ],
+        "exercises": [
+          "deployment-ops/health-deploys/rollout-strategies/rolling-plan",
+          "deployment-ops/health-deploys/rollout-strategies/blue-green",
+          "deployment-ops/health-deploys/rollout-strategies/quiz-blue-green-rollback",
+          "deployment-ops/health-deploys/rollout-strategies/canary-verdict",
+          "deployment-ops/health-deploys/rollout-strategies/next-canary-weight",
+          "deployment-ops/health-deploys/rollout-strategies/check-migration"
+        ],
+        "laterCourses": [
+          "design-follow-ups/change",
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/flags-decouple-release",
+        "idea": "Feature flags decouple deploy from release; percentage rollouts hash a stable user id; flags are removed after launch.",
+        "why": "Flags are how teams ship daily without big-bang releases.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "deployment-ops/flags-ops/feature-flags"
+        ],
+        "exercises": [
+          "deployment-ops/flags-ops/feature-flags/fnv1a",
+          "deployment-ops/flags-ops/feature-flags/rollout-change",
+          "deployment-ops/flags-ops/feature-flags/quiz-deploy-vs-release",
+          "deployment-ops/flags-ops/feature-flags/spot-random-rollout",
+          "deployment-ops/flags-ops/feature-flags/rollout-bucket",
+          "deployment-ops/flags-ops/feature-flags/match-rule"
+        ],
+        "laterCourses": [
+          "design-mock-loops/flag-service",
+          "design-follow-ups/change"
+        ]
+      },
+      {
+        "id": "ship-it-concepts/deploys-ops/json-logs-with-request-ids",
+        "idea": "Log JSON lines with a request id, level and deploy marker, so an incident can be tied to a change and followed across services.",
+        "why": "Free-text logs cannot be queried at 3am.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "deployment-ops/flags-ops/logs-incidents"
+        ],
+        "exercises": [
+          "deployment-ops/flags-ops/logs-incidents/quiz-mitigate-first",
+          "deployment-ops/flags-ops/logs-incidents/deploy-impact",
+          "deployment-ops/flags-ops/logs-incidents/find-bad-deploy",
+          "deployment-ops/flags-ops/logs-incidents/worked-bad-deploy",
+          "deployment-ops/flags-ops/logs-incidents/postmortem-v42"
+        ],
+        "laterCourses": [
+          "project:ship-it/ops-endpoints",
+          "debugging-craft/logging-bisection",
+          "design-follow-ups/operability"
+        ]
+      }
+    ]
+  }
+}

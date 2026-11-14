@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "courses": {
+      "read-js": {
+        "summary": "Read realistic JavaScript the way a debugger runs it, hunt bugs from their symptoms in files you cannot diff, then fix them and write the tests that would have caught them.",
+        "outcomes": [
+          "Trace accumulators, references, closures, `this` and async order in 20-100 line files",
+          "Find a bug from its symptom in CRUD list, validation, money/date and permission code",
+          "Fix a hunted bug and write node:test tests that catch it and its siblings"
+        ],
+        "prerequisites": [
+          "arrays-objects",
+          "functions-deep",
+          "async-js",
+          "testing-quality"
+        ]
+      },
+      "read-ts": {
+        "summary": "Read TypeScript for what the types promise and where they stop being true: signatures, casts, compiler errors, mappers, validators, typed services, caches and clients, with tests that pin the failures.",
+        "outcomes": [
+          "Read a signature, a union and a compiler error back to its cause, and fix it without casts or any",
+          "Hunt bugs in typed CRUD layers (mappers, validators, services, caches, API clients)",
+          "Write tests that assert the exact typed failure and the boundary values"
+        ],
+        "prerequisites": [
+          "ts-basics",
+          "ts-apps",
+          "read-js",
+          "testing-quality"
+        ]
+      },
+      "read-react": {
+        "summary": "Read React components the way React runs them, hunt render, effect, form, list and key bugs from symptoms, fix them in real React and test the logic behind them.",
+        "outcomes": [
+          "Predict renders, effects and cleanups from the code",
+          "Hunt data-hook, edit-form, list-screen, search and key bugs from their symptoms",
+          "Fix hunted bugs in real React with Testing Library and write tests for the extracted logic"
+        ],
+        "prerequisites": [
+          "react-fundamentals",
+          "react-state",
+          "forms-ux",
+          "read-js",
+          "testing-quality"
+        ]
+      },
+      "read-node": {
+        "summary": "Read Node.js backend code for the bugs that matter in production: emitters, streams, repositories, REST handlers, transactions, idempotent writes, middleware and workers, then fix them and test them.",
+        "outcomes": [
+          "Review repositories, handlers and transactions against the house API conventions",
+          "Hunt emitter, stream, middleware and worker bugs from their symptoms",
+          "Fix hunted bugs and write tests that a plausible regression cannot pass"
+        ],
+        "prerequisites": [
+          "node-core",
+          "express-api",
+          "fullstack-crud",
+          "read-js",
+          "testing-quality"
+        ]
+      }
+    },
+    "lessons": {
+      "read-js/trace-state/accumulators": "After this lesson you can trace an accumulator loop by its start, its update and its last item, and fix one that drops a final group.",
+      "read-js/trace-state/references": "After this lesson you can tell when two names share one object, spot in-place mutation and shallow copies, and test that updates copy.",
+      "read-js/closures-this/closures": "After this lesson you can say what a closure captured and find stale or shared captured state in caches and handlers.",
+      "read-js/closures-this/this-binding": "After this lesson you can find every call site of a method that uses `this` and fix the ones that pass it without its object.",
+      "read-js/async-order/event-loop": "After this lesson you can predict the order of sync code, promise callbacks and timers in real code, and test a concurrency pool.",
+      "read-js/async-order/async-bugs": "After this lesson you can recognize missing awaits, lost errors and races, and write tests that pin the exact error.",
+      "read-js/crud-logic/list-endpoints": "After this lesson you can read a list endpoint's parse, filter, sort and page steps and test its boundaries.",
+      "read-js/crud-logic/validation": "After this lesson you can find coercion and normalization traps in validation code and assert exactly which rule fired.",
+      "read-js/crud-logic/money-dates": "After this lesson you can check money code for cents and rounding, date code for padding and boundaries, and test both.",
+      "read-js/crud-auth/sessions-permissions": "After this lesson you can read permission and session code for scope, operators and fail-closed defaults.",
+      "read-js/bug-hunt-lab/inventory-hunt": "After this lesson you can hunt bugs in an unfamiliar file by turning the symptom into the invariant it breaks.",
+      "read-ts/types-as-docs/signatures": "After this lesson you can read a signature as a map of what the code may do, and make a switch over a union exhaustive.",
+      "read-ts/types-as-docs/type-lies": "After this lesson you can find where a type stops being true (casts, `!`, `any`, unchecked JSON) and replace a cast with parsing.",
+      "read-ts/types-as-docs/compiler-errors": "After this lesson you can read a multi-line compiler error back to its cause and fix it without casts or `any`.",
+      "read-ts/typed-crud/mappers": "After this lesson you can check that a row/domain mapper pair is an exact inverse and that a patch treats undefined as absent.",
+      "read-ts/typed-crud/validators": "After this lesson you can read a schema library's validators and predict the exact errors and parsed value it returns.",
+      "read-ts/typed-crud/services": "After this lesson you can review a service's check order and typed failures, and pin each failure's code and status in tests.",
+      "read-ts/typed-cache/query-cache": "After this lesson you can check a client cache's keys, freshness rule and prefix invalidation, and test freshness with an injected clock.",
+      "read-ts/typed-apps/typed-state": "After this lesson you can read a transition function over a state union and test the events that arrive in the wrong state.",
+      "read-ts/typed-apps/client-hunt": "After this lesson you can review a typed API client for query building, retry statuses, nullable mapping and failures that escape its Result type.",
+      "read-react/render-model/renders-and-state": "After this lesson you can predict what each render sees from its state snapshot, and spot updates that React cannot notice because they mutate in place.",
+      "read-react/render-model/effects": "After this lesson you can read an effect for what it reads, when it re-runs and what it leaves behind, and fix a missing cleanup.",
+      "read-react/crud-ui/data-hooks": "After this lesson you can review a data-fetching hook for deps, reset, race guard and retry, and fix a race in real React.",
+      "read-react/crud-ui/edit-forms": "After this lesson you can read an edit form's draft, dirty check and submit path, and test its rules outside React.",
+      "read-react/crud-ui/list-screens": "After this lesson you can check derived rows, page resets and optimistic rollbacks in a list screen, and test the helpers without mutation.",
+      "read-react/crud-search/search-url": "After this lesson you can read a debounced search that keeps its query in the URL, and test the URL and debounce logic at their edges.",
+      "read-react/identity/keys": "After this lesson you can say which state each key carries, fix an index-key bug, and recognize a key change used on purpose.",
+      "read-react/identity/checkout-hunt": "After this lesson you can hunt form bugs by finding every writer of each state slot and tracing the submit's three paths.",
+      "read-node/events-streams/emitters": "After this lesson you can trace EventEmitter code as synchronous calls and spot lost events, missing error listeners and per-request listener leaks.",
+      "read-node/events-streams/streams": "After this lesson you can read stream code for chunk-boundary bugs and error propagation, and test a line splitter at its boundaries.",
+      "read-node/crud-api/repositories": "After this lesson you can review repository SQL for bound parameters, owner scoping, checked writes and keyset pagination, and test it with a real database.",
+      "read-node/crud-api/rest-handlers": "After this lesson you can check handlers against the house contract (201, 404 for missing or not yours, 412, 422) and pin error answers in tests.",
+      "read-node/crud-api/transactions": "After this lesson you can find multi-statement writes without rollback and N+1 queries, and catch both with tests.",
+      "read-node/crud-ops/idempotency": "After this lesson you can read idempotency-key code for lookup, fingerprint and atomicity bugs, and test retries and payment limits.",
+      "read-node/handlers-workers/middleware": "After this lesson you can follow a request and its errors through a middleware stack and explain why un-awaited handlers break it.",
+      "read-node/handlers-workers/worker-hunt": "After this lesson you can check a worker's concurrency, retry and ordering rules at their exact boundaries."
+    }
+  },
+  "archive": {},
+  "paths": "No change requested.",
+  "ideaRenames": {
+    "read-node/crud-ops/delete-is-idempotent": "read-node/crud-api/delete-is-idempotent",
+    "read-node/handlers-workers/worker-ack-after-work": "read-node/handlers-workers/retry-policy-boundaries",
+    "read-react/crud-search/filter-resets-page": "read-react/crud-ui/filter-resets-page",
+    "read-ts/typed-cache/entries-carry-status": "read-ts/typed-cache/fresh-by-age",
+    "read-ts/typed-cache/tuple-keys-as-const": "read-ts/typed-cache/prefix-invalidation"
+  },
+  "guide": "### Code-reading helpers (`content/src/_reading.mjs`, wave 15)\n\nEverything that existed before is unchanged: `spotFix`, `hunt` without `decoys`, `fixEx`, `tracedOut`, `checkedQuiz`, `swapOnce`, `fence`, `src`, `has`, `t` and the viz re-exports keep their signatures and behaviour. New, all optional:\n\n**Decoys (review D-02).** A hunt built from one base file used to give variants that differ from each other, and from the lesson's code map, only in the bug line, so a learner could find the bug by diffing. Pass harmless edits and every variant gets a different set of one or two of them, applied to the buggy and the fixed version alike (the fix diff still shows only the bug, and the driver still runs the exact code the learner reads, so every stated symptom stays a real run):\n\n```js\nconst DECOYS = [\n  { from: \"const where = ['owner_id = ?', 'id > ?'];\\n  const params = [ownerId, after];\", to: \"const params = [ownerId, after];\\n  const where = ['owner_id = ?', 'id > ?'];\" }, // reorder independent lines\n  { rename: ['rows', 'fetched'] },                                                                  // rename a local (word boundaries)\n  { from: 'return row ? { ...row } : null;', to: 'return row === undefined ? null : { ...row };' },  // reflow an expression\n];\nconst hunts = await hunt(BASE, { prelude, decoys: DECOYS, mapDecoys: [] }, variants);\n```\n\n- `{ from, to }` must occur exactly once; `{ rename: [a, b] }` needs `a` present and `b` absent. A decoy that overlaps a variant's bug edit (or a rename whose count the bug changes) is skipped for that variant.\n- Sets are taken in a fixed order (`[0]`, `[0,1]`, `[1]`, `[0,2]`, …); 3 decoys give 6 sets, 4 give 10. `variant.decoys: [i, j]` picks a set by hand. `opts.mapDecoys` names the set the lesson's code map uses (build that map with `decoyed(BASE, DECOYS, mapDecoys)`); no variant gets exactly that set. With no map decoys the map shows the base, which already differs from every variant by its decoys.\n- Keep decoys line-count neutral when the file is also shown as an `annotateViz` map or `traceViz` (regions and probes are line numbers). Make them plausible: a decoy that looks like a candidate bug (a swapped column list with matching arguments) is better than an obviously cosmetic one.\n- Helpers: `applyDecoy(source, decoy)`, `decoyed(base, decoys, indices?)`.\n- The result array also carries non-enumerable `base`, `lang`, `decoys` and `sources[slug] = { code, fixed, from, to, driver, buggyOut, fixedOut, decoys }`.\n- Check: a scratch metric (c19b `leaks.mjs`) counts spot items whose differing lines against a same-lesson sibling, or against code shown in the lesson body, are exactly the bug lines. 66–69 are at 0.\n\n**`huntFix(hunts, slug, { exports, tests?, extraTests?, regression?, transform?, language?, ...codeEx })` (D-07).** A \"now fix it\" twin of one variant: the starter is the exact hunted code plus `export { ...exports }`, the solution its fixed version. For Node hunts the default test is `logTest` on the variant's own driver (the same real run that proved the symptom). `regression: true` adds every sibling variant's driver as a test, so the fix cannot break what the other hunts proved; use it only when drivers build fresh state (`createRepo(openDb())`, `createWorker(...)`), because the grader imports the module once per run. React (`jsx`/`tsx`) twins need `tests` written for real React with Testing Library; that also cross-checks the simulator. Default slug `fix-<slug without spot->`.\n\n**`logTest(name, { uses, driver, expect })`.** A test that runs a driver against `mod` (destructuring `uses`) and compares everything it logs (formatted like console.log) with `expect`.\n\n**`huntTest(hunts | null, { slug, subject, exports, bugs, prompt, solution, retrieves?, base?, lang?, ...testEx })`.** \"Write the failing test\" from a hunt: the subject is the hunt's base plus an export line, and `bugs` are `{ variant: '<slug>', name, hidden? }` (the variant's own edit) or `{ name, replace: [from, to], hidden? }`. For a `ts` base the subject and each buggy version are stripped to JavaScript (`stripTypes`, esbuild) and the TypeScript source is shown in the prompt. `retrieves` wraps the result in `retrieve()`; the read-* courses map every one to `testing-quality/test-writing/suites-judged-by-bugs-caught`, `testing-quality/assertions/assert-the-error` or `testing-quality/test-design/test-boundaries`. Pass `base` (and `lang`) instead of a hunt for a file that has none. Remember that a subject with module-level state is shared by all of the learner's tests in one run: say so in the prompt.\n\n**`stripTypes(source, loader = 'ts')`** (async): TypeScript to JavaScript for test subjects.\n"
+}

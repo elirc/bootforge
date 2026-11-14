@@ -192,7 +192,7 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
 
 | A mid answer says... | A senior answer adds... |
 |---|---|
-| "Microservices are hard, so a monolith." | The specific drivers that are absent today, and which metric would make them present. |
+| "A modular monolith, because the team is small." | The specific drivers that are absent today, and which metric would make them present. |
 | "We can split later." | Which seam would go first and why it is stable (few callers, owns its data). |
 | "Services add latency." | A number: how many hops the checkout path would gain and what that costs at p99. |
 | Picks one shape for the whole company. | Allows a mixed shape: a modular core plus one or two services with a real driver. |
@@ -208,7 +208,7 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
     slug: 'quiz-default-shape',
     prompt: 'Interviewer: "We are a 7-engineer team building a B2B invoicing product. One team, weekly deploys, no unusual scaling needs. What shape would you start with?"',
     options: [
-      'A modular monolith with enforced module boundaries, extracting a service only when a real driver appears',
+      'A modular monolith; split a service out when a driver appears',
       'Microservices from day one, one per domain entity with its own database, so each can scale and deploy independently',
       'Serverless functions per endpoint so there is nothing to operate',
       'Two services, frontend and backend, sharing one database schema',
@@ -230,11 +230,11 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
     prompt: 'A 12-engineer B2B scheduling app: two teams (booking, billing), a PDF report generator that spikes CPU at month end, deploys twice a day. Follow the model answer and predict each move.',
     steps: [
       { text: 'Start with drivers, not technology. Two teams is below the "many teams" signal, and twice-daily deploys suggest no serious contention yet.',
-        question: 'Which driver IS present?', options: ['Divergent scaling: the month-end PDF generator', 'Fault isolation for the login page', 'Deploy contention between ten teams'], answer: 0 },
+        question: 'Which driver IS present?', options: ['Divergent scaling: the month-end PDF generator', 'Fault isolation for the login page', 'Deploy contention between the ten teams that share one pipeline'], answer: 0 },
       { text: 'The PDF generator spikes CPU and could starve booking requests. That is one real driver: divergent scaling plus a fault-isolation flavor.',
-        question: 'What shape follows from one driver?', options: ['A modular monolith plus the PDF generator as a separate worker service', 'Split every module into its own service', 'Keep everything in one process and buy bigger servers'], answer: 0 },
+        question: 'What shape follows from one driver?', options: ['A modular monolith plus the PDF generator as a separate worker service', 'Split every module into its own service', 'Keep everything, PDFs included, in one process and just buy bigger servers'], answer: 0 },
       { text: 'Keep booking and billing as modules with public entry points in one deployable, and move PDF generation behind a queue to its own worker pool that scales on queue depth.',
-        question: 'What cost should you volunteer for the split you did make?', options: ['Reports become asynchronous, so the UI needs a status view and the worker needs retries', 'There is no cost, since workers are free', 'Booking must now use a saga for every write'], answer: 0 },
+        question: 'What cost should you volunteer for the split you did make?', options: ['Reports turn async: a status view in the UI and retries in the worker', 'There is no cost, since workers are free', 'Every booking write must now run as a saga across the app and the worker'], answer: 0 },
       { text: 'Close with the switch condition: "If billing grows into its own team with a separate release cadence and we see weekly deploy conflicts, billing is the next extraction, because it already owns its tables." That is the senior move: the next step and its trigger.' },
     ],
     hints: ['Name the drivers that are present and absent before naming a shape.'],
@@ -380,7 +380,7 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
     difficulty: 2,
     prompt: 'Interviewer: "Should this 15-engineer SaaS, two teams, move to microservices?" Which answer shows senior judgment?',
     options: [
-      'Not yet: no team blocks the other and the domain still moves. Keep modules strict; split billing first once deploy conflicts pass three a week.',
+      'Not yet: no team blocks another. Keep the modules strict, and split billing once deploy conflicts pass three a week.',
       'Yes: put every bounded context in its own service with its own database, plus an event bus, a service mesh and per-service pipelines from day one.',
       'No: microservices are always overkill for small companies, so I would keep one codebase and not worry about boundaries at all.',
       'Maybe: microservices scale better and monoliths are easier, so it depends; I would ask the team which they prefer to build.',
@@ -585,7 +585,7 @@ Line by line: each edge \`from → to\` adds one to \`from\`'s efferent count an
       { text: '`users`: Ca 3, Ce 0, so I = 0 / 3 = **0**. Everyone leans on it, so its API must change slowly. Now `orders`: imported by api and billing (Ca 2), imports catalog and users (Ce 2).',
         question: 'What is the instability of `orders`?', options: ['0.5', '0', '1'], answer: 0 },
       { text: '`orders`: I = 2 / 4 = **0.5**. `api` has Ca 0 and Ce 2: I = 1, a leaf that can change freely.',
-        question: 'Billing has Ca 1, Ce 2. Which module is the easiest to extract as a service later, judging only by coupling?', options: ['billing: only api depends on it', 'users: it depends on nothing', 'orders: it is in the middle'], answer: 0 },
+        question: 'Billing has Ca 1, Ce 2. Which module is the easiest to extract as a service later, judging only by coupling?', options: ['billing: only api depends on it', 'users: it depends on nothing at all', 'orders: it is in the middle'], answer: 0 },
       { text: 'Billing has a single dependent (api), so extracting it changes one caller. `users` is a poor first extraction despite depending on nothing: three modules would gain a network hop. Coupling ranks candidates; data ownership (who writes billing\'s tables?) is the next check.' },
     ],
     hints: ['Ca counts arrows pointing in, Ce arrows pointing out.'],
@@ -814,7 +814,7 @@ Line by line: each edge \`from → to\` adds one to \`from\`'s efferent count an
     difficulty: 2,
     prompt: 'Interviewer: "Billing imports orders and orders imports billing. How do you deal with that cycle?" Which answer shows senior judgment?',
     options: [
-      'Find what both need, usually an order total, make billing consume an event or interface instead, then add a CI rule so the cycle cannot return.',
+      'Find what both need, such as an order total, have billing consume an event instead, then add a CI rule against cycles.',
       'Split billing and orders into two deployable services with their own databases and an event bus between them, so the import cycle physically cannot exist.',
       'Merge billing and orders into one larger module so there is no cycle anymore, and stop worrying about where the boundary sits.',
       'Leave it; cycles between two modules are normal in a monolith and only start to matter once you have hundreds of modules and teams.',

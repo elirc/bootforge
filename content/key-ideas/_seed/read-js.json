@@ -1,0 +1,396 @@
+{
+  "course": "read-js",
+  "modules": {
+    "trace-state": [
+      {
+        "id": "read-js/trace-state/trace-accumulators",
+        "idea": "Trace an accumulator loop by its initial value, the update per iteration, and the last iteration; most bugs are there.",
+        "why": "Report and total bugs are accumulator bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-js/trace-state/accumulators"
+        ],
+        "exercises": [
+          "read-js/trace-state/accumulators/fix-pack-shipments",
+          "read-js/trace-state/accumulators/trace-stock-events",
+          "read-js/trace-state/accumulators/spot-average-divisor",
+          "read-js/trace-state/accumulators/quiz-reduce-no-initial",
+          "read-js/trace-state/accumulators/walk-csv-report",
+          "read-js/trace-state/accumulators/match-accumulator-roles"
+        ],
+        "laterCourses": [
+          "interview-coding"
+        ]
+      },
+      {
+        "id": "read-js/trace-state/aliasing-and-shallow-copies",
+        "idea": "Two names can point to one object, and a shallow copy still shares nested objects, so a \"copy\" can mutate the original.",
+        "why": "The root of mysterious state changes in JS and React.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/trace-state/references"
+        ],
+        "exercises": [
+          "read-js/trace-state/references/trace-shallow-settings",
+          "read-js/trace-state/references/spot-leaderboard-sort",
+          "read-js/trace-state/references/quiz-clone-vs-spread",
+          "read-js/trace-state/references/match-aliasing-symptoms",
+          "read-js/trace-state/references/fix-undo-snapshots",
+          "read-js/trace-state/references/spot-cached-object-edit"
+        ],
+        "laterCourses": [
+          "react-patterns/state-kinds",
+          "read-react/render-model"
+        ]
+      },
+      {
+        "id": "read-js/trace-state/in-place-array-methods",
+        "idea": "sort, reverse and splice mutate in place, so sorting a shared array changes it for every reader; copy first or use toSorted.",
+        "why": "A common aliasing bug in list code.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/trace-state/references",
+          "read-js/trace-state/accumulators"
+        ],
+        "exercises": [
+          "read-js/trace-state/references/trace-shallow-settings",
+          "read-js/trace-state/references/spot-leaderboard-sort",
+          "read-js/trace-state/accumulators/spot-average-divisor",
+          "read-js/trace-state/accumulators/walk-csv-report",
+          "read-js/trace-state/references/trace-mutating-methods",
+          "read-js/trace-state/accumulators/trace-sort-comparators"
+        ],
+        "laterCourses": [
+          "read-react/render-model"
+        ]
+      }
+    ],
+    "closures-this": [
+      {
+        "id": "read-js/closures-this/what-the-closure-captured",
+        "idea": "A closure captures variables, not values; caches and callbacks see later changes, and a stale capture shows old data.",
+        "why": "Stale closures are a top React and Node bug.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "read-js/closures-this/closures"
+        ],
+        "exercises": [
+          "read-js/closures-this/closures/fix-debounce-latest-args",
+          "read-js/closures-this/closures/trace-loop-handlers",
+          "read-js/closures-this/closures/spot-memo-key",
+          "read-js/closures-this/closures/quiz-captured-config",
+          "read-js/closures-this/closures/spot-shared-counter",
+          "read-js/closures-this/closures/match-closure-bugs"
+        ],
+        "laterCourses": [
+          "read-react/render-model",
+          "react-patterns/hook-runtime"
+        ]
+      },
+      {
+        "id": "read-js/closures-this/this-depends-on-the-call",
+        "idea": "`this` is set by how a function is called; passing a method as a callback loses it unless bound or wrapped in an arrow.",
+        "why": "Classic crash in event handlers and service classes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-js/closures-this/this-binding"
+        ],
+        "exercises": [
+          "read-js/closures-this/this-binding/fix-arrow-object-method",
+          "read-js/closures-this/this-binding/trace-method-extraction",
+          "read-js/closures-this/this-binding/spot-function-callback-this",
+          "read-js/closures-this/this-binding/quiz-settimeout-this",
+          "read-js/closures-this/this-binding/walk-find-this-call-sites",
+          "read-js/closures-this/this-binding/spot-unsubscribe-bind"
+        ],
+        "laterCourses": [
+          "interview-concepts/js-async"
+        ]
+      },
+      {
+        "id": "read-js/closures-this/loop-variable-capture",
+        "idea": "Closures made in a loop capture the loop variable: let gives one binding per iteration, var one for the whole loop.",
+        "why": "Classic interview and legacy-code bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "read-js/closures-this/closures"
+        ],
+        "exercises": [
+          "read-js/closures-this/closures/fix-debounce-latest-args",
+          "read-js/closures-this/closures/trace-loop-handlers",
+          "read-js/closures-this/closures/quiz-captured-config",
+          "read-js/closures-this/closures/spot-shared-counter",
+          "read-js/closures-this/closures/match-closure-bugs"
+        ],
+        "laterCourses": [
+          "interview-concepts/js-async"
+        ]
+      }
+    ],
+    "async-order": [
+      {
+        "id": "read-js/async-order/predict-real-async-order",
+        "idea": "Predict async order in real code: synchronous code, then microtasks (awaits and then-callbacks), then timers and I/O.",
+        "why": "Reading async code correctly is needed for every race bug.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/async-order/event-loop"
+        ],
+        "exercises": [
+          "read-js/async-order/event-loop/walk-retry-backoff",
+          "read-js/async-order/event-loop/trace-save-flow",
+          "read-js/async-order/event-loop/quiz-sequential-vs-parallel",
+          "read-js/async-order/event-loop/spot-foreach-async",
+          "read-js/async-order/event-loop/trace-pool-limit-1"
+        ],
+        "laterCourses": [
+          "interview-concepts/js-async",
+          "debugging-craft/async-bugs"
+        ]
+      },
+      {
+        "id": "read-js/async-order/async-bug-shapes",
+        "idea": "Recognize the async bug shapes: forEach with an async callback, a missing await or return, a floating promise, check-then-act across an await.",
+        "why": "These shapes are most of the async bugs that reach review, and AI-generated code is full of them.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/async-order/async-bugs"
+        ],
+        "exercises": [
+          "read-js/async-order/async-bugs/quiz-double-load-count",
+          "read-js/async-order/async-bugs/trace-all-vs-allsettled",
+          "read-js/async-order/async-bugs/fix-inflight-cache"
+        ],
+        "laterCourses": [
+          "read-node/handlers-workers",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-js/async-order/sequential-vs-parallel",
+        "idea": "Sequential awaits in a loop serialize independent work; Promise.all runs it in parallel, with a concurrency limit for large sets.",
+        "why": "Slow endpoints often have this shape.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/async-order/async-bugs",
+          "read-js/async-order/event-loop"
+        ],
+        "exercises": [
+          "read-js/async-order/event-loop/walk-retry-backoff",
+          "read-js/async-order/async-bugs/quiz-double-load-count",
+          "read-js/async-order/async-bugs/trace-all-vs-allsettled",
+          "read-js/async-order/event-loop/quiz-sequential-vs-parallel",
+          "read-js/async-order/event-loop/spot-foreach-async",
+          "read-js/async-order/async-bugs/fix-inflight-cache"
+        ],
+        "laterCourses": [
+          "background-jobs/queues-workers"
+        ]
+      }
+    ],
+    "crud-logic": [
+      {
+        "id": "read-js/crud-logic/filter-then-sort-then-page",
+        "idea": "List logic filters, then sorts with a unique tie-breaker, then paginates; any other order or a missing tie-breaker gives wrong or unstable pages.",
+        "why": "Unstable pagination duplicates rows across pages.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/crud-logic/list-endpoints"
+        ],
+        "exercises": [
+          "read-js/crud-logic/list-endpoints/walk-total-vs-page",
+          "read-js/crud-logic/list-endpoints/trace-parse-query",
+          "read-js/crud-logic/list-endpoints/spot-page-offset",
+          "read-js/crud-logic/list-endpoints/quiz-desc-nulls",
+          "read-js/crud-logic/list-endpoints/fix-nulls-last",
+          "read-js/crud-logic/list-endpoints/spot-page-count"
+        ],
+        "laterCourses": [
+          "crud-lists",
+          "project:task-api/list"
+        ]
+      },
+      {
+        "id": "read-js/crud-logic/normalization-traps",
+        "idea": "Read validation code for coercion traps: Number(\"\") is 0, trim before length checks, and an empty string is not the same as missing.",
+        "why": "Coercion bugs pass tests with typical inputs.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-js/crud-logic/validation"
+        ],
+        "exercises": [
+          "read-js/crud-logic/validation/spot-unanchored-email",
+          "read-js/crud-logic/validation/spot-normalize-before-test",
+          "read-js/crud-logic/validation/fix-patch-validation",
+          "read-js/crud-logic/validation/spot-nan-range",
+          "read-js/crud-logic/validation/spot-blank-optional",
+          "read-js/crud-logic/validation/spot-string-false"
+        ],
+        "laterCourses": [
+          "crud-updates/patch-semantics"
+        ]
+      },
+      {
+        "id": "read-js/crud-logic/money-in-cents-dates-in-zones",
+        "idea": "Money is integer cents, rounded once at the end; month and day boundaries depend on a time zone.",
+        "why": "Off-by-a-cent and off-by-a-day bugs are billing bugs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/crud-logic/money-dates"
+        ],
+        "exercises": [
+          "read-js/crud-logic/money-dates/walk-date-math",
+          "read-js/crud-logic/money-dates/quiz-float-money",
+          "read-js/crud-logic/money-dates/spot-cents-padding",
+          "read-js/crud-logic/money-dates/trace-invoice-totals",
+          "read-js/crud-logic/money-dates/spot-negative-format",
+          "read-js/crud-logic/money-dates/spot-tax-base"
+        ],
+        "laterCourses": [
+          "design-mock-loops/billing",
+          "project:task-web/list"
+        ]
+      }
+    ],
+    "crud-auth": [
+      {
+        "id": "read-js/crud-auth/deny-by-default",
+        "idea": "Read permission code for deny-by-default: every branch that is not explicitly allowed must refuse, and ownership is checked as well as role.",
+        "why": "An unhandled branch that falls through to allow is a privilege bug.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-js/crud-auth/sessions-permissions"
+        ],
+        "exercises": [
+          "read-js/crud-auth/sessions-permissions/spot-ttl-units",
+          "read-js/crud-auth/sessions-permissions/spot-admin-unscoped",
+          "read-js/crud-auth/sessions-permissions/quiz-permission-matrix",
+          "read-js/crud-auth/sessions-permissions/spot-or-owner",
+          "read-js/crud-auth/sessions-permissions/spot-token-reuse",
+          "read-js/crud-auth/sessions-permissions/spot-unknown-role"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "read-js/crud-auth/session-expiry-checks",
+        "idea": "Session code must check expiry and revocation on every request, not only at login.",
+        "why": "Expired sessions that still work are a common audit finding.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-js/crud-auth/sessions-permissions"
+        ],
+        "exercises": [
+          "read-js/crud-auth/sessions-permissions/spot-ttl-units",
+          "read-js/crud-auth/sessions-permissions/spot-admin-unscoped",
+          "read-js/crud-auth/sessions-permissions/quiz-permission-matrix",
+          "read-js/crud-auth/sessions-permissions/spot-or-owner",
+          "read-js/crud-auth/sessions-permissions/spot-token-reuse",
+          "read-js/crud-auth/sessions-permissions/spot-unknown-role"
+        ],
+        "laterCourses": [
+          "auth-flows/sessions-cookies"
+        ]
+      },
+      {
+        "id": "read-js/crud-auth/check-before-use",
+        "idea": "A permission check after data was loaded and used (or logged) is too late; check in the query or before any use.",
+        "why": "Leaks happen through logs and side effects.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/crud-auth/sessions-permissions"
+        ],
+        "exercises": [
+          "read-js/crud-auth/sessions-permissions/spot-ttl-units",
+          "read-js/crud-auth/sessions-permissions/quiz-permission-matrix",
+          "read-js/crud-auth/sessions-permissions/spot-token-reuse",
+          "read-js/crud-auth/sessions-permissions/spot-unknown-role"
+        ],
+        "laterCourses": [
+          "auth-flows/authorization"
+        ]
+      }
+    ],
+    "bug-hunt-lab": [
+      {
+        "id": "read-js/bug-hunt-lab/hunt-by-invariant",
+        "idea": "Hunt bugs by stating the invariant (stock never goes negative) and checking every write path against it, rather than reading top to bottom.",
+        "why": "Systematic hunting finds the second bug too.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "read-js/bug-hunt-lab/inventory-hunt"
+        ],
+        "exercises": [
+          "read-js/bug-hunt-lab/inventory-hunt/walk-cancel-after-confirm",
+          "read-js/bug-hunt-lab/inventory-hunt/spot-double-counted",
+          "read-js/bug-hunt-lab/inventory-hunt/spot-confirm-twice",
+          "read-js/bug-hunt-lab/inventory-hunt/quiz-which-input-breaks",
+          "read-js/bug-hunt-lab/inventory-hunt/fix-duplicate-lines",
+          "read-js/bug-hunt-lab/inventory-hunt/review-inventory"
+        ],
+        "laterCourses": [
+          "read-codebase/summarizing",
+          "project:inventory-api/ledger"
+        ]
+      },
+      {
+        "id": "read-js/bug-hunt-lab/trigger-output-fix-test",
+        "idea": "For each bug, state the triggering input, the wrong output and the fix, then add a test.",
+        "why": "This is the content of a good bug report and PR description.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/bug-hunt-lab/inventory-hunt"
+        ],
+        "exercises": [
+          "read-js/bug-hunt-lab/inventory-hunt/spot-double-counted",
+          "read-js/bug-hunt-lab/inventory-hunt/spot-confirm-twice",
+          "read-js/bug-hunt-lab/inventory-hunt/quiz-which-input-breaks",
+          "read-js/bug-hunt-lab/inventory-hunt/fix-duplicate-lines",
+          "read-js/bug-hunt-lab/inventory-hunt/review-inventory",
+          "read-js/bug-hunt-lab/inventory-hunt/spot-last-units"
+        ],
+        "laterCourses": [
+          "debugging-craft/perf-reports"
+        ]
+      },
+      {
+        "id": "read-js/bug-hunt-lab/boundary-values",
+        "idea": "Check boundary values (zero, negative, empty, exactly at the limit) on every comparison; `>=` versus `>` bugs live there.",
+        "why": "Off-by-one at limits is the commonest logic bug.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "read-js/bug-hunt-lab/inventory-hunt"
+        ],
+        "exercises": [
+          "read-js/bug-hunt-lab/inventory-hunt/quiz-which-input-breaks",
+          "read-js/bug-hunt-lab/inventory-hunt/fix-duplicate-lines",
+          "read-js/bug-hunt-lab/inventory-hunt/review-inventory",
+          "read-js/bug-hunt-lab/inventory-hunt/spot-last-units"
+        ],
+        "laterCourses": [
+          "interview-coding/search-intervals"
+        ]
+      }
+    ]
+  }
+}

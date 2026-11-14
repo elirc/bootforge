@@ -9,9 +9,9 @@ export const TRACKS: Track[] = [
   { id: 'crud-craft', title: 'CRUD feature craft', help: 'Upskilling for working engineers: the everyday features of a CRUD web app (edits, list screens, relationships) built the way production code needs them.' },
   { id: 'code-reading', title: 'Code reading & bug hunts', help: 'Read real 20–100 line JavaScript, TypeScript, React and Node code: step-through traces from real runs, code maps, and bugs with their fixes shown as diffs.' },
   { id: 'electives', title: 'Electives & deep dives', help: 'Take these once their prerequisites are done, or interleave them for review.' },
-  { id: 'frontend', title: 'Frontend craft', help: 'Layout, the DOM, forms, client state, and React patterns.' },
+  { id: 'frontend', title: 'Frontend craft', help: 'The browser and the DOM, accessible forms, and React app architecture.' },
   { id: 'backend', title: 'Backend depth', help: 'Auth flows, data access, background work, files, and integrations.' },
-  { id: 'tooling', title: 'Tools & delivery', help: 'Git, the Node toolchain, deployment, and debugging technique.' },
+  { id: 'tooling', title: 'Tools & delivery', help: 'Testing, debugging technique, and shipping: Git, the Node toolchain, containers, CI and deploys.' },
   { id: 'projects', title: 'Guided projects', help: 'Build complete apps step by step, combining everything so far.' },
   { id: 'system-design', title: 'System design', help: 'Put it all together: how the pieces you have built combine into systems at scale.' },
   { id: 'architecture', title: 'Architecture interviews', help: 'Mid & senior system design and architecture loops for CRUD web roles: defend decisions, survive follow-ups, and run full mocks.' },
@@ -36,6 +36,12 @@ export const METHODS: { type: string; label: string; icon: string; method: strin
   { type: 'match', label: 'Matching', icon: '🔗', method: 'Concept mapping', blurb: 'Connect terms, symptoms, and tools to what they mean.' },
   { type: 'steps', label: 'Worked examples', icon: '👣', method: 'Guided walkthroughs', blurb: 'Follow an expert solution step by step and predict each next move.' },
   { type: 'written', label: 'Written reviews', icon: '📝', method: 'Self-explanation', blurb: 'Explain your reasoning, then assess it against a rubric.' },
+  // Wave-15 formats (f-formats, m-mock).
+  { type: 'trace', label: 'Trace the state', icon: '🔎', method: 'Tracing', blurb: 'Type the value of each variable at a checkpoint, then step through the real run.' },
+  { type: 'estimate', label: 'Estimates', icon: '📏', method: 'Back-of-envelope', blurb: 'Give a number with your assumptions; within 3× counts, then compare chains.' },
+  { type: 'review', label: 'Diff reviews', icon: '🧐', method: 'Code review', blurb: 'Flag the lines you would block a merge for and say why.' },
+  { type: 'branch', label: 'Debugging sessions', icon: '🧭', method: 'Incident paths', blurb: 'Pick the next move from the evidence; wrong moves show their cost.' },
+  { type: 'diagram', label: 'Diagrams', icon: '🗺', method: 'Design sketching', blurb: 'Draw a system as boxes and arrows, or find the flaws in one, and check it against the requirements.' },
 ];
 export const methodFor = (type: string) => METHODS.find((m) => m.type === type);
 
@@ -45,7 +51,8 @@ export const CORE_PHASES: { title: string; help: string; lanes: { title?: string
   { title: 'TypeScript', help: 'Take it while the JavaScript is fresh.', lanes: [{ courses: ['ts-basics', 'ts-apps'] }] },
   { title: 'Backend and frontend', help: 'Two independent branches: do one first, or alternate.', lanes: [
     { title: 'Backend', courses: ['node-core', 'http-rest', 'express-api', 'sql-data'] },
-    { title: 'Frontend', courses: ['react-fundamentals', 'react-state', 'react-ts'] },
+    // Browser & DOM first (rv-reinforce-a 4.9): React leans on its routing, escaping and response.ok ideas.
+    { title: 'Frontend', courses: ['dom-browser', 'react-fundamentals', 'react-state', 'react-ts'] },
   ] },
   { title: 'Full stack', help: 'Both branches meet here.', lanes: [{ courses: ['fullstack-crud', 'engineering-practice'] }] },
 ];
@@ -54,9 +61,13 @@ export const CORE_PHASES: { title: string; help: string; lanes: { title?: string
 export const PATHS: { id: 'ground-up' | 'ship' | 'interview' | 'read'; title: string; help: string; courses: string[] }[] = [
   { id: 'ground-up', title: 'Learn from the ground up', help: 'The core path in order, JavaScript to full-stack CRUD.', courses: [] },
   { id: 'ship', title: 'Ship CRUD features better', help: 'Everyday feature work: edits, list screens, relationships, forms, data access, tests.',
-    courses: ['crud-updates', 'crud-lists', 'crud-relations', 'forms-ux', 'data-access', 'testing-quality', 'read-js', 'read-react', 'read-node'] },
-  { id: 'read', title: 'Read and debug code faster', help: 'Traces, bug hunts and debugging technique in JS, TS, React and Node.',
-    courses: ['read-js', 'read-ts', 'read-react', 'read-node', 'debugging-craft', 'code-reading'] },
-  { id: 'interview', title: 'Prepare for interviews', help: 'Coding patterns, concept recall, and system design loops for CRUD web roles.',
-    courses: ['interview-coding', 'interview-concepts', 'system-design-crud', 'system-design-interview', 'design-leveling', 'architecture-decisions', 'design-follow-ups', 'design-mock-loops'] },
+    courses: ['crud-updates', 'crud-lists', 'crud-relations', 'forms-ux', 'data-access', 'testing-quality', 'debugging-craft', 'read-js', 'read-react', 'read-node'] },
+  { id: 'read', title: 'Read and debug code faster', help: 'Traces, bug hunts and debugging technique in JS, TS, React and Node, then reviewing assistant-written code.',
+    // c20: ai-assisted-dev retrieves read-node, read-codebase, testing-quality and auth-flows ideas.
+    courses: ['read-js', 'read-ts', 'read-react', 'read-node', 'debugging-craft', 'read-codebase', 'ai-assisted-dev'] },
+  // C R9: system design for CRUD roles first, then the method, the case library and critique, then coding patterns
+  // and concept recall (Today follows this order strictly). architecture-decisions and distributed-data follow in
+  // curriculum order; design-follow-ups is the reference that mock mode draws from.
+  { id: 'interview', title: 'Prepare for interviews', help: 'System design for CRUD roles first, then the method, cases and critique, then coding patterns and concept recall.',
+    courses: ['system-design-fundamentals', 'system-design-crud', 'design-leveling', 'design-mock-loops', 'critique-design', 'interview-coding', 'interview-concepts'] },
 ];

@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx } from './_shared.mjs';
 
 export default lesson(
   'generic-components',
   'Generic Components: List<T>, Select<T>, Table<T>',
   `
-${TS_CONVENTION}
-
 ## One component, any row type
 
 A generic component takes its data type as a parameter. The component never touches \`T\`'s insides directly — the caller supplies the accessor functions:
@@ -51,7 +49,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       slug: 'quiz-accessor-why',
       prompt: 'Why does `Select<T>` take `getLabel: (opt: T) => string` instead of reading `opt.label` itself?',
       options: [
-        'Property access is slow',
+        'Property access on a generic `T` is slower than calling a passed-in function',
         'So Select works for any option type, with the accessor checked against T',
         'Because `opt.label` on a generic `T` compiles but returns undefined at runtime',
         'To avoid re-renders',
@@ -66,7 +64,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       options: [
         'A runtime `Array.isArray` check on `items`, emitted from the `T[]` annotation',
         '`function List(props)`, with no trace of `T`',
-        'A hidden `T` argument',
+        'A hidden `T` argument that the compiler passes at each call',
         'A Proxy around `props` that checks each property read against `T`',
       ],
       answer: 1,
@@ -240,33 +238,6 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
     ...variants(
       [
         {
-          slug: 'first-match-generic',
-          fn: 'firstWhere',
-          sig: 'firstWhere<T>(items: T[], pred: (item: T) => boolean, fallback: T): T',
-          desc: 'returns the first item satisfying the predicate, or the fallback when none does.',
-          tests: [
-            {
-              name: 'finds the first match',
-              codeStr: `assert.equal(typeof mod.firstWhere, 'function', 'export firstWhere'); assert.deepStrictEqual(mod.firstWhere([1, 5, 8, 9], (n) => n > 4, -1), 5);`,
-            },
-            { name: 'fallback when nothing matches', codeStr: `assert.equal(mod.firstWhere([1, 2], (n) => n > 10, -1), -1);` },
-            {
-              name: 'objects flow through unchanged',
-              codeStr: `const items = [{ id: 1, done: false }, { id: 2, done: true }]; assert.strictEqual(mod.firstWhere(items, (t) => t.done, items[0]), items[1]);`,
-            },
-          ],
-          sol: code`
-            export function firstWhere<T>(items: T[], pred: (item: T) => boolean, fallback: T): T {
-              for (const item of items) {
-                if (pred(item)) return item;
-              }
-              return fallback;
-            }
-          `,
-          hint: 'Loop + early return; fall through to the fallback.',
-          why: 'Like Array.find but total: the fallback removes `undefined` from the return type, so callers never need a null check. Encoding "this cannot be missing" in a signature is a small generic utility doing real API design.',
-        },
-        {
           slug: 'partition-generic',
           fn: 'partition',
           sig: 'partition<T>(items: T[], pred: (item: T) => boolean): [T[], T[]]',
@@ -291,36 +262,6 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           `,
           hint: 'Two accumulators, one pass, return them as a tuple.',
           why: 'The tuple return type `[T[], T[]]` tells destructuring callers exactly what each position holds: `const [done, todo] = partition(...)`. UIs partition constantly — active/archived, read/unread — in one pass instead of two filters.',
-        },
-        {
-          slug: 'unique-by',
-          fn: 'uniqueBy',
-          sig: 'uniqueBy<T>(items: T[], getKey: (item: T) => string): T[]',
-          desc: 'returns the items with duplicates (same key) removed, keeping the FIRST occurrence, order preserved.',
-          tests: [
-            {
-              name: 'first occurrence wins',
-              codeStr: `assert.equal(typeof mod.uniqueBy, 'function', 'export uniqueBy'); assert.deepStrictEqual(mod.uniqueBy([{ id: 'a', v: 1 }, { id: 'b', v: 2 }, { id: 'a', v: 3 }], (x) => x.id), [{ id: 'a', v: 1 }, { id: 'b', v: 2 }]);`,
-            },
-            { name: 'no duplicates passes through', codeStr: `assert.deepStrictEqual(mod.uniqueBy(['x', 'y'], (s) => s), ['x', 'y']);` },
-            { name: 'empty', codeStr: `assert.deepStrictEqual(mod.uniqueBy([], (s) => s), []);` },
-          ],
-          sol: code`
-            export function uniqueBy<T>(items: T[], getKey: (item: T) => string): T[] {
-              const seen = new Set<string>();
-              const out: T[] = [];
-              for (const item of items) {
-                const key = getKey(item);
-                if (!seen.has(key)) {
-                  seen.add(key);
-                  out.push(item);
-                }
-              }
-              return out;
-            }
-          `,
-          hint: 'A Set of seen keys; push only unseen ones.',
-          why: 'Deduping merged API pages before rendering keyed lists prevents the dreaded duplicate-key warning. First-wins (not last-wins like keyBy) preserves the order users already saw — append-only pagination stays stable.',
         },
       ],
       (p) =>
@@ -402,36 +343,6 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           hint: 'Initialize the bucket on first sight, then push.',
           why: 'groupBy feeds every sectioned list UI: transactions by month, tickets by status. The lazy bucket initialization (`if (!out[key])`) is the one moving part; everything else is a loop. Kanban boards are groupBy + a column order array.',
         },
-        {
-          slug: 'max-by-accessor',
-          fn: 'maxBy',
-          sig: 'maxBy<T>(items: T[], getScore: (item: T) => number): T | null',
-          desc: 'returns the item with the highest score, first on ties, or null for an empty array.',
-          tests: [
-            {
-              name: 'finds the max, first wins ties',
-              codeStr: `assert.equal(typeof mod.maxBy, 'function', 'export maxBy'); const xs = [{ id: 'a', s: 2 }, { id: 'b', s: 5 }, { id: 'c', s: 5 }]; assert.strictEqual(mod.maxBy(xs, (x) => x.s), xs[1]);`,
-            },
-            { name: 'null on empty', codeStr: `assert.strictEqual(mod.maxBy([], (x) => 0), null);` },
-            { name: 'negative scores', codeStr: `const xs = [{ s: -5 }, { s: -2 }]; assert.strictEqual(mod.maxBy(xs, (x) => x.s), xs[1]);` },
-          ],
-          sol: code`
-            export function maxBy<T>(items: T[], getScore: (item: T) => number): T | null {
-              let best: T | null = null;
-              let bestScore = -Infinity;
-              for (const item of items) {
-                const score = getScore(item);
-                if (score > bestScore) {
-                  best = item;
-                  bestScore = score;
-                }
-              }
-              return best;
-            }
-          `,
-          hint: 'Track best + bestScore starting at -Infinity; strict > keeps the first tie.',
-          why: '-Infinity as the seed makes all-negative arrays work (a 0 seed would return null-ish wrongly). `T | null` is honest about emptiness — callers must handle it, unlike a sneaky undefined.',
-        },
       ],
       (p) =>
         tsCodeEx({
@@ -446,139 +357,6 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           explanation: p.why,
         })
     ),
-    tsCodeEx({
-      slug: 'sum-count-by',
-      title: 'sumBy and countBy',
-      prompt: code`
-        Export TWO aggregators:
-        - \`sumBy<T>(items: T[], getNum: (item: T) => number): number\` — sum of the accessor over all items (0 for empty).
-        - \`countBy<T>(items: T[], pred: (item: T) => boolean): number\` — how many items satisfy the predicate.
-      `,
-      difficulty: 2,
-      starter: code`
-        export function sumBy<T>(items: T[], getNum: (item: T) => number): number {
-          // your code here
-        }
-
-        export function countBy<T>(items: T[], pred: (item: T) => boolean): number {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function sumBy<T>(items: T[], getNum: (item: T) => number): number {
-          return items.reduce((sum, item) => sum + getNum(item), 0);
-        }
-
-        export function countBy<T>(items: T[], pred: (item: T) => boolean): number {
-          return items.reduce((n, item) => n + (pred(item) ? 1 : 0), 0);
-        }
-      `,
-      tests: [
-        {
-          name: 'sumBy totals through the accessor',
-          code: `
-            assert.equal(typeof mod.sumBy, 'function', 'export sumBy');
-            assert.equal(mod.sumBy([{ cents: 100 }, { cents: 250 }], (x) => x.cents), 350);
-            assert.equal(mod.sumBy([], (x) => 1), 0);
-          `,
-        },
-        {
-          name: 'countBy counts matches',
-          code: `
-            assert.equal(typeof mod.countBy, 'function', 'export countBy');
-            assert.equal(mod.countBy([1, 2, 3, 4], (n) => n % 2 === 0), 2);
-            assert.equal(mod.countBy([], () => true), 0);
-          `,
-        },
-      ],
-      hints: ['Both are reduce with a 0 seed; countBy adds 1 or 0.'],
-      explanation:
-        'The two aggregations behind every stat tile: `sumBy(cart, l => l.cents)` and `countBy(todos, t => !t.done)`. Accessor-parameterized, they never need to know the row type — and the 0 seed makes empty data a non-event instead of an edge case.',
-    }),
-    tsFnEx({
-      slug: 'range-numbers',
-      title: 'range for pagers and grids',
-      prompt:
-        'Export `range(start: number, end: number): number[]` — the integers from start (inclusive) to end (EXCLUSIVE). `range(1, 5)` → `[1,2,3,4]`; `range(3, 3)` → `[]`; start > end also → `[]`.',
-      fn: 'range',
-      cases: [
-        { args: [1, 5], expect: [1, 2, 3, 4] },
-        { args: [3, 3], expect: [] },
-        { args: [5, 2], expect: [] },
-        { args: [0, 3], expect: [0, 1, 2] },
-      ],
-      difficulty: 1,
-      starter: 'export function range(start: number, end: number): number[] {\n  // your code here\n}\n',
-      solution: code`
-        export function range(start: number, end: number): number[] {
-          const out: number[] = [];
-          for (let i = start; i < end; i++) out.push(i);
-          return out;
-        }
-      `,
-      hints: ['A for loop from start while < end.'],
-      explanation:
-        'UIs constantly render "n of something" with no backing array — page buttons, star ratings, skeleton rows. `range(1, totalPages + 1).map(renderPageButton)` is the standard move; half-open intervals ([start, end)) compose without off-by-ones.',
-    }),
-    tsCodeEx({
-      slug: 'pluck-column',
-      title: 'pluck with keyof',
-      prompt: code`
-        Export \`pluck<T, K extends keyof T>(items: T[], key: K): T[K][]\` — the values of one property across all items.
-        The signature is the exercise: K must be a real key of T, and the return type is the ARRAY OF THAT PROPERTY'S TYPE.
-      `,
-      difficulty: 2,
-      starter: code`
-        export function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
-          return items.map((item) => item[key]);
-        }
-      `,
-      tests: [
-        {
-          name: 'plucks a property',
-          code: `
-            assert.equal(typeof mod.pluck, 'function', 'export pluck');
-            assert.deepStrictEqual(mod.pluck([{ id: 1, name: 'a' }, { id: 2, name: 'b' }], 'name'), ['a', 'b']);
-            assert.deepStrictEqual(mod.pluck([{ id: 1 }], 'id'), [1]);
-          `,
-        },
-        { name: 'empty input', code: "assert.deepStrictEqual(mod.pluck([], 'anything'), []);" },
-      ],
-      hints: ['One map with an index access — the types do the interesting work.'],
-      explanation:
-        'Runtime: a one-line map. Compile time: `K extends keyof T` rejects misspelled keys at the call site, and `T[K][]` means plucking `id` from users gives `number[]` while `name` gives `string[]` — the return type CHANGES with the argument. Indexed access types are how library-quality signatures are built.',
-    }),
-    tsFnEx({
-      slug: 'chunk-rows',
-      title: 'chunk for grid layouts',
-      prompt:
-        'Export `chunk<T>(items: T[], size: number): T[][]` splitting items into consecutive groups of `size` (last group may be shorter). `chunk([1,2,3,4,5], 2)` → `[[1,2],[3,4],[5]]`. Size is at least 1.',
-      fn: 'chunk',
-      cases: [
-        { args: [[1, 2, 3, 4, 5], 2], expect: [[1, 2], [3, 4], [5]] },
-        { args: [['a', 'b'], 5], expect: [['a', 'b']] },
-        { args: [[], 3], expect: [] },
-      ],
-      difficulty: 2,
-      starter: 'export function chunk<T>(items: T[], size: number): T[][] {\n  // your code here\n}\n',
-      solution: code`
-        export function chunk<T>(items: T[], size: number): T[][] {
-          const out: T[][] = [];
-          for (let i = 0; i < items.length; i += size) {
-            out.push(items.slice(i, i + size));
-          }
-          return out;
-        }
-      `,
-      hints: ['A for loop striding by size; slice handles the short tail.'],
-      explanation:
-        'Grid layouts are chunk + nested map: chunk(products, 3) gives the rows, each row maps to cells. The stride loop with slice is cleaner than index arithmetic inside reduce — and slice’s end-clamping makes the ragged last row free.',
-    }),
     ...variants(
       [
         {
@@ -602,59 +380,6 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           hint: 'Three-member cycle, two ifs and a fallthrough.',
           why: 'Clicking a sortable header cycles through three states, and the three-member union makes "unsorted" a first-class value instead of a null-direction hack. This transition pairs with sortBy to complete the sortable table.',
           d: 1,
-        },
-        {
-          slug: 'column-letter',
-          fn: 'columnLabel',
-          desc: "produces spreadsheet column labels: `columnLabel(index: number)` for 0-based index — 0 → 'A', 25 → 'Z', 26 → 'AA', 27 → 'AB', 51 → 'AZ', 52 → 'BA' (bijective base 26).",
-          cases: [
-            { args: [0], expect: 'A' },
-            { args: [25], expect: 'Z' },
-            { args: [26], expect: 'AA' },
-            { args: [27], expect: 'AB' },
-            { args: [51], expect: 'AZ' },
-            { args: [52], expect: 'BA' },
-            { args: [701], expect: 'ZZ' },
-          ],
-          sol: code`
-            export function columnLabel(index: number): string {
-              let n = index + 1;
-              let label = '';
-              while (n > 0) {
-                const rem = (n - 1) % 26;
-                label = String.fromCharCode(65 + rem) + label;
-                n = Math.floor((n - 1) / 26);
-              }
-              return label;
-            }
-          `,
-          hint: 'Bijective base-26: work with n-1 at each step; build the string right to left.',
-          why: "There is no zero digit in spreadsheet labels (no column before A), which is why ordinary base-26 fails and the (n-1) adjustment appears at both steps. A classic 'looks trivial, isn't' — now in your toolbox for any grid header.",
-          d: 2,
-        },
-        {
-          slug: 'take-around',
-          fn: 'neighbors',
-          desc: 'for carousels/preloading: `neighbors(items: string[], index: number)` returns `{ prev, current, next }` where prev/next are the adjacent items with WRAP-AROUND, and a single-item array returns it for all three. Assume a valid index and non-empty array.',
-          cases: [
-            { args: [['a', 'b', 'c'], 1], expect: { prev: 'a', current: 'b', next: 'c' } },
-            { args: [['a', 'b', 'c'], 0], expect: { prev: 'c', current: 'a', next: 'b' } },
-            { args: [['a', 'b', 'c'], 2], expect: { prev: 'b', current: 'c', next: 'a' } },
-            { args: [['solo'], 0], expect: { prev: 'solo', current: 'solo', next: 'solo' } },
-          ],
-          sol: code`
-            export function neighbors(items: string[], index: number) {
-              const n = items.length;
-              return {
-                prev: items[(index - 1 + n) % n],
-                current: items[index],
-                next: items[(index + 1) % n],
-              };
-            }
-          `,
-          hint: 'The +n before % n handles index 0 going to the last element.',
-          why: 'Image carousels preload prev/next; the wrap arithmetic is cycleIndex from the hooks lesson applied twice. The single-item case needs no special code — the modulo collapses everything to index 0 naturally.',
-          d: 2,
         },
         {
           slug: 'move-sort-keys',
@@ -713,8 +438,8 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       prompt: 'mapPage-style helpers use TWO type parameters: `map<T, U>(items: T[], fn: (t: T) => U): U[]`. Why not just one?',
       options: [
         'Two parameters run faster',
-        'The output type can differ from the input type, as when users map to strings',
-        'U is required for arrays',
+        'The output type can differ from the input, as when users map to strings',
+        'TypeScript requires one type parameter per argument of a generic function',
         'With one parameter, TypeScript infers `T` as `unknown` and the callback loses its types',
       ],
       answer: 1,

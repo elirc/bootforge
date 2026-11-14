@@ -1,0 +1,199 @@
+{
+  "course": "functions-deep",
+  "modules": {
+    "higher-order": [
+      {
+        "id": "functions-deep/higher-order/callback-contract",
+        "idea": "A higher-order function is defined by the arguments it passes to the callback and what it does with the return value.",
+        "why": "Middleware, event handlers, array methods and hooks all share this contract; misreading it causes subtle bugs.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "functions-deep/higher-order/functions-as-values",
+          "functions-deep/higher-order/callbacks"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/callbacks/quiz-inversion",
+          "functions-deep/higher-order/callbacks/output-callback-order",
+          "functions-deep/higher-order/callbacks/sum-by",
+          "functions-deep/higher-order/callbacks/max-by",
+          "functions-deep/higher-order/callbacks/count-by",
+          "functions-deep/higher-order/callbacks/quiz-callback-return"
+        ],
+        "laterCourses": [
+          "async-js/foundations/warmup-bridge",
+          "express-api/middleware-and-routing/middleware-chain"
+        ],
+        "sig": "higher.order|callback"
+      },
+      {
+        "id": "functions-deep/higher-order/closure-per-instance-state",
+        "idea": "Each call of a factory creates a fresh closure with its own private state (counter, once, memoize cache).",
+        "why": "Rate limiters, caches and stores are closures; shared state between instances is a common bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/higher-order/closures"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/closures/make-counter",
+          "functions-deep/higher-order/closures/with-counter",
+          "functions-deep/higher-order/closures/quiz-capture-live",
+          "functions-deep/higher-order/closures/make-step-counter",
+          "functions-deep/higher-order/closures/once",
+          "functions-deep/higher-order/closures/memoize",
+          "functions-deep/higher-order/closures/fix-shared-counter",
+          "functions-deep/higher-order/closures/make-stack"
+        ],
+        "laterCourses": [
+          "performance-caching/memoization/memo-keys",
+          "react-state/state-mechanics/usestate-semantics",
+          "read-js/closures-this/closures"
+        ],
+        "sig": "closure|\\bonce\\(|memoiz"
+      },
+      {
+        "id": "functions-deep/higher-order/stale-closure",
+        "idea": "A closure reads a variable when it runs, not when it was created; a loop with var shares one binding, and an old callback sees old values.",
+        "why": "Stale closures are the root of the most common useEffect and timer bugs.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "functions-deep/higher-order/closures"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/closures/quiz-capture-live",
+          "functions-deep/higher-order/closures/output-var-loop"
+        ],
+        "laterCourses": [
+          "react-state/effects-and-data/effects-thinking",
+          "react-state/effects-and-data/cleanup-and-lifecycle"
+        ],
+        "sig": "stale (closure|state|value)|captured"
+      },
+      {
+        "id": "functions-deep/higher-order/factories-for-config",
+        "idea": "Factories and partial application turn configuration into a function (makeValidator(rules), makeGetUser(store)).",
+        "why": "Handler factories and dependency injection in Express and tests are built on this.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/higher-order/function-factories"
+        ],
+        "exercises": [
+          "functions-deep/higher-order/function-factories/make-adder",
+          "functions-deep/higher-order/function-factories/make-formatter",
+          "functions-deep/higher-order/function-factories/quiz-factory-def",
+          "functions-deep/higher-order/function-factories/output-greeter-layers",
+          "functions-deep/higher-order/function-factories/make-greeter",
+          "functions-deep/higher-order/function-factories/make-between",
+          "functions-deep/higher-order/function-factories/make-suffixer",
+          "functions-deep/higher-order/function-factories/make-prop-getter"
+        ],
+        "laterCourses": [
+          "express-api/handlers/handler-basics",
+          "engineering-practice/code-design/dependency-injection"
+        ],
+        "sig": "factory|partial application"
+      }
+    ],
+    "applied-patterns": [
+      {
+        "id": "functions-deep/applied-patterns/pure-core",
+        "idea": "Keep decisions pure (same input, same output, no mutation) and push I/O to the edges so logic is testable.",
+        "why": "Pure cores make reducers, validators and pricing rules trivially testable and safe to refactor.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "functions-deep/applied-patterns/pure-functions"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/pure-functions/quiz-pure-def",
+          "functions-deep/applied-patterns/pure-functions/fix-accumulator",
+          "functions-deep/applied-patterns/pure-functions/cart-reducer-challenge",
+          "functions-deep/applied-patterns/pure-functions/quiz-which-impure",
+          "functions-deep/applied-patterns/pure-functions/quiz-ref-transparency",
+          "functions-deep/applied-patterns/pure-functions/quiz-why-testable"
+        ],
+        "laterCourses": [
+          "testing-quality/testable-design/pure-functions",
+          "react-state/state-mechanics/reducers",
+          "react-fundamentals/components/components-and-props"
+        ],
+        "sig": "pure function|pure core|side effect"
+      },
+      {
+        "id": "functions-deep/applied-patterns/recursion-base-case",
+        "idea": "Recursion needs a base case and a smaller subproblem each call; it is the natural tool for trees such as comments and categories.",
+        "why": "Nested comments, menus and category trees are standard CRUD data.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/recursion"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/recursion/rec-countdown-list",
+          "functions-deep/applied-patterns/recursion/rec-count-leaves",
+          "functions-deep/applied-patterns/recursion/quiz-base-case-missing",
+          "functions-deep/applied-patterns/recursion/rec-sum-to",
+          "functions-deep/applied-patterns/recursion/rec-factorial",
+          "functions-deep/applied-patterns/recursion/rec-power",
+          "functions-deep/applied-patterns/recursion/rec-sum-array",
+          "functions-deep/applied-patterns/recursion/rec-reverse-string"
+        ],
+        "laterCourses": [
+          "crud-relations/hierarchies/tree-paths",
+          "sql-advanced/subqueries-ctes/ctes"
+        ],
+        "sig": "recurs|base case"
+      },
+      {
+        "id": "functions-deep/applied-patterns/compose-small-functions",
+        "idea": "pipe(f, g, h) runs left to right; small single-purpose functions compose into validators and request pipelines.",
+        "why": "Validation rules and middleware stacks are compositions.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/composition"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/composition/pipe-many",
+          "functions-deep/applied-patterns/composition/quiz-compose-order",
+          "functions-deep/applied-patterns/composition/compose-many",
+          "functions-deep/applied-patterns/composition/map-pipe",
+          "functions-deep/applied-patterns/composition/test-pipe",
+          "functions-deep/applied-patterns/composition/quiz-pipe-reads"
+        ],
+        "laterCourses": [
+          "express-api/middleware-and-routing/middleware-chain",
+          "forms-ux/validation/rule-combinators"
+        ],
+        "sig": "\\bpipe\\(|\\bcompose\\(|composition"
+      },
+      {
+        "id": "functions-deep/applied-patterns/this-is-call-site",
+        "idea": "this is set by how a function is called; a method passed as a callback loses it, and arrow functions take this from their surroundings.",
+        "why": "Detached methods (obj.method passed to setTimeout or an event) fail in confusing ways.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "functions-deep/applied-patterns/this-and-methods"
+        ],
+        "exercises": [
+          "functions-deep/applied-patterns/this-and-methods/make-counter-obj",
+          "functions-deep/applied-patterns/this-and-methods/make-playlist",
+          "functions-deep/applied-patterns/this-and-methods/output-arrow-vs-regular",
+          "functions-deep/applied-patterns/this-and-methods/make-bank-account",
+          "functions-deep/applied-patterns/this-and-methods/make-rect",
+          "functions-deep/applied-patterns/this-and-methods/make-logger-obj",
+          "functions-deep/applied-patterns/this-and-methods/make-todo-list",
+          "functions-deep/applied-patterns/this-and-methods/fix-arrow-method"
+        ],
+        "laterCourses": [
+          "read-js/closures-this/this-binding"
+        ],
+        "sig": "`this`|\\bthis binding|\\.bind\\(|loses this|this is undefined"
+      }
+    ]
+  }
+}

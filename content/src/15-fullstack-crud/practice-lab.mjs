@@ -51,7 +51,7 @@ Card: *A list has 21 rows and the page size is 10. How many pages are there, and
   flashcard({ slug: 'card-no-edit-migration', front: 'You find a typo in a migration that has already run in production. What do you do?', back: 'Write a **new** migration that fixes it. Editing the applied file never re-runs it, so databases that ran the old text now disagree with the code.', explanation: 'Migrations are append-only history. The ledger records ids, not file contents.', skills: ['schema-migrations'] }),
   flashcard({ slug: 'card-expand-contract', front: 'What is the expand/contract approach to a column rename?', back: '**Expand**: add the new column. Migrate data and deploy code that uses it. **Contract**: drop the old column only after nothing reads it.', explanation: 'A rename in one step breaks every running instance that still reads the old name.', skills: ['schema-migrations'] }),
   flashcard({ slug: 'card-absence', front: 'In the validation pipeline, how do you test whether an optional field is absent?', back: '`value === undefined`. A falsy check like `!value` also rejects `0`, `""`, and `false`, which can be valid values.', explanation: 'Absence and falsiness are different questions. The spec rules apply only after absence is ruled out.', skills: ['crud-validation'] }),
-  flashcard({ slug: 'card-service-codes', front: 'A service returns `err("NOT_FOUND", "...")`. Where does the 404 come from?', back: 'From a small mapping at the HTTP boundary (`NOT_FOUND` to 404, `CONFLICT` to 409, `VALIDATION` to 400). The service never knows about status codes or `res`.', explanation: 'Keeping HTTP out of the service lets a CLI, a queue worker, or a test reuse it unchanged.', skills: ['error-contracts'] }),
+  flashcard({ slug: 'card-service-codes', front: 'A service returns `err("NOT_FOUND", "...")`. Where does the 404 come from?', back: 'From a small mapping at the HTTP boundary (`NOT_FOUND` to 404, `CONFLICT` to 409, `VALIDATION` to 422). The service never knows about status codes or `res`.', explanation: 'Keeping HTTP out of the service lets a CLI, a queue worker, or a test reuse it unchanged.', skills: ['error-contracts'] }),
   flashcard({ slug: 'card-derive-projection', front: 'In optimistic UI, why is the visible list derived with `project(state)` instead of stored?', back: 'Because rollback is then just **removing the failed op** from `pending`. The next projection no longer includes it. A stored list would need a hand-written "undo" for every op.', explanation: 'Derived state cannot drift from its sources: `serverItems` plus the pending ops fully determine the screen.', skills: ['reducers'] }),
   flashcard({ slug: 'card-params-strings', front: 'What is the type of `params.id` after matching `/todos/:id` against `/todos/42`?', back: 'A **string**, `"42"`. Convert it with `Number` before comparing to numeric ids, or `findById("42")` misses the row under strict equality.', explanation: 'Everything parsed from a URL is text until your handler converts it.' }),
   flashcard({ slug: 'card-outbox', front: 'What problem does the transactional outbox pattern solve?', back: 'The gap between committing and publishing. The message is inserted into an outbox table **in the same transaction** as the business change, and a separate relay publishes it later. The commit and the message then succeed or fail together.', explanation: 'Publishing after commit can lose the message in a crash; publishing before commit can announce an order that rolled back.', skills: ['consistency'] }),
@@ -141,10 +141,10 @@ Reasoning: the signature comes first and the final \`}\` last. The guard opens n
   }),
   parsonsEx({
     slug: 'parsons-verify-password', title: 'Verify a salted hash',
-    prompt: 'Arrange the lines into `verifyPassword(password, stored)`. `stored` is `"salt:hexhash"`, made with `sha256(salt + ":" + password)`. Assume `createHash` is imported from `node:crypto`.',
-    lines: ['function verifyPassword(password, stored) {', "  const [salt, hash] = stored.split(':');", "  const candidate = createHash('sha256').update(salt + ':' + password).digest('hex');", '  return candidate === hash;', '}'],
-    hints: ['You need the stored salt before you can recompute anything.'],
-    explanation: 'Verification never decrypts anything. It splits out the stored salt, recomputes the hash of the attempt with that same salt, and compares the result with the stored hash.',
+    prompt: 'Arrange the lines into `verifyPassword(password, stored)`. `stored` is `"salt:hexhash"`, made with `scryptSync(password, salt, 32)`. Assume `scryptSync` and `timingSafeEqual` are imported from `node:crypto`.',
+    lines: ['function verifyPassword(password, stored) {', "  const [salt, hex] = stored.split(':');", "  const expected = Buffer.from(hex, 'hex');", '  const actual = scryptSync(password, salt, expected.length);', '  return timingSafeEqual(actual, expected);', '}'],
+    hints: ['You need the stored salt before you can recompute anything.', 'The derived key is asked for at the stored hash\'s length.'],
+    explanation: 'Verification never decrypts anything. It splits out the stored salt, recomputes the slow scrypt hash of the attempt with that same salt at the stored length (so the lengths always match, which `timingSafeEqual` requires), and compares in constant time.',
     skills: ['hashing'],
   }),
   parsonsEx({
@@ -164,14 +164,6 @@ Reasoning: the signature comes first and the final \`}\` last. The guard opens n
     hints: ['SQL clauses have a fixed order: SELECT, FROM, WHERE, ORDER BY, LIMIT.', 'Request values never go into the SQL text.'],
     explanation: 'The clause order is fixed by SQL grammar. `ORDER BY id` makes the pages repeatable, and `LIMIT ? OFFSET ?` takes the page size and `(page - 1) * limit` as parameters. The distractor pastes a value into the SQL text, which is an injection hole.',
     skills: ['injection-defense', 'pagination'],
-  }),
-  parsonsEx({
-    slug: 'parsons-with-transaction', title: 'withTransaction helper',
-    prompt: 'Arrange the lines into `withTransaction(db, work)`: run `work()` inside a transaction, commit and return its result, or roll back and rethrow if it throws.',
-    lines: ['function withTransaction(db, work) {', "  db.exec('BEGIN');", '  try {', '    const result = work();', "    db.exec('COMMIT');", '    return result;', '  } catch (err) {', "    db.exec('ROLLBACK');", '    throw err;', '  }', '}'],
-    hints: ['`BEGIN` happens before the `try`.', 'Commit only after `work()` has finished without throwing.'],
-    explanation: '`BEGIN` opens the transaction, and the commit runs only if `work()` returns normally. Any exception rolls back first and is then rethrown, so the caller still sees the original error and no partial writes survive.',
-    skills: ['sql-transactions', 'error-handling'],
   }),
   parsonsEx({
     slug: 'parsons-optimistic-update', title: 'Optimistic concurrency',
@@ -224,7 +216,7 @@ const fill = lesson('fill-in', 'Fill in the Blanks', `
 
 Completion problems show a nearly finished program with a few blanks. They sit between reading code and writing it: you focus on the single decision each blank represents, such as which operator, which status code, or which SQL keyword.
 
-Type exactly what belongs in each blank. Extra spaces do not matter, and a trailing semicolon is ignored. Code blanks are case-sensitive; the vocabulary blanks at the end are not.
+Type exactly what belongs in each blank. Extra spaces do not matter, and a trailing semicolon is ignored. Code blanks are case-sensitive, and a string literal may use any quote style.
 
 ### Worked example
 
@@ -386,42 +378,6 @@ Check each answer against a concrete input before moving on. Page 1 with limit 1
     explanation: '201 Created acknowledges a new resource, 204 No Content is success with deliberately no body, and 404 Not Found is a missing id. The capstone tests pin each number because clients key behavior off them.',
     skills: ['http-semantics'],
   }),
-  fillEx({
-    slug: 'fill-vocab-pagination', title: 'Paging vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Paging with ?page=3&limit=20 is called ___ pagination. An opaque token that encodes the last row seen is called a ___. Limiting a client-supplied page size to a safe range is called ___ it.',
-    blanks: [['offset'], ['cursor'], ['clamping']],
-    hints: ['These terms come from the pagination lesson.'],
-    explanation: 'Offset pagination skips a computed number of rows. A cursor identifies the last row the client saw, so the next page starts after it. Clamping keeps an untrusted limit inside safe bounds.',
-    skills: ['pagination'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-consistency', title: 'Consistency vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'A transaction makes a group of writes ___: all of them happen or none do. Undoing an open transaction is called a ___. Detecting a concurrent edit with a version column instead of a lock is called ___ concurrency.',
-    blanks: [['atomic'], ['rollback'], ['optimistic']],
-    hints: ['These terms come from the transactions lesson.'],
-    explanation: 'Atomicity is the all-or-nothing guarantee. A rollback discards every change since `BEGIN`. Optimistic concurrency assumes conflicts are rare and detects them at write time through the version in the `WHERE` clause.',
-    skills: ['sql-transactions'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-migrations', title: 'Migration vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'The _migrations table that records which migrations have run is the migration ___. To rename a column safely, you first ___ (add the new column), move data and code, and only later ___ (drop the old one).',
-    blanks: [['ledger', 'history'], ['expand'], ['contract']],
-    hints: ['These terms come from the migrations lesson.'],
-    explanation: 'The ledger is how the runner knows what to skip. Expand/contract keeps old and new code working during the transition, because nothing is removed until nothing reads it.',
-    skills: ['schema-migrations'],
-  }),
-  fillEx({
-    slug: 'fill-vocab-systems', title: 'Systems vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'An app server that keeps no per-user data between requests is called ___. Writing a message into a table in the same transaction as the business change is the transactional ___ pattern. A copy of the database that lags behind the primary is a read ___.',
-    blanks: [['stateless'], ['outbox'], ['replica']],
-    hints: ['These terms come from the systems view lesson.'],
-    explanation: 'Stateless instances are interchangeable, so a load balancer can send any request anywhere. The outbox ties the message to the commit. Read replicas spread read load but can serve slightly stale data.',
-    skills: ['scalability'],
-  }),
 ]);
 
 const spot = lesson('spot-the-bug', 'Spot the Bug', `
@@ -486,9 +442,9 @@ Symptom: with 21 todos and a limit of 10, the UI shows "Page 1 of 2", and the 21
     code: code`
       function cursorPage(rows, cursorId, limit) {
         const start = cursorId === null ? rows : rows.filter((r) => r.id >= cursorId);
-        const data = start.slice(0, limit);
+        const items = start.slice(0, limit);
         const more = start.length > limit;
-        return { data, nextCursor: more ? data[data.length - 1].id : null };
+        return { items, nextCursor: more ? items[items.length - 1].id : null };
       }`,
     bugLines: [2],
     hints: ['The cursor is the id of the last row the client already has.'],
@@ -557,14 +513,14 @@ Symptom: with 21 todos and a limit of 10, the UI shows "Page 1 of 2", and the 21
     prompt: 'Users can sign up, but every login fails, even with the right password. `stored` looks like `"a1b2:9f8e..."`. Click the buggy line.',
     code: code`
       function verifyPassword(password, stored) {
-        const hash = stored.split(':')[1];
+        const expected = Buffer.from(stored.split(':')[1], 'hex');
         const salt = randomSalt();
-        const candidate = sha256(salt + ':' + password);
-        return candidate === hash;
+        const actual = scryptSync(password, salt, 32);
+        return actual.length === expected.length && timingSafeEqual(actual, expected);
       }`,
     bugLines: [3],
     hints: ['Where should the salt for verification come from?'],
-    explanation: 'Line 3 generates a fresh random salt, so the recomputed hash never matches. Verification must reuse the salt stored with the hash: `const [salt, hash] = stored.split(":")`.',
+    explanation: 'Line 3 generates a fresh random salt, so the recomputed hash never matches. Verification must reuse the salt stored with the hash: `const [salt, hex] = stored.split(":")`.',
     skills: ['debugging', 'hashing'],
   }),
   spotEx({
@@ -780,9 +736,9 @@ Start with the pairs you are sure of. Each one you place removes an option and n
   matchEx({
     slug: 'match-status-codes', title: 'Situation to status code',
     prompt: 'Match each situation with the status code the capstone API returns.',
-    pairs: [['A new todo was created', '201'], ['A delete succeeded and there is no body', '204'], ['The ETag still matches the client copy', '304'], ['The body failed validation', '400'], ['No valid bearer token was sent', '401'], ['The todo id does not exist', '404'], ['The row version changed since it was read', '409']],
+    pairs: [['A new todo was created', '201'], ['A delete succeeded and there is no body', '204'], ['The ETag still matches the client copy', '304'], ['The body failed validation', '422'], ['No valid bearer token was sent', '401'], ['The todo id does not exist', '404'], ['The row version changed since it was read', '409']],
     hints: ['Start with the most familiar: 201 and 404.'],
-    explanation: 'Each code tells the client what to do next. 201 and 204 are successes with and without a body, 304 says to reuse the cached copy, 400 says to fix the request, 401 says to authenticate, 404 says the resource is gone, and 409 says to re-fetch and retry.',
+    explanation: 'Each code tells the client what to do next. 201 and 204 are successes with and without a body, 304 says to reuse the cached copy, 422 says to fix the fields, 401 says to authenticate, 404 says the resource is gone, and 409 says to re-fetch and retry.',
     skills: ['http-semantics'],
   }),
   matchEx({
@@ -848,7 +804,7 @@ Start with the pairs you are sure of. Each one you place removes an option and n
   matchEx({
     slug: 'match-capstone-layers', title: 'Who does what in the capstone', difficulty: 2,
     prompt: 'Match each layer with its single responsibility.',
-    pairs: [['route matcher', 'Turns the path into a handler and string params'], ['auth middleware', 'Rejects anonymous requests with 401'], ['validation middleware', 'Rejects bad bodies with 400 and field errors'], ['service', 'Applies business rules and returns a Result'], ['repository', 'Reads and writes storage, handing out copies'], ['response helper', 'Maps the Result to a status and JSON body']],
+    pairs: [['route matcher', 'Turns the path into a handler and string params'], ['auth middleware', 'Rejects anonymous requests with 401'], ['validation middleware', 'Rejects bad bodies with 422 and field errors'], ['service', 'Applies business rules and returns a Result'], ['repository', 'Reads and writes storage, handing out copies'], ['response helper', 'Maps the Result to a status and JSON body']],
     hints: ['Only one layer knows about business rules; only one knows about storage.'],
     explanation: 'Each layer has one job, and the request passes through them in order. Because the service returns a Result and never touches `res`, the response helper is the only place where domain codes become HTTP statuses.',
     skills: ['error-contracts'],
@@ -900,7 +856,7 @@ How to work each one:
       { text: 'Skip `(page - 1) * limit` = 20 rows, so page 3 starts at the 21st row. In memory that is `rows.slice(offset, offset + limit)`.',
         question: 'With 25 rows, what is `totalPages` at limit 10?', options: ['2', '2.5', '3'], answer: 2 },
       { text: '`Math.ceil(25 / 10)` is 3. The third page holds the last 5 rows.',
-        question: 'What should page 9 return for those 25 rows?', options: ['An error', 'An empty `data` array with the same meta', 'The last page again'], answer: 1 },
+        question: 'What should page 9 return for those 25 rows?', options: ['A 404 error, because page 9 does not exist', 'An empty `data` array with the same meta', 'The last page again'], answer: 1 },
       { text: 'A page past the end is not an error. `slice` returns `[]`, and the meta still tells the client how many pages exist. Final version:\n\n```js\nfunction listTodos(rows, query) {\n  const { page, limit } = parsePagination(query);\n  const offset = (page - 1) * limit;\n  const data = rows.slice(offset, offset + limit);\n  return { data, meta: { page, limit, total: rows.length, totalPages: Math.ceil(rows.length / limit) } };\n}\n```' },
     ],
     hints: ['Parse and clamp before doing any arithmetic.'],
@@ -909,15 +865,15 @@ How to work each one:
   }),
   stepsEx({
     slug: 'worked-cursor-page', title: 'Cursor paging step by step',
-    prompt: 'Goal: `cursorPage(rows, cursorId, limit)` for rows sorted by `id`. Return `{ data, nextCursor }`, where `nextCursor` is the last id on the page, or `null` when nothing remains.',
+    prompt: 'Goal: `cursorPage(rows, cursorId, limit)` for rows sorted by `id`. Return `{ items, nextCursor }`, where `nextCursor` is the last id on the page, or `null` when nothing remains.',
     steps: [
       { text: 'Rows have ids 1 to 7 and `limit` is 3. With no cursor, the first page is ids 1, 2, 3.',
         question: 'The client sends `cursorId = 3`. Which rows form the next page?', options: ['3, 4, 5', '4, 5, 6', '6, 7'], answer: 1 },
       { text: 'The cursor names the last row the client has, so filter with `r.id > cursorId`, then take `limit` rows: 4, 5, 6.',
-        question: 'How do you know whether to return a `nextCursor`?', options: ['Check whether rows remain after this page', 'Return one whenever the page is full (exactly `limit` rows)'], answer: 0 },
+        question: 'How do you know whether to return a `nextCursor`?', options: ['Check whether rows remain after this page', 'Return one whenever the page is full (exactly `limit` rows)', 'Return one only when the client sent a cursor'], answer: 0 },
       { text: 'If the filtered list is longer than `limit`, another page exists, so `nextCursor` is the last id on this page (6). After cursor 6 only id 7 remains.',
-        question: 'What does the page after cursor 6 return?', options: ['`{ data: [7], nextCursor: 7 }`', '`{ data: [7], nextCursor: null }`'], answer: 1 },
-      { text: 'Only one row matches, which is not more than `limit`, so `nextCursor` is `null`. Final version:\n\n```js\nfunction cursorPage(rows, cursorId, limit) {\n  const after = cursorId === null ? rows : rows.filter((r) => r.id > cursorId);\n  const data = after.slice(0, limit);\n  const nextCursor = after.length > limit ? data[data.length - 1].id : null;\n  return { data, nextCursor };\n}\n```\n\nA new row inserted at the front of the list cannot shift these pages, because each page starts after a specific id.' },
+        question: 'What does the page after cursor 6 return?', options: ['`{ items: [7], nextCursor: 7 }`', '`{ items: [7], nextCursor: null }`', '`{ items: [6, 7], nextCursor: null }`'], answer: 1 },
+      { text: 'Only one row matches, which is not more than `limit`, so `nextCursor` is `null`. Final version:\n\n```js\nfunction cursorPage(rows, cursorId, limit) {\n  const after = cursorId === null ? rows : rows.filter((r) => r.id > cursorId);\n  const items = after.slice(0, limit);\n  const nextCursor = after.length > limit ? items[items.length - 1].id : null;\n  return { items, nextCursor };\n}\n```\n\nA new row inserted at the front of the list cannot shift these pages, because each page starts after a specific id.' },
     ],
     hints: ['A cursor names a row, not a position.'],
     explanation: 'Filtering strictly after the cursor id makes each page start right after the last row the client saw. Comparing the remaining count with `limit` decides whether another page exists, and inserts elsewhere cannot shift the pages.',
@@ -928,11 +884,11 @@ How to work each one:
     prompt: 'Goal: `requireAuth(nowMs)` returns a middleware that reads `Authorization: Bearer <token>`, rejects bad or expired tokens with 401, and sets `req.user = payload.sub`.',
     steps: [
       { text: 'Parse the header strictly: split into scheme and token, and accept only the `Bearer` scheme with a token present.',
-        question: 'What should happen for `Authorization: Basic abc`?', options: ['401 and stop', 'Try to read `abc` as a token'], answer: 0 },
+        question: 'What should happen for `Authorization: Basic abc`?', options: ['401 and stop', 'Try to read `abc` as a token', '400, because the header is malformed'], answer: 0 },
       { text: 'Any other scheme is a 401. Next, decode the token with `readToken`, which returns `null` for bad base64, bad JSON, or the wrong shape.',
-        question: 'A token decodes fine, but `exp` is 1000 and `nowMs` is 1000. Is it accepted?', options: ['Yes, because only `exp < nowMs` counts as expired', 'No, `exp <= nowMs` means expired'], answer: 1 },
+        question: 'A token decodes fine, but `exp` is 1000 and `nowMs` is 1000. Is it accepted?', options: ['Yes, because only `exp < nowMs` counts as expired', 'No, `exp <= nowMs` means expired', 'Yes, with a one-second grace period'], answer: 1 },
       { text: 'At the boundary the token is already expired, so it is a 401 too. Unreadable and expired tokens get the same status, but the server can log them differently.',
-        question: 'Why does the factory take `nowMs` instead of calling `Date.now()`?', options: ['So tests can check the exact boundary', 'Because `Date.now()` is slow'], answer: 0 },
+        question: 'Why does the factory take `nowMs` instead of calling `Date.now()`?', options: ['So tests can check the exact boundary', 'Because `Date.now()` is slow', 'So each request can pass a different time zone'], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction requireAuth(nowMs) {\n  return (req, res, next) => {\n    const token = parseBearer(req.headers.authorization);\n    const payload = token ? readToken(token) : null;\n    if (!payload || payload.exp <= nowMs) {\n      res.status(401).json({ error: \'unauthorized\' });\n      return;\n    }\n    req.user = payload.sub;\n    next();\n  };\n}\n```' },
     ],
     hints: ['There are three ways to fail: bad header, unreadable token, expired token.'],
@@ -944,9 +900,9 @@ How to work each one:
     prompt: 'Goal: trace a client fetching `GET /todos/1` three times against a handler that sets an ETag and honors `If-None-Match`.',
     steps: [
       { text: 'Request 1 has no `If-None-Match`. The server hashes the body, sets `ETag: "a1..."`, and answers 200 with the todo.',
-        question: 'Request 2 sends `If-None-Match: "a1..."` and nothing changed. What comes back?', options: ['200 with the body', '304 with no body', '404'], answer: 1 },
+        question: 'Request 2 sends `If-None-Match: "a1..."` and nothing changed. What comes back?', options: ['200 with the body', '304 with an empty body', '404'], answer: 1 },
       { text: 'The fingerprints match, so the server answers 304 with the ETag header and **no body**. The client reuses its cached copy. Then someone renames the todo.',
-        question: 'Request 3 sends the same `If-None-Match: "a1..."`. What comes back?', options: ['304, because the client has a copy', '200 with the new body and a different ETag'], answer: 1 },
+        question: 'Request 3 sends the same `If-None-Match: "a1..."`. What comes back?', options: ['304, because the client has a copy', '200 with the new body and a different ETag', '412 Precondition Failed, because the ETag is stale'], answer: 1 },
       { text: 'Any change to the body produces a completely different hash, so the old fingerprint no longer matches. The server sends 200, the new body, and the new ETag, which the client stores for next time.\n\nThe server did the same work each time (load and hash). What the 304 saved was the transfer, which matters most for large bodies on slow networks.' },
     ],
     hints: ['Same body, same hash; any change, different hash.'],
@@ -958,11 +914,11 @@ How to work each one:
     prompt: 'Goal: `store.execute(key, fn)` runs `fn` once per idempotency key and replays the stored result for repeats. Trace a mobile client on a flaky network.',
     steps: [
       { text: 'The client sends `POST /orders` with `Idempotency-Key: k-1`. The store has no entry for `k-1`, so it runs `fn`, which creates order 501, and stores `{ status: 201, body: order 501 }` under `k-1`.',
-        question: 'The response is lost in a timeout, so the client retries with the same key. What happens?', options: ['A second order, 502, is created', 'The stored 201 is replayed'], answer: 1 },
+        question: 'The response is lost in a timeout, so the client retries with the same key. What happens?', options: ['A second order, 502, is created', 'The stored 201 is replayed', '409 Conflict, because the key was already used'], answer: 1 },
       { text: 'The key is already stored, so `fn` does not run again. The client gets the original 201 with order 501, and the customer is charged once.',
-        question: 'Later, the customer orders the same item again with a new key, `k-2`. What happens?', options: ['The order is replayed, because the body is identical', 'A new order is created, because the key is new'], answer: 1 },
+        question: 'Later, the customer orders the same item again with a new key, `k-2`. What happens?', options: ['The order is replayed, because the body is identical', 'A new order is created, because the key is new', '409 Conflict, because the same item was just ordered'], answer: 1 },
       { text: 'A new key means a new intended action, so a new order is created even though the body matches. That is why the store keys on the client header, not the body.',
-        question: 'Two requests with `k-1` arrive at the same moment, before either finishes. What must the store avoid?', options: ['Running `fn` twice', 'Returning 201 twice'], answer: 0 },
+        question: 'Two requests with `k-1` arrive at the same moment, before either finishes. What must the store avoid?', options: ['Running `fn` twice', 'Returning 201 twice', 'Storing the result under two keys'], answer: 0 },
       { text: 'Both callers may get the same 201; that is fine. Running `fn` twice is the real bug. A production store records the key **before** running `fn` (or uses a unique constraint), so the second request waits for or replays the first result.' },
     ],
     hints: ['The key identifies one intended action and all of its retries.'],
@@ -974,11 +930,11 @@ How to work each one:
     prompt: 'Goal: `transfer(db, from, to, cents)` moves money between accounts. It returns `{ ok: false }` for insufficient funds and never leaves half a transfer behind.',
     steps: [
       { text: 'A transfer is two UPDATEs: debit `from`, credit `to`. If the process crashes between them, money disappears.',
-        question: 'Where should the balance check go?', options: ['Before `BEGIN`, to fail fast', 'Inside the transaction'], answer: 1 },
+        question: 'Where should the balance check go?', options: ['Before `BEGIN`, to fail fast', 'Inside the transaction', 'After `COMMIT`, to confirm the result'], answer: 1 },
       { text: 'A check before `BEGIN` leaves a gap where a concurrent transfer can spend the same money. Inside the transaction, the check and both writes are one unit.',
-        question: 'The balance is too low. What must happen before returning `{ ok: false }`?', options: ['`ROLLBACK`', 'Nothing; no writes happened yet'], answer: 0 },
+        question: 'The balance is too low. What must happen before returning `{ ok: false }`?', options: ['`ROLLBACK`', 'Nothing; no writes happened yet', '`COMMIT`, since nothing changed'], answer: 0 },
       { text: 'Even with no writes yet, the transaction is open. Returning without `ROLLBACK` leaves it dangling, and the next `BEGIN` on that connection fails.',
-        question: 'An UPDATE throws because of a constraint. What should the `catch` do?', options: ['Roll back and return `{ ok: false }`', 'Roll back and rethrow the error'], answer: 1 },
+        question: 'An UPDATE throws because of a constraint. What should the `catch` do?', options: ['Roll back and return `{ ok: false }`', 'Roll back and rethrow the error', 'Commit what succeeded, then rethrow'], answer: 1 },
       { text: 'Expected business outcomes return a value; unexpected errors roll back and rethrow so the caller sees them. Final version:\n\n```js\nfunction transfer(db, from, to, cents) {\n  db.exec(\'BEGIN\');\n  try {\n    const row = getBalance.get(from);\n    if (!row || row.balance_cents < cents) {\n      db.exec(\'ROLLBACK\');\n      return { ok: false, error: \'insufficient funds\' };\n    }\n    debit.run(cents, from);\n    credit.run(cents, to);\n    db.exec(\'COMMIT\');\n    return { ok: true };\n  } catch (err) {\n    db.exec(\'ROLLBACK\');\n    throw err;\n  }\n}\n```' },
     ],
     hints: ['Every exit path from inside the transaction must either commit or roll back.'],
@@ -990,11 +946,11 @@ How to work each one:
     prompt: 'Goal: trace optimistic concurrency. Doc 5 is at version 3. Ana and Ben both load it, then both save a new title with `UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?`.',
     steps: [
       { text: 'Ana saves first, sending version 3. The row is still at version 3, so the `WHERE` matches.',
-        question: 'What are `changes` and the new version after Ana\'s save?', options: ['changes 1, version 4', 'changes 0, version 3'], answer: 0 },
+        question: 'What are `changes` and the new version after Ana\'s save?', options: ['changes 1, version 4', 'changes 0, version 3', 'changes 1, version 3'], answer: 0 },
       { text: 'One row changed and the version is now 4. Ben saves next, also sending version 3, because that is what he loaded.',
-        question: 'What happens to Ben\'s update?', options: ['It matches and overwrites Ana\'s title', 'It matches no row, so `changes` is 0'], answer: 1 },
+        question: 'What happens to Ben\'s update?', options: ['It matches and overwrites Ana\'s title', 'It matches no row, so `changes` is 0', 'It waits for Ana\'s transaction to end, then succeeds'], answer: 1 },
       { text: 'The row is at version 4, so `version = 3` matches nothing. The API turns `changes === 0` into **409 Conflict**.',
-        question: 'What should Ben\'s client do with the 409?', options: ['Retry the same request until it succeeds', 'Re-fetch version 4 and let Ben decide'], answer: 1 },
+        question: 'What should Ben\'s client do with the 409?', options: ['Retry the same request until it succeeds', 'Re-fetch version 4 and let Ben decide', 'Save again with version 5 to jump ahead'], answer: 1 },
       { text: 'Retrying with version 3 can never succeed. Re-fetching gives Ben version 4 and Ana\'s title; if he still wants his title, he saves with version 4. No locks were held while either person was typing.' },
     ],
     hints: ['The version in the `WHERE` is the version the editor read.'],
@@ -1006,11 +962,11 @@ How to work each one:
     prompt: 'Goal: design `runMigrations(db, migrations)` so every database converges on the same schema, even if the process dies halfway.',
     steps: [
       { text: 'The database keeps a ledger: `_migrations(id)`. On startup, read the applied ids into a `Set` and skip those migrations.',
-        question: 'For each pending migration, which order is right?', options: ['Run the SQL, then record the id', 'Record the id, then run the SQL'], answer: 0 },
+        question: 'For each pending migration, which order is right?', options: ['Run the SQL, then record the id', 'Record the id, then run the SQL', 'Either order; the ledger is only a log'], answer: 0 },
       { text: 'Recording first would mark a failing migration as done, so it would never run again. Run, then record.',
-        question: 'The process crashes after the SQL ran but before the id was recorded. What happens on the next start?', options: ['The migration is skipped, because its SQL already ran', 'The migration runs again and may fail'], answer: 1 },
+        question: 'The process crashes after the SQL ran but before the id was recorded. What happens on the next start?', options: ['The migration is skipped, because its SQL already ran', 'The migration runs again and may fail', 'The runner detects the crash and resumes mid-file'], answer: 1 },
       { text: 'Without a transaction, the schema changed but the ledger did not, so the runner repeats a half-applied migration. Wrap each migration\'s SQL and its ledger insert in one transaction (SQLite supports transactional DDL).',
-        question: 'Migration 0002 has a typo, but it already ran in production. How do you fix it?', options: ['Edit the 0002 file', 'Add a new migration, 0003, that corrects it'], answer: 1 },
+        question: 'Migration 0002 has a typo, but it already ran in production. How do you fix it?', options: ['Edit the 0002 file', 'Add a new migration, 0003, that corrects it', 'Edit 0002 and delete its row from the ledger table'], answer: 1 },
       { text: 'Applied migrations never re-run, so editing 0002 would leave production on the old text and new databases on the new one. Final core:\n\n```js\nfor (const m of migrations) {\n  if (applied.has(m.id)) continue;\n  db.exec(\'BEGIN\');\n  try {\n    db.exec(m.sql);\n    record.run(m.id);\n    db.exec(\'COMMIT\');\n  } catch (err) {\n    db.exec(\'ROLLBACK\');\n    throw err;\n  }\n}\n```' },
     ],
     hints: ['The schema change and the ledger entry must travel together.'],
@@ -1022,12 +978,12 @@ How to work each one:
     prompt: 'Goal: run `{ title: "  ", priority: "7", status: "later" }` through sanitize then validate, with spec `title: required string`, `priority: number 0..5`, `status: enum todo/doing/done`. Sanitizing trims strings and coerces number fields.',
     steps: [
       { text: 'Sanitize first. `title` is trimmed to `""`. `priority` is a number field, so `"7"` becomes 7. `status` stays `"later"`.',
-        question: 'Is an empty title `""` "absent" under the rule `value === undefined`?', options: ['Yes', 'No, it is present but empty'], answer: 1 },
+        question: 'Is an empty title `""` "absent" under the rule `value === undefined`?', options: ['Yes', 'No, it is present but empty', 'Yes, because trimming turned it into undefined'], answer: 1 },
       { text: 'It is present, so `required` does not fire. It passes the type check too. A real spec adds `minLength: 1` or a pattern to reject blank titles. Next, `priority: 7` against `max: 5`.',
-        question: 'What error does `priority` get?', options: ['expected number', 'must be <= 5'], answer: 1 },
+        question: 'What error does `priority` get?', options: ['expected number', 'must be <= 5', 'is required'], answer: 1 },
       { text: 'After coercion the type is right, so the range rule fires: `must be <= 5`. Without sanitizing, the string `"7"` would have failed with `expected number` instead.',
-        question: 'Does the validator stop after the `priority` error?', options: ['Yes, it returns the first error', 'No, it also checks `status`'], answer: 1 },
-      { text: 'All fields are checked, so the result is:\n\n```js\n{ ok: false, errors: {\n  priority: [\'must be <= 5\'],\n  status: [\'must be one of: todo, doing, done\'],\n} }\n```\n\nThe validation middleware returns this as a 400, and the form shows each message next to its field.' },
+        question: 'Does the validator stop after the `priority` error?', options: ['Yes, it returns the first error', 'No, it also checks `status`', 'Yes, a 422 needs only one message'], answer: 1 },
+      { text: 'All fields are checked, so the result is:\n\n```js\n{ ok: false, errors: {\n  priority: [\'must be <= 5\'],\n  status: [\'must be one of: todo, doing, done\'],\n} }\n```\n\nThe validation middleware returns this as a 422, and the form shows each message next to its field.' },
     ],
     hints: ['Sanitizing changes what the validator sees.'],
     explanation: 'Sanitizing before validating means the validator judges the cleaned values, so `"7"` is checked as a number. Absence means `undefined` only, which is why a blank title needs its own rule. Collecting every field error lets the client fix the form in one pass.',
@@ -1038,11 +994,11 @@ How to work each one:
     prompt: 'Goal: trace the client state when a user adds a todo optimistically and the server rejects it. `serverItems` is `[{ id: 1, title: "Buy milk" }]` and `pending` is empty.',
     steps: [
       { text: 'The user adds "Call Bo". The client mints temp id `tmp-1` and enqueues `{ opId: "op-1", type: "add", item: { id: "tmp-1", title: "Call Bo" } }`.',
-        question: 'What does `project(state)` show now?', options: ['Only "Buy milk"', '"Buy milk" and "Call Bo"'], answer: 1 },
+        question: 'What does `project(state)` show now?', options: ['Only "Buy milk"', '"Buy milk" and "Call Bo"', 'Nothing until the server responds'], answer: 1 },
       { text: 'The projection replays the pending add over `serverItems`, so both items appear instantly, even though the request is still in flight.',
-        question: 'The server responds 400 (title too short in this app). How does the client roll back?', options: ['Find "Call Bo" in the displayed list and delete it', 'Remove op-1 from `pending`'], answer: 1 },
+        question: 'The server responds 422 (title too short in this app). How does the client roll back?', options: ['Find "Call Bo" in the displayed list and delete it', 'Remove op-1 from `pending`', 'Refetch the whole list from the server first'], answer: 1 },
       { text: 'Removing the op is the whole rollback. The next projection replays nothing over `serverItems`, so "Call Bo" disappears. A failure note can be shown separately.',
-        question: 'If the server had accepted it with id 42, what would replace `tmp-1`?', options: ['The client edits the pending op, renaming `tmp-1` to 42 in place', 'The item with id 42 from the new `serverItems`'], answer: 1 },
+        question: 'If the server had accepted it with id 42, what would replace `tmp-1`?', options: ['The client edits the pending op, renaming `tmp-1` to 42 in place', 'The item with id 42 from the new `serverItems`', 'Nothing; `tmp-1` stays the id until a reload'], answer: 1 },
       { text: 'On success the confirmed state arrives from the server, carrying the real id, and the op leaves `pending`. In both outcomes the client only edits `pending` and `serverItems`; the visible list is always derived.' },
     ],
     hints: ['Derived state cannot drift from its sources.'],
@@ -1054,11 +1010,11 @@ How to work each one:
     prompt: 'Goal: explain what happens when `makeApi()` from the capstone, which keeps todos in a closure-held `Map`, runs as two instances behind a round-robin load balancer.',
     steps: [
       { text: 'Request 1, `POST /todos`, goes to instance A. A stores todo 1 in its own `Map` and returns 201.',
-        question: 'Request 2, `GET /todos/1`, goes to instance B. What does it return?', options: ['200 with todo 1', '404, because B\'s Map is empty'], answer: 1 },
+        question: 'Request 2, `GET /todos/1`, goes to instance B. What does it return?', options: ['200 with todo 1', '404, because B\'s Map is empty', '503 until instance A syncs with instance B'], answer: 1 },
       { text: 'Each instance has its own memory, so B has never seen todo 1. The user sees their new todo vanish and reappear depending on which instance answers.',
-        question: 'What is the fix?', options: ['Sticky sessions so each user always hits the same instance', 'Move the state to a shared store, such as the database'], answer: 1 },
+        question: 'What is the fix?', options: ['Sticky sessions so each user always hits the same instance', 'Move the state to a shared store, such as the database', 'Add more instances so each one is less loaded'], answer: 1 },
       { text: 'Sticky sessions hide the problem until an instance restarts or is removed, and then that user\'s data is gone. A shared store makes the instances interchangeable.',
-        question: 'Which other capstone state has the same problem?', options: ['A rate-limit counter in a module-level variable', 'The route table'], answer: 0 },
+        question: 'Which other capstone state has the same problem?', options: ['A per-process rate-limit counter in a module-level variable', 'The route table', 'The middleware order defined when the app starts'], answer: 0 },
       { text: 'Per-user counters, sessions, and idempotency keys all need a shared store. The route table is fine: it is the same code on every instance and never changes per request. Rule of thumb: configuration may live in memory; data a later request needs may not.' },
     ],
     hints: ['Each instance has its own memory.'],
@@ -1070,11 +1026,11 @@ How to work each one:
     prompt: 'Goal: placing an order must decrement stock, insert the order, and eventually send a confirmation email exactly when the order really exists.',
     steps: [
       { text: 'First attempt: commit the transaction, then call `queue.publish("order-placed")`.',
-        question: 'The process crashes right after `COMMIT`. What happens?', options: ['The order exists but no email is ever sent', 'The order rolls back'], answer: 0 },
+        question: 'The process crashes right after `COMMIT`. What happens?', options: ['The order exists but no email is ever sent', 'The order rolls back', 'The queue replays the publish once the process restarts'], answer: 0 },
       { text: 'The commit is durable, but the publish never ran, so the email is lost. Second attempt: publish first, then commit.',
-        question: 'The publish succeeds, then the stock check fails and the transaction rolls back. What happens?', options: ['Nothing is sent', 'The customer gets an email about an order that does not exist'], answer: 1 },
+        question: 'The publish succeeds, then the stock check fails and the transaction rolls back. What happens?', options: ['Nothing is sent', 'The customer is emailed about an order that was rolled back and never existed', 'The queue holds the message back until the transaction commits'], answer: 1 },
       { text: 'Neither order works, because the database and the queue cannot commit together. The outbox fixes this: inside the same transaction, `INSERT INTO outbox (topic, payload) VALUES (?, ?)`.',
-        question: 'A relay publishes outbox rows and marks them sent. It crashes after publishing but before marking. What happens on restart?', options: ['The relay skips it, since the queue already has the message', 'The message is published again'], answer: 1 },
+        question: 'A relay publishes outbox rows and marks them sent. It crashes after publishing but before marking. What happens on restart?', options: ['The relay skips it, since the queue already has the message', 'The message is published again', 'The row is deleted, since the relay crashed'], answer: 1 },
       { text: 'The outbox gives at-least-once delivery: the message exists if and only if the order committed, but it may be delivered twice. The consumer dedupes by message id, using the idempotency store pattern from earlier in the course.\n\n```js\ndb.exec(\'BEGIN\');\n// ... guarded stock decrement and order insert ...\ndb.prepare(\'INSERT INTO outbox (topic, payload) VALUES (?, ?)\').run(\'order-placed\', JSON.stringify({ orderId }));\ndb.exec(\'COMMIT\');\n```' },
     ],
     hints: ['A database commit and a queue publish cannot be made atomic directly.'],

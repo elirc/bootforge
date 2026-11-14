@@ -1,0 +1,312 @@
+{
+  "course": "regex-text",
+  "modules": {
+    "regex-basics": [
+      {
+        "id": "regex-text/regex-basics/anchor-validators",
+        "idea": "A validation regex needs ^ and $ anchors; without them it accepts any string that merely contains a match.",
+        "why": "Unanchored validators accept \"evil<script>12345\" as a zip code.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/regex-basics/quantifiers-anchors"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/quantifiers-anchors/is-zip",
+          "regex-text/regex-basics/quantifiers-anchors/ends-with-punct",
+          "regex-text/regex-basics/quantifiers-anchors/output-anchored",
+          "regex-text/regex-basics/quantifiers-anchors/is-hex-color",
+          "regex-text/regex-basics/quantifiers-anchors/is-username",
+          "regex-text/regex-basics/quantifiers-anchors/is-iso-shape",
+          "regex-text/regex-basics/quantifiers-anchors/quiz-anchors"
+        ],
+        "laterCourses": [
+          "forms-ux/validation/rule-combinators",
+          "security-auth/input-validation/allowlist-validation"
+        ],
+        "sig": "anchor|\\^.{1,40}\\$"
+      },
+      {
+        "id": "regex-text/regex-basics/explicit-classes",
+        "idea": "Describe allowed shapes with explicit classes and bounded quantifiers ([a-z0-9-]{1,64}) rather than . and unbounded *.",
+        "why": "Loose patterns over-accept input and invite catastrophic backtracking.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "regex-text/regex-basics/character-classes",
+          "regex-text/regex-basics/quantifiers-anchors"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/character-classes/has-vowel",
+          "regex-text/regex-basics/quantifiers-anchors/is-zip",
+          "regex-text/regex-basics/character-classes/output-class-tests",
+          "regex-text/regex-basics/character-classes/has-uppercase",
+          "regex-text/regex-basics/character-classes/classify-char",
+          "regex-text/regex-basics/quantifiers-anchors/is-username",
+          "regex-text/regex-basics/quantifiers-anchors/is-iso-shape"
+        ],
+        "laterCourses": [
+          "read-js/crud-logic/validation"
+        ],
+        "sig": "character class|quantifier"
+      },
+      {
+        "id": "regex-text/regex-basics/global-flag-lastindex",
+        "idea": "A regex with the g flag keeps lastIndex between calls, so test() on it alternates true and false; use no g for test().",
+        "why": "Intermittent validation failures from a shared /g regex are a known production bug.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "regex-text/regex-basics/literals-and-test"
+        ],
+        "exercises": [
+          "regex-text/regex-basics/literals-and-test/quiz-literal-parts"
+        ],
+        "laterCourses": [
+          "read-js"
+        ],
+        "sig": "lastIndex|\\/g\\b|global flag"
+      }
+    ],
+    "groups-captures": [
+      {
+        "id": "regex-text/groups-captures/named-groups",
+        "idea": "Extract fields with named groups (?<year>\\d{4}) and read match.groups instead of positional indexes.",
+        "why": "Positional captures break silently when the pattern changes.",
+        "priority": 3,
+        "kind": "judgement",
+        "lessons": [
+          "regex-text/groups-captures/named-groups-backrefs",
+          "regex-text/groups-captures/capture-groups"
+        ],
+        "exercises": [
+          "regex-text/groups-captures/named-groups-backrefs/parse-date-named",
+          "regex-text/groups-captures/named-groups-backrefs/quiz-named-access",
+          "regex-text/groups-captures/named-groups-backrefs/output-named-backref",
+          "regex-text/groups-captures/named-groups-backrefs/normalize-date"
+        ],
+        "laterCourses": [
+          "dates-formatting/durations/parsing-and-relative"
+        ],
+        "sig": "\\?<\\w+>|\\.groups"
+      },
+      {
+        "id": "regex-text/groups-captures/alternation-needs-groups",
+        "idea": "Alternation has the lowest precedence: ^a|b$ means (^a)|(b$), so group alternatives inside the anchors.",
+        "why": "Half-anchored alternations are a common validation hole.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "regex-text/groups-captures/capture-groups"
+        ],
+        "exercises": [
+          "regex-text/groups-captures/capture-groups/get-protocol",
+          "regex-text/groups-captures/capture-groups/quiz-noncapturing"
+        ],
+        "laterCourses": [],
+        "sig": "alternation|\\(\\?:"
+      },
+      {
+        "id": "regex-text/groups-captures/lookahead-rules",
+        "idea": "A lookahead checks a condition without consuming characters, which is how \"contains a digit and a letter\" rules are written.",
+        "why": "Password and format rules use lookaheads; misuse makes them unreadable.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/groups-captures/lookahead"
+        ],
+        "exercises": [
+          "regex-text/groups-captures/lookahead/is-strong-password",
+          "regex-text/groups-captures/lookahead/px-value",
+          "regex-text/groups-captures/lookahead/quiz-lookahead-width",
+          "regex-text/groups-captures/lookahead/output-lookahead",
+          "regex-text/groups-captures/lookahead/valid-quantity",
+          "regex-text/groups-captures/lookahead/is-valid-tag",
+          "regex-text/groups-captures/lookahead/add-thousands-separators",
+          "regex-text/groups-captures/lookahead/quiz-negative-lookahead"
+        ],
+        "laterCourses": [],
+        "sig": "lookahead|\\(\\?=|\\(\\?!"
+      }
+    ],
+    "string-methods": [
+      {
+        "id": "regex-text/string-methods/matchall-iterates",
+        "idea": "matchAll with a g regex yields every match with its groups; match with g returns only the strings.",
+        "why": "Extracting all tags, mentions or tokens needs the groups.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/string-methods/finding-all-matches"
+        ],
+        "exercises": [
+          "regex-text/string-methods/finding-all-matches/extract-hashtags",
+          "regex-text/string-methods/finding-all-matches/word-positions"
+        ],
+        "laterCourses": [],
+        "sig": "matchAll"
+      },
+      {
+        "id": "regex-text/string-methods/replacer-functions",
+        "idea": "Pass a function to replace for computed substitutions; use $1 or $<name> only for simple ones.",
+        "why": "Templating and masking are replacer functions.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/string-methods/replace-substitution",
+          "regex-text/string-methods/split-and-replacers"
+        ],
+        "exercises": [
+          "regex-text/string-methods/replace-substitution/redact-digits",
+          "regex-text/string-methods/replace-substitution/swap-date-format",
+          "regex-text/string-methods/split-and-replacers/double-numbers",
+          "regex-text/string-methods/replace-substitution/quiz-replace-first",
+          "regex-text/string-methods/replace-substitution/output-replace-forms",
+          "regex-text/string-methods/split-and-replacers/output-split-replacer",
+          "regex-text/string-methods/replace-substitution/collapse-spaces",
+          "regex-text/string-methods/replace-substitution/emphasize-caps"
+        ],
+        "laterCourses": [
+          "security-auth/input-validation/escape-normalize"
+        ],
+        "sig": "replacer|replaceAll"
+      },
+      {
+        "id": "regex-text/string-methods/split-on-patterns",
+        "idea": "split accepts a regex, so messy delimiters (commas with optional spaces) need one call.",
+        "why": "Tag inputs and CSV-ish user input are messy by default.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/string-methods/split-and-replacers"
+        ],
+        "exercises": [
+          "regex-text/string-methods/split-and-replacers/split-lines",
+          "regex-text/string-methods/split-and-replacers/quiz-split-regex",
+          "regex-text/string-methods/split-and-replacers/output-split-replacer",
+          "regex-text/string-methods/split-and-replacers/tokenize"
+        ],
+        "laterCourses": [],
+        "sig": "split\\(\\/"
+      }
+    ],
+    "practical-parsing": [
+      {
+        "id": "regex-text/practical-parsing/regex-is-not-a-parser",
+        "idea": "Use regex for tokens and single lines; use a real parser for quoted CSV, HTML and JSON.",
+        "why": "Regex CSV and HTML parsing break on the first quoted comma or nested tag.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/practical-parsing/structured-lines"
+        ],
+        "exercises": [
+          "regex-text/practical-parsing/structured-lines/split-csv-simple",
+          "regex-text/practical-parsing/structured-lines/quiz-why-not-split",
+          "regex-text/practical-parsing/structured-lines/parse-request-line",
+          "regex-text/practical-parsing/structured-lines/parse-csv-quoted"
+        ],
+        "laterCourses": [
+          "files-streams/transforms/csv-parsing"
+        ],
+        "sig": "quoted (CSV|field)|CSV pars|regex.{0,20}(HTML|CSV)"
+      },
+      {
+        "id": "regex-text/practical-parsing/cleanup-pipeline",
+        "idea": "Build slugs and normalizations as an ordered pipeline: normalize, lowercase, replace runs, trim the ends.",
+        "why": "Order mistakes produce duplicate or empty slugs.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/practical-parsing/cleanup-pipelines"
+        ],
+        "exercises": [
+          "regex-text/practical-parsing/cleanup-pipelines/slugify",
+          "regex-text/practical-parsing/cleanup-pipelines/quiz-allowlist",
+          "regex-text/practical-parsing/cleanup-pipelines/output-slug-steps",
+          "regex-text/practical-parsing/cleanup-pipelines/quiz-pipeline-order"
+        ],
+        "laterCourses": [],
+        "sig": "slug"
+      },
+      {
+        "id": "regex-text/practical-parsing/extract-validate-escape",
+        "idea": "Extract, then validate, then render escaped output; never render matched user input raw.",
+        "why": "Regex-based \"sanitizers\" are a classic XSS source.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "regex-text/practical-parsing/extract-validate-render"
+        ],
+        "exercises": [
+          "regex-text/practical-parsing/extract-validate-render/output-extract-render",
+          "regex-text/practical-parsing/extract-validate-render/render-template"
+        ],
+        "laterCourses": [
+          "dom-browser/rendering/escaping-contexts"
+        ],
+        "sig": "escape|XSS"
+      }
+    ],
+    "text-algorithms": [
+      {
+        "id": "regex-text/text-algorithms/normalize-before-compare",
+        "idea": "Normalize Unicode (NFC), case-fold and compare human text with localeCompare or Intl.Collator.",
+        "why": "Duplicate usernames and wrong sort order come from naive comparisons.",
+        "priority": 3,
+        "kind": "concept",
+        "lessons": [
+          "regex-text/text-algorithms/normalize-and-compare"
+        ],
+        "exercises": [
+          "regex-text/text-algorithms/normalize-and-compare/quiz-normalize-both"
+        ],
+        "laterCourses": [
+          "security-auth/input-validation/escape-normalize"
+        ],
+        "sig": "normalize\\(|localeCompare|Collator"
+      },
+      {
+        "id": "regex-text/text-algorithms/truncate-at-boundaries",
+        "idea": "Truncate and wrap at word boundaries and never split a surrogate pair or emoji.",
+        "why": "Broken characters in previews and notifications look like data corruption.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/text-algorithms/wrap-and-truncate"
+        ],
+        "exercises": [
+          "regex-text/text-algorithms/wrap-and-truncate/truncate-chars",
+          "regex-text/text-algorithms/wrap-and-truncate/truncate-words",
+          "regex-text/text-algorithms/wrap-and-truncate/quiz-truncate-budget",
+          "regex-text/text-algorithms/wrap-and-truncate/output-truncate",
+          "regex-text/text-algorithms/wrap-and-truncate/word-wrap"
+        ],
+        "laterCourses": [],
+        "sig": "truncat"
+      },
+      {
+        "id": "regex-text/text-algorithms/one-tokenizer-for-case",
+        "idea": "Convert between camelCase, snake_case and kebab-case with one word tokenizer.",
+        "why": "DTO key mapping relies on it.",
+        "priority": 3,
+        "kind": "pattern",
+        "lessons": [
+          "regex-text/text-algorithms/case-conversions"
+        ],
+        "exercises": [
+          "regex-text/text-algorithms/case-conversions/camel-to-snake",
+          "regex-text/text-algorithms/case-conversions/snake-to-camel",
+          "regex-text/text-algorithms/case-conversions/quiz-boundary-markers",
+          "regex-text/text-algorithms/case-conversions/kebab-to-camel",
+          "regex-text/text-algorithms/case-conversions/camel-to-kebab",
+          "regex-text/text-algorithms/case-conversions/split-identifier"
+        ],
+        "laterCourses": [
+          "ts-apps/modeling/api-types"
+        ],
+        "sig": "camelCase|snake_case|kebab"
+      }
+    ]
+  }
+}

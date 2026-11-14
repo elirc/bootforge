@@ -2,9 +2,9 @@ import { writtenEx, quiz, code } from '../_lib.mjs';
 import { ref, rubric } from './_shared.mjs';
 
 export const scenarios = `
-### Two more projects
+### The five briefs
 
-Three more briefs follow. A subscription billing portal stresses money correctness, signed webhooks, and reconciliation. A team knowledge base stresses uploads, full-text search with pagination, and notification digests. A smaller event registration app stresses capacity limits, row-level import validation, and paging. Each brief can be built on its own or as a significant extension of an earlier project, as long as the new requirements are genuinely implemented and evidenced. As before, the app cannot inspect your repository, so the journal is the evidence: commits, commands, actual outputs, and failure-path demonstrations.
+An issue tracker and an inventory console come first, then three more. A subscription billing portal stresses money correctness, signed webhooks, and reconciliation. A team knowledge base stresses uploads, full-text search with pagination, and notification digests. A smaller event registration app stresses capacity limits, row-level import validation, and paging. Each brief can be built on its own or as a significant extension of an earlier project, as long as the new requirements are genuinely implemented and evidenced. As before, the app cannot inspect your repository, so the journal is the evidence: commits, commands, actual outputs, and failure-path demonstrations.
 `;
 
 export const warmup = quiz({
@@ -12,10 +12,10 @@ export const warmup = quiz({
   title: 'What counts as evidence?',
   prompt: 'Your project rubric says "a request from org B cannot read org A\'s issue". Which journal entry is real evidence for that item?',
   options: [
-    '"I added authorization middleware, so this is handled."',
-    'A link to the commit, the integration test name, the command you ran, and its actual output showing a 404 for the org B request with no data returned',
-    'A screenshot of the issue list loading for org A',
-    'A plan describing how authorization will work',
+    '"I added authorization middleware to every route, so org B is blocked."',
+    'The commit, the test name and command, and its output: a 404 for org B',
+    'A screenshot of the issue list for org A, which shows only org A\'s issues',
+    'A design note that explains how the authorization middleware will check orgs',
   ],
   answer: 1,
   skills: ['testing'],

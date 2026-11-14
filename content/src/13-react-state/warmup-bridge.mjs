@@ -34,7 +34,7 @@ Line by line: \`map\` always builds a **new array**, so \`next !== todos\`. The 
     quiz({
       slug: 'quiz-which-is-new',
       prompt: 'Which expression returns a NEW array and leaves `items` untouched?',
-      options: ['`items.push(x)`', '`items.sort()`', '`[...items, x]`', '`items.splice(0, 1)`'],
+      options: ['`items.push(x)`', '`items.sort((a, b) => a - b)`', '`[...items, x]`', '`items.splice(0, 1)`'],
       answer: 2,
       skills: ['immutability'],
       hints: ['Three of these are array methods that change the array they are called on.'],

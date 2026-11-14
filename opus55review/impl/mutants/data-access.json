@@ -1,0 +1,161 @@
+{
+ "course": "data-access",
+ "generatedAt": "2026-11-14T15:04:46.063Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 219,
+ "mutable": 74,
+ "mutants": 308,
+ "killed": 299,
+ "survived": 9,
+ "exercisesWithSurvivors": 7,
+ "byClass": {
+  "off-by-one": {
+   "generated": 37,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 75,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 86,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 12,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 8,
+   "survived": 5
+  },
+  "sql-no-order": {
+   "generated": 11,
+   "survived": 1
+  },
+  "sql-order-direction": {
+   "generated": 11,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 10,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 16,
+   "survived": 1
+  },
+  "compare-flip": {
+   "generated": 21,
+   "survived": 2
+  },
+  "early-return-first": {
+   "generated": 8,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 6,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 3,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 4,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "data-access/n-plus-one/batching-eager-loading/posts-with-comment-counts": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY p.id` removed",
+    "line": 4,
+    "diff": "      ' LEFT JOIN comments c ON c.post_id = p.id AND c.deleted_at IS NULL' +\n-     ' WHERE p.deleted_at IS NULL GROUP BY p.id ORDER BY p.id';\n+     ' WHERE p.deleted_at IS NULL GROUP BY p.id';\n    return db.prepare(sql).all().map((r) => ({ id: r.id, title: r.title, commentCount: r.commentCount }));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "data-access/n-plus-one/detecting-n-plus-one/detect-n-plus-one": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.sql > b.sql`",
+    "line": 19,
+    "diff": "      .map(([sql, count]) => ({ sql, count }))\n-     .sort((a, b) => b.count - a.count || (a.sql < b.sql ? -1 : a.sql > b.sql ? 1 : 0));\n+     .sort((a, b) => b.count - a.count || (a.sql < b.sql ? -1 : a.sql >= b.sql ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.sql < b.sql`",
+    "line": 19,
+    "diff": "      .map(([sql, count]) => ({ sql, count }))\n-     .sort((a, b) => b.count - a.count || (a.sql < b.sql ? -1 : a.sql > b.sql ? 1 : 0));\n+     .sort((a, b) => b.count - a.count || (a.sql <= b.sql ? -1 : a.sql > b.sql ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "data-access/query-builders/builder-advanced/compile-query-spec": [
+   {
+    "class": "guard-order",
+    "description": "guard `op === '='` and guard `op === '!='` swapped",
+    "line": 17,
+    "diff": "        if (value === null) {\n-         if (op === '=') return { sql: c + ' IS NULL', params: [] };\n-         if (op === '!=') return { sql: c + ' IS NOT NULL', params: [] };\n+         if (op === '!=') return { sql: c + ' IS NOT NULL', params: [] };\n+         if (op === '=') return { sql: c + ' IS NULL', params: [] };\n          throw new Error('cannot compare null with ' + op);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "data-access/query-builders/builder-core/compile-condition": [
+   {
+    "class": "guard-order",
+    "description": "guard `typeof col !== 'string' || !COL.test(col` and guard `!OPS.has(op)` swapped",
+    "line": 5,
+    "diff": "  export function compileCondition(col, op, value) {\n-   if (typeof col !== 'string' || !COL.test(col)) throw new Error('bad column: ' + col);\n-   if (!OPS.has(op)) throw new Error('bad operator: ' + op);\n+   if (!OPS.has(op)) throw new Error('bad operator: ' + op);\n+   if (typeof col !== 'string' || !COL.test(col)) throw new Error('bad column: ' + col);\n    if (value === null) {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `op === '='` and guard `op === '!='` swapped",
+    "line": 8,
+    "diff": "    if (value === null) {\n-     if (op === '=') return { sql: col + ' IS NULL', params: [] };\n-     if (op === '!=') return { sql: col + ' IS NOT NULL', params: [] };\n+     if (op === '!=') return { sql: col + ' IS NOT NULL', params: [] };\n+     if (op === '=') return { sql: col + ' IS NULL', params: [] };\n      throw new Error('cannot compare null with ' + op);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "data-access/query-builders/builder-core/update-builder": [
+   {
+    "class": "guard-order",
+    "description": "guard `!s.sets.length` and guard `!s.wheres.length && !s.all` swapped",
+    "line": 20,
+    "diff": "      toSQL() {\n-       if (!s.sets.length) throw new Error('nothing to update');\n-       if (!s.wheres.length && !s.all) throw new Error('refusing to update every row without all()');\n+       if (!s.wheres.length && !s.all) throw new Error('refusing to update every row without all()');\n+       if (!s.sets.length) throw new Error('nothing to update');\n        let sql = 'UPDATE ' + table + ' SET ' + s.sets.map((x) => x.col + ' = ?').join(', ');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "data-access/repositories/repository-basics/user-repository": [
+   {
+    "class": "guard-order",
+    "description": "guard `!clean.includes('@')` and guard `typeof displayName !== 'string' || displ` swapped",
+    "line": 18,
+    "diff": "        const clean = String(email ?? '').trim().toLowerCase();\n-       if (!clean.includes('@')) throw new TypeError('invalid email');\n-       if (typeof displayName !== 'string' || displayName.trim() === '') throw new TypeError('displayName required');\n+       if (typeof displayName !== 'string' || displayName.trim() === '') throw new TypeError('displayName required');\n+       if (!clean.includes('@')) throw new TypeError('invalid email');\n        let info;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/undo-trash": [
+   {
+    "class": "mutate-input",
+    "description": "`[...items]` → pushes onto `items` in place",
+    "line": 2,
+    "diff": "  export function createTrash(items, { ttlMs }) {\n-   let all = [...items];\n+   let all = items;\n    const removedAt = new Map();",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test freezes the input or compares it with a copy afterwards."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 76
+}

@@ -1,4 +1,5 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, parsonsEx, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, parsonsEx, reviewEx, code } from '../_lib.mjs';
+import { HOUSE_LINK } from './conventions.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
 import { ticketAuditKeyOrder, ticketReviewRevert } from './_tickets.mjs';
 
@@ -92,7 +93,6 @@ Write the update and its audit rows in **one transaction**. If the update fails 
   }),
   fnEx({
     slug: 'audit-entries',
-    tier: 'core',
     title: 'Build audit entries',
     prompt: 'Export `auditEntries(before, after, { actor, at, redact })`. The starter gives you `changedPaths(before, after)` (a simplified copy of the helper you write in *Forms, Validation & UX*: sorted dotted paths of changed leaves, recursing only where both sides are plain objects). For every path it returns, emit `{ field, from, to, actor, at }` where `from`/`to` are the values at that path (`null` when missing). When the path, or its first segment, is listed in `redact`, both `from` and `to` become `"[redacted]"`.',
     fn: 'auditEntries',
@@ -259,6 +259,47 @@ export function updateWithAudit(db, id, patch, actor, at) {
     skills: ['schema-design'],
   }),
   ticketAuditKeyOrder,
+  reviewEx({
+    slug: 'review-audited-save',
+    tier: 'core',
+    title: 'Review: a save that writes history',
+    prompt: 'This PR adds field-level history to contact saves (`REDACT` holds the secret field names; the keys of `patch` were validated). Flag each line that breaks the lesson\'s rules and tag it.',
+    code: code`
+      export function saveContact(db, id, patch, actor, at) {
+        const before = db.prepare('SELECT * FROM contacts WHERE id = ?').get(id);
+        const changed = Object.keys(patch).filter((key) => patch[key] !== before[key]);
+        db.exec('BEGIN');
+        db.prepare('UPDATE contacts SET ' + changed.map((key) => key + ' = ?').join(', ') + ' WHERE id = ?').run(...changed.map((key) => patch[key]), id);
+        db.exec('COMMIT');
+        const insert = db.prepare('INSERT INTO audit(entity_id, field, old_value, new_value, actor, at) VALUES (?, ?, ?, ?, ?, ?)');
+        for (const key of changed) insert.run(id, key, before[key], REDACT.has(key) ? '[redacted]' : patch[key], actor, at);
+        return changed;
+      }
+    `,
+    issues: [
+      { match: 'const before = db.prepare(', category: 'bug', note: 'The old values are read outside the transaction, so another writer can change the row between this read and the update, and the history records the wrong `from`. Open the transaction (`BEGIN IMMEDIATE`) first, then read.' },
+      { match: "db.prepare('UPDATE contacts SET '", category: 'bug', note: 'A save that changes nothing builds `SET  WHERE`, which throws. A no-op save must return before any write and write no history.' },
+      { match: "db.exec('COMMIT');", category: 'bug', note: 'The audit rows are inserted after the commit, outside the transaction, and nothing rolls back on an error. A failed insert leaves an update with no history; insert inside the transaction, with ROLLBACK in a catch.' },
+      { match: 'insert.run(id, key, before[key]', category: 'security', note: 'Only the new value is redacted, so every rotation stores the previous secret in plain text. Redact both sides.' },
+    ],
+    explanation: 'The fix follows the challenge `update-with-audit`: BEGIN IMMEDIATE, read, return early for a no-op, update, insert redacted entries, COMMIT, and ROLLBACK in the catch.',
+    skills: ['data-integrity', 'code-reading'],
+  }),
+  writtenEx({
+    slug: 'explain-field-audit',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: field-level history',
+    prompt: 'In 2–3 sentences, explain what a save writes to a field-level history, when it writes it, and why that timing matters.',
+    solution: 'Each save writes one entry per changed field, { field, from, to, actor, at }, with secrets redacted on both sides and nothing for unchanged fields. The entries go in the same transaction as the update, so a failed update leaves none and a failed entry rolls the update back: history must never disagree with the data.',
+    rubric: [
+      { id: 'entries', label: 'One entry per changed field with from, to, actor and time; nothing for no-ops; secrets redacted on both sides.' },
+      { id: 'same-tx-why', label: 'Same transaction as the update, because people settle disputes with history, and history that disagrees with the data is worse than none.' },
+    ],
+    hints: ['What goes in an entry, and what happens when either write fails?'],
+    explanation: 'Field-level entries answer "who changed this?" directly; writing them with the update is what makes the answer trustworthy.',
+    skills: ['data-integrity'],
+  }),
 ]);
 
 // ---------- Lesson 8: history views and safe reverts ----------
@@ -302,6 +343,8 @@ Line by line: the first call is safe because the field still holds exactly what 
 - Deleting the reverted entry instead of appending a revert entry.
 - Reverting without checking the current value (the "changed since" conflict).
 - Rendering \`null\` as the word "null" in a timeline. Say "empty".
+
+**House note:** a revert endpoint answers a changed-since conflict with **409** \`changed_since\` and the current value, like every other state conflict in the ${HOUSE_LINK}.
 `, [
   quiz({
     slug: 'quiz-revert-is-new',
@@ -542,6 +585,21 @@ Risk: bulk imports and integrations updating thousands of contacts can flood his
     reviewOf: ref(M, 'as-of-and-revert', 'design-crm-history'),
   }),
   ticketReviewRevert,
+  writtenEx({
+    slug: 'explain-safe-revert',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: a revert is a new change',
+    prompt: 'In 2–3 sentences, explain what a revert stores in the history and when the system must refuse to revert.',
+    solution: 'A revert is a new update with its own entry (from the current value to the restored one, naming who reverted); no entry is ever deleted, so the history stays true. It applies only while the field still holds the entry\'s to value; otherwise it reports changed-since, because a blind revert would destroy a newer edit.',
+    rubric: [
+      { id: 'new-entry', label: 'A revert appends its own entry; the reverted entry is kept.' },
+      { id: 'precondition-why', label: 'Refuse when the field no longer holds the entry\'s to value, because reverting would overwrite a newer change.' },
+    ],
+    hints: ['What does the log look like after a revert, and what must still be true before it?'],
+    explanation: 'Append-only history plus a "still holds what this entry wrote" precondition makes reverts safe to offer to non-engineers.',
+    skills: ['data-integrity', 'consistency'],
+  }),
 ]);
 
 export default module_(M, 'Change History', [fieldAudit, asOfRevert]);

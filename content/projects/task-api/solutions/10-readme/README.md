@@ -38,7 +38,9 @@ Send the token with every `/tasks` request. The examples below assume it is in a
 TOKEN=q83v...
 ```
 
-`DELETE /sessions/current` signs out and makes the token useless.
+`DELETE /sessions/current` signs out and makes the token useless. Signing in again with a token in the
+Authorization header ends that token's session too (the session rotates), so always keep the token
+from the newest sign-in.
 
 ## Endpoints
 
@@ -120,8 +122,9 @@ Every error has the same shape:
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `validation_failed` | A field or query parameter is wrong; `details` lists every problem |
+| 400 | `validation_failed` | A query parameter does not parse, or the body is not a JSON object; `details` names it |
 | 400 | `invalid_json` | The body is not JSON |
+| 422 | `validation_failed` | A field of the body breaks a rule; `details` lists every problem |
 | 401 | `unauthorized` | No token, or the session expired |
 | 401 | `invalid_credentials` | Wrong email or password |
 | 404 | `not_found` | No such route, or no such task among yours |

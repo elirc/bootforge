@@ -1,24 +1,11 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases, FNV } from './_mock.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, workTheCase, arrange, clarifySteps, FNV } from './_mock.mjs';
 
 const M = 'billing';
 const DAY = 86400000;
 
 // ---------- solutions (also used as build-time references) ----------
-
-const SOL_RENEWAL_LOAD = code`
-  export function renewalLoad(subscriptions, spikeShare, windowHours, providerLimitPerSec) {
-    const spikeInvoices = Math.round(subscriptions * spikeShare);
-    const rate = spikeInvoices / (windowHours * 3600);
-    return {
-      spikeInvoices,
-      perSec: Math.round(rate * 10) / 10,
-      hoursAtLimit: Math.round((spikeInvoices / providerLimitPerSec / 3600) * 10) / 10,
-      fitsProvider: rate <= providerLimitPerSec,
-    };
-  }
-`;
-const renewalLoadRef = load(SOL_RENEWAL_LOAD, 'renewalLoad');
 
 const SOL_PERIOD_KEY = code`
   export function periodKey(sub, now) {
@@ -155,36 +142,18 @@ const PLANS = { starter: ['projects', 'seats-10'], pro: ['projects', 'seats-50',
 
 // ---------- Lesson A: the 45-minute answer ----------
 
-const billingAnswer = lesson('billing-answer', 'Billing: the 45-minute answer', `
-## The prompt
+const REVEAL_ANSWER = `
 
-**Interviewer:** "Design billing for our B2B SaaS: monthly and annual plans, seat-based pricing, upgrades mid-cycle, invoices emailed on renewal, card payments through a provider like Stripe, and access cut off if payment keeps failing."
+**After your attempt: what this answer had to cover**
 
-SaaS-shaped prompts like this are common at product companies, and they reward exactly the CRUD depth this track builds. **What you already know:** course 16's \`project-billing-portal\` built a subscriptions-and-invoices project and its \`test-proration\` drill covered proration math; course 30's payments ledger covered money movement and reconciliation; course 42 covered provider webhooks and idempotency keys. This lesson does not re-drill any of those. It asks you to assemble them into one 45-minute answer and then codes the part that interviews probe hardest: the **idempotent invoice run**.
-
-### Hidden requirements to surface
+#### Hidden requirements to surface
 
 - Never double-invoice or double-charge, even when the billing job crashes and retries.
 - Finalized invoices are **immutable**; corrections are credit notes.
 - Entitlement checks ("may this tenant use SSO?") happen on every request and must be fast.
 - Customers span time zones, so "the 1st" is a local date.
 
-### Numbers
-
-200k subscriptions; 60% renew on the 1st inside a 2-hour window, about **120k invoices, 17 per second**; entitlement checks at **20k per second**.
-
-### Worked example: one invoice per period
-
-\`\`\`js
-const key = sub.id + ':' + period;          // 1. the natural key of an invoice
-if (seen.has(key)) return 'exists';          // 2. a retry finds the earlier work
-seen.add(key);                               // 3. claim the key before side effects
-charge(sub, { idempotencyKey: 'inv-' + key });// 4. the provider dedupes the charge too
-\`\`\`
-
-Line 1 is the whole idea: an invoice is identified by *what it bills* (this subscription, this period), not by a random id minted per attempt. Line 2 is what a \`UNIQUE (subscription_id, period)\` constraint does in the database. Line 3 claims the key before anything leaves the building. Line 4 passes a key derived from the invoice, so a crash between "charge sent" and "charge recorded" cannot charge twice: the provider returns the first result.
-
-### Mid vs senior
+#### Mid vs senior
 
 | a mid answer says | a senior answer adds |
 |---|---|
@@ -193,19 +162,56 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
 | "check the plan on each request" | a cached entitlement snapshot with explicit invalidation and a staleness bound |
 | "run billing at midnight" | 120k invoices in 2 hours vs the provider's rate limit, so spread the run |
 
-### Common mistakes
+#### Common mistakes
 
 - Generating a fresh invoice id per attempt, so a retry creates a second invoice.
 - Editing a finalized invoice to fix it instead of issuing a credit note.
 - Computing "the 1st" in UTC for a customer in Tokyo or Los Angeles.
 - Reading entitlements by joining subscriptions and invoices on every request.
+`;
+
+const REVEAL_DEEP = `
+
+**After your attempt: what this answer had to cover**
+
+#### Mid vs senior
+
+| a mid answer says | a senior answer adds |
+|---|---|
+| "retry failed payments a few times" | an explicit state machine with idempotent transitions and a terminal state |
+| "cache the plan" | entitlements as a fold over events, so the cache can be rebuilt and audited |
+| "the provider might be slow" | provider errors are not card declines: do not start the dunning clock on an outage |
+| "raise prices in the database" | versioned prices, grandfathering, and switching at each renewal |
+
+#### Common mistakes
+
+- Treating a provider outage as a decline and suspending good customers.
+- Sending a receipt for every duplicate webhook.
+- Mutating a price row, which silently re-prices every existing customer.
+- Random jitter for the spike, so a retried run reshuffles the schedule.
+`;
+
+const billingAnswer = arrange(lesson('billing-answer', 'Billing: the 45-minute answer', `
+## The prompt
+
+**Interviewer:** "Design billing for our B2B SaaS: monthly and annual plans, seat-based pricing, upgrades mid-cycle, invoices emailed on renewal, card payments through a provider like Stripe, and access cut off if payment keeps failing."
+
+SaaS-shaped prompts like this are common at product companies, and they reward exactly the CRUD depth this track builds. **What you already know:** course 16's \`project-billing-portal\` built a subscriptions-and-invoices project and its \`test-proration\` drill covered proration math; the ledger case in this library covers money movement and reconciliation; course 42 covered provider webhooks and idempotency keys. This lesson does not re-drill any of those. It asks you to assemble them into one 45-minute answer and then codes the part that interviews probe hardest: the **idempotent invoice run**.
+
+**Recap.** Two workers that check "is there an invoice?" and then insert can both see "no"; a unique constraint with an atomic insert closes that race ([races and atomic updates](/lesson/system-design-crud/concurrency/races-atomic)). The first item below asks you to apply it before the case starts.
+
+### Numbers (the interviewer's answer when you ask about scale)
+
+200k subscriptions; 60% renew on the 1st, inside a 2-hour window; the provider accepts about 25 charges per second on your account; every product request checks entitlements, about 20k checks per second.
+
+${workTheCase('billing')}
 `, [
   quiz({
     slug: 'quiz-billing-clarify',
     title: 'The clarifying question that changes the design',
     prompt: 'Interviewer: "Any questions before you start?" Which question changes the billing design the most?',
     options: [
-      'Is pricing only fixed plan fees billed in advance, or is there usage billed in arrears?',
+      'Fixed fees in advance, or usage billed in arrears?',
       'Should invoice emails include the company logo, a footer, and a link to the customer billing page?',
       'Which programming language does the billing team prefer?',
       'Do you want the invoice PDF in portrait or landscape?',
@@ -223,41 +229,104 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
   }),
   stepsEx({
     slug: 'worked-billing-answer',
-    title: 'A complete billing answer',
-    prompt: 'Walk through a full 45-minute billing answer. Predict each move before revealing it.',
+    title: 'Reveal: the model answer, step by step',
+    prompt: 'After your own mock answer: walk through the model 45-minute billing answer and compare it with yours. Predict each move before revealing it.',
     steps: [
       { text: '**Requirements (5 min).** Plans (monthly/annual), seats, mid-cycle upgrades, invoices on renewal, card payments through a provider, suspension after repeated failure. You ask whether there is usage billing (no, fixed fees for now) and surface the hidden rules: no double charges, immutable finalized invoices, fast entitlement checks, local-time renewals.',
         question: 'Which hidden requirement most shapes the invoice table?',
-        options: ['Finalized invoices are immutable; corrections are credit notes', 'Invoices must be emailed as PDFs', 'Plans have marketing names'], answer: 0 },
+        options: ['Finalized invoices are immutable; corrections are credit notes', 'Invoices are emailed as PDFs with the brand template and footer', 'Plans have marketing names'], answer: 0 },
       { text: '**Estimates (5 min).** 200k subscriptions, 60% on the 1st in a 2-hour window: 120,000 / 7,200 s is about **17 invoices per second**, each with one provider call. Entitlement checks run at **20k per second** against data that changes a few times a day.',
         question: 'Which number decides how entitlements are served?',
-        options: ['20k checks per second against rarely changing data', '17 invoices per second', '200k total subscriptions'], answer: 0 },
+        options: ['20k checks a second on rarely changing data', '17 invoices per second during the renewal window on the 1st', '200k total subscriptions'], answer: 0 },
       { text: '**Data model (10 min).** `plans`, `prices` (versioned, never edited), `subscriptions` (price_id, seats, anchor day, time zone, status), `invoices` (draft, finalized, paid, void) with `UNIQUE (subscription_id, period)`, `invoice_lines`, `credit_notes`, and `payment_attempts`.',
         question: 'The billing job crashes after creating half the invoices and is restarted. What stops duplicates?',
         options: ['The UNIQUE (subscription_id, period) key makes re-creating an invoice a no-op', 'The job keeps its position in memory', 'An admin deletes duplicates the next morning'], answer: 0 },
       { text: '**High-level flow (10 min).** A billing-run job pages over subscriptions due in each local day, builds a draft, finalizes it, and charges with idempotency key `inv-<invoice id>`. The provider\'s webhook (verified, deduped by event id) moves the invoice to paid or failed.',
         question: 'The charge is declined. What happens next?',
-        options: ['The subscription goes past_due and a dunning schedule retries and emails', 'Access is cut off immediately', 'The invoice is deleted and rebuilt'], answer: 0 },
+        options: ['The subscription goes past_due; dunning retries', 'Access is cut off immediately and the customer is emailed a final notice', 'The invoice is voided, deleted and rebuilt on the next run'], answer: 0 },
       { text: '**Deep dive: dunning and entitlements (10 min).** Dunning retries after 1, 3 and 5 days, then suspends. Entitlements are a per-tenant snapshot (plan features plus add-ons, minus suspension) cached at the edge of the app and invalidated on any subscription change event.',
         question: 'A tenant is suspended. How fast must the cached snapshot reflect it?',
-        options: ['Within a stated bound (say 60 s), via invalidation plus a short TTL', 'Instantly, so every request reads the database', 'At the next deploy'], answer: 0 },
+        options: ['Within a stated bound, via invalidation plus a TTL', 'Instantly, so every request reads the billing database directly', 'At the next deploy'], answer: 0 },
       { text: '**Wrap-up (5 min), senior extension.** Spread the renewal spike across the window with a stable per-subscription offset (the provider limit is the real ceiling); compare charges against invoices daily; render dates in the customer\'s time zone; proration follows course 16\'s rules and lands as adjustment lines on the next invoice. Name what you skipped: tax, multi-currency, refunds via credit notes.' },
     ],
     hints: ['Requirements, numbers, tables with the unique key, the flow through the provider, then dunning and entitlements.'],
     explanation: 'The answer is organized around two correctness rules (one invoice per period, one charge per invoice) and one performance rule (entitlements are cached, not computed). Everything else hangs off those, which is what makes the answer feel driven rather than listed.',
     skills: ['system-design', 'idempotency'],
   }),
-  fnEx({
-    slug: 'renewal-load',
-    title: 'Size the renewal spike',
-    prompt: 'Export `renewalLoad(subscriptions, spikeShare, windowHours, providerLimitPerSec)` returning `{ spikeInvoices, perSec, hoursAtLimit, fitsProvider }`.\n\n- `spikeInvoices = Math.round(subscriptions * spikeShare)`.\n- `perSec` is `spikeInvoices / (windowHours * 3600)` rounded to one decimal.\n- `hoursAtLimit` is how long the spike takes at exactly the provider limit, `spikeInvoices / providerLimitPerSec / 3600`, rounded to one decimal.\n- `fitsProvider` is whether the unrounded rate is at most the limit.',
-    fn: 'renewalLoad',
-    cases: cases(renewalLoadRef, [[200000, 0.6, 2, 25], [200000, 0.6, 2, 10], [1000000, 0.5, 1, 100], [5000, 1, 4, 5]]),
-    starter: S('renewalLoad(subscriptions, spikeShare, windowHours, providerLimitPerSec)'),
-    solution: SOL_RENEWAL_LOAD,
-    hints: ['Use the unrounded rate for the comparison.'],
-    explanation: '120k invoices in 2 hours is about 17 per second, which a 25-per-second provider limit absorbs, but a 10-per-second limit stretches the run to 3.3 hours. That is the number that turns "run billing at midnight" into "spread the run and queue charges".',
+  stepsEx({
+    slug: 'clarify-billing',
+    title: 'Clarifying questions',
+    prompt: 'You have five minutes for questions. At each step, pick the question you would ask next; the interviewer\'s answer appears only after you choose.',
+    steps: clarifySteps('**Interviewer:** "Design billing for our B2B SaaS: plans and seats, mid-cycle upgrades, invoices on renewal, card payments through a provider, and access cut off if payment keeps failing. Questions?"', [
+      { options: ['What happens today when the billing job or a charge fails partway?', 'Should the invoice emails use the brand template?', 'Which language does the billing team use for services?'], answer: 0,
+        ask: 'What happens today when the billing job or a charge fails partway?',
+        reply: 'Jobs do crash and get rerun. A customer charged twice for one month is a P1 incident at finance, so a rerun must never create a second invoice or a second charge.' },
+      { options: ['Is the invoice PDF portrait or landscape?', 'Can an invoice change after it is sent?', 'Do we bill in dollars and in euros, or in one currency for now?'], answer: 1,
+        ask: 'Can an invoice change after it is sent?',
+        reply: 'No. A finalized invoice may already be in the customer\'s books. Mistakes are fixed with a credit note, never by editing the invoice.' },
+      { options: ['How many admins will use the billing back office each day?', 'Should the plans page show annual savings in green?', 'How does the product decide what a tenant may use?'], answer: 2,
+        ask: 'How does the product decide what a tenant may use?',
+        reply: 'Every request checks the tenant\'s plan: may this workspace use SSO, how many seats does it have. That check is on the hot path of the whole product.' },
+      { options: ['Where are customers, and whose "1st" is the renewal date?', 'Do we need dark mode in the billing settings screen?', 'Who designed the current plan names?'], answer: 0,
+        ask: 'Where are customers, and whose "1st" is the renewal date?',
+        reply: 'Customers are worldwide. A renewal happens on the customer\'s own calendar date: the 1st in Tokyo is not the 1st in Los Angeles.' },
+    ], '**What you surfaced:** no double invoice or charge on a rerun, finalized invoices are immutable, entitlement checks are on the hot path, and renewals follow the customer\'s local date. None of these was in the prompt; each one becomes a key, a table rule or a cache in your design.'),
+    hints: ['Prefer the question whose answer would add or change a box, a key or a table.'],
+    explanation: 'Good clarifying questions are about failure, change and the hot path, because their answers change the design; presentation questions (templates, PDFs, colors) change nothing on the board. The timed [mock interview](/mock) scores which of these requirements you find on your own.',
+    skills: ['system-design', 'requirements'],
+  }),
+  retrieve('system-design-crud/concurrency/atomic-updates-over-read-modify-write', quiz({
+    slug: 'retrieve-billing-unique',
+    title: 'Two workers, one invoice',
+    tier: 'core',
+    prompt: 'Two billing workers pick up the same page of subscriptions. Each runs `SELECT ... WHERE subscription_id = ? AND period = ?`, sees no invoice, and inserts one. What makes the second insert a no-op?',
+    options: [
+      'Wrap the SELECT and the INSERT in one transaction so the two workers run one after the other',
+      'A UNIQUE (subscription_id, period) constraint and INSERT ... ON CONFLICT DO NOTHING',
+      'Check again for an existing invoice right before inserting, and sleep a random 50 ms first',
+      'Give each worker its own sequence of invoice ids so the two rows never collide',
+    ],
+    answer: 1,
+    hints: ['Which option lets the database refuse the second row instead of hoping the check wins the race?'],
+    explanation: 'Check-then-insert races under concurrency, and a transaction at the default isolation level does not stop two readers from both seeing "no invoice". A unique constraint on the natural key makes the database the referee: the second insert conflicts and does nothing. Separate id sequences make the duplicate *more* likely to slip in, because the rows no longer collide on anything.',
+    skills: ['idempotency', 'sql-transactions'],
+  })),
+  estimateEx({
+    slug: 'est-billing-spike',
+    title: 'Estimate the renewal spike',
+    tier: 'core',
+    prompt: 'From the numbers in the lesson: 200k subscriptions, 60% renew on the 1st inside a 2-hour window. **Estimate the invoice rate during that window, in invoices per second.** Each invoice needs one provider charge, and the provider allows about 25 charges per second.',
+    unit: 'invoices/s',
+    answer: 17,
+    chain: '- 60% of 200k = 120,000 invoices on the 1st\n- 2 hours = 7,200 s\n- 120,000 / 7,200 ≈ 17 invoices (and charges) per second',
+    decides: 'It fits under the provider\'s 25 per second, so one queued billing job works; at a 10-per-second limit the run would need 3.3 hours and must be spread with a stable per-subscription offset.',
+    explanation: 'Entitlement checks (20k per second) are a different number for a different decision: they decide that entitlements are cached, not computed per request.',
     skills: ['capacity-estimation'],
+  }),
+  diagramEx({
+    slug: 'diagram-billing',
+    title: 'Draw the billing design',
+    tier: 'core',
+    prompt: 'Draw billing with the parts below (not every part belongs). Renewal charges come from a job, never from a user request. Payment results arrive by webhook and update the billing database. Every product request checks entitlements without reading the billing database, and a subscription change must reach that check quickly. Nothing may serialize the whole billing run.',
+    parts: [['web', 'client', 'Web app'], ['api', 'service', 'Product API'], ['ent', 'cache', 'Entitlement cache'], ['billingdb', 'db', 'Billing DB'],
+      ['run', 'worker', 'Billing run'], ['provider', 'third-party', 'Payment provider'], ['hooks', 'service', 'Webhook handler'], ['lock', 'service', 'Global billing lock']],
+    constraints: [
+      { rule: 'path', from: 'run', to: 'provider', label: 'Renewal charges reach the provider from the billing job' },
+      { rule: 'noPath', from: 'api', to: 'provider', mode: 'sync', label: 'No product request waits on the payment provider' },
+      { rule: 'edge', from: 'provider', to: 'hooks', label: 'Payment results arrive by webhook' },
+      { rule: 'edge', from: 'hooks', to: 'billingdb', label: 'The webhook handler records the payment result' },
+      { rule: 'edge', from: 'api', to: 'ent', label: 'Product requests check entitlements in the cache' },
+      { rule: 'cacheInvalidated', label: 'A subscription change invalidates the entitlement cache' },
+      { rule: 'absent', node: 'lock', label: 'Nothing serializes the whole billing run' },
+      { rule: 'acyclicSync' },
+    ],
+    reference: { elements: ['web', 'api', 'ent', 'billingdb', 'run', 'provider', 'hooks'], flows: [
+      ['web', 'api', 'sync', 'product request'], ['api', 'ent', 'sync', 'check features'], ['ent', 'billingdb', 'sync', 'load snapshot on miss'],
+      ['run', 'billingdb', 'sync', 'insert invoice ON CONFLICT DO NOTHING'], ['run', 'provider', 'sync', 'charge with key inv-<id>'],
+      ['provider', 'hooks', 'async', 'payment webhook'], ['hooks', 'billingdb', 'sync', 'mark paid or failed'], ['hooks', 'ent', 'async', 'invalidate tenant snapshot']] },
+    hints: ['Who calls the provider, and who hears back from it?', 'What tells the cache that a tenant was suspended?'],
+    explanation: 'The provider sits behind the billing job on one side and the webhook handler on the other, so no product request ever waits on it. The entitlement cache is the only thing the hot path touches, and the webhook handler (or any subscription change) invalidates it, which is what bounds how long a suspended tenant keeps paid features. A global lock would serialize 120k invoices and still double-charge if a crash landed after the charge: the unique key and the provider idempotency key do that job instead.',
+    skills: ['system-design'],
   }),
   fnEx({
     slug: 'period-key',
@@ -274,6 +343,8 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
       [{ id: 'y1', interval: 'year', anchorDay: 1, anchorMonth: 7, tzOffsetMin: 0 }, Date.UTC(2026, 5, 30, 12, 0)],
       [{ id: 'y2', interval: 'year', anchorDay: 1, anchorMonth: 7, tzOffsetMin: -480 }, Date.UTC(2026, 6, 1, 5, 0)],
       [{ id: 'y3', interval: 'year', anchorDay: 1, anchorMonth: 7, tzOffsetMin: 0 }, Date.UTC(2026, 6, 1, 5, 0)],
+      [{ id: 'y4', interval: 'year', anchorDay: 15, anchorMonth: 7, tzOffsetMin: 0 }, Date.UTC(2026, 6, 10, 12, 0)],
+      [{ id: 'y5', interval: 'year', anchorDay: 15, anchorMonth: 7, tzOffsetMin: 0 }, Date.UTC(2026, 8, 3, 12, 0)],
     ]),
     starter: S('periodKey(sub, now)'),
     solution: SOL_PERIOD_KEY,
@@ -297,6 +368,7 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
     explanation: "A re-run after a crash finds `s1` and `s3` already invoiced and only creates the rest; the duplicated `s4` row (a retried page) is created once. `past_due` subscriptions are skipped here because dunning owns them. In SQL the same rule is `INSERT ... ON CONFLICT (subscription_id, period) DO NOTHING`, which also protects you from two workers running the same page.",
     skills: ['idempotency', 'data-transformation'],
     reviewOf: ref(M, 'billing-answer', 'build-invoice'),
+    tier: 'core',
   }),
   outputEx({
     slug: 'output-billing-retry',
@@ -344,7 +416,7 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
     difficulty: 2,
     prompt: 'Interviewer: "How do you guarantee a customer is never charged twice for the same month?" Which answer is the senior one?',
     options: [
-      'A UNIQUE (subscription, period) invoice key, a provider idempotency key per invoice, and a daily charges-vs-invoices check.',
+      'A UNIQUE (subscription, period) key, an idempotency key per charge, and a daily charges-vs-invoices check.',
       'Before creating an invoice, query whether one exists for that subscription and month, and only then call the provider to charge.',
       'Billing runs as event-driven microservices on an exactly-once stream replicated synchronously across three regions.',
       'A distributed lock around the whole billing job, so only one worker can ever be charging cards at a time.',
@@ -397,8 +469,24 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
       ['senior-detection', 'Senior bar: Adds a way to detect drift between invoices and provider charges instead of trusting the keys alone.'],
     ]),
     hints: ['Organize around the two correctness rules and the one hot path.'],
-    explanation: 'A strong full answer makes the hidden requirements explicit before drawing anything, then shows each one landing in a specific table, key, or cache. The senior items are about quantities and detection: the spike rate against the provider, a bound on revocation lag, and a check that catches what idempotency keys miss.' + BAR,
+    explanation: 'A strong full answer makes the hidden requirements explicit before drawing anything, then shows each one landing in a specific table, key, or cache. The senior items are about quantities and detection: the spike rate against the provider, a bound on revocation lag, and a check that catches what idempotency keys miss.' + BAR + REVEAL_ANSWER,
     skills: ['system-design', 'idempotency'],
+  }),
+  writtenEx({
+    slug: 'explain-billing-invoice-key',
+    title: 'Explain it back: the invoice key',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why is an invoice identified by (subscription, period) instead of an id generated per attempt, and what does that buy you when the billing job crashes and reruns?',
+    solution: 'An invoice is identified by what it bills, so every rerun computes the same key and UNIQUE (subscription_id, period) turns a second insert into a no-op. Idempotency then lives in a constraint, not in hope: a crashed run can restart from the top without double-invoicing anyone.',
+    rubric: rubric([
+      ['natural-key', 'Says the key is derived from what the invoice bills (subscription and period), so a rerun computes the same key.'],
+      ['constraint', 'Names the unique constraint (or ON CONFLICT DO NOTHING) as what makes the second insert a no-op.'],
+      ['why', 'Gives the why: a crashed run can be rerun safely, idempotency enforced as a constraint.'],
+    ]),
+    hints: ['What would a random id per attempt do on the rerun?'],
+    explanation: 'A per-attempt id is new on every rerun, so nothing collides and the customer gets a second invoice. The natural key is the same on every attempt, so the database can refuse the duplicate. The provider idempotency key `inv-<invoice id>` extends the same idea across the charge.',
+    skills: ['idempotency'],
   }),
   fnEx({
     slug: 'build-invoice',
@@ -417,6 +505,8 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
       [{ id: 's1', planCents: 9900, seats: 5, includedSeats: 10, seatCents: 800, discountPct: 0, adjustments: [] }, '2026-03-01', [{ id: 'inv_77', key: 's1:2026-03-01', status: 'draft' }, { id: 'inv_70', key: 's1:2026-02-01', status: 'paid' }], [{ id: 'cn2', subId: 's1', remainingCents: 20000 }, { id: 'cn3', subId: 's1', remainingCents: 100 }]],
       [{ id: 's3', planCents: 2000, seats: 1, includedSeats: 1, seatCents: 500, discountPct: 25, adjustments: [{ desc: 'Downgrade refund', cents: -3500 }] }, '2026-03-01', [], [{ id: 'cn4', subId: 's3', remainingCents: 900 }]],
       [{ id: 's4', planCents: 3, seats: 1, includedSeats: 1, seatCents: 0, discountPct: 10, adjustments: [] }, '2026-03-01', [], []],
+      [{ id: 's5', planCents: 10, seats: 1, includedSeats: 1, seatCents: 0, discountPct: 10, adjustments: [] }, '2026-03-01', [], []],
+      [{ id: 's6', planCents: 9900, seats: 1, includedSeats: 1, seatCents: 0, discountPct: 1, adjustments: [] }, '2026-03-01', [], []],
     ]),
     starter: S('buildInvoice(sub, period, priorInvoices, creditNotes)'),
     solution: SOL_BUILD_INVOICE,
@@ -424,14 +514,29 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
     explanation: 'The invoice builder is where the hidden requirements become code: a finalized invoice is returned untouched (immutability and idempotency), a draft is rebuilt under the same id, credits are consumed only up to what is owed, and an invoice never goes negative; the excess becomes a new credit note instead. In the fourth case a downgrade refund larger than the plan fee leaves 1,500 cents to carry forward, and the existing credit is not touched because nothing is due.',
     skills: ['data-transformation', 'idempotency'],
   }),
-]);
+]), ['retrieve-billing-unique', 'clarify-billing', 'est-billing-spike', 'diagram-billing', 'period-key', 'invoice-run', 'output-billing-retry', 'quiz-billing-clarify', 'match-billing-parts', 'quiz-billing-senior', 'parsons-charge-invoice', 'written-billing-mock', 'worked-billing-answer', 'explain-billing-invoice-key', 'card-billing-idempotency', 'build-invoice']);
 
 // ---------- Lesson B: deep dive and gauntlet ----------
 
-const billingDeepDive = lesson('billing-deep-dive', 'Billing: deep dive and follow-up gauntlet', `
+const billingDeepDive = arrange(lesson('billing-deep-dive', 'Billing: deep dive and follow-up gauntlet', `
 ## After the 45 minutes
 
+If you have not yet run this case timed, do it first in the [mock interview](/mock): this lesson drills the seams that round probes.
+
 You have given the full answer (Lesson A). The interviewer now picks a seam and pushes. This lesson never re-asks the whole design: it drills the three deep dives billing interviews reach for, then runs the follow-up gauntlet.
+
+**Recap.** Webhooks arrive at least once, so "exactly once" means an idempotent effect behind at-least-once delivery ([end-to-end semantics](/lesson/distributed-data/delivery-sagas/end-to-end-semantics)). A scheduler that runs on two pods stays safe only when it enqueues one job per (schedule, run time) ([next-run scheduling](/lesson/background-jobs/scheduling/next-run)). The first two items retrieve both before the deep dives.
+
+### From the answer, worked: one invoice per period
+
+\`\`\`js
+const key = sub.id + ':' + period;          // 1. the natural key of an invoice
+if (seen.has(key)) return 'exists';          // 2. a retry finds the earlier work
+seen.add(key);                               // 3. claim the key before side effects
+charge(sub, { idempotencyKey: 'inv-' + key });// 4. the provider dedupes the charge too
+\`\`\`
+
+Line 1 is the whole idea: an invoice is identified by *what it bills* (this subscription, this period), not by a random id minted per attempt. Line 2 is what a \`UNIQUE (subscription_id, period)\` constraint does in the database. Line 3 claims the key before anything leaves the building. Line 4 passes a key derived from the invoice, so a crash between "charge sent" and "charge recorded" cannot charge twice: the provider returns the first result.
 
 ### Deep dive 1: dunning as a state machine
 
@@ -453,22 +558,6 @@ dunningNext({ status: 'active', attempts: 0, nextRetryAt: null }, { type: 'payme
 \`\`\`
 
 The state is already active, so a second \`payment_succeeded\` (providers deliver webhooks at least once) produces \`action: 'none'\`: no second receipt email. The same rule makes an early \`retry_due\` harmless: the transition checks \`now >= nextRetryAt\` itself instead of trusting whoever fired the timer.
-
-### Mid vs senior
-
-| a mid answer says | a senior answer adds |
-|---|---|
-| "retry failed payments a few times" | an explicit state machine with idempotent transitions and a terminal state |
-| "cache the plan" | entitlements as a fold over events, so the cache can be rebuilt and audited |
-| "the provider might be slow" | provider errors are not card declines: do not start the dunning clock on an outage |
-| "raise prices in the database" | versioned prices, grandfathering, and switching at each renewal |
-
-### Common mistakes
-
-- Treating a provider outage as a decline and suspending good customers.
-- Sending a receipt for every duplicate webhook.
-- Mutating a price row, which silently re-prices every existing customer.
-- Random jitter for the spike, so a retried run reshuffles the schedule.
 `, [
   quiz({
     slug: 'quiz-billing-outage-senior',
@@ -476,7 +565,7 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
     difficulty: 2,
     prompt: 'Interviewer: "The payment provider is down for three hours during your renewal spike on the 1st. What happens?" Which answer is the senior one?',
     options: [
-      'Invoices still finalize; charges queue and retry with the same keys; provider errors never start dunning.',
+      'Invoices still finalize; charges queue and retry with the same keys; no one enters dunning.',
       'Charges fail, so those subscriptions enter dunning and we retry them on the normal 1/3/5-day schedule.',
       'We fail over to a second provider in another region through a multi-provider payment mesh we build.',
       'We pause the whole billing job until the provider is back, then run it again from the very beginning.',
@@ -499,13 +588,13 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
     steps: [
       { text: '**Interviewer:** "A tenant is suspended at 10:00:00. How long can they keep using paid features?" Entitlements are cached per tenant in each app instance at 20k checks per second.',
         question: 'What bounds the staleness?',
-        options: ['An invalidation event on subscription change, plus a short TTL as the safety net', 'Nothing; caches eventually expire', 'Every request reads the billing database'], answer: 0 },
+        options: ['An invalidation event on change, plus a short TTL', 'Nothing explicit: entries expire when the LRU evicts them under memory pressure', 'Every request reads the billing database'], answer: 0 },
       { text: 'Publish a `subscription.changed` event; each instance drops that tenant\'s snapshot. If an instance misses the event, the 60 s TTL caps the damage. So: **revocation within seconds normally, 60 s worst case**, and you say that number out loud.',
         question: 'The interviewer asks: "Why not just read the database every time?" What is the cost?',
         options: ['20k reads per second for data that changes a few times a day', 'It would be slower to write invoices', 'It breaks idempotency keys'], answer: 0 },
       { text: 'A short TTL plus invalidation keeps 99.9%+ of checks in memory. **Interviewer:** "Now the spike: 120k invoices at 17 per second, and the provider allows 10."',
         question: 'How do you schedule the charges?',
-        options: ['Spread over a longer window with a stable hash offset per subscription, capped per minute', 'Charge as fast as possible and retry on 429s', 'Randomly shuffle the subscriptions each run'], answer: 0 },
+        options: ['Spread over a longer window with a stable hash offset per subscription', 'Charge as fast as the queue allows and lean on backoff retries whenever the provider answers 429', 'Randomly shuffle the subscriptions each run'], answer: 0 },
       { text: 'At 10 per second the spike needs 3.3 hours, so widen the window. A stable offset (hash of the subscription id) means a retried run puts each subscription back in the same slot, and per-minute caps keep you under the limit. 429s still happen, so the queue retries with backoff and the same idempotency key.' },
     ],
     hints: ['Name the staleness bound, then compare the spike rate with the limit.'],
@@ -532,12 +621,15 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
       [{ status: 'past_due', attempts: 1, nextRetryAt: 2 * DAY }, { type: 'retry_due' }, 2 * DAY],
       [{ status: 'canceled', attempts: 2, nextRetryAt: null }, { type: 'payment_failed' }, 50],
       [{ status: 'past_due', attempts: 2, nextRetryAt: 3 * DAY }, { type: 'canceled' }, 50],
+      [{ status: 'canceled', attempts: 1, nextRetryAt: null }, { type: 'canceled' }, 60],
+      [{ status: 'past_due', attempts: 2, nextRetryAt: 5 * DAY }, { type: 'payment_failed' }, 5 * DAY],
     ]),
     starter: 'const DAY = 86400000;\nconst RETRY_DAYS = [1, 3, 5];\n\n' + S('dunningNext(state, event, now)'),
     solution: SOL_DUNNING,
     hints: ['Handle the terminal state first, then branch on the event type.', 'The 4th failure (attempts becomes 4) suspends.'],
     explanation: 'Each transition is idempotent where it must be: duplicate success webhooks send no second receipt, and an early or duplicate `retry_due` does nothing because the transition checks `nextRetryAt` itself. The timer service that fires `retry_due` is a separate durable component (course 57); keeping the decision here and the clock there is what makes both testable.',
     skills: ['reducers', 'idempotency'],
+    tier: 'core',
   }),
   fnEx({
     slug: 'entitlements-at',
@@ -551,6 +643,7 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
       [PLANS, [{ at: 10, type: 'plan', value: 'pro' }, { at: 20, type: 'suspend' }, { at: 40, type: 'resume' }, { at: 20, type: 'addon', value: 'sso' }], 45],
       [PLANS, [{ at: 5, type: 'addon', value: 'sandbox' }, { at: 5, type: 'remove-addon', value: 'sandbox' }, { at: 7, type: 'plan', value: 'enterprise' }], 9],
       [PLANS, [{ at: 100, type: 'plan', value: 'pro' }], 50],
+      [PLANS, [{ at: 10, type: 'plan', value: 'starter' }, { at: 50, type: 'plan', value: 'pro' }], 50],
     ]),
     starter: S('entitlementsAt(plans, events, t)'),
     solution: SOL_ENTITLEMENTS,
@@ -624,17 +717,57 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
     explanation: 'With `>=`, the third failure (attempts 3) suspends instead of scheduling the 5-day retry. The schedule has three retries, so suspension belongs to the fourth failure: `attempts > RETRY_DAYS.length`.',
     skills: ['debugging'],
   }),
-  fillEx({
-    slug: 'fill-billing-terms',
-    title: 'Billing vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with the billing term.',
-    template: 'A finalized invoice is never edited; a mistake is corrected with a ___ note. Customers who keep their old price after a price rise are ___. Providers deliver webhooks at least once, so payment handlers must be ___.',
-    blanks: [['credit'], ['grandfathered', 'grandfathered in'], ['idempotent']],
-    hints: ['Think: correction document, legacy pricing, safe to repeat.'],
-    explanation: 'Credit notes preserve invoice immutability, grandfathering is the usual price-change policy, and idempotent handlers make at-least-once webhook delivery safe.',
+  retrieve('distributed-data/delivery-sagas/exactly-once-is-dedupe', quiz({
+    slug: 'retrieve-billing-exactly-once',
+    title: 'Is payment handling exactly-once?',
+    tier: 'core',
+    prompt: 'The provider delivers each payment webhook at least once. Interviewer: "So is your payment handling exactly-once?" Which answer holds up?',
+    options: [
+      'Delivery is at-least-once; the effect is once: dedupe by event id, make the update idempotent',
+      'Yes: the provider guarantees exactly-once delivery when webhooks are signed with an HMAC and a timestamp',
+      'Yes, as long as the handler acknowledges each webhook only after commit, the provider never resends it',
+      'No, so we accept an occasional duplicate receipt and refund customers who complain',
+    ],
+    answer: 0,
+    hints: ['Can a network guarantee a message arrives exactly once, or only that you handle it once?'],
+    explanation: 'No transport can promise exactly-once delivery: an acknowledgement can be lost after the commit, and the provider resends. What you can promise is an exactly-once *effect*: dedupe by event id and make the state change idempotent (an already-paid invoice stays paid, with no second receipt). Signatures prove who sent the webhook, not how many times.',
     skills: ['idempotency'],
-  }),
+  })),
+  retrieve('background-jobs/scheduling/enqueue-by-run-key', quiz({
+    slug: 'retrieve-billing-run-key',
+    title: 'Two schedulers, one billing run',
+    prompt: 'Two scheduler pods both fire the "billing run for 2026-03-01" cron at 00:00 UTC. What keeps it to one run?',
+    options: [
+      'Each pod enqueues a job keyed by (schedule, run time); the second insert conflicts and is dropped',
+      'Run the scheduler on one pod only, with a health check that restarts it on another pod when it dies',
+      'Add a random delay of up to a minute to each pod, so the two pods almost never fire in the same second',
+      'Keep a "running" flag in the pod\'s memory and check it before starting',
+    ],
+    answer: 0,
+    hints: ['Which option still holds when both pods are healthy and fire in the same millisecond?'],
+    explanation: 'A run key makes the duplicate scheduler harmless: both pods try to enqueue (billing, 2026-03-01T00:00Z) and the unique key keeps one job. One pod plus a health check leaves a gap (and a double run during failover); a random delay only makes the collision rarer; an in-memory flag is per pod, so each pod sees its own "not running".',
+    skills: ['idempotency', 'scheduling'],
+  })),
+  retrieve('design-follow-ups/correctness/invariants-checked-and-repaired', stepsEx({
+    slug: 'followups-billing',
+    title: 'Three follow-ups: scale, correctness, operability',
+    prompt: 'The interviewer has your billing design on the board and asks three follow-ups in the course 61 structures. Predict the strong first move for each.',
+    steps: [
+      { text: '**Follow-up 1, scale.** "We grow to 2 million subscriptions. What happens on the 1st?"',
+        question: 'What hits a wall first?',
+        options: ['The provider limit: 1.2M charges in 2 hours is about 167/s against 25/s', 'The invoices table: 1.2M rows a month needs sharding by tenant right away', 'Entitlement checks, which grow tenfold'], answer: 0 },
+      { text: 'At 25 per second the run takes about 13 hours, so spread charges across the day with a stable offset and ask the provider for a higher limit; a few hundred invoice inserts per second is one database\'s normal load. **Follow-up 2, correctness.** "How would you know, with evidence, that nobody was charged twice last month?"',
+        question: 'What is the evidence?',
+        options: ['A daily join of provider charges to invoices by key, with mismatches bucketed', 'The UNIQUE constraint makes a double charge impossible, so no check is needed', 'Support tickets that say "charged twice", refunded each month'], answer: 0 },
+      { text: 'The constraint covers invoices, not the card: the charge lives at the provider, so only a reconciliation proves it. The buckets are charges with no invoice, invoices charged twice, and paid invoices with no charge; small doubles are refunded with a credit note, anything else pages. **Follow-up 3, operability.** "It is 01:30 on the 1st. How do you know the run is healthy?"',
+        question: 'Which signal should page someone?',
+        options: ['Charge-queue age, and invoices finalized versus due', 'CPU and memory on the billing worker, with an alert at 80% for five minutes', 'Any single declined card'], answer: 0 },
+      { text: 'Age of the oldest queued charge and "invoices finalized so far versus subscriptions due" are symptoms a customer would feel; a declined card is normal, and CPU says nothing about correctness. Alert on absence too: no invoice finalized for 15 minutes inside the window means the run stopped.' },
+    ],
+    hints: ['Name the first resource to saturate, the invariant and its check, then a symptom-based signal.'],
+    explanation: 'Each follow-up has a structure (course 61): scale names the first wall and the cheap lever, correctness states the invariant and the reconciliation that proves it, operability alerts on what a customer feels. The timed [mock interview](/mock) injects these while you answer.',
+    skills: ['system-design', 'senior-signals'],
+  })),
   matchEx({
     slug: 'match-billing-gauntlet',
     title: 'Gauntlet: first move',
@@ -654,9 +787,9 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
     title: 'Refund after finalization',
     prompt: 'A customer is refunded $50 after their March invoice was finalized and paid. What changes in the billing records?',
     options: [
-      'A credit note referencing the March invoice records the refund; the invoice itself is unchanged',
+      'A credit note against the March invoice; the invoice itself is unchanged',
       'The March invoice total is edited down by $50 and a corrected PDF is emailed to the billing contact',
-      'The March invoice is deleted and a new one is issued',
+      'The March invoice is deleted and a new one is issued for the corrected amount',
       'Nothing; refunds live only in the payment provider',
     ],
     answer: 0,
@@ -681,7 +814,7 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
       ['senior-breaker-alert', 'Senior bar: Adds a circuit breaker and an alert on charge-queue age or a daily invoice-vs-charge check.'],
     ]),
     hints: ['Split the work into what needs the provider and what does not.'],
-    explanation: 'The core insight is that the provider is only needed for one step, so the outage should delay charging and nothing else. A senior answer adds the catch-up arithmetic and the signals that would page someone if the backlog did not drain.' + BAR,
+    explanation: 'The core insight is that the provider is only needed for one step, so the outage should delay charging and nothing else. A senior answer adds the catch-up arithmetic and the signals that would page someone if the backlog did not drain.' + BAR + REVEAL_DEEP,
     skills: ['reliability', 'idempotency'],
     reviewOf: ref(M, 'billing-deep-dive', 'written-price-change'),
   }),
@@ -707,6 +840,22 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
     explanation: 'Price changes are where billing designs show whether they treated prices and invoices as immutable history. The senior moves are the reviewable migration dataset, cohort rollout with a rollback point, and recognizing that usage pricing needs closed periods.' + BAR,
     skills: ['senior-signals', 'architecture-decisions'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-billing-entitlements',
+    title: 'Explain it back: entitlements off the hot path',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why do entitlement checks read a cached snapshot instead of the billing database, and what bounds how long a suspended tenant keeps paid features?',
+    solution: 'At 20k checks per second against data that changes a few times a day, billing must stay off the hot path, so each app instance serves a per-tenant snapshot. A subscription-change event invalidates it within seconds, and a 60-second TTL bounds the worst case if an event is missed.',
+    rubric: rubric([
+      ['off-hot-path', 'Gives the why: billing must never be on the hot path (20k checks per second, rarely changing data).'],
+      ['invalidation', 'Names an invalidation event on subscription change.'],
+      ['bound', 'States a worst-case staleness bound, such as a short TTL.'],
+    ]),
+    hints: ['Say the read rate, the mechanism, and the number you would tell product.'],
+    explanation: 'The snapshot keeps billing off the request path; invalidation makes it fresh in the normal case; the TTL is the honest worst case when an event is lost. Saying "seconds normally, 60 seconds worst case" out loud is the senior signal.',
+    skills: ['caching'],
+  }),
+]), ['retrieve-billing-exactly-once', 'retrieve-billing-run-key', 'quiz-billing-outage-senior', 'worked-billing-deep-dive', 'dunning-next', 'entitlements-at', 'renewal-spread', 'output-dunning-trace', 'spot-dunning-early', 'match-billing-gauntlet', 'followups-billing', 'quiz-refund-finalized', 'written-billing-outage', 'written-price-change', 'explain-billing-entitlements', 'card-credit-note']);
 
 export default module_(M, 'Case 1: Subscription Billing', [billingAnswer, billingDeepDive]);

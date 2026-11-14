@@ -1,9 +1,14 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { compileQuiz } from '../_ts.mjs';
+import { pureFnEx } from '../_crud.mjs';
 import warmupLesson from './warmup.mjs';
+import { withExplain } from './explain.mjs';
 
 // All code exercises in this course use language: 'ts'.
+// Core items (wave 15, A-04): untyped starter, `typeTests` (Expect<Equal> + @ts-expect-error) and forbid any/as,
+// so the learner writes the types and the compiler grades them. `pure: true` deep-freezes every case's inputs.
 const tsFn = (p) =>
-  fnEx({
+  (p.pure ? pureFnEx : fnEx)({
     slug: p.slug,
     skills: p.skills,
     reviewOf: p.reviewOf,
@@ -17,7 +22,13 @@ const tsFn = (p) =>
     solution: p.sol,
     hints: p.hints,
     explanation: p.why,
+    tier: p.tier,
+    typeTests: p.typeTests,
+    forbid: p.forbid,
   });
+
+/** Rules for every core TypeScript code item: the types are the exercise, so no escape hatches. */
+const NO_ESCAPE = ['any', 'as'];
 
 // ---------- Lesson: primitives-and-annotations ----------
 
@@ -51,6 +62,26 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
 - Forgetting types are erased at runtime: annotations check code, they don't convert values.
 `,
   [
+    compileQuiz({
+      slug: 'compile-form-string',
+      title: 'Will it compile? A price from a form',
+      code: code`
+        function applyDiscount(priceCents: number, percent: number): number {
+          return Math.round(priceCents * (1 - percent / 100));
+        }
+        const fromForm = '2000';
+        export const sale = applyDiscount(fromForm, 25);
+      `,
+      answer: 2345,
+      line: 5,
+      choices: [
+        { code: 2345, text: 'Line 5: a string goes where a number is expected.' },
+        { code: 2322, text: 'Line 2: `Math.round` might not return a `number` here.' },
+        { code: 7005, text: 'Line 4: `fromForm` needs an explicit type annotation.' },
+      ],
+      explanation:
+        '`fromForm` is inferred as a string (form fields always are), and the annotated parameter demands a number, so the call on line 5 is rejected before the code ever runs. Locals never need annotations to be checked: inference gives `fromForm` its type, and `Math.round` is declared to return `number`.',
+    }),
     quiz({
       slug: 'quiz-annotation-syntax',
       prompt: 'Which is the correct TypeScript annotation for a function taking a string and returning a number?',
@@ -71,7 +102,7 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
         '`double(21)`',
         '`double(-1)`',
         "`double('21')`",
-        '`double(0.5)`',
+        '`double(-0.75)`',
       ],
       answer: 2,
       explanation:
@@ -81,22 +112,22 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
       slug: 'quiz-inference',
       prompt: 'Is the annotation needed in `const count: number = 3`?',
       options: [
-        'Yes — variables are `any` without annotations',
-        'No — TypeScript infers `number` from the initializer; annotate function boundaries, let locals infer',
-        'Yes — but only inside functions',
-        'No — but then count becomes a string',
+        'Yes — without it `count` would be typed `any`',
+        'No — the initializer already types it',
+        'Yes — or `count` could later be given a string',
+        'No — but then `count` is only checked at runtime',
       ],
       answer: 1,
       explanation:
-        'Initialized variables get their type inferred from the value, so the annotation is redundant noise. The convention: explicit types at API edges (parameters, return types, exported constants) where they document contracts; inference everywhere else.',
+        'Initialized variables get their type inferred from the value, so the annotation is redundant noise. (For a `const`, TypeScript even infers the literal type `3`, which fits anywhere a `number` is expected.) The convention: explicit types at API edges (parameters, return types, exported constants) where they document contracts; inference everywhere else.',
     }),
     quiz({
       slug: 'quiz-any-hole',
       prompt: 'What does typing a parameter as `any` do?',
       options: [
         'Accepts any value but still checks operations on it',
-        'Disables type checking for that value entirely — every operation, however wrong, compiles',
-        'Converts the value to a string at runtime',
+        'Turns off checking: any operation on it compiles',
+        'Converts the value to a string when the function runs',
         'It is an alias for `string | number | boolean`',
       ],
       answer: 1,
@@ -109,9 +140,9 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
       difficulty: 2,
       options: [
         'A runtime check that throws when name is not a string',
-        'Nothing — annotations are erased during compilation; the emitted JavaScript has no trace of them',
+        'Nothing; the compiler strips it from the output',
         'A hidden `typeof` guard inserted by the compiler',
-        'Metadata the engine uses to optimize',
+        'Metadata the engine reads to optimize the call',
       ],
       answer: 1,
       explanation:
@@ -122,10 +153,10 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
       prompt: 'In TypeScript, what is the type of `"id-" + 42`?',
       difficulty: 2,
       options: [
-        '`number`',
-        '`string` — `+` with a string operand produces a string, and the compiler knows that rule',
-        'A compile error — mixing types is forbidden',
-        '`string | number`',
+        '`number`, since 42 is the numeric operand',
+        '`string`, the same as JavaScript gives',
+        'A compile error: mixing types is forbidden',
+        '`string | number`, depending on the operands',
       ],
       answer: 1,
       explanation:
@@ -248,10 +279,21 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
           slug: 'ts-apply-discount',
           reviewOf: 'ts-basics/type-annotations/primitives-and-annotations/ts-price-label-challenge',
           fn: 'applyDiscount',
-          sig: 'applyDiscount(priceCents: number, percent: number): number',
-          desc: 'returns the discounted price in cents, rounded with `Math.round`: `(2000, 25)` → `1500`',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'Export `applyDiscount(priceCents, percent)` returning the discounted price in cents, rounded with `Math.round`: `(2000, 25)` → `1500`. The starter has no types: annotate both parameters and the return type so a price typed into a form (a string) cannot be passed in. No `any`, no `as`.',
           cases: [{ args: [2000, 25], expect: 1500 }, { args: [999, 10], expect: 899 }, { args: [500, 0], expect: 500 }],
-          starter: 'export function applyDiscount(priceCents: number, percent: number): number {\n  // your code here\n}\n',
+          starter: 'export function applyDiscount(priceCents, percent) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: both parameters are numbers
+            const params: Expect<Equal<Parameters<typeof mod.applyDiscount>, [priceCents: number, percent: number]>> = true;
+            // test: returns a number
+            const result: Expect<Equal<ReturnType<typeof mod.applyDiscount>, number>> = true;
+            // test: a string price from a form does not compile
+            // @ts-expect-error
+            mod.applyDiscount('2000', 25);
+          `,
           sol: 'export function applyDiscount(priceCents: number, percent: number): number {\n  return Math.round(priceCents * (1 - percent / 100));\n}',
           hints: ['Multiply by (1 - percent/100), then Math.round back to integer cents.'],
           why: 'The money-in-cents discipline from JavaScript carries over, now compiler-assisted: both inputs are guaranteed numeric, so the one remaining risk is the arithmetic itself (round exactly once, at the end). A `"25"` percent from a form field cannot reach this function uncoerced.',
@@ -304,29 +346,42 @@ One warning: the type \`any\` opts a value out of checking entirely. Every \`any
       ],
       (p) => tsFn(p)
     ),
-    // Annotation-only fixes cannot be graded at runtime (TS is transpiled, not type-checked), so this is a judgment quiz.
-    quiz({
-      slug: 'ts-fix-annotations',
+    // Annotation-only fixes are graded by the type checker (typeTests), not by running the code.
+    codeEx({
+      slug: 'fix-line-total-types',
       title: 'Fix the types, keep the logic',
+      language: 'ts',
+      tier: 'core',
+      forbid: NO_ESCAPE,
       prompt: code`
-        This function's annotations disagree with what its body does:
-
-        \`\`\`ts
+        This function's annotations disagree with what its body does, so it does not compile. Fix the **signature only** (the body stays exactly as it is) so it describes what the code really does. No \`any\`, no \`as\`.
+      `,
+      starter: code`
         export function lineTotal(item: string, qty: string, priceCents: number): number {
           const total = (qty * priceCents) / 100;
           return item + ': $' + total.toFixed(2);
         }
-        \`\`\`
-
-        Keeping the body identical, which signature describes what the code actually does?
       `,
-      options: [
-        'lineTotal(item: string, qty: number, priceCents: number): string',
-        'lineTotal(item: string, qty: string, priceCents: number): string',
-        'lineTotal(item: string, qty: number, priceCents: number): number',
-        'lineTotal(item: number, qty: number, priceCents: number): string',
+      solution: code`
+        export function lineTotal(item: string, qty: number, priceCents: number): string {
+          const total = (qty * priceCents) / 100;
+          return item + ': $' + total.toFixed(2);
+        }
+      `,
+      tests: [
+        { name: 'exports lineTotal', code: "assert.equal(typeof mod.lineTotal, 'function', 'export lineTotal');" },
+        { name: "lineTotal('mug', 3, 250) → 'mug: $7.50'", code: "assert.equal(mod.lineTotal('mug', 3, 250), 'mug: $7.50');" },
+        { name: "lineTotal('pen', 1, 99) → 'pen: $0.99'", code: "assert.equal(mod.lineTotal('pen', 1, 99), 'pen: $0.99');" },
       ],
-      answer: 0,
+      typeTests: code`
+        // test: item is a string, qty and priceCents are numbers
+        const params: Expect<Equal<Parameters<typeof mod.lineTotal>, [item: string, qty: number, priceCents: number]>> = true;
+        // test: returns the label string
+        const result: Expect<Equal<ReturnType<typeof mod.lineTotal>, string>> = true;
+        // test: a quantity typed as a string does not compile
+        // @ts-expect-error
+        mod.lineTotal('mug', '3', 250);
+      `,
       hints: [
         'What does the body DO with qty? It multiplies, so its annotation must be number.',
         'What does the body return? A concatenated string.',
@@ -416,6 +471,24 @@ TypeScript is **structural**: any object with the right properties satisfies the
 - Writing \`user: object\` — that says "some object", checking nothing useful. Name the shape.
 `,
   [
+    compileQuiz({
+      slug: 'compile-excess-property',
+      title: 'Will it compile? An extra property',
+      code: code`
+        interface User { id: number; name: string }
+        function save(user: User): void {}
+        save({ id: 1, name: 'Ada', role: 'admin' });
+      `,
+      answer: 2353,
+      line: 3,
+      choices: [
+        { code: 2353, text: 'Line 3: `role` is not a property of `User`.' },
+        { code: 2345, text: 'Line 3: the argument is missing a required member.' },
+        { code: 2355, text: 'Line 2: `save` must return a value, not `void`.' },
+      ],
+      explanation:
+        'Structural typing accepts extra properties on a *variable* that holds a User-shaped object, but an object literal written straight into the call gets an **excess property check**: an unknown key there is almost always a typo or a misunderstanding, so the compiler flags it. `void` means "returns nothing useful", so an empty body is fine.',
+    }),
     quiz({
       slug: 'quiz-interface-syntax',
       prompt: 'Which correctly declares an interface for `{ id: 7, title: "Hi" }`?',
@@ -433,10 +506,10 @@ TypeScript is **structural**: any object with the right properties satisfies the
       slug: 'quiz-optional-prop',
       prompt: 'In `interface User { nickname?: string }`, what does the `?` mean for reading `user.nickname`?',
       options: [
-        'It defaults to the empty string',
-        'The property may be absent, so the read is typed `string | undefined` and you must handle the undefined case',
-        'The property is private',
-        'Reads throw when the property is missing',
+        'It defaults to `""` when the object omits it',
+        'The read is typed `string | undefined`',
+        'Only code inside the interface can read it',
+        'The read throws if the property is missing',
       ],
       answer: 1,
       explanation:
@@ -448,10 +521,10 @@ TypeScript is **structural**: any object with the right properties satisfies the
       prompt: 'What does `readonly id: number` in an interface actually enforce?',
       difficulty: 2,
       options: [
-        'The property is frozen at runtime like Object.freeze',
-        'Assignment to the property after creation is a COMPILE-time error; the runtime object is unchanged and still technically mutable',
-        'The property can only be read once',
-        'The value must be a constant expression',
+        'The property is frozen at runtime, like `Object.freeze`',
+        'Assigning to it is a compile error; at runtime nothing changes',
+        'The property can be read only once per object',
+        'The value must be a literal known at compile time',
       ],
       answer: 1,
       explanation:
@@ -463,10 +536,10 @@ TypeScript is **structural**: any object with the right properties satisfies the
       prompt: 'Function `save(user: User)` expects `interface User { id: number; name: string }`. You call it with a variable holding `{ id: 1, name: "Ada", role: "admin" }`. What happens?',
       difficulty: 2,
       options: [
-        'Compile error — the shapes must match exactly',
-        'It compiles: TypeScript is structural, so any object with AT LEAST the required properties (right types) satisfies the interface',
-        'Runtime error when save reads user.role',
-        'The extra property is deleted automatically',
+        'A compile error: `role` is not a member of `User`',
+        'It compiles: the variable has every member `User` needs',
+        'It compiles, but `save` throws when it reads `role`',
+        'It compiles, and `role` is stripped before `save` runs',
       ],
       answer: 1,
       explanation:
@@ -514,14 +587,27 @@ TypeScript is **structural**: any object with the right properties satisfies the
         {
           slug: 'ts-full-name',
           fn: 'fullName',
-          prompt: "Define an interface `Person { first: string; last: string }` and export `fullName(p: Person): string` returning `'<first> <last>'`.",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            "Export an interface `Person` with a string `first` and a string `last`, and export `fullName(p)` that takes a `Person` and returns `'<first> <last>'`. Write every type yourself: the starter has none. No `any`, no `as`.",
           cases: [
             { args: [{ first: 'Ada', last: 'Lovelace' }], expect: 'Ada Lovelace' },
             { args: [{ first: 'Grace', last: 'Hopper' }], expect: 'Grace Hopper' },
           ],
-          starter: 'interface Person {\n  // ...\n}\n\nexport function fullName(p: Person): string {\n  // your code here\n}\n',
+          starter: 'export interface Person {\n  // ...\n}\n\nexport function fullName(p) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: Person has exactly a string first and a string last
+            const shape: Expect<Equal<mod.Person, { first: string; last: string }>> = true;
+            // test: fullName takes a Person and returns a string
+            const params: Expect<Equal<Parameters<typeof mod.fullName>, [p: mod.Person]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.fullName>, string>> = true;
+            // test: an object missing last does not compile
+            // @ts-expect-error
+            mod.fullName({ first: 'Ada' });
+          `,
           sol: code`
-            interface Person {
+            export interface Person {
               first: string;
               last: string;
             }
@@ -605,11 +691,13 @@ TypeScript is **structural**: any object with the right properties satisfies the
         },
         {
           slug: 'ts-update-email',
+          pure: true,
           skills: ['immutability'],
           fn: 'updateEmail',
           prompt: "Define `Account { id: number; email: string; verified: boolean }` and export `updateEmail(acc: Account, email: string): Account` returning a NEW account object with the new email and `verified` reset to `false` (changing email requires re-verification). Do not mutate the input.",
           cases: [
             { args: [{ id: 1, email: 'old@x.io', verified: true }, 'new@x.io'], expect: { id: 1, email: 'new@x.io', verified: false } },
+            { args: [{ id: 7, email: 'ada@x.io', verified: false }, 'ada@forge.dev'], expect: { id: 7, email: 'ada@forge.dev', verified: false } },
           ],
           starter: 'interface Account {\n  // ...\n}\n\nexport function updateEmail(acc: Account, email: string): Account {\n  // your code here\n}\n',
           sol: code`
@@ -707,15 +795,33 @@ TypeScript is **structural**: any object with the right properties satisfies the
           slug: 'ts-cart-item-total',
           reviewOf: 'ts-basics/type-annotations/interfaces-and-object-types/ts-invoice-challenge',
           fn: 'itemTotal',
-          prompt: "Define `CartItem { sku: string; priceCents: number; qty: number }` and export `itemTotal(item: CartItem): number` returning `priceCents * qty`.",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'A cart line has a `sku` (text), a `priceCents` and a `qty` (both numbers), and the sku can never be changed once the line exists. Export an interface `CartItem` for it (use `readonly` for the sku) and export `itemTotal(item)` returning `priceCents * qty`. The starter has no types. No `any`, no `as`.',
           cases: [
             { args: [{ sku: 'A1', priceCents: 450, qty: 3 }], expect: 1350 },
             { args: [{ sku: 'B2', priceCents: 199, qty: 0 }], expect: 0 },
+            { args: [{ sku: 'C3', priceCents: 1, qty: 7 }], expect: 7 },
           ],
-          starter: 'interface CartItem {\n  // ...\n}\n\nexport function itemTotal(item: CartItem): number {\n  // your code here\n}\n',
+          starter: 'export interface CartItem {\n  // ...\n}\n\nexport function itemTotal(item) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: CartItem has a readonly string sku and numeric priceCents and qty
+            const shape: Expect<Equal<mod.CartItem, { readonly sku: string; priceCents: number; qty: number }>> = true;
+            // test: itemTotal takes a CartItem and returns a number
+            const params: Expect<Equal<Parameters<typeof mod.itemTotal>, [item: mod.CartItem]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.itemTotal>, number>> = true;
+            // test: a quantity from a form (a string) does not compile
+            // @ts-expect-error
+            mod.itemTotal({ sku: 'A1', priceCents: 450, qty: '3' });
+            // test: the sku cannot be reassigned
+            const line: mod.CartItem = { sku: 'A1', priceCents: 450, qty: 3 };
+            // @ts-expect-error
+            line.sku = 'B2';
+          `,
           sol: code`
-            interface CartItem {
-              sku: string;
+            export interface CartItem {
+              readonly sku: string;
               priceCents: number;
               qty: number;
             }
@@ -787,22 +893,31 @@ TypeScript is **structural**: any object with the right properties satisfies the
           tests: [
             { name: `${p.fn} is exported`, code: `assert.equal(typeof mod.${p.fn}, 'function', 'export a function named ${p.fn}');` },
             ...p.cases.map((c) => ({
-              name: `${p.fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) → ${JSON.stringify(c.expect)}`,
-              code: `assert.deepStrictEqual(mod.${p.fn}(...${JSON.stringify(c.args)}), ${JSON.stringify(c.expect)});`,
+              name: `${p.fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) → ${JSON.stringify(c.expect)}${p.pure ? ' (inputs frozen)' : ''}`,
+              code: p.pure
+                ? `const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };
+                   const args = freeze(${JSON.stringify(c.args)});
+                   let got;
+                   try { got = mod.${p.fn}(...args); } catch (error) { if (error instanceof TypeError) assert.fail('${p.fn} must not modify its input (' + error.message + ')'); throw error; }
+                   assert.deepStrictEqual(got, ${JSON.stringify(c.expect)});`
+                : `assert.deepStrictEqual(mod.${p.fn}(...${JSON.stringify(c.args)}), ${JSON.stringify(c.expect)});`,
             })),
           ],
           hints: p.hints,
           explanation: p.why,
+          tier: p.tier,
+          typeTests: p.typeTests,
+          forbid: p.forbid,
         })
     ),
     quiz({
       slug: 'quiz-object-type',
       prompt: 'Why is `function save(user: object)` a poor annotation compared to `function save(user: User)`?',
       options: [
-        '`object` is slower at runtime',
-        '`object` accepts ANY non-primitive and allows access to NO specific properties — it checks almost nothing; a named interface checks everything',
-        '`object` only accepts empty objects',
-        'There is no `object` type in TypeScript',
+        '`object` makes property reads slower at runtime',
+        '`object` lets you read no named property at all',
+        '`object` accepts only empty objects like `{}`',
+        '`object` is not a type TypeScript can check',
       ],
       answer: 1,
       explanation:
@@ -813,10 +928,10 @@ TypeScript is **structural**: any object with the right properties satisfies the
       prompt: 'Your API returns JSON you cast as `User`. The server actually sent `{ id: "1" }` (a string id). What does TypeScript do?',
       difficulty: 2,
       options: [
-        'Throws a TypeError when the JSON is parsed',
-        'Nothing — interfaces are erased at compile time; data crossing a runtime boundary needs actual validation code (or a library like zod)',
-        'Silently converts the id to a number',
-        'Refuses to compile programs that call JSON.parse',
+        'It throws a `TypeError` when the JSON is parsed',
+        'Nothing: the cast is never checked at runtime',
+        'It converts the string id to a number for you',
+        'It refuses to compile code that calls `JSON.parse`',
       ],
       answer: 1,
       explanation:
@@ -948,15 +1063,35 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
 - Expecting tuple length to be enforced at runtime — like all types, it's compile-time only.
 `,
   [
+    compileQuiz({
+      slug: 'compile-tuple-index',
+      title: 'Will it compile? Reading past a tuple',
+      code: code`
+        function minMax(nums: number[]): [number, number] {
+          return [Math.min(...nums), Math.max(...nums)];
+        }
+        const range = minMax([3, 9, 4]);
+        export const third = range[2];
+      `,
+      answer: 2493,
+      line: 5,
+      choices: [
+        { code: 2493, text: 'Line 5: the tuple has no element at index 2.' },
+        { code: 2322, text: 'Line 2: a `number[]` is not a `[number, number]`.' },
+        { code: 2556, text: 'Line 2: spreading `nums` into `Math.min` is not allowed.' },
+      ],
+      explanation:
+        'The return type promises exactly two positions, so `range[2]` is rejected: a plain `number[]` would have let it through and handed you `undefined` at runtime. The array literal on line 2 is checked against the declared tuple, and spreading an array into `Math.min` is ordinary JavaScript.',
+    }),
     quiz({
       slug: 'quiz-tuple-runtime',
       prompt: 'At runtime, what is a TypeScript tuple like `["ada", 1200]`?',
       difficulty: 2,
       options: [
-        'A special frozen Tuple object',
-        'A plain JavaScript array — the fixed length and per-position types exist only at compile time',
-        'An object with keys 0 and 1',
-        'Two separate variables',
+        'A frozen `Tuple` object whose length cannot change',
+        'A plain JavaScript array',
+        'An object with the keys `0` and `1` but no `length`',
+        'Two values the engine stores as separate variables',
       ],
       answer: 1,
       explanation:
@@ -966,10 +1101,10 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
       slug: 'quiz-array-syntax',
       prompt: 'Which two annotations declare "an array of numbers"?',
       options: [
-        '`number[]` and `Array<number>` — they are the same type',
+        '`number[]` and `Array<number>`',
         '`[number]` and `number[]`',
         '`Array(number)` and `number[]`',
-        '`number{}` and `List<number>`',
+        '`number[]` and `ReadonlyArray`',
       ],
       answer: 0,
       explanation:
@@ -980,10 +1115,10 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
       prompt: 'What does `[string, number]` promise that `(string | number)[]` does not?',
       difficulty: 2,
       options: [
-        'Nothing — they are equivalent',
-        'Exactly two elements, with a string at index 0 and a number at index 1; the union array allows any length and any mix',
-        'That the array is frozen',
-        'Faster indexing',
+        'Nothing: both accept the same arrays',
+        'Two elements: a string, then a number',
+        'That the array is frozen and cannot be pushed to',
+        'At least one string and at least one number',
       ],
       answer: 1,
       explanation:
@@ -993,10 +1128,10 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
       slug: 'quiz-push-wrong-type',
       prompt: "`const ids: number[] = [1, 2]; ids.push('3');` — what happens?",
       options: [
-        "Compiles; the array becomes [1, 2, '3']",
-        "Compile error: argument of type 'string' is not assignable to parameter of type 'number'",
-        "Compiles but '3' is converted to 3",
-        'Runtime TypeError',
+        "It compiles, and the array becomes `[1, 2, '3']`",
+        'A compile error: a string is not a `number`',
+        "It compiles, and `'3'` is converted to `3`",
+        'It compiles, then throws a `TypeError` at runtime',
       ],
       answer: 1,
       explanation:
@@ -1006,7 +1141,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
       slug: 'quiz-map-type-flow',
       skills: ['data-transformation'],
       prompt: 'Given `const words: string[]`, what is the type of `words.map(w => w.length)`?',
-      options: ['`string[]`', '`number[]` — map transforms the element type', '`any[]`', '`[string, number]`'],
+      options: ['`string[]`', '`number[]`', '`any[]`, since the callback has no annotation', '`(string | number)[]`'],
       answer: 1,
       explanation:
         'TypeScript tracks types through callbacks: inside the arrow, `w` is a string (inferred from the array), `w.length` is a number, so the mapped result is `number[]`. Transform pipelines stay fully typed without a single annotation — inference carries it all.',
@@ -1050,10 +1185,22 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
           slug: 'ts-sum-all',
           skills: ['data-transformation'],
           fn: 'sumAll',
-          sig: 'sumAll(nums: number[]): number',
-          desc: 'returns the sum of all numbers (0 for an empty array)',
-          cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[-5, 5]], expect: 0 }],
-          starter: 'export function sumAll(nums: number[]): number {\n  // your code here\n}\n',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            "Export `sumAll(nums)` returning the sum of an array of numbers (0 for an empty array). The starter has no types: type the parameter as an array of numbers and the return as a number, so `sumAll(['1', '2'])` cannot compile. No `any`, no `as`.",
+          cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[-5, 5]], expect: 0 }, { args: [[7]], expect: 7 }],
+          starter: 'export function sumAll(nums) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: accepts an array of numbers and returns a number
+            const asDeclared: (nums: number[]) => number = mod.sumAll;
+            const result: Expect<Equal<ReturnType<typeof mod.sumAll>, number>> = true;
+            // test: the parameter is not any
+            const notAny: Expect<Equal<IsAny<Parameters<typeof mod.sumAll>[0]>, false>> = true;
+            // test: an array of strings does not compile
+            // @ts-expect-error
+            mod.sumAll(['1', '2']);
+          `,
           sol: 'export function sumAll(nums: number[]): number {\n  return nums.reduce((sum, n) => sum + n, 0);\n}',
           hints: ['reduce with initial value 0 — which also handles the empty array.'],
           why: 'The `0` initial value does double duty: it makes the empty-array case return 0 instead of throwing, and it tells TypeScript the accumulator is a number. Because the input is `number[]`, the `sum + n` inside can never become string concatenation.',
@@ -1080,6 +1227,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-evens-only',
+          pure: true,
           skills: ['data-transformation'],
           fn: 'evensOnly',
           sig: 'evensOnly(nums: number[]): number[]',
@@ -1152,14 +1300,27 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
           reviewOf: 'ts-basics/type-annotations/arrays-and-tuples/ts-scoreboard-challenge',
           skills: ['data-transformation'],
           fn: 'entriesToObject',
-          sig: 'entriesToObject(entries: [string, number][]): Record<string, number>',
-          desc: "converts an array of `[key, value]` tuples into an object: `[['a', 1], ['b', 2]]` → `{ a: 1, b: 2 }` (later duplicates overwrite earlier ones)",
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            "Export `entriesToObject(entries)` converting an array of `[key, value]` pairs (a text key, then a numeric value) into an object: `[['a', 1], ['b', 2]]` → `{ a: 1, b: 2 }`; later duplicates overwrite earlier ones. The starter has no types: type each pair as a **tuple** (so a pair written the wrong way round cannot compile) and the result as `Record<string, number>`. No `any`, no `as`.",
           cases: [
             { args: [[['a', 1], ['b', 2]]], expect: { a: 1, b: 2 } },
             { args: [[]], expect: {} },
             { args: [[['x', 1], ['x', 9]]], expect: { x: 9 } },
           ],
-          starter: 'export function entriesToObject(entries: [string, number][]): Record<string, number> {\n  // your code here\n}\n',
+          starter: 'export function entriesToObject(entries) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: accepts [string, number] pairs and returns Record<string, number>
+            const asDeclared: (entries: [string, number][]) => Record<string, number> = mod.entriesToObject;
+            const result: Expect<Equal<ReturnType<typeof mod.entriesToObject>, Record<string, number>>> = true;
+            // test: a pair with the value first does not compile
+            // @ts-expect-error
+            mod.entriesToObject([[1, 'a']]);
+            // test: a pair with a string value does not compile
+            // @ts-expect-error
+            mod.entriesToObject([['a', '1']]);
+          `,
           sol: code`
             export function entriesToObject(entries: [string, number][]): Record<string, number> {
               const out: Record<string, number> = {};
@@ -1186,6 +1347,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-reverse-copy',
+          pure: true,
           skills: ['immutability'],
           fn: 'reverseCopy',
           sig: 'reverseCopy(items: string[]): string[]',
@@ -1198,6 +1360,7 @@ Line by line: the \`number[]\` annotation protects the array *forever* — every
         },
         {
           slug: 'ts-top-n',
+          pure: true,
           skills: ['data-transformation', 'immutability'],
           fn: 'topN',
           sig: 'topN(scores: number[], n: number): number[]',
@@ -1327,6 +1490,25 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
 - Confusing \`void\` (returns, but nothing) with \`never\` (doesn't return).
 `,
   [
+    compileQuiz({
+      slug: 'compile-callback-param',
+      title: 'Will it compile? A typed predicate',
+      code: code`
+        function countMatching(nums: number[], predicate: (n: number) => boolean): number {
+          return nums.filter(predicate).length;
+        }
+        export const long = countMatching([120, 45], (n) => n.length > 2);
+      `,
+      answer: 2339,
+      line: 4,
+      choices: [
+        { code: 2339, text: 'Line 4: `n` is a number, which has no `length`.' },
+        { code: 7006, text: 'Line 4: `n` needs an annotation inside the arrow.' },
+        { code: 2345, text: 'Line 2: `filter` cannot take the predicate as is.' },
+      ],
+      explanation:
+        'The arrow is written where a `(n: number) => boolean` is expected, so TypeScript gives `n` the type `number` without any annotation (contextual typing). That is exactly why the mistake is caught: numbers have no `length`. Passing the predicate straight to `filter` is fine, because its type matches what `filter` wants.',
+    }),
     quiz({
       slug: 'quiz-callback-type',
       skills: ['higher-order-functions'],
@@ -1345,10 +1527,10 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       slug: 'quiz-void',
       prompt: 'What does a return type of `void` mean?',
       options: [
-        'The function returns `null`',
-        'The function is called for its side effects; its return value is not to be used',
-        'The function must contain no return statement at all',
-        'The function returns an empty string',
+        'The function returns `null` to signal it has no result',
+        'Nothing useful comes back; callers ignore the result',
+        'The function must contain no `return` statement at all',
+        'The function may return a value of any type it likes',
       ],
       answer: 1,
       explanation:
@@ -1360,9 +1542,9 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       difficulty: 2,
       options: [
         'function f(): never { return undefined; }',
-        "function fail(msg: string): never { throw new Error(msg); }",
-        'function g(): never { console.log("hi"); }',
-        'Any async function',
+        'function fail(m: string): never { throw Error(m); }',
+        'function g(): never { console.log("never"); }',
+        'async function h(): never { await stop(); }',
       ],
       answer: 1,
       explanation:
@@ -1372,10 +1554,10 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       slug: 'quiz-optional-param-order',
       prompt: 'Why is `function f(tag?: string, value: number)` rejected by the compiler?',
       options: [
-        'Optional parameters are not allowed in functions',
-        'A required parameter cannot follow an optional one — calls like f(5) would be ambiguous; put optional/defaulted parameters last',
-        '`tag` must have a default value instead',
-        'Parameter names must be alphabetical',
+        'Optional parameters are allowed only in arrow functions',
+        'A required parameter cannot follow an optional one',
+        '`tag` needs a default value, because `?` is not enough',
+        'An optional parameter cannot have a primitive type',
       ],
       answer: 1,
       explanation:
@@ -1385,10 +1567,10 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       slug: 'quiz-default-param',
       prompt: "In `function greet(name: string, greeting = 'Hello')`, what is the type of `greeting` and can callers omit it?",
       options: [
-        '`any`; it must always be passed',
-        "`string`, inferred from the default value; callers may omit it and get 'Hello'",
-        '`string | undefined`; omitting it passes undefined into the body',
-        "`'Hello'` only — no other value is accepted",
+        '`any`, and callers must always pass it',
+        '`string`, and callers may omit it',
+        '`string | undefined` inside the body, and it may be omitted',
+        "`'Hello'` only, so no other greeting is accepted",
       ],
       answer: 1,
       explanation:
@@ -1399,10 +1581,10 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
       prompt: 'Why is `callback: Function` considered the `any` of function types?',
       difficulty: 2,
       options: [
-        'It only accepts named functions, not arrows',
-        'It accepts any callable but checks neither argument types nor count nor return type — calls through it are effectively unchecked',
-        'It is deprecated syntax',
-        'It forces the callback to be synchronous',
+        'It accepts named functions only, never arrows',
+        'Calls through it check no arguments or result',
+        'It is deprecated syntax that strict mode rejects',
+        'It forces the callback to run synchronously',
       ],
       answer: 1,
       explanation:
@@ -1445,8 +1627,21 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
           slug: 'ts-apply-twice',
           skills: ['higher-order-functions'],
           fn: 'applyTwice',
-          prompt: 'Export `applyTwice(fn: (n: number) => number, n: number): number` that applies `fn` to `n`, then applies it again to the result.',
-          starter: 'export function applyTwice(fn: (n: number) => number, n: number): number {\n  // your code here\n}\n',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'Export `applyTwice(fn, n)` that applies `fn` to the number `n`, then applies it again to the result: `applyTwice((x) => x + 1, 5)` → `7`. The starter has no types: give `fn` a function type that takes a number and returns a number, and annotate `n` and the return. No `any`, no `Function`, no `as`.',
+          starter: 'export function applyTwice(fn, n) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: fn is (n: number) => number, n is a number, the result is a number
+            const params: Expect<Equal<Parameters<typeof mod.applyTwice>, [fn: (n: number) => number, n: number]>> = true;
+            const result: Expect<Equal<ReturnType<typeof mod.applyTwice>, number>> = true;
+            // test: a callback that returns a string does not compile
+            // @ts-expect-error
+            mod.applyTwice((x: number) => String(x), 5);
+            // test: inside the callback, x is inferred as a number
+            mod.applyTwice((x) => x.toFixed(0).length, 5);
+          `,
           sol: 'export function applyTwice(fn: (n: number) => number, n: number): number {\n  return fn(fn(n));\n}',
           tests: [
             { name: 'applies twice', code: 'assert.equal(mod.applyTwice((n) => n + 1, 5), 7);' },
@@ -1460,8 +1655,22 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
           reviewOf: 'ts-basics/type-annotations/functions-and-signatures/ts-filter-map-challenge',
           skills: ['higher-order-functions'],
           fn: 'countMatching',
-          prompt: 'Export `countMatching(nums: number[], predicate: (n: number) => boolean): number` counting how many elements satisfy the predicate.',
-          starter: 'export function countMatching(nums: number[], predicate: (n: number) => boolean): number {\n  // your code here\n}\n',
+          tier: 'core',
+          forbid: NO_ESCAPE,
+          prompt:
+            'Export `countMatching(nums, predicate)` counting how many numbers in the array satisfy the predicate: `countMatching([1, 2, 3, 4], (n) => n % 2 === 0)` → `2`. The starter has no types: type the array, the predicate (a number in, a boolean out) and the return. No `any`, no `Function`, no `as`.',
+          starter: 'export function countMatching(nums, predicate) {\n  // your code here\n}\n',
+          typeTests: code`
+            // test: takes number[] and a (n: number) => boolean predicate
+            const asDeclared: (nums: number[], predicate: (n: number) => boolean) => number = mod.countMatching;
+            const result: Expect<Equal<ReturnType<typeof mod.countMatching>, number>> = true;
+            const notAny: Expect<Equal<IsAny<Parameters<typeof mod.countMatching>[1]>, false>> = true;
+            // test: the predicate parameter is inferred as a number
+            mod.countMatching([1, 2], (n) => n.toFixed(1) === '1.0');
+            // test: an array of strings does not compile
+            // @ts-expect-error
+            mod.countMatching(['1', '2'], () => true);
+          `,
           sol: 'export function countMatching(nums: number[], predicate: (n: number) => boolean): number {\n  return nums.filter(predicate).length;\n}',
           tests: [
             { name: 'counts evens', code: 'assert.equal(mod.countMatching([1, 2, 3, 4], (n) => n % 2 === 0), 2);' },
@@ -1481,6 +1690,7 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
           tests: [
             { name: 'uppercases', code: "assert.deepStrictEqual(mod.transformAll(['a', 'b'], (s) => s.toUpperCase()), ['A', 'B']);" },
             { name: 'adds suffix', code: "assert.deepStrictEqual(mod.transformAll(['x'], (s) => s + '!'), ['x!']);" },
+            { name: 'returns a new array and leaves the input alone', code: "const words = Object.freeze(['a', 'b']); const out = mod.transformAll(words, (s) => s + s); assert.deepStrictEqual(out, ['aa', 'bb']); assert.notEqual(out, words); assert.deepStrictEqual(words, ['a', 'b']);" },
           ],
           hints: ['map takes the callback directly.'],
           why: 'This is `map` with the types written out loud — useful mostly as a reading exercise: the signature alone tells you everything the function can do. With both element types fixed to string, the callback can only be a string transformer.',
@@ -1622,6 +1832,9 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
           ],
           hints: p.hints,
           explanation: p.why,
+          tier: p.tier,
+          typeTests: p.typeTests,
+          forbid: p.forbid,
         })
     ),
     codeEx({
@@ -1722,8 +1935,5 @@ Two special return types: \`void\` means "returns nothing useful — don't use t
 
 export default module_('type-annotations', 'Type Annotations', [
   warmupLesson,
-  primitivesLesson,
-  interfacesLesson,
-  arraysLesson,
-  functionsLesson,
+  ...[primitivesLesson, interfacesLesson, arraysLesson, functionsLesson].map(withExplain),
 ]);

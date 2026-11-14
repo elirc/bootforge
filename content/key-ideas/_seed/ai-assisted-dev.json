@@ -1,0 +1,202 @@
+{
+  "course": "ai-assisted-dev",
+  "modules": {
+    "review-generated-diffs": [
+      {
+        "id": "ai-assisted-dev/review-generated-diffs/plausible-is-not-correct",
+        "idea": "Generated code is plausible by construction, so review it for the missing parts (ownership checks, pagination bounds, awaits, transactions) as well as for what is there.",
+        "why": "The 2026 workflow is reviewing more code than you write.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "read-node/crud-api",
+          "read-js/async-order",
+          "auth-flows/authorization"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/review-generated-diffs/seeded-bug-checklist",
+        "idea": "Check every generated CRUD diff against a short checklist: scoped queries, bound parameters, awaited promises, error paths, limits and tests.",
+        "why": "A checklist beats vibes when the code looks tidy.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "critique-design/review-lens",
+          "read-codebase/refactor-review"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/review-generated-diffs/reviewable-size",
+        "idea": "Keep generated changes small enough to review in full; split large generated diffs before review.",
+        "why": "Nobody reviews a 2,000-line diff properly.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "ship-it-concepts/git-history"
+        ]
+      }
+    ],
+    "task-briefs": [
+      {
+        "id": "ai-assisted-dev/task-briefs/brief-with-constraints-and-tests",
+        "idea": "A good task brief states the goal, the constraints (house conventions, files not to touch), the acceptance tests and the edge cases.",
+        "why": "Brief quality decides output quality.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "read-codebase/tests-and-features"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/task-briefs/give-context-and-examples",
+        "idea": "A brief includes the relevant files, one example of the house pattern and the exact error output; the assistant cannot see what you do not give it.",
+        "why": "Missing context produces plausible wrong code.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "read-codebase/tests-and-features"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/task-briefs/feed-back-failures",
+        "idea": "Iterate by feeding back the failing test output, not \"it does not work\".",
+        "why": "Precise failures get precise fixes.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "debugging-craft/debugging-loop"
+        ]
+      }
+    ],
+    "verify-with-tests": [
+      {
+        "id": "ai-assisted-dev/verify-with-tests/tests-first-then-generate",
+        "idea": "Write or pick the failing test before generating code, then check that the test fails for the right reason and that the generated code passes it without weakening it.",
+        "why": "Generated code that \"passes\" by editing the test is a real failure mode.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "project:task-api/tests",
+          "testing-quality"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/verify-with-tests/mutation-check-generated-tests",
+        "idea": "Generated tests must fail against a broken implementation; check them with planted bugs, as bf step 9 does.",
+        "why": "Generated tests often assert nothing useful.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "project:task-api/tests"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/verify-with-tests/run-before-trusting",
+        "idea": "Run generated code and its tests locally before trusting a \"this works\" claim.",
+        "why": "Assistants report success they did not verify.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "debugging-craft/debugging-loop"
+        ]
+      }
+    ],
+    "hallucinated-apis": [
+      {
+        "id": "ai-assisted-dev/hallucinated-apis/verify-apis-exist",
+        "idea": "Check that every library call, option and flag in generated code exists in the version you use, with the type checker, the docs or a quick run.",
+        "why": "Hallucinated options fail silently or at runtime.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "read-ts/types-as-docs",
+          "ship-it-concepts/packages-deps"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/hallucinated-apis/check-installed-version",
+        "idea": "Confirm the installed version (lockfile) before applying an API from a suggestion; APIs change across majors (React 18 vs 19, Express 4 vs 5).",
+        "why": "Version-mismatched advice is the commonest assistant error.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "read-node/handlers-workers",
+          "react-patterns/react-19-server"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/hallucinated-apis/verify-packages-exist",
+        "idea": "Verify that a suggested package exists and is the real one before installing (typosquats and invented names).",
+        "why": "Supply-chain risk.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "ship-it-concepts/packages-deps"
+        ]
+      }
+    ],
+    "security-and-delegation": [
+      {
+        "id": "ai-assisted-dev/security-and-delegation/security-review-generated-auth",
+        "idea": "Generated auth, session and upload code gets a security review against the same rules as hand-written code (hashing, cookies, scoping, SSRF).",
+        "why": "Assistants reproduce outdated security patterns (sha256 passwords).",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "auth-flows",
+          "security-architecture"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/security-and-delegation/what-not-to-delegate",
+        "idea": "Keep the judgment calls yourself (data model, auth boundaries, migrations on live data, irreversible operations) and delegate the mechanical work.",
+        "why": "Knowing the boundary is the senior skill.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "production-architecture/deploy-safety"
+        ]
+      },
+      {
+        "id": "ai-assisted-dev/security-and-delegation/no-secrets-in-prompts",
+        "idea": "Never paste secrets, customer data or production credentials into an assistant; redact first.",
+        "why": "Data-handling rules apply to AI tools.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [],
+        "exercises": [],
+        "laterCourses": [
+          "security-architecture/governance"
+        ]
+      }
+    ]
+  }
+}

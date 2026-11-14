@@ -49,7 +49,7 @@ The same thinking applies to sizes: a paginator over 10 items with 10 per page (
       slug: 'quiz-empty-input',
       title: 'The forgotten case',
       prompt: 'A teammate wrote maxOf(numbers) that loops over the array tracking the largest value seen. Which input is MOST likely to be unhandled?',
-      options: ['[5]', '[3, 9, 1]', '[] (the empty array)', '[-2, -7]'],
+      options: ['[5]', '[3, 9, 1]', '[]', '[-2, -7]'],
       answer: 2,
       skills: ['edge-cases', 'test-design'],
       hints: ['What is the largest value of no values?'],
@@ -402,15 +402,21 @@ Finding classes is a reading exercise: every branch, comparison, and early retur
       contract:
         'Candidate signature: clamp(n, min, max) with min <= max. Returns min when n < min, max when n > max, and n itself otherwise. Your boundary and class knowledge is the whole game here: probe both edges and the middle.',
       solution: code`
+        import { test } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate(5, 1, 10), 5);
-          assert.equal(candidate(0, 1, 10), 1);
-          assert.equal(candidate(11, 1, 10), 10);
-          assert.equal(candidate(1, 1, 10), 1);
-          assert.equal(candidate(10, 1, 10), 10);
-          assert.equal(candidate(-50, -10, -1), -10);
-          assert.equal(candidate(3, 3, 3), 3);
+        import { clamp } from './clamp.js';
+
+        const cases = [
+          ['inside the range: unchanged', [5, 1, 10], 5],
+          ['below the range: min', [0, 1, 10], 1],
+          ['above the range: max', [11, 1, 10], 10],
+          ['exactly min', [1, 1, 10], 1],
+          ['exactly max', [10, 1, 10], 10],
+          ['a negative range', [-50, -10, -1], -10],
+          ['a single-point range', [3, 3, 3], 3],
+        ];
+        for (const [name, args, expected] of cases) {
+          test(name, () => assert.equal(clamp(...args), expected));
         }
       `,
       candidates: [
@@ -438,17 +444,28 @@ Finding classes is a reading exercise: every branch, comparison, and early retur
       contract:
         "Candidate signature: shippingCost(kg). For a weight kg > 0: up to and including 1 kg costs 5; over 1 kg up to and including 5 kg costs 9; over 5 kg costs 15. A weight of 0 or less is invalid: the function throws a RangeError. Here the classes have different OUTPUTS and one class is a failure, so plan a probe for every class plus both sides of each cutoff, and check the invalid class with assert.throws.",
       solution: code`
+        import { describe, it } from 'node:test';
         import assert from 'node:assert/strict';
-        export function verify(candidate) {
-          assert.equal(candidate(0.5), 5);
-          assert.equal(candidate(1), 5);
-          assert.equal(candidate(1.5), 9);
-          assert.equal(candidate(5), 9);
-          assert.equal(candidate(5.5), 15);
-          assert.equal(candidate(40), 15);
-          assert.throws(() => candidate(0), RangeError);
-          assert.throws(() => candidate(-2), RangeError);
-        }
+        import { shippingCost } from './shippingCost.js';
+
+        describe('shippingCost', () => {
+          it('charges 5 up to and including 1 kg', () => {
+            assert.equal(shippingCost(0.5), 5);
+            assert.equal(shippingCost(1), 5);
+          });
+          it('charges 9 over 1 kg up to and including 5 kg', () => {
+            assert.equal(shippingCost(1.5), 9);
+            assert.equal(shippingCost(5), 9);
+          });
+          it('charges 15 over 5 kg', () => {
+            assert.equal(shippingCost(5.5), 15);
+            assert.equal(shippingCost(40), 15);
+          });
+          it('throws a RangeError for 0 or a negative weight', () => {
+            assert.throws(() => shippingCost(0), RangeError);
+            assert.throws(() => shippingCost(-2), RangeError);
+          });
+        });
       `,
       candidates: [
         ['accepts the if-chain implementation', "(kg) => { if (kg <= 0) throw new RangeError('weight must be positive'); if (kg <= 1) return 5; if (kg <= 5) return 9; return 15; }", true],
@@ -530,26 +547,26 @@ Name tests after the behavior, not the function: "total sums quantity times pric
       title: 'Five assertions, one test',
       prompt: 'A single test calls five unrelated functions and asserts on each. What is the practical problem?',
       options: [
-        'It runs measurably slower than five separate tests',
-        'The first failing assertion stops the test, hiding whether the other four behaviors work, and the test name cannot say what broke',
-        'Assertion libraries only allow one assert per test',
-        'Nothing — fewer test functions is always better',
+        'It runs slower, because node:test starts a new process for every assertion',
+        'One failure hides the other four results, and the name cannot say what broke',
+        'node:assert allows only one assertion per test and ignores the rest of them',
+        'Nothing: fewer test functions keep the runner output short and easy to scan',
       ],
       answer: 1,
       skills: ['test-design'],
       hints: ['What do you know when the runner prints this test name in red?'],
       explanation:
-        'Assertions throw, so the first failure aborts the remaining four checks — one red line might mean one bug or five. And a name covering five behaviors cannot tell you which one regressed. Multiple assertions about ONE behavior are fine; five behaviors want five tests.',
+        'Assertions throw, so the first failure aborts the remaining four checks — one red line might mean one bug or five. And a name covering five behaviors cannot tell you which one regressed. Multiple assertions about ONE behavior are fine; five behaviors want five tests. (node:test runs a whole file in one process, and an assertion library never ignores later asserts.)',
     }),
     quiz({
       slug: 'quiz-test-name',
       title: 'Name the behavior',
       prompt: 'Which test name will be most useful when it shows up red in CI output?',
       options: [
-        "'test1'",
-        "'cartTotal works'",
+        "'cartTotal handles all the cart cases'",
+        "'test cartTotal after the refactor'",
         "'returns 0 for an empty cart'",
-        "'cartTotal test (new)'",
+        "'cartTotal: regression test #4'",
       ],
       answer: 2,
       skills: ['test-design'],

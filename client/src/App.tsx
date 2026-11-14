@@ -90,10 +90,14 @@ export function Layout() {
     if (q.trim()) { setPaletteQuery(q); setPaletteOpen(true); }
   }, [pathname, search, navigate]);
 
-  // Course and lesson pages belong to "Path" (/courses). NavLink can't express that, so active state is computed by hand.
+  // Course and lesson pages belong to "Path" (/courses); the key-skills page (/skills) belongs to "Progress", which
+  // links it from its Skills tab (a seventh tab would crowd the phone tab bar). NavLink can't express that, so active
+  // state is computed by hand.
   const inCourse = /^\/(course|lesson)\//.test(pathname);
   const isActive = (to: string) =>
-    to === '/' ? pathname === '/' : to === '/courses' ? pathname === '/courses' || inCourse : pathname === to || pathname.startsWith(`${to}/`);
+    to === '/' ? pathname === '/' : to === '/courses' ? pathname === '/courses' || inCourse
+      : to === '/progress' ? pathname === '/progress' || pathname === '/skills' || pathname.startsWith('/skills/')
+        : pathname === to || pathname.startsWith(`${to}/`);
   const pct = stats ? Math.min(100, Math.round((stats.totalXp / stats.nextLevelXp) * 100)) : 0;
   const goal = stats?.dailyGoal ?? 0;
   const todayXp = stats?.todayXp ?? 0;

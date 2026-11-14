@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. Soft deletes need a default scope on every read and unique indexes that ignore deleted rows (partial index). [Soft deletes and query scopes](/lesson/data-access/transactions-lifecycle/soft-deletes-scopes)
+2. Check that every read path filters soft-deleted rows, and that restore and unique constraints still work. [Idempotent Writes & Soft Deletes](/lesson/read-node/crud-ops/idempotency)
+3. Every UPDATE and DELETE has a WHERE on the id (and owner), and you check the changed-row count or RETURNING to answer 404. [INSERT, UPDATE, DELETE, RETURNING](/lesson/sql-data/mutations-and-modeling/insert-update-delete)
+
 ## Goal
 
 Add delete, the forgiving way. A deleted task goes to a bin: it disappears from the API but stays in

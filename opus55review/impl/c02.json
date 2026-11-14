@@ -1,0 +1,59 @@
+{
+  "meta": {
+    "courses": {
+      "async-js": {
+        "summary": "Promises, async/await and the event loop, through to error handling, combinators, await pitfalls, retries and cancellation with AbortSignal.",
+        "outcomes": [
+          "Predict the run order of sync code, microtasks and timers",
+          "Write async/await code that propagates and recovers from errors",
+          "Run independent requests in parallel and report partial failures",
+          "Find floating promises, async callbacks in forEach or filter, and needlessly sequential awaits",
+          "Cancel work and enforce deadlines with AbortController, AbortSignal.timeout and AbortSignal.any"
+        ],
+        "prerequisites": ["functions-deep"]
+      },
+      "errors-modules": {
+        "summary": "Throwing, custom error classes, error causes, result objects, guards and ES modules, for code that fails loudly and safely. Dates and regex basics are short optional reference lessons.",
+        "outcomes": [
+          "Throw and catch deliberately, and decide where an error should be handled",
+          "Dispatch on custom error classes and stable codes instead of message text",
+          "Wrap errors at a boundary with `new Error(msg, { cause })` and act on the root cause",
+          "Choose between throwing and returning result objects for validation",
+          "Organize code into ES modules with a small public API, live bindings and dynamic import()"
+        ],
+        "prerequisites": ["async-js"]
+      }
+    },
+    "lessons": {
+      "async-js/foundations/the-event-loop": "After this lesson you can predict the order in which sync code, microtasks and timers run, and explain why.",
+      "async-js/foundations/callbacks-to-promises": "After this lesson you can create promises that resolve or reject and wrap callback and timer APIs in them.",
+      "async-js/foundations/promise-chaining": "After this lesson you can chain .then steps, transform values, and recover from errors as they travel down the chain.",
+      "async-js/foundations/async-await": "After this lesson you can rewrite promise chains with async/await and catch, rethrow or propagate async errors.",
+      "async-js/patterns/parallel-vs-sequential": "After this lesson you can choose parallel or sequential awaits and run independent fetches together with Promise.all.",
+      "async-js/patterns/error-handling-async": "After this lesson you can handle async failures with try/await, allSettled, fallbacks and partial success reports.",
+      "async-js/patterns/await-pitfalls": "After this lesson you can find and fix floating promises, async callbacks in forEach or filter, and accidentally sequential awaits.",
+      "async-js/patterns/combinators": "After this lesson you can choose between all, allSettled, race and any, and implement them yourself.",
+      "async-js/patterns/async-utilities": "After this lesson you can build delay, timeout, retry and mapSeries helpers for calls that are slow or flaky.",
+      "async-js/patterns/cancellation": "After this lesson you can cancel requests and enforce deadlines with AbortController, AbortSignal.timeout and AbortSignal.any, and make your own code cancellable.",
+      "errors-modules/errors/throwing-and-catching": "After this lesson you can throw on invalid input, catch errors where you can act on them, and use finally for cleanup.",
+      "errors-modules/errors/custom-errors": "After this lesson you can define custom error classes with stable codes and map them to responses in one place.",
+      "errors-modules/errors/error-causes": "After this lesson you can wrap errors at a boundary with { cause }, walk the cause chain, and decide by the root cause.",
+      "errors-modules/errors/validation-patterns": "After this lesson you can choose between throwing and returning result objects, and combine results to collect every error.",
+      "errors-modules/errors/defensive-coding": "After this lesson you can guard boundaries with assertions, allowlists and clamps, and choose fail-fast or a safe default per input.",
+      "errors-modules/modules-and-data/esm-imports-exports": "After this lesson you can split code into ES modules with a small public API, load modules with import(), and locate files with import.meta.url.",
+      "errors-modules/practice-lab/dates": "After this reference lesson you can format, compare and add to dates in UTC with an injected clock (course 22 goes deeper).",
+      "errors-modules/practice-lab/regex-basics": "After this reference lesson you can test, extract and replace text with anchored regular expressions (course 17 goes deeper)."
+    }
+  },
+  "metaRemove": {
+    "lessons": [
+      "async-js/foundations/await-pitfalls",
+      "async-js/foundations/promise-anatomy-2",
+      "errors-modules/modules-and-data/closures-for-encapsulation",
+      "errors-modules/modules-and-data/dates",
+      "errors-modules/modules-and-data/regex-basics"
+    ],
+    "why": "Stale wave-11 keys (await-pitfalls now lives in patterns; promise-anatomy-2 was dropped) and lessons that were cut or moved to errors-modules/practice-lab."
+  },
+  "guide": "### Explain-back items (c02 pattern)\n\nCourses 4 and 5 add one short `written` explain-back per core lesson from a per-course `explain.mjs` (`EXPLAIN[lessonId]` + `withExplain(lesson)`), marked `tier: 'core'`, difficulty 2, 2–3 rubric bullets and a 200–350 character model answer. Wrap the lesson where the module is assembled: `withExplain(lesson)`. The derived core then shrinks to keep the lesson at five items.\n\n### Optional reference lessons\n\nA non-drill lesson must have at least 3 core items, so a short \"reference\" lesson that should be entirely optional goes into the course's `practice-lab` module (see `05-errors-modules/reference.mjs`). The course page shows it under \"Extra practice\"."
+}

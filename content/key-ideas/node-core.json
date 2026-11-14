@@ -1,0 +1,343 @@
+{
+  "course": "node-core",
+  "modules": {
+    "runtime": [
+      {
+        "id": "node-core/runtime/validated-env-config",
+        "idea": "Read configuration from process.env once at start-up, parse and validate it (numbers, booleans, required keys) and fail fast.",
+        "why": "Misread env vars (\"false\" is truthy) cause production-only bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/runtime/process-and-env"
+        ],
+        "exercises": [
+          "node-core/runtime/process-and-env/require-env",
+          "node-core/runtime/process-and-env/load-config",
+          "node-core/runtime/process-and-env/output-config-load",
+          "node-core/runtime/process-and-env/explain-env-config",
+          "node-core/runtime/process-and-env/env-keys",
+          "node-core/runtime/process-and-env/env-string",
+          "node-core/runtime/process-and-env/env-int",
+          "node-core/runtime/process-and-env/env-bool"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/config-scripts/strict-config",
+          "express-api"
+        ],
+        "sig": "process\\.env|environment variable|\\benv var"
+      },
+      {
+        "id": "node-core/runtime/path-and-url-apis",
+        "idea": "Build file paths with node:path and parse URLs with new URL and URLSearchParams, never by string slicing.",
+        "why": "Hand-parsed paths and URLs break on Windows, encoding and edge cases, and open traversal holes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/runtime/paths-and-urls"
+        ],
+        "exercises": [
+          "node-core/runtime/paths-and-urls/query-to-record",
+          "node-core/runtime/paths-and-urls/parse-url-parts",
+          "node-core/runtime/paths-and-urls/output-posix-url",
+          "node-core/runtime/paths-and-urls/explain-url-parsing",
+          "node-core/runtime/paths-and-urls/host-of",
+          "node-core/runtime/paths-and-urls/port-of",
+          "node-core/runtime/paths-and-urls/path-of",
+          "node-core/runtime/paths-and-urls/path-segments"
+        ],
+        "laterCourses": [
+          "http-rest/rest-and-urls/urls-and-query-strings",
+          "dom-browser/network-routing/urls-routing"
+        ],
+        "sig": "path\\.join|path\\.resolve|new URL|URLSearchParams"
+      },
+      {
+        "id": "node-core/runtime/bytes-vs-text",
+        "idea": "Buffers hold bytes; name the encoding (utf8, base64, hex) at every conversion, and remember string length is not byte length.",
+        "why": "Upload limits, signatures and Basic auth all break on encoding mistakes.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "node-core/runtime/buffers-and-encoding"
+        ],
+        "exercises": [
+          "node-core/runtime/buffers-and-encoding/char-vs-bytes",
+          "node-core/runtime/buffers-and-encoding/basic-auth",
+          "node-core/runtime/buffers-and-encoding/quiz-byte-vs-char",
+          "node-core/runtime/buffers-and-encoding/output-encodings",
+          "node-core/runtime/buffers-and-encoding/explain-bytes-vs-chars",
+          "node-core/runtime/buffers-and-encoding/to-base64",
+          "node-core/runtime/buffers-and-encoding/from-base64",
+          "node-core/runtime/buffers-and-encoding/to-hex"
+        ],
+        "laterCourses": [
+          "files-streams"
+        ],
+        "sig": "Buffer|base64|byteLength|encoding"
+      },
+      {
+        "id": "node-core/runtime/emitter-sync-order",
+        "idea": "EventEmitter calls listeners synchronously in registration order; an unhandled error event throws; remove listeners you add.",
+        "why": "Listener leaks and unexpected sync execution are common Node bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/runtime/events"
+        ],
+        "exercises": [
+          "node-core/runtime/events/create-bus",
+          "node-core/runtime/events/bus-with-off",
+          "node-core/runtime/events/trace-emit-order",
+          "node-core/runtime/events/quiz-once-vs-on",
+          "node-core/runtime/events/output-emitter",
+          "node-core/runtime/events/explain-emit-sync",
+          "node-core/runtime/events/once-bus",
+          "node-core/runtime/events/any-bus",
+          "node-core/runtime/events/event-log-bus"
+        ],
+        "laterCourses": [
+          "background-jobs/live-updates/sse-streams",
+          "read-node/events-streams/emitters"
+        ],
+        "sig": "EventEmitter|emitter|\\.emit\\("
+      }
+    ],
+    "workbench": [
+      {
+        "id": "node-core/workbench/scripts-and-lockfile",
+        "idea": "package.json scripts are the project command interface; commit the lockfile and install with npm ci in CI.",
+        "why": "Unreproducible installs and \"works on my machine\" builds come from ignoring the lockfile.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "node-core/workbench/npm-and-scripts"
+        ],
+        "exercises": [
+          "node-core/workbench/npm-and-scripts/quiz-npm-ci",
+          "node-core/workbench/npm-and-scripts/match-npm-commands",
+          "node-core/workbench/npm-and-scripts/fill-scripts",
+          "node-core/workbench/npm-and-scripts/explain-lockfile"
+        ],
+        "laterCourses": [
+          "ship-it-concepts",
+          "engineering-practice/practice/projects"
+        ],
+        "sig": "npm ci|lockfile|package-lock|npm scripts?"
+      },
+      {
+        "id": "node-core/workbench/dev-loop",
+        "idea": "Keep local secrets in an uncommitted .env, use node --watch for reloads and --inspect with a debugger instead of print-spamming.",
+        "why": "A fast, honest debug loop is the biggest daily productivity lever.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "node-core/workbench/dev-loop"
+        ],
+        "exercises": [
+          "node-core/workbench/dev-loop/debug-order-total",
+          "node-core/workbench/dev-loop/quiz-env-file-precedence",
+          "node-core/workbench/dev-loop/output-env-strings-again",
+          "node-core/workbench/dev-loop/explain-env-file",
+          "node-core/workbench/dev-loop/quiz-inspect-brk"
+        ],
+        "laterCourses": [
+          "debugging-craft/debugging-loop/scientific-method"
+        ],
+        "sig": "--watch|--inspect|\\.env file|debugger"
+      },
+      {
+        "id": "node-core/workbench/node-test-basics",
+        "idea": "Write tests with node:test and node:assert/strict: one behaviour per test, deepStrictEqual for structures, run with node --test.",
+        "why": "Tests are how you prove a CRUD change works and keep it working.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/workbench/node-test"
+        ],
+        "exercises": [
+          "node-core/workbench/node-test/test-parse-port",
+          "node-core/workbench/node-test/test-read-json",
+          "node-core/workbench/node-test/quiz-test-discovery",
+          "node-core/workbench/node-test/explain-good-test",
+          "node-core/workbench/node-test/quiz-async-assert"
+        ],
+        "laterCourses": [
+          "testing-quality",
+          "engineering-practice/practice/testing"
+        ],
+        "sig": "node:test|node --test|deepStrictEqual"
+      },
+      {
+        "id": "node-core/workbench/git-snapshots-pointers",
+        "idea": "A commit is a snapshot with a parent; a branch is a movable pointer to a commit; commit small, focused changes after reading the diff.",
+        "why": "Clean history and small commits make review, bisect and revert possible.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "node-core/workbench/git-basics"
+        ],
+        "exercises": [
+          "node-core/workbench/git-basics/quiz-staging-area",
+          "node-core/workbench/git-basics/match-git-commands",
+          "node-core/workbench/git-basics/branch-pushed-secret",
+          "node-core/workbench/git-basics/explain-staging",
+          "node-core/workbench/git-basics/quiz-gitignore-tracked"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/git-model",
+          "engineering-practice/practice/reviews"
+        ],
+        "sig": "\\bgit\\b|\\bcommit(s|ted)?\\b|\\bbranch(es)?\\b"
+      }
+    ],
+    "node-patterns": [
+      {
+        "id": "node-core/node-patterns/hash-ids-passwords",
+        "idea": "SHA-256 is for fingerprints, cache keys and integrity checks; use randomUUID for ids and a slow KDF (scrypt) for passwords.",
+        "why": "Fast hashes for passwords and guessable ids are real security findings.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/node-patterns/crypto-and-ids"
+        ],
+        "exercises": [
+          "node-core/node-patterns/crypto-and-ids/cache-key",
+          "node-core/node-patterns/crypto-and-ids/make-token",
+          "node-core/node-patterns/crypto-and-ids/quiz-deterministic",
+          "node-core/node-patterns/crypto-and-ids/output-sha256",
+          "node-core/node-patterns/crypto-and-ids/explain-which-crypto",
+          "node-core/node-patterns/crypto-and-ids/sha256-hex",
+          "node-core/node-patterns/crypto-and-ids/short-hash",
+          "node-core/node-patterns/crypto-and-ids/hash-pair"
+        ],
+        "laterCourses": [
+          "auth-flows/account-tokens/email-verification",
+          "auth-flows/password-storage/scrypt-basics"
+        ],
+        "sig": "sha-?256|createHash|randomUUID|scrypt"
+      },
+      {
+        "id": "node-core/node-patterns/config-layers",
+        "idea": "Load config in layers (defaults, then file, then env) with a deep merge for nested keys, parse JSON safely, and fail startup on broken input.",
+        "why": "A shallow merge silently drops nested defaults, and a config error found at startup is cheap; found in production it is an incident.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/node-patterns/json-config"
+        ],
+        "exercises": [
+          "node-core/node-patterns/json-config/parse-json-safe",
+          "node-core/node-patterns/json-config/coerce-config-types",
+          "node-core/node-patterns/json-config/quiz-parse-throws",
+          "node-core/node-patterns/json-config/output-json-roundtrip",
+          "node-core/node-patterns/json-config/quiz-shallow-merge",
+          "node-core/node-patterns/json-config/merge-config",
+          "node-core/node-patterns/json-config/layer-configs",
+          "node-core/node-patterns/json-config/explain-config-layers"
+        ],
+        "laterCourses": [
+          "express-api"
+        ],
+        "sig": "config (layer|merge)|deep ?merge|layered config"
+      },
+      {
+        "id": "node-core/node-patterns/atomic-file-write",
+        "idea": "Write a file atomically: write to a temp file in the same folder, then rename over the target, so a crash never leaves half a file.",
+        "why": "Corrupted JSON stores and config files after a crash are avoidable.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/node-patterns/files-and-json"
+        ],
+        "exercises": [
+          "node-core/node-patterns/files-and-json/write-json-atomic",
+          "node-core/node-patterns/files-and-json/read-json",
+          "node-core/node-patterns/files-and-json/review-task-store",
+          "node-core/node-patterns/files-and-json/quiz-atomic-rename",
+          "node-core/node-patterns/files-and-json/output-enoent",
+          "node-core/node-patterns/files-and-json/explain-atomic-write",
+          "node-core/node-patterns/files-and-json/json-store",
+          "node-core/node-patterns/files-and-json/store-queue-challenge",
+          "node-core/node-patterns/files-and-json/quiz-temp-same-dir"
+        ],
+        "laterCourses": [
+          "files-streams",
+          "engineering-practice/practice/migrations"
+        ],
+        "sig": "atomic(ally)? (write|rename)|write.{0,30}rename|temp file"
+      },
+      {
+        "id": "node-core/node-patterns/stream-pipeline",
+        "idea": "Process large data as streams joined with stream.pipeline, which forwards errors and respects backpressure.",
+        "why": "Loading whole files or exports into memory takes servers down.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/node-patterns/streams-concepts"
+        ],
+        "exercises": [
+          "node-core/node-patterns/streams-concepts/count-lines",
+          "node-core/node-patterns/streams-concepts/filter-log",
+          "node-core/node-patterns/streams-concepts/quiz-why-streams",
+          "node-core/node-patterns/streams-concepts/explain-pipeline",
+          "node-core/node-patterns/streams-concepts/split-lines-transform",
+          "node-core/node-patterns/streams-concepts/last-n-chars",
+          "node-core/node-patterns/streams-concepts/chunk-stats",
+          "node-core/node-patterns/streams-concepts/buffered-writer"
+        ],
+        "laterCourses": [
+          "files-streams/streams-backpressure/backpressure",
+          "system-design-fundamentals/async-queues/queues-backpressure"
+        ],
+        "sig": "stream|backpressure|pipeline\\("
+      },
+      {
+        "id": "node-core/node-patterns/raw-http-handler",
+        "idea": "Under Express is http.createServer: a handler reads method, URL and headers and must set status and headers and end the response exactly once.",
+        "why": "Knowing the raw layer explains Express behaviour, headers-already-sent errors and hung requests.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/node-patterns/http-server"
+        ],
+        "exercises": [
+          "node-core/node-patterns/http-server/health-server",
+          "node-core/node-patterns/http-server/todo-server",
+          "node-core/node-patterns/http-server/quiz-req-url",
+          "node-core/node-patterns/http-server/explain-what-express-adds",
+          "node-core/node-patterns/http-server/body-limit-challenge",
+          "node-core/node-patterns/http-server/quiz-no-end"
+        ],
+        "laterCourses": [
+          "express-api/handlers/handler-basics",
+          "http-rest/http/requests-and-responses"
+        ],
+        "sig": "createServer|res\\.end|writeHead|headers already sent"
+      },
+      {
+        "id": "node-core/node-patterns/graceful-shutdown",
+        "idea": "On SIGTERM stop accepting connections, let in-flight requests finish, close resources, then exit.",
+        "why": "Deploys that kill requests mid-write cause user-visible errors and partial data.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "node-core/node-patterns/graceful-shutdown"
+        ],
+        "exercises": [
+          "node-core/node-patterns/graceful-shutdown/shutdown-handler",
+          "node-core/node-patterns/graceful-shutdown/drain-in-flight",
+          "node-core/node-patterns/graceful-shutdown/quiz-sigterm",
+          "node-core/node-patterns/graceful-shutdown/output-shutdown-order",
+          "node-core/node-patterns/graceful-shutdown/explain-graceful-shutdown",
+          "node-core/node-patterns/graceful-shutdown/quiz-server-close"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/deploys-ops/graceful-shutdown",
+          "background-jobs/queues-workers/worker-loop"
+        ],
+        "sig": "SIGTERM|graceful shutdown|drain"
+      }
+    ]
+  }
+}

@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx } from './_shared.mjs';
 
 export default lesson(
   'children-and-composition',
   'Children, Slots, and Render Props',
   `
-${TS_CONVENTION}
-
 ## Components that hold other components
 
 Three composition styles cover almost everything:
@@ -427,86 +425,6 @@ interface ListProps<T> {
     ...variants(
       [
         {
-          slug: 'figure-slots',
-          fn: 'Figure',
-          iface: 'interface FigureProps { image: Element; caption?: string }',
-          desc: "returns `{ type: 'figure', props: {}, children }`: the image element, plus `{ type: 'figcaption', props: {}, children: [caption] }` ONLY when caption is provided and non-empty.",
-          cases: [
-            {
-              args: [{ image: { type: 'img', props: { src: 'a.png' }, children: [] }, caption: 'A' }],
-              expect: {
-                type: 'figure',
-                props: {},
-                children: [
-                  { type: 'img', props: { src: 'a.png' }, children: [] },
-                  { type: 'figcaption', props: {}, children: ['A'] },
-                ],
-              },
-            },
-            {
-              args: [{ image: { type: 'img', props: { src: 'b.png' }, children: [] } }],
-              expect: { type: 'figure', props: {}, children: [{ type: 'img', props: { src: 'b.png' }, children: [] }] },
-            },
-            {
-              args: [{ image: { type: 'img', props: { src: 'c.png' }, children: [] }, caption: '' }],
-              expect: { type: 'figure', props: {}, children: [{ type: 'img', props: { src: 'c.png' }, children: [] }] },
-            },
-          ],
-          sol: code`
-            interface Element { type: string; props: object; children: (Element | string)[] }
-
-            interface FigureProps { image: Element; caption?: string }
-
-            export function Figure({ image, caption }: FigureProps) {
-              const children: Element[] = [image];
-              if (caption) {
-                children.push({ type: 'figcaption', props: {}, children: [caption] });
-              }
-              return { type: 'figure', props: {}, children };
-            }
-          `,
-          hint: 'Truthiness is RIGHT here: both undefined and "" mean "no caption".',
-          why: 'Contrast with Chip’s count: for optional STRINGS, empty usually means absent, so plain truthiness is the correct check — a reminder that the undefined-vs-falsy decision is per-type, not a reflex.',
-        },
-        {
-          slug: 'definition-list',
-          fn: 'DefinitionList',
-          iface: 'interface DefinitionListProps { entries: Array<{ term: string; def: string }> }',
-          desc: "returns `{ type: 'dl', props: {}, children }` where each entry contributes TWO consecutive children: `{ type: 'dt', props: {}, children: [term] }` then `{ type: 'dd', props: {}, children: [def] }`.",
-          cases: [
-            {
-              args: [{ entries: [{ term: 'CPU', def: 'brain' }, { term: 'RAM', def: 'memory' }] }],
-              expect: {
-                type: 'dl',
-                props: {},
-                children: [
-                  { type: 'dt', props: {}, children: ['CPU'] },
-                  { type: 'dd', props: {}, children: ['brain'] },
-                  { type: 'dt', props: {}, children: ['RAM'] },
-                  { type: 'dd', props: {}, children: ['memory'] },
-                ],
-              },
-            },
-            { args: [{ entries: [] }], expect: { type: 'dl', props: {}, children: [] } },
-          ],
-          sol: code`
-            interface DefinitionListProps { entries: Array<{ term: string; def: string }> }
-
-            export function DefinitionList({ entries }: DefinitionListProps) {
-              return {
-                type: 'dl',
-                props: {},
-                children: entries.flatMap((e) => [
-                  { type: 'dt', props: {}, children: [e.term] },
-                  { type: 'dd', props: {}, children: [e.def] },
-                ]),
-              };
-            }
-          `,
-          hint: 'One entry → two elements: flatMap (or a loop pushing twice).',
-          why: 'When one datum produces MULTIPLE children, `flatMap` is the tool: map would nest arrays. The flat dt/dd sequence is also how the real `<dl>` element works — structure encoded by order, not nesting.',
-        },
-        {
           slug: 'breadcrumbs-elements',
           fn: 'Breadcrumbs',
           iface: 'interface BreadcrumbsProps { parts: string[] }',
@@ -567,45 +485,6 @@ interface ListProps<T> {
     ...variants(
       [
         {
-          slug: 'media-object',
-          fn: 'MediaObject',
-          iface: 'interface MediaObjectProps { media: Element; body: Element; align?: "left" | "right" }',
-          desc: "(align defaults to 'left') returns `{ type: 'div', props: { className: 'media media-' + align }, children }` where children is `[media, body]` for left and `[body, media]` for right.",
-          cases: [
-            {
-              args: [{ media: { type: 'img', props: {}, children: [] }, body: { type: 'p', props: {}, children: ['x'] } }],
-              expect: {
-                type: 'div',
-                props: { className: 'media media-left' },
-                children: [{ type: 'img', props: {}, children: [] }, { type: 'p', props: {}, children: ['x'] }],
-              },
-            },
-            {
-              args: [{ media: { type: 'img', props: {}, children: [] }, body: { type: 'p', props: {}, children: ['x'] }, align: 'right' }],
-              expect: {
-                type: 'div',
-                props: { className: 'media media-right' },
-                children: [{ type: 'p', props: {}, children: ['x'] }, { type: 'img', props: {}, children: [] }],
-              },
-            },
-          ],
-          sol: code`
-            interface Element { type: string; props: object; children: (Element | string)[] }
-
-            interface MediaObjectProps { media: Element; body: Element; align?: 'left' | 'right' }
-
-            export function MediaObject({ media, body, align = 'left' }: MediaObjectProps) {
-              return {
-                type: 'div',
-                props: { className: 'media media-' + align },
-                children: align === 'right' ? [body, media] : [media, body],
-              };
-            }
-          `,
-          hint: 'A ternary picks the children ORDER; the className carries the variant too.',
-          why: 'Slot order driven by a union prop: the component owns layout decisions (which side), the caller owns content. The avatar-next-to-text "media object" is one of the oldest named patterns in CSS — here typed.',
-        },
-        {
           slug: 'empty-state',
           fn: 'ListOrEmpty',
           iface: 'interface ListOrEmptyProps { items: Element[]; empty: Element }',
@@ -634,33 +513,6 @@ interface ListProps<T> {
           `,
           hint: 'An early return for the empty branch keeps both trees flat and readable.',
           why: 'Empty states are first-class UI, not an afterthought — and the EMPTY content arrives as a slot, so each screen writes its own ("No invoices yet" + CTA) while the branching logic is shared. Components may return entirely different trees per branch.',
-        },
-        {
-          slug: 'stack-spacing',
-          fn: 'Stack',
-          iface: "interface StackProps { children: Element[]; gap?: 'sm' | 'md' | 'lg' }",
-          desc: "(gap defaults to 'md') returns `{ type: 'div', props: { className: 'stack gap-' + gap }, children }` — children passed through untouched.",
-          cases: [
-            {
-              args: [{ children: [{ type: 'p', props: {}, children: ['a'] }] }],
-              expect: { type: 'div', props: { className: 'stack gap-md' }, children: [{ type: 'p', props: {}, children: ['a'] }] },
-            },
-            {
-              args: [{ children: [], gap: 'lg' }],
-              expect: { type: 'div', props: { className: 'stack gap-lg' }, children: [] },
-            },
-          ],
-          sol: code`
-            interface Element { type: string; props: object; children: (Element | string)[] }
-
-            interface StackProps { children: Element[]; gap?: 'sm' | 'md' | 'lg' }
-
-            export function Stack({ children, gap = 'md' }: StackProps) {
-              return { type: 'div', props: { className: 'stack gap-' + gap }, children };
-            }
-          `,
-          hint: 'One wrapper div; the gap union becomes a class suffix.',
-          why: 'Layout primitives (Stack, Inline, Grid) are the thinnest useful components: a typed gap scale + pass-through children. Design systems are built from dozens of these one-liners precisely BECAUSE the union type pins spacing to the approved scale.',
         },
       ],
       (p) =>
@@ -741,55 +593,6 @@ interface ListProps<T> {
       hints: ['map each child into a new wrapper literal containing it.'],
       explanation:
         'This is what a List does to its children internally (`li` around each) and what layout primitives like Stack do with spacing wrappers. New wrappers, same inner references — structure is added, content identity preserved.',
-    }),
-    tsFnEx({
-      slug: 'count-text-children',
-      title: 'Inspect mixed children',
-      prompt: code`
-        Export \`childStats(children: (Element | string)[])\` returning \`{ textNodes: number; elements: number; totalTextLength: number }\`
-        — strings count as textNodes (their lengths summed); objects count as elements (no recursion — top level only).
-      `,
-      fn: 'childStats',
-      cases: [
-        {
-          args: [[ 'hi', { type: 'b', props: {}, children: [] }, 'yo!' ]],
-          expect: { textNodes: 2, elements: 1, totalTextLength: 5 },
-        },
-        { args: [[]], expect: { textNodes: 0, elements: 0, totalTextLength: 0 } },
-        {
-          args: [[{ type: 'i', props: {}, children: [] }, { type: 'u', props: {}, children: [] }]],
-          expect: { textNodes: 0, elements: 2, totalTextLength: 0 },
-        },
-      ],
-      difficulty: 2,
-      starter: code`
-        interface Element { type: string; props: object; children: unknown[] }
-
-        export function childStats(children: (Element | string)[]) {
-          // your code here
-        }
-      `,
-      solution: code`
-        interface Element { type: string; props: object; children: unknown[] }
-
-        export function childStats(children: (Element | string)[]) {
-          let textNodes = 0;
-          let elements = 0;
-          let totalTextLength = 0;
-          for (const child of children) {
-            if (typeof child === 'string') {
-              textNodes++;
-              totalTextLength += child.length;
-            } else {
-              elements++;
-            }
-          }
-          return { textNodes, elements, totalTextLength };
-        }
-      `,
-      hints: ["typeof child === 'string' is the discriminator for the union."],
-      explanation:
-        '`typeof` narrowing on a union of string | object: inside the if, TypeScript knows `child.length` is a string length; in the else, that it is an element. The same narrowing you used for discriminated unions, driven by a typeof check instead of a tag field.',
     }),
     tsCodeEx({
       slug: 'tabs-challenge',

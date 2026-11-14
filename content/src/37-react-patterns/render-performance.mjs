@@ -32,6 +32,12 @@ function Parent(hooks, props) {
 
 Passing (1) and (2) to a memoized \`MemoList\` would defeat the memo on every render. Passing (3) and (4) lets it skip work whenever only unrelated state changes.
 
+In real React the same code reads \`useState\`, \`useMemo\` and \`useCallback\` from \`'react'\`; this lesson's extra drills use the course's plain-JS runtime, and its core exercise uses real React 18 with \`memo\` and a render probe.
+
+### The React Compiler does this for you (mostly)
+
+The **React Compiler** (stable since late 2025, enabled as a Babel/SWC plugin) rewrites components and hooks at build time so that values, callbacks and JSX are cached and only recomputed when their inputs change, which is the work of (3) and (4) above, inserted automatically and more finely than people write it by hand. With it on, most hand-written \`useMemo\`, \`useCallback\` and \`memo\` become unnecessary. It does not change the underlying rule: React still compares by reference, which is why you need to understand this lesson to read what the compiler did, to work in codebases without it, and to see when it gives up (next lesson). The grader here runs React 18 without the compiler, so you write the memoization yourself.
+
 ### What is stable for free
 
 Primitives (strings, numbers, booleans) compare by value. State setters and \`dispatch\` from \`useReducer\` keep their identity. A \`useRef\` object is the same box forever. Module-level constants never change.
@@ -63,10 +69,10 @@ Primitives (strings, numbers, booleans) compare by value. State setters and \`di
     slug: 'quiz-inline-callback',
     prompt: '`Row` is wrapped in `memo`. A parent renders `el(Row, { item, onDelete: () => remove(item.id) })` for each item. The parent re-renders because a search box changed. Which rows re-render?',
     options: [
-      'All of them, because `onDelete` is a new function for every row on every render',
-      'None, because `item` did not change',
-      'Only the first row',
-      'Only rows whose item changed',
+      'All of them',
+      'None of them, since every `item` object is unchanged',
+      'Only the first row, which React compares before the others',
+      'Only rows whose `item` changed since the previous render',
     ],
     answer: 0,
     hints: ['How does memo compare the `onDelete` prop?'],
@@ -78,9 +84,9 @@ Primitives (strings, numbers, booleans) compare by value. State setters and \`di
     prompt: 'A `TodoList` renders 200 memoized `TodoRow`s, each with `onToggle={() => toggle(todo.id)}`. Typing in a filter box re-renders `TodoList`.',
     steps: [
       { text: 'Each keystroke re-renders `TodoList`, which builds 200 new arrow functions. Every `TodoRow` gets a new `onToggle`.',
-        question: 'How many rows re-render per keystroke?', options: ['0', '200', '1'], answer: 1 },
+        question: 'How many rows re-render per keystroke?', options: ['0, since the rows are memoized', '200', '1, only the first row'], answer: 1 },
       { text: 'All 200 re-render, because a new function always fails `Object.is`. First idea: wrap the inline arrow in `useCallback` inside the `map`.',
-        question: 'Can you call `useCallback` inside `todos.map(...)`?', options: ['Yes, any number of times', 'No, the number of calls would change with the list length, breaking hook order'], answer: 1 },
+        question: 'Can you call `useCallback` inside `todos.map(...)`?', options: ['Yes, any number of times', 'No: the call count would change with the list', 'Only if every row in the list has a stable `key` prop'], answer: 1 },
       { text: 'Hooks cannot run in a loop whose length changes. Instead, create one stable handler that takes the id: `const onToggle = useCallback((id) => toggle(id), [toggle]);` and pass `onToggle` plus `id` to each row. The row calls `props.onToggle(props.id)`.',
         question: 'After this change, how many rows re-render per keystroke if no todo changed?', options: ['200', '0', '1'], answer: 1 },
       { text: 'Zero rows re-render: every row gets the same `onToggle` reference and the same `todo` object. Toggling one todo creates one new `todo` object, so exactly one row re-renders. Move per-item data into props and keep functions shared.' },
@@ -387,7 +393,7 @@ assert.deepStrictEqual(r.map((x) => x.wasted), [true, false]);`],
 
 // ---------------------------------------------------------------- Lesson 2
 
-const memoRules = lesson('memo-rules', 'Memo, Keys, and Render Cost', `
+const memoRules = lesson('memo-rules', 'Memo, Keys, and the React Compiler', `
 ## How a render spreads
 
 When a component's state changes, React re-renders **that component and, by default, everything it renders**, all the way down. Props do not need to change for a child to re-render; being rendered by a parent that re-rendered is enough. Most of the time this is fine, because rendering is just calling functions.
@@ -415,6 +421,16 @@ Two things still get through a memo: the component's **own** state changes, and 
 
 When a list re-renders, React matches old and new children by \`key\`. A child with the same key keeps its state and its DOM; a new key creates a fresh component. Using the array index as a key ties state to a **position**, so reordering or inserting moves state onto the wrong item.
 
+### Why the compiler memoizes, and when it bails out
+
+The React Compiler inserts the equivalent of \`memo\`, \`useMemo\` and \`useCallback\` because, as above, re-renders spread to children and anything rebuilt during render looks "changed". It can only do that safely for components that follow the **Rules of React**: rendering is pure (same props and state, same output), props and state are never mutated, and hooks are called unconditionally. When it finds code that breaks them, it **skips that component** and leaves it un-optimized rather than risk changing behaviour. Typical bail-outs:
+
+- mutating a prop, state, or a value created in an earlier render during render (\`props.items.sort()\`, \`list.push(x)\` on state);
+- reading or writing \`ref.current\` during render;
+- side effects in the render body (writing to a module variable, \`document.title = ...\`).
+
+The ESLint rules in \`eslint-plugin-react-hooks\` report these, React DevTools marks optimized components with a "Memo ✨" badge, and a \`'use no memo'\` directive opts one component out while you fix it. What the compiler **cannot** decide for you: keys, how context values are split, where state lives, and whether a list of 10,000 rows should be virtualized.
+
 ### Do less work
 
 - Keep state close to where it is used, so fewer components re-render.
@@ -436,14 +452,28 @@ When a list re-renders, React matches old and new children by \`key\`. A child w
     slug: 'quiz-children-memo',
     prompt: '`Panel` is wrapped in `memo`. Its parent renders `el(Panel, { title: "Stats" }, [el(Chart, { data })])` on every render. When the parent re-renders with the same `data`, does `Panel` skip?',
     options: [
-      'No, the `children` array is a new array of new elements every render, so the props are not shallow-equal',
-      'Yes, because `title` is the same string',
-      'Yes, memo ignores children',
-      'Only if `Chart` is also memoized',
+      'No: `children` is a new prop value each time',
+      'Yes, because the `title` prop is the same string as before',
+      'Yes, because `memo` leaves `children` out of the props comparison',
+      'Only when `Chart` itself is also wrapped in `memo` by its author',
     ],
     answer: 0,
     hints: ['`children` is just another prop.'],
     explanation: 'Children are passed as a prop, and the parent creates new element objects for them on every render. The shallow comparison sees a different `children` reference and re-renders `Panel`. Memoizing the children elements or restructuring the tree is needed for the memo to help.',
+  }),
+  quiz({
+    slug: 'quiz-compiler-bailout',
+    prompt: 'A codebase turns on the React Compiler. Which of these components does the compiler **skip**, leaving it un-optimized?',
+    options: [
+      'One that calls `props.items.sort()` during render',
+      'One that passes an inline arrow as `onClick` to a child',
+      'One that builds a `style` object literal on every render',
+      'One that maps a list to rows, each with a stable `key`',
+    ],
+    answer: 0,
+    hints: ['Which one breaks a Rule of React rather than just creating new values?'],
+    explanation: '`sort()` mutates the props array in place during render, which breaks the rule that rendering is pure, so the compiler bails out on that component rather than risk caching a mutated value. Inline arrows and object literals are exactly what it memoizes automatically, and a keyed list is ordinary code. Fix it with `[...props.items].sort()` (or `toSorted()`).',
+    skills: ['memoization'],
   }),
   stepsEx({
     slug: 'worked-index-keys',
@@ -451,11 +481,11 @@ When a list re-renders, React matches old and new children by \`key\`. A child w
     prompt: 'A list renders three editable rows for `["Milk", "Eggs", "Tea"]` with `key = index`. The user types "2 cartons" into the Milk row\'s note field (local state in that row). Then a new item "Bread" is added at the **top**.',
     steps: [
       { text: 'Before the insert, keys are 0, 1, 2 for Milk, Eggs, Tea. The row with key 0 holds the note "2 cartons".',
-        question: 'After inserting Bread at the top, which item has key 0?', options: ['Milk', 'Bread', 'Tea'], answer: 1 },
+        question: 'After inserting Bread at the top, which item has key 0?', options: ['Milk', 'Bread', 'None of them'], answer: 1 },
       { text: 'The new order is Bread, Milk, Eggs, Tea with keys 0, 1, 2, 3. React matches by key, so the component with key 0, the one holding the note, is reused for Bread.',
         question: 'Which item now shows "2 cartons"?', options: ['Milk', 'Bread', 'None'], answer: 1 },
       { text: 'Bread shows the note, because the state stayed with key 0. Key 3 is new, so Tea gets a fresh row, and Milk gets the Eggs row\'s state. Now use `key = item.id` instead.',
-        question: 'With id keys, which item shows "2 cartons" after the insert?', options: ['Bread', 'Milk'], answer: 1 },
+        question: 'With id keys, which item shows "2 cartons" after the insert?', options: ['Bread', 'Milk', 'Tea'], answer: 1 },
       { text: 'Milk keeps its note: React matches its old and new row by the same id, and Bread gets a brand-new row. Keys must identify the **item**, not its position, whenever the list can be reordered, filtered, or inserted into.' },
     ],
     hints: ['React matches old and new children by key, nothing else.'],
@@ -491,7 +521,7 @@ When a list re-renders, React matches old and new children by \`key\`. A child w
       [[{ id: 'App', children: [{ id: 'A', memo: true, children: [{ id: 'B', children: [] }] }] }, 'App'], ['App']],
     ],
     hints: ['Recurse with a flag that says whether the parent rendered.', 'A non-rendering node still needs its children visited, because the start node might be below it.'],
-    why: 'Renders flow down from the component whose state changed. A plain child follows its parent, and a memoized child with unchanged props cuts the flow for its whole subtree. Ancestors of the start node never re-render.',
+    why: 'This is why the React Compiler memoizes at all: without it, renders flow down from the component whose state changed. A plain child follows its parent, and a memoized child with unchanged props cuts the flow for its whole subtree. Ancestors of the start node never re-render.',
     skills: ['react-rendering', 'recursion'],
     reviewOf: `${C}/memo-rules/simulate-context-renders`,
   }),
@@ -546,7 +576,7 @@ Empty({}); Empty({});
 assert.equal(renders, 1);`],
     ],
     hints: ['Use a separate `hasPrev` flag; the output itself may be `undefined` or `null`.', 'Write a small `shallowEqual` as the default comparison.'],
-    why: 'Memo is a one-entry cache keyed on props. A separate "has rendered" flag matters because a component may legitimately return `null` or `undefined`, and that output must be reusable too.',
+    why: 'This is the cache the React Compiler inserts around a component for you: memo is a one-entry cache keyed on props, so knowing its rule tells you when the compiled cache hits and why a prop rebuilt every render defeats it. A separate "has rendered" flag matters because a component may legitimately return `null` or `undefined`, and that output must be reusable too.',
     skills: ['memoization', 'closures'],
   }),
   parsonsEx({
@@ -718,14 +748,6 @@ assert.deepStrictEqual(renders, [5, 6], 'the batch depth must be back to 0');`],
     explanation: 'A parent builds a brand-new props object on every render, so `lastProps === props` on line 5 is never true. The check must compare the props shallowly, key by key: `shallowEqual(lastProps, props)`.',
     skills: ['debugging', 'memoization'],
   }),
-  fillEx({
-    slug: 'fill-render-vocab', title: 'Render performance vocabulary', mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'memo compares the old and new props with a ___ comparison. A list item key should be stable and ___ among its siblings. Rendering only the rows inside the viewport is called ___. Combining several state updates from one event into one render is called ___.',
-    blanks: [['shallow'], ['unique'], ['virtualization', 'virtualisation', 'windowing'], ['batching']],
-    hints: ['These terms all appear in this module\'s lessons.'],
-    explanation: 'memo uses a shallow, per-key `Object.is` comparison. Keys must be stable and unique among siblings so React can match children. Virtualization (also called windowing) renders only what is visible, and batching merges updates from one event into a single render.',
-  }),
   tested({
     slug: 'simulate-context-renders', title: 'Challenge: memo, state, and context together', difficulty: 3,
     prompt: [
@@ -777,4 +799,4 @@ assert.deepStrictEqual(renders, [5, 6], 'the batch depth must be back to 0');`],
   }),
 ]);
 
-export default module_('render-performance', 'Render Performance', [equality, memoRules]);
+export default module_('render-performance', 'Render Performance and the React Compiler', [equality, memoRules]);

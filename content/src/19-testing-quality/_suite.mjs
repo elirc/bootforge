@@ -1,14 +1,14 @@
-import { codeEx } from '../_lib.mjs';
+import { testEx } from '../_testing.mjs';
 
 /**
- * Test-writing exercise: the learner exports verify(candidate) and the grader
- * runs that suite against several correct implementations (verify must return
- * normally) and several defective ones (verify must throw an AssertionError
- * raised by the learner's own assertions). A suite that merely exists, or that
- * always throws, can never pass: correct candidates force acceptance and
- * defective candidates force rejection.
+ * Test-writing exercise from a contract (wave 15: real node:test). The learner writes a `node:test` file that
+ * imports the function from `./<fn>.js`; the grader runs it against every correct implementation (all tests
+ * must pass) and every defective one (at least one test must fail). The learner sees the contract, not the code:
+ * this is black-box testing from a spec. Built on testEx (content/src/_testing.mjs).
  *
- * candidates: [name, sourceString, isCorrect][]
+ * candidates: [name, arrowSourceString, isCorrect][]; the first correct one is the implementation, the other
+ * correct ones are `alsoCorrect`, and each defective one is a named bug ("detects X" is shown as "catches: X").
+ * `solution` is a complete node:test file.
  */
 export function suiteEx({
   slug,
@@ -21,30 +21,32 @@ export function suiteEx({
   reviewOf,
   hints = [],
   explanation,
+  tier,
 }) {
-  return codeEx({
+  const fn = /Candidate signature: ([A-Za-z_$][\w$]*)\(/.exec(contract)?.[1];
+  if (!fn) throw new Error(`suiteEx ${slug}: the contract must start with "Candidate signature: name(...)"`);
+  const mod = (source) => `export const ${fn} = ${source};\n`;
+  const correct = candidates.filter(([, , ok]) => ok).map(([, source]) => mod(source));
+  const bugs = candidates.filter(([, , ok]) => !ok).map(([name, source]) => ({ name: name.replace(/^detects /, ''), source: mod(source) }));
+  if (!correct.length || !bugs.length) throw new Error(`suiteEx ${slug}: needs correct and defective candidates`);
+  if (/export function verify/.test(solution)) throw new Error(`suiteEx ${slug}: the solution must be a node:test file, not verify(candidate)`);
+  return testEx({
     slug,
     title,
     difficulty,
-    format: 'test-writing',
     skills,
-    reviewOf,
+    ...(reviewOf ? { reviewOf } : {}),
+    ...(tier ? { tier } : {}),
+    subject: `${fn}.js`,
+    implementation: correct[0],
+    alsoCorrect: correct.slice(1),
+    bugs,
+    showSource: false,
     prompt:
-      contract +
-      '\n\nExport verify(candidate). Use node:assert/strict inside it to exercise the candidate function. verify must return normally for EVERY correct implementation and throw an AssertionError (a failure raised by your own assertions) for EVERY defective one. Assert only on observable behavior — never on the function source, name, or length. Each test below names the kind of candidate it supplies.',
-    starter:
-      "import assert from 'node:assert/strict';\n\nexport function verify(candidate) {\n  // arrange inputs, act by calling candidate, assert the contract\n}\n",
-    solution,
-    tests: candidates.map(([name, source, correct]) => ({
-      name,
-      input: { candidate: source, expected: correct ? 'verify returns normally' : 'verify throws AssertionError' },
-      code: `assert.equal(typeof mod.verify, 'function', 'export a function named verify'); const candidate = ${source}; ${
-        correct
-          ? 'mod.verify(candidate);'
-          : "assert.throws(() => mod.verify(candidate), { name: 'AssertionError' }, 'your suite must reject this defective implementation');"
-      }`,
-    })),
+      contract.replace(/^Candidate signature: /, 'Contract: ') +
+      `\n\nYou see the contract, not the code. ${correct.length > 1 ? `${correct.length} different correct implementations` : 'A correct implementation'} must pass every test you write, so assert only what the contract promises. Assert on behaviour (return values, thrown errors, the input after the call), never on the source text.`,
     hints,
     explanation,
+    solution,
   });
 }

@@ -20,20 +20,58 @@ export function rowsOf(seed, sql, params = []) {
     .map((r) => ({ ...r }));
 }
 
-const SETUP = (seed) => `
+// `reverse_unordered_selects` makes SQLite return the rows of a SELECT without ORDER BY in reverse scan order
+// (the same pragma sql-data's helper uses since wave 15). The tests run the learner's SELECT with it on, so a
+// query that forgot its ORDER BY fails instead of passing on the table's storage order (review D: "SQL without
+// ORDER BY passes"). At build time the reference must give the same rows with the pragma on and off, so every
+// expected result has a fully determined order.
+const UNORDERED = 'PRAGMA reverse_unordered_selects = ON;';
+function orderedRowsOf(slug, seed, sql, params = []) {
+  const plain = rowsOf(seed, sql, params);
+  const db = freshDb(seed);
+  db.exec(UNORDERED);
+  const reversed = db.prepare(sql).all(...params).map((r) => ({ ...r }));
+  if (JSON.stringify(plain) !== JSON.stringify(reversed))
+    throw new Error(`sql-advanced queryEx ${slug}: the reference result order depends on scan order; add ORDER BY with a unique tie-breaker`);
+  return plain;
+}
+
+const SETUP = (seed, { unordered = false } = {}) => `
 assert.equal(typeof mod.query, 'string', 'export a SQL string named query');
 const { DatabaseSync } = await import('node:sqlite');
 const db = new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec(${JSON.stringify(seed)});
+${unordered ? `db.exec(${JSON.stringify(UNORDERED)});` : ''}
 `;
+
+/** Prompt note for exercises that also run on a second dataset the learner does not see. */
+const EXTRA_NOTE = '\n\n*The tests also run your SQL on a copy of this data with a few more rows added (values exactly on the boundaries, rows stored out of order), so write the rule the prompt states rather than one that only fits these rows.*';
+
+/**
+ * True when the SQL text has an ORDER BY outside every parenthesis (string literals and -- comments ignored), i.e.
+ * one that orders the final result rather than a window or a subquery. Self-contained: its source is copied into tests.
+ */
+export function hasTopLevelOrderBy(query) {
+  let s = String(query).replace(/'(?:[^']|'')*'/g, "''").replace(/--[^\n]*/g, ' ');
+  let prev;
+  do { prev = s; s = s.replace(/\([^()]*\)/g, ' '); } while (s !== prev);
+  return /\border\s+by\b/i.test(s);
+}
+
+/** Drops undefined metadata (variants pass `reviewOf: p.reviewOf` whether or not it is set). */
+const defined = (meta) => Object.fromEntries(Object.entries(meta).filter(([, v]) => v !== undefined));
 
 /**
  * SELECT exercise: learner exports `query` (a SQL string, optionally with ?
  * placeholders). Each paramSet becomes one test that runs the query and
- * deep-equals the rows against what the reference SQL produces.
+ * deep-equals the rows against what the reference SQL produces, with SQLite's
+ * reverse_unordered_selects on (a missing ORDER BY fails).
  * mustMatch: optional [{ re, msg }] — case-insensitive regexes the query TEXT
  * must satisfy (e.g. require a WITH clause); keeps "use the construct" honest.
+ * extraRows: optional SQL appended to the seed for a second, hidden dataset (one more test per paramSet), for
+ * boundary values and answers that a query hard-coding the visible ids would miss.
+ * Other fields (skills, reviewOf, tier, format, ...) pass through to codeEx.
  */
 export function queryEx({
   slug,
@@ -42,46 +80,58 @@ export function queryEx({
   seed,
   sql,
   paramSets = [[]],
+  extraRows,
   difficulty = 2,
   hints = [],
   explanation,
   xp,
-  skills,
-  reviewOf,
   mustMatch = [],
+  ...meta
 }) {
-  const requireLines = mustMatch
-    .map((m) => `assert.ok(new RegExp(${JSON.stringify(m.re)}, 'i').test(mod.query), ${JSON.stringify(m.msg)});`)
-    .join('\n');
-  const tests = paramSets.map((params) => {
-    const expected = rowsOf(seed, sql, params);
+  extraRows ??= EXTRA_ROWS[slug];
+  // A GROUP BY or a window often returns rows already sorted by its key, so a query that dropped its ORDER BY can
+  // still match today's rows; the order is part of the contract, so it must be stated at the top level.
+  const ordered = hasTopLevelOrderBy(sql) && [seed, ...(extraRows ? [seed + '\n' + extraRows] : [])]
+    .some((data) => paramSets.some((params) => rowsOf(data, sql, params).length > 1));
+  const requireLines = [
+    ...mustMatch.map((m) => `assert.ok(new RegExp(${JSON.stringify(m.re)}, 'i').test(mod.query), ${JSON.stringify(m.msg)});`),
+    ...(ordered ? [`const hasTopLevelOrderBy = ${hasTopLevelOrderBy.toString()};`,
+      `assert.ok(hasTopLevelOrderBy(mod.query), 'the row order is part of the answer: end the query with an ORDER BY (a GROUP BY or a window does not promise any order)');`] : []),
+  ].join('\n');
+  const run = (data, params, name) => {
+    const expected = orderedRowsOf(slug, data, sql, params);
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
     return {
-      name: params.length
-        ? `query with params [${argList}] returns the expected rows`
-        : 'query returns the expected rows',
+      name,
       code:
-        SETUP(seed) +
+        SETUP(data, { unordered: true }) +
         (requireLines ? requireLines + '\n' : '') +
         `
 const rows = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
     };
+  };
+  const tests = paramSets.map((params) => {
+    const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    return run(seed, params, params.length ? `query with params [${argList}] returns the expected rows` : 'query returns the expected rows');
   });
+  if (extraRows) for (const params of paramSets) {
+    const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    tests.push(run(seed + '\n' + extraRows, params, `also correct with extra rows (boundary values, out-of-order rows)${params.length ? ` for params [${argList}]` : ''}`));
+  }
   return codeEx({
     slug,
     title,
-    prompt,
+    prompt: extraRows ? prompt + EXTRA_NOTE : prompt,
     difficulty,
+    ...defined(meta),
     starter: 'export const query = `\n  -- your SQL here\n`;\n',
     solution: 'export const query = `\n' + sql.trimEnd() + '\n`;\n',
     tests,
     hints,
     explanation,
     xp,
-    ...(skills ? { skills } : {}),
-    ...(reviewOf ? { reviewOf } : {}),
   });
 }
 
@@ -89,6 +139,7 @@ assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
  * Mutation exercise: learner's query is run with .run(params) `times` times;
  * the test then checks info.changes of the LAST run (optional) and re-SELECTs
  * with `verify` to compare the resulting table state against the reference.
+ * extraRows: optional SQL appended to the seed for a second dataset (one more test per paramSet).
  */
 export function mutationEx({
   slug,
@@ -100,15 +151,16 @@ export function mutationEx({
   times = 1,
   verify,
   expectChanges = null,
+  extraRows,
   difficulty = 2,
   hints = [],
   explanation,
   xp,
-  skills,
-  reviewOf,
+  ...meta
 }) {
-  const tests = paramSets.map((params) => {
-    const db = freshDb(seed);
+  const datasets = extraRows ? [seed, seed + '\n' + extraRows] : [seed];
+  const tests = datasets.flatMap((data, d) => paramSets.map((params) => {
+    const db = freshDb(data);
     let info;
     for (let i = 0; i < times; i++) info = db.prepare(sql).run(...params);
     const expected = db
@@ -125,9 +177,9 @@ export function mutationEx({
         (times === 1
           ? `run${params.length ? ` with params [${argList}]` : ''}`
           : `run ${times} times${params.length ? ` with params [${argList}]` : ''}`) +
-        ', then verify table state',
+        ', then verify table state' + (d ? ' (with extra boundary rows)' : ''),
       code:
-        SETUP(seed) +
+        SETUP(data) +
         `
 ${runBlock}
 assert.equal(info.changes, ${changes}, 'expected the last run to report ${changes} changed row(s)');
@@ -135,20 +187,19 @@ const rows = db.prepare(${JSON.stringify(verify)}).all().map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
     };
-  });
+  }));
   return codeEx({
     slug,
     title,
-    prompt,
+    prompt: extraRows ? prompt + EXTRA_NOTE : prompt,
     difficulty,
+    ...defined(meta),
     starter: 'export const query = `\n  -- your SQL here\n`;\n',
     solution: 'export const query = `\n' + sql.trimEnd() + '\n`;\n',
     tests,
     hints,
     explanation,
     xp,
-    ...(skills ? { skills } : {}),
-    ...(reviewOf ? { reviewOf } : {}),
   });
 }
 
@@ -169,8 +220,7 @@ export function returningEx({
   hints = [],
   explanation,
   xp,
-  skills,
-  reviewOf,
+  ...meta
 }) {
   const tests = paramSets.map((params) => {
     const db = freshDb(seed);
@@ -206,8 +256,7 @@ assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
     hints,
     explanation,
     xp,
-    ...(skills ? { skills } : {}),
-    ...(reviewOf ? { reviewOf } : {}),
+    ...defined(meta),
   });
 }
 
@@ -226,8 +275,7 @@ export function ddlEx({
   hints = [],
   explanation,
   xp,
-  skills,
-  reviewOf,
+  ...meta
 }) {
   const tests = probes.map((p) => ({
     name: p.name,
@@ -251,8 +299,7 @@ ${p.code}
     hints,
     explanation,
     xp,
-    ...(skills ? { skills } : {}),
-    ...(reviewOf ? { reviewOf } : {}),
+    ...defined(meta),
   });
 }
 
@@ -273,9 +320,7 @@ export function scriptEx({
   hints = [],
   explanation,
   xp,
-  skills,
-  reviewOf,
-  format,
+  ...meta
 }) {
   const tests = probes.map((p) => ({
     name: p.name,
@@ -300,9 +345,7 @@ ${p.code}
     hints,
     explanation,
     xp,
-    ...(skills ? { skills } : {}),
-    ...(reviewOf ? { reviewOf } : {}),
-    ...(format ? { format } : {}),
+    ...defined(meta),
   });
 }
 
@@ -623,3 +666,30 @@ Table \`stock\` — \`id INTEGER PRIMARY KEY, warehouse TEXT NOT NULL, sku TEXT 
 | 1 | BER | KB-01 | 4 |
 | 2 | MUC | KB-01 | 9 |
 `.trim();
+
+// ---------------------------------------------------------------------------
+// Hidden second datasets (queryEx `extraRows`, looked up by slug). Each one adds the rows the visible seed lacks:
+// a value exactly on the prompt's boundary (so `>` vs `>=` matters), a second matching row (so a reversed sort
+// fails), or new matches with ids a query could not have copied from the shown table (review D,
+// never-ordered-products: `WHERE id IN (4, 6)` passed).
+// ---------------------------------------------------------------------------
+export const EXTRA_ROWS = {
+  // SHOP_SEED
+  'never-ordered-products': "INSERT INTO products (id, name, category, price_cents) VALUES (9, 'Stapler', 'office', 499), (7, 'Lamp', 'furniture', 2999);\nINSERT INTO order_items (id, order_id, product_id, qty) VALUES (10, 5, 4, 1);",
+  'customers-no-orders': "INSERT INTO customers (id, name, city) VALUES (6, 'Alan', 'Leeds'), (5, 'Barbara', 'Paris');\nINSERT INTO orders (id, customer_id, placed_at, status) VALUES (7, 4, '2024-03-01', 'pending');",
+  'pricier-than-category': "INSERT INTO products (id, name, category, price_cents) VALUES (8, 'Rake', 'garden', 1500), (7, 'Hose', 'garden', 1500);",
+  // EMP_SEED
+  'earns-more-than-manager': "INSERT INTO employees (id, name, department, salary, manager_id) VALUES (12, 'Joan', 'Data', 9000, 4), (11, 'Hedy', 'Sales', 6900, 7);",
+  'above-company-avg': "INSERT INTO employees (id, name, department, salary, manager_id) VALUES (11, 'Frances', 'Engineering', 7870, 2);",
+  'above-dept-avg': "INSERT INTO employees (id, name, department, salary, manager_id) VALUES (12, 'Hopper', 'Legal', 7000, 1), (11, 'Mary', 'Legal', 7000, 1);",
+  'param-above-dept-avg': "INSERT INTO employees (id, name, department, salary, manager_id) VALUES (11, 'Frances', 'Data', 8750, 4);",
+  // REVENUE_SEED
+  'big-customers-having': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (13, 'hedy', 'east', 'shipped', 15000, '2024-03-05');",
+  'busy-months': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (14, 'ada', 'north', 'shipped', 2000, '2024-04-09'), (13, 'hedy', 'east', 'shipped', 1000, '2024-04-02');",
+  'param-month-threshold': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (13, 'hedy', 'east', 'shipped', 10000, '2024-04-02');",
+  'big-spenders-derived': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (14, 'joan', 'west', 'shipped', 30002, '2024-03-06'), (13, 'hedy', 'east', 'shipped', 19978, '2024-03-05');",
+  'cte-used-twice': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (14, 'joan', 'west', 'shipped', 30002, '2024-03-06'), (13, 'hedy', 'east', 'shipped', 19978, '2024-03-05');",
+  'two-ctes-best-month': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (14, 'ada', 'north', 'shipped', 20000, '2024-04-09'), (13, 'hedy', 'east', 'shipped', 20000, '2024-04-02');",
+  'size-buckets':"INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (13, 'hedy', 'east', 'shipped', 5000, '2024-03-05');",
+  'orders-above-month-avg': "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (14, 'ada', 'north', 'pending', 3000, '2024-04-09'), (13, 'hedy', 'east', 'shipped', 3000, '2024-04-02');",
+};

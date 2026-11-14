@@ -3,7 +3,7 @@
  "order": 59,
  "track": "architecture",
  "title": "Security Architecture for Design Interviews",
- "description": "Prerequisites: courses 29-32 (system design) and 54 (System Design Interview Practice); Web Security & Auth Fundamentals (20) and Authentication Flows (38) cover the underlying mechanisms. Security at the architecture level, the way design interviewers probe it: threat-model a design in five minutes with trust boundaries and STRIDE-lite, choose between attribute and relationship-based authorization and decide where checks run and how fast revocation takes effect, rotate secrets without downtime, use envelope encryption, blind indexes, tokenization, and log redaction for PII, defend login and product features against credential stuffing and server-side request forgery, and answer operator-access and compliance-scope follow-ups. Written mock answers carry Mid bar and Senior bar rubrics. Code drills are deterministic analyzers and simulations over JSON diagrams, policies, key schedules, and event logs; caches, replicas, DNS, fetchers, and KMS outages are simulated with injected functions and nothing touches a real network. AES-256-GCM and HMAC come from node:crypto with fixed test keys and IVs (a test-only device). Compliance content is a simplified model for reasoning, not legal advice.",
+ "description": "Prerequisites: courses 29-32 (system design) and 54 (System Design Interview Practice); Web Security & Auth (38) covers the underlying mechanisms. Security at the architecture level, the way design interviewers probe it: threat-model a design in five minutes with trust boundaries and STRIDE-lite, choose between attribute and relationship-based authorization, decide where checks run and how fast revocation takes effect, and keep tenants isolated beyond the repository (tenant-aware indexes, caches, search, exports and row-level security as a second layer), rotate secrets without downtime, use envelope encryption, blind indexes, tokenization, and log redaction for PII, defend login and product features against credential stuffing and server-side request forgery, and answer operator-access and compliance-scope follow-ups. Practice is diagrams to critique or draw, design reviews of real diffs, a debugging session, written mock answers with Mid bar and Senior bar rubrics and senior \"upgrade this answer\" items, plus code drills. Code drills are deterministic analyzers and simulations over JSON diagrams, policies, key schedules, and event logs; caches, replicas, DNS, fetchers, and KMS outages are simulated with injected functions and nothing touches a real network. AES-256-GCM and HMAC come from node:crypto with fixed test keys and IVs (a test-only device). Compliance content is a simplified model for reasoning, not legal advice.",
  "modules": [
   {
    "id": "threat-modeling",
@@ -23,7 +23,7 @@
        "xp": 5,
        "options": [
         "Mark the trust boundaries on the diagram and walk each arrow that crosses one",
-        "List the OWASP Top 10 and say the design would address each item",
+        "List the OWASP Top 10 and say the design would address each item on the list",
         "Say every service uses HTTPS and the edge has a web application firewall",
         "Propose a service mesh with mutual TLS between every pod, then design the rest"
        ],
@@ -68,7 +68,7 @@
          "question": "Which arrow crosses the most important boundary first?",
          "options": [
           "Browser to gateway: untrusted internet traffic entering the system",
-          "API to worker: both inside the app network",
+          "API to worker: both sit inside the app network, though on different hosts",
           "Worker to its own local disk"
          ],
          "answerIndex": 0
@@ -77,8 +77,8 @@
          "text": "Browser to gateway is the main entry point. It needs TLS, authentication (session or token), request validation, and rate limits. The gateway authenticates; resource-level authorization still happens in the API, which knows who owns each file.",
          "question": "The API writes to Postgres over the internal network. Which control is most often forgotten there?",
          "options": [
-          "Authorization: the API should use a database role limited to the tables it needs",
-          "Nothing: the internal network is trusted",
+          "Authorization: a database role limited to the tables it needs",
+          "Nothing: the internal network is trusted and already firewalled",
           "A CAPTCHA"
          ],
          "answerIndex": 0
@@ -88,7 +88,7 @@
          "question": "What about the worker posting to customer webhooks?",
          "options": [
           "It is an outbound crossing to an untrusted target: validate the URL and sign the payload",
-          "It is internal, so no checks are needed",
+          "It starts inside our network, so no checks are needed once the customer is authenticated",
           "Webhooks should be disabled"
          ],
          "answerIndex": 0
@@ -460,7 +460,8 @@
        "skills": [
         "security-architecture/threat-modeling",
         "threat-modeling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "security-architecture/threat-modeling/trust-boundaries/unprotected-flows",
@@ -1532,6 +1533,151 @@
        ]
       },
       {
+       "id": "security-architecture/threat-modeling/trust-boundaries/critique-file-sharing",
+       "type": "diagram",
+       "task": "critique",
+       "title": "Critique: a file-sharing service",
+       "prompt": "A B2B file-sharing service stores files for many tenants. Flag each box or arrow that lets data cross a trust boundary without the controls it needs, and tag the problem. Leave the parts that are fine alone: a flag on a healthy part counts against you.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which arrow crosses from the internet into the system without authentication?",
+        "Which query is not scoped by tenant?"
+       ],
+       "explanation": "Threat modeling starts from the diagram: mark where trust changes (internet to admin tool, request path to a vendor, one tenant to another) and check the controls on each crossing. The gateway and the scoped API are fine; the risks sit on the side paths.",
+       "tier": "core",
+       "skills": [
+        "security-architecture/threat-modeling",
+        "threat-modeling",
+        "multi-tenancy"
+       ],
+       "given": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Browser"
+         },
+         {
+          "id": "gw",
+          "kind": "service",
+          "label": "API gateway",
+          "replicas": 2
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Files API",
+          "replicas": 2
+         },
+         {
+          "id": "admin",
+          "kind": "service",
+          "label": "Admin panel",
+          "replicas": 2
+         },
+         {
+          "id": "scan",
+          "kind": "third-party",
+          "label": "Virus-scan vendor"
+         },
+         {
+          "id": "blobs",
+          "kind": "db",
+          "label": "File storage",
+          "replicas": 2
+         },
+         {
+          "id": "db",
+          "kind": "db",
+          "label": "Files DB (all tenants)",
+          "replicas": 2
+         },
+         {
+          "id": "report",
+          "kind": "worker",
+          "label": "Usage email job",
+          "replicas": 2
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "gw",
+          "mode": "sync",
+          "label": "HTTPS + session cookie"
+         },
+         {
+          "id": "f2",
+          "from": "gw",
+          "to": "api",
+          "mode": "sync",
+          "label": "authenticated, tenant from session"
+         },
+         {
+          "id": "f3",
+          "from": "web",
+          "to": "admin",
+          "mode": "sync",
+          "label": "admin.example.com, no login (internal tool)"
+         },
+         {
+          "id": "f4",
+          "from": "admin",
+          "to": "db",
+          "mode": "sync",
+          "label": "read and edit any row"
+         },
+         {
+          "id": "f5",
+          "from": "api",
+          "to": "scan",
+          "mode": "sync",
+          "label": "scan every upload before responding"
+         },
+         {
+          "id": "f6",
+          "from": "api",
+          "to": "blobs",
+          "mode": "sync",
+          "label": "store file"
+         },
+         {
+          "id": "f7",
+          "from": "api",
+          "to": "db",
+          "mode": "sync",
+          "label": "scoped by tenant_id"
+         },
+         {
+          "id": "f8",
+          "from": "report",
+          "to": "db",
+          "mode": "sync",
+          "label": "each tenant's email built from SELECT * FROM files"
+         }
+        ]
+       },
+       "flaws": [
+        {
+         "target": "f3",
+         "tag": "no-auth",
+         "why": "The admin panel is reachable from the internet with no login, and it can read and edit every tenant's rows. Put it behind SSO and the VPN, with its own authorization and an audit log of every read."
+        },
+        {
+         "target": "f5",
+         "tag": "sync-third-party",
+         "why": "Every upload waits for an outside vendor before responding, so a slow or failing scanner fails uploads for everyone. Store the file as quarantined, scan asynchronously, and serve it only once the scan passes."
+        },
+        {
+         "target": "f8",
+         "tag": "cross-tenant",
+         "why": "The email job builds each tenant's report from an unscoped query over every tenant's files: one bug in the grouping mails a customer another customer's file names. Run the job per tenant through the scoped repository."
+        }
+       ]
+      },
+      {
        "id": "security-architecture/threat-modeling/trust-boundaries/written-secure-this",
        "type": "written",
        "title": "Mock answer: \"How would you secure this?\"",
@@ -1615,6 +1761,67 @@
         "threat-modeling",
         "problem-solving"
        ]
+      },
+      {
+       "id": "security-architecture/threat-modeling/trust-boundaries/explain-trust-boundaries",
+       "type": "written",
+       "title": "Explain: trust boundaries on the diagram",
+       "prompt": "In 2–3 sentences, explain what a trust boundary is on a design diagram and what every arrow that crosses one needs.",
+       "solution": "A trust boundary is where the level of trust changes: internet to edge, app to data, your system to a vendor or another tenant. Every arrow that crosses one needs authentication, authorization and input validation on the receiving side, plus encryption in transit. Security follow-ups start from that walk.",
+       "rubric": [
+        {
+         "id": "definition",
+         "label": "Defines a trust boundary as a change in trust level, with examples."
+        },
+        {
+         "id": "controls",
+         "label": "Says each crossing needs authentication, authorization, validation and TLS."
+        },
+        {
+         "id": "why-diagram",
+         "label": "Says security questions start from the diagram you drew, so the crossings are where to look."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Where does untrusted data enter?"
+       ],
+       "explanation": "Walking the crossings is the fastest structured answer to \"how would you secure this?\".",
+       "xp": 20,
+       "skills": [
+        "security-architecture/threat-modeling",
+        "threat-modeling"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/threat-modeling/trust-boundaries/upgrade-boundaries",
+       "type": "written",
+       "title": "Upgrade the answer: securing the design",
+       "prompt": "Interviewer: **\"How would you secure this design?\"**\n\nA candidate answered:\n\n> Mark the trust boundaries on the diagram, then check each arrow that crosses one: authentication, authorization and input validation at the receiving side, and TLS on the wire.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Mark the boundaries and check every crossing for authentication, authorization, validation and TLS. Senior addition: annotate the diagram with the control at each crossing as part of the design (gateway: session and rate limit; API: tenant-scoped authorization; worker to webhooks: URL allowlist and signing), so the security answer is visible before the interviewer asks for it.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Annotates the diagram with the controls at each crossing without being asked."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps trust boundaries and the checks on each crossing arrow."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Where would the interviewer see your controls?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is putting the controls on the diagram unprompted. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/threat-modeling",
+        "interview-leveling"
+       ]
       }
      ]
     },
@@ -1676,8 +1883,8 @@
          "text": "Pick the elements that hold the assets: the API (decides access), the documents database (the data), and share links (an access path that bypasses login). Say: \"I'll take one threat per element and rank them.\"",
          "question": "What is the most damaging threat against the API?",
          "options": [
-          "Elevation of privilege: a request for another workspace's document succeeds because a check is missing",
-          "Denial of service from slow CSS",
+          "Elevation of privilege: a missing check returns other workspaces' documents",
+          "Denial of service from slow CSS and font files loaded on every single page",
           "Spoofing of the database"
          ],
          "answerIndex": 0
@@ -1688,7 +1895,7 @@
          "options": [
           "Information disclosure: guessable or never-expiring links leak documents",
           "Repudiation of CSS changes",
-          "Tampering with the load balancer"
+          "Tampering with the load balancer configuration by an attacker on the internet"
          ],
          "answerIndex": 0
         },
@@ -1696,9 +1903,9 @@
          "text": "Share links get 128-bit random tokens, optional expiry, revocation, and access logging. For the database: tampering or disclosure through a compromised service, mitigated with per-service roles and encryption at rest.",
          "question": "How do you order the three?",
          "options": [
-          "By impact times likelihood: authorization bugs first, then links, then database compromise",
+          "Impact times likelihood: authorization bugs, then links, then the database",
           "Alphabetically",
-          "By which one is easiest to fix"
+          "By which one is easiest to fix, so the team shows progress in the first week"
          ],
          "answerIndex": 0
         },
@@ -1933,7 +2140,8 @@
         "security-architecture/threat-modeling",
         "threat-modeling"
        ],
-       "reviewOf": "security-architecture/threat-modeling/stride-lite/threat-model"
+       "reviewOf": "security-architecture/threat-modeling/stride-lite/threat-model",
+       "tier": "core"
       },
       {
        "id": "security-architecture/threat-modeling/stride-lite/residual-risk",
@@ -2230,7 +2438,8 @@
         "security-architecture/threat-modeling",
         "threat-modeling"
        ],
-       "reviewOf": "security-architecture/threat-modeling/stride-lite/written-launch-triage"
+       "reviewOf": "security-architecture/threat-modeling/stride-lite/written-launch-triage",
+       "tier": "core"
       },
       {
        "id": "security-architecture/threat-modeling/stride-lite/written-launch-triage",
@@ -2300,6 +2509,10 @@
         {
          "name": "internal flows are not targets",
          "code": "assert.equal(typeof mod.threatModel, 'function', 'export a function named threatModel');\n\n        const dfd = { zones: { z: 0 }, elements: [{ id: 'p', type: 'process', zone: 'z', controls: ['authn', 'integrity', 'audit', 'encryption', 'rate-limit', 'authz'] }, { id: 'q', type: 'process', zone: 'z', impact: 1, controls: ['authn', 'integrity', 'audit', 'encryption', 'rate-limit'] }],\n          flows: [{ id: 'pq', from: 'p', to: 'q' }] };\n        assert.deepStrictEqual(mod.threatModel(dfd), [{ target: 'q', category: 'E', risk: 4 }]);"
+        },
+        {
+         "name": "a log store keeps repudiation in its threats",
+         "code": "assert.equal(typeof mod.threatModel, 'function', 'export a function named threatModel');\n assert.deepStrictEqual(mod.threatModel({ zones: { a: 0 }, elements: [{ id: 'log', type: 'store', zone: 'a', isLog: true, impact: 5, controls: ['integrity', 'encryption', 'rate-limit'] }], flows: [] }), [{ target: 'log', category: 'R', risk: 20 }]);"
         }
        ],
        "hints": [
@@ -2311,6 +2524,95 @@
        "skills": [
         "security-architecture/threat-modeling",
         "threat-modeling"
+       ]
+      },
+      {
+       "id": "security-architecture/threat-modeling/stride-lite/explain-stride-lite",
+       "type": "written",
+       "title": "Explain: STRIDE in five minutes",
+       "prompt": "In 2–3 sentences, explain how you threat-model a design in five minutes with STRIDE, and why you keep only the top two threats.",
+       "solution": "Walk the elements and crossings asking the six STRIDE questions: spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. Rank what you find by likelihood times impact and keep the top two for the design, because a list of everything fixes nothing.",
+       "rubric": [
+        {
+         "id": "stride",
+         "label": "Names the six STRIDE categories applied to elements and crossings."
+        },
+        {
+         "id": "rank",
+         "label": "Ranks by likelihood and impact and keeps the top threats."
+        },
+        {
+         "id": "why-structure",
+         "label": "Says a fast, structured, prioritized pass is the senior signal (an unranked list prioritizes nothing)."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What do you do with twenty threats?"
+       ],
+       "explanation": "Structure plus a ranking turns a security discussion into two concrete design changes.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/threat-modeling",
+        "threat-modeling"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/threat-modeling/stride-lite/upgrade-stride",
+       "type": "written",
+       "title": "Upgrade the answer: a five-minute threat model",
+       "prompt": "Interviewer: **\"What are the main threats to this share-link feature?\"**\n\nA candidate answered:\n\n> Walk STRIDE over it: spoofing of the link holder, tampering with documents, repudiation of shares, information disclosure through guessable or eternal links, denial of service on the link endpoint and elevation through a missing check.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "STRIDE over the feature, then rank: disclosure through guessable or never-expiring links and elevation through a missing workspace check are high likelihood and high impact, so they get random 128-bit tokens, expiry and a server-side check; repudiation gets an audit event; the rest I name and explicitly defer, because a threat model that keeps everything prioritizes nothing.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Ranks threats by likelihood and impact and drops the rest explicitly."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps a quick STRIDE pass over the feature."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which two threats would you fix this sprint?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is ranking the threats and saying which ones are deferred. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/threat-modeling",
+        "interview-leveling"
+       ]
+      },
+      {
+       "id": "security-architecture/threat-modeling/stride-lite/upgrade-abuse-cases",
+       "type": "written",
+       "title": "Upgrade the answer: abuse cases for a feature",
+       "prompt": "Interviewer: **\"You are adding bulk invites. What would you check before building it?\"**\n\nA candidate answered:\n\n> Write abuse cases next to the user stories: as an attacker I invite thousands of addresses to send spam, I invite myself into another workspace, I enumerate which emails already have accounts.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Abuse cases beside the stories, then prioritized by business impact: spam through our sending domain hurts deliverability for every customer, so per-workspace invite quotas and a daily cap come first; cross-workspace invites need the authorization check on the target workspace; enumeration gets identical responses. Each abuse case becomes an acceptance test.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Prioritizes abuse cases by business impact."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps abuse cases written next to the user stories."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which abuse case costs the business the most?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is ranking abuse cases by business impact and turning them into tests. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/threat-modeling",
+        "interview-leveling"
        ]
       }
      ]
@@ -2324,8 +2626,58 @@
     {
      "id": "authz-models",
      "title": "RBAC, ABAC, and relationship-based access",
-     "explanation": "\n## Choosing an authorization model\n\nCourses 20 (Web Security & Auth Fundamentals, roles and permissions) and 31 (System Design for CRUD Apps, the `expand-roles` drill and tenant scoping) already built role checks and role hierarchies. This lesson is about the **architecture question**: which model fits the product, and how a permission check is evaluated when sharing gets complicated.\n\n- **RBAC** (roles): users get roles, roles get permissions. Simple and auditable. It breaks down as **role explosion**: when access depends on *which* project, region, or document, you end up minting roles like `editor-project-17`.\n- **ABAC** (attributes): a policy evaluates attributes of the subject, resource, action, and environment (\"same tenant, same department, clearance at least 2, not from a high-risk network\"). Good for cross-cutting rules; harder to answer \"who can see this?\".\n- **ReBAC** (relationships): permissions follow a graph of relationships stored as **tuples** like `doc:plan#viewer@group:eng#member`. Google's published Zanzibar paper popularized the shape. Sharing, groups, nested folders, and inheritance fall out naturally: \"viewers of a document include its editors and the viewers of its parent folder\".\n\nA ReBAC check is a **graph search**: start at `(doc:plan, viewer)`, follow direct tuples, group memberships (usersets), and **rewrite rules** (computed relations and parent inheritance) until you find the user or run out of edges. Group graphs can contain cycles, so the search needs a **visited set**.\n\n> **How this comes up in the interview**\n> - \"How do permissions work for shared documents?\" Tuples plus inheritance rules, a check API, and where it is cached.\n> - \"Why not just roles?\" Name role explosion and the \"who can access this resource?\" query.\n> - \"A customer wants 'nobody outside the EU office can edit finance docs'.\" That is an attribute rule layered on top (ABAC as a deny overlay).\n\n### Worked example: expanding a userset\n\n```js\nfunction expand(tuples, object, relation) {\n  const users = new Set();\n  const seen = new Set();                        // guards against group cycles\n  const stack = [object + '#' + relation];       // start: doc:plan#viewer\n  while (stack.length) {\n    const key = stack.pop();\n    if (seen.has(key)) continue;                 // already expanded this userset\n    seen.add(key);\n    const [obj, rel] = key.split('#');\n    for (const t of tuples) {\n      if (t.object !== obj || t.relation !== rel) continue;\n      if (t.user.includes('#')) stack.push(t.user);   // a group: expand it later\n      else users.add(t.user);                         // a concrete user\n    }\n  }\n  return [...users].sort();\n}\n```\n\nLine by line: the stack holds usersets still to expand. Each popped userset is marked seen, then every tuple granting that relation is either a concrete user (collected) or another userset (pushed). If `group:eng` contains `group:platform` and vice versa, the `seen` check stops the loop on the second visit. The code drills here are simulations of a permission service over in-memory tuple lists; a real one adds storage, caching, and consistency, which the next lesson covers.\n\n### Common mistakes\n\n- Picking ReBAC because it sounds advanced when the product has three fixed roles.\n- Forgetting the reverse query: \"list everything Ana can see\" is a different, harder problem than \"can Ana see this?\".\n- Writing a recursive check with no visited set; one cyclic group nesting takes the service down.\n- Letting ABAC conditions on missing attributes evaluate to true. Missing data must fail closed.\n",
+     "explanation": "**What you already know.** Every request is authorized on the server by scoping the query to what the caller owns, and handlers call one permission function instead of checking role names ([Web Security & Auth: authorization](/lesson/auth-flows/authorization/ownership-and-guards), [roles and permissions](/lesson/auth-flows/authorization/roles-permissions)). This lesson is about what sits behind that function when access depends on attributes and on sharing.\n\n## Choosing an authorization model\n\nCourses 20 (Web Security & Auth Fundamentals, roles and permissions) and 31 (System Design for CRUD Apps, the `expand-roles` drill and tenant scoping) already built role checks and role hierarchies. This lesson is about the **architecture question**: which model fits the product, and how a permission check is evaluated when sharing gets complicated.\n\n- **RBAC** (roles): users get roles, roles get permissions. Simple and auditable. It breaks down as **role explosion**: when access depends on *which* project, region, or document, you end up minting roles like `editor-project-17`.\n- **ABAC** (attributes): a policy evaluates attributes of the subject, resource, action, and environment (\"same tenant, same department, clearance at least 2, not from a high-risk network\"). Good for cross-cutting rules; harder to answer \"who can see this?\".\n- **ReBAC** (relationships): permissions follow a graph of relationships stored as **tuples** like `doc:plan#viewer@group:eng#member`. Google's published Zanzibar paper popularized the shape. Sharing, groups, nested folders, and inheritance fall out naturally: \"viewers of a document include its editors and the viewers of its parent folder\".\n\nA ReBAC check is a **graph search**: start at `(doc:plan, viewer)`, follow direct tuples, group memberships (usersets), and **rewrite rules** (computed relations and parent inheritance) until you find the user or run out of edges. Group graphs can contain cycles, so the search needs a **visited set**.\n\n> **How this comes up in the interview**\n> - \"How do permissions work for shared documents?\" Tuples plus inheritance rules, a check API, and where it is cached.\n> - \"Why not just roles?\" Name role explosion and the \"who can access this resource?\" query.\n> - \"A customer wants 'nobody outside the EU office can edit finance docs'.\" That is an attribute rule layered on top (ABAC as a deny overlay).\n\n### Worked example: expanding a userset\n\n```js\nfunction expand(tuples, object, relation) {\n  const users = new Set();\n  const seen = new Set();                        // guards against group cycles\n  const stack = [object + '#' + relation];       // start: doc:plan#viewer\n  while (stack.length) {\n    const key = stack.pop();\n    if (seen.has(key)) continue;                 // already expanded this userset\n    seen.add(key);\n    const [obj, rel] = key.split('#');\n    for (const t of tuples) {\n      if (t.object !== obj || t.relation !== rel) continue;\n      if (t.user.includes('#')) stack.push(t.user);   // a group: expand it later\n      else users.add(t.user);                         // a concrete user\n    }\n  }\n  return [...users].sort();\n}\n```\n\nLine by line: the stack holds usersets still to expand. Each popped userset is marked seen, then every tuple granting that relation is either a concrete user (collected) or another userset (pushed). If `group:eng` contains `group:platform` and vice versa, the `seen` check stops the loop on the second visit. The code drills here are simulations of a permission service over in-memory tuple lists; a real one adds storage, caching, and consistency, which the next lesson covers.\n\n### Common mistakes\n\n- Picking ReBAC because it sounds advanced when the product has three fixed roles.\n- Forgetting the reverse query: \"list everything Ana can see\" is a different, harder problem than \"can Ana see this?\".\n- Writing a recursive check with no visited set; one cyclic group nesting takes the service down.\n- Letting ABAC conditions on missing attributes evaluate to true. Missing data must fail closed.\n",
      "exercises": [
+      {
+       "id": "security-architecture/authorization/authz-models/quiz-idor-scope",
+       "type": "quiz",
+       "title": "Retrieve: An invoice by id",
+       "prompt": "`GET /invoices/:id` checks that the user is logged in, then loads the invoice by id. What is missing?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Scoping the query to the caller's account",
+        "A shorter session timeout",
+        "Rate limiting on the endpoint",
+        "Returning 403 instead of 404, so callers know the invoice exists"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Can user A load user B's invoice by changing the id?"
+       ],
+       "explanation": "Authentication says who the caller is; the query must still be scoped to what they own (`WHERE id = ? AND account_id = ?`), or any id is readable. A not-yours invoice gets the same 404 as a missing one.",
+       "skills": [
+        "security-architecture/authorization",
+        "authorization"
+       ],
+       "retrieves": "auth-flows/authorization/scope-queries-by-owner",
+       "tier": "extra"
+      },
+      {
+       "id": "security-architecture/authorization/authz-models/quiz-permission-function",
+       "type": "quiz",
+       "title": "Retrieve: Roles scattered through handlers",
+       "prompt": "Forty handlers check `user.role === 'admin' || user.role === 'owner'`. A new billing-manager role must edit invoices. What is the better structure?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "One policy function, can(user, action, invoice), used everywhere",
+        "Add the new role name to all forty checks",
+        "Give billing managers the admin role",
+        "Check the roles in the frontend only, to keep the API simple"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Where would the next role change be made?"
+       ],
+       "explanation": "One policy function turns roles into permissions in one place, so a new role is one change and one test. This lesson builds on it: the policy can be role-based, attribute-based or relationship-based behind the same call.",
+       "skills": [
+        "security-architecture/authorization",
+        "authorization"
+       ],
+       "retrieves": "auth-flows/authorization/check-permissions-not-roles",
+       "tier": "extra"
+      },
       {
        "id": "security-architecture/authorization/authz-models/quiz-role-explosion",
        "type": "quiz",
@@ -2336,7 +2688,7 @@
        "options": [
         "Access depends on resources, so tuples or attributes fit better",
         "The company needs a second RBAC system for the EU",
-        "Roles should be cached more aggressively at the gateway",
+        "Roles should be cached more aggressively at the gateway to keep checks fast",
         "Every service should keep its own local copy of the role table to avoid lookups"
        ],
        "answerIndex": 0,
@@ -2381,7 +2733,7 @@
          "options": [
           "Relationship tuples with inheritance rules",
           "One global role per user",
-          "A separate database table per document"
+          "A separate database table per document with its users"
          ],
          "answerIndex": 0
         },
@@ -2389,9 +2741,9 @@
          "text": "Store tuples such as `doc:plan#parent@folder:q3`, `folder:q3#viewer@group:finance#member`, and `doc:plan#editor@user:ana`. Rules: editors are viewers; viewers of a document include viewers of its parent folder.",
          "question": "How is \"can Gil view doc:plan?\" answered?",
          "options": [
-          "Search from doc:plan#viewer through editors, the parent folder, and group memberships until Gil is found",
+          "Walk from doc:plan#viewer through editors, the folder and groups until Gil appears",
           "Look up Gil's role",
-          "Scan every document Gil has opened"
+          "Scan every document Gil has opened recently and check whether any of them is doc:plan"
          ],
          "answerIndex": 0
         },
@@ -2400,7 +2752,7 @@
          "question": "What is the expensive query you must also plan for?",
          "options": [
           "Listing all documents a user can see (search results, the home page)",
-          "Changing a user's display name",
+          "Changing a user's display name everywhere it appears in shared documents",
           "Counting documents per folder"
          ],
          "answerIndex": 0
@@ -2481,6 +2833,10 @@
           "doc:plan#can_edit@user:x"
          ],
          "code": "\n      assert.equal(typeof mod.parseTuple, 'function', 'export a function named parseTuple');\n      const got = mod.parseTuple(...[\"doc:plan#can_edit@user:x\"]);\n      assert.deepStrictEqual(got, {\"object\":\"doc:plan\",\"relation\":\"can_edit\",\"user\":\"user:x\"});\n    "
+        },
+        {
+         "name": "a type with an empty name is not a typed id",
+         "code": "assert.equal(typeof mod.parseTuple, 'function', 'export a function named parseTuple');\n assert.equal(mod.parseTuple('doc:plan#viewer@user:'), null); assert.equal(mod.parseTuple('doc:plan#viewer@:ana'), null);"
         }
        ],
        "hints": [
@@ -3122,6 +3478,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.abacCheck, 'function', 'export a function named abacCheck');\n      const got = mod.abacCheck(...[[{\"id\":\"same-tenant-read\",\"effect\":\"allow\",\"action\":\"read\",\"when\":[{\"attr\":\"subject.tenantId\",\"op\":\"eqAttr\",\"other\":\"resource.tenantId\"}]},{\"id\":\"dept-write\",\"effect\":\"allow\",\"action\":\"write\",\"when\":[{\"attr\":\"subject.tenantId\",\"op\":\"eqAttr\",\"other\":\"resource.tenantId\"},{\"attr\":\"subject.dept\",\"op\":\"eqAttr\",\"other\":\"resource.dept\"},{\"attr\":\"subject.clearance\",\"op\":\"gte\",\"value\":2}]},{\"id\":\"owner-delete\",\"effect\":\"allow\",\"action\":\"delete\",\"when\":[{\"attr\":\"subject.tenantId\",\"op\":\"eqAttr\",\"other\":\"resource.tenantId\"},{\"attr\":\"subject.role\",\"op\":\"eq\",\"value\":\"owner\"}]},{\"id\":\"legal-hold\",\"effect\":\"deny\",\"action\":\"delete\",\"when\":[{\"attr\":\"resource.legalHold\",\"op\":\"eq\",\"value\":true}]},{\"id\":\"risky-network\",\"effect\":\"deny\",\"action\":\"*\",\"when\":[{\"attr\":\"env.ipRisk\",\"op\":\"in\",\"value\":[\"high\",\"blocked\"]}]}],{\"subject\":{\"id\":\"eve\",\"dept\":\"finance\",\"clearance\":5},\"resource\":{\"dept\":\"finance\"},\"action\":\"read\",\"env\":{}}]);\n      assert.deepStrictEqual(got, {\"decision\":\"deny\",\"by\":null});\n    "
+        },
+        {
+         "name": "gte and lte include the boundary",
+         "code": "assert.equal(typeof mod.abacCheck, 'function', 'export a function named abacCheck');\n assert.deepStrictEqual(mod.abacCheck([{ id: 'a', effect: 'allow', action: 'read', when: [{ attr: 'subject.level', op: 'gte', value: 2 }, { attr: 'subject.age', op: 'lte', value: 30 }] }], { subject: { level: 2, age: 30 }, action: 'read' }), { decision: 'allow', by: 'a' });"
         }
        ],
        "hints": [
@@ -3456,7 +3816,8 @@
         "authorization",
         "problem-solving"
        ],
-       "reviewOf": "security-architecture/authorization/authz-models/rebac-check"
+       "reviewOf": "security-architecture/authorization/authz-models/rebac-check",
+       "tier": "core"
       },
       {
        "id": "security-architecture/authorization/authz-models/output-deny-overrides",
@@ -3635,7 +3996,8 @@
         "security-architecture/authorization",
         "authorization",
         "system-design"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "security-architecture/authorization/authz-models/rebac-check",
@@ -3663,6 +4025,10 @@
         {
          "name": "relations without rewrites use stored tuples only",
          "code": "assert.equal(typeof mod.check, 'function', 'export a function named check');\n\n        const tuples = [{ object: 'project:p', relation: 'admin', user: 'user:kim' }];\n        assert.equal(mod.check(tuples, {}, 'project:p', 'admin', 'user:kim'), true);\n        assert.equal(mod.check(tuples, {}, 'project:p', 'viewer', 'user:kim'), false);"
+        },
+        {
+         "name": "a tuple-to-userset rewrite follows only this object's tuples",
+         "code": "assert.equal(typeof mod.check, 'function', 'export a function named check');\n\n      const tuples = [{ object: 'doc:b', relation: 'parent', user: 'folder:x' }, { object: 'folder:x', relation: 'viewer', user: 'user:ana' }];\n      const rewrites = { doc: { viewer: ['this', { from: 'parent', computed: 'viewer' }] } };\n      assert.equal(mod.check(tuples, rewrites, 'doc:a', 'viewer', 'user:ana'), false);\n      assert.equal(mod.check(tuples, rewrites, 'doc:b', 'viewer', 'user:ana'), true);"
         }
        ],
        "hints": [
@@ -3675,6 +4041,67 @@
         "security-architecture/authorization",
         "authorization",
         "problem-solving"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/authz-models/explain-authz-models",
+       "type": "written",
+       "title": "Explain: RBAC, ABAC and relationships",
+       "prompt": "In 2–3 sentences, explain when RBAC, ABAC and relationship-based access each fit, and what usually forces the move away from RBAC.",
+       "solution": "RBAC fits fixed job functions (admin, billing). ABAC adds attributes such as tenant, department or record state to the decision. Relationship-based access fits sharing: \"editor of this document\" via groups and folders. Sharing features force the move, because roles per resource explode into hundreds of roles.",
+       "rubric": [
+        {
+         "id": "fit",
+         "label": "Matches each model to its use: fixed roles, attributes, sharing relationships."
+        },
+        {
+         "id": "role-explosion",
+         "label": "Names role explosion from per-resource roles as the sign to move."
+        },
+        {
+         "id": "why-sharing",
+         "label": "Says sharing features are what force the choice."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does a role named editor-project-17 tell you?"
+       ],
+       "explanation": "Interviewers ask which model and why; the answer follows from whether access depends on the user, the attributes or the relationship to the resource.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "authorization"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/authorization/authz-models/upgrade-authz-model",
+       "type": "written",
+       "title": "Upgrade the answer: permissions for shared documents",
+       "prompt": "Interviewer: **\"How would you model permissions for documents that users share with people and groups?\"**\n\nA candidate answered:\n\n> RBAC is not enough because access depends on the document. Use relationship tuples: owner, editor and viewer relations on each document, groups as usersets, and folder inheritance through a parent relation.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Relationship tuples with groups and folder inheritance. Senior addition: plan the expensive query, \"list every document I can see\". Checking each document one by one does not scale for search and the home page, so keep a denormalized, indexed table of (user, document) grants updated from tuple changes, or ask the authorization service for the list with pagination, and test the latency at the largest tenant.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Plans how \"list all docs I can see\" stays fast."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps relationship-based access with groups and inheritance."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "How does the search page find what a user may see?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is planning the list query, not only the single check. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "interview-leveling"
        ]
       }
      ]
@@ -3695,7 +4122,7 @@
         "The caller has a valid token with the reports:read scope",
         "The caller may edit document 123 because it is shared with their group",
         "The invoice belongs to the caller's workspace",
-        "The caller is not on the document's blocked-users list"
+        "The caller is not on the document's blocked-users list for that workspace"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3738,7 +4165,7 @@
          "question": "What is the worst case if each layer can refill from the stale layer below just before that layer refreshes?",
          "options": [
           "The windows add up: about 2 s + 5 min + 60 s",
-          "Only the longest window counts: 5 minutes",
+          "Only the longest window counts: about 5 minutes in total",
           "Zero: the replica is the source of truth"
          ],
          "answerIndex": 0
@@ -3748,7 +4175,7 @@
          "question": "Which single change shrinks it the most?",
          "options": [
           "Invalidate the 5-minute service decision cache by pushing revocation events",
-          "Shorten the replica lag from 2 s to 1 s",
+          "Shorten the replica lag from 2 s to 1 s by moving the replica to a bigger instance",
           "Add another cache layer"
          ],
          "answerIndex": 0
@@ -3806,7 +4233,8 @@
         "security-architecture/authorization",
         "authorization",
         "pagination"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "security-architecture/authorization/authz-placement/decision-cache",
@@ -4298,6 +4726,10 @@
           "user:ana"
          ],
          "code": "\n      assert.equal(typeof mod.checkAtVersion, 'function', 'export a function named checkAtVersion');\n      const got = mod.checkAtVersion(...[[{\"v\":1,\"op\":\"add\",\"object\":\"doc:plan\",\"relation\":\"viewer\",\"user\":\"user:bob\"},{\"v\":2,\"op\":\"add\",\"object\":\"doc:plan\",\"relation\":\"viewer\",\"user\":\"user:ana\"},{\"v\":5,\"op\":\"remove\",\"object\":\"doc:plan\",\"relation\":\"viewer\",\"user\":\"user:bob\"},{\"v\":3,\"op\":\"add\",\"object\":\"doc:plan\",\"relation\":\"editor\",\"user\":\"user:ana\"},{\"v\":8,\"op\":\"add\",\"object\":\"doc:plan\",\"relation\":\"viewer\",\"user\":\"user:bob\"}],3,0,\"doc:plan\",\"editor\",\"user:ana\"]);\n      assert.deepStrictEqual(got, {\"allowed\":true,\"at\":3});\n    "
+        },
+        {
+         "name": "a replica exactly at the token version answers",
+         "code": "assert.equal(typeof mod.checkAtVersion, 'function', 'export a function named checkAtVersion');\n assert.deepStrictEqual(mod.checkAtVersion([{ v: 1, op: 'add', object: 'd', relation: 'r', user: 'u' }], 1, 1, 'd', 'r', 'u'), { allowed: true, at: 1 });"
         }
        ],
        "hints": [
@@ -4459,7 +4891,8 @@
         "authorization",
         "system-design"
        ],
-       "reviewOf": "security-architecture/authorization/authz-placement/written-fired-employee"
+       "reviewOf": "security-architecture/authorization/authz-placement/written-fired-employee",
+       "tier": "core"
       },
       {
        "id": "security-architecture/authorization/authz-placement/written-fired-employee",
@@ -4630,6 +5063,10 @@
           5000
          ],
          "code": "\n      assert.equal(typeof mod.revocationWindow, 'function', 'export a function named revocationWindow');\n      const got = mod.revocationWindow(...[{\"layers\":[{\"name\":\"jwt-role-claims\",\"ttlMs\":900000,\"push\":false,\"pushLagMs\":null},{\"name\":\"service-decision-cache\",\"ttlMs\":60000,\"push\":false,\"pushLagMs\":1000}]},5000]);\n      assert.deepStrictEqual(got, {\"worstCaseMs\":960000,\"dominant\":\"jwt-role-claims\",\"meetsSla\":false,\"switchToPush\":[\"service-decision-cache\"],\"worstAfterMs\":901000,\"meetsAfter\":false});\n    "
+        },
+        {
+         "name": "pushing gains nothing when its lag is not below the TTL; meeting the SLA exactly counts",
+         "code": "assert.equal(typeof mod.revocationWindow, 'function', 'export a function named revocationWindow');\n\n      assert.deepStrictEqual(mod.revocationWindow({ layers: [{ name: 'x', ttlMs: 1000, push: false, pushLagMs: 5000 }] }, 10), { worstCaseMs: 1000, dominant: 'x', meetsSla: false, switchToPush: [], worstAfterMs: 1000, meetsAfter: false });\n      assert.deepStrictEqual(mod.revocationWindow({ layers: [{ name: 'a', ttlMs: 1000, push: false, pushLagMs: null }] }, 1000), { worstCaseMs: 1000, dominant: 'a', meetsSla: true, switchToPush: [], worstAfterMs: 1000, meetsAfter: true });"
         }
        ],
        "hints": [
@@ -4642,6 +5079,344 @@
         "security-architecture/authorization",
         "authorization",
         "caching"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/authz-placement/explain-authz-placement",
+       "type": "written",
+       "title": "Explain: where authorization runs",
+       "prompt": "In 2–3 sentences, explain where authorization checks should run in a multi-service design, and why lists and exports need special care.",
+       "solution": "The gateway can check identity and coarse scopes, but only the service that owns the data can check fine-grained permissions, so enforcement lives there with one shared policy. Lists, search and exports must filter by permission inside the query, or results and counts leak what the user may not see.",
+       "rubric": [
+        {
+         "id": "placement",
+         "label": "Puts fine-grained checks in the data-owning service; the gateway does coarse checks only."
+        },
+        {
+         "id": "lists",
+         "label": "Filters lists, search and exports by permission inside the query."
+        },
+        {
+         "id": "why-gateway",
+         "label": "Says gateway-only checks fail on internal calls and list endpoints leak."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which checks need the document itself?"
+       ],
+       "explanation": "Centralize the policy, distribute the enforcement, and treat every list as a set of authorization decisions.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "authorization"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/authorization/authz-placement/upgrade-enforce-where",
+       "type": "written",
+       "title": "Upgrade the answer: where authorization runs",
+       "prompt": "Interviewer: **\"Where is authorization enforced in your design?\"**\n\nA candidate answered:\n\n> The gateway checks the token and coarse scopes, and each service checks the fine-grained permission on its own data, using one shared policy, so internal calls are checked too.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Gateway for coarse checks, the owning service for fine-grained ones, one central policy. Senior addition: the other callers. Background jobs, admin tools and data exports call the data too, so they go through the same service checks with a real identity (a job runs as the user or tenant it acts for), and their access is logged like any request.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Covers background jobs and admin tools as callers too."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps coarse checks at the gateway and fine-grained checks in the owning service."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Who else reads the data besides the API?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is covering jobs, admin tools and exports as callers. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "interview-leveling"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/authz-placement/upgrade-authorize-lists",
+       "type": "written",
+       "title": "Upgrade the answer: authorizing search results",
+       "prompt": "Interviewer: **\"How do you make sure search results only show what the user may see?\"**\n\nA candidate answered:\n\n> Filter inside the query by what the user may see, instead of fetching a page and dropping rows afterwards, so pages stay full and nothing leaks through counts or snippets.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Filter inside the query, never after. Senior addition: keep \"what can I see\" fast with indexed grants: the search index stores the tenant and the allowed principals (user and group ids) on each document, the query filters on the caller's principals, and a grant change re-indexes the affected documents so revocation reaches search within seconds.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Keeps \"what can I see\" fast with indexed grants."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps filtering inside the query rather than after fetching."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does the search index need to know?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is indexed grants that keep the filtered query fast. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "interview-leveling"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "tenant-isolation",
+     "title": "Tenant isolation across indexes, caches and jobs",
+     "explanation": "\n**What you already know.** Every row carries `tenant_id`, and one scoped repository adds it to every query, so a handler cannot forget it ([System Design for CRUD Apps: tenant scoping](/lesson/system-design-crud/multi-tenancy/tenant-scoping)). This lesson follows the tenant boundary into the rest of the architecture: indexes, a second database layer, caches, search, exports and jobs. (The CRUD-level version, with the same conventions, is the Multi-tenancy lesson of [Relationships, Trees & Ordering](/course/crud-relations).)\n\n## Where cross-tenant leaks really happen\n\nLeaks rarely come from the main read path, which the repository protects. They come from the places that bypass it:\n\n- **Unique indexes.** `UNIQUE (slug)` makes tenant A's project block tenant B's, and the error message tells B that the slug exists somewhere. Uniqueness is per tenant: `UNIQUE (tenant_id, slug)`.\n- **Report and admin queries** written by hand, often by another team, that join tables without the tenant filter.\n- **Cache keys** built from an id alone (`report:2026-11`): the first tenant to load the report fills the entry for everyone.\n- **Search indexes and exports**: every document needs a `tenant_id` field, every query filters on it, and an export job runs with one tenant's scope.\n- **Background jobs**: the payload carries the tenant id, and the job builds its scoped repository from it, not from \"all rows\".\n\n### A second layer: row-level security (concept)\n\nPostgres can enforce the filter in the database itself:\n\n```sql\nALTER TABLE projects ENABLE ROW LEVEL SECURITY;\nCREATE POLICY tenant_isolation ON projects\n  USING (tenant_id = current_setting('app.tenant_id'));\n-- each request: SET LOCAL app.tenant_id = 't1'; inside its transaction\n```\n\nWith the policy on, a query that forgot `WHERE tenant_id = ?` returns nothing instead of every tenant's rows. It is defense in depth, not a replacement: the table owner and superusers bypass policies unless the table also has `FORCE ROW LEVEL SECURITY`, so the app must connect as a separate, non-owner role, and pooled connections must set the tenant per transaction (`SET LOCAL`), never per connection.\n\n### Worked example: a tenant-aware schema and repository\n\n```js\ndb.exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL);' +\n  'CREATE UNIQUE INDEX projects_tenant_slug ON projects (tenant_id, slug);');\n\nfunction projectsFor(db, tenantId) {\n  if (!tenantId) throw new Error('tenant required');\n  return {\n    bySlug: (slug) => db.prepare('SELECT id, slug, name FROM projects WHERE tenant_id = ? AND slug = ?').get(tenantId, slug) ?? null,\n  };\n}\n```\n\nLine by line: the unique index leads with `tenant_id`, so two tenants can both own `roadmap` and the same index serves every scoped lookup. `projectsFor` refuses to build a repository without a tenant, so there is no \"unscoped\" mode to call by accident. Every statement binds `tenantId` as a parameter; it never comes from the request body, only from the authenticated session.\n\n### Common mistakes\n\n- A global unique index on a tenant-owned field (slug, email within a workspace, invoice number).\n- A cache key, search query or export job without the tenant id.\n- An admin or support endpoint that queries tables directly instead of through the scoped repository (and its audit log).\n- Turning on row-level security while the app still connects as the table owner, so the policy never applies.\n",
+     "exercises": [
+      {
+       "id": "security-architecture/authorization/tenant-isolation/quiz-where-tenant-filter",
+       "type": "quiz",
+       "title": "Retrieve: Where does the tenant filter live?",
+       "prompt": "A multi-tenant API has forty handlers that read tenant data. Where should the `tenant_id` filter be applied?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "In one scoped repository that every query goes through",
+        "In each route handler, written by hand",
+        "In the frontend, which only ever shows the tenant's own ids",
+        "In a nightly job that removes rows other tenants can see"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Which option leaves no place to forget it?"
+       ],
+       "explanation": "One scoped repository, built from the authenticated tenant, puts the filter in a single place that tests can cover. Hand-written filters in forty handlers fail on the forty-first.",
+       "skills": [
+        "security-architecture/authorization",
+        "multi-tenancy",
+        "authorization"
+       ],
+       "retrieves": "system-design-crud/multi-tenancy/tenant-scoped-repository",
+       "tier": "extra"
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/quiz-unique-per-tenant",
+       "type": "quiz",
+       "title": "Uniqueness per tenant",
+       "prompt": "Two tenants both want a project with the slug `roadmap`. Which index is right?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "UNIQUE (tenant_id, slug)",
+        "UNIQUE (slug)",
+        "No index: check for the slug in code before inserting",
+        "UNIQUE (id, slug)"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Within what scope must a slug be unique?"
+       ],
+       "explanation": "Uniqueness of a tenant-owned field is per tenant. A global index makes one tenant block another and leaks that the slug exists elsewhere; checking in code races; (id, slug) is always unique and enforces nothing.",
+       "skills": [
+        "security-architecture/authorization",
+        "multi-tenancy",
+        "sql-constraints"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/quiz-rls-bypass",
+       "type": "quiz",
+       "title": "When row-level security does nothing",
+       "prompt": "You enabled Postgres row-level security on `projects` with a policy on `tenant_id`. Which setup makes the policy silently do nothing?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The app connects as the table owner, and the table does not have FORCE ROW LEVEL SECURITY",
+        "Each transaction runs SET LOCAL app.tenant_id before its first query",
+        "The scoped repository also adds WHERE tenant_id = ?",
+        "Reports run under a separate read-only role that the policy covers"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "Who bypasses policies by default?"
+       ],
+       "explanation": "Table owners and superusers bypass row-level security unless the table forces it. Connect the app as a separate role, and keep the repository filter too: the policy is the second layer, not the only one.",
+       "skills": [
+        "security-architecture/authorization",
+        "multi-tenancy",
+        "authorization"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/card-tenant-copies",
+       "title": "Recall",
+       "prompt": "Name five places outside the main repository where a tenant filter is often missing.",
+       "difficulty": 1,
+       "xp": 5,
+       "hints": [],
+       "explanation": "Leaks come from paths that bypass the scoped repository; list them in the design review.",
+       "type": "flashcard",
+       "back": "Unique indexes, hand-written report and admin queries, cache keys, search indexes and their queries, export and background jobs (whose payload must carry the tenant id).",
+       "skills": [
+        "security-architecture/authorization"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/tenant-projects",
+       "type": "code",
+       "title": "A tenant-aware schema and repository",
+       "prompt": "Write the projects storage for a multi-tenant app on real SQLite. Export two functions:\n\n- `ensureSchema(db)`: create (if missing) `projects(id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL)` with a unique index so a slug is unique **within a tenant** (two tenants may share one). Calling it twice must not fail.\n- `projectsFor(db, tenantId)`: throw `Error('tenant required')` when `tenantId` is empty or missing; otherwise return `{ create(slug, name), bySlug(slug), list() }`, all scoped to that tenant:\n  - `create` inserts and returns the new id as a number (a duplicate slug in the same tenant throws the database error);\n  - `bySlug` returns `{ id, slug, name }` or `null`;\n  - `list` returns the tenant's projects as `{ id, slug, name }`, ordered by id.\n\nBind every value as a parameter.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function ensureSchema(db) {\n  // your code here\n}\n\nexport function projectsFor(db, tenantId) {\n  // your code here\n}\n",
+       "solution": "export function ensureSchema(db) {\n  db.exec('CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL);' +\n    'CREATE UNIQUE INDEX IF NOT EXISTS projects_tenant_slug ON projects (tenant_id, slug);');\n}\n\nexport function projectsFor(db, tenantId) {\n  if (!tenantId) throw new Error('tenant required');\n  const plain = (r) => ({ id: r.id, slug: r.slug, name: r.name });\n  return {\n    create(slug, name) {\n      const info = db.prepare('INSERT INTO projects (tenant_id, slug, name) VALUES (?, ?, ?)').run(tenantId, slug, name);\n      return Number(info.lastInsertRowid);\n    },\n    bySlug(slug) {\n      const row = db.prepare('SELECT id, slug, name FROM projects WHERE tenant_id = ? AND slug = ?').get(tenantId, slug);\n      return row ? plain(row) : null;\n    },\n    list() {\n      return db.prepare('SELECT id, slug, name FROM projects WHERE tenant_id = ? ORDER BY id').all(tenantId).map(plain);\n    },\n  };\n}",
+       "tests": [
+        {
+         "name": "a slug is unique within a tenant, not across tenants",
+         "code": "assert.equal(typeof mod.ensureSchema, 'function', 'export a function named ensureSchema');\n assert.equal(typeof mod.projectsFor, 'function', 'export a function named projectsFor');\n process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\n        mod.ensureSchema(db); mod.ensureSchema(db);\n        const a = mod.projectsFor(db, 't1'); const b = mod.projectsFor(db, 't2');\n        assert.equal(a.create('roadmap', 'A'), 1);\n        assert.equal(b.create('roadmap', 'B'), 2, 'another tenant may use the same slug');\n        assert.throws(() => a.create('roadmap', 'again'), /UNIQUE|constraint/i, 'the same tenant may not');"
+        },
+        {
+         "name": "reads see only their own tenant",
+         "code": "assert.equal(typeof mod.projectsFor, 'function', 'export a function named projectsFor');\n process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\n        mod.ensureSchema(db);\n        const a = mod.projectsFor(db, 't1'); const b = mod.projectsFor(db, 't2');\n        a.create('roadmap', 'A'); b.create('roadmap', 'B'); b.create('only-b', 'B2');\n        assert.deepStrictEqual(a.bySlug('roadmap'), { id: 1, slug: 'roadmap', name: 'A' });\n        assert.deepStrictEqual(b.bySlug('roadmap'), { id: 2, slug: 'roadmap', name: 'B' });\n        assert.equal(a.bySlug('only-b'), null);\n        assert.deepStrictEqual(a.list(), [{ id: 1, slug: 'roadmap', name: 'A' }]);"
+        },
+        {
+         "name": "list is ordered by id even when the index would return slug order",
+         "code": "assert.equal(typeof mod.projectsFor, 'function', 'export a function named projectsFor');\n process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\n        mod.ensureSchema(db);\n        const a = mod.projectsFor(db, 't1');\n        a.create('zeta', 'Z'); a.create('alpha', 'A'); mod.projectsFor(db, 't2').create('beta', 'B');\n        assert.deepStrictEqual(a.list(), [{ id: 1, slug: 'zeta', name: 'Z' }, { id: 2, slug: 'alpha', name: 'A' }]);"
+        },
+        {
+         "name": "no repository without a tenant",
+         "code": "assert.equal(typeof mod.projectsFor, 'function', 'export a function named projectsFor');\n process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\n        mod.ensureSchema(db);\n        assert.throws(() => mod.projectsFor(db, ''), /tenant required/);\n        assert.throws(() => mod.projectsFor(db, undefined), /tenant required/);"
+        },
+        {
+         "name": "a hostile slug is data, not SQL",
+         "code": "assert.equal(typeof mod.projectsFor, 'function', 'export a function named projectsFor');\n process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:');\n        mod.ensureSchema(db);\n        const a = mod.projectsFor(db, 't1'); mod.projectsFor(db, 't2').create('secret', 'S');\n        a.create(\"x' OR '1'='1\", 'X');\n        assert.equal(a.bySlug(\"x' OR tenant_id = 't2\"), null);\n        assert.deepStrictEqual(a.list().map((p) => p.slug), [\"x' OR '1'='1\"]);"
+        }
+       ],
+       "hints": [
+        "The unique index starts with tenant_id.",
+        "Every statement binds tenantId; ORDER BY id in list()."
+       ],
+       "explanation": "The index makes uniqueness a per-tenant rule and serves every scoped lookup. The repository has no unscoped mode: it cannot be built without a tenant, and every statement binds it. Without ORDER BY, SQLite may return rows in index (slug) order.",
+       "skills": [
+        "security-architecture/authorization",
+        "multi-tenancy",
+        "sql-constraints"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/review-tenant-report",
+       "title": "Review: a monthly report and an export",
+       "prompt": "This PR adds a monthly report and an admin export to a multi-tenant project tracker. Tenant admins have the role `admin` inside their own tenant. Flag each line that leaks data across tenants or computes the wrong result, and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "For each line, ask which tenant's data it can return.",
+        "Is a role global or per tenant?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** The cache key has no tenant: the first tenant to load November fills the entry every other tenant then reads. Use `report:${tenantId}:${month}`.\n- **Line 7 · Bug.** Two projects with the same name are merged into one row. Group by `p.id` (and select the name).\n- **Line 8 · Security.** The search query has no tenant filter, so the report lists other tenants' overdue tasks. Every search document carries tenant_id and every query filters on it.\n- **Line 16 · Security.** A tenant admin exports every tenant's invoices: `admin` is a role inside one tenant, not across tenants. Scope the query by the caller's tenant (through the scoped repository) and audit the export.\n\nThe main query is scoped correctly; the leaks are in everything around it: the cache, the search index and an admin path. That is the usual shape of a cross-tenant incident, and the reason reviews check every copy and every bypass.",
+       "tier": "core",
+       "type": "review",
+       "code": "export async function monthlyReport(db, cache, search, tenantId, month) {\n  const key = `report:${month}`;\n  const hit = await cache.get(key);\n  if (hit) return hit;\n  const rows = await db.all(\n    'SELECT p.name, COUNT(t.id) AS open FROM projects p JOIN tasks t ON t.project_id = p.id ' +\n    'WHERE p.tenant_id = ? AND t.status = ? GROUP BY p.name', tenantId, 'open');\n  const overdue = await search.query({ text: 'overdue', limit: 10 });\n  const report = { rows, overdue };\n  await cache.set(key, report, { ttlSec: 3600 });\n  return report;\n}\n\nexport async function exportInvoices(db, user) {\n  if (user.role !== 'admin') throw new Error('forbidden');\n  return db.all('SELECT * FROM invoices ORDER BY id');\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "The cache key has no tenant: the first tenant to load November fills the entry every other tenant then reads. Use `report:${tenantId}:${month}`."
+        },
+        {
+         "from": 7,
+         "to": 7,
+         "category": "bug",
+         "note": "Two projects with the same name are merged into one row. Group by `p.id` (and select the name)."
+        },
+        {
+         "from": 8,
+         "to": 8,
+         "category": "security",
+         "note": "The search query has no tenant filter, so the report lists other tenants' overdue tasks. Every search document carries tenant_id and every query filters on it."
+        },
+        {
+         "from": 16,
+         "to": 16,
+         "category": "security",
+         "note": "A tenant admin exports every tenant's invoices: `admin` is a role inside one tenant, not across tenants. Scope the query by the caller's tenant (through the scoped repository) and audit the export."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "security-architecture/authorization",
+        "multi-tenancy",
+        "authorization"
+       ]
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/explain-tenant-isolation",
+       "type": "written",
+       "title": "Explain: tenant isolation on every path",
+       "prompt": "In 2–3 sentences, explain where cross-tenant leaks happen even with a scoped repository, and what a second layer adds.",
+       "solution": "Leaks come from paths that bypass the repository: global unique indexes, hand-written report and admin queries, cache keys, search queries, exports and jobs without the tenant id. Row-level security under a non-owner role adds a second layer: a forgotten filter returns nothing instead of every tenant.",
+       "rubric": [
+        {
+         "id": "bypasses",
+         "label": "Names the bypasses: indexes, reports or admin queries, caches, search, exports or jobs."
+        },
+        {
+         "id": "second-layer",
+         "label": "Explains row-level security as defense in depth (with a non-owner role)."
+        },
+        {
+         "id": "why-incidents",
+         "label": "Says cross-tenant incidents come from side paths, not the main scoped query."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which code does not go through the repository?"
+       ],
+       "explanation": "Tenant isolation is a property of every copy and every path, not of one function.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "multi-tenancy"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/authorization/tenant-isolation/upgrade-tenant-isolation",
+       "type": "written",
+       "title": "Upgrade the answer: tenant isolation",
+       "prompt": "Interviewer: **\"How do you keep one tenant from seeing another tenant's data?\"**\n\nA candidate answered:\n\n> Every row has tenant_id, one scoped repository adds it to every query from the authenticated session, and unique indexes include tenant_id.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Tenant id on every row, one scoped repository, tenant-aware unique indexes. Senior addition: the bypasses and a second layer. Cache keys, search queries, exports and jobs all carry the tenant id; admin and support paths go through the same repository with an audit log; and Postgres row-level security on the app's non-owner role catches the query someone writes by hand, with a test suite that runs every endpoint as a second tenant.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Covers the paths that bypass the repository and adds a second layer (row-level security) with a cross-tenant test."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps tenant_id on every row, one scoped repository and tenant-aware unique indexes."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which code paths do not go through the repository?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is naming the bypasses and adding defense in depth. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/authorization",
+        "interview-leveling"
        ]
       }
      ]
@@ -4666,7 +5441,7 @@
        "xp": 5,
        "options": [
         "A secrets manager, fetched at runtime by the service's own identity",
-        "An environment file committed to the repository",
+        "An environment file committed to the repository next to the service code",
         "Baked into the container image at build time",
         "A shared, access-restricted spreadsheet the on-call team keeps current"
        ],
@@ -4711,7 +5486,7 @@
          "question": "What should deliveries look like during the transition?",
          "options": [
           "Carry two signatures, one per secret, so either verifies",
-          "Be paused until the customer confirms",
+          "Be paused until the customer confirms they have the new secret",
           "Be sent unsigned"
          ],
          "answerIndex": 0
@@ -4721,7 +5496,7 @@
          "question": "When can you stop signing with the old secret?",
          "options": [
           "When the customer confirms, or after a stated grace period such as 7 days",
-          "Immediately after generating the new one",
+          "Immediately after generating the new one, so that the overlap stays as short as possible",
           "Never"
          ],
          "answerIndex": 0
@@ -4732,7 +5507,7 @@
          "options": [
           "Shorten the overlap to hours and tell the customer it is urgent",
           "Nothing; keep the 7-day grace period",
-          "Keep signing with the leaked secret only"
+          "Keep signing with the leaked secret only, until the customer rotates"
          ],
          "answerIndex": 0
         },
@@ -4838,6 +5613,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.rotationGaps, 'function', 'export a function named rotationGaps');\n      const got = mod.rotationGaps(...[[{\"kid\":\"solo\",\"verifyFrom\":0,\"signFrom\":0,\"signUntil\":50,\"verifyUntil\":60}],{\"tokenTtl\":10,\"from\":0,\"to\":100}]);\n      assert.deepStrictEqual(got, {\"noSigner\":[[50,100]],\"earlyExpiry\":[],\"unpublished\":[]});\n    "
+        },
+        {
+         "name": "coverage that reaches the end exactly has no gap",
+         "code": "assert.equal(typeof mod.rotationGaps, 'function', 'export a function named rotationGaps');\n assert.deepStrictEqual(mod.rotationGaps([{ kid: 'a', verifyFrom: 0, signFrom: 0, signUntil: 50, verifyUntil: 100 }, { kid: 'b', verifyFrom: 0, signFrom: 60, signUntil: null, verifyUntil: null }], { tokenTtl: 10, from: 0, to: 50 }), { noSigner: [], earlyExpiry: [], unpublished: [] });"
         }
        ],
        "hints": [
@@ -4849,7 +5628,8 @@
         "security-architecture/keys-secrets",
         "secrets-management"
        ],
-       "reviewOf": "security-architecture/keys-secrets/secret-rotation/plan-rotation"
+       "reviewOf": "security-architecture/keys-secrets/secret-rotation/plan-rotation",
+       "tier": "core"
       },
       {
        "id": "security-architecture/keys-secrets/secret-rotation/dual-user-rotation",
@@ -4983,6 +5763,10 @@
           "app_a"
          ],
          "code": "\n      assert.equal(typeof mod.dualUserCheck, 'function', 'export a function named dualUserCheck');\n      const got = mod.dualUserCheck(...[[{\"op\":\"set-password\",\"user\":\"app_b\"},{\"op\":\"verify\",\"user\":\"app_b\"},{\"op\":\"switch\",\"user\":\"app_b\"},{\"op\":\"wait-drain\"},{\"op\":\"set-password\",\"user\":\"app_a\"},{\"op\":\"verify\",\"user\":\"app_a\"},{\"op\":\"switch\",\"user\":\"app_a\"},{\"op\":\"wait-drain\"}],\"app_a\"]);\n      assert.deepStrictEqual(got, {\"ok\":true,\"active\":\"app_a\"});\n    "
+        },
+        {
+         "name": "touching the active user is reported first",
+         "code": "assert.equal(typeof mod.dualUserCheck, 'function', 'export a function named dualUserCheck');\n assert.deepStrictEqual(mod.dualUserCheck([{ op: 'switch', user: 'app_a' }, { op: 'set-password', user: 'app_a' }], 'app_a'), { ok: false, step: 1, rule: 'touches active user' });"
         }
        ],
        "hints": [
@@ -5176,40 +5960,6 @@
        ]
       },
       {
-       "id": "security-architecture/keys-secrets/secret-rotation/fill-rotation-terms",
-       "title": "Rotation vocabulary",
-       "prompt": "Fill each blank with the missing word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Think about the last token, cached key sets, and the dual-user pattern."
-       ],
-       "explanation": "Overlap covers the last token's lifetime, publishing early covers cached key sets, and two database users let you change one credential while the other carries traffic.",
-       "type": "fill",
-       "template": "A signing key must stay verifiable until it stops signing plus one token ___. Publish the new key before it signs so verifiers' ___ can refresh. Databases rotate with ___ users so one always works.",
-       "blanks": [
-        [
-         "lifetime",
-         "ttl",
-         "life"
-        ],
-        [
-         "caches",
-         "cache"
-        ],
-        [
-         "two",
-         "dual",
-         "2"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "security-architecture/keys-secrets",
-        "secrets-management"
-       ]
-      },
-      {
        "id": "security-architecture/keys-secrets/secret-rotation/match-rotation-approach",
        "title": "Secret to rotation approach",
        "prompt": "Match each kind of secret with the rotation approach that avoids downtime.",
@@ -5288,7 +6038,8 @@
        "skills": [
         "security-architecture/keys-secrets",
         "secrets-management"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "security-architecture/keys-secrets/secret-rotation/plan-rotation",
@@ -5312,6 +6063,10 @@
         {
          "name": "keeps a later verifyUntil and handles a scheduled successor",
          "code": "assert.equal(typeof mod.planRotation, 'function', 'export a function named planRotation');\n\n        const MIN = 60000;\n        function rotationGaps(keys, { tokenTtl, publishLag = 0, from, to }) {\n  const spans = keys\n    .map((k) => [k.signFrom, k.signUntil === null ? Infinity : k.signUntil])\n    .sort((a, b) => a[0] - b[0]);\n  const noSigner = [];\n  let cur = from;\n  for (const [s, e] of spans) {\n    if (cur >= to) break;\n    if (s > cur) noSigner.push([cur, Math.min(s, to)]);\n    cur = Math.max(cur, e);\n  }\n  if (cur < to) noSigner.push([cur, to]);\n  const earlyExpiry = [];\n  for (const k of keys) {\n    if (k.verifyUntil === null) continue;\n    if (k.signUntil === null) earlyExpiry.push({ kid: k.kid, gapMs: null });\n    else if (k.verifyUntil < k.signUntil + tokenTtl) earlyExpiry.push({ kid: k.kid, gapMs: k.signUntil + tokenTtl - k.verifyUntil });\n  }\n  const unpublished = keys.filter((k) => k.signFrom < k.verifyFrom + publishLag).map((k) => k.kid);\n  return { noSigner, earlyExpiry, unpublished };\n}\n        const keys = [\n          { kid: 'a', verifyFrom: 0, signFrom: 20 * MIN, signUntil: 200 * MIN, verifyUntil: 500 * MIN },\n          { kid: 'old', verifyFrom: 0, signFrom: 0, signUntil: 10 * MIN, verifyUntil: 20 * MIN },\n        ];\n        const plan = mod.planRotation(keys, { now: 100 * MIN, tokenTtl: 15 * MIN, overlap: 10 * MIN, newKid: 'b' });\n        assert.deepStrictEqual(plan.find((k) => k.kid === 'a'), { kid: 'a', verifyFrom: 0, signFrom: 20 * MIN, signUntil: 110 * MIN, verifyUntil: 500 * MIN });\n        assert.equal(plan.some((k) => k.kid === 'old'), false, 'retired keys are dropped');\n        const gaps = rotationGaps(plan, { tokenTtl: 15 * MIN, publishLag: 10 * MIN, from: 100 * MIN, to: 1000 * MIN });\n        assert.deepStrictEqual(gaps, { noSigner: [], earlyExpiry: [], unpublished: [] });\n        assert.throws(() => mod.planRotation([{ kid: 'z', verifyFrom: 0, signFrom: 500 * MIN, signUntil: null, verifyUntil: null }], { now: 0, tokenTtl: 1, overlap: 1, newKid: 'y' }), /no active signer/);"
+        },
+        {
+         "name": "a signer that starts exactly now, a key that expires exactly now, and frozen input",
+         "code": "assert.equal(typeof mod.planRotation, 'function', 'export a function named planRotation');\n\n      const keys = Object.freeze([Object.freeze({ kid: 'k1', verifyFrom: 0, signFrom: 100, signUntil: null, verifyUntil: null }), Object.freeze({ kid: 'old', verifyFrom: 0, signFrom: 0, signUntil: 100, verifyUntil: 100 })]);\n      assert.deepStrictEqual(mod.planRotation(keys, { now: 100, tokenTtl: 10, overlap: 5, newKid: 'k2' }), [\n        { kid: 'k1', verifyFrom: 0, signFrom: 100, signUntil: 105, verifyUntil: 115 },\n        { kid: 'k2', verifyFrom: 100, signFrom: 105, signUntil: null, verifyUntil: null }]);"
         }
        ],
        "hints": [
@@ -5323,6 +6078,95 @@
        "skills": [
         "security-architecture/keys-secrets",
         "secrets-management"
+       ]
+      },
+      {
+       "id": "security-architecture/keys-secrets/secret-rotation/explain-rotation",
+       "type": "written",
+       "title": "Explain: rotation with overlap",
+       "prompt": "In 2–3 sentences, explain how to rotate a secret or signing key without downtime, and where secrets should live.",
+       "solution": "Run two keys at once: publish the new one so verifiers accept it, switch signing, and retire the old one only after the longest token or cache lifetime has passed. Secrets come from a secrets manager at runtime, never from code, images or CI logs, so a leak is a rotation, not an outage.",
+       "rubric": [
+        {
+         "id": "overlap",
+         "label": "Describes overlapping validity: publish, switch, retire after the lifetime."
+        },
+        {
+         "id": "storage",
+         "label": "Keeps secrets in a secrets manager, out of code, images and logs."
+        },
+        {
+         "id": "why-leak",
+         "label": "Says rotation after a leak must not cause an outage."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What happens to tokens signed a minute before the switch?"
+       ],
+       "explanation": "Overlap is the whole trick; the retire time is set by the longest-lived thing signed with the old key.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/keys-secrets",
+        "secrets"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/keys-secrets/secret-rotation/upgrade-rotation",
+       "type": "written",
+       "title": "Upgrade the answer: rotating a signing key",
+       "prompt": "Interviewer: **\"How do you rotate the JWT signing key without logging everyone out?\"**\n\nA candidate answered:\n\n> Publish the new key first, keep both keys valid for verification, switch signing to the new key, and remove the old one after the longest token lifetime.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Publish, overlap, switch, retire after the token lifetime. Senior addition: automate it on a schedule, so rotation is routine rather than an emergency skill, and alert on any token still signed with the old key after the overlap ends, which finds forgotten services before the key is removed.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Automates rotation and alerts on use of the old key."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps the publish, overlap, switch, retire order."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What if a service still uses the old key next month?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is automation plus an alert on old-key use. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/keys-secrets",
+        "interview-leveling"
+       ]
+      },
+      {
+       "id": "security-architecture/keys-secrets/secret-rotation/upgrade-secrets-artifacts",
+       "type": "written",
+       "title": "Upgrade the answer: where secrets live",
+       "prompt": "Interviewer: **\"Where do your services get their secrets?\"**\n\nA candidate answered:\n\n> From a secrets manager at runtime, using the service's own identity, never from the repository, the container image or the CI logs.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "A secrets manager at runtime, by workload identity. Senior addition: make leaks detectable and survivable. Secret scanning runs in CI and on the repository history, blocking pushes that contain keys, and every secret has a rotation runbook, ideally automated, so a leaked credential is rotated in minutes.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Adds secret scanning in CI and a rotation runbook."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps a secrets manager, accessed at runtime by the service identity."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What happens the day a key is committed anyway?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is detection in CI and a practiced rotation. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/keys-secrets",
+        "interview-leveling"
        ]
       }
      ]
@@ -5388,7 +6232,7 @@
          "options": [
           "Encrypt the field with a data key wrapped by a KMS master key",
           "Base64-encode the field",
-          "Store it in a separate table"
+          "Store it in a separate table that only the API service account can read"
          ],
          "answerIndex": 0
         },
@@ -5398,7 +6242,7 @@
          "options": [
           "A blind index: HMAC of the normalized number in its own indexed column",
           "Decrypt every row and compare",
-          "Search the ciphertext with LIKE"
+          "Search the ciphertext with LIKE, since equal numbers encrypt the same way"
          ],
          "answerIndex": 0
         },
@@ -5457,7 +6301,8 @@
         "secrets-management",
         "privacy-engineering"
        ],
-       "reviewOf": "security-architecture/keys-secrets/envelope-encryption/rewrap-all"
+       "reviewOf": "security-architecture/keys-secrets/envelope-encryption/rewrap-all",
+       "tier": "core"
       },
       {
        "id": "security-architecture/keys-secrets/envelope-encryption/blind-index",
@@ -5550,6 +6395,10 @@
         {
          "name": "allowlist mode redacts unclassified fields",
          "code": "assert.equal(typeof mod.redact, 'function', 'export a function named redact');\n\n        const cls = { id: 'public', status: 'public', email: 'pii' };\n        const input = { id: 3, status: 'failed', email: 'x@y.z', card_last4: '4242', meta: { status: 'retrying', debug: 'token=abc' } };\n        assert.deepStrictEqual(mod.redact(input, cls, { unknown: 'redact' }),\n          { id: 3, status: 'failed', email: '[PII]', card_last4: '[REDACTED]', meta: { status: 'retrying', debug: '[REDACTED]' } });\n        assert.equal(mod.redact('plain', cls), 'plain');"
+        },
+        {
+         "name": "works on frozen input",
+         "code": "assert.equal(typeof mod.redact, 'function', 'export a function named redact');\n const v = Object.freeze({ a: Object.freeze({ token: 's', n: 1 }), list: Object.freeze([Object.freeze({ email: 'x' })]) });\n      assert.deepStrictEqual(mod.redact(v, { token: 'secret', email: 'pii', n: 'public' }), { a: { token: '[REDACTED]', n: 1 }, list: [{ email: '[PII]' }] });"
         }
        ],
        "hints": [
@@ -5670,6 +6519,61 @@
        ],
        "skills": [
         "security-architecture/keys-secrets"
+       ]
+      },
+      {
+       "id": "security-architecture/keys-secrets/envelope-encryption/review-encrypt-pii",
+       "title": "Review: encrypting phone numbers",
+       "prompt": "This PR encrypts phone numbers at rest, as a security review asked. Support must still find a user by phone number. Flag each line that breaks the encryption or leaks the number, and tag it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Where does the key live, and what changes per encryption?",
+        "How would support search without the plaintext?"
+       ],
+       "explanation": "**The planted issues**\n\n- **Line 2 · Security.** The key is in the source, so it is in git history, every build and every laptop. Use envelope encryption: a data key from the KMS, stored wrapped next to the data, with the master key never leaving the KMS.\n- **Line 3 · Security.** A fixed IV with one key breaks AES-GCM: equal numbers encrypt identically, and reusing a nonce lets an attacker forge and recover data. Use a fresh random 12-byte IV per encryption and store it with the ciphertext.\n- **Line 8 · Bug.** Neither the IV nor the authentication tag (`cipher.getAuthTag()`) is stored, so the value can never be decrypted or checked for tampering. Store iv, tag, ciphertext and the key id together.\n- **Line 12 · Security.** The plaintext number goes to the logs next to the user id. Log the user id only, or run log payloads through redaction.\n- **Line 13 · Security.** The search column stores the plaintext, which undoes the encryption. Store a blind index: an HMAC of the normalized number with a separate key, and search by that.\n\nEncryption at rest is only as good as key handling: a KMS-wrapped data key, a unique nonce, a stored tag. The second half of the requirement, search, is met with a blind index, not by keeping a plaintext copy.",
+       "tier": "core",
+       "type": "review",
+       "code": "import { createCipheriv } from 'node:crypto';\nconst KEY = Buffer.from('9f2c1e0d4b7a8c6f5e3d2b1a0f9e8d7c6b5a49382716f5e4d3c2b1a09f8e7d6c', 'hex');\nconst IV = Buffer.alloc(12, 0);\n\nexport function encryptPhone(phone) {\n  const cipher = createCipheriv('aes-256-gcm', KEY, IV);\n  const data = Buffer.concat([cipher.update(phone, 'utf8'), cipher.final()]);\n  return data.toString('base64');\n}\n\nexport function savePhone(db, userId, phone) {\n  console.log('saving phone', userId, phone);\n  db.run('UPDATE users SET phone = ?, phone_search = ? WHERE id = ?', encryptPhone(phone), phone, userId);\n}",
+       "lang": "js",
+       "diff": false,
+       "issues": [
+        {
+         "from": 2,
+         "to": 2,
+         "category": "security",
+         "note": "The key is in the source, so it is in git history, every build and every laptop. Use envelope encryption: a data key from the KMS, stored wrapped next to the data, with the master key never leaving the KMS."
+        },
+        {
+         "from": 3,
+         "to": 3,
+         "category": "security",
+         "note": "A fixed IV with one key breaks AES-GCM: equal numbers encrypt identically, and reusing a nonce lets an attacker forge and recover data. Use a fresh random 12-byte IV per encryption and store it with the ciphertext."
+        },
+        {
+         "from": 8,
+         "to": 8,
+         "category": "bug",
+         "note": "Neither the IV nor the authentication tag (`cipher.getAuthTag()`) is stored, so the value can never be decrypted or checked for tampering. Store iv, tag, ciphertext and the key id together."
+        },
+        {
+         "from": 12,
+         "to": 12,
+         "category": "security",
+         "note": "The plaintext number goes to the logs next to the user id. Log the user id only, or run log payloads through redaction."
+        },
+        {
+         "from": 13,
+         "to": 13,
+         "category": "security",
+         "note": "The search column stores the plaintext, which undoes the encryption. Store a blind index: an HMAC of the normalized number with a separate key, and search by that."
+        }
+       ],
+       "format": "pr-review",
+       "skills": [
+        "security-architecture/keys-secrets",
+        "encryption",
+        "security"
        ]
       },
       {
@@ -5794,6 +6698,67 @@
         "secrets-management",
         "immutability"
        ]
+      },
+      {
+       "id": "security-architecture/keys-secrets/envelope-encryption/explain-envelope",
+       "type": "written",
+       "title": "Explain: envelope encryption and blind indexes",
+       "prompt": "In 2–3 sentences, explain envelope encryption and how a blind index lets you search an encrypted field.",
+       "solution": "Each value is encrypted with a data key, and the data key is stored wrapped by a master key that never leaves the KMS, so bulk data stays out of the KMS and rotating the master key only rewraps small keys. A blind index stores an HMAC of the normalized value for exact-match search.",
+       "rubric": [
+        {
+         "id": "envelope",
+         "label": "Explains data keys wrapped by a KMS master key."
+        },
+        {
+         "id": "blind-index",
+         "label": "Explains a blind index as an HMAC of the normalized value for equality search."
+        },
+        {
+         "id": "why-pii",
+         "label": "Says it meets PII and per-tenant key requirements without sending all data through the KMS."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does rotating the master key touch?"
+       ],
+       "explanation": "Envelope encryption is how real systems encrypt at scale; the blind index answers \"but support needs to search\".",
+       "xp": 20,
+       "skills": [
+        "security-architecture/keys-secrets",
+        "encryption"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/keys-secrets/envelope-encryption/upgrade-envelope",
+       "type": "written",
+       "title": "Upgrade the answer: encrypting PII",
+       "prompt": "Interviewer: **\"How would you encrypt customer phone numbers so support can still search them?\"**\n\nA candidate answered:\n\n> Envelope encryption: each value is encrypted with a data key, the data key is wrapped by a KMS master key, and a blind index (an HMAC of the normalized number) allows exact-match search.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Envelope encryption plus a blind index. Senior addition: per-tenant data keys. Wrapping each tenant's data under its own key lets an enterprise customer bring or revoke their key, and deleting a tenant's key crypto-shreds every copy, backups included, which answers the erasure follow-up too.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Links per-tenant keys to crypto-shredding."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps envelope encryption with a KMS-wrapped data key and a blind index."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What happens to backups when a tenant leaves?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is per-tenant keys that also solve erasure. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/keys-secrets",
+        "interview-leveling"
+       ]
       }
      ]
     }
@@ -5818,7 +6783,7 @@
        "options": [
         "One IP fails on 40 different accounts in ten minutes, one try each",
         "One account fails four times from the owner's usual laptop, then succeeds",
-        "One account succeeds from two devices on the same day",
+        "One account succeeds from two devices on the same day in two cities",
         "Login traffic doubles at 9:00 on a Monday"
        ],
        "answerIndex": 0,
@@ -5863,7 +6828,7 @@
          "question": "Which signal is most specific to stuffing?",
          "options": [
           "Many distinct accounts failing from one source in a short window",
-          "Total login volume per day",
+          "Total login volume per day, compared with the same weekday last month",
           "The user's browser language"
          ],
          "answerIndex": 0
@@ -5884,7 +6849,7 @@
          "options": [
           "MFA, plus a breached-password check that forces a reset",
           "A longer CAPTCHA",
-          "Rate limiting alone"
+          "Rate limiting alone, if the limit is per account and strict"
          ],
          "answerIndex": 0
         },
@@ -5964,6 +6929,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.riskScore, 'function', 'export a function named riskScore');\n      const got = mod.riskScore(...[{\"distinctAccountsIp1h\":40,\"failedLoginsIp1h\":40,\"newDevice\":true,\"impossibleTravel\":true,\"ipReputation\":\"bad\",\"breachedPassword\":true}]);\n      assert.deepStrictEqual(got, {\"score\":100,\"reasons\":[\"many accounts from one ip\",\"many failures from one ip\",\"new device\",\"impossible travel\",\"bad ip reputation\",\"breached password\"]});\n    "
+        },
+        {
+         "name": "the thresholds are inclusive",
+         "code": "assert.equal(typeof mod.riskScore, 'function', 'export a function named riskScore');\n assert.deepStrictEqual(mod.riskScore({ distinctAccountsIp1h: 20, failedLoginsIp1h: 10, newDevice: false, impossibleTravel: false, ipReputation: 'good', breachedPassword: false }), { score: 60, reasons: ['many accounts from one ip', 'many failures from one ip'] });"
         }
        ],
        "hints": [
@@ -6063,6 +7032,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.frictionFor, 'function', 'export a function named frictionFor');\n      const got = mod.frictionFor(...[95,{\"mfaEnrolled\":true,\"trustedDevice\":false}]);\n      assert.deepStrictEqual(got, \"block\");\n    "
+        },
+        {
+         "name": "each band starts at its threshold",
+         "code": "assert.equal(typeof mod.frictionFor, 'function', 'export a function named frictionFor');\n const plain = { mfaEnrolled: true, trustedDevice: false };\n      assert.equal(mod.frictionFor(30, plain), 'captcha'); assert.equal(mod.frictionFor(60, plain), 'mfa'); assert.equal(mod.frictionFor(85, plain), 'block');"
         }
        ],
        "hints": [
@@ -6585,7 +7558,8 @@
         "rate-limiting",
         "problem-solving"
        ],
-       "reviewOf": "security-architecture/abuse-edge/account-abuse/evaluate-logins"
+       "reviewOf": "security-architecture/abuse-edge/account-abuse/evaluate-logins",
+       "tier": "core"
       },
       {
        "id": "security-architecture/abuse-edge/account-abuse/output-risk-trace",
@@ -6692,36 +7666,133 @@
        ]
       },
       {
-       "id": "security-architecture/abuse-edge/account-abuse/fill-abuse-terms",
-       "title": "Abuse defense vocabulary",
-       "prompt": "Fill each blank with the missing word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Lockout, breached lists, and device trust."
+       "id": "security-architecture/abuse-edge/account-abuse/debug-stuffing-wave",
+       "title": "Debugging session: a credential-stuffing night",
+       "prompt": "At **02:00** failed logins jumped from 200 to **90,000 an hour**; about 0.4% of attempts succeed. Support has two reports of accounts whose payout email changed overnight.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **Treat it as credential stuffing: add friction by risk (many accounts per IP, new device, bad reputation) and reset accounts that logged in from attack IPs** Friction stops 97% of attempts at the CAPTCHA step; 360 accounts that logged in from attack IPs are reset and their sessions revoked.\n2. **Require MFA or an emailed code for logins from new devices, and check passwords against a breached-password list** Takeovers stop; a real user with a new phone sees one extra step.\n3. **Require re-authentication and a confirmation to the old address for payout changes, and review every payout change since 02:00** Three more changed payout addresses are found and reverted before the weekly payout.\n\nRisk-based friction, MFA for new devices, breached-password checks and protected payout changes, rolled out layer by layer while measuring how many real users were challenged. No single wall would have worked: each layer the attacker passed was caught by the next.\n\nCredential stuffing uses valid passwords from other breaches, spread thin across IPs, so per-IP blocks and account lockouts hurt users more than attackers. Layered, progressive friction plus protection of the sensitive actions is the design answer.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "The failures come from about 12,000 IP addresses, each trying 5-10 different accounts once. Most of the accounts tried are real customers.",
+         "options": [
+          {
+           "id": "a",
+           "text": "Block every IP that failed more than 3 logins",
+           "result": "Most IPs fail fewer than 10 times across many accounts, so the attack barely slows, and a hotel network full of real users is blocked."
+          },
+          {
+           "id": "b",
+           "text": "Treat it as credential stuffing: add friction by risk (many accounts per IP, new device, bad reputation) and reset accounts that logged in from attack IPs",
+           "result": "Friction stops 97% of attempts at the CAPTCHA step; 360 accounts that logged in from attack IPs are reset and their sessions revoked.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Lock every account that had a failed login tonight",
+           "result": "60,000 real customers are locked out in the morning: the attacker has caused the outage for you."
+          }
+         ]
+        },
+        {
+         "text": "The attempts drop, then return through residential proxies that pass the CAPTCHA. Successful logins from new devices rise again.",
+         "question": "What next?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Make the CAPTCHA harder",
+           "result": "Solving farms pass it within an hour, while real users fail it more often."
+          },
+          {
+           "id": "b",
+           "text": "Require MFA or an emailed code for logins from new devices, and check passwords against a breached-password list",
+           "result": "Takeovers stop; a real user with a new phone sees one extra step.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Shorten every session to 5 minutes",
+           "result": "The bots log in again automatically, and customers are logged out all day."
+          }
+         ]
+        },
+        {
+         "text": "Takeovers have stopped. The two payout-email changes went through before the new friction was in place.",
+         "options": [
+          {
+           "id": "a",
+           "text": "Close the incident: logins are protected now",
+           "result": "The weekly payout sends money to the attackers' addresses."
+          },
+          {
+           "id": "b",
+           "text": "Disable payouts for every seller this week",
+           "result": "Every seller is hurt to fix a handful of accounts."
+          },
+          {
+           "id": "c",
+           "text": "Require re-authentication and a confirmation to the old address for payout changes, and review every payout change since 02:00",
+           "result": "Three more changed payout addresses are found and reverted before the weekly payout.",
+           "correct": true
+          }
+         ]
+        }
        ],
-       "explanation": "These three ideas carry most stuffing defenses: avoid lockout as a weapon, stop reused leaked passwords at the door, and spend friction on unfamiliar devices rather than everyone.",
-       "type": "fill",
-       "template": "Locking accounts after N failures lets an attacker ___ out real users. Checking new passwords against known ___ password lists protects reused credentials. A device that logged in before is ___ and gets less friction.",
-       "blanks": [
-        [
-         "lock"
-        ],
-        [
-         "breached",
-         "leaked",
-         "compromised"
-        ],
-        [
-         "trusted",
-         "known",
-         "recognized"
-        ]
-       ],
-       "mode": "text",
+       "resolution": "Risk-based friction, MFA for new devices, breached-password checks and protected payout changes, rolled out layer by layer while measuring how many real users were challenged. No single wall would have worked: each layer the attacker passed was caught by the next.",
+       "format": "debugging",
        "skills": [
         "security-architecture/abuse-edge",
-        "authentication"
+        "abuse-prevention",
+        "debugging"
+       ]
+      },
+      {
+       "id": "security-architecture/abuse-edge/account-abuse/est-sms-pumping",
+       "title": "Estimate: what SMS pumping costs over a weekend",
+       "prompt": "Your signup flow sends a verification SMS to any number entered. A fraud ring scripts it at **50 requests a second** to premium-rate numbers for a whole weekend (**48 hours**). Each SMS costs you about **$0.05**, and nothing caps the volume.\n\n**How much does the weekend cost?**",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Messages per second × seconds in the weekend."
+       ],
+       "explanation": "**Reference estimate:** about 432,000 dollars.\n\n**How to get there**\n\n- 50/s × 3,600 s × 48 h = 8,640,000 messages\n- × $0.05 ≈ **$432,000**\n\n**What does this number decide?** Expensive features need caps before launch: per-account, per-IP and per-country quotas, a daily spend limit with an alert, and blocking premium-rate prefixes. Abuse can be financial, not only a security breach.",
+       "type": "estimate",
+       "unit": "dollars",
+       "answer": 432000,
+       "tolerance": {
+        "rel": 0.15
+       },
+       "chain": "- 50/s × 3,600 s × 48 h = 8,640,000 messages\n- × $0.05 ≈ **$432,000**",
+       "decides": "Expensive features need caps before launch: per-account, per-IP and per-country quotas, a daily spend limit with an alert, and blocking premium-rate prefixes. Abuse can be financial, not only a security breach.",
+       "skills": [
+        "security-architecture/abuse-edge",
+        "abuse-prevention"
+       ]
+      },
+      {
+       "id": "security-architecture/abuse-edge/account-abuse/quiz-spend-cap",
+       "type": "quiz",
+       "title": "Caps for expensive features",
+       "prompt": "A new \"export to PDF\" feature costs about $0.02 of compute per page. Which control belongs in the launch plan?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Per-account quotas and a daily spend cap with an alert",
+        "A CAPTCHA on the login page and on the signup form",
+        "Longer password requirements for every account allowed to export",
+        "Encrypting the exported PDFs at rest with a per-tenant key"
+       ],
+       "answerIndex": 0,
+       "hints": [
+        "What stops one account from running up the bill?"
+       ],
+       "explanation": "Expensive operations (exports, SMS, AI calls) are abuse targets because each request costs money. Quotas per account and plan, a spend cap and an anomaly alert bound the damage before it shows up on the bill.",
+       "skills": [
+        "security-architecture/abuse-edge",
+        "abuse-prevention"
        ]
       },
       {
@@ -6791,6 +7862,10 @@
         {
          "name": "the one-hour window expires and devices become trusted",
          "code": "assert.equal(typeof mod.evaluateLogins, 'function', 'export a function named evaluateLogins');\n\n        function riskScore(s) {\n  let score = 0;\n  const reasons = [];\n  const add = (points, why) => { score += points; reasons.push(why); };\n  if (s.distinctAccountsIp1h >= 20) add(40, 'many accounts from one ip');\n  if (s.failedLoginsIp1h >= 10) add(20, 'many failures from one ip');\n  if (s.newDevice) add(15, 'new device');\n  if (s.impossibleTravel) add(30, 'impossible travel');\n  if (s.ipReputation === 'bad') add(25, 'bad ip reputation');\n  else if (s.ipReputation === 'unknown') add(5, 'unknown ip reputation');\n  if (s.breachedPassword) add(20, 'breached password');\n  return { score: Math.min(100, score), reasons };\n}\n        function frictionFor(score, { mfaEnrolled, trustedDevice }) {\n  const s = trustedDevice ? score - 20 : score;\n  if (s < 30) return 'allow';\n  if (s < 60) return 'captcha';\n  if (s < 85) return mfaEnrolled ? 'mfa' : 'email-verify';\n  return 'block';\n}\n        const HOUR = 3600000;\n        const attempts = [];\n        for (let i = 0; i < 10; i++) attempts.push({ t: i, ip: 'ip1', account: 'u' + i, device: 'x', passwordOk: false, bot: false });\n        attempts.push({ t: 100, ip: 'ip1', account: 'kim', device: 'k1', passwordOk: true, bot: false });\n        attempts.push({ t: HOUR + 200, ip: 'ip1', account: 'kim', device: 'k1', passwordOk: true, bot: false });\n        attempts.push({ t: HOUR + 300, ip: 'bad-ip', account: 'kim', device: 'k1', passwordOk: true, bot: false });\n        const r = mod.evaluateLogins(attempts, { score: riskScore, friction: frictionFor, reputation: { 'bad-ip': 'bad' }, mfa: [] });\n        assert.deepStrictEqual(r.outcomes.slice(10), [\n          { friction: 'captcha', outcome: 'success' },\n          { friction: 'allow', outcome: 'success' },\n          { friction: 'allow', outcome: 'success' },\n        ]);\n        assert.equal(r.legitChallenged, 1);"
+        },
+        {
+         "name": "an attempt exactly one hour earlier is outside the window",
+         "code": "assert.equal(typeof mod.evaluateLogins, 'function', 'export a function named evaluateLogins');\n\n      const attempts = [{ t: 0, ip: 'i', account: 'a', device: 'd', passwordOk: false, bot: false }, { t: 3600000, ip: 'i', account: 'b', device: 'd', passwordOk: true, bot: false }];\n      const res = mod.evaluateLogins(attempts, { score: (s) => ({ score: s.failedLoginsIp1h > 0 ? 90 : 0 }), friction: (s) => (s >= 85 ? 'block' : 'allow'), reputation: {}, mfa: [] });\n      assert.deepStrictEqual(res, { outcomes: [{ friction: 'allow', outcome: 'failed' }, { friction: 'allow', outcome: 'success' }], takeovers: 0, legitChallenged: 0 });"
         }
        ],
        "hints": [
@@ -6803,6 +7878,95 @@
         "security-architecture/abuse-edge",
         "authentication",
         "rate-limiting"
+       ]
+      },
+      {
+       "id": "security-architecture/abuse-edge/account-abuse/explain-progressive-friction",
+       "type": "written",
+       "title": "Explain: progressive friction",
+       "prompt": "In 2–3 sentences, explain why login abuse is defended with layered, progressive friction instead of one wall, and name the layers.",
+       "solution": "Credential stuffing uses real passwords from other breaches, spread thinly across many IPs, so no single rule stops it without hurting real users. Layer rate limits, a risk score (accounts per IP, new device, reputation), then CAPTCHA, then MFA or an email code, raising friction only as risk rises.",
+       "rubric": [
+        {
+         "id": "why-one-wall",
+         "label": "Says one wall either misses spread-out attacks or blocks real users."
+        },
+        {
+         "id": "layers",
+         "label": "Names the layers: rate limits, risk signals, CAPTCHA, MFA or email codes."
+        },
+        {
+         "id": "progressive",
+         "label": "Raises friction with the risk score rather than for everyone."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What does a per-IP limit do against 12,000 IPs?"
+       ],
+       "explanation": "Abuse is a constant cost; the design keeps it cheap for users and expensive for attackers.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/abuse-edge",
+        "abuse-prevention"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/abuse-edge/account-abuse/upgrade-friction",
+       "type": "written",
+       "title": "Upgrade the answer: credential stuffing",
+       "prompt": "Interviewer: **\"How do you defend login against credential stuffing?\"**\n\nA candidate answered:\n\n> Layered, progressive friction: rate limits per account and per IP, a risk score from signals like many accounts per IP and new devices, then CAPTCHA, then MFA or an email code for the riskiest attempts.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Progressive friction driven by a risk score. Senior addition: measure the cost to real users. Track the share of legitimate logins challenged and the conversion after each challenge, review false positives weekly, and tune thresholds against that, because a defense that challenges 10% of customers is an outage of its own.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Measures false positives on real users."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps layered friction driven by risk signals."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "How would you know the defense hurts customers?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is measuring the false-positive cost to real users. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/abuse-edge",
+        "interview-leveling"
+       ]
+      },
+      {
+       "id": "security-architecture/abuse-edge/account-abuse/upgrade-cost-caps",
+       "type": "written",
+       "title": "Upgrade the answer: abuse of expensive features",
+       "prompt": "Interviewer: **\"What could go wrong with the new SMS verification flow?\"**\n\nA candidate answered:\n\n> It can be abused to send SMS in bulk, so add per-account and per-IP rate limits and a daily spend cap on the SMS provider.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Rate limits and a spend cap. Senior addition: alert on per-tenant and per-country spend anomalies (a 20× jump in SMS to one country prefix in an hour), block premium-rate prefixes, and make the cap fail safe, so an attack costs hundreds of dollars and a page, not a weekend and a six-figure bill.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Alerts on per-tenant spend anomalies."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps per-account and per-IP limits and a spend cap."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Who notices at 3 a.m. on Saturday?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is anomaly alerts that catch abuse within the hour. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/abuse-edge",
+        "interview-leveling"
        ]
       }
      ]
@@ -6867,7 +8031,7 @@
          "options": [
           "Internal services and the cloud metadata endpoint",
           "Only the customer's own servers",
-          "Nothing, because the payload is ours"
+          "Nothing, because the payload is ours and contains no secrets"
          ],
          "answerIndex": 0
         },
@@ -6886,7 +8050,7 @@
          "question": "When should these checks run?",
          "options": [
           "At every delivery attempt, not only at registration",
-          "Only once when the URL is saved",
+          "Only once when the URL is saved and the DNS answer is checked",
           "Only after a failure"
          ],
          "answerIndex": 0
@@ -7215,6 +8379,10 @@
           "zzzz::1"
          ],
          "code": "\n      assert.equal(typeof mod.isPrivateIp, 'function', 'export a function named isPrivateIp');\n      const got = mod.isPrivateIp(...[\"zzzz::1\"]);\n      assert.deepStrictEqual(got, true);\n    "
+        },
+        {
+         "name": "an octet of 255 is valid",
+         "code": "assert.equal(typeof mod.isPrivateIp, 'function', 'export a function named isPrivateIp');\n assert.equal(mod.isPrivateIp('8.8.8.255'), false);"
         }
        ],
        "hints": [
@@ -7250,6 +8418,10 @@
         {
          "name": "every resolved address must be public",
          "code": "assert.equal(typeof mod.allowedTarget, 'function', 'export a function named allowedTarget');\n\n        const V4_BLOCKED = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16',\n  '172.16.0.0/12', '192.168.0.0/16', '224.0.0.0/4', '240.0.0.0/4'];\n\nfunction parseV4(s) {\n  const parts = s.split('.');\n  if (parts.length !== 4) return null;\n  let n = 0;\n  for (const p of parts) {\n    if (!/^[0-9]{1,3}$/.test(p) || (p.length > 1 && p[0] === '0') || Number(p) > 255) return null;\n    n = n * 256 + Number(p);\n  }\n  return n;\n}\n\nfunction inCidr(n, cidr) {\n  const [base, bits] = cidr.split('/');\n  const mask = Number(bits) === 0 ? 0 : (0xffffffff << (32 - Number(bits))) >>> 0;\n  return ((n & mask) >>> 0) === ((parseV4(base) & mask) >>> 0);\n}\n\nfunction isPrivateIp(ip) {\n  const s = ip.toLowerCase();\n  if (s.includes(':')) {\n    if (s === '::1') return true;\n    if (s.startsWith('::ffff:')) return isPrivateIp(s.slice(7));\n    if (s.startsWith('::')) return true;\n    const head = s.split(':')[0];\n    if (!/^[0-9a-f]{1,4}$/.test(head)) return true;\n    const first = parseInt(head, 16);\n    if ((first & 0xfe00) === 0xfc00) return true;\n    if ((first & 0xffc0) === 0xfe80) return true;\n    return false;\n  }\n  const n = parseV4(s);\n  if (n === null) return true;\n  return V4_BLOCKED.some((c) => inCidr(n, c));\n}\n        const policy = { allowHttp: true, ports: [80, 443] };\n        assert.deepStrictEqual(mod.allowedTarget('https://mixed.test/', ['93.184.216.34', '10.0.0.5'], policy, isPrivateIp), { ok: false, reason: 'private ip' });\n        assert.deepStrictEqual(mod.allowedTarget('https://gone.test/', [], policy, isPrivateIp), { ok: false, reason: 'dns' });\n        assert.deepStrictEqual(mod.allowedTarget('http://[::1]/', ['::1'], policy, isPrivateIp), { ok: false, reason: 'private ip' });\n        assert.deepStrictEqual(mod.allowedTarget('http://example.test/', ['93.184.216.34'], policy, isPrivateIp), { ok: true });"
+        },
+        {
+         "name": "checks run in order: scheme before credentials, host before DNS",
+         "code": "assert.equal(typeof mod.allowedTarget, 'function', 'export a function named allowedTarget');\n\n      assert.deepStrictEqual(mod.allowedTarget('ftp://u:p@example.com/x', ['93.184.216.34'], { ports: [443, 80] }, () => false), { ok: false, reason: 'scheme' });\n      assert.deepStrictEqual(mod.allowedTarget('https://files.internal/x', [], { ports: [443], denyHosts: ['internal'] }, () => false), { ok: false, reason: 'host' });"
         }
        ],
        "hints": [
@@ -7262,7 +8434,8 @@
         "crud-validation",
         "threat-modeling"
        ],
-       "reviewOf": "security-architecture/abuse-edge/ssrf/follow-redirects"
+       "reviewOf": "security-architecture/abuse-edge/ssrf/follow-redirects",
+       "tier": "core"
       },
       {
        "id": "security-architecture/abuse-edge/ssrf/output-cidr-trace",
@@ -7415,7 +8588,8 @@
         "threat-modeling",
         "background-jobs"
        ],
-       "reviewOf": "security-architecture/abuse-edge/ssrf/written-pdf-incident"
+       "reviewOf": "security-architecture/abuse-edge/ssrf/written-pdf-incident",
+       "tier": "core"
       },
       {
        "id": "security-architecture/abuse-edge/ssrf/written-pdf-incident",
@@ -7502,6 +8676,67 @@
         "threat-modeling",
         "crud-validation"
        ]
+      },
+      {
+       "id": "security-architecture/abuse-edge/ssrf/explain-egress-control",
+       "type": "written",
+       "title": "Explain: egress control for user URLs",
+       "prompt": "In 2–3 sentences, explain why fetching a user-supplied URL needs more than a check when the URL is saved.",
+       "solution": "DNS answers change and targets redirect, so a URL that resolved to a public address at registration can reach an internal service or the cloud metadata endpoint at delivery. Check the resolved address on every request and redirect hop, and send from an egress proxy that cannot reach internal ranges.",
+       "rubric": [
+        {
+         "id": "rebinding",
+         "label": "Says DNS can change and redirects can point inside after the first check."
+        },
+        {
+         "id": "every-request",
+         "label": "Re-checks the resolved IP on every request and redirect hop."
+        },
+        {
+         "id": "why-depth",
+         "label": "Adds a network-level egress proxy as defense in depth."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What can change between registration and delivery?"
+       ],
+       "explanation": "SSRF defense has to hold at the moment of the request, which is why the network layer matters.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/abuse-edge",
+        "security"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/abuse-edge/ssrf/upgrade-egress",
+       "type": "written",
+       "title": "Upgrade the answer: user-supplied URLs",
+       "prompt": "Interviewer: **\"Customers can register a webhook URL. How do you make that safe?\"**\n\nA candidate answered:\n\n> Allow only https, resolve the host and refuse private and metadata addresses, and send webhooks from workers that go through an egress proxy with an allowlist of public destinations.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Scheme allowlist, resolved-IP checks and an egress proxy. Senior addition: the bypasses. Check the IP the connection actually uses, not a resolution done earlier, because DNS rebinding can change the answer; follow redirects manually and re-run every check on each hop; and run the senders in a network that cannot reach internal ranges even if the code is wrong.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Covers DNS rebinding and redirect chains."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps the scheme allowlist, private-range checks and the egress proxy."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What can change between the check and the request?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is covering DNS rebinding and redirects. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/abuse-edge",
+        "interview-leveling"
+       ]
       }
      ]
     }
@@ -7525,7 +8760,7 @@
        "xp": 5,
        "options": [
         "Access exists only while a task needs it, approved and scoped, so less is lying around",
-        "Engineers no longer need to authenticate before using production tools",
+        "Engineers no longer need to authenticate before using production tools during incidents",
         "Audit logs and access reviews become unnecessary, because every grant expires on its own",
         "It removes the need for an on-call rotation during incidents"
        ],
@@ -7570,7 +8805,7 @@
          "question": "A customer reports a bug that only shows up in their workspace. What does the agent need?",
          "options": [
           "A time-boxed, customer-consented view of the workspace, tied to the ticket",
-          "Permanent admin rights to every workspace",
+          "Permanent admin rights to every workspace, with each use logged in the support tool",
           "The customer's password"
          ],
          "answerIndex": 0
@@ -7579,9 +8814,9 @@
          "text": "The customer (or their admin) grants consent from their settings: view-only, two hours, revocable. The agent starts an impersonation session that references the ticket; the session banner says it is an impersonation.",
          "question": "The agent needs to change a setting on the customer's behalf. What changes?",
          "options": [
-          "A stronger \"act\" mode that the consent must include, limited to senior support",
+          "A stronger \"act\" mode that consent must include, for senior support",
           "Nothing; view consent covers it",
-          "The agent asks an engineer to edit the database"
+          "The agent asks an on-call engineer to edit the database row directly"
          ],
          "answerIndex": 0
         },
@@ -8006,6 +9241,10 @@
           0
          ],
          "code": "\n      assert.equal(typeof mod.grantActive, 'function', 'export a function named grantActive');\n      const got = mod.grantActive(...[[{\"id\":\"g1\",\"user\":\"sam\",\"scope\":\"tenant:42:read\",\"start\":0,\"end\":14400000,\"approvedBy\":\"lee\",\"revokedAt\":null},{\"id\":\"g2\",\"user\":\"sam\",\"scope\":\"tenant:7:*\",\"start\":7200000,\"end\":10800000,\"approvedBy\":\"lee\",\"revokedAt\":null},{\"id\":\"g3\",\"user\":\"kai\",\"scope\":\"tenant:42:*\",\"start\":0,\"end\":28800000,\"approvedBy\":\"kai\",\"revokedAt\":null},{\"id\":\"g4\",\"user\":\"kai\",\"scope\":\"tenant:42:read\",\"start\":0,\"end\":28800000,\"approvedBy\":\"lee\",\"revokedAt\":3600000},{\"id\":\"g5\",\"user\":\"ivy\",\"scope\":\"tenant:9:export\",\"start\":0,\"end\":3600000,\"approvedBy\":\"lee\",\"revokedAt\":null}],\"ivy\",\"tenant:9:export\",0]);\n      assert.deepStrictEqual(got, \"g5\");\n    "
+        },
+        {
+         "name": "a grant revoked exactly now is no longer active",
+         "code": "assert.equal(typeof mod.grantActive, 'function', 'export a function named grantActive');\n assert.equal(mod.grantActive([{ id: 'g', user: 'u', scope: 's', start: 0, end: 100, approvedBy: 'm', revokedAt: 50 }], 'u', 's', 50), null);"
         }
        ],
        "hints": [
@@ -8017,7 +9256,8 @@
         "security-architecture/governance",
         "authorization"
        ],
-       "reviewOf": "security-architecture/governance/operator-access/access-review"
+       "reviewOf": "security-architecture/governance/operator-access/access-review",
+       "tier": "core"
       },
       {
        "id": "security-architecture/governance/operator-access/impersonation-allowed",
@@ -8230,6 +9470,10 @@
           2000
          ],
          "code": "\n      assert.equal(typeof mod.impersonationAllowed, 'function', 'export a function named impersonationAllowed');\n      const got = mod.impersonationAllowed(...[{\"agent\":\"sam\",\"agentRole\":\"support\",\"customer\":\"cust-9\",\"mode\":\"view\",\"ticket\":\"SUP-311\"},{\"customer\":\"cust-9\",\"grantedAt\":1000,\"expiresAt\":7201000,\"modes\":[\"view\"],\"revoked\":true},2000]);\n      assert.deepStrictEqual(got, {\"allowed\":false,\"reason\":\"no consent\"});\n    "
+        },
+        {
+         "name": "consent starts at its grant time",
+         "code": "assert.equal(typeof mod.impersonationAllowed, 'function', 'export a function named impersonationAllowed');\n assert.deepStrictEqual(mod.impersonationAllowed({ agent: 'a', agentRole: 'support', customer: 'c', mode: 'view', ticket: 'T' }, { customer: 'c', grantedAt: 10, expiresAt: 20, modes: ['view'], revoked: false }, 10), { allowed: true, audit: { agent: 'a', customer: 'c', mode: 'view', ticket: 'T', at: 10, expiresAt: 20 } });"
         }
        ],
        "hints": [
@@ -8390,6 +9634,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.breakGlass, 'function', 'export a function named breakGlass');\n      const got = mod.breakGlass(...[[{\"type\":\"open\",\"id\":\"bg1\",\"user\":\"ana\",\"at\":0},{\"type\":\"close\",\"id\":\"bg1\",\"at\":3600000},{\"type\":\"review\",\"id\":\"bg1\",\"reviewer\":\"lee\",\"at\":18000000},{\"type\":\"open\",\"id\":\"bg2\",\"user\":\"ben\",\"at\":7200000},{\"type\":\"close\",\"id\":\"bg2\",\"at\":32400000},{\"type\":\"review\",\"id\":\"bg2\",\"reviewer\":\"ben\",\"at\":36000000},{\"type\":\"open\",\"id\":\"bg3\",\"user\":\"cy\",\"at\":10800000},{\"type\":\"close\",\"id\":\"bg3\",\"at\":14400000}],75600000,{\"maxSessionMs\":14400000,\"reviewSlaMs\":86400000}]);\n      assert.deepStrictEqual(got, [{\"id\":\"bg2\",\"issues\":[\"open too long\",\"self-reviewed\"]}]);\n    "
+        },
+        {
+         "name": "limits reached exactly are not findings",
+         "code": "assert.equal(typeof mod.breakGlass, 'function', 'export a function named breakGlass');\n\n      const events = [{ type: 'open', id: 'a', user: 'x', at: 0 }, { type: 'close', id: 'a', at: 10 }, { type: 'open', id: 'b', user: 'y', at: 0 }, { type: 'close', id: 'b', at: 5 }, { type: 'review', id: 'b', reviewer: 'z', at: 25 }];\n      assert.deepStrictEqual(mod.breakGlass(events, 30, { maxSessionMs: 10, reviewSlaMs: 20 }), []);"
         }
        ],
        "hints": [
@@ -8507,38 +9755,6 @@
        ]
       },
       {
-       "id": "security-architecture/governance/operator-access/fill-operator-terms",
-       "title": "Operator access vocabulary",
-       "prompt": "Fill each blank with the missing word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Time-boxed, reviewed, consented."
-       ],
-       "explanation": "Just-in-time grants, after-the-fact review of emergency access, and customer consent are the three ideas that make operator access defensible to customers and auditors.",
-       "type": "fill",
-       "template": "Access granted only for the duration of a task is just-in-___ access. Every break-glass session must be ___ afterward by someone else. Support may view a customer's workspace only with the customer's ___.",
-       "blanks": [
-        [
-         "time"
-        ],
-        [
-         "reviewed",
-         "audited"
-        ],
-        [
-         "consent",
-         "permission",
-         "approval"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "security-architecture/governance",
-        "authorization"
-       ]
-      },
-      {
        "id": "security-architecture/governance/operator-access/written-3am-access",
        "type": "written",
        "title": "Mock answer: production access at 3 a.m.",
@@ -8580,7 +9796,8 @@
        "skills": [
         "security-architecture/governance",
         "authorization"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "security-architecture/governance/operator-access/access-review",
@@ -8869,6 +10086,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.accessReview, 'function', 'export a function named accessReview');\n      const got = mod.accessReview(...[[{\"user\":\"x\",\"role\":\"r\",\"grantedAt\":0,\"lastReviewedAt\":0}],[],{},86400000,{\"unusedMs\":7776000000,\"reviewEveryMs\":15552000000,\"writeRoles\":[\"prod-db-admin\",\"support-console\"]}]);\n      assert.deepStrictEqual(got, {\"revoke\":[\"x:r\"],\"downgrade\":[],\"recertify\":[],\"keep\":[]});\n    "
+        },
+        {
+         "name": "a grant exactly at the grace boundary is not in grace; one read-only use downgrades",
+         "code": "assert.equal(typeof mod.accessReview, 'function', 'export a function named accessReview');\n\n      const grants = [{ user: 'u', role: 'r', grantedAt: 0, lastReviewedAt: null }, { user: 'w', role: 'admin', grantedAt: 0, lastReviewedAt: 90 }];\n      const usage = [{ user: 'w', role: 'admin', at: 95, action: 'read' }];\n      assert.deepStrictEqual(mod.accessReview(grants, usage, { u: { active: true }, w: { active: true } }, 100, { unusedMs: 100, reviewEveryMs: 1000, writeRoles: ['admin'] }), { revoke: ['u:r'], downgrade: ['w:admin'], recertify: [], keep: [] });"
         }
        ],
        "hints": [
@@ -8880,6 +10101,95 @@
        "skills": [
         "security-architecture/governance",
         "authorization"
+       ]
+      },
+      {
+       "id": "security-architecture/governance/operator-access/explain-operator-access",
+       "type": "written",
+       "title": "Explain: least privilege for humans",
+       "prompt": "In 2–3 sentences, explain how operator access to customer data should work, and why reads are audited too.",
+       "solution": "Engineers get just-in-time grants tied to a ticket, scoped to one customer, approved by someone else and expiring in hours, with break-glass for emergencies that is reviewed afterwards. Reads are audited as well as writes, because customers and regulators ask who looked at their data.",
+       "rubric": [
+        {
+         "id": "jit",
+         "label": "Describes just-in-time, scoped, approved, expiring access with reviewed break-glass."
+        },
+        {
+         "id": "reads",
+         "label": "Audits sensitive reads, not only writes."
+        },
+        {
+         "id": "why-customers",
+         "label": "Says enterprise customers and regulators ask who accessed their data."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What would a customer's security review ask?"
+       ],
+       "explanation": "Standing admin access is the risk; scoped, time-boxed and visible access is the design.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/governance",
+        "security"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/governance/operator-access/upgrade-operator-access",
+       "type": "written",
+       "title": "Upgrade the answer: support access to customer data",
+       "prompt": "Interviewer: **\"How do support engineers access a customer's data?\"**\n\nA candidate answered:\n\n> Just-in-time grants tied to a ticket, scoped to that customer, approved by someone else, expiring after a few hours, with a break-glass path for emergencies that is reviewed afterwards.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Just-in-time, scoped, approved, expiring, with reviewed break-glass. Senior addition: the customer-facing access log. Every support session and every record viewed appears in the customer's own audit log with the agent and ticket, which is what enterprise security reviews ask for and what keeps the process honest.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Designs the customer-facing access log."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps just-in-time, scoped, approved grants and reviewed break-glass."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What would the customer like to see?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is a customer-visible access log. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/governance",
+        "interview-leveling"
+       ]
+      },
+      {
+       "id": "security-architecture/governance/operator-access/upgrade-audit-reads",
+       "type": "written",
+       "title": "Upgrade the answer: auditing access",
+       "prompt": "Interviewer: **\"What do you log for audit?\"**\n\nA candidate answered:\n\n> Every write with who, what, when and from where, and every read of sensitive data, such as support sessions and exports, because customers ask who looked at their data.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Writes and sensitive reads, with actor, object, time and reason. Senior addition: make the read log customer-visible and tamper-evident: exports and support views appear in the tenant's audit page, the log is append-only with retention set per contract, and an alert fires on unusual read volume by one actor.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Makes the access log customer-visible."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps auditing sensitive reads as well as writes."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Who reads the audit log?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is a customer-visible, tamper-evident read log. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/governance",
+        "interview-leveling"
        ]
       }
      ]
@@ -8944,7 +10254,7 @@
          "options": [
           "The logging cluster, because checkout and the payment service ship logs to it",
           "The marketing website",
-          "Employee laptops that never touch production"
+          "Employee laptops that never touch production systems but can open the admin site"
          ],
          "answerIndex": 0
         },
@@ -8953,7 +10263,7 @@
          "question": "What is the biggest single reduction?",
          "options": [
           "Use the provider's hosted fields so checkout only receives a token",
-          "Add more firewalls around the log cluster",
+          "Add more firewalls and stricter network rules around the whole log cluster",
           "Encrypt the orders database"
          ],
          "answerIndex": 0
@@ -9184,7 +10494,8 @@
         "privacy-engineering",
         "threat-modeling"
        ],
-       "reviewOf": "security-architecture/governance/compliance-scope/scope-after-change"
+       "reviewOf": "security-architecture/governance/compliance-scope/scope-after-change",
+       "tier": "core"
       },
       {
        "id": "security-architecture/governance/compliance-scope/evidence-gaps",
@@ -10920,6 +12231,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.evidenceGaps, 'function', 'export a function named evidenceGaps');\n      const got = mod.evidenceGaps(...[[{\"id\":\"access-review\",\"frequency\":\"quarterly\",\"owner\":\"security\"},{\"id\":\"backup-restore-test\",\"frequency\":\"monthly\",\"owner\":\"platform\"},{\"id\":\"vuln-scan\",\"frequency\":\"weekly\",\"owner\":\"\"},{\"id\":\"oncall-handoff\",\"frequency\":\"daily\",\"owner\":\"sre\"}],[{\"control\":\"access-review\",\"day\":10},{\"control\":\"access-review\",\"day\":100},{\"control\":\"backup-restore-test\",\"day\":5},{\"control\":\"backup-restore-test\",\"day\":35},{\"control\":\"backup-restore-test\",\"day\":125},{\"control\":\"backup-restore-test\",\"day\":170},{\"control\":\"vuln-scan\",\"day\":2},{\"control\":\"vuln-scan\",\"day\":9},{\"control\":\"vuln-scan\",\"day\":16},{\"control\":\"vuln-scan\",\"day\":23},{\"control\":\"vuln-scan\",\"day\":30},{\"control\":\"vuln-scan\",\"day\":37},{\"control\":\"vuln-scan\",\"day\":44},{\"control\":\"vuln-scan\",\"day\":51},{\"control\":\"vuln-scan\",\"day\":58},{\"control\":\"vuln-scan\",\"day\":93},{\"control\":\"vuln-scan\",\"day\":100},{\"control\":\"vuln-scan\",\"day\":107},{\"control\":\"vuln-scan\",\"day\":114},{\"control\":\"vuln-scan\",\"day\":121},{\"control\":\"vuln-scan\",\"day\":128},{\"control\":\"vuln-scan\",\"day\":135},{\"control\":\"vuln-scan\",\"day\":142},{\"control\":\"vuln-scan\",\"day\":149},{\"control\":\"vuln-scan\",\"day\":156},{\"control\":\"vuln-scan\",\"day\":163},{\"control\":\"vuln-scan\",\"day\":170},{\"control\":\"vuln-scan\",\"day\":177},{\"control\":\"oncall-handoff\",\"day\":0},{\"control\":\"oncall-handoff\",\"day\":1},{\"control\":\"oncall-handoff\",\"day\":2},{\"control\":\"oncall-handoff\",\"day\":3},{\"control\":\"oncall-handoff\",\"day\":4},{\"control\":\"oncall-handoff\",\"day\":5},{\"control\":\"oncall-handoff\",\"day\":6},{\"control\":\"oncall-handoff\",\"day\":7},{\"control\":\"oncall-handoff\",\"day\":8},{\"control\":\"oncall-handoff\",\"day\":9},{\"control\":\"oncall-handoff\",\"day\":10},{\"control\":\"oncall-handoff\",\"day\":11},{\"control\":\"oncall-handoff\",\"day\":12},{\"control\":\"oncall-handoff\",\"day\":13},{\"control\":\"oncall-handoff\",\"day\":14},{\"control\":\"oncall-handoff\",\"day\":15},{\"control\":\"oncall-handoff\",\"day\":16},{\"control\":\"oncall-handoff\",\"day\":17},{\"control\":\"oncall-handoff\",\"day\":18},{\"control\":\"oncall-handoff\",\"day\":19},{\"control\":\"oncall-handoff\",\"day\":20},{\"control\":\"oncall-handoff\",\"day\":21},{\"control\":\"oncall-handoff\",\"day\":22},{\"control\":\"oncall-handoff\",\"day\":23},{\"control\":\"oncall-handoff\",\"day\":24},{\"control\":\"oncall-handoff\",\"day\":25},{\"control\":\"oncall-handoff\",\"day\":26},{\"control\":\"oncall-handoff\",\"day\":27},{\"control\":\"oncall-handoff\",\"day\":28},{\"control\":\"oncall-handoff\",\"day\":29},{\"control\":\"oncall-handoff\",\"day\":30},{\"control\":\"oncall-handoff\",\"day\":31},{\"control\":\"oncall-handoff\",\"day\":32},{\"control\":\"oncall-handoff\",\"day\":33},{\"control\":\"oncall-handoff\",\"day\":34},{\"control\":\"oncall-handoff\",\"day\":35},{\"control\":\"oncall-handoff\",\"day\":36},{\"control\":\"oncall-handoff\",\"day\":37},{\"control\":\"oncall-handoff\",\"day\":38},{\"control\":\"oncall-handoff\",\"day\":39},{\"control\":\"oncall-handoff\",\"day\":40},{\"control\":\"oncall-handoff\",\"day\":41},{\"control\":\"oncall-handoff\",\"day\":42},{\"control\":\"oncall-handoff\",\"day\":43},{\"control\":\"oncall-handoff\",\"day\":45},{\"control\":\"oncall-handoff\",\"day\":46},{\"control\":\"oncall-handoff\",\"day\":47},{\"control\":\"oncall-handoff\",\"day\":48},{\"control\":\"oncall-handoff\",\"day\":49},{\"control\":\"oncall-handoff\",\"day\":50},{\"control\":\"oncall-handoff\",\"day\":51},{\"control\":\"oncall-handoff\",\"day\":52},{\"control\":\"oncall-handoff\",\"day\":53},{\"control\":\"oncall-handoff\",\"day\":54},{\"control\":\"oncall-handoff\",\"day\":55},{\"control\":\"oncall-handoff\",\"day\":56},{\"control\":\"oncall-handoff\",\"day\":57},{\"control\":\"oncall-handoff\",\"day\":58},{\"control\":\"oncall-handoff\",\"day\":59},{\"control\":\"oncall-handoff\",\"day\":60},{\"control\":\"oncall-handoff\",\"day\":61},{\"control\":\"oncall-handoff\",\"day\":62},{\"control\":\"oncall-handoff\",\"day\":63},{\"control\":\"oncall-handoff\",\"day\":64},{\"control\":\"oncall-handoff\",\"day\":65},{\"control\":\"oncall-handoff\",\"day\":66},{\"control\":\"oncall-handoff\",\"day\":67},{\"control\":\"oncall-handoff\",\"day\":68},{\"control\":\"oncall-handoff\",\"day\":69},{\"control\":\"oncall-handoff\",\"day\":70},{\"control\":\"oncall-handoff\",\"day\":71},{\"control\":\"oncall-handoff\",\"day\":72},{\"control\":\"oncall-handoff\",\"day\":73},{\"control\":\"oncall-handoff\",\"day\":74},{\"control\":\"oncall-handoff\",\"day\":75},{\"control\":\"oncall-handoff\",\"day\":76},{\"control\":\"oncall-handoff\",\"day\":77},{\"control\":\"oncall-handoff\",\"day\":78},{\"control\":\"oncall-handoff\",\"day\":79},{\"control\":\"oncall-handoff\",\"day\":80},{\"control\":\"oncall-handoff\",\"day\":81},{\"control\":\"oncall-handoff\",\"day\":82},{\"control\":\"oncall-handoff\",\"day\":83},{\"control\":\"oncall-handoff\",\"day\":84},{\"control\":\"oncall-handoff\",\"day\":85},{\"control\":\"oncall-handoff\",\"day\":86},{\"control\":\"oncall-handoff\",\"day\":87},{\"control\":\"oncall-handoff\",\"day\":88},{\"control\":\"oncall-handoff\",\"day\":89},{\"control\":\"oncall-handoff\",\"day\":90},{\"control\":\"oncall-handoff\",\"day\":91},{\"control\":\"oncall-handoff\",\"day\":92},{\"control\":\"oncall-handoff\",\"day\":93},{\"control\":\"oncall-handoff\",\"day\":94},{\"control\":\"oncall-handoff\",\"day\":95},{\"control\":\"oncall-handoff\",\"day\":96},{\"control\":\"oncall-handoff\",\"day\":97},{\"control\":\"oncall-handoff\",\"day\":98},{\"control\":\"oncall-handoff\",\"day\":99},{\"control\":\"oncall-handoff\",\"day\":100},{\"control\":\"oncall-handoff\",\"day\":101},{\"control\":\"oncall-handoff\",\"day\":102},{\"control\":\"oncall-handoff\",\"day\":103},{\"control\":\"oncall-handoff\",\"day\":104},{\"control\":\"oncall-handoff\",\"day\":105},{\"control\":\"oncall-handoff\",\"day\":106},{\"control\":\"oncall-handoff\",\"day\":107},{\"control\":\"oncall-handoff\",\"day\":108},{\"control\":\"oncall-handoff\",\"day\":109},{\"control\":\"oncall-handoff\",\"day\":110},{\"control\":\"oncall-handoff\",\"day\":111},{\"control\":\"oncall-handoff\",\"day\":112},{\"control\":\"oncall-handoff\",\"day\":113},{\"control\":\"oncall-handoff\",\"day\":114},{\"control\":\"oncall-handoff\",\"day\":115},{\"control\":\"oncall-handoff\",\"day\":116},{\"control\":\"oncall-handoff\",\"day\":117},{\"control\":\"oncall-handoff\",\"day\":118},{\"control\":\"oncall-handoff\",\"day\":119},{\"control\":\"oncall-handoff\",\"day\":120},{\"control\":\"oncall-handoff\",\"day\":121},{\"control\":\"oncall-handoff\",\"day\":122},{\"control\":\"oncall-handoff\",\"day\":123},{\"control\":\"oncall-handoff\",\"day\":124},{\"control\":\"oncall-handoff\",\"day\":125},{\"control\":\"oncall-handoff\",\"day\":126},{\"control\":\"oncall-handoff\",\"day\":127},{\"control\":\"oncall-handoff\",\"day\":128},{\"control\":\"oncall-handoff\",\"day\":129},{\"control\":\"oncall-handoff\",\"day\":130},{\"control\":\"oncall-handoff\",\"day\":131},{\"control\":\"oncall-handoff\",\"day\":132},{\"control\":\"oncall-handoff\",\"day\":133},{\"control\":\"oncall-handoff\",\"day\":134},{\"control\":\"oncall-handoff\",\"day\":135},{\"control\":\"oncall-handoff\",\"day\":136},{\"control\":\"oncall-handoff\",\"day\":137},{\"control\":\"oncall-handoff\",\"day\":138},{\"control\":\"oncall-handoff\",\"day\":139},{\"control\":\"oncall-handoff\",\"day\":140},{\"control\":\"oncall-handoff\",\"day\":141},{\"control\":\"oncall-handoff\",\"day\":142},{\"control\":\"oncall-handoff\",\"day\":143},{\"control\":\"oncall-handoff\",\"day\":144},{\"control\":\"oncall-handoff\",\"day\":145},{\"control\":\"oncall-handoff\",\"day\":146},{\"control\":\"oncall-handoff\",\"day\":147},{\"control\":\"oncall-handoff\",\"day\":148},{\"control\":\"oncall-handoff\",\"day\":149},{\"control\":\"oncall-handoff\",\"day\":150},{\"control\":\"oncall-handoff\",\"day\":151},{\"control\":\"oncall-handoff\",\"day\":152},{\"control\":\"oncall-handoff\",\"day\":153},{\"control\":\"oncall-handoff\",\"day\":154},{\"control\":\"oncall-handoff\",\"day\":155},{\"control\":\"oncall-handoff\",\"day\":156},{\"control\":\"oncall-handoff\",\"day\":157},{\"control\":\"oncall-handoff\",\"day\":158},{\"control\":\"oncall-handoff\",\"day\":159},{\"control\":\"oncall-handoff\",\"day\":160},{\"control\":\"oncall-handoff\",\"day\":161},{\"control\":\"oncall-handoff\",\"day\":162},{\"control\":\"oncall-handoff\",\"day\":163},{\"control\":\"oncall-handoff\",\"day\":164},{\"control\":\"oncall-handoff\",\"day\":165},{\"control\":\"oncall-handoff\",\"day\":166},{\"control\":\"oncall-handoff\",\"day\":167},{\"control\":\"oncall-handoff\",\"day\":168},{\"control\":\"oncall-handoff\",\"day\":169},{\"control\":\"oncall-handoff\",\"day\":170},{\"control\":\"oncall-handoff\",\"day\":171},{\"control\":\"oncall-handoff\",\"day\":172},{\"control\":\"oncall-handoff\",\"day\":173},{\"control\":\"oncall-handoff\",\"day\":174},{\"control\":\"oncall-handoff\",\"day\":175},{\"control\":\"oncall-handoff\",\"day\":176},{\"control\":\"oncall-handoff\",\"day\":177},{\"control\":\"oncall-handoff\",\"day\":178},{\"control\":\"oncall-handoff\",\"day\":179}],{\"fromDay\":90,\"toDay\":180}]);\n      assert.deepStrictEqual(got, {\"gaps\":[{\"control\":\"backup-restore-test\",\"missing\":[0]}],\"unowned\":[\"vuln-scan\"]});\n    "
+        },
+        {
+         "name": "an artifact on the end day does not fill the last period",
+         "code": "assert.equal(typeof mod.evidenceGaps, 'function', 'export a function named evidenceGaps');\n assert.deepStrictEqual(mod.evidenceGaps([{ id: 'scan', frequency: 'weekly', owner: 'sec' }], [{ control: 'scan', day: 1 }, { control: 'scan', day: 10 }], { fromDay: 0, toDay: 10 }), { gaps: [{ control: 'scan', missing: [1] }], unowned: [] });"
         }
        ],
        "hints": [
@@ -11147,6 +12462,157 @@
        "skills": [
         "security-architecture/governance"
        ]
+      },
+      {
+       "id": "security-architecture/governance/compliance-scope/diagram-pci-scope",
+       "type": "diagram",
+       "task": "build",
+       "title": "Draw checkout that keeps card data out of scope",
+       "prompt": "Checkout must take card payments while keeping your own systems out of PCI scope. **Draw it:** the shopper types the card into the payment provider's hosted fields (not into your page's form); the browser sends checkout only the token the fields return; your checkout API charges that token through the provider's payments API and saves the order with the token and the last four digits. You store no card numbers. Not every part belongs.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which box is the only one that ever sees the card number?",
+        "What does your API receive instead?"
+       ],
+       "explanation": "Scope follows the card number: any system that stores, processes or transmits it, or connects to one that does, is in scope. Hosted fields keep the number in the provider's iframe, so checkout, the orders database and everything connected to them handle only tokens and stay out of the cardholder data environment.",
+       "tier": "core",
+       "skills": [
+        "security-architecture/governance",
+        "compliance",
+        "security"
+       ],
+       "parts": [
+        {
+         "id": "web",
+         "kind": "client",
+         "label": "Shopper browser"
+        },
+        {
+         "id": "fields",
+         "kind": "third-party",
+         "label": "Provider hosted fields"
+        },
+        {
+         "id": "api",
+         "kind": "service",
+         "label": "Checkout API",
+         "replicas": 2
+        },
+        {
+         "id": "psp",
+         "kind": "third-party",
+         "label": "Provider payments API"
+        },
+        {
+         "id": "orders",
+         "kind": "db",
+         "label": "Orders DB"
+        },
+        {
+         "id": "vault",
+         "kind": "db",
+         "label": "Card numbers table"
+        }
+       ],
+       "constraints": [
+        {
+         "rule": "edge",
+         "from": "web",
+         "to": "fields",
+         "label": "The card number goes from the browser straight to the hosted fields"
+        },
+        {
+         "rule": "edge",
+         "from": "web",
+         "to": "api",
+         "label": "The browser sends checkout the token"
+        },
+        {
+         "rule": "noEdge",
+         "from": "fields",
+         "to": "api",
+         "label": "The hosted fields never post card data to your API"
+        },
+        {
+         "rule": "edge",
+         "from": "api",
+         "to": "psp",
+         "mode": "sync",
+         "label": "Checkout charges the token through the provider's API"
+        },
+        {
+         "rule": "edge",
+         "from": "api",
+         "to": "orders",
+         "label": "Checkout saves the order with the token and last four digits"
+        },
+        {
+         "rule": "absent",
+         "node": "vault",
+         "label": "Your systems store no card numbers"
+        }
+       ],
+       "reference": {
+        "elements": [
+         {
+          "id": "web",
+          "kind": "client",
+          "label": "Shopper browser"
+         },
+         {
+          "id": "fields",
+          "kind": "third-party",
+          "label": "Provider hosted fields"
+         },
+         {
+          "id": "api",
+          "kind": "service",
+          "label": "Checkout API",
+          "replicas": 2
+         },
+         {
+          "id": "psp",
+          "kind": "third-party",
+          "label": "Provider payments API"
+         },
+         {
+          "id": "orders",
+          "kind": "db",
+          "label": "Orders DB"
+         }
+        ],
+        "flows": [
+         {
+          "id": "f1",
+          "from": "web",
+          "to": "fields",
+          "mode": "sync",
+          "label": "card number (iframe)"
+         },
+         {
+          "id": "f2",
+          "from": "web",
+          "to": "api",
+          "mode": "sync",
+          "label": "POST /checkout with token"
+         },
+         {
+          "id": "f3",
+          "from": "api",
+          "to": "psp",
+          "mode": "sync",
+          "label": "charge token"
+         },
+         {
+          "id": "f4",
+          "from": "api",
+          "to": "orders",
+          "mode": "sync",
+          "label": "order + token + last4"
+         }
+        ]
+       }
       },
       {
        "id": "security-architecture/governance/compliance-scope/written-soc2-changes",
@@ -11650,6 +13116,10 @@
           []
          ],
          "code": "\n      assert.equal(typeof mod.scopeAfterChange, 'function', 'export a function named scopeAfterChange');\n      const got = mod.scopeAfterChange(...[[{\"id\":\"checkout\",\"handlesCard\":true},{\"id\":\"payments-svc\",\"handlesCard\":true},{\"id\":\"card-vault\",\"handlesCard\":true},{\"id\":\"orders-db\",\"handlesCard\":false},{\"id\":\"logging\",\"handlesCard\":false},{\"id\":\"admin-portal\",\"handlesCard\":false},{\"id\":\"analytics\",\"handlesCard\":false},{\"id\":\"email-svc\",\"handlesCard\":false}],[{\"from\":\"browser\",\"to\":\"checkout\",\"data\":\"pan\"},{\"from\":\"checkout\",\"to\":\"payments-svc\",\"data\":\"pan\"},{\"from\":\"payments-svc\",\"to\":\"card-vault\",\"data\":\"pan\"},{\"from\":\"payments-svc\",\"to\":\"provider\",\"data\":\"pan\"},{\"from\":\"checkout\",\"to\":\"orders-db\",\"data\":\"other\"},{\"from\":\"checkout\",\"to\":\"logging\",\"data\":\"other\"},{\"from\":\"payments-svc\",\"to\":\"logging\",\"data\":\"other\"},{\"from\":\"admin-portal\",\"to\":\"payments-svc\",\"data\":\"other\"},{\"from\":\"orders-db\",\"to\":\"analytics\",\"data\":\"other\"},{\"from\":\"orders-db\",\"to\":\"email-svc\",\"data\":\"other\"}],[]]);\n      assert.deepStrictEqual(got, {\"entered\":[],\"left\":[],\"downgraded\":[],\"cdeBefore\":3,\"cdeAfter\":3,\"scopeBefore\":6,\"scopeAfter\":6});\n    "
+        },
+        {
+         "name": "tokenizing one system leaves other card flows alone",
+         "code": "assert.equal(typeof mod.scopeAfterChange, 'function', 'export a function named scopeAfterChange');\n process.removeAllListeners('warning');\n      const res = mod.scopeAfterChange([{ id: 'a', handlesCard: true }, { id: 'b', handlesCard: true }, { id: 'c', handlesCard: false }], [{ from: 'browser', to: 'a', data: 'pan' }, { from: 'b', to: 'c', data: 'pan' }], [{ op: 'tokenize', system: 'a' }]);\n      assert.equal(res.cdeBefore, 3); assert.equal(res.cdeAfter, 2);"
         }
        ],
        "hints": [
@@ -11662,6 +13132,67 @@
         "security-architecture/governance",
         "privacy-engineering",
         "threat-modeling"
+       ]
+      },
+      {
+       "id": "security-architecture/governance/compliance-scope/explain-compliance-scope",
+       "type": "written",
+       "title": "Explain: shrinking compliance scope",
+       "prompt": "In 2–3 sentences, explain how design choices shrink PCI scope, and where SOC 2 evidence should come from.",
+       "solution": "Scope follows the card number: any system that stores, processes or transmits it, or connects to one that does, is in scope. Hosted fields and tokens keep the number at the provider, shrinking scope to almost nothing. SOC 2 evidence comes from systems (access reviews, CI logs), not spreadsheets.",
+       "rubric": [
+        {
+         "id": "scope-rule",
+         "label": "States that scope follows the card data and its connected systems."
+        },
+        {
+         "id": "tokenize",
+         "label": "Uses hosted fields or tokenization to keep card data out."
+        },
+        {
+         "id": "why-cost",
+         "label": "Says scope drives audit cost, and system-generated evidence keeps audits cheap."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which systems ever see the card number?"
+       ],
+       "explanation": "The cheapest compliance is the scope you designed out.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/governance",
+        "compliance"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "security-architecture/governance/compliance-scope/upgrade-compliance-scope",
+       "type": "written",
+       "title": "Upgrade the answer: the PCI and SOC 2 follow-up",
+       "prompt": "Interviewer: **\"We are starting PCI and SOC 2. What changes in the design?\"**\n\nA candidate answered:\n\n> Shrink PCI scope with the provider's hosted fields so we only handle tokens, isolate the few systems that remain, and produce SOC 2 evidence from systems instead of spreadsheets.\n\nThat passes the mid-level bar. **Upgrade it to a senior answer**: keep what is right and add what a senior engineer would say next. Two to four sentences.",
+       "solution": "Hosted fields, isolation, evidence from systems. Senior addition: name what the auditor will ask for and where it comes from: access reviews from the identity provider, change approvals from pull requests, backup restore tests from the drill job, vulnerability scans from CI. Each control has an owner and an automated artifact, so audit season is an export, not a project.",
+       "rubric": [
+        {
+         "id": "senior-delta",
+         "label": "Names what the auditor will ask for and where it comes from."
+        },
+        {
+         "id": "keeps-mid",
+         "label": "Keeps tokenization to shrink scope and evidence generated by systems."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What will the auditor ask for in week one?"
+       ],
+       "explanation": "The mid answer is correct; the senior delta is mapping each control to its evidence source. Interviewers listen for that step without having to ask for it.",
+       "xp": 20,
+       "skills": [
+        "security-architecture/governance",
+        "interview-leveling"
        ]
       }
      ]
@@ -11820,678 +13351,6 @@
      ]
     },
     {
-     "id": "parsons",
-     "title": "Parsons Problems",
-     "explanation": "\n## Arrange the lines\n\nA Parsons problem gives you the lines of a correct solution, scrambled. In this course the lines are security checks, and order is the logic: filter to entry points before checking their controls, normalize before hashing, validate the whole address before converting it, keep only failures before counting accounts.\n\nSome problems include **distractors**: plausible lines that do not belong, usually the subtle security bug (a check that inverts, a hash of the raw value, a count that ignores duplicates). Leave them out.\n\n### Worked example\n\nGoal: find the unauthenticated entry points of a diagram. Scrambled:\n\n```js\n  const open = entries.filter((f) => !f.controls.includes('authn'));\nfunction unauthenticatedEntries(dfd) {\n  const entries = dfd.flows.filter((f) => external.has(f.from));\n  return open.map((f) => f.id);\n```\n\nReasoning: the signature first. `entries` needs the set of external elements, so that set is built before it. `open` filters `entries`, so it comes after, and the return maps `open`. A distractor like `entries.filter((f) => f.controls.includes('authn'))` would return the **protected** entries, the opposite of the question.\n\n### Common mistakes\n\n- Placing a line before the variable it reads exists.\n- Picking the distractor that looks tidier but inverts the security rule.\n- Ignoring indentation, which shows what is inside a loop.\n- Arranging lines by how the code \"reads\" instead of by what each line needs from the previous ones.\n",
-     "exercises": [
-      {
-       "id": "security-architecture/practice-lab/parsons/parsons-lab-unauth-entries",
-       "title": "Unauthenticated entry points",
-       "prompt": "Arrange the lines into `unauthenticatedEntries(dfd)`: ids of flows from external elements that lack `authn`.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Build the external set before filtering flows by it."
-       ],
-       "explanation": "The set of external elements is filled first, entry flows are those starting at one, and the unauthenticated ones are those without `authn`. The distractor returns the protected entries instead.",
-       "type": "parsons",
-       "lines": [
-        "function unauthenticatedEntries(dfd) {",
-        "  const external = new Set();",
-        "  for (const e of dfd.elements) if (e.type === 'external') external.add(e.id);",
-        "  const entries = dfd.flows.filter((f) => external.has(f.from));",
-        "  const open = entries.filter((f) => !f.controls.includes('authn'));",
-        "  return open.map((f) => f.id);",
-        "}"
-       ],
-       "distractors": [
-        "  const open = entries.filter((f) => f.controls.includes('authn'));"
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/parsons/parsons-lab-deny-overrides",
-       "title": "Deny overrides, default deny",
-       "prompt": "Arrange the lines into `decide(rules, ctx)` returning `'allow'` or `'deny'`.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "A matching deny must win before allows are considered."
-       ],
-       "explanation": "Matching rules are collected, a deny short-circuits, and only then does an allow count; no match falls to deny. The distractor turns every deny into an allow.",
-       "type": "parsons",
-       "lines": [
-        "function decide(rules, ctx) {",
-        "  const hits = rules.filter((r) => r.match(ctx));",
-        "  const deny = hits.find((r) => r.effect === 'deny');",
-        "  if (deny) return 'deny';",
-        "  return hits.some((r) => r.effect === 'allow') ? 'allow' : 'deny';",
-        "}"
-       ],
-       "distractors": [
-        "  if (deny) return 'allow';"
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/parsons/parsons-lab-find-by-email",
-       "title": "Look up a user by blind index",
-       "prompt": "Arrange the lines into `findByEmail(db, email, key)`, which finds a user whose email column is encrypted and indexed by `email_bidx`.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "The lookup must hash exactly what was hashed at write time."
-       ],
-       "explanation": "Normalize, HMAC, query the index, return the id. The distractor hashes the raw input, so `Ana@Example.com` never matches the stored index.",
-       "type": "parsons",
-       "lines": [
-        "function findByEmail(db, email, key) {",
-        "  const normalized = email.normalize('NFKC').trim().toLowerCase();",
-        "  const bidx = createHmac('sha256', key).update(normalized).digest('hex');",
-        "  const row = db.prepare('SELECT id FROM users WHERE email_bidx = ?').get(bidx);",
-        "  return row ? row.id : null;",
-        "}"
-       ],
-       "distractors": [
-        "  const bidx = createHmac('sha256', key).update(email).digest('hex');"
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/parsons/parsons-lab-parse-v4",
-       "title": "Parse an IPv4 address, failing closed",
-       "prompt": "Arrange the lines into `parseV4(s)`: return the address as a number, or `null` if it is not four decimal parts of 0-255.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Both conditions must hold for the address to be valid."
-       ],
-       "explanation": "Split, validate every part, refuse anything invalid, then convert. The distractor accepts an address when either condition holds, so `2130706433` (one part) would pass validation.",
-       "type": "parsons",
-       "lines": [
-        "function parseV4(s) {",
-        "  const parts = s.split('.');",
-        "  const ok = parts.length === 4 && parts.every((p) => /^[0-9]{1,3}$/.test(p) && Number(p) <= 255);",
-        "  if (!ok) return null;",
-        "  return parts.reduce((n, p) => n * 256 + Number(p), 0);",
-        "}"
-       ],
-       "distractors": [
-        "  const ok = parts.length === 4 || parts.every((p) => /^[0-9]{1,3}$/.test(p) && Number(p) <= 255);"
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/parsons/parsons-lab-distinct-accounts",
-       "title": "Distinct accounts from one IP",
-       "prompt": "Arrange the lines into `distinctAccounts(attempts, ip, from, windowMs)`: how many different accounts failed from `ip` in the window starting at `from`.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "One user retrying is not many accounts."
-       ],
-       "explanation": "Window, then this IP's failures, then their accounts, then the distinct count. The distractor counts attempts, which flags a user mistyping their own password as a stuffing source.",
-       "type": "parsons",
-       "lines": [
-        "function distinctAccounts(attempts, ip, from, windowMs) {",
-        "  const inWindow = attempts.filter((a) => a.t >= from && a.t < from + windowMs);",
-        "  const fromIp = inWindow.filter((a) => a.ip === ip && !a.ok);",
-        "  const accounts = fromIp.map((a) => a.account);",
-        "  return new Set(accounts).size;",
-        "}"
-       ],
-       "distractors": [
-        "  return accounts.length;"
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/parsons/parsons-lab-last-use",
-       "title": "How long since a grant was used?",
-       "prompt": "Arrange the lines into `lastUseAge(usage, user, role, now)`: milliseconds since the most recent use, or `null` if never used.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "\"Most recent\" is the largest timestamp."
-       ],
-       "explanation": "Filter to this grant's uses, handle the never-used case, take the latest timestamp, and subtract. The distractor uses the oldest use, which makes every long-lived, actively used grant look stale.",
-       "type": "parsons",
-       "lines": [
-        "function lastUseAge(usage, user, role, now) {",
-        "  const mine = usage.filter((u) => u.user === user && u.role === role);",
-        "  if (mine.length === 0) return null;",
-        "  const last = Math.max(...mine.map((u) => u.at));",
-        "  return now - last;",
-        "}"
-       ],
-       "distractors": [
-        "  const last = Math.min(...mine.map((u) => u.at));"
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      }
-     ]
-    },
-    {
-     "id": "fill-in",
-     "title": "Fill in the Blanks",
-     "explanation": "\n## Complete the missing piece\n\nEach problem is almost-finished code or a sentence with a few blanks. Each blank is **one decision**: a word in a security rule, an operator, a cipher mode, or an array method. These are the details that turn a plausible answer into a correct one: `some` or `every`, `+` or `max`, \"connected\" or \"out of scope\".\n\nProse blanks are case-insensitive and accept common variants. Code blanks are case-sensitive; spacing does not matter.\n\n### Worked example\n\n```js\nif (resolvedIps.___((ip) => isPrivate(ip))) return { ok: false, reason: 'private ip' };\nconst res = fetchHop(current, ips[___]);\n```\n\nReasoning: a name may resolve to several addresses and the client could use any of them, so **one** private answer is enough to refuse: `some`. Then connect to an address that was checked, the first one: `0`. Writing `every` would let a name with one public and one internal address through.\n\n### Common mistakes\n\n- Filling a whole expression where one token is asked for.\n- Choosing a value that runs but weakens the rule (`every` instead of `some`, `>` instead of `>=`).\n- Not reading the surrounding lines, which usually decide the answer.\n- Guessing a term from memory instead of asking what property the sentence is about (integrity, deniability, connectivity).\n",
-     "exercises": [
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-boundary",
-       "title": "Crossing arrows",
-       "prompt": "Fill each blank with the missing word.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Boundaries, transport protection, and the element type that holds assets."
-       ],
-       "explanation": "Crossing arrows answer four questions, and stores need authorization from any caller because a compromised internal service should not read everything.",
-       "type": "fill",
-       "template": "An arrow that crosses a trust ___ needs authentication, authorization, validation, and ___ in transit. Arrows into a data ___ need authorization even from inside the network.",
-       "blanks": [
-        [
-         "boundary"
-        ],
-        [
-         "encryption",
-         "tls"
-        ],
-        [
-         "store"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-stride",
-       "title": "Name the STRIDE category",
-       "prompt": "Fill each blank with a STRIDE category.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Integrity, deniability, confidentiality."
-       ],
-       "explanation": "Tampering attacks integrity, repudiation exploits missing records, and information disclosure attacks confidentiality. The mitigations follow: signatures, audit logs, and access control.",
-       "type": "fill",
-       "template": "Changing an invoice amount in transit is ___. A user plausibly denying they approved a payment is ___. Reading another tenant's documents through a missing check is information ___.",
-       "blanks": [
-        [
-         "tampering"
-        ],
-        [
-         "repudiation"
-        ],
-        [
-         "disclosure"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-new-enemy",
-       "title": "Consistency tokens",
-       "prompt": "Fill each blank.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "The token is the version the content was written at."
-       ],
-       "explanation": "A consistency token records the permission version at write time; a replica older than that must not answer, or a removed user can see new content.",
-       "type": "fill",
-       "template": "Showing a removed user content written after their removal is the \"___ enemy\" problem. If a document was written at permission version 6, its checks must run on a snapshot at version ___ or later.",
-       "blanks": [
-        [
-         "new"
-        ],
-        [
-         "6",
-         "six"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-revocation-sum",
-       "title": "Worst-case revocation",
-       "prompt": "Complete the worst-case revocation window: windows of stacked caches add up, and a push-invalidated layer is stale for whichever is shorter, its push lag or its TTL.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Push can only make a layer fresher, never staler."
-       ],
-       "explanation": "A pushed layer is stale for at most `min(pushLag, ttl)`, and stacked layers add because each can refill from a stale layer below.",
-       "type": "fill",
-       "template": "const windowOf = (l) => (l.push ? Math.___(l.pushLagMs, l.ttlMs) : l.ttlMs);\nconst worst = layers.reduce((s, l) => s ___ windowOf(l), 0);",
-       "blanks": [
-        [
-         "min"
-        ],
-        [
-         "+"
-        ]
-       ],
-       "mode": "code",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-gcm",
-       "title": "AES-GCM with an auth tag",
-       "prompt": "Complete the decryption so a tampered ciphertext is rejected.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "An authenticated mode, and the call that gives it the tag."
-       ],
-       "explanation": "GCM authenticates the ciphertext; setting the tag before `final()` makes a flipped bit throw instead of returning altered plaintext. In tests the key and IV are fixed; in production each encryption gets a random IV.",
-       "type": "fill",
-       "template": "const d = createDecipheriv('aes-256-___', key, iv);\nd.___(tag);\nconst plain = Buffer.concat([d.update(data), d.final()]);",
-       "blanks": [
-        [
-         "gcm"
-        ],
-        [
-         "setAuthTag"
-        ]
-       ],
-       "mode": "code",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-ssrf",
-       "title": "Refuse any private answer",
-       "prompt": "Complete the fetch-time checks.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "One private address is enough to refuse; connect to an address you checked."
-       ],
-       "explanation": "`some` refuses a name if any answer is internal, and passing the checked address to the fetch prevents DNS from changing between check and connect.",
-       "type": "fill",
-       "template": "if (resolvedIps.___((ip) => isPrivate(ip))) return { ok: false, reason: 'private ip' };\nconst res = fetchHop(current, ips[___]);",
-       "blanks": [
-        [
-         "some"
-        ],
-        [
-         "0"
-        ]
-       ],
-       "mode": "code",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/fill-in/fill-lab-pci",
-       "title": "Scope vocabulary",
-       "prompt": "Fill each blank.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Connectivity, hosted collection, and what replaces the card number."
-       ],
-       "explanation": "Connected systems are in scope too, which is why shared logging matters, and hosted collection replaces card numbers with tokens before they reach you.",
-       "type": "fill",
-       "template": "PCI scope covers systems that handle card data and systems ___ to them. Collecting cards with the provider's hosted ___ means our servers only ever see a ___.",
-       "blanks": [
-        [
-         "connected"
-        ],
-        [
-         "fields",
-         "field",
-         "page",
-         "pages"
-        ],
-        [
-         "token"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      }
-     ]
-    },
-    {
-     "id": "spot-the-bug",
-     "title": "Spot the Bug",
-     "explanation": "\n## Find the line that causes the symptom\n\nEach problem gives a symptom (an input and the wrong result) and a short function. Click the line that **causes** the problem, which may not be the line where it shows up.\n\nIn this course the bugs are the ones that turn a security control into a false sense of safety: a check on the wrong direction, a missing attribute that matches, a version comparison that is backwards, the wrong key, an inverted filter, an off-by-one in an IP range, and a review that compares the wrong field.\n\n### Worked example\n\nSymptom: Ben reviewed his own break-glass session and nothing was flagged.\n\n```js\nfunction reviewIssues(session) {\n  const issues = [];\n  if (!session.review) issues.push('unreviewed');\n  else if (session.review.reviewer === session.id) issues.push('self-reviewed');\n  return issues;\n}\n```\n\nReasoning: the self-review rule exists, so the question is why it never fires. Line 4 compares the reviewer (a person) with the session **id**, which is never a person's name. It must compare with `session.user`. The cause is line 4, even though the symptom is \"nothing flagged\".\n\n### Common mistakes\n\n- Clicking the line where the wrong value is returned instead of where it was computed.\n- Stopping at the first suspicious line without checking it explains the exact symptom.\n- Missing that a computed variable is never used, which often means the wrong one is used instead.\n",
-     "exercises": [
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-where-data-goes",
-       "title": "The audit log is missing from the data map",
-       "prompt": "`whereDataGoes(dfd, 'email')` lists `api` and `worker`, but not the audit log or the partner that actually receive email. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Who receives a flow: its source or its destination?"
-       ],
-       "explanation": "Line 4 records the sender of each flow. Receivers are `f.to`; as written, stores and third parties that only receive the data never appear, which hides exactly the places a privacy review cares about.",
-       "type": "spot",
-       "code": "function whereDataGoes(dfd, data) {\n  const receivers = new Set();\n  for (const f of dfd.flows) {\n    if (f.data.includes(data)) receivers.add(f.from);\n  }\n  return [...receivers].sort();\n}",
-       "bugLines": [
-        4
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "threat-modeling"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-missing-tenant",
-       "title": "An unscoped service reads unscoped rows",
-       "prompt": "A background service account has no `tenantId`. It can read every legacy record that also has no `tenantId`, because the tenant rule allows it. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "What is `undefined === undefined`?"
-       ],
-       "explanation": "Line 4 treats two missing tenant ids as equal, so missing data grants access. It must fail closed: `a !== undefined && a === b`. Policies should never match on absent attributes.",
-       "type": "spot",
-       "code": "function sameTenant(ctx) {\n  const a = ctx.subject.tenantId;\n  const b = ctx.resource.tenantId;\n  return a === b;\n}",
-       "bugLines": [
-        4
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "authorization"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-token-direction",
-       "title": "The fresh replica refuses, the stale one answers",
-       "prompt": "For content stamped with permission version 6, a replica at version 9 refuses to answer while a replica at version 4 answers (and lets a removed user see the content). Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Which replicas are too old to answer?"
-       ],
-       "explanation": "Line 2 refuses replicas that are **newer** than the token. The rule is the opposite: refuse when `replicaVersion < token`, because an older replica may not have seen the removal.",
-       "type": "spot",
-       "code": "function checkAtVersion(live, replicaVersion, token, key) {\n  if (replicaVersion > token) return null;\n  return live.has(key);\n}",
-       "bugLines": [
-        2
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "consistency"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-wrong-key",
-       "title": "Every field decrypts to null",
-       "prompt": "With the correct master keys, `decryptField` returns `null` for every record. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "`dek` is computed. Is it used?"
-       ],
-       "explanation": "Line 4 decrypts the field with the master key instead of the unwrapped data key, so GCM rejects it every time. It must be `open(dek, record.blob)`. The unused `dek` variable on line 3 is the clue.",
-       "type": "spot",
-       "code": "function decryptField(record, keks) {\n  const kek = keks[record.kekId];\n  const dek = open(kek, record.wrappedDek);\n  const plain = open(kek, record.blob);\n  return plain ? plain.toString('utf8') : null;\n}",
-       "bugLines": [
-        4
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "secrets-management"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-pii-audit",
-       "title": "The PII audit flags the wrong columns",
-       "prompt": "A PII audit flags the encrypted `ssn_enc` column, which is fine, and misses the plaintext `notes` column whose samples contain phone numbers. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Which columns are the problem: encrypted ones or plaintext ones?"
-       ],
-       "explanation": "Line 6 flags PII-looking columns that **are** encrypted. The finding that matters is PII sitting in plaintext: `looksPii && !col.encrypted`. Free-text columns like notes are where PII hides most often.",
-       "type": "spot",
-       "code": "function piiAudit(columns, samples, patterns) {\n  const findings = [];\n  for (const col of columns) {\n    const values = samples[col.name] ?? [];\n    const looksPii = values.some((v) => patterns.some((p) => p.test(v)));\n    if (looksPii && col.encrypted) findings.push(col.name);\n  }\n  return findings;\n}",
-       "bugLines": [
-        6
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "privacy-engineering"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-172-range",
-       "title": "A public address is blocked",
-       "prompt": "`isPrivateV4('172.32.0.1')` returns `true`, so a legitimate public webhook target is refused. `172.31.255.255` is correctly private. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "172.16.0.0/12 covers which second octets?"
-       ],
-       "explanation": "Line 5 includes 32. A /12 starting at 172.16 covers second octets 16 through 31 only, so the bound must be `b <= 31`. Off-by-one range bugs are why production code uses a CIDR library or `net.BlockList`.",
-       "type": "spot",
-       "code": "function isPrivateV4(ip) {\n  const [a, b] = ip.split('.').map(Number);\n  if (a === 10 || a === 127) return true;\n  if (a === 169 && b === 254) return true;\n  if (a === 172 && b >= 16 && b <= 32) return true;\n  if (a === 192 && b === 168) return true;\n  return false;\n}",
-       "bugLines": [
-        5
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "crud-validation"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/spot-the-bug/spot-lab-self-review",
-       "title": "Self-review goes unnoticed",
-       "prompt": "Ben opened break-glass session `bg2` and then reviewed it himself. `reviewIssues` returns no issues. Click the buggy line.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Who should the reviewer be compared with?"
-       ],
-       "explanation": "Line 4 compares the reviewer with the session id (`bg2`), which never matches a person. It must compare with `session.user`. A review control that silently passes self-review gives auditors false evidence.",
-       "type": "spot",
-       "code": "function reviewIssues(session) {\n  const issues = [];\n  if (!session.review) issues.push('unreviewed');\n  else if (session.review.reviewer === session.id) issues.push('self-reviewed');\n  return issues;\n}",
-       "bugLines": [
-        4
-       ],
-       "format": "debugging",
-       "skills": [
-        "security-architecture/practice-lab",
-        "debugging",
-        "authorization"
-       ]
-      }
-     ]
-    },
-    {
-     "id": "matching",
-     "title": "Matching",
-     "explanation": "\n## Connect related ideas\n\nMatching problems pair items from two columns. They train the associations you lean on when an interviewer jumps topics: this question calls for that first move, this symptom points to that fix, this risk is reduced by that control.\n\n### Worked example\n\nLeft: \"Logged out after every key rotation\", \"Encrypted email cannot be searched\", \"KMS called for every row\".\nRight: \"Cache unwrapped data keys briefly\", \"Verify the old key one token lifetime longer\", \"Blind index on the normalized value\".\n\nReasoning: logouts at rotation mean the old key stopped verifying too soon; unsearchable encrypted fields need an equality index; per-row KMS calls need data key caching. Start with the pair you are surest of; the rest gets easier. Then reread each pair as a sentence (\"X is fixed by Y\") to check it.\n\n### Common mistakes\n\n- Matching on a shared word (\"key\") instead of the actual relationship.\n- Not rereading the finished set as sentences.\n- Guessing the last pair by elimination without checking that it makes sense. If it reads wrong, an earlier pair is wrong too.\n",
-     "exercises": [
-      {
-       "id": "security-architecture/practice-lab/matching/match-lab-first-move",
-       "title": "Interviewer question to first move",
-       "prompt": "Match each interviewer question with the strongest first move.",
-       "difficulty": 1,
-       "xp": 5,
-       "hints": [
-        "Each question has a structure you can lead with."
-       ],
-       "explanation": "Each first move gives the rest of the answer its shape: boundaries organize the threat model, tuples organize sharing, the window sum organizes revocation, and layering organizes placement.",
-       "type": "match",
-       "pairs": [
-        {
-         "left": "\"How would you secure this?\"",
-         "right": "Walk the trust boundaries on the diagram"
-        },
-        {
-         "left": "\"How do permissions work for sharing?\"",
-         "right": "Relationship tuples with inheritance rules"
-        },
-        {
-         "left": "\"How fast does revoking access take effect?\"",
-         "right": "Add up the cache windows per layer"
-        },
-        {
-         "left": "\"Where is authorization enforced?\"",
-         "right": "Coarse at the gateway, resource-level in services"
-        }
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/matching/match-lab-secret-fixes",
-       "title": "Secrets symptom to fix",
-       "prompt": "Match each secrets or encryption problem with its fix.",
-       "difficulty": 1,
-       "xp": 5,
-       "hints": [
-        "Storage, schedule, budget, search, rotation."
-       ],
-       "explanation": "Each fix targets one mechanism from the keys module. The rotation and rewrap answers are the ones interviewers push on, because they show you understand why the key hierarchy exists.",
-       "type": "match",
-       "pairs": [
-        {
-         "left": "Password committed in an env file",
-         "right": "Move it to a secrets manager and rotate"
-        },
-        {
-         "left": "Users logged out after every key rotation",
-         "right": "Verify the old key one token lifetime longer"
-        },
-        {
-         "left": "A KMS call on every row read",
-         "right": "Cache unwrapped data keys briefly"
-        },
-        {
-         "left": "Encrypted email cannot be searched",
-         "right": "Blind index on the normalized value"
-        },
-        {
-         "left": "The master key must be rotated",
-         "right": "Rewrap data keys without touching data"
-        }
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/matching/match-lab-abuse-ssrf",
-       "title": "Edge risk to defense",
-       "prompt": "Match each abuse or SSRF scenario with the defense that addresses it.",
-       "difficulty": 1,
-       "xp": 5,
-       "hints": [
-        "Some rows are about who is calling you, others about whom you call."
-       ],
-       "explanation": "Abuse defenses score inbound behavior and respond in proportion; SSRF defenses constrain outbound fetches at every hop and at the network layer.",
-       "type": "match",
-       "pairs": [
-        {
-         "left": "One IP fails on 40 accounts in minutes",
-         "right": "Score distinct accounts per source"
-        },
-        {
-         "left": "A real user on a new phone",
-         "right": "Low friction, step-up only if risky"
-        },
-        {
-         "left": "Webhook target redirects internally",
-         "right": "Re-check every redirect hop"
-        },
-        {
-         "left": "Name resolves public, then private",
-         "right": "Connect to the checked address"
-        },
-        {
-         "left": "Renderer fetches embedded image URLs",
-         "right": "No-network sandbox, prefetch safely"
-        }
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      },
-      {
-       "id": "security-architecture/practice-lab/matching/match-lab-governance",
-       "title": "Governance need to mechanism",
-       "prompt": "Match each governance need with the mechanism that meets it.",
-       "difficulty": 1,
-       "xp": 5,
-       "hints": [
-        "Who needs access, how urgently, and who checks afterward?"
-       ],
-       "explanation": "Operator access is designed around normal paths, emergency paths, and review loops; compliance scope is reduced by keeping sensitive data out of shared systems.",
-       "type": "match",
-       "pairs": [
-        {
-         "left": "On-call needs prod data at 3 a.m.",
-         "right": "Approved just-in-time grant"
-        },
-        {
-         "left": "Support must see a customer workspace",
-         "right": "Consented, time-boxed impersonation"
-        },
-        {
-         "left": "No one to approve during an outage",
-         "right": "Break-glass that alerts and is reviewed"
-        },
-        {
-         "left": "Access piles up over the years",
-         "right": "Usage-driven access reviews"
-        },
-        {
-         "left": "Shared logs pull systems into PCI scope",
-         "right": "Separate redacted pipeline for the CDE"
-        }
-       ],
-       "skills": [
-        "security-architecture/practice-lab"
-       ]
-      }
-     ]
-    },
-    {
      "id": "worked-examples",
      "title": "Worked Examples",
      "explanation": "\n## Learn from a solved problem\n\nA worked example walks through a solution one step at a time. At each checkpoint, **predict the next step before you reveal it**, as if you were the candidate. A wrong prediction shows exactly which habit needs work: finding the risky arrow, adding up a window, scheduling a rotation, or checking a hop.\n\n### Worked example\n\nPrompt: \"A redirect chain goes from a public image host to `http://169.254.169.254/`.\"\n\n1. Predict: is the first hop fine? Yes: public address, allowed scheme.\n2. Predict: what happens at the redirect? Re-resolve the new host and run every check again; the metadata address is link-local, so the fetch stops **before** connecting.\n3. The prediction step is where you rehearse the rule \"every hop is a new request\" until it is automatic.\n\n### Common mistakes\n\n- Clicking through without predicting, which turns practice into reading.\n- Checking only whether your answer matched, not whether your reasoning did.\n- Skimming the final step. It usually holds the wrap-up an interviewer listens for: the number, the trade-off, or the next risk.\n",
@@ -12566,7 +13425,7 @@
          "options": [
           "12:10, after every verifier's cache has refreshed",
           "12:00, immediately",
-          "12:15, after the token lifetime"
+          "12:15, once one full token lifetime has passed since 12:00"
          ],
          "answerIndex": 0
         },
@@ -12626,7 +13485,7 @@
          "question": "What happens now?",
          "options": [
           "Refuse with \"private ip\" before connecting",
-          "Connect, since the host passed on hop 0",
+          "Connect, since the same host already passed its check on hop 0",
           "Retry the first address"
          ],
          "answerIndex": 0
@@ -12636,7 +13495,7 @@
          "question": "What else should the system do with this event?",
          "options": [
           "Log the rejection and alert on repeated private-address rejections",
-          "Silently return a placeholder image and forget it",
+          "Silently return a placeholder image and forget the request ever happened",
           "Add the address to an allowlist"
          ],
          "answerIndex": 0
@@ -12668,7 +13527,7 @@
          "question": "What happens to Gus?",
          "options": [
           "Revoke: he is no longer active",
-          "Keep: he used it recently",
+          "Keep: he used it recently, so it is still needed",
           "Recertify next quarter"
          ],
          "answerIndex": 0

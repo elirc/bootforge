@@ -3,6 +3,7 @@
 // same node:crypto the learner uses. Everything that stands in for a browser, an email
 // provider, or an OAuth server is a deterministic plain-JS simulation.
 import { scryptSync, createHash, createHmac } from 'node:crypto';
+import { writtenEx } from '../_lib.mjs';
 
 export const COURSE = 'auth-flows';
 
@@ -21,6 +22,18 @@ export const S = (sig, imports = '') => `${imports ? imports + '\n\n' : ''}expor
 /** makeClock(start): fake clock with now() / advance(ms) / set(ms). */
 export const CLOCK =
   'const makeClock = (start = 0) => { let t = start; return { now: () => t, advance: (ms) => { t += ms; }, set: (ms) => { t = ms; } }; };';
+
+/**
+ * Explain-back (wave 15 core shape): a short written item, core, difficulty 2.
+ * points: [[id, label], ...] (2-3 rubric bullets); answer: model answer of about 200-350 characters.
+ */
+export function explainBack({ slug, title, prompt, points, answer, explanation, hints = [], skills = ['authentication'] }) {
+  if (answer.length < 180 || answer.length > 380) throw new Error(`explain-back ${slug}: model answer is ${answer.length} chars (want about 200-350)`);
+  return writtenEx({
+    slug, title, prompt: `In 2–3 sentences, ${prompt}`, difficulty: 2, tier: 'core', skills,
+    starter: '', solution: answer, rubric: points.map(([id, label]) => ({ id, label })), hints, explanation,
+  });
+}
 
 export const sha256hex = (s) => createHash('sha256').update(s).digest('hex');
 export const sha256b64url = (s) => createHash('sha256').update(s).digest('base64url');

@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, code } from '../_lib.mjs';
 import { ASYNC, SCHED, SCHED_SRC, drills, starter } from './_perf.mjs';
+import { finish } from './reinforce.mjs';
 
 const C = 'performance-caching/rate-control';
 
@@ -51,7 +52,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
 - **Losing the last event.** A leading-only throttle drops the final position of a scroll. Add a trailing call when the final value matters.
 - **Starvation.** A debounce under a constant stream of events never fires. A \`maxWait\` bound fixes that (see the challenge).
 `,
-  [
+  finish('rate-control/debounce-throttle', [
     quiz({
       slug: 'quiz-debounce-vs-throttle',
       prompt: 'Which pairing is right?',
@@ -70,10 +71,10 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
       slug: 'quiz-fake-scheduler',
       prompt: 'Why do these exercises inject a scheduler object instead of calling the global `setTimeout`?',
       options: [
-        'Tests can advance time instantly and exactly, so timing behaviour is deterministic and fast',
-        'The global setTimeout does not exist in Node',
-        'Injected schedulers make timers more accurate in production',
-        'It stops the functions from ever using closures',
+        'Tests advance time exactly and instantly, so timing checks are deterministic',
+        'The global setTimeout is missing in Node, so code must bring its own timer queue',
+        'An injected scheduler makes timers fire more accurately in production under load',
+        'It keeps the debounced functions from capturing variables in closures over time',
       ],
       answer: 0,
       hints: ["How long would a test with real 500 ms timers take, and would it be exact?"],
@@ -162,6 +163,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
           sol: 'export function debounceCancelable(fn, waitMs, scheduler) {\n  let timer = null;\n  const d = (...args) => {\n    if (timer !== null) scheduler.clearTimeout(timer);\n    timer = scheduler.setTimeout(() => {\n      timer = null;\n      fn(...args);\n    }, waitMs);\n  };\n  d.cancel = () => {\n    if (timer !== null) scheduler.clearTimeout(timer);\n    timer = null;\n  };\n  return d;\n}',
           tests: [
             { name: 'cancel drops the pending call', code: SCHED + "assert.equal(typeof mod.debounceCancelable, 'function', 'export debounceCancelable'); const s = makeScheduler(); const log = []; const d = mod.debounceCancelable((x) => log.push(x), 100, s); d('a'); s.advance(50); d.cancel(); s.advance(500); assert.deepStrictEqual(log, []); assert.equal(s.pending(), 0, 'no timer left behind');" },
+            { name: 'a burst still fires once', code: SCHED + "const s = makeScheduler(); const log = []; const d = mod.debounceCancelable((x) => log.push(x), 100, s); d('a'); s.advance(50); d('b'); s.advance(100); assert.deepStrictEqual(log, ['b']); assert.equal(s.pending(), 0);" },
             { name: 'works after cancel', code: SCHED + "const s = makeScheduler(); const log = []; const d = mod.debounceCancelable((x) => log.push(x), 100, s); d('a'); d.cancel(); d('b'); s.advance(100); assert.deepStrictEqual(log, ['b']);" },
             { name: 'cancel with nothing pending is harmless', code: SCHED + 'const s = makeScheduler(); const d = mod.debounceCancelable(() => {}, 10, s); d.cancel(); d.cancel(); assert.equal(s.pending(), 0);' },
           ],
@@ -318,7 +320,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
         'maxWait fixes debounce\'s starvation problem. Under a constant stream, such as typing without pause or continuous resize, a plain debounce would never run, so an autosave would never save. The second timer is a hard deadline anchored at the start of the burst, and whichever timer fires first wins and clears the other. Clearing both timers on invoke resets the burst, and checking that no timers are pending catches the classic leak where a stale max timer fires a duplicate call later. This is exactly lodash\'s `debounce(fn, wait, { maxWait })`, and with maxWait equal to wait it behaves like a throttle.',
       skills: ['debounce-throttle', 'closures'],
     }),
-  ]
+  ])
 );
 
 // ---------- Lesson: coalescing-backpressure ----------
@@ -368,15 +370,15 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
 - Unbounded retry queues: retrying failed work forever can grow memory faster than the original load.
 - Forgetting to release a concurrency slot when a task **fails**, so the limiter slowly locks up.
 `,
-  [
+  finish('rate-control/coalescing-backpressure', [
     quiz({
       slug: 'quiz-unbounded-queue',
       prompt: 'Jobs arrive at 1,000/s, and workers finish 800/s, into an unbounded in-memory queue. What happens over time?',
       options: [
-        'The queue grows by about 200 jobs per second: latency rises without limit until memory runs out',
-        'The queue stabilizes once it holds 200 jobs',
-        'Workers automatically speed up to 1,000/s',
-        'Nothing, because unbounded queues are self-limiting',
+        'The backlog grows about 200 jobs per second, so latency and memory climb without limit',
+        'The queue settles at about 200 jobs once the workers warm up and catch up',
+        'Workers speed up to 1,000/s because the event loop is never idle',
+        'Nothing bad: an in-memory queue spills to disk once it passes a size limit',
       ],
       answer: 0,
       hints: ['Compare the arrival rate with the completion rate.'],
@@ -387,10 +389,10 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
       slug: 'quiz-reject-vs-drop',
       prompt: 'Which pairing of overflow policies makes most sense?',
       options: [
-        'Payment requests → reject new items when full. Live GPS telemetry → drop the oldest.',
-        'Payment requests → drop the oldest. Live GPS telemetry → reject new items.',
-        'Both → drop the oldest',
-        'Both → grow without bound',
+        'Payments → reject new items when full. GPS telemetry → drop the oldest.',
+        'Payments → drop the oldest queued item. GPS telemetry → reject new readings.',
+        'Both → drop the oldest item, since the newest data is always the most valuable',
+        'Both → grow without bound, and alert when the backlog passes one minute of work',
       ],
       answer: 0,
       hints: ["Which kind of data can you lose silently, and which must the caller hear about?"],
@@ -539,6 +541,7 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
           tests: [
             { name: 'merges per id', code: "assert.equal(typeof mod.coalesceUpdates, 'function', 'export coalesceUpdates'); const out = mod.coalesceUpdates([{ id: 1, name: 'A' }, { id: 2, qty: 1 }, { id: 1, price: 5 }, { id: 2, qty: 3 }, { id: 1, name: 'A2' }]); assert.deepStrictEqual(out, [{ id: 1, name: 'A2', price: 5 }, { id: 2, qty: 3 }]);" },
             { name: 'does not mutate inputs', code: 'const a = { id: 1, x: 1 }; const b = { id: 1, y: 2 }; mod.coalesceUpdates([a, b]); assert.deepStrictEqual(a, { id: 1, x: 1 });' },
+            { name: 'works on frozen patches', code: 'const list = Object.freeze([Object.freeze({ id: 1, x: 1 }), Object.freeze({ id: 1, y: 2 })]); const out = mod.coalesceUpdates(list); assert.deepStrictEqual(out, [{ id: 1, x: 1, y: 2 }]); assert.notEqual(out[0], list[0]);' },
           ],
           hints: ['A Map from id to the merged patch so far. Spread the old patch, then the new one.'],
           why: 'Coalescing by key turns a write-heavy queue into the minimum number of writes. Because Map keeps first-seen order and spreads create fresh objects, the result is deterministic and the queued patches stay untouched, which matters if a write fails and you need to retry the originals.',
@@ -635,7 +638,7 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
         'This combines both halves of the lesson: bounded concurrency protects the downstream resource, and a bounded waiting line protects your own memory and latency. Overflow becomes an immediate, explicit error the caller can turn into a 503 or a retry. Starting the next job before settling the finished one means capacity is released at the exact moment work completes, so a caller who awaits and resubmits never sees a phantom "queue full". Normalizing synchronous throws into rejections keeps one buggy job from taking down the queue. Job runners like p-queue and BullMQ, and HTTP server accept queues, are this design at scale.',
       skills: ['async-control-flow', 'error-handling'],
     }),
-  ]
+  ])
 );
 
 export default module_('rate-control', 'Rate Control', [debounceThrottle, coalescingBackpressure]);

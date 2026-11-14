@@ -1,0 +1,208 @@
+{
+  "course": "ts-apps",
+  "modules": {
+    "generics": [
+      {
+        "id": "ts-apps/generics/generics-link-types",
+        "idea": "A type parameter links input and output types (firstOrNull<T>(xs: T[]): T | null) so callers keep their specific type.",
+        "why": "Reusable helpers, repositories and components keep type information instead of degrading to any.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/generics/generic-functions"
+        ],
+        "exercises": [
+          "ts-apps/generics/generic-functions/identity",
+          "ts-apps/generics/generic-functions/filter-array",
+          "ts-apps/generics/generic-functions/quiz-type-param",
+          "ts-apps/generics/generic-functions/output-identity",
+          "ts-apps/generics/generic-functions/wrap-value",
+          "ts-apps/generics/generic-functions/unwrap-value",
+          "ts-apps/generics/generic-functions/first-or-null",
+          "ts-apps/generics/generic-functions/last-or-null"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/generic-components",
+          "data-access"
+        ],
+        "sig": "generic"
+      },
+      {
+        "id": "ts-apps/generics/constrain-with-keyof",
+        "idea": "Constrain generics with extends and keyof so getProp(obj, key) and sortBy(items, key) accept only real keys.",
+        "why": "Typed sort keys and column definitions catch typos at compile time.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/generics/generic-constraints"
+        ],
+        "exercises": [
+          "ts-apps/generics/generic-constraints/get-prop",
+          "ts-apps/generics/generic-constraints/count-by",
+          "ts-apps/generics/generic-constraints/quiz-why-extends",
+          "ts-apps/generics/generic-constraints/output-getprop",
+          "ts-apps/generics/generic-constraints/set-prop",
+          "ts-apps/generics/generic-constraints/longer-of",
+          "ts-apps/generics/generic-constraints/prop-equals",
+          "ts-apps/generics/generic-constraints/min-by"
+        ],
+        "laterCourses": [
+          "react-ts/typed-components/generic-components",
+          "api-design/pagination-filtering/sorting-filtering"
+        ],
+        "sig": "keyof|extends keyof"
+      },
+      {
+        "id": "ts-apps/generics/derive-with-utility-types",
+        "idea": "Derive related types from one source with Pick, Omit, Partial and Record instead of copying shapes by hand.",
+        "why": "Copied shapes drift; derived ones change together (create vs update DTOs).",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ts-apps/generics/built-in-utility-types"
+        ],
+        "exercises": [
+          "ts-apps/generics/built-in-utility-types/impl-pick",
+          "ts-apps/generics/built-in-utility-types/impl-omit",
+          "ts-apps/generics/built-in-utility-types/quiz-partial",
+          "ts-apps/generics/built-in-utility-types/output-pick-runtime",
+          "ts-apps/generics/built-in-utility-types/fill-defaults",
+          "ts-apps/generics/built-in-utility-types/make-record",
+          "ts-apps/generics/built-in-utility-types/to-record",
+          "ts-apps/generics/built-in-utility-types/invert-record"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/forms-typed",
+          "crud-updates/patch-semantics/minimal-patches"
+        ],
+        "sig": "Partial<|Omit<|Pick<|Record<|utility type"
+      },
+      {
+        "id": "ts-apps/generics/typed-containers",
+        "idea": "Generic containers (Stack<T>, Registry<K, V>) come from a typed factory whose closure holds the state.",
+        "why": "Typed caches and registries are common infrastructure code.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/generics/generic-data-structures"
+        ],
+        "exercises": [
+          "ts-apps/generics/generic-data-structures/create-queue",
+          "ts-apps/generics/generic-data-structures/josephus",
+          "ts-apps/generics/generic-data-structures/quiz-lifo-fifo",
+          "ts-apps/generics/generic-data-structures/output-stack-queue",
+          "ts-apps/generics/generic-data-structures/create-stack",
+          "ts-apps/generics/generic-data-structures/create-registry",
+          "ts-apps/generics/generic-data-structures/create-history",
+          "ts-apps/generics/generic-data-structures/reverse-with-stack"
+        ],
+        "laterCourses": [
+          "performance-caching/caches/lru-ttl"
+        ],
+        "sig": "Stack<|Queue<|Registry<|typed (stack|queue|registry)"
+      }
+    ],
+    "modeling": [
+      {
+        "id": "ts-apps/modeling/discriminated-unions",
+        "idea": "Model variants and results with a discriminant field (kind or status), handle each case, and add an exhaustive never check.",
+        "why": "Loading/error/success state and API results become impossible to mishandle.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/discriminated-unions"
+        ],
+        "exercises": [
+          "ts-apps/modeling/discriminated-unions/area",
+          "ts-apps/modeling/discriminated-unions/quiz-discriminant",
+          "ts-apps/modeling/discriminated-unions/output-area-switch",
+          "ts-apps/modeling/discriminated-unions/perimeter",
+          "ts-apps/modeling/discriminated-unions/describe-shape",
+          "ts-apps/modeling/discriminated-unions/scale-shape",
+          "ts-apps/modeling/discriminated-unions/filter-kind",
+          "ts-apps/modeling/discriminated-unions/count-kinds"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/typed-reducers",
+          "react-state/effects-and-data/fetch-lifecycle",
+          "fullstack-crud/integration/service-layer"
+        ],
+        "sig": "discriminat|exhaustive"
+      },
+      {
+        "id": "ts-apps/modeling/legal-transitions-only",
+        "idea": "Encode allowed state transitions in a table or types so invalid moves are rejected.",
+        "why": "Order, invoice and approval lifecycles break when any state can jump to any other.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "ts-apps/modeling/type-safe-state"
+        ],
+        "exercises": [
+          "ts-apps/modeling/type-safe-state/can-transition",
+          "ts-apps/modeling/type-safe-state/fetch-reducer",
+          "ts-apps/modeling/type-safe-state/run-machine",
+          "ts-apps/modeling/type-safe-state/trace-path",
+          "ts-apps/modeling/type-safe-state/is-terminal",
+          "ts-apps/modeling/type-safe-state/quiz-invalid-transition"
+        ],
+        "laterCourses": [
+          "engineering-practice/code-design/state-machines",
+          "react-state/state-mechanics/reducers"
+        ],
+        "sig": "transition|state machine"
+      },
+      {
+        "id": "ts-apps/modeling/parse-untrusted-data",
+        "idea": "JSON from requests, storage or APIs is unknown until a runtime parser or type guard checks it; TypeScript types do not exist at runtime.",
+        "why": "Type assertions on fetch results are the main way typed apps crash on real data.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "ts-apps/modeling/runtime-validation"
+        ],
+        "exercises": [
+          "ts-apps/modeling/runtime-validation/is-nonempty-string",
+          "ts-apps/modeling/runtime-validation/parse-user",
+          "ts-apps/modeling/runtime-validation/quiz-why-runtime",
+          "ts-apps/modeling/runtime-validation/output-guard-flow",
+          "ts-apps/modeling/runtime-validation/is-positive-int",
+          "ts-apps/modeling/runtime-validation/is-string-array",
+          "ts-apps/modeling/runtime-validation/is-user",
+          "ts-apps/modeling/runtime-validation/is-product"
+        ],
+        "laterCourses": [
+          "http-rest/rest-and-urls/request-validation",
+          "forms-ux/validation/schemas",
+          "api-integrations/mapping-environments/dto-mapping"
+        ],
+        "sig": "type guard|untrusted|runtime validation|parse.{0,20}unknown|unknown JSON|validate.{0,30}(payload|body|input)"
+      },
+      {
+        "id": "ts-apps/modeling/row-domain-dto",
+        "idea": "Keep row, domain and DTO types separate and convert at the boundary (snake_case to camelCase, dates to strings).",
+        "why": "Prevents DB details leaking into the API and lets each side change independently.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "ts-apps/modeling/api-types"
+        ],
+        "exercises": [
+          "ts-apps/modeling/api-types/snake-to-camel",
+          "ts-apps/modeling/api-types/keys-to-camel",
+          "ts-apps/modeling/api-types/quiz-dto",
+          "ts-apps/modeling/api-types/output-dto-mapping",
+          "ts-apps/modeling/api-types/camel-to-snake",
+          "ts-apps/modeling/api-types/keys-to-snake",
+          "ts-apps/modeling/api-types/kebab-to-camel",
+          "ts-apps/modeling/api-types/camel-to-kebab"
+        ],
+        "laterCourses": [
+          "fullstack-crud/data-layer/sql-crud-integration",
+          "react-ts/typed-logic/api-data-types"
+        ],
+        "sig": "\\bDTO\\b|snake_case|camelCase|row (to|into)"
+      }
+    ]
+  }
+}

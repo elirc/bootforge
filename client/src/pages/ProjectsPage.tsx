@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { errMsg } from '../api';
+import { errMsg, projectsApi } from '../api';
 import { Markdown } from '../md';
 import { useTitle } from '../title';
 import './projects.css';
@@ -8,9 +8,19 @@ import './projects.css';
 // ---- API (kept here: client/src/api.ts belongs to another workstream) ----
 
 type StepState = 'done' | 'current' | 'locked';
-interface StepSummary { id: string; number: number; title: string; xp: number; done: boolean; completedAt: string | null; state: StepState }
+/** What bf reported with a pass (server/projects.ts StepLog). */
+interface StepLog { checks?: number; totalChecks?: number; commit?: string; subject?: string; dirty?: boolean }
+interface StepSummary {
+  id: string; number: number; title: string; xp: number; done: boolean; completedAt: string | null; state: StepState;
+  log?: StepLog; skills?: { id: string; title: string }[]; keyIdeas?: string[];
+}
+/** Set while the project's unlockAfter courses are unfinished (and no step is done); the project stays openable. */
+interface ProjectLock { after: string[]; courses?: { id: string; title: string }[] }
 interface ProjectSummary {
   id: string; title: string; summary: string;
+  /** Place in the path order (the server already sorts the list by it). */
+  order?: number;
+  locked?: ProjectLock | null;
   prerequisites: { id: string; title: string }[];
   steps: StepSummary[];
   stepsTotal: number; stepsDone: number; xpTotal: number; xpEarned: number;
@@ -19,7 +29,7 @@ interface ProjectSummary {
 interface StepDetail extends StepSummary { markdown: string; lessons: { url: string; title: string; courseTitle: string }[] }
 interface ProjectDetail extends Omit<ProjectSummary, 'steps'> {
   steps: StepDetail[];
-  commands: { init: string; check: string; next: string; status: string; checkFromRepo: string; repo: string };
+  commands: { init: string; check: string; next: string; status: string; log?: string; checkFromRepo: string; repo: string };
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -36,7 +46,65 @@ const fetchProjects = () => request<ProjectSummary[]>('/api/projects');
 const fetchProject = (id: string) => request<ProjectDetail>(`/api/projects/${encodeURIComponent(id)}`);
 const undoStep = (id: string, stepId: string) => request<ProjectDetail>(`/api/projects/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`, { method: 'DELETE' });
 
+/** Downloads the build log (Markdown made by the server from the recorded passes) as a file. */
+async function downloadBuildLog(projectId?: string) {
+  const markdown = await projectsApi.buildLog(projectId);
+  const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${projectId ?? 'bootforge'}-build-log-${new Date().toISOString().slice(0, 10)}.md`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** "Export build log": one Markdown file with the date, step, checks and commit of every passed step. */
+function ExportLog({ projectId, disabled }: { projectId?: string; disabled?: boolean }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
+  const run = async () => {
+    if (state === 'busy' || disabled) return;
+    setState('busy');
+    try { await downloadBuildLog(projectId); setState('idle'); } catch { setState('error'); }
+  };
+  return (
+    <span className="pj-export">
+      <button type="button" className="btn secondary" aria-disabled={state === 'busy' || disabled || undefined} onClick={run}>
+        {state === 'busy' ? 'Exporting…' : 'Export build log'}
+      </button>
+      {disabled && <span className="small muted"> Available after the first passed step.</span>}
+      {state === 'error' && <span className="small error" role="alert"> The build log could not be exported. Is the server running?</span>}
+    </span>
+  );
+}
+
+/** "12 checks · commit abc1234": what bf recorded with the pass. */
+function passSummary(log: StepLog | undefined): string {
+  if (!log) return '';
+  const parts: string[] = [];
+  if (log.totalChecks !== undefined) parts.push(`${log.totalChecks} checks passed in this and earlier steps`);
+  else if (log.checks !== undefined) parts.push(`${log.checks} checks passed`);
+  if (log.commit) parts.push(`commit ${log.commit}${log.dirty ? ' (with uncommitted changes)' : ''}`);
+  return parts.join(' · ');
+}
+
 // ---- Shared pieces ----
+
+/** "Unlocks after Full-Stack CRUD and Engineering Practice", with links to the courses. */
+function UnlocksAfter({ lock }: { lock: ProjectLock }) {
+  const courses = lock.courses?.length ? lock.courses : lock.after.map((id) => ({ id, title: id }));
+  return (
+    <>
+      Unlocks after{' '}
+      {courses.map((course, index) => (
+        <span key={course.id}>
+          {index > 0 && (index === courses.length - 1 ? ' and ' : ', ')}
+          <Link to={`/course/${course.id}`}>{course.title}</Link>
+        </span>
+      ))}
+    </>
+  );
+}
 
 function Meter({ done, total, label }: { done: number; total: number; label: string }) {
   return (
@@ -69,8 +137,10 @@ function Command({ text, label }: { text: string; label: string }) {
 
 const HowItWorks = () => (
   <p className="pj-note">
-    You build a project in your own editor, in a folder on this computer. The <code>bf</code> tool runs each step's checks there
-    and reports a pass to BootForge. Nothing is uploaded, and BootForge takes the tool's word for it.
+    You build a project in your own editor, in a folder on this computer. The <code>bf</code> tool runs the checks of the step
+    and of every step before it there, so a later change cannot quietly break earlier work, and reports a pass to BootForge.
+    Each pass counts as evidence for the skills the step uses (see Progress) and adds a row to the build log.
+    Nothing is uploaded, and BootForge takes the tool's word for it.
   </p>
 );
 
@@ -101,12 +171,14 @@ export function ProjectsPage() {
       {projects && projects.length > 0 && (
         <ul className="pj-list">
           {projects.map((project) => (
-            <li key={project.id} className="pj-card">
+            <li key={project.id} className={`pj-card${project.locked ? ' locked' : ''}`}>
               <div className="pj-card-head">
                 <h2><Link to={`/projects/${project.id}`}>{project.title}</Link></h2>
                 {project.complete && <span className="pj-badge done">Complete</span>}
                 {!project.complete && project.stepsDone > 0 && <span className="pj-badge">In progress</span>}
+                {project.locked && <span className="pj-badge locked">Locked</span>}
               </div>
+              {project.locked && <p className="small pj-unlock"><UnlocksAfter lock={project.locked} />. You can read the steps now.</p>}
               <p>{project.summary}</p>
               <Meter done={project.stepsDone} total={project.stepsTotal} label={`${project.title} progress`} />
               <p className="small muted pj-card-meta">
@@ -120,12 +192,19 @@ export function ProjectsPage() {
                   ))}
                 </p>
               )}
-              <Link className="btn primary pj-open" to={`/projects/${project.id}`}>
-                {project.complete ? 'Review the steps' : project.stepsDone > 0 ? `Continue with step ${project.stepsDone + 1}` : 'Start this project'}
+              <Link className={`btn ${project.locked ? 'secondary' : 'primary'} pj-open`} to={`/projects/${project.id}`}>
+                {project.complete ? 'Review the steps' : project.stepsDone > 0 ? `Continue with step ${project.stepsDone + 1}` : project.locked ? 'Read the steps' : 'Start this project'}
               </Link>
             </li>
           ))}
         </ul>
+      )}
+      {projects && projects.length > 0 && (
+        <section className="pj-log" aria-labelledby="pj-log-title">
+          <h2 id="pj-log-title">Build log</h2>
+          <p className="small">A Markdown file for your portfolio: every passed step with its date, the checks that passed and the git commit it was recorded at. <code>bf log</code> prints the same thing in a terminal.</p>
+          <ExportLog disabled={!projects.some((project) => project.stepsDone > 0)} />
+        </section>
       )}
       <HowItWorks />
     </div>
@@ -223,6 +302,9 @@ export function ProjectPage() {
         <p className="pj-lede">{project.summary}</p>
         <Meter done={project.stepsDone} total={project.stepsTotal} label="Project progress" />
         <p className="small muted">{project.stepsDone} of {project.stepsTotal} steps done · {project.xpEarned} of {project.xpTotal} XP</p>
+        {project.locked && (
+          <p className="pj-state pj-unlock"><span><UnlocksAfter lock={project.locked} />. Read ahead as much as you like; Today offers the project once those courses are done, and you can start it earlier if you want to.</span></p>
+        )}
       </header>
 
       {!started && (
@@ -260,7 +342,7 @@ export function ProjectPage() {
 
           {selected.state === 'done' && (
             <p className="pj-state done">
-              <span>✓ Done{selected.completedAt ? ` on ${new Date(selected.completedAt).toLocaleDateString()}` : ''}.</span>
+              <span>✓ Done{selected.completedAt ? ` on ${new Date(selected.completedAt).toLocaleDateString()}` : ''}.{passSummary(selected.log) ? <span className="small muted"> {passSummary(selected.log)}.</span> : null}</span>
               <button type="button" className="btn ghost" aria-disabled={busy} onClick={undo}>Mark as not done</button>
             </p>
           )}
@@ -288,6 +370,13 @@ export function ProjectPage() {
 
           <Markdown source={selected.markdown} className="pj-md" />
 
+          {(selected.skills?.length ?? 0) > 0 && (
+            <p className="small pj-skills">
+              <span className="muted">{selected.done ? 'Recorded as evidence for: ' : 'A pass counts as evidence for: '}</span>
+              {selected.skills!.map((skill) => skill.title).join(', ')}
+            </p>
+          )}
+
           {selected.lessons.length > 0 && (
             <section className="pj-lessons" aria-labelledby="pj-lessons-title">
               <h3 id="pj-lessons-title">Lessons that teach this step</h3>
@@ -300,6 +389,11 @@ export function ProjectPage() {
           )}
         </article>
       </div>
+      <section className="pj-log" aria-labelledby="pj-log-title">
+        <h2 id="pj-log-title">Build log</h2>
+        <p className="small">The steps of this project you passed, with dates, checks and commits, as Markdown.{project.commands.log ? <> In a terminal: <code>{project.commands.log}</code></> : null}</p>
+        <ExportLog projectId={project.id} disabled={project.stepsDone === 0} />
+      </section>
       <HowItWorks />
     </div>
   );

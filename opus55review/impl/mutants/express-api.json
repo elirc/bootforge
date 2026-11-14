@@ -1,0 +1,319 @@
+{
+ "course": "express-api",
+ "generatedAt": "2026-11-14T01:51:11.629Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 345,
+ "mutable": 140,
+ "mutants": 528,
+ "killed": 501,
+ "survived": 27,
+ "exercisesWithSurvivors": 18,
+ "byClass": {
+  "early-return-empty": {
+   "generated": 141,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 2,
+   "survived": 0
+  },
+  "constant-return": {
+   "generated": 40,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 33,
+   "survived": 16
+  },
+  "compare-flip": {
+   "generated": 47,
+   "survived": 9
+  },
+  "equality-flip": {
+   "generated": 173,
+   "survived": 2
+  },
+  "early-return-first": {
+   "generated": 31,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 37,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 9,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 6,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 8,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "express-api/handlers/crud-handlers/http-todo-update-delete": [
+   {
+    "class": "guard-order",
+    "description": "guard `body.title === undefined && body.done ==` and guard `body.title !== undefined && !validTitle(` swapped",
+    "line": 41,
+    "diff": "      const body = req.body ?? {};\n-     if (body.title === undefined && body.done === undefined) return fail(res, 400, 'VALIDATION', 'provide title or done');\n-     if (body.title !== undefined && !validTitle(body.title)) return fail(res, 400, 'VALIDATION', TITLE_RULE);\n+     if (body.title !== undefined && !validTitle(body.title)) return fail(res, 400, 'VALIDATION', TITLE_RULE);\n+     if (body.title === undefined && body.done === undefined) return fail(res, 400, 'VALIDATION', 'provide title or done');\n      if (body.done !== undefined && typeof body.done !== 'boolean') return fail(res, 400, 'VALIDATION', 'done must be a boolean');",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/handlers/error-responses/http-async-and-bad-json": [
+   {
+    "class": "guard-order",
+    "description": "guard `err.type === 'entity.parse.failed'` and guard `err instanceof HttpError` swapped",
+    "line": 56,
+    "diff": "    app.use((err, req, res, next) => {\n-     if (err.type === 'entity.parse.failed') {\n-       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n+     if (err instanceof HttpError) {\n+       return res.status(err.status).json({ error: { code: err.code, message: err.message } });\n      }\n  …\n      }\n-     if (err instanceof HttpError) {\n-       return res.status(err.status).json({ error: { code: err.code, message: err.message } });\n+     if (err.type === 'entity.parse.failed') {\n+       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/handlers/route-params-and-query/paginated-list-handler": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `perPage > 100`",
+    "line": 7,
+    "diff": "      if (Number.isNaN(perPage) || perPage < 1) perPage = 20;\n-     if (perPage > 100) perPage = 100;\n+     if (perPage >= 100) perPage = 100;\n      const total = items.length;",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 4,
+    "diff": "      let page = Number.parseInt(req.query.page ?? '', 10);\n-     if (Number.isNaN(page) || page < 1) page = 1;\n+     if (Number.isNaN(page) || page <= 1) page = 1;\n      let perPage = Number.parseInt(req.query.perPage ?? '', 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "express-api/handlers/route-params-and-query/parse-list-query": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 3,
+    "diff": "    let page = Number.parseInt(query.page ?? '', 10);\n-   if (Number.isNaN(page) || page < 1) page = 1;\n+   if (Number.isNaN(page) || page <= 1) page = 1;\n    let perPage = Number.parseInt(query.perPage ?? '', 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "express-api/handlers/route-params-and-query/range-handler": [
+   {
+    "class": "guard-order",
+    "description": "guard `Number.isNaN(from) || Number.isNaN(to)` and guard `from > to` swapped",
+    "line": 4,
+    "diff": "    const to = Number.parseInt(req.params.to, 10);\n-   if (Number.isNaN(from) || Number.isNaN(to)) {\n-     return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'from and to must be numbers' } });\n+   if (from > to) {\n+     return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'from must not exceed to' } });\n    }\n  …\n    }\n-   if (from > to) {\n-     return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'from must not exceed to' } });\n+   if (Number.isNaN(from) || Number.isNaN(to)) {\n+     return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'from and to must be numbers' } });\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/handlers/warmup-bridge/status-class": [
+   {
+    "class": "guard-order",
+    "description": "guard `code >= 400 && code <= 499` and guard `code >= 500 && code <= 599` swapped",
+    "line": 5,
+    "diff": "    if (code >= 300 && code <= 399) return 'redirect';\n-   if (code >= 400 && code <= 499) return 'client-error';\n-   if (code >= 500 && code <= 599) return 'server-error';\n+   if (code >= 500 && code <= 599) return 'server-error';\n+   if (code >= 400 && code <= 499) return 'client-error';\n    return 'invalid';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `code >= 200 && code <= 299` and guard `code >= 300 && code <= 399` swapped",
+    "line": 3,
+    "diff": "    if (!Number.isInteger(code)) return 'invalid';\n-   if (code >= 200 && code <= 299) return 'success';\n-   if (code >= 300 && code <= 399) return 'redirect';\n+   if (code >= 300 && code <= 399) return 'redirect';\n+   if (code >= 200 && code <= 299) return 'success';\n    if (code >= 400 && code <= 499) return 'client-error';",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/middleware-and-routing/auth-middleware/http-owner-or-admin": [
+   {
+    "class": "guard-order",
+    "description": "guard `!row` and guard `row.owner_id !== req.user.id && req.user` swapped",
+    "line": 50,
+    "diff": "      const row = loadNote(req, res);\n-     if (!row) return;\n-     if (row.owner_id !== req.user.id && req.user.role !== 'admin') return forbidden(res, 'not your note');\n+     if (row.owner_id !== req.user.id && req.user.role !== 'admin') return forbidden(res, 'not your note');\n+     if (!row) return;\n      res.json({ data: { id: row.id, title: row.title, ownerId: row.owner_id } });",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/middleware-and-routing/middleware-chain/query-defaults-mw": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `perPage > 100`",
+    "line": 6,
+    "diff": "    if (Number.isNaN(perPage) || perPage < 1) perPage = 20;\n-   if (perPage > 100) perPage = 100;\n+   if (perPage >= 100) perPage = 100;\n    req.query.page = page;",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `page < 1`",
+    "line": 3,
+    "diff": "    let page = Number.parseInt(req.query.page ?? '', 10);\n-   if (Number.isNaN(page) || page < 1) page = 1;\n+   if (Number.isNaN(page) || page <= 1) page = 1;\n    let perPage = Number.parseInt(req.query.perPage ?? '', 10);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "express-api/middleware-and-routing/production-middleware/http-body-limit-and-headers": [
+   {
+    "class": "guard-order",
+    "description": "guard `err.type === 'entity.too.large'` and guard `err.type === 'entity.parse.failed'` swapped",
+    "line": 33,
+    "diff": "    app.use((err, req, res, next) => {\n-     if (err.type === 'entity.too.large') {\n-       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'request body must be at most 1kb' } });\n+     if (err.type === 'entity.parse.failed') {\n+       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n      }\n  …\n      }\n-     if (err.type === 'entity.parse.failed') {\n-       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n+     if (err.type === 'entity.too.large') {\n+       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'request body must be at most 1kb' } });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/middleware-and-routing/production-middleware/http-cors-allowlist": [
+   {
+    "class": "guard-order",
+    "description": "guard `err.type === 'entity.too.large'` and guard `err.type === 'entity.parse.failed'` swapped",
+    "line": 52,
+    "diff": "    app.use((err, req, res, next) => {\n-     if (err.type === 'entity.too.large') {\n-       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'request body must be at most 1kb' } });\n+     if (err.type === 'entity.parse.failed') {\n+       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n      }\n  …\n      }\n-     if (err.type === 'entity.parse.failed') {\n-       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n+     if (err.type === 'entity.too.large') {\n+       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'request body must be at most 1kb' } });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "equality-flip",
+    "description": "`===` → `!==` in `err.type === 'entity.parse.failed'`",
+    "line": 55,
+    "diff": "      }\n-     if (err.type === 'entity.parse.failed') {\n+     if (err.type !== 'entity.parse.failed') {\n        return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   }
+  ],
+  "express-api/middleware-and-routing/rest-integration/apply-list-query": [
+   {
+    "class": "guard-order",
+    "description": "guard `a[field] < b[field]` and guard `a[field] > b[field]` swapped",
+    "line": 17,
+    "diff": "        result.sort((a, b) => {\n-         if (a[field] < b[field]) return desc ? 1 : -1;\n-         if (a[field] > b[field]) return desc ? -1 : 1;\n+         if (a[field] > b[field]) return desc ? -1 : 1;\n+         if (a[field] < b[field]) return desc ? 1 : -1;\n          return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[field] > b[field]`",
+    "line": 18,
+    "diff": "          if (a[field] < b[field]) return desc ? 1 : -1;\n-         if (a[field] > b[field]) return desc ? -1 : 1;\n+         if (a[field] >= b[field]) return desc ? -1 : 1;\n          return 0;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[field] < b[field]`",
+    "line": 17,
+    "diff": "        result.sort((a, b) => {\n-         if (a[field] < b[field]) return desc ? 1 : -1;\n+         if (a[field] <= b[field]) return desc ? 1 : -1;\n          if (a[field] > b[field]) return desc ? -1 : 1;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "express-api/middleware-and-routing/rest-integration/http-todos-etag": [
+   {
+    "class": "guard-order",
+    "description": "guard `err.type === 'entity.parse.failed'` and guard `err instanceof HttpError` swapped",
+    "line": 94,
+    "diff": "    app.use((err, req, res, next) => {\n-     if (err.type === 'entity.parse.failed') {\n-       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n+     if (err instanceof HttpError) {\n+       return res.status(err.status).json({ error: { code: err.code, message: err.message } });\n      }\n  …\n      }\n-     if (err instanceof HttpError) {\n-       return res.status(err.status).json({ error: { code: err.code, message: err.message } });\n+     if (err.type === 'entity.parse.failed') {\n+       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/middleware-and-routing/rest-integration/http-todos-list": [
+   {
+    "class": "guard-order",
+    "description": "guard `err.type === 'entity.parse.failed'` and guard `err instanceof HttpError` swapped",
+    "line": 83,
+    "diff": "    app.use((err, req, res, next) => {\n-     if (err.type === 'entity.parse.failed') {\n-       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n+     if (err instanceof HttpError) {\n+       return res.status(err.status).json({ error: { code: err.code, message: err.message } });\n      }\n  …\n      }\n-     if (err instanceof HttpError) {\n-       return res.status(err.status).json({ error: { code: err.code, message: err.message } });\n+     if (err.type === 'entity.parse.failed') {\n+       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'request body is not valid JSON' } });\n      }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/middleware-and-routing/rest-integration/list-todos-handler": [
+   {
+    "class": "guard-order",
+    "description": "guard `a[field] < b[field]` and guard `a[field] > b[field]` swapped",
+    "line": 19,
+    "diff": "          result.sort((a, b) => {\n-           if (a[field] < b[field]) return desc ? 1 : -1;\n-           if (a[field] > b[field]) return desc ? -1 : 1;\n+           if (a[field] > b[field]) return desc ? -1 : 1;\n+           if (a[field] < b[field]) return desc ? 1 : -1;\n            return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a[field] < b[field]`",
+    "line": 19,
+    "diff": "          result.sort((a, b) => {\n-           if (a[field] < b[field]) return desc ? 1 : -1;\n+           if (a[field] <= b[field]) return desc ? 1 : -1;\n            if (a[field] > b[field]) return desc ? -1 : 1;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "express-api/middleware-and-routing/rest-integration/sort-todos": [
+   {
+    "class": "guard-order",
+    "description": "guard `a[field] < b[field]` and guard `a[field] > b[field]` swapped",
+    "line": 8,
+    "diff": "    copy.sort((a, b) => {\n-     if (a[field] < b[field]) return desc ? 1 : -1;\n-     if (a[field] > b[field]) return desc ? -1 : 1;\n+     if (a[field] > b[field]) return desc ? -1 : 1;\n+     if (a[field] < b[field]) return desc ? 1 : -1;\n      return 0;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a[field] > b[field]`",
+    "line": 9,
+    "diff": "      if (a[field] < b[field]) return desc ? 1 : -1;\n-     if (a[field] > b[field]) return desc ? -1 : 1;\n+     if (a[field] >= b[field]) return desc ? -1 : 1;\n      return 0;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "express-api/middleware-and-routing/routing/strip-prefix": [
+   {
+    "class": "guard-order",
+    "description": "guard `path === prefix` and guard `path.startsWith(prefix + '/')` swapped",
+    "line": 2,
+    "diff": "  export function stripPrefix(prefix, path) {\n-   if (path === prefix) return '/';\n-   if (path.startsWith(prefix + '/')) {\n-     return path.slice(prefix.length);\n-   }\n+   if (path.startsWith(prefix + '/')) {\n+     return path.slice(prefix.length);\n+   }\n+   if (path === prefix) return '/';\n    return null;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "express-api/middleware-and-routing/structured-logs/http-error-with-request-id": [
+   {
+    "class": "equality-flip",
+    "description": "`===` → `!==` in `typeof req.query.q === 'string'`",
+    "line": 39,
+    "diff": "    app.get('/todos', (req, res) => {\n-     const q = typeof req.query.q === 'string' ? req.query.q.toLowerCase() : '';\n+     const q = typeof req.query.q !== 'string' ? req.query.q.toLowerCase() : '';\n      res.json({ data: todos.filter((t) => t.title.toLowerCase().includes(q)) });",
+    "maybeEquivalent": false,
+    "equivalentHint": null
+   }
+  ],
+  "express-api/middleware-and-routing/structured-logs/redact-log-fields": [
+   {
+    "class": "guard-order",
+    "description": "guard `Array.isArray(value)` and guard `value === null || typeof value !== 'obje` swapped",
+    "line": 5,
+    "diff": "  export function redact(value) {\n-   if (Array.isArray(value)) return value.map(redact);\n-   if (value === null || typeof value !== 'object') return value;\n+   if (value === null || typeof value !== 'object') return value;\n+   if (Array.isArray(value)) return value.map(redact);\n    return Object.fromEntries(Object.entries(value).map(([key, v]) => {",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "guard-order",
+    "description": "guard `SECRET.has(name)` and guard `name === 'email' && typeof v === 'string` swapped",
+    "line": 9,
+    "diff": "      const name = key.toLowerCase();\n-     if (SECRET.has(name)) return [key, '[REDACTED]'];\n-     if (name === 'email' && typeof v === 'string') return [key, maskEmail(v)];\n+     if (name === 'email' && typeof v === 'string') return [key, maskEmail(v)];\n+     if (SECRET.has(name)) return [key, '[REDACTED]'];\n      return [key, redact(v)];",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 41551
+}

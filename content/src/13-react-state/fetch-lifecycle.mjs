@@ -2,7 +2,7 @@ import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mj
 
 export default lesson(
   'fetch-lifecycle',
-  'Fetching: States, Reducers, and Races',
+  'Fetching: Status, Stale Responses and Races',
   `
 ## Model the lifecycle, not the booleans
 
@@ -59,14 +59,14 @@ async function load(q) {
       prompt:
         'Why is `{ status: "loading" } | { status: "success", data }` better than `{ isLoading: boolean, data: any, error: any }`?',
       options: [
-        'It uses less memory',
+        'It uses less memory, since one string is smaller than three separate fields',
         'Impossible combinations, like loading AND error, cannot be expressed',
         'It avoids re-renders, since React compares one status string instead of three separate fields',
-        'Booleans are slower to compare',
+        'Booleans are slower to compare than strings, so three flags cost more on every render',
       ],
       answer: 1,
       explanation:
-        'With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states (no loading AND error, no data AND error), so every consumer is a total switch over `status`. The shape does not change how often React re-renders.',
+        'With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states (no loading AND error, no data AND error), so every consumer is a total switch over `status`. The shape does not change how often React re-renders, and any memory or comparison difference is far too small to matter.',
     }),
     quiz({
       slug: 'quiz-race-fix',
@@ -74,13 +74,13 @@ async function load(q) {
         'Search results sometimes show matches for the PREVIOUS query when responses arrive out of order. What is the standard fix?',
       options: [
         'Debounce the input by 300ms so a new request never starts before the previous response returns',
-        'Tag each request with an increasing id and ignore any response whose id is not the latest',
+        'Tag each request with an increasing id and ignore responses that are not the latest',
         'Disable the input while a request is in flight',
-        'Sort the responses by timestamp before rendering',
+        'Sort the responses by arrival time and always render the one that came back most recently',
       ],
       answer: 1,
       explanation:
-        'Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup "ignore" flag) does precisely. Debouncing reduces overlap but cannot eliminate it, because a response can take longer than any debounce delay; disabling the input trades correctness for terrible UX.',
+        'Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup "ignore" flag) does precisely. Debouncing reduces overlap but cannot eliminate it, because a response can take longer than any debounce delay; disabling the input trades correctness for terrible UX. Rendering whichever response arrived last is exactly the bug: the slow, older request often arrives last.',
     }),
     outputEx({
       slug: 'output-fetch-trace',
@@ -118,48 +118,21 @@ async function load(q) {
           act: { type: 'request' },
           from: { status: 'idle' },
           to: { status: 'loading' },
-          note: 'request from idle',
-        },
-        {
-          slug: 'fetch-retry',
-          act: { type: 'request' },
-          from: { status: 'error', error: 'timeout' },
-          to: { status: 'loading' },
-          note: 'retry from error — the error vanishes because the whole state is replaced',
-        },
-        {
-          slug: 'fetch-success',
-          act: { type: 'success', data: ['a', 'b'] },
-          from: { status: 'loading' },
-          to: { status: 'success', data: ['a', 'b'] },
-          note: 'success carries the payload into state',
-        },
-        {
-          slug: 'fetch-failure',
-          act: { type: 'failure', error: 'HTTP 500' },
-          from: { status: 'loading' },
-          to: { status: 'error', error: 'HTTP 500' },
-          note: 'failure carries the error message',
-        },
-        {
-          slug: 'fetch-reset',
-          act: { type: 'reset' },
-          from: { status: 'success', data: [1] },
-          to: { status: 'idle' },
-          note: 'reset drops everything back to idle',
-        },
-        {
-          slug: 'fetch-unknown',
-          act: { type: 'retry-eventually' },
-          from: { status: 'loading' },
-          to: { status: 'loading' },
-          note: 'unknown actions pass the state through',
+          note: 'every transition of the union',
+          cases: [
+            { args: [{ status: 'idle' }, { type: 'request' }], expect: { status: 'loading' } },
+            { args: [{ status: 'error', error: 'timeout' }, { type: 'request' }], expect: { status: 'loading' } },
+            { args: [{ status: 'loading' }, { type: 'success', data: ['a', 'b'] }], expect: { status: 'success', data: ['a', 'b'] } },
+            { args: [{ status: 'loading' }, { type: 'failure', error: 'offline' }], expect: { status: 'error', error: 'offline' } },
+            { args: [{ status: 'success', data: [1] }, { type: 'reset' }], expect: { status: 'idle' } },
+            { args: [{ status: 'success', data: [1] }, { type: 'mystery' }], expect: { status: 'success', data: [1] } },
+          ],
         },
       ],
       (p, i) =>
         fnEx({
           slug: p.slug,
-          title: `fetchReducer: ${p.note.split(' — ')[0]}`,
+          title: 'fetchReducer: every transition',
           prompt: code`
             Export \`fetchReducer(state, action)\` over the union
             \`{status:'idle'} | {status:'loading'} | {status:'success', data} | {status:'error', error}\` with actions
@@ -167,7 +140,7 @@ async function load(q) {
             This drill checks: ${p.note}.
           `,
           fn: 'fetchReducer',
-          cases: [{ args: [p.from, p.act], expect: p.to }],
+          cases: p.cases ?? [{ args: [p.from, p.act], expect: p.to }],
           difficulty: i < 2 ? 1 : 2,
           starter: code`
             export function fetchReducer(state, action) {
@@ -566,14 +539,14 @@ async function load(q) {
       prompt:
         'With the strict union (loading has no data), typing in a live-search box makes results vanish and a spinner flash on every keystroke. Which state-model change fixes the UX?',
       options: [
-        'Dispatch success twice',
-        'Let the loading state carry the previous data and show it dimmed during the request',
+        'Dispatch `success` with an empty list first, then again when the real results arrive',
+        'Let the loading state keep the previous data and show it dimmed',
         'Block typing while loading, so the input cannot change while a request is still in flight',
-        'Cache responses in localStorage',
+        'Add a CSS fade so the spinner appears more gently between results',
       ],
       answer: 1,
       explanation:
-        'The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards. Blocking typing does not change the state model; it only makes the search box unusable while a request runs.',
+        'The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards. Blocking typing does not change the state model; it only makes the search box unusable while a request runs. A CSS fade or an empty `success` still leaves nothing useful on screen during the request.',
     }),
     codeEx({
       slug: 'with-timeout',

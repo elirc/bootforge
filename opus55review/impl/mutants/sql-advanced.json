@@ -1,0 +1,46 @@
+{
+ "course": "sql-advanced",
+ "generatedAt": "2026-11-14T14:51:58.845Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 317,
+ "mutable": 131,
+ "mutants": 224,
+ "killed": 224,
+ "survived": 0,
+ "exercisesWithSurvivors": 0,
+ "byClass": {
+  "sql-no-order": {
+   "generated": 96,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 96,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 20,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 2,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 3,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 5,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 2,
+   "survived": 0
+  }
+ },
+ "survivors": {},
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 57
+}

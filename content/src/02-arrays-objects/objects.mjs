@@ -1,4 +1,6 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code, reviewEx } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
+import { explainBack } from '../01-js-fundamentals/_explain.mjs';
 
 // ---------- Lesson: object basics ----------
 
@@ -119,7 +121,7 @@ Both mutate the object. Setting a key to \`undefined\` does NOT remove it — \`
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'pluck-keys',
       skills: ['data-transformation'],
       title: 'Pluck listed keys',
@@ -151,7 +153,7 @@ Both mutate the object. Setting a key to \`undefined\` does NOT remove it — \`
       explanation:
         'Building a new object from selected keys: bracket reads and bracket writes driven by variable keys, with hasOwn filtering out misses (without it, `pluck({a:1}, ["zz"])` would produce `{ zz: undefined }`). This is how APIs whitelist fields before sending a response.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'count-truthy-values',
       skills: ['data-transformation'],
       title: 'Count truthy values',
@@ -226,6 +228,17 @@ Both mutate the object. Setting a key to \`undefined\` does NOT remove it — \`
       explanation:
         'The crux is a three-state read over a two-state store: enabled (true), disabled (false), and never-set (\'unknown\'). Truthiness cannot tell disabled from unknown — only hasOwn can, which is why disable writes false while remove deletes. The closure keeps the flags object private, combining this module with the scope lesson.',
     }),
+    explainBack({
+      slug: 'explain-missing-vs-undefined',
+      title: 'Explain it back: missing key or undefined',
+      prompt: 'Explain the difference between a key that is missing and a key set to `undefined`, and how you test for each.',
+      rubric: [
+        ['both-read-undefined', 'Says both read as `undefined` with `obj.key`, so reading alone cannot tell them apart.'],
+        ['in-or-hasown', 'Says `\'key\' in obj` or `Object.hasOwn(obj, \'key\')` tells whether the key exists; `delete` removes it.'],
+      ],
+      model: 'Reading obj.x gives undefined in both cases, so the value alone cannot tell them apart. A key set to undefined still exists: "x" in obj and Object.hasOwn(obj, "x") are true. A missing key, for example after delete obj.x, makes both false. That matters for PATCH bodies and JSON.',
+      explanation: 'The difference shows up in `Object.keys`, in spread copies and in `JSON.stringify`, which drops undefined values. A PATCH handler uses it to tell "not sent" from "cleared".',
+    }),
   ]
 );
 
@@ -281,7 +294,7 @@ const cheap = Object.fromEntries(
       slug: 'quiz-entries-shape',
       prompt: 'What does `Object.entries({ a: 1, b: 2 })` evaluate to?',
       options: [
-        "`['a', 'b', 1, 2]`",
+        "`['a', 'b', 1, 2]`, flattened",
         "`[['a', 1], ['b', 2]]`",
         "`{ a: 1, b: 2 }` (unchanged)",
         "`[{ a: 1 }, { b: 2 }]`",
@@ -316,7 +329,7 @@ const cheap = Object.fromEntries(
         { slug: 'has-any-key', fn: 'hasAnyOf', desc: 'returns `true` when `obj` has at least one of the keys in the `keys` array (args: obj, keys)', cases: [{ args: [{ a: 1 }, ['a', 'b']], expect: true }, { args: [{ c: 1 }, ['a', 'b']], expect: false }, { args: [{}, []], expect: false }], sol: 'export function hasAnyOf(obj, keys) {\n  return keys.some((k) => Object.hasOwn(obj, k));\n}', hint: 'some over the keys with a hasOwn predicate.', why: 'Array methods interrogating an object: some asks the existence question across candidate keys and stops at the first hit. Checking whether a PATCH request contains any updatable field is this function verbatim.' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -331,7 +344,7 @@ const cheap = Object.fromEntries(
           explanation: p.why,
         })
     ),
-    fnEx({
+    pureFnEx({
       slug: 'pairs-to-object',
       skills: ['data-transformation'],
       title: 'Build from pairs',
@@ -350,7 +363,7 @@ const cheap = Object.fromEntries(
       explanation:
         'fromEntries assigns pairs in order, so a repeated key simply overwrites — last one wins, matching the second case. Config files, URL query parameters and form data all arrive as pairs; this is the standard final hop into object form.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'value-type-census',
       skills: ['data-transformation', 'type-narrowing'],
       title: 'Value types census',
@@ -432,6 +445,17 @@ const cheap = Object.fromEntries(
       explanation:
         'Both directions are the entries pipeline: serializing filters nullish pairs then joins; parsing splits twice, producing exactly the [key, value] pair shape fromEntries wants. The round-trip test exposes the one asymmetry — query strings have no types, so numbers come back as strings. (Production code adds encodeURIComponent; the structure is identical.)',
     }),
+    explainBack({
+      slug: 'explain-entries-roundtrip',
+      title: 'Explain it back: object to array and back',
+      prompt: 'Explain how `Object.entries` and `Object.fromEntries` let you use array methods on an object, with an example such as dropping empty fields.',
+      rubric: [
+        ['entries-pairs', 'Says `Object.entries` turns the object into an array of `[key, value]` pairs.'],
+        ['transform-then-back', 'Says you filter or map the pairs, then `Object.fromEntries` builds a new object from them.'],
+      ],
+      model: 'Objects have no filter or map, so I convert: Object.entries(obj) gives an array of [key, value] pairs. I filter the pairs, for example keeping those whose value is not an empty string, or map them to new pairs, and Object.fromEntries turns the result back into a new object.',
+      explanation: 'This round trip is the standard way to transform every field of a record without a manual loop, and it never mutates the original object.',
+    }),
   ]
 );
 
@@ -495,7 +519,7 @@ a.address.city              // 'Paris' — the inner object was SHARED!
       slug: 'quiz-spread-order',
       prompt:
         "What is `merged.theme`?\n```js\nconst defaults = { theme: 'light', size: 14 };\nconst prefs = { theme: 'dark' };\nconst merged = { ...prefs, ...defaults };\n```",
-      options: ["`'dark'`", "`'light'`", '`undefined`', 'It throws'],
+      options: ["`'dark'`", "`'light'`", '`undefined`', "`'dark'` on the first read, then `'light'`"],
       answer: 1,
       explanation:
         "Later spreads win: defaults is spread LAST, so its theme ('light') overwrites prefs' 'dark' — the opposite of what the variable name suggests was intended. Defaults first, overrides last: { ...defaults, ...prefs }.",
@@ -507,7 +531,7 @@ a.address.city              // 'Paris' — the inner object was SHARED!
         "After:\n```js\nconst a = { n: 1, tags: ['x'] };\nconst b = { ...a };\nb.n = 2;\nb.tags.push('y');\n```\nWhat are `a.n` and `a.tags`?",
       options: [
         "`1` and `['x']`",
-        "`2` and `['x', 'y']`",
+        "`2`, `['x','y']`",
         "`1` and `['x', 'y']`",
         "`2` and `['x']`",
       ],
@@ -540,7 +564,7 @@ a.address.city              // 'Paris' — the inner object was SHARED!
         { slug: 'coords-destructure', fn: 'distanceFromOrigin', desc: 'takes a point `[x, y]` (a two-element array) and returns √(x² + y²), destructuring the array in the PARAMETER list', cases: [{ args: [[3, 4]], expect: 5 }, { args: [[0, 0]], expect: 0 }, { args: [[-6, 8]], expect: 10 }], sol: 'export function distanceFromOrigin([x, y]) {\n  return Math.sqrt(x ** 2 + y ** 2);\n}', hint: 'The parameter can BE the pattern: function f([x, y]).', why: 'Array patterns work in parameter position too — the pair unpacks at the door into named coordinates. Math.sqrt + ** gives the Pythagorean distance; squaring makes the signs irrelevant.' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -577,7 +601,7 @@ a.address.city              // 'Paris' — the inner object was SHARED!
       explanation:
         'The copy-with-change one-liner: spread reproduces every property, and the trailing `role` overrides just one. The notStrictEqual test pins down the essence — a NEW object is returned, so the caller’s original survives. Mutate-then-return would satisfy the first test and fail the other two.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'first-rest-stats',
       title: 'Rest in parameters',
       prompt:
@@ -627,6 +651,7 @@ a.address.city              // 'Paris' — the inner object was SHARED!
         { name: 'full event', code: "assert.equal(typeof mod.normalizeEvent, 'function', 'export normalizeEvent'); assert.deepStrictEqual(mod.normalizeEvent({ title: '  standup  ', start: '09:00', durationMin: 15, attendees: ['a', 'b'], room: 'R1' }), { title: 'standup', start: '09:00', durationMin: 15, attendeeCount: 2, extras: { room: 'R1' } });" },
         { name: 'defaults applied', code: "assert.deepStrictEqual(mod.normalizeEvent({ title: 'solo', start: '10:00' }), { title: 'solo', start: '10:00', durationMin: 60, attendeeCount: 0, extras: {} });" },
         { name: 'input not mutated', code: "const e = { title: ' x ', start: 's' }; mod.normalizeEvent(e); assert.equal(e.title, ' x ');" },
+        { name: 'works on a frozen input', code: "const e = Object.freeze({ title: ' x ', start: 's', attendees: Object.freeze(['a']) }); const out = mod.normalizeEvent(e); assert.equal(out.title, 'x'); assert.equal(out.attendeeCount, 1);" },
         { name: 'multiple extras collected', code: "assert.deepStrictEqual(mod.normalizeEvent({ title: 't', start: 's', a: 1, b: 2 }).extras, { a: 1, b: 2 });" },
       ],
       hints: [
@@ -636,6 +661,17 @@ a.address.city              // 'Paris' — the inner object was SHARED!
       ],
       explanation:
         'One parameter pattern performs five jobs: picks the known fields, defaults two of them, and sweeps everything unrecognized into `extras` via rest. The body then assembles a brand-new object, so the input survives (third test). Normalize-at-the-boundary like this is how robust handlers tame loosely-shaped incoming data.',
+    }),
+    explainBack({
+      slug: 'explain-shallow-spread',
+      title: 'Explain it back: spread is shallow',
+      prompt: 'Explain what `const b = { ...a }` copies, and why `b.tags.push(\'y\')` still changes `a`.',
+      rubric: [
+        ['top-level-only', 'Says spread copies only the top-level properties into a new object.'],
+        ['nested-shared', 'Says nested objects and arrays are shared by reference, so changing `b.tags` changes `a.tags`; they need their own copy.'],
+      ],
+      model: 'Spread makes a new top-level object and copies each property into it. For a nested array like tags it copies the reference, not the array, so a.tags and b.tags are the same array and pushing through b changes a. To change a nested value safely I copy that level too: { ...a, tags: [...a.tags, "y"] }.',
+      explanation: 'Every immutable update copies the path to the change and shares the rest; the shallow-copy trap is what happens when one level on that path is forgotten.',
     }),
   ]
 );
@@ -733,16 +769,16 @@ JSON.parse('not json')          // throws SyntaxError — wrap untrusted input i
     }),
     ...variants(
       [
-        { slug: 'stringify-basic', fn: 'serialize', desc: 'returns the compact JSON string for any JSON-safe value', cases: [{ args: [{ a: 1 }], expect: '{"a":1}' }, { args: [[1, 'x']], expect: '[1,"x"]' }, { args: ['hi'], expect: '"hi"' }], sol: 'export function serialize(value) {\n  return JSON.stringify(value);\n}', hint: 'One call — note strings gain quotes INSIDE the output.', why: 'stringify works on any JSON-safe value, not just objects: a bare string serializes to a QUOTED string — "hi" including the quotes — because the output must itself be valid JSON.' },
+        { slug: 'stringify-basic', tier: 'core', fn: 'serialize', desc: 'returns the compact JSON string for any JSON-safe value', cases: [{ args: [{ a: 1 }], expect: '{"a":1}' }, { args: [[1, 'x']], expect: '[1,"x"]' }, { args: ['hi'], expect: '"hi"' }], sol: 'export function serialize(value) {\n  return JSON.stringify(value);\n}', hint: 'One call — note strings gain quotes INSIDE the output.', why: 'stringify works on any JSON-safe value, not just objects: a bare string serializes to a QUOTED string — "hi" including the quotes — because the output must itself be valid JSON.' },
         { slug: 'parse-basic', fn: 'deserialize', desc: 'parses a JSON string and returns the value', cases: [{ args: ['{"a":1}'], expect: { a: 1 } }, { args: ['[1,2]'], expect: [1, 2] }, { args: ['true'], expect: true }, { args: ['null'], expect: null }], sol: 'export function deserialize(text) {\n  return JSON.parse(text);\n}', hint: 'JSON.parse is the inverse of stringify.', why: "parse handles every JSON value form: objects, arrays, and bare literals like 'true' and 'null'. The output is real JavaScript data — booleans are booleans, not strings." },
         { slug: 'pretty-print', fn: 'prettyPrint', desc: 'returns the JSON string of `value` indented with 2 spaces (the three-argument stringify)', cases: [{ args: [{ a: 1 }], expect: '{\n  "a": 1\n}' }, { args: [[1]], expect: '[\n  1\n]' }], sol: 'export function prettyPrint(value) {\n  return JSON.stringify(value, null, 2);\n}', hint: 'JSON.stringify(value, null, 2) — the third argument is the indent.', why: 'The third argument turns on pretty-printing with that many spaces of indentation (the second, null here, is the rarely-used replacer). Config files and debug output want this; network payloads stay compact.' },
-        { slug: 'safe-parse', skills: ['error-handling', 'crud-validation'], reviewOf: 'arrays-objects/objects/json/storage-challenge', fn: 'safeParse', desc: 'parses a JSON string, returning `fallback` instead of throwing on invalid input (args: text, fallback)', cases: [{ args: ['{"ok":true}', null], expect: { ok: true } }, { args: ['not json', 'oops'], expect: 'oops' }, { args: ['', null], expect: null }], sol: 'export function safeParse(text, fallback) {\n  try {\n    return JSON.parse(text);\n  } catch {\n    return fallback;\n  }\n}', hint: 'try { parse } catch { fallback }.', why: 'try/catch converts the SyntaxError into a controlled fallback — the standard wrapper around any parse of external text (the empty string is invalid JSON too, as the third case shows). Note a catch with no binding is legal when the error itself is unused.' },
+        { slug: 'safe-parse', tier: 'core', skills: ['error-handling', 'crud-validation'], reviewOf: 'arrays-objects/objects/json/storage-challenge', fn: 'safeParse', desc: 'parses a JSON string, returning `fallback` instead of throwing on invalid input (args: text, fallback)', cases: [{ args: ['{"ok":true}', null], expect: { ok: true } }, { args: ['not json', 'oops'], expect: 'oops' }, { args: ['', null], expect: null }], sol: 'export function safeParse(text, fallback) {\n  try {\n    return JSON.parse(text);\n  } catch {\n    return fallback;\n  }\n}', hint: 'try { parse } catch { fallback }.', why: 'try/catch converts the SyntaxError into a controlled fallback — the standard wrapper around any parse of external text (the empty string is invalid JSON too, as the third case shows). Note a catch with no binding is legal when the error itself is unused.' },
         { slug: 'deep-clone', skills: ['immutability'], fn: 'deepClone', desc: 'returns a DEEP copy of a JSON-safe value via the stringify/parse round-trip', cases: [{ args: [{ a: { b: [1, 2] } }], expect: { a: { b: [1, 2] } } }, { args: [[{ x: 1 }]], expect: [{ x: 1 }] }], sol: 'export function deepClone(value) {\n  return JSON.parse(JSON.stringify(value));\n}', hint: 'Out to text and back — everything is rebuilt.', why: 'Serializing flattens the structure to text with no references at all; parsing rebuilds every object and array fresh. Limits inherited from JSON: Dates/functions/undefined do not survive. (structuredClone is the modern native alternative.)' },
         { slug: 'json-lossy', fn: 'roundTripKeys', desc: 'returns the array of keys that SURVIVE a JSON round-trip of `obj` (stringify then parse, then Object.keys)', cases: [{ args: [{ a: 1, b: undefined, c: null }], expect: ['a', 'c'] }, { args: [{ x: 'ok' }], expect: ['x'] }], sol: 'export function roundTripKeys(obj) {\n  return Object.keys(JSON.parse(JSON.stringify(obj)));\n}', hint: 'Round-trip first, THEN read the keys.', why: 'The round-trip makes JSON’s lossiness observable: the undefined-valued key vanishes while the null-valued key survives — null is a JSON citizen, undefined is not. Auditing what serialization drops is a real debugging move.' },
         { slug: 'stringify-array-of-objects', skills: ['data-transformation'], fn: 'toJsonLines', desc: 'converts an array of objects to an array of compact JSON strings, one per object (the JSONL idea): `[{a:1}]` → `[\'{"a":1}\']`', cases: [{ args: [[{ a: 1 }, { b: 2 }]], expect: ['{"a":1}', '{"b":2}'] }, { args: [[]], expect: [] }], sol: 'export function toJsonLines(items) {\n  return items.map((item) => JSON.stringify(item));\n}', hint: 'map each object through stringify.', why: 'Serializing per element (rather than one giant array) is the JSON-Lines format used for logs and streaming: each line stands alone, so one corrupt record cannot break the rest of the file.' },
       ],
       (p) =>
-        fnEx({
+        pureFnEx({
           slug: p.slug,
           skills: p.skills,
           reviewOf: p.reviewOf,
@@ -755,9 +791,39 @@ JSON.parse('not json')          // throws SyntaxError — wrap untrusted input i
           solution: p.sol,
           hints: [p.hint],
           explanation: p.why,
+          tier: p.tier,
         })
     ),
-    fnEx({
+    reviewEx({
+      slug: 'review-json-boundary',
+      tier: 'core',
+      title: 'Review: preferences and profile JSON',
+      skills: ['error-handling', 'crud-validation'],
+      prompt: 'This module saves user preferences to `localStorage` (passed in as `storage`) and sends a profile as an HTTP response. `prefs.lastSeen` is a `Date` when it is saved. Review it: flag each line with a problem and tag it. Leave correct lines alone.',
+      code: code`
+        export function loadPrefs(storage) {
+          const prefs = JSON.parse(storage.getItem('prefs'));
+          return { theme: prefs.theme ?? 'light', lastSeen: prefs.lastSeen };
+        }
+
+        export function savePrefs(storage, prefs) {
+          storage.setItem('prefs', JSON.stringify(prefs));
+        }
+
+        export function sendProfile(res, user) {
+          res.end(JSON.stringify(user));
+        }
+      `,
+      issues: [
+        { match: "const prefs = JSON.parse(storage.getItem('prefs'));", category: 'bug', note: 'Stored text is outside input: a corrupted value makes `JSON.parse` throw, and on a first visit `getItem` returns `null`, so `prefs` is `null` and the next line throws. Parse inside try/catch and fall back to defaults.' },
+        { match: 'lastSeen: prefs.lastSeen', category: 'bug', note: 'JSON has no Date type: `stringify` saved an ISO string, so `lastSeen` comes back as a string and `lastSeen.getTime()` fails later. Revive it with `new Date(prefs.lastSeen)`.' },
+        { match: 'res.end(JSON.stringify(user));', category: 'security', note: 'Serializing the whole user row publishes every column, including `password_hash`. Send an explicit DTO with the fields the client needs.' },
+      ],
+      hints: ['For each JSON call, ask what happens with bad input, what types survive the round trip, and what fields go out.'],
+      explanation:
+        '`savePrefs` is fine: stringify on the way out cannot fail for plain data. The three problems are the three JSON boundary rules from this lesson: parse untrusted text inside try, remember that Dates (and `undefined`) do not survive, and never stringify an internal object straight into a response.',
+    }),
+    pureFnEx({
       slug: 'extract-nested',
       skills: ['error-handling'],
       title: 'Parse then reach inside',
@@ -787,7 +853,7 @@ JSON.parse('not json')          // throws SyntaxError — wrap untrusted input i
       explanation:
         'Defense in two layers: try/catch absorbs the SyntaxError of malformed text, while optional chaining (previewing the nested-data lesson) turns a missing address into undefined, normalized to null. Parsing and then immediately navigating is what every API client does with a response body.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'merge-json-configs',
       title: 'Merge JSON configs',
       prompt:
@@ -854,6 +920,7 @@ JSON.parse('not json')          // throws SyntaxError — wrap untrusted input i
         { name: 'invalid JSON → null', code: "assert.strictEqual(mod.unpack('{oops'), null);" },
         { name: 'wrong version → null', code: 'assert.strictEqual(mod.unpack(JSON.stringify({ v: 2, data: 1 })), null);' },
         { name: 'non-object JSON → null', code: "assert.strictEqual(mod.unpack('42'), null);" },
+        { name: 'JSON null → null (checked before reading .v)', code: "assert.strictEqual(mod.unpack('null'), null);" },
         { name: 'missing data key → null', code: 'assert.strictEqual(mod.unpack(JSON.stringify({ v: 1 })), null);' },
       ],
       hints: [
@@ -863,6 +930,17 @@ JSON.parse('not json')          // throws SyntaxError — wrap untrusted input i
       ],
       explanation:
         'An envelope with a version field is how real apps store data they may need to migrate later. unpack is a gauntlet of guards in dependency order — parseability, shape, version, presence — each failing to the same null. The subtle trap the tests force: payloads like 0 or false mean `parsed.data || null`-style shortcuts corrupt valid data; only the existence check (hasOwn) honors every JSON-safe payload.',
+    }),
+    explainBack({
+      slug: 'explain-json-boundary',
+      title: 'Explain it back: JSON at the boundary',
+      prompt: 'Explain what can go wrong when you `JSON.parse` text from storage or a request, and which values do not survive a `JSON.stringify` round trip.',
+      rubric: [
+        ['parse-throws', 'Says `JSON.parse` throws a `SyntaxError` on bad text, so it needs `try/catch` and a shape check.'],
+        ['lossy-values', 'Names lossy values: `undefined` and functions are dropped, and a `Date` comes back as a string.'],
+      ],
+      model: 'JSON.parse throws a SyntaxError on malformed text, so I parse inside try/catch, and valid JSON can still have the wrong shape, so I check it too. JSON is lossy: undefined values and functions disappear on stringify, and a Date becomes a string that I must convert back myself.',
+      explanation: 'Treat every parse as untrusted input: it can throw, and it can succeed with data your code does not expect. The same rule applies to request bodies in the backend courses.',
     }),
   ]
 );

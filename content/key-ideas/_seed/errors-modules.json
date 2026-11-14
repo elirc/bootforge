@@ -1,0 +1,200 @@
+{
+  "course": "errors-modules",
+  "modules": {
+    "errors": [
+      {
+        "id": "errors-modules/errors/throw-errors-finally",
+        "idea": "Throw Error objects, never strings, and put cleanup that must always run in finally.",
+        "why": "Strings lose stack traces; missing finally leaks connections and locks.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "errors-modules/errors/throwing-and-catching"
+        ],
+        "exercises": [
+          "errors-modules/errors/throwing-and-catching/throw-divide",
+          "errors-modules/errors/throwing-and-catching/first-success",
+          "errors-modules/errors/throwing-and-catching/output-throw-skips-rest",
+          "errors-modules/errors/throwing-and-catching/explain-catch-or-propagate",
+          "errors-modules/errors/throwing-and-catching/throw-last-item",
+          "errors-modules/errors/throwing-and-catching/throw-require-positive",
+          "errors-modules/errors/throwing-and-catching/throw-parse-age",
+          "errors-modules/errors/throwing-and-catching/throw-first-word"
+        ],
+        "laterCourses": [
+          "node-core/node-patterns/graceful-shutdown",
+          "sql-advanced/transactions-upserts/transactions"
+        ],
+        "sig": "\\bfinally\\b"
+      },
+      {
+        "id": "errors-modules/errors/domain-errors-to-status",
+        "idea": "Define a few domain error classes (NotFound, Validation, Conflict) with a code, and map them to HTTP statuses in one place.",
+        "why": "Central mapping keeps API error responses consistent and handlers short.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "errors-modules/errors/custom-errors"
+        ],
+        "exercises": [
+          "errors-modules/errors/custom-errors/define-not-found",
+          "errors-modules/errors/custom-errors/find-or-throw",
+          "errors-modules/errors/custom-errors/quiz-why-subclass",
+          "errors-modules/errors/custom-errors/output-instanceof-dispatch",
+          "errors-modules/errors/custom-errors/explain-custom-error-types",
+          "errors-modules/errors/custom-errors/define-validation-error",
+          "errors-modules/errors/custom-errors/define-auth-error",
+          "errors-modules/errors/custom-errors/define-rate-limit-error"
+        ],
+        "laterCourses": [
+          "express-api/handlers/error-responses",
+          "api-design/error-contracts/error-envelopes",
+          "fullstack-crud/integration/service-layer"
+        ],
+        "sig": "extends Error|NotFoundError|ValidationError|ConflictError|error class"
+      },
+      {
+        "id": "errors-modules/errors/wrap-with-cause",
+        "idea": "When you rethrow, wrap with new Error(message, { cause }) so the original error and stack survive.",
+        "why": "Lost root causes make incidents take hours instead of minutes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "errors-modules/errors/error-causes"
+        ],
+        "exercises": [
+          "errors-modules/errors/error-causes/load-config-with-cause",
+          "errors-modules/errors/error-causes/cause-chain",
+          "errors-modules/errors/error-causes/quiz-why-cause",
+          "errors-modules/errors/error-causes/output-concat-loses-code",
+          "errors-modules/errors/error-causes/explain-wrap-with-cause",
+          "errors-modules/errors/error-causes/retryable-root-cause",
+          "errors-modules/errors/error-causes/mirrors-aggregate",
+          "errors-modules/errors/error-causes/quiz-where-is-cause"
+        ],
+        "laterCourses": [
+          "debugging-craft",
+          "api-integrations/errors-retries/error-mapping"
+        ],
+        "sig": "\\{ cause|error cause|\\.cause\\b"
+      },
+      {
+        "id": "errors-modules/errors/throw-vs-result",
+        "idea": "Throw for bugs and unexpected failures; return result objects for expected validation failures so you can collect every field error.",
+        "why": "Forms need all field errors at once, and control flow by exception hides expected cases.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "errors-modules/errors/validation-patterns"
+        ],
+        "exercises": [
+          "errors-modules/errors/validation-patterns/result-parse-int",
+          "errors-modules/errors/validation-patterns/collect-signup-errors",
+          "errors-modules/errors/validation-patterns/quiz-when-result-objects",
+          "errors-modules/errors/validation-patterns/output-result-branching",
+          "errors-modules/errors/validation-patterns/explain-throw-or-result",
+          "errors-modules/errors/validation-patterns/result-non-empty",
+          "errors-modules/errors/validation-patterns/result-in-range",
+          "errors-modules/errors/validation-patterns/result-username"
+        ],
+        "laterCourses": [
+          "fullstack-crud/integration/service-layer",
+          "forms-ux/async-validation/server-errors",
+          "ts-apps/modeling/discriminated-unions"
+        ],
+        "sig": "result object|\\{ ok: (true|false)|throw or return"
+      },
+      {
+        "id": "errors-modules/errors/guard-the-boundary",
+        "idea": "Validate at boundaries with allowlists, assertions and clamps, and fail fast on anything unexpected.",
+        "why": "Most injection, crash and data-corruption bugs start with trusting input.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "errors-modules/errors/defensive-coding"
+        ],
+        "exercises": [
+          "errors-modules/errors/defensive-coding/assert-non-empty-string",
+          "errors-modules/errors/defensive-coding/clamp-limit",
+          "errors-modules/errors/defensive-coding/assert-positive-int",
+          "errors-modules/errors/defensive-coding/assert-one-of",
+          "errors-modules/errors/defensive-coding/assert-array-of",
+          "errors-modules/errors/defensive-coding/assert-max-length",
+          "errors-modules/errors/defensive-coding/sanitize-sort",
+          "errors-modules/errors/defensive-coding/pagination-challenge"
+        ],
+        "laterCourses": [
+          "http-rest/rest-and-urls/request-validation",
+          "security-auth/input-validation/allowlist-validation",
+          "fullstack-crud/api-patterns/filtering-sorting"
+        ],
+        "sig": "allowlist|whitelist|clamp"
+      }
+    ],
+    "modules-and-data": [
+      {
+        "id": "errors-modules/modules-and-data/small-public-api",
+        "idea": "Each module exports a small, named public API and keeps helpers private; imports are explicit paths.",
+        "why": "Clear module boundaries make refactors and code reading cheap.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "errors-modules/modules-and-data/esm-imports-exports"
+        ],
+        "exercises": [
+          "errors-modules/modules-and-data/esm-imports-exports/load-plugins",
+          "errors-modules/modules-and-data/esm-imports-exports/quiz-named-vs-default",
+          "errors-modules/modules-and-data/esm-imports-exports/live-binding-counter",
+          "errors-modules/modules-and-data/esm-imports-exports/asset-path",
+          "errors-modules/modules-and-data/esm-imports-exports/export-helpers-private",
+          "errors-modules/modules-and-data/esm-imports-exports/module-facade",
+          "errors-modules/modules-and-data/esm-imports-exports/quiz-rename-import",
+          "errors-modules/modules-and-data/esm-imports-exports/quiz-namespace-import"
+        ],
+        "laterCourses": [
+          "engineering-practice/code-design/adapter-facade",
+          "node-core/workbench/npm-and-scripts"
+        ],
+        "sig": "public API|named export|default export"
+      },
+      {
+        "id": "errors-modules/modules-and-data/module-runs-once",
+        "idea": "A module body runs once; module-level state is shared by every importer (a singleton).",
+        "why": "Shared in-memory stores and caches leak state between tests and requests.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "errors-modules/modules-and-data/esm-imports-exports"
+        ],
+        "exercises": [
+          "errors-modules/modules-and-data/esm-imports-exports/explain-module-boundaries",
+          "errors-modules/modules-and-data/esm-imports-exports/output-module-singleton",
+          "errors-modules/modules-and-data/esm-imports-exports/quiz-single-eval"
+        ],
+        "laterCourses": [
+          "testing-quality/testable-design/injected-dependencies",
+          "express-api"
+        ],
+        "sig": "module.level (state|cache|variable)|singleton|evaluated once"
+      },
+      {
+        "id": "errors-modules/modules-and-data/no-side-effects-on-import",
+        "idea": "Keep imports free of side effects (no server start, no I/O); export a function that the entry point calls.",
+        "why": "Side effects on import make modules untestable and cause double-started servers.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "errors-modules/modules-and-data/esm-imports-exports"
+        ],
+        "exercises": [
+          "errors-modules/modules-and-data/esm-imports-exports/quiz-single-eval"
+        ],
+        "laterCourses": [
+          "node-core/node-patterns/http-server",
+          "testing-quality/testable-design/injected-dependencies"
+        ],
+        "sig": "on import|at import time|side effects? (on|at) import"
+      }
+    ]
+  }
+}

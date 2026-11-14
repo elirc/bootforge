@@ -27,7 +27,7 @@ export default lesson(
   `
 This capstone assembles patterns from three earlier courses into request-to-database flows. Before you start, check that these skills are still fresh:
 
-1. **Express middleware and handlers** (Express APIs): a handler is \`(req, res)\`; a middleware is \`(req, res, next)\` that either responds or calls \`next()\`, never both. Status codes carry meaning: 201 for a create, 400 for bad input, 401 for missing credentials, 404 for a missing resource.
+1. **Express middleware and handlers** (Express APIs): a handler is \`(req, res)\`; a middleware is \`(req, res, next)\` that either responds or calls \`next()\`, never both. Status codes carry meaning: 201 for a create, 422 for a field that breaks a rule (400 for a request that cannot be read), 401 for missing credentials, 404 for a missing resource.
 2. **SQL joins and parameters** (SQL & Data): \`JOIN ... ON\` connects rows across tables, and every value from a request goes in as a \`?\` parameter, never by string concatenation.
 3. **React state** (React State & Effects): UI state changes through pure, non-mutating updates, so the optimistic-UI lessons can apply, confirm and roll back changes safely.
 
@@ -58,7 +58,7 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
     quiz({
       slug: 'quiz-middleware-contract',
       prompt:
-        'A middleware validates `req.body`. When the body is invalid it calls `res.status(400).json(...)`. What should it do next?',
+        'A middleware validates `req.body`. When the body is invalid it calls `res.status(422).json(...)`. What should it do next?',
       options: [
         'Call `next()` so the route handler can log the error',
         'Return without calling `next()`',
@@ -153,7 +153,7 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
         "db.prepare(`SELECT * FROM todos WHERE title LIKE '%${q}%'`).all()",
         "db.prepare(\"SELECT * FROM todos WHERE title LIKE '%\" + q.replace(\"'\", \"''\") + \"%'\").all()",
         "db.prepare('SELECT * FROM todos WHERE title LIKE ?').all('%' + q + '%')",
-        'All three are equivalent',
+        'All three are safe, because node:sqlite escapes every string it is given',
       ],
       answer: 2,
       skills: ['injection-defense'],
@@ -182,7 +182,16 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
           `db.exec(${JSON.stringify(SEED)});\n` +
           `const rows = db.prepare(mod.query).all(${params.join(', ')}).map((r) => ({ ...r }));\n` +
           `assert.deepStrictEqual(rows, ${JSON.stringify(expectedRows(params))});`,
-      })),
+      })).concat([{
+        name: 'the order holds even when SQLite scans the table backwards',
+        code:
+          "const { DatabaseSync } = await import('node:sqlite');\n" +
+          "const db = new DatabaseSync(':memory:');\n" +
+          `db.exec(${JSON.stringify(SEED)});\n` +
+          "db.exec('PRAGMA reverse_unordered_selects = ON;');\n" +
+          'const rows = db.prepare(mod.query).all(0).map((r) => ({ ...r }));\n' +
+          `assert.deepStrictEqual(rows, ${JSON.stringify(expectedRows([0]))}, 'rows in a different order: add ORDER BY todos.id');`,
+      }]),
       hints: [
         '`FROM todos JOIN users ON users.id = todos.user_id`.',
         'Alias the name column: `users.name AS owner`, and filter with `WHERE todos.done = ?`.',
@@ -273,14 +282,14 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
       options: [
         '`200` with `{ ok: true }`',
         '`201` with the created todo',
-        '`204` with no body',
+        '`204` with no body, since the insert worked',
         '`302` redirecting to `/todos`',
       ],
       answer: 1,
       skills: ['http-semantics'],
       hints: ['Which status code literally means "Created"?'],
       explanation:
-        '201 Created says a new resource exists, and returning it (with the server-assigned id) saves the client a second request. The capstone routes use 201 for creates, 200 for reads and updates, 204 for deletes, and 400/401/404 for the failure cases.',
+        '201 Created says a new resource exists, and returning it (with the server-assigned id) saves the client a second request. The capstone routes use 201 for creates, 200 for reads and updates, 204 for deletes, and 422/401/404 for the failure cases.',
     }),
   ]
 );

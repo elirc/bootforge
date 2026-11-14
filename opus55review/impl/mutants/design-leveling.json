@@ -1,0 +1,67 @@
+{
+ "course": "design-leveling",
+ "generatedAt": "2026-11-14T15:54:40.267Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 238,
+ "mutable": 6,
+ "mutants": 36,
+ "killed": 34,
+ "survived": 2,
+ "exercisesWithSurvivors": 2,
+ "byClass": {
+  "constant-return": {
+   "generated": 5,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 8,
+   "survived": 1
+  },
+  "off-by-one": {
+   "generated": 6,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 6,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 2,
+   "survived": 1
+  },
+  "early-return-first": {
+   "generated": 4,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 5,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "design-leveling/api-data-model/data-model-sketch/uncovered-patterns": [
+   {
+    "class": "guard-order",
+    "description": "guard `k > index.length` and guard `!where.every((c) => index.slice(0, k).in` swapped",
+    "line": 3,
+    "diff": "    const k = where.length;\n-   if (k > index.length) return false;\n-   if (!where.every((c) => index.slice(0, k).includes(c))) return false;\n+   if (!where.every((c) => index.slice(0, k).includes(c))) return false;\n+   if (k > index.length) return false;\n    return orderBy === undefined || index[k] === orderBy;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "design-leveling/tradeoffs/deep-dives/simulate-backlog": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `admitted > 0`",
+    "line": 7,
+    "diff": "      dropped += n - admitted;\n-     if (admitted > 0) { queue.push({ tick, count: admitted }); length += admitted; }\n+     if (admitted >= 0) { queue.push({ tick, count: admitted }); length += admitted; }\n      let budget = capacityPerTick;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 43
+}

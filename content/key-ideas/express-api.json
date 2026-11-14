@@ -1,0 +1,225 @@
+{
+  "course": "express-api",
+  "modules": {
+    "handlers": [
+      {
+        "id": "express-api/handlers/handler-is-a-function",
+        "idea": "A route handler is a function of (req, res) registered by method and path; createApp(deps) returns the app, so tests inject a fresh database and clock and listen on a free port.",
+        "why": "Injected dependencies and a returned app make every route testable over real HTTP; every later project uses this shape.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/handlers/handler-basics"],
+        "exercises": [
+          "express-api/handlers/handler-basics/http-first-routes",
+          "express-api/handlers/handler-basics/http-status-and-headers",
+          "express-api/handlers/handler-basics/quiz-handler-signature",
+          "express-api/handlers/handler-basics/output-chain-return",
+          "express-api/handlers/handler-basics/explain-create-app",
+          "express-api/handlers/handler-basics/handler-health",
+          "express-api/handlers/handler-basics/handler-not-found",
+          "express-api/handlers/handler-basics/quiz-double-respond"
+        ],
+        "laterCourses": ["fullstack-crud/integration/service-layer", "project-task-api"],
+        "sig": "\\(req, res\\)|handler factory|fake res|createApp"
+      },
+      {
+        "id": "express-api/handlers/params-are-strings",
+        "idea": "Route params and query values are strings: parse, validate and default them (with ??, not ||) before use.",
+        "why": "Number(\"\") is 0 and \"false\" is truthy; both ship as bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/handlers/route-params-and-query"],
+        "exercises": [
+          "express-api/handlers/route-params-and-query/http-book-by-id",
+          "express-api/handlers/route-params-and-query/http-book-search",
+          "express-api/handlers/route-params-and-query/quiz-params-vs-query",
+          "express-api/handlers/route-params-and-query/output-destructure-query",
+          "express-api/handlers/route-params-and-query/explain-validate-params",
+          "express-api/handlers/route-params-and-query/quiz-param-type",
+          "express-api/handlers/route-params-and-query/get-square",
+          "express-api/handlers/route-params-and-query/limit-with-default"
+        ],
+        "laterCourses": ["api-design/resource-modeling/query-contracts", "fullstack-crud/api-patterns/pagination"],
+        "sig": "req\\.params|req\\.query|query param|route param"
+      },
+      {
+        "id": "express-api/handlers/crud-outcome-statuses",
+        "idea": "CRUD handlers map each outcome to a status and body: list 200, create 201 with Location and the record, missing 404, delete 204, conflict 409, field error 422 (400 if unreadable).",
+        "why": "Consistent statuses are the contract the frontend and the tests depend on.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/handlers/crud-handlers"],
+        "exercises": [
+          "express-api/handlers/crud-handlers/http-todo-create-read",
+          "express-api/handlers/crud-handlers/http-todo-update-delete",
+          "express-api/handlers/crud-handlers/quiz-create-status",
+          "express-api/handlers/crud-handlers/review-patch-handler",
+          "express-api/handlers/crud-handlers/explain-create-response",
+          "express-api/handlers/crud-handlers/quiz-delete-again",
+          "express-api/handlers/crud-handlers/output-merge-vs-replace",
+          "express-api/handlers/crud-handlers/crud-create-conflict"
+        ],
+        "laterCourses": ["fullstack-crud", "crud-updates"],
+        "sig": "\\b(201|204)\\b|404 (for|when)|status for"
+      },
+      {
+        "id": "express-api/handlers/central-error-handler",
+        "idea": "Routes throw or forward errors to one error middleware (err, req, res, next) that maps known errors to the error envelope and answers anything else with a logged, generic 500.",
+        "why": "One mapping point keeps error responses consistent and keeps stack traces and SQL out of them.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/handlers/error-responses"],
+        "exercises": [
+          "express-api/handlers/error-responses/http-error-middleware",
+          "express-api/handlers/error-responses/output-catch-branch",
+          "express-api/handlers/error-responses/quiz-code-style",
+          "express-api/handlers/error-responses/explain-error-handler",
+          "express-api/handlers/error-responses/quiz-500-message",
+          "express-api/handlers/error-responses/to-http-error",
+          "express-api/handlers/error-responses/status-for-error",
+          "express-api/handlers/error-responses/quiz-error-name"
+        ],
+        "laterCourses": ["fullstack-crud/integration/service-layer", "api-design/error-contracts/error-envelopes"],
+        "sig": "error(-handling)? middleware|next\\(err|errorHandler|err, req, res, next"
+      },
+      {
+        "id": "express-api/handlers/async-errors-forwarded",
+        "idea": "Express 4 ignores the promise an async handler returns, so wrap async handlers (asyncHandler) to pass rejections to next; Express 5 forwards them by itself.",
+        "why": "An unforwarded rejection hangs the request and surfaces as an unhandled rejection.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["express-api/handlers/error-responses"],
+        "exercises": [
+          "express-api/handlers/error-responses/http-async-and-bad-json",
+          "express-api/handlers/error-responses/quiz-express5-async",
+          "express-api/handlers/error-responses/quiz-throw-unhandled",
+          "express-api/handlers/error-responses/quiz-async-errors",
+          "express-api/handlers/error-responses/with-error-handling",
+          "express-api/handlers/error-responses/wrap-all-handlers"
+        ],
+        "laterCourses": ["read-node/handlers-workers/middleware"],
+        "sig": "asyncHandler|Express 5|async handler|unhandled rejection"
+      }
+    ],
+    "middleware-and-routing": [
+      {
+        "id": "express-api/middleware-and-routing/middleware-order",
+        "idea": "Middleware runs in registration order and each one either calls next() exactly once or ends the response.",
+        "why": "Double responses, unparsed bodies and skipped auth come from order and next() mistakes.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/middleware-and-routing/middleware-chain"],
+        "exercises": [
+          "express-api/middleware-and-routing/middleware-chain/http-request-id-and-log",
+          "express-api/middleware-and-routing/middleware-chain/http-maintenance-gate",
+          "express-api/middleware-and-routing/middleware-chain/trace-run-chain",
+          "express-api/middleware-and-routing/middleware-chain/quiz-mw-signature",
+          "express-api/middleware-and-routing/middleware-chain/explain-middleware-order",
+          "express-api/middleware-and-routing/middleware-chain/output-chain-trace",
+          "express-api/middleware-and-routing/middleware-chain/make-logger-mw",
+          "express-api/middleware-and-routing/middleware-chain/quiz-mw-order"
+        ],
+        "laterCourses": ["auth-flows/authorization/ownership-and-guards", "read-node/handlers-workers/middleware"],
+        "sig": "middleware|next\\(\\)"
+      },
+      {
+        "id": "express-api/middleware-and-routing/authn-then-authz",
+        "idea": "Authentication middleware sets req.user or answers 401; authorization then checks role or ownership per resource and answers 403 (or 404 to hide the record).",
+        "why": "Most API security bugs are a missing ownership check, not a broken login.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/middleware-and-routing/auth-middleware"],
+        "exercises": [
+          "express-api/middleware-and-routing/auth-middleware/http-bearer-auth",
+          "express-api/middleware-and-routing/auth-middleware/http-owner-or-admin",
+          "express-api/middleware-and-routing/auth-middleware/quiz-auth-then-role",
+          "express-api/middleware-and-routing/auth-middleware/output-role-rank",
+          "express-api/middleware-and-routing/auth-middleware/explain-401-vs-403",
+          "express-api/middleware-and-routing/auth-middleware/make-auth-mw",
+          "express-api/middleware-and-routing/auth-middleware/require-role-mw",
+          "express-api/middleware-and-routing/auth-middleware/can-access-resource"
+        ],
+        "laterCourses": ["auth-flows/authorization/ownership-and-guards", "system-design-crud/multi-tenancy/tenant-scoping", "crud-relations/parent-child/scoped-children"],
+        "sig": "req\\.user|\\b401\\b|\\b403\\b|ownership|owner check|not yours"
+      },
+      {
+        "id": "express-api/middleware-and-routing/specific-routes-first",
+        "idea": "Routes match in registration order, so specific paths (/todos/stats) come before parameterized ones (/todos/:id), and the catch-all 404 comes last.",
+        "why": "\"stats\" being treated as an id is a common routing bug.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/middleware-and-routing/routing"],
+        "exercises": [
+          "express-api/middleware-and-routing/routing/http-router-mount",
+          "express-api/middleware-and-routing/routing/http-nested-router",
+          "express-api/middleware-and-routing/routing/quiz-route-order",
+          "express-api/middleware-and-routing/routing/output-pathfor-roundtrip",
+          "express-api/middleware-and-routing/routing/explain-route-order",
+          "express-api/middleware-and-routing/routing/match-route",
+          "express-api/middleware-and-routing/routing/sort-routes-static-first",
+          "express-api/middleware-and-routing/routing/output-segment-match"
+        ],
+        "laterCourses": ["api-design/resource-modeling/route-patterns"],
+        "sig": "route order|registration order|\\/:id.{0,40}(before|after)|shadow(s|ed)? (the )?route"
+      },
+      {
+        "id": "express-api/middleware-and-routing/test-over-http",
+        "idea": "Test the assembled API over real HTTP: start it on port 0, send requests, and check status, headers and body for each route, error paths included.",
+        "why": "Unit-tested handlers can still be wired wrong; only tests through the real stack catch it.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/middleware-and-routing/rest-integration"],
+        "exercises": [
+          "express-api/middleware-and-routing/rest-integration/test-notes-api-http",
+          "express-api/middleware-and-routing/rest-integration/quiz-test-strategy",
+          "express-api/middleware-and-routing/rest-integration/explain-http-tests",
+          "express-api/middleware-and-routing/middleware-chain/quiz-test-both-sides"
+        ],
+        "laterCourses": ["testing-quality", "engineering-practice", "project-task-api"],
+        "sig": "over (real )?HTTP|integration test|listen\\(0"
+      },
+      {
+        "id": "express-api/middleware-and-routing/structured-request-logs",
+        "idea": "Write one JSON log line per finished request (request id, method, path, status, duration), put the same id on the response and in error bodies, and never log tokens or passwords.",
+        "why": "The id from an error finds the one log line that explains it, and a logged token is a leaked credential.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/middleware-and-routing/structured-logs"],
+        "exercises": [
+          "express-api/middleware-and-routing/structured-logs/http-json-access-log",
+          "express-api/middleware-and-routing/structured-logs/http-error-with-request-id",
+          "express-api/middleware-and-routing/structured-logs/quiz-structured-why",
+          "express-api/middleware-and-routing/structured-logs/output-redact-headers",
+          "express-api/middleware-and-routing/structured-logs/explain-request-ids",
+          "express-api/middleware-and-routing/structured-logs/redact-log-fields",
+          "express-api/middleware-and-routing/structured-logs/spot-log-line-status",
+          "express-api/middleware-and-routing/structured-logs/review-logging-change",
+          "express-api/middleware-and-routing/structured-logs/usable-request-id"
+        ],
+        "laterCourses": ["debugging-craft", "engineering-practice"],
+        "sig": "structured log|request id|X-Request-Id|access log|redact"
+      },
+      {
+        "id": "express-api/middleware-and-routing/production-defaults",
+        "idea": "Before any route: a body size limit answered with 413, an exact-match CORS allowlist with Vary: Origin and preflight handling, and security headers on every response.",
+        "why": "They stop oversized bodies, other sites reading your users' responses and browser attacks, and CORS never replaces auth.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["express-api/middleware-and-routing/production-middleware"],
+        "exercises": [
+          "express-api/middleware-and-routing/production-middleware/http-body-limit-and-headers",
+          "express-api/middleware-and-routing/production-middleware/http-cors-allowlist",
+          "express-api/middleware-and-routing/production-middleware/quiz-cors-who-enforces",
+          "express-api/middleware-and-routing/production-middleware/output-cors-decision",
+          "express-api/middleware-and-routing/production-middleware/explain-production-defaults",
+          "express-api/middleware-and-routing/production-middleware/cors-headers-for",
+          "express-api/middleware-and-routing/production-middleware/quiz-vary-origin",
+          "express-api/middleware-and-routing/production-middleware/match-security-headers",
+          "express-api/middleware-and-routing/production-middleware/review-cors-config"
+        ],
+        "laterCourses": ["auth-flows", "fullstack-crud"],
+        "sig": "CORS|Access-Control|security headers|body limit|413|helmet"
+      }
+    ]
+  }
+}

@@ -1,0 +1,472 @@
+{
+  "course": "api-integrations",
+  "modules": {
+    "client-design": [
+      {
+        "id": "api-integrations/client-design/own-client-injectable-transport",
+        "idea": "Wrap each provider in your own client with an injectable transport, so tests use a fake and the app sees domain methods, not raw HTTP.",
+        "why": "Every SaaS integrates Stripe/Slack/email; this seam makes it testable and replaceable.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "api-integrations/client-design/transport-seam"
+        ],
+        "exercises": [
+          "api-integrations/client-design/transport-seam/quiz-why-seam",
+          "api-integrations/client-design/transport-seam/worked-get-user",
+          "api-integrations/client-design/transport-seam/output-fake-calls",
+          "api-integrations/client-design/transport-seam/route-transport",
+          "api-integrations/client-design/transport-seam/client-get",
+          "api-integrations/client-design/transport-seam/card-transport-shape",
+          "api-integrations/client-design/transport-seam/explain-transport-seam"
+        ],
+        "laterCourses": [
+          "testing-quality",
+          "new:ai-assisted-dev"
+        ]
+      },
+      {
+        "id": "api-integrations/client-design/domain-surface",
+        "idea": "A client exposes a few domain methods (createCustomer) and hides pagination, retries and auth from the rest of the app.",
+        "why": "Leaky clients spread provider quirks through the codebase.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/client-design/transport-seam"
+        ],
+        "exercises": [
+          "api-integrations/client-design/transport-seam/join-url",
+          "api-integrations/client-design/transport-seam/send-result",
+          "api-integrations/client-design/transport-seam/build-request",
+          "api-integrations/client-design/transport-seam/merge-headers",
+          "api-integrations/client-design/transport-seam/parse-body",
+          "api-integrations/client-design/transport-seam/parsons-request-method",
+          "api-integrations/client-design/transport-seam/spot-missing-await",
+          "api-integrations/client-design/transport-seam/api-client"
+        ],
+        "laterCourses": [
+          "read-ts/typed-apps"
+        ]
+      },
+      {
+        "id": "api-integrations/client-design/secrets-only-in-headers",
+        "idea": "API keys come from config, travel only in headers, never in URLs or logs, and tokens are refreshed before they expire.",
+        "why": "Leaked keys in logs and query strings are a recurring incident.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/client-design/auth-headers"
+        ],
+        "exercises": [
+          "api-integrations/client-design/auth-headers/auth-headers",
+          "api-integrations/client-design/auth-headers/review-auth-client",
+          "api-integrations/client-design/auth-headers/quiz-key-in-query",
+          "api-integrations/client-design/auth-headers/spot-token-skew",
+          "api-integrations/client-design/auth-headers/redact-url",
+          "api-integrations/client-design/auth-headers/redact-headers",
+          "api-integrations/client-design/auth-headers/with-auth",
+          "api-integrations/client-design/auth-headers/token-provider",
+          "api-integrations/client-design/auth-headers/single-flight",
+          "api-integrations/client-design/auth-headers/explain-api-keys"
+        ],
+        "laterCourses": [
+          "ship-it-concepts",
+          "security-architecture/keys-secrets"
+        ]
+      }
+    ],
+    "errors-retries": [
+      {
+        "id": "api-integrations/errors-retries/classify-before-retry",
+        "idea": "Classify each failure: most 4xx mean fix the request (except 408/429), 5xx and network errors are transient, and a timeout means the outcome is unknown.",
+        "why": "\"Unknown outcome\" is the case that double-charges customers.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/errors-retries/error-mapping"
+        ],
+        "exercises": [
+          "api-integrations/errors-retries/error-mapping/classify-status",
+          "api-integrations/errors-retries/error-mapping/safe-to-repeat",
+          "api-integrations/errors-retries/error-mapping/quiz-retryable-status",
+          "api-integrations/errors-retries/error-mapping/spot-retry-4xx",
+          "api-integrations/errors-retries/error-mapping/output-classify",
+          "api-integrations/errors-retries/error-mapping/classify-failure",
+          "api-integrations/errors-retries/error-mapping/extract-error",
+          "api-integrations/errors-retries/error-mapping/map-provider-error",
+          "api-integrations/errors-retries/error-mapping/envelope-result",
+          "api-integrations/errors-retries/error-mapping/match-status-actions",
+          "api-integrations/errors-retries/error-mapping/explain-failure-classes"
+        ],
+        "laterCourses": [
+          "background-jobs/retries-failures",
+          "design-follow-ups/correctness"
+        ]
+      },
+      {
+        "id": "api-integrations/errors-retries/every-call-has-a-timeout",
+        "idea": "A provider call gets its timeout from the caller's budget, and attempts times timeout plus delays must fit one overall deadline.",
+        "why": "Undici waits 300 s by default, and three retried 5-second attempts already outlast many callers.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "api-integrations/errors-retries/timeouts-retries"
+        ],
+        "exercises": [
+          "api-integrations/errors-retries/timeouts-retries/quiz-no-timeout",
+          "api-integrations/errors-retries/timeouts-retries/retry-deadline",
+          "api-integrations/errors-retries/timeouts-retries/retry-loop",
+          "api-integrations/errors-retries/timeouts-retries/worked-retry-trace",
+          "api-integrations/errors-retries/timeouts-retries/fill-abort-timeout",
+          "api-integrations/errors-retries/timeouts-retries/retry-budget"
+        ],
+        "laterCourses": [
+          "design-follow-ups/failure",
+          "read-js/async-order"
+        ]
+      },
+      {
+        "id": "api-integrations/errors-retries/idempotency-key-per-operation",
+        "idea": "A retried POST is only safe with an idempotency key the provider honours, generated once per logical operation and reused on every retry.",
+        "why": "Payment and email APIs depend on it.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/errors-retries/timeouts-retries"
+        ],
+        "exercises": [
+          "api-integrations/errors-retries/timeouts-retries/create-charge-once",
+          "api-integrations/errors-retries/timeouts-retries/spot-new-key-each-attempt",
+          "api-integrations/errors-retries/timeouts-retries/branch-double-charge",
+          "api-integrations/errors-retries/timeouts-retries/parsons-retry-loop",
+          "api-integrations/errors-retries/timeouts-retries/resilient-sender",
+          "api-integrations/errors-retries/timeouts-retries/card-idempotency-key",
+          "api-integrations/errors-retries/timeouts-retries/explain-outbound-keys"
+        ],
+        "laterCourses": [
+          "design-mock-loops/billing",
+          "project:inventory-api/csv-import"
+        ]
+      }
+    ],
+    "limits-pagination": [
+      {
+        "id": "api-integrations/limits-pagination/honour-retry-after",
+        "idea": "Read the limit headers and pace calls below the published limit (token bucket or throttle); on a 429, wait for Retry-After or the reset.",
+        "why": "Ignoring it gets API keys suspended.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/limits-pagination/rate-limits"
+        ],
+        "exercises": [
+          "api-integrations/limits-pagination/rate-limits/read-rate-limit",
+          "api-integrations/limits-pagination/rate-limits/token-bucket",
+          "api-integrations/limits-pagination/rate-limits/quiz-429-meaning",
+          "api-integrations/limits-pagination/rate-limits/spot-retry-after-units",
+          "api-integrations/limits-pagination/rate-limits/wait-before-next",
+          "api-integrations/limits-pagination/rate-limits/throttle",
+          "api-integrations/limits-pagination/rate-limits/worked-rate-headers",
+          "api-integrations/limits-pagination/rate-limits/match-rate-headers",
+          "api-integrations/limits-pagination/rate-limits/rate-aware-transport",
+          "api-integrations/limits-pagination/rate-limits/explain-rate-limits"
+        ],
+        "laterCourses": [
+          "auth-flows/web-attacks"
+        ]
+      },
+      {
+        "id": "api-integrations/limits-pagination/limit-is-shared",
+        "idea": "A provider rate limit is shared by every process using the same key, so throttling must be coordinated (a shared bucket or a single queue).",
+        "why": "Ten workers each \"under the limit\" exceed it together.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": [
+          "api-integrations/limits-pagination/rate-limits"
+        ],
+        "exercises": [
+          "api-integrations/limits-pagination/rate-limits/quiz-shared-limit",
+          "api-integrations/limits-pagination/rate-limits/daily-quota",
+          "api-integrations/limits-pagination/rate-limits/throttle"
+        ],
+        "laterCourses": [
+          "background-jobs/queues-workers"
+        ]
+      },
+      {
+        "id": "api-integrations/limits-pagination/page-to-completion-with-checkpoint",
+        "idea": "Follow the provider's cursor or next link until done, with a page cap and a saved checkpoint so a crash resumes instead of restarting.",
+        "why": "Sync jobs that restart from page 1 never finish on big accounts.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "api-integrations/limits-pagination/pagination-clients"
+        ],
+        "exercises": [
+          "api-integrations/limits-pagination/pagination-clients/crawl-link-pages",
+          "api-integrations/limits-pagination/pagination-clients/trace-cursor-loop",
+          "api-integrations/limits-pagination/pagination-clients/spot-stale-cursor",
+          "api-integrations/limits-pagination/pagination-clients/parse-link-header",
+          "api-integrations/limits-pagination/pagination-clients/fetch-all-cursor",
+          "api-integrations/limits-pagination/pagination-clients/paginate-generator",
+          "api-integrations/limits-pagination/pagination-clients/next-page-url",
+          "api-integrations/limits-pagination/pagination-clients/sync-changes",
+          "api-integrations/limits-pagination/pagination-clients/worked-cursor-loop",
+          "api-integrations/limits-pagination/pagination-clients/explain-pagination-client"
+        ],
+        "laterCourses": [
+          "design-mock-loops/bulk-io"
+        ]
+      }
+    ],
+    "webhooks": [
+      {
+        "id": "api-integrations/webhooks/verify-raw-body-hmac",
+        "idea": "Verify a webhook's HMAC signature over the raw body bytes with a constant-time compare, before parsing or acting on it.",
+        "why": "Parsing first (or comparing with ===) breaks or weakens verification.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/webhooks/signatures"
+        ],
+        "exercises": [
+          "api-integrations/webhooks/signatures/sign-payload",
+          "api-integrations/webhooks/signatures/signed-delivery",
+          "api-integrations/webhooks/signatures/quiz-raw-body",
+          "api-integrations/webhooks/signatures/spot-parsed-body",
+          "api-integrations/webhooks/signatures/output-reserialized",
+          "api-integrations/webhooks/signatures/safe-equal",
+          "api-integrations/webhooks/signatures/parse-signature-header",
+          "api-integrations/webhooks/signatures/verify-webhook",
+          "api-integrations/webhooks/signatures/worked-verify-signature",
+          "api-integrations/webhooks/signatures/verify-hub-signature",
+          "api-integrations/webhooks/signatures/explain-webhook-signature"
+        ],
+        "laterCourses": [
+          "auth-flows/mfa-totp",
+          "security-architecture",
+          "project:inventory-api/supplier-webhooks"
+        ]
+      },
+      {
+        "id": "api-integrations/webhooks/dedupe-ack-fast-process-later",
+        "idea": "Reject stale timestamps and duplicate event ids, acknowledge quickly with 2xx, and process asynchronously; providers retry and reorder.",
+        "why": "Webhook handlers that do work inline time out and get redelivered.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/webhooks/replay-processing"
+        ],
+        "exercises": [
+          "api-integrations/webhooks/replay-processing/is-fresh",
+          "api-integrations/webhooks/replay-processing/quiz-replay",
+          "api-integrations/webhooks/replay-processing/spot-mark-before-process",
+          "api-integrations/webhooks/replay-processing/event-deduper",
+          "api-integrations/webhooks/replay-processing/webhook-endpoint",
+          "api-integrations/webhooks/replay-processing/ack-status",
+          "api-integrations/webhooks/replay-processing/worked-replay-attack",
+          "api-integrations/webhooks/replay-processing/webhook-receiver",
+          "api-integrations/webhooks/replay-processing/explain-webhook-processing"
+        ],
+        "laterCourses": [
+          "background-jobs/retries-failures",
+          "design-mock-loops/billing"
+        ]
+      },
+      {
+        "id": "api-integrations/webhooks/webhook-as-hint",
+        "idea": "Treat a webhook as a hint: for important changes, fetch the current state from the provider before acting.",
+        "why": "Out-of-order events otherwise corrupt state.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/webhooks/replay-processing"
+        ],
+        "exercises": [
+          "api-integrations/webhooks/replay-processing/thin-event-handler",
+          "api-integrations/webhooks/replay-processing/apply-if-newer",
+          "api-integrations/webhooks/replay-processing/match-webhook-responses"
+        ],
+        "laterCourses": [
+          "distributed-data/cdc-derived"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "api-integrations/webhooks/deliver-to-pinned-address",
+        "idea": "When sending webhooks to customer URLs, resolve once and connect to the vetted IP, never follow redirects, time out each attempt, sign the exact body and keep only the status.",
+        "why": "DNS rebinding, redirects and echoed responses walk straight past a URL check done when the URL was saved.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/webhooks/outbound-webhooks"
+        ],
+        "exercises": [
+          "api-integrations/webhooks/outbound-webhooks/deliver-webhook",
+          "api-integrations/webhooks/outbound-webhooks/review-webhook-sender",
+          "api-integrations/webhooks/outbound-webhooks/quiz-dns-rebinding",
+          "api-integrations/webhooks/outbound-webhooks/quiz-webhook-redirect",
+          "api-integrations/webhooks/outbound-webhooks/spot-follow-redirect",
+          "api-integrations/webhooks/outbound-webhooks/pin-webhook-target",
+          "api-integrations/webhooks/outbound-webhooks/explain-webhook-sender"
+        ]
+      }
+    ],
+    "mapping-environments": [
+      {
+        "id": "api-integrations/mapping-environments/map-at-the-edge",
+        "idea": "Parse external DTOs into your own types at the edge (an anti-corruption layer); unknown enum values get a safe default instead of crashing.",
+        "why": "Provider schema changes then break one mapper, not the whole app.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "api-integrations/mapping-environments/dto-mapping"
+        ],
+        "exercises": [
+          "api-integrations/mapping-environments/dto-mapping/quiz-anti-corruption",
+          "api-integrations/mapping-environments/dto-mapping/snake-to-camel",
+          "api-integrations/mapping-environments/dto-mapping/map-event-type",
+          "api-integrations/mapping-environments/dto-mapping/spot-zero-amount",
+          "api-integrations/mapping-environments/dto-mapping/output-unknown-enum",
+          "api-integrations/mapping-environments/dto-mapping/to-minor-units",
+          "api-integrations/mapping-environments/dto-mapping/validate-dto",
+          "api-integrations/mapping-environments/dto-mapping/parsons-mapper",
+          "api-integrations/mapping-environments/dto-mapping/map-order-versions",
+          "api-integrations/mapping-environments/dto-mapping/worked-map-customer",
+          "api-integrations/mapping-environments/dto-mapping/explain-anti-corruption"
+        ],
+        "laterCourses": [
+          "read-ts/typed-crud",
+          "project:task-web/list"
+        ]
+      },
+      {
+        "id": "api-integrations/mapping-environments/contract-tests-and-sandboxes",
+        "idea": "Contract tests pin the provider's shape with recorded fixtures; sandbox and production differ in keys, data and limits, so config keeps them apart.",
+        "why": "Sandbox-only testing misses production differences.",
+        "priority": 2,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/mapping-environments/sandbox-production"
+        ],
+        "exercises": [
+          "api-integrations/mapping-environments/sandbox-production/fake-provider",
+          "api-integrations/mapping-environments/sandbox-production/replay-transport",
+          "api-integrations/mapping-environments/sandbox-production/diff-shapes",
+          "api-integrations/mapping-environments/sandbox-production/match-environments"
+        ],
+        "laterCourses": [
+          "architecture-decisions/communication",
+          "testing-quality"
+        ]
+      },
+      {
+        "id": "api-integrations/mapping-environments/keys-per-environment",
+        "idea": "Keys, base URLs and webhook secrets are per-environment config, so a sandbox key never reaches production and vice versa.",
+        "why": "Mixed sandbox and live keys are a classic launch-day incident.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/mapping-environments/sandbox-production"
+        ],
+        "exercises": [
+          "api-integrations/mapping-environments/sandbox-production/key-mode",
+          "api-integrations/mapping-environments/sandbox-production/review-provider-config",
+          "api-integrations/mapping-environments/sandbox-production/quiz-sandbox-key-prod",
+          "api-integrations/mapping-environments/sandbox-production/spot-env-fallback",
+          "api-integrations/mapping-environments/sandbox-production/load-provider-config",
+          "api-integrations/mapping-environments/sandbox-production/check-base-url",
+          "api-integrations/mapping-environments/sandbox-production/parsons-config-guard",
+          "api-integrations/mapping-environments/sandbox-production/describe-config",
+          "api-integrations/mapping-environments/sandbox-production/worked-config-load",
+          "api-integrations/mapping-environments/sandbox-production/payments-client",
+          "api-integrations/mapping-environments/sandbox-production/explain-environments"
+        ],
+        "laterCourses": [
+          "ship-it-concepts"
+        ]
+      }
+    ],
+    "llm-features": [
+      {
+        "laterCourses": [],
+        "id": "api-integrations/llm-features/stream-to-completion",
+        "idea": "Buffer a streamed model reply into complete SSE events and treat it as an answer only after a stop event with end_turn; relay your own frames and abort when the browser leaves.",
+        "why": "Chunks split JSON anywhere, max_tokens and mid-stream errors leave half answers, and a closed tab keeps billing tokens.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/llm-features/stream-parser"
+        ],
+        "exercises": [
+          "api-integrations/llm-features/stream-parser/collect-stream",
+          "api-integrations/llm-features/stream-parser/relay-stream",
+          "api-integrations/llm-features/stream-parser/quiz-stop-reason",
+          "api-integrations/llm-features/stream-parser/spot-parse-each-chunk",
+          "api-integrations/llm-features/stream-parser/output-delta-join",
+          "api-integrations/llm-features/stream-parser/explain-model-stream"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "api-integrations/llm-features/model-output-is-input",
+        "idea": "Structured model output is untrusted input: extract the JSON, validate it against your own enums and ids, drop extra fields, repair once with the errors, then fall back.",
+        "why": "A prompt is a request, not a contract; models wrap JSON in prose and invent plausible ids.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/llm-features/structured-output"
+        ],
+        "exercises": [
+          "api-integrations/llm-features/structured-output/validate-triage",
+          "api-integrations/llm-features/structured-output/triage-with-repair",
+          "api-integrations/llm-features/structured-output/extract-json",
+          "api-integrations/llm-features/structured-output/quiz-invented-id",
+          "api-integrations/llm-features/structured-output/spot-priority-not-integer",
+          "api-integrations/llm-features/structured-output/output-extract-json",
+          "api-integrations/llm-features/structured-output/explain-structured-output"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "api-integrations/llm-features/bounded-model-calls",
+        "idea": "Bound model calls in time and money: a timeout per feature, a few retries only for 429/overload/5xx, and a worst-case cost reserved against a per-user budget before calling.",
+        "why": "Every attempt is billed, a 400 never succeeds on retry, and a budget checked after the call is too late.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/llm-features/timeouts-costs"
+        ],
+        "exercises": [
+          "api-integrations/llm-features/timeouts-costs/daily-budget",
+          "api-integrations/llm-features/timeouts-costs/est-triage-monthly-cost",
+          "api-integrations/llm-features/timeouts-costs/call-model",
+          "api-integrations/llm-features/timeouts-costs/worst-case-cents",
+          "api-integrations/llm-features/timeouts-costs/quiz-retry-model-400",
+          "api-integrations/llm-features/timeouts-costs/spot-retry-every-error",
+          "api-integrations/llm-features/timeouts-costs/explain-model-costs"
+        ]
+      },
+      {
+        "laterCourses": [],
+        "id": "api-integrations/llm-features/model-never-holds-authority",
+        "idea": "Model output never decides SQL, URLs or permissions: it picks declared tools with validated arguments, and authority comes from the session user.",
+        "why": "Prompt injection arrives in any text the model reads, and no prompt reliably stops it.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-integrations/llm-features/prompt-injection"
+        ],
+        "exercises": [
+          "api-integrations/llm-features/prompt-injection/dispatch-tool-call",
+          "api-integrations/llm-features/prompt-injection/review-assistant-actions",
+          "api-integrations/llm-features/prompt-injection/build-ticket-query",
+          "api-integrations/llm-features/prompt-injection/safe-links",
+          "api-integrations/llm-features/prompt-injection/quiz-indirect-injection",
+          "api-integrations/llm-features/prompt-injection/spot-role-from-model",
+          "api-integrations/llm-features/prompt-injection/explain-injection-boundaries"
+        ]
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { drill, tested, ASYNC_KIT } from './_kit.mjs';
+import { drill, tested, ASYNC_KIT, withItems } from './_kit.mjs';
+import { MESSAGES, ACCESSIBLE } from './_real.mjs';
 
 const C = 'forms-ux/error-ux';
 
@@ -55,9 +56,9 @@ formatMessage(catalog.too_short, { label: 'Password', min: 8 });
     prompt: 'A user typed `31/02/2026` into a date-of-birth field. Which message is best?',
     options: [
       'Date of birth must be a real date, for example 27/03/1990',
-      'Invalid date',
-      'Error: DATE_PARSE_FAILED',
-      'You entered a wrong date!',
+      'Invalid date. Please try again.',
+      'Error: DATE_PARSE_FAILED (field dob)',
+      'You entered a wrong date! Check it.',
     ],
     answer: 0,
     hints: ['Which one tells the user how to fix it?'],
@@ -70,7 +71,7 @@ formatMessage(catalog.too_short, { label: 'Password', min: 8 });
     explanation: 'It keeps the form quiet while the user types and gives instant relief once a problem is fixed.',
   }),
   stepsEx({
-    slug: 'worked-rewrite-message',
+    slug: 'worked-rewrite-message', tier: 'core',
     title: 'Rewriting a server error for humans',
     prompt: 'The API returns `{ field: "postcode", code: "PATTERN_MISMATCH", pattern: "^[A-Z]{1,2}\\\\d" }`. Turn it into something a user can act on.',
     steps: [
@@ -79,7 +80,7 @@ formatMessage(catalog.too_short, { label: 'Password', min: 8 });
       { text: 'Lead with "Postcode". Next, state what is wrong in terms of the user\'s input, not the rule implementation.',
         question: 'Which wording fits best?', options: ['"Enter a real postcode"', '"Postcode failed regex"', '"Postcode error"'], answer: 0 },
       { text: '"Enter a real postcode" is a clear instruction. One more piece makes it actionable: an example of the expected shape.',
-        question: 'Where should this text live in the code?', options: ['In a message catalog keyed by the code, with the field label as a parameter', 'Hard-coded in the server', 'Inside the regular expression'], answer: 0 },
+        question: 'Where should this text live in the code?', options: ['In a message catalog keyed by the error code', 'Hard-coded as a string in each server handler', 'Inside the regular expression, as a comment'], answer: 0 },
       { text: 'Final catalog entry: `PATTERN_MISMATCH: "Enter a real {label}, like {example}"`, rendered as "Enter a real postcode, like SW1A 1AA". The server sends codes; the client chooses words, so the message can be translated and improved without touching validation.' },
     ],
     hints: ['Users never need to see codes or patterns.'],
@@ -106,7 +107,7 @@ formatMessage(catalog.too_short, { label: 'Password', min: 8 });
     skills: ['regex-basics'],
   }),
   drill({
-    slug: 'message-for', title: 'Codes to messages through a catalog',
+    slug: 'message-for', tier: 'core', title: 'Codes to messages through a catalog',
     prompt: 'Export `messageFor(issue, catalog, label)`. `issue` is `{ code, params }` (`params` may be missing). Look up `catalog[issue.code]`, falling back to `catalog.default`. Fill `{label}` with `label` and any other `{key}` from `params`. Unknown placeholders stay as they are.',
     fn: 'messageFor', params: 'issue, catalog, label',
     sol: code`
@@ -201,6 +202,7 @@ formatMessage(catalog.too_short, { label: 'Password', min: 8 });
       [['Expected string, got undefined'], ['jargon']],
       [['Enter an email address, like name@example.com'], []],
       [['OK'], []],
+      [['BAD'], []],
     ],
     hints: ['One regular expression per check keeps it readable.', 'For shouting, strip non-letters first and count what remains.'],
     why: 'Copy quality can be checked like code. A lint step in tests catches messages that leak internals (status codes, `undefined`) or speak to users in a hostile tone before anyone ships them.',
@@ -366,6 +368,7 @@ formatMessage(catalog.too_short, { label: 'Password', min: 8 });
       [['hi', 10, 20], '8 more characters needed'],
       [['abcdefghi', 10, 20], '1 more character needed'],
       [['abcdefghijk', 10, 12], '1 character left'],
+      [['abcdefghijkl', 10, 12], '0 characters left'],
       [['abcdefghijklmn', 10, 12], '2 characters too many'],
       [['abcdefghijklm', 10, 12], '1 character too many'],
       [['', 0, 5], '5 characters left'],
@@ -424,10 +427,10 @@ Live regions (\`aria-live="polite"\` or \`role="alert"\`) read out text changes.
     slug: 'quiz-focus-after-submit',
     prompt: 'A user submits a long form with three errors. Where should keyboard focus go?',
     options: [
-      'To an error summary at the top, or to the first invalid field in document order',
-      'Nowhere; leave it on the Submit button',
-      'To the last invalid field',
-      'To the browser address bar',
+      'To an error summary, or the first invalid field',
+      'Nowhere; leave it on the Submit button they just pressed',
+      'To the last invalid field, nearest the button',
+      'To the top of the page, so they reread it',
     ],
     answer: 0,
     hints: ['A screen reader user only hears what has focus or what is announced.'],
@@ -454,14 +457,14 @@ Live regions (\`aria-live="polite"\` or \`role="alert"\`) read out text changes.
     explanation: 'Splitting on whitespace and dropping empty strings normalizes the messy spacing. Adding the same id twice is a no-op, removing a token keeps the rest, and removing the last token leaves an empty string, which real code should turn into removing the attribute.',
   }),
   stepsEx({
-    slug: 'worked-failed-submit',
+    slug: 'worked-failed-submit', tier: 'core',
     title: 'A failed submit, as a screen reader user hears it',
     prompt: 'A form has Name (empty, required) and Email (invalid). The user presses Submit. Design what happens step by step.',
     steps: [
       { text: 'Validation fails. First, each invalid field gets visible error text, `aria-invalid="true"`, and the error id added to its `aria-describedby`.',
         question: 'Focus is still on Submit. What does a screen reader user hear if nothing else happens?', options: ['Nothing that says the submit failed', 'Every error read automatically', 'A beep'], answer: 0 },
       { text: 'Nothing changes for them. So the page renders an error summary above the form: a heading "There are 2 problems" and a list of links, in document order, each pointing to its field.',
-        question: 'What makes the summary get read out?', options: ['Moving focus to the summary container (it has `tabindex="-1"`)', 'Making the text red', 'Adding `aria-hidden="true"`'], answer: 0 },
+        question: 'What makes the summary get read out?', options: ['Moving focus to the summary (it has `tabindex="-1"`)', 'Making the summary text red and bold', 'Adding `aria-hidden="true"` to everything except the summary'], answer: 0 },
       { text: 'Focusing the summary makes the screen reader read its heading and list. The user activates the "Enter your name" link.',
         question: 'Where should that link take them?', options: ['To the Name input itself, focusing it', 'To the top of the page', 'To the error message paragraph'], answer: 0 },
       { text: 'The link targets the input\'s id, so focus lands in the Name field and the screen reader reads its label, "invalid", and its description: hint plus "Enter your name". The user fixes it, the error text is removed, `aria-invalid` is dropped, and the error id leaves `aria-describedby`.' },
@@ -622,6 +625,9 @@ Live regions (\`aria-live="polite"\` or \`role="alert"\`) read out text changes.
 t.advance(499); assert.equal(region.text, ''); t.advance(1); assert.equal(region.text, 'Email: Required');`],
       ['only the last message of a burst', `const a = mod.createAnnouncer(region, t, 300); a.say('E'); t.advance(100); a.say('Em'); t.advance(100); a.say('Email: Required');
 t.advance(300); assert.equal(region.text, 'Email: Required'); assert.equal(t.pending(), 0, 'cancelled timers must not be left pending');`],
+      ['a burst writes the region once', `const writes = []; const counted = { get text() { return writes[writes.length - 1] ?? ''; }, set text(v) { writes.push(v); } };
+const a = mod.createAnnouncer(counted, t, 300); a.say('E'); t.advance(100); a.say('Em'); t.advance(100); a.say('Email: Required'); t.advance(300);
+assert.deepStrictEqual(writes, ['Email: Required'], 'earlier messages in the burst must be cancelled, not just overwritten');`],
       ['repeats toggle a trailing non-breaking space', `const a = mod.createAnnouncer(region, t, 10);
 a.say('2 problems'); t.advance(10); assert.equal(region.text, '2 problems');
 a.say('2 problems'); t.advance(10); assert.equal(region.text, '2 problems\\u00A0');
@@ -770,4 +776,4 @@ a.say('Fixed'); t.advance(10); assert.equal(region.text, 'Fixed');`],
   }),
 ]);
 
-export default module_('error-ux', 'Error Messages & Accessible Errors', [messages, a11y]);
+export default module_('error-ux', 'Error Messages & Accessible Errors', [withItems(messages, MESSAGES), withItems(a11y, ACCESSIBLE)]);

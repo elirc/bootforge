@@ -65,12 +65,12 @@ Line by line: \`createHash('sha256')\` is in Node core, \`update\` feeds the tok
     slug: 'quiz-hash-tokens',
     prompt: 'Why does the sessions table store `token_hash` instead of the token itself?',
     options: [
-      'If the table leaks, the hashes cannot be used to sign in as anyone',
-      'Hashes are shorter than tokens, so they save space',
-      'SQLite cannot store random strings',
-      'Hashing makes the token expire automatically',
+      'Hashes are shorter than tokens, so the table needs less space',
+      'A leaked table of hashes cannot be used to sign in',
+      'SQLite cannot store random strings in a TEXT column',
+      'Hashing makes each token expire automatically after a day',
     ],
-    answer: 0,
+    answer: 1,
     hints: ['Think about a leaked database backup.'],
     explanation: 'A token is a password-equivalent. Storing only its hash means a leak of the table does not hand out working credentials; the server can still verify a presented token by hashing it.',
   }),
@@ -86,9 +86,9 @@ Line by line: \`createHash('sha256')\` is in Node core, \`update\` feeds the tok
     prompt: 'Goal: an auth step that turns `Authorization: Bearer abc123` into `req.user = { id: 1 }`, or answers 401.',
     steps: [
       { text: 'Recap: the router and pipeline from the last module run steps before the handler, and a step can end the request. First, read `req.headers.authorization` and split off the scheme.',
-        question: 'Which header value should be accepted?', options: ['`bearer abc123`', '`Bearer`', '`Basic abc123`'], answer: 0 },
+        question: 'Which header value should be accepted?', options: ['`bearer abc123`', '`Bearer`', '`Basic YWJjMTIz`'], answer: 0 },
       { text: 'The scheme is case-insensitive, so `bearer abc123` is fine. `Bearer` with no token and other schemes are rejected. Next, hash the token with SHA-256 and look up the hash.',
-        question: 'The session row exists but `expires_at` is earlier than `now`. What happens?', options: ['Treat the user as signed in', 'Respond 401'], answer: 1 },
+        question: 'The session row exists but `expires_at` is earlier than `now`. What happens?', options: ['Treat the user as signed in', 'Respond 401', 'Extend the session and continue'], answer: 1 },
       { text: 'An expired session is the same as no session: `401` with `WWW-Authenticate: Bearer`. For a valid one, set `req.user` and let the pipeline continue.',
         question: 'Where should handlers get the user id from after this step?', options: ['`req.user.id`', '`req.body.userId`', '`req.query.userId`'], answer: 0 },
       { text: 'Final shape:\n\n```js\nconst token = parseBearer(req.headers.authorization);\nif (!token) return unauthorized(res);\nconst session = findSession(db, token, clock.now());\nif (!session) return unauthorized(res);\nreq.user = { id: session.userId };\n```\n\nFrom here on, every handler trusts `req.user` and nothing the client claims about itself.' },
@@ -377,11 +377,11 @@ Putting \`owner_id = ?\` **in the query** means a task that is not yours is simp
     prompt: 'Goal: make `PATCH /tasks/:id` safe so that only the owner can change a task, without a separate check that someone might forget.',
     steps: [
       { text: 'Recap: the repository\'s versioned update is `UPDATE tasks SET ... WHERE id = ? AND version = ?`. It knows nothing about users. Ben sends `PATCH /tasks/5` for Ana\'s task 5 with the right version.',
-        question: 'What happens with the current query?', options: ['Ben\'s change is saved', 'The update matches no row'], answer: 0 },
+        question: 'What happens with the current query?', options: ['Ben\'s change is saved', 'The update matches no row', 'SQLite rejects it with a constraint error'], answer: 0 },
       { text: 'The query only checks id and version, so Ben can edit any task whose id he guesses. Add the owner to the WHERE clause: `WHERE id = ? AND version = ? AND owner_id = ?`, passing `req.user.id`.',
         question: 'Now Ben\'s update changes 0 rows. What should the handler answer?', options: ['403 Forbidden', '404 Not Found', '409 Conflict'], answer: 1 },
       { text: 'Ben cannot see task 5, so the answer is `404`, the same as for a missing task. But 0 rows now means three things: missing, not yours, or stale version. To return the right one, load first with `WHERE id = ? AND owner_id = ?` (404 if absent), then compare versions (409), then run the scoped update.',
-        question: 'Should the UPDATE keep `owner_id = ?` even after the scoped load?', options: ['Yes, it costs nothing and protects against code changes later', 'No, the load already checked it'], answer: 0 },
+        question: 'Should the UPDATE keep `owner_id = ?` even after the scoped load?', options: ['Yes: it is cheap and guards future code paths', 'No, the scoped load already checked ownership', 'Only for UPDATE, not for DELETE statements'], answer: 0 },
       { text: 'Final pattern:\n\n```js\nconst task = db.prepare(\'SELECT * FROM tasks WHERE id = ? AND owner_id = ?\').get(id, userId);\nif (!task) return notFound(res);\nif (task.version !== expected) return conflict(res, task.version);\ndb.prepare(\'UPDATE tasks SET title = ?, version = version + 1 WHERE id = ? AND owner_id = ? AND version = ?\')\n  .run(title, id, userId, expected);\n```' },
     ],
     hints: ['Ownership belongs in the WHERE clause.'],
@@ -580,8 +580,8 @@ export function authorize(user, task, shares, action) {
 
 - \`repo.get(id)\` (id from \`req.params.id\`, a positive integer string) → task or \`null\`.
 - Task missing, or the user is not owner and has no share → \`404\` \`not_found\`. A user with a share who is not the owner → \`403\` \`forbidden\` (only owners may share).
-- \`role\` not \`'viewer'\` or \`'editor'\` → \`400\` \`validation_failed\`.
-- \`users.findByEmail(email)\` → user or \`null\`; \`null\` → \`404\` \`user_not_found\`. Sharing with yourself → \`400\` \`validation_failed\`.
+- \`role\` not \`'viewer'\` or \`'editor'\` → \`422\` \`validation_failed\`.
+- \`users.findByEmail(email)\` → user or \`null\`; \`null\` → \`404\` \`user_not_found\`. Sharing with yourself → \`422\` \`validation_failed\`.
 - Otherwise \`shares.set(taskId, userId, role)\` and respond \`200\` \`{ taskId, userId, role }\`.
 
 \`shares.list(taskId)\` returns \`[{ userId, role }]\`. All errors use \`{ error: { code, message } }\`; messages are up to you. Run the checks in the order listed.
@@ -599,10 +599,10 @@ ${CONVENTION}`,
     if (!task || (!isOwner && !hasShare)) return fail(res, 404, 'not_found', 'task not found');
     if (!isOwner) return fail(res, 403, 'forbidden', 'only the owner can share');
     const { email, role } = req.body ?? {};
-    if (role !== 'viewer' && role !== 'editor') return fail(res, 400, 'validation_failed', 'role must be viewer or editor');
+    if (role !== 'viewer' && role !== 'editor') return fail(res, 422, 'validation_failed', 'role must be viewer or editor');
     const target = users.findByEmail(email);
     if (!target) return fail(res, 404, 'user_not_found', 'no user with that email');
-    if (target.id === req.user.id) return fail(res, 400, 'validation_failed', 'you already own this task');
+    if (target.id === req.user.id) return fail(res, 422, 'validation_failed', 'you already own this task');
     shares.set(id, target.id, role);
     res.status(200).json({ taskId: id, userId: target.id, role });
   };
@@ -610,7 +610,7 @@ ${CONVENTION}`,
     tests: [
       t('owner shares', `${has('makeShareTask')} ${RES} ${REPO} ${TASK} const repo = mkRepo([task({ id: 1, ownerId: 1 })]); const list = []; const shares = { list: () => list.filter(() => true), set: (t, u, r) => list.push({ taskId: t, userId: u, role: r }) }; const users = { findByEmail: (e) => ({ 'ben@x.com': { id: 2 }, 'ana@x.com': { id: 1 } })[e] ?? null }; const res = mkRes(); await mod.makeShareTask({ repo, users, shares })({ params: { id: '1' }, user: { id: 1 }, body: { email: 'ben@x.com', role: 'editor' }, headers: {} }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { taskId: 1, userId: 2, role: 'editor' }); assert.deepStrictEqual(list, [{ taskId: 1, userId: 2, role: 'editor' }]);`),
       t('404 for strangers, 403 for shared non-owners', `${has('makeShareTask')} ${RES} ${REPO} ${TASK} const repo = mkRepo([task({ id: 1, ownerId: 1 })]); const shares = { list: () => [{ userId: 2, role: 'editor' }], set: () => { throw new Error('should not write'); } }; const users = { findByEmail: () => ({ id: 3 }) }; const h = mod.makeShareTask({ repo, users, shares }); const a = mkRes(); await h({ params: { id: '1' }, user: { id: 3 }, body: { email: 'x', role: 'viewer' }, headers: {} }, a); assert.equal(a.statusCode, 404); assert.equal(a.body.error.code, 'not_found'); const b = mkRes(); await h({ params: { id: '1' }, user: { id: 2 }, body: { email: 'x', role: 'viewer' }, headers: {} }, b); assert.equal(b.statusCode, 403); assert.equal(b.body.error.code, 'forbidden'); const c = mkRes(); await h({ params: { id: '7' }, user: { id: 1 }, body: {}, headers: {} }, c); assert.equal(c.statusCode, 404);`),
-      t('validation and unknown user', `${has('makeShareTask')} ${RES} ${REPO} ${TASK} const repo = mkRepo([task({ id: 1, ownerId: 1 })]); const shares = { list: () => [], set: () => { throw new Error('should not write'); } }; const users = { findByEmail: (e) => (e === 'ana@x.com' ? { id: 1 } : null) }; const h = mod.makeShareTask({ repo, users, shares }); const a = mkRes(); await h({ params: { id: '1' }, user: { id: 1 }, body: { email: 'ben@x.com', role: 'owner' }, headers: {} }, a); assert.equal(a.statusCode, 400); const b = mkRes(); await h({ params: { id: '1' }, user: { id: 1 }, body: { email: 'zed@x.com', role: 'viewer' }, headers: {} }, b); assert.equal(b.statusCode, 404); assert.equal(b.body.error.code, 'user_not_found'); const c = mkRes(); await h({ params: { id: '1' }, user: { id: 1 }, body: { email: 'ana@x.com', role: 'viewer' }, headers: {} }, c); assert.equal(c.statusCode, 400);`),
+      t('validation and unknown user', `${has('makeShareTask')} ${RES} ${REPO} ${TASK} const repo = mkRepo([task({ id: 1, ownerId: 1 })]); const shares = { list: () => [], set: () => { throw new Error('should not write'); } }; const users = { findByEmail: (e) => (e === 'ana@x.com' ? { id: 1 } : null) }; const h = mod.makeShareTask({ repo, users, shares }); const a = mkRes(); await h({ params: { id: '1' }, user: { id: 1 }, body: { email: 'ben@x.com', role: 'owner' }, headers: {} }, a); assert.equal(a.statusCode, 422); const b = mkRes(); await h({ params: { id: '1' }, user: { id: 1 }, body: { email: 'zed@x.com', role: 'viewer' }, headers: {} }, b); assert.equal(b.statusCode, 404); assert.equal(b.body.error.code, 'user_not_found'); const c = mkRes(); await h({ params: { id: '1' }, user: { id: 1 }, body: { email: 'ana@x.com', role: 'viewer' }, headers: {} }, c); assert.equal(c.statusCode, 422);`),
     ],
     hints: ['Work out `isOwner` and `hasShare` first; they decide 404 vs 403.', 'Validate the body only after the access checks.'],
     explanation: 'The same read-versus-act distinction as the policy challenge, now inside a handler: strangers get 404, collaborators who lack the right get 403. Checking access before validating the body avoids telling a stranger anything about what a valid share request looks like for this task.',

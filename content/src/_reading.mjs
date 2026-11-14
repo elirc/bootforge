@@ -8,7 +8,8 @@
 //                the validator proves the fix passes and the buggy starter fails.
 //   - tracedOut: a predict-the-output exercise whose explanation steps through the same code.
 //   - checkedQuiz: a quiz whose correct option is checked against a real run (trace output).
-import { spotEx, codeEx, outputEx, quiz } from './_lib.mjs';
+import { spotEx, codeEx, outputEx, quiz, retrieve } from './_lib.mjs';
+import { testEx } from './_testing.mjs';
 import { diffViz, trace } from './_viz.mjs';
 import { runSnippet, normalizeOutput } from '../../server/grade-core.mjs';
 
@@ -83,30 +84,215 @@ export function swapOnce(base, from, to, label = 'variant') {
   return base.slice(0, at) + to + base.slice(at + from.length);
 }
 
+// ---------------------------------------------------------------- decoys (review D-02, wave 15, c19b)
+// A hunt's variants used to differ from each other (and from the lesson's code map) only in the bug line, so a
+// learner could find the bug by diffing. A decoy is a harmless edit that changes text but not behaviour:
+//   { from, to }         replace one exact occurrence (multi-line text is fine, e.g. two independent lines swapped)
+//   { rename: [a, b] }   rename an identifier everywhere (word boundaries; `a` must occur)
+// hunt() gives every variant one or two decoys, a different set per variant, applied to the buggy AND the fixed
+// version, so the fix diff still shows only the bug and every stated symptom still comes from a real run of the
+// exact code the learner reads. Keep decoys line-count neutral when the same file is also shown as a map
+// (annotateViz regions and traceViz probes are line numbers).
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Apply one decoy (throws when it does not apply cleanly). */
+export function applyDecoy(source, d, label = 'decoy') {
+  if (d && Array.isArray(d.rename)) {
+    const [a, b] = d.rename;
+    const re = new RegExp(`(?<![\\w$])${escapeRe(a)}(?![\\w$])`, 'g');
+    if (!re.test(source)) throw new Error(`${label}: rename ${a} → ${b}: ${a} not found`);
+    if (new RegExp(`(?<![\\w$])${escapeRe(b)}(?![\\w$])`).test(source)) throw new Error(`${label}: rename ${a} → ${b}: ${b} already exists`);
+    return source.replace(re, b);
+  }
+  if (!d || typeof d.from !== 'string' || typeof d.to !== 'string' || d.from === d.to) throw new Error(`${label}: a decoy is { from, to } or { rename: [a, b] }`);
+  return swapOnce(source, d.from, d.to, label);
+}
+
+/** Apply the decoys at `indices` (default: all of them) in order. Use it for the "equivalent" code map of a lesson. */
+export function decoyed(base, decoys, indices = decoys.map((_, i) => i), label = 'decoyed') {
+  return indices.reduce((s, i) => {
+    if (!decoys[i]) throw new Error(`${label}: no decoy ${i}`);
+    return applyDecoy(s, decoys[i], `${label} decoy ${i}`);
+  }, base);
+}
+
+/** Candidate decoy sets in a fixed order: one decoy, then two, interleaved ([0], [0,1], [1], [0,2], [2], [1,2], ...). */
+function decoySets(k) {
+  const singles = Array.from({ length: k }, (_, i) => [i]);
+  const pairs = [];
+  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) pairs.push([i, j]);
+  const out = [];
+  for (let n = 0; n < Math.max(singles.length, pairs.length); n++) { if (singles[n]) out.push(singles[n]); if (pairs[n]) out.push(pairs[n]); }
+  return out;
+}
+
+/** Does decoy `d` apply to both versions without touching the bug edit? */
+function decoyFits(base, buggy, from, d) {
+  try { applyDecoy(base, d); applyDecoy(buggy, d); } catch { return false; }
+  if (Array.isArray(d.rename)) {
+    // A rename must hit the same number of places in both versions (the bug may add or remove a use).
+    const re = new RegExp(`(?<![\\w$])${escapeRe(d.rename[0])}(?![\\w$])`, 'g');
+    return (base.match(re) ?? []).length === (buggy.match(re) ?? []).length;
+  }
+  const at = base.indexOf(d.from);
+  const bugAt = base.indexOf(from);
+  return at + d.from.length <= bugAt || bugAt + from.length <= at;
+}
+
 /**
  * One correct base file, many single-bug variants. Each variant is
- * { slug, title, from, to, prompt, driver, buggy, fixed, hints, explanation, skills?, difficulty?, bugLines? }:
+ * { slug, title, from, to, prompt, driver, buggy, fixed, hints, explanation, skills?, difficulty?, bugLines?, decoys? }:
  * the learner sees base-with-`to`, the fix is the base, and the driver's output proves the symptom.
  * `opts.prelude` is prepended to every driver.
+ *
+ * Decoys (optional, recommended): `opts.decoys` is a list of harmless edits (see applyDecoy). Each variant gets the
+ * next unused set of one or two of them that does not overlap its bug (or `variant.decoys`, a list of indices), so
+ * no two variants and no variant and the base differ only in the bug. `opts.mapDecoys` (indices) names the set the
+ * lesson's code map uses (`decoyed(base, decoys, mapDecoys)`); no variant gets exactly that set. With 3 decoys
+ * there are 6 sets, with 4 there are 10. Without `opts.decoys` the behaviour is the pre-wave-15 one.
+ *
+ * The result is the array of spot exercises. It also carries (non-enumerable) `base`, `lang`, `decoys` and
+ * `sources[slug] = { code, fixed, from, to, driver, buggyOut, fixedOut, decoys }` for huntFix and huntTest.
  */
 export async function hunt(base, opts, variants) {
-  const { lang = 'js', prelude = '', skills = [] } = opts;
+  const { lang = 'js', prelude = '', skills = [], decoys = [], mapDecoys } = opts;
   const out = [];
+  const sources = {};
+  const sets = decoys.length ? decoySets(decoys.length) : [];
+  const key = (set) => [...set].sort((a, b) => a - b).join(',');
+  const used = new Set(mapDecoys ? [key(mapDecoys)] : []);
   for (const v of variants) {
-    const { from, to, driver, buggy, fixed, skills: own = [], ...rest } = v;
+    const { from, to, driver, buggy, fixed, skills: own = [], decoys: chosen, ...rest } = v;
+    const raw = swapOnce(base, from, to, v.slug);
+    let set = [];
+    if (Array.isArray(chosen)) {
+      set = chosen;
+      for (const i of set) if (!decoys[i] || !decoyFits(base, raw, from, decoys[i])) throw new Error(`hunt ${v.slug}: decoy ${i} does not fit this variant`);
+    } else if (decoys.length) {
+      set = sets.find((s) => !used.has(key(s)) && s.every((i) => decoyFits(base, raw, from, decoys[i])));
+      if (!set) throw new Error(`hunt ${v.slug}: no unused decoy set fits; add decoys (have ${decoys.length})`);
+    }
+    if (decoys.length && used.has(key(set)) && !Array.isArray(chosen)) throw new Error(`hunt ${v.slug}: decoy set reused`);
+    used.add(key(set));
+    const shown = decoyed(raw, decoys, set, v.slug);
+    const fixedCode = decoyed(base, decoys, set, v.slug);
+    const fullDriver = prelude ? `${prelude}\n${driver}` : driver;
     out.push(await spotFix({
-      code: swapOnce(base, from, to, v.slug), fixed: base, lang,
+      code: shown, fixed: fixedCode, lang,
       skills: [...new Set(['code-reading', 'debugging', ...skills, ...own])],
-      check: { driver: prelude ? `${prelude}\n${driver}` : driver, buggy, fixed },
+      check: { driver: fullDriver, buggy, fixed },
       ...rest,
     }));
+    sources[v.slug] = { code: shown, fixed: fixedCode, from, to, driver: fullDriver, buggyOut: buggy, fixedOut: fixed, decoys: set };
   }
+  Object.defineProperties(out, {
+    base: { value: base }, lang: { value: lang }, decoys: { value: decoys }, sources: { value: sources },
+  });
   return out;
 }
 
 /** Fix the bug in a module: starter = buggy, solution = fixed; the explanation shows the diff. */
 export function fixEx({ buggy, fixed, explanation, language = 'js', ...rest }) {
   return codeEx({ starter: buggy, solution: fixed, language, format: 'debugging', explanation: `${explanation}\n${diffViz({ title: 'The fix', before: buggy, after: fixed, lang: language })}`, ...rest });
+}
+
+// ---------------------------------------------------------------- hunt twins (review D-07) and test-writing items
+
+/**
+ * A test that runs a hunt driver against the learner's module and compares what it logs. `uses` are the module
+ * exports the driver (and its prelude) call by name; `expect` is the exact output (lines joined by \n).
+ * Output is formatted like console.log (util.format), so drivers copied from hunt() work unchanged.
+ */
+export function logTest(name, { uses, driver, expect }) {
+  if (!Array.isArray(uses) || !uses.length) throw new Error(`logTest ${name}: list the exports the driver uses`);
+  return {
+    name,
+    code: [
+      ...uses.map((u) => `assert.ok(mod.${u} !== undefined, 'export ${u}');`),
+      `const { ${uses.join(', ')} } = mod;`,
+      `const { format } = await import('node:util');`,
+      'const lines = [];',
+      'const realLog = console.log;',
+      'console.log = (...args) => { lines.push(format(...args)); };',
+      `try {\n  await (async () => {\n${driver}\n  })();\n} finally { console.log = realLog; }`,
+      `assert.equal(lines.join('\\n'), ${JSON.stringify(expect)});`,
+    ].join('\n'),
+  };
+}
+
+const exportLine = (names) => `\n\nexport { ${names.join(', ')} };\n`;
+
+/**
+ * "Now fix it" (D-07): a code exercise twin of one hunt variant. The starter is exactly the code the learner hunted
+ * in (decoys included) plus `export { ...exports }`; the solution is its fixed version. Node hunts get a default
+ * test from the variant's own driver (`logTest`, so the twin is graded by the same real run that proved the
+ * symptom); pass `tests` to add or replace them (`extraTests` adds). React (jsx/tsx) twins need `tests` written for
+ * real React with Testing Library (`rtl`), which cross-checks the simulator; give `exports` for the components.
+ * `transform(source)` (optional) rewrites both versions, e.g. to drop a simulator-only line.
+ */
+export function huntFix(hunts, slug, { exports, tests, extraTests = [], transform = (s) => s, language, regression = false, ...rest }) {
+  const s = hunts?.sources?.[slug];
+  if (!s) throw new Error(`huntFix: no hunt variant ${slug}`);
+  if (!Array.isArray(exports) || !exports.length) throw new Error(`huntFix ${slug}: list the exports`);
+  const lang = language ?? hunts.lang ?? 'js';
+  const buggy = transform(s.code) + exportLine(exports);
+  const fixed = transform(s.fixed) + exportLine(exports);
+  let list = tests;
+  if (!list) {
+    if (lang === 'jsx' || lang === 'tsx') throw new Error(`huntFix ${slug}: React twins need tests for real React`);
+    list = [logTest('the reported scenario now behaves correctly', { uses: exports, driver: s.driver, expect: s.fixedOut })];
+  }
+  // regression: also replay every OTHER variant's driver and expect its fixed output, so the fix cannot break what
+  // the sibling hunts proved. Only for bases whose drivers build fresh state (a factory such as createRepo(openDb())):
+  // the grader imports the module once per run, so module-level state is shared between tests.
+  const siblings = regression && lang !== 'jsx' && lang !== 'tsx'
+    ? Object.entries(hunts.sources).filter(([k]) => k !== slug).map(([k, o]) => logTest(`still correct: the "${k.replace(/^spot-/, '')}" scenario`, { uses: exports, driver: o.driver, expect: o.fixedOut }))
+    : [];
+  return fixEx({ slug: rest.slug ?? `fix-${slug.replace(/^spot-/, '')}`, buggy, fixed, language: lang, tests: [...list, ...extraTests, ...siblings], ...rest });
+}
+
+/** TypeScript → JavaScript for a test-writing subject (types stripped by esbuild; the grader imports plain JS). */
+export async function stripTypes(source, loader = 'ts') {
+  const { default: esbuild } = await import('esbuild');
+  const r = await esbuild.transform(source, { loader, format: 'esm', target: 'es2022' });
+  return r.code;
+}
+
+/**
+ * "Write the failing test" from a hunt (review §3 format 2). The subject is the hunt's correct base plus
+ * `export { ...exports }`; `bugs` are hunt variants ({ variant: '<slug>', name, hidden? }, applied as the same
+ * single edit) and/or extra edits ({ name, replace: [from, to], hidden? }). For a ts hunt the subject and every
+ * buggy version are stripped to JavaScript and the TypeScript source is shown in the prompt instead.
+ * `retrieves` wraps the result in retrieve(); `tier`, `difficulty`, `hints`, `solution`, `explanation`, ... go to testEx.
+ * Pass `base` instead of `hunts` (with `lang`) to use a file that has no hunt.
+ */
+export async function huntTest(hunts, { slug, subject, exports, bugs, prompt, retrieves, base: givenBase, lang: givenLang, ...rest }) {
+  const base = givenBase ?? hunts?.base;
+  const lang = givenLang ?? hunts?.lang ?? 'js';
+  if (typeof base !== 'string') throw new Error(`huntTest ${slug}: needs a hunt result or base`);
+  if (!['js', 'ts'].includes(lang)) throw new Error(`huntTest ${slug}: only js and ts subjects (React components are tested with componentEx)`);
+  if (!Array.isArray(exports) || !exports.length) throw new Error(`huntTest ${slug}: list the exports`);
+  const impl = base + exportLine(exports);
+  const edits = bugs.map((b) => {
+    if (b.variant) {
+      const s = hunts?.sources?.[b.variant];
+      if (!s) throw new Error(`huntTest ${slug}: no hunt variant ${b.variant}`);
+      return { name: b.name, hidden: b.hidden, replace: [s.from, s.to] };
+    }
+    return b;
+  });
+  let implementation = impl;
+  let bugList = edits;
+  let shown = '';
+  if (lang === 'ts') {
+    implementation = await stripTypes(impl);
+    bugList = [];
+    for (const b of edits) bugList.push({ name: b.name, hidden: b.hidden, source: await stripTypes(swapOnce(impl, b.replace[0], b.replace[1], `${slug} bug ${b.name}`)) });
+    shown = `\n\n\`${subject.replace(/\.m?js$/, '.ts')}\` (the correct version; the grader imports it as \`./${subject}\` with the types stripped):\n\n${fence(impl, 'ts')}`;
+  }
+  const ex = testEx({ slug, subject, implementation, bugs: bugList, prompt: prompt + shown, ...(lang === 'ts' ? { showSource: false } : {}), ...rest });
+  return retrieves ? retrieve(retrieves, ex) : ex;
 }
 
 /**

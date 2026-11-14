@@ -10,7 +10,7 @@ const slots = lesson('hook-slots', 'How Hooks Remember: Slots and Call Order', `
 
 A component is a function, and functions forget everything when they return. So where does \`useState\` keep the count between renders? React keeps a list of **slots** for each mounted component. During a render, every hook call takes the next slot in order: the first \`useState\` gets slot 0, the next hook gets slot 1, and so on. The only thing that connects a hook call to its stored value is **its position in the call order**.
 
-You will build that machinery in this lesson. There is no React here: the runtime is a small plain-JS model that follows the same rules.
+The extra drills in this lesson build that machinery as a small plain-JS model that follows the same rules. The lesson's core exercise then fixes the bug it explains in **real React 18**, where breaking the order makes React throw "Rendered more hooks than during the previous render".
 
 ### Worked example
 
@@ -49,10 +49,10 @@ If a hook runs inside an \`if\`, a loop, or after an early \`return\`, the numbe
     slug: 'quiz-why-order',
     prompt: 'In a hook runtime that stores state in numbered slots, why must a component call its hooks in the same order on every render?',
     options: [
-      'Each call finds its stored value by its position, so a skipped call shifts every later hook onto the wrong slot',
-      'Because hooks are slower when called in a different order',
-      'Because JavaScript runs functions in alphabetical order',
-      'So the browser can cache the component',
+      'Each call finds its value by position; a skipped call shifts the rest',
+      'Hooks run slower in a different order, so React enforces a single order',
+      'React sorts hook calls by name, so the order must not vary between renders',
+      'The browser caches each component by its hook order and reuses that cache',
     ],
     answer: 0,
     hints: ['What is the only link between a `useState` call and its value?'],
@@ -634,7 +634,7 @@ const custom = lesson('custom-hooks', 'Writing Custom Hooks', `
 
 A **custom hook** is a function whose name starts with \`use\` and that calls other hooks. It lets two components share *logic* (how a toggle flips, how a value is debounced) while each component still gets its **own** state, because each call claims its own slots.
 
-In this course there is no React, so the hooks are passed in. Every custom hook you write takes a \`hooks\` object as its first argument: \`{ useState, useReducer, useRef, useMemo, useCallback, useEffect }\`. The tests render your hook with a small runtime that behaves like the one you built in the previous lesson: setters never re-render by themselves, so a test calls \`rerender()\` to see the next render.
+The core exercise is a real hook in real React 18 (\`import { useEffect, useState } from 'react'\`). The extra drills use the previous lesson's plain-JS runtime instead: their hooks take a \`hooks\` object as the first argument (\`{ useState, useReducer, useRef, useMemo, useCallback, useEffect }\`), setters never re-render by themselves, and a test calls \`rerender()\` to see the next render. That model makes each render visible step by step; the shape of the hook is the same in both.
 
 ### Worked example
 
@@ -676,10 +676,10 @@ Rendering with 1, then 2, then 3 returns \`undefined\`, 1, 2.
     slug: 'quiz-two-callers',
     prompt: '`Sidebar` and `Header` both call `const [open, toggle] = useToggle(hooks, false)`. The user toggles the sidebar. What happens to `open` in `Header`?',
     options: [
-      'Nothing; each component has its own state from its own hook call',
-      'It becomes true, because the hook is shared',
-      'It throws, because a hook can only be used once',
-      'It becomes true only if both use the same variable name',
+      'Nothing: each call to the hook has its own state',
+      'It becomes true, because the hook\'s state is shared by its callers',
+      'It throws, because a custom hook may be used by only one component',
+      'It becomes true, but only if both components name the variable `open`',
     ],
     answer: 0,
     hints: ['Where does each `useState` call store its value?'],
@@ -1114,4 +1114,4 @@ assert.equal(h.rerender().data, 20);`],
   }),
 ]);
 
-export default module_('hook-runtime', 'Custom Hooks and the Hook Runtime', [slots, custom]);
+export default module_('hook-runtime', 'Custom Hooks and the Rules of Hooks', [slots, custom]);

@@ -1,10 +1,10 @@
-import { lesson, codeEx, quiz, outputEx, code } from '../_lib.mjs';
+import { retrieve, lesson, codeEx, quiz, outputEx, code } from '../_lib.mjs';
 
 // ---------- Lesson: warmup-bridge ----------
 // Re-tests the two ideas every async API is built from: callbacks (functions
 // passed in to be called later) and closures (functions that remember state).
 
-export default lesson(
+const warmupLesson = lesson(
   'warmup-bridge',
   'Warmup: what this course builds on',
   `
@@ -207,7 +207,12 @@ Line 1 creates \`jobs\`, which only \`add\` and \`runAll\` can reach — that is
       difficulty: 2,
       prompt:
         'let status = "idle"; const report = () => status; status = "busy"; — what does report() return when it is finally called?',
-      options: ['"idle", because the closure captured the value at creation', '"busy", because the closure reads the variable when it runs', 'undefined', 'It throws a ReferenceError'],
+      options: [
+        '"idle", because the closure copied the value when the function was created',
+        '"busy", because the closure reads the variable when it runs',
+        'undefined: the variable was reassigned',
+        'It throws a ReferenceError',
+      ],
       answer: 1,
       skills: ['closures'],
       hints: ['A closure keeps a live link to the variable, not a copy of its value.'],
@@ -216,3 +221,23 @@ Line 1 creates \`jobs\`, which only \`add\` and \`runAll\` can reach — that is
     }),
   ]
 );
+
+// Every warm-up item retrieves a key idea of an earlier course (owner rule, opus55review/r2/rv-reinforce-a.md 4.8).
+// The core items keep their place in the warm-up core; the rest are optional.
+const RETRIEVES = {
+  'quiz-pass-vs-call': 'js-fundamentals/functions/pass-dont-call',
+  'output-closure-counter': 'functions-deep/higher-order/closure-per-instance-state',
+  'output-callback-order': 'functions-deep/higher-order/callback-contract',
+  'map-with-index': 'functions-deep/higher-order/callback-contract',
+  'make-tally': 'functions-deep/higher-order/closure-per-instance-state',
+  'make-job-queue': 'functions-deep/higher-order/callback-contract',
+  'quiz-closure-sees-latest': 'functions-deep/higher-order/stale-closure'
+};
+const CORE = new Set(['quiz-pass-vs-call','map-with-index','make-job-queue']);
+export default {
+  ...warmupLesson,
+  exercises: warmupLesson.exercises.map((ex) => {
+    if (!RETRIEVES[ex.id]) throw new Error(`warm-up item ${ex.id} has no key idea to retrieve`);
+    return retrieve(RETRIEVES[ex.id], CORE.has(ex.id) ? { ...ex, tier: 'core' } : ex);
+  }),
+};

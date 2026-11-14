@@ -1,5 +1,12 @@
 import { lesson, quiz, variants } from '../_lib.mjs';
 import { queryEx, USERS_SEED, USERS_MD } from './_sql.mjs';
+
+// Rows the shown table lacks: ages exactly on the boundaries the prompts use (40, 30, 50) and sign-up dates out of id
+// order, so `>` vs `>=` and a missing ORDER BY are caught (review D: `age >= 40` passed because no row was 40).
+const BOUNDARY_USERS = `INSERT INTO users (id, name, email, age, country, created_at) VALUES
+  (7, 'Edsger', 'edsger@example.com', 40, 'UK', '2023-12-01'),
+  (8, 'Frances', 'frances@example.com', 30, 'US', '2024-04-02'),
+  (9, 'Hedy', 'hedy@example.com', 50, 'AT', '2024-01-07');`;
 import { outputOrderLimit } from './outputs.mjs';
 
 const CONVENTION = `
@@ -128,15 +135,17 @@ The database treats parameters as pure values — they can never change the shap
           title: 'Filter by comparison',
           task: 'Export `query` returning `name` and `age` of users older than 40 (`age > 40`), ordered by `id`.',
           sql: 'SELECT name, age FROM users WHERE age > 40 ORDER BY id',
+          extra: BOUNDARY_USERS,
           d: 2,
           hint: 'Comparison operators work like JS: >, >=, <, <=.',
-          why: "Numeric comparisons filter as you'd expect. Note Barbara (age NULL) is excluded automatically: `NULL > 40` is neither true nor false but NULL, and WHERE only keeps rows where the condition is actually true.",
+          why: "Numeric comparisons filter as you'd expect. Note Barbara (age NULL) is excluded automatically: `NULL > 40` is neither true nor false but NULL, and WHERE only keeps rows where the condition is actually true. The hidden rows include someone aged exactly 40, who must not appear: \"older than 40\" is `>`, not `>=`.",
         },
         {
           slug: 'where-and',
           title: 'Combine conditions with AND',
           task: "Export `query` returning the `name` of users from `'UK'` who are older than 40. (Order doesn't matter — only one row qualifies.)",
           sql: "SELECT name FROM users WHERE country = 'UK' AND age > 40",
+          extra: BOUNDARY_USERS,
           d: 2,
           hint: 'Two conditions joined with AND — both must hold.',
           why: 'AND narrows: a row must satisfy every condition. Ada is UK but 36; Alan is UK and 41 — only Alan survives both tests.',
@@ -146,6 +155,7 @@ The database treats parameters as pure values — they can never change the shap
           title: 'Combine conditions with OR',
           task: "Export `query` returning the `name` of users who are from `'FI'` **or** aged 50+ (`age >= 50`), ordered by `id`.",
           sql: "SELECT name FROM users WHERE country = 'FI' OR age >= 50 ORDER BY id",
+          extra: BOUNDARY_USERS,
           d: 2,
           hint: 'OR widens — either condition qualifies a row.',
           why: 'OR keeps a row if at least one side is true: Linus matches on country, Margaret on age. When mixing AND and OR in one WHERE, parenthesize — AND binds tighter than OR, exactly like && and || in JS.',
@@ -239,6 +249,7 @@ The database treats parameters as pure values — they can never change the shap
           prompt: `${p.task}\n\n${USERS_MD}`,
           seed: USERS_SEED,
           sql: p.sql,
+          ...(p.extra ? { extraRows: p.extra } : {}),
           difficulty: p.d,
           hints: [p.hint],
           explanation: p.why,
@@ -261,6 +272,7 @@ The database treats parameters as pure values — they can never change the shap
           task: 'Export `query` returning the `name` of users whose `age` is at least a `?` parameter, ordered by `id`. Tests run it with `[40]` and `[30]`.',
           sql: 'SELECT name FROM users WHERE age >= ? ORDER BY id',
           sets: [[40], [30]],
+          extra: BOUNDARY_USERS,
           hint: 'age >= ? — parameters work with any comparison operator.',
           why: 'Placeholders bind numbers as readily as strings. The same prepared query serves every threshold the UI can ask for — one compile, many executions.',
         },
@@ -282,6 +294,7 @@ The database treats parameters as pure values — they can never change the shap
           seed: USERS_SEED,
           sql: p.sql,
           paramSets: p.sets,
+          ...(p.extra ? { extraRows: p.extra } : {}),
           difficulty: 2,
           hints: [p.hint],
           explanation: p.why,
@@ -293,6 +306,7 @@ The database treats parameters as pure values — they can never change the shap
       prompt: `Export \`query\` powering a "newest members" page: return \`id\`, \`name\`, and \`created_at\`, ordered by \`created_at\` **descending**, with the page size as the first \`?\` parameter and the number of rows to skip as the second. Tests run it with \`[2, 0]\` (first page) and \`[2, 2]\` (second page).\n\n${USERS_MD}`,
       seed: USERS_SEED,
       sql: 'SELECT id, name, created_at FROM users ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      extraRows: BOUNDARY_USERS,
       paramSets: [
         [2, 0],
         [2, 2],

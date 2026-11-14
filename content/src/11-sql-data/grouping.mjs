@@ -2,6 +2,9 @@ import { lesson, quiz, variants } from '../_lib.mjs';
 import { queryEx, ORDERS_SEED, ORDERS_MD } from './_sql.mjs';
 import { outputGroupHaving } from './outputs.mjs';
 
+// A customer whose total is exactly 10000 over exactly 2 non-cancelled orders: the boundary of the HAVING rules below.
+const HEDY = "INSERT INTO orders (id, customer, status, total_cents, placed_at) VALUES (9, 'hedy', 'shipped', 6000, '2024-02-04'), (10, 'hedy', 'pending', 4000, '2024-02-05');";
+
 export default lesson(
   'grouping',
   'GROUP BY and HAVING',
@@ -34,10 +37,10 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
       slug: 'quiz-where-vs-having',
       prompt: 'What is the difference between WHERE and HAVING?',
       options: [
-        'WHERE filters individual rows before grouping; HAVING filters whole groups after aggregation',
+        'WHERE filters rows before grouping; HAVING filters groups after',
         'They are interchangeable; HAVING is just the older spelling',
-        'HAVING filters rows before grouping; WHERE filters groups after',
-        'WHERE works only on indexed columns; HAVING works on any column',
+        'HAVING filters rows before grouping, and WHERE filters the groups after it',
+        'WHERE works only on indexed columns, while HAVING works on any column',
       ],
       answer: 0,
       explanation:
@@ -57,10 +60,10 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
       prompt:
         'Why is `SELECT customer, status, COUNT(*) FROM orders GROUP BY customer` considered a bug?',
       options: [
-        '`status` is neither grouped by nor aggregated — each group has several statuses and no single correct value',
-        'COUNT(*) cannot be combined with other columns',
-        'You can only SELECT the column you GROUP BY',
-        'It is fine — SQL averages the statuses automatically',
+        '`status` is neither grouped nor aggregated, so it has no single value',
+        'COUNT(*) cannot be combined with other columns in the same SELECT list',
+        'You can only SELECT the exact columns you list in GROUP BY, nothing else',
+        'It is fine: SQL picks the most common status in each group',
       ],
       answer: 0,
       explanation:
@@ -130,6 +133,7 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
           title: 'HAVING on a sum',
           task: 'Export `query` returning each `customer` and `total` (sum of `total_cents`), keeping only customers whose total exceeds 10000, ordered by `customer`.',
           sql: 'SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer HAVING SUM(total_cents) > 10000 ORDER BY customer',
+          extra: HEDY,
           hint: 'HAVING SUM(total_cents) > 10000.',
           why: 'HAVING can test any aggregate, not just COUNT. linus (398 total) is filtered out as a group. This is the "big accounts" query of every sales dashboard.',
         },
@@ -178,6 +182,7 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
           title: 'WHERE + GROUP BY + HAVING together',
           task: "Export `query` returning each `customer` with `n`: their number of **non-cancelled** orders, keeping only customers with at least 2 such orders, ordered by `customer`.",
           sql: "SELECT customer, COUNT(*) AS n FROM orders WHERE status <> 'cancelled' GROUP BY customer HAVING COUNT(*) >= 2 ORDER BY customer",
+          extra: HEDY,
           hint: 'Row filter in WHERE, group filter in HAVING — both in one query.',
           why: "Both filters, each in its right place: WHERE removes the cancelled row before counting, HAVING drops linus whose surviving count (1) is too small. Moving the status check into HAVING would work here but would count cancelled rows first and read worse — filter rows as early as possible.",
         },
@@ -189,6 +194,7 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
           prompt: `${p.task}\n\n${ORDERS_MD}`,
           seed: ORDERS_SEED,
           sql: p.sql,
+          ...(p.extra ? { extraRows: p.extra } : {}),
           difficulty: 2,
           hints: [p.hint],
           explanation: p.why,
@@ -212,6 +218,7 @@ The golden rule: **every column in the SELECT list must either be grouped by or 
       prompt: `Export \`query\` returning each \`customer\` and \`total\` (sum of \`total_cents\`), keeping only customers whose total is **at least** a \`?\` parameter, ordered by \`customer\`. Tests run it with \`[10000]\` and \`[30000]\`.\n\n${ORDERS_MD}`,
       seed: ORDERS_SEED,
       sql: 'SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer HAVING SUM(total_cents) >= ? ORDER BY customer',
+      extraRows: HEDY,
       paramSets: [[10000], [30000]],
       difficulty: 2,
       hints: ['Placeholders work in HAVING exactly as they do in WHERE.'],

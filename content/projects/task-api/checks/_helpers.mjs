@@ -114,9 +114,13 @@ export function errorResponse(res, expectedStatus, code) {
   return res.json.error;
 }
 
-/** Asserts a 400 validation error that names each of `fields` in its details. */
-export function validationError(res, fields) {
-  const error = errorResponse(res, 400, 'validation_failed');
+/**
+ * Asserts a validation_failed error that names each of `fields` in its details. The house rule: 422 when the body
+ * was read and a field breaks a rule; pass 400 for a request that cannot be read (a body that is not an object, or a
+ * query parameter that does not parse).
+ */
+export function validationError(res, fields, expectedStatus = 422) {
+  const error = errorResponse(res, expectedStatus, 'validation_failed');
   assert.ok(Array.isArray(error.details), `${res.label}: error.details should be a list of { field, message }.`);
   for (const field of fields) {
     const entry = error.details.find((problem) => problem?.field === field);

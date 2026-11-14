@@ -1,15 +1,13 @@
-import basics from './17-regex-text/basics.mjs';
-import groups from './17-regex-text/groups.mjs';
-import stringMethods from './17-regex-text/string-methods.mjs';
-import parsing from './17-regex-text/parsing.mjs';
-import algorithms from './17-regex-text/algorithms.mjs';
-import practiceLab from './17-regex-text/practice-lab.mjs';
+import reference from './17-regex-text/reference.mjs';
 
+// Wave 15 trim (c13b): one four-lesson reference module. The earlier module files in 17-regex-text/ are the item
+// source that reference.mjs picks from; they are no longer part of the course.
 export default {
   id: 'regex-text',
   order: 17,
-  title: 'Regex & Text Processing',
+  track: 'electives',
+  title: 'Regex Reference',
   description:
-    'JavaScript regular expressions from first match to real text pipelines — validation, extraction, replacement, and the parsing patterns behind slugs, logs, CSV lines, and templates.',
-  modules: [basics, groups, stringMethods, parsing, algorithms, practiceLab],
+    'A short reference for the regular expressions CRUD code actually uses: anchored validators, extracting fields with named groups and matchAll, replacer functions, and a review of the three production failures (no anchors, a stateful g flag, catastrophic backtracking).',
+  modules: [reference],
 };

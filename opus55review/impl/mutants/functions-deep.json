@@ -1,0 +1,135 @@
+{
+ "course": "functions-deep",
+ "generatedAt": "2026-11-14T01:21:38.131Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 314,
+ "mutable": 126,
+ "mutants": 274,
+ "killed": 265,
+ "survived": 9,
+ "exercisesWithSurvivors": 6,
+ "byClass": {
+  "constant-return": {
+   "generated": 15,
+   "survived": 0
+  },
+  "mutate-input": {
+   "generated": 20,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 33,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 131,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 29,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 24,
+   "survived": 4
+  },
+  "off-by-one": {
+   "generated": 20,
+   "survived": 3
+  },
+  "guard-order": {
+   "generated": 2,
+   "survived": 2
+  }
+ },
+ "survivors": {
+  "functions-deep/applied-patterns/pure-functions/cart-reducer-challenge": [
+   {
+    "class": "guard-order",
+    "description": "guard `action.type === 'remove'` and guard `action.type === 'clear'` swapped",
+    "line": 13,
+    "diff": "    }\n-   if (action.type === 'remove') {\n-     return { items: state.items.filter((item) => item.id !== action.id) };\n+   if (action.type === 'clear') {\n+     return { items: [] };\n    }\n  …\n    }\n-   if (action.type === 'clear') {\n-     return { items: [] };\n+   if (action.type === 'remove') {\n+     return { items: state.items.filter((item) => item.id !== action.id) };\n    }",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   }
+  ],
+  "functions-deep/applied-patterns/recursion/rec-factorial": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `n <= 1`",
+    "line": 2,
+    "diff": "  export function factorial(n) {\n-   if (n <= 1) return 1;\n+   if (n < 1) return 1;\n    return n * factorial(n - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `n <= 1`",
+    "line": 2,
+    "diff": "  export function factorial(n) {\n-   if (n <= 1) return 1;\n+   if (n <= 0) return 1;\n    return n * factorial(n - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "functions-deep/applied-patterns/recursion/rec-max-depth": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `d > deepest`",
+    "line": 5,
+    "diff": "      const d = maxDepth(child);\n-     if (d > deepest) deepest = d;\n+     if (d >= deepest) deepest = d;\n    }",
+    "maybeEquivalent": true,
+    "equivalentHint": "A tie assigns an equal value: equivalent unless identity, an index or a second field is returned."
+   }
+  ],
+  "functions-deep/applied-patterns/recursion/rec-palindrome": [
+   {
+    "class": "guard-order",
+    "description": "guard `s.length <= 1` and guard `s[0] !== s[s.length - 1]` swapped",
+    "line": 2,
+    "diff": "  export function isPalindrome(s) {\n-   if (s.length <= 1) return true;\n-   if (s[0] !== s[s.length - 1]) return false;\n+   if (s[0] !== s[s.length - 1]) return false;\n+   if (s.length <= 1) return true;\n    return isPalindrome(s.slice(1, -1));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Equivalent when both conditions can never hold together; otherwise add a case where both are true."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `s.length <= 1`",
+    "line": 2,
+    "diff": "  export function isPalindrome(s) {\n-   if (s.length <= 1) return true;\n+   if (s.length < 1) return true;\n    if (s[0] !== s[s.length - 1]) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   },
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `s.length <= 1`",
+    "line": 2,
+    "diff": "  export function isPalindrome(s) {\n-   if (s.length <= 1) return true;\n+   if (s.length <= 0) return true;\n    if (s[0] !== s[s.length - 1]) return false;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ],
+  "functions-deep/applied-patterns/recursion/rec-sum-to": [
+   {
+    "class": "compare-flip",
+    "description": "`<=` → `<` in `n <= 0`",
+    "line": 2,
+    "diff": "  export function sumTo(n) {\n-   if (n <= 0) return 0;\n+   if (n < 0) return 0;\n    return n + sumTo(n - 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test puts both sides equal: add a boundary case."
+   }
+  ],
+  "functions-deep/higher-order/callbacks/max-by": [
+   {
+    "class": "off-by-one",
+    "description": "`1` → `0` in `items.slice(1)`",
+    "line": 5,
+    "diff": "    let bestScore = fn(best);\n-   for (const item of items.slice(1)) {\n+   for (const item of items.slice(0)) {\n      const score = fn(item);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when no test sits on the boundary this literal sets."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 187
+}

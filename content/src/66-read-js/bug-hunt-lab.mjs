@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { spotFix, fixEx, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { hunt, huntFix, huntTest, spotFix, fixEx, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { finishLesson } from './finish.mjs';
 
 const C = 'read-js';
 const M = 'bug-hunt-lab';
@@ -128,34 +129,37 @@ For each exercise: read the symptom, form a hypothesis about **which invariant b
 - Missing the inputs that only break when combined: the same SKU twice in one order, confirming twice, cancelling after confirming.
 `;
 
-const labLesson = lesson('inventory-hunt', 'Bug Hunt: An Inventory Service', labMd, [
-  await spotFix({
-    slug: 'spot-double-counted', title: 'Free stock drops twice', skills: ['code-reading', 'debugging'],
+// Decoys (D-02): harmless edits, a different set per hunt variant, so a hunt can't be solved by diffing.
+const LAB_DECOYS = [
+  { from: '  const reservations = new Map();\n  let nextId = 1;', to: '  let nextId = 1;\n  const reservations = new Map();' },
+  { rename: ['product', 'item'] },
+  { from: 'sum + products.get(sku).price * qty', to: 'sum + qty * products.get(sku).price' },
+  { from: 'return { available, reserve, confirm, cancel, report };', to: 'return { reserve, confirm, cancel, available, report };' },
+];
+
+const labHunts = await hunt(BASE, { decoys: LAB_DECOYS }, [
+  { slug: 'spot-double-counted', title: 'Free stock drops twice',
+    from: "if (r.status !== 'held') continue;", to: "if (r.status === 'cancelled') continue;",
     prompt: 'After Ana\'s reservation of 3 pens is **confirmed**, the report shows `pen stock=7 free=4`. Free should be 7: nothing else is held. Click the line that causes it.',
-    code: swap("if (r.status !== 'held') continue;", "if (r.status === 'cancelled') continue;"),
-    fixed: BASE,
-    check: { driver: `const inv = createInventory(${SEED});\nconst a = inv.reserve('ana', [{ sku: 'pen', qty: 3 }]);\ninv.confirm(a.id);\nconsole.log(inv.report());`, buggy: 'pen stock=7 free=4 | ink stock=2 free=2', fixed: 'pen stock=7 free=7 | ink stock=2 free=2' },
+    driver: `const inv = createInventory(${SEED});\nconst a = inv.reserve('ana', [{ sku: 'pen', qty: 3 }]);\ninv.confirm(a.id);\nconsole.log(inv.report());`, buggy: 'pen stock=7 free=4 | ink stock=2 free=2', fixed: 'pen stock=7 free=7 | ink stock=2 free=2',
     hints: ['Which invariant broke? A confirmed reservation is being counted twice.', 'Look at which reservations `available` counts as held.'],
-    explanation: 'Line 12 skips only cancelled reservations, so **confirmed** reservations still count as held, even though `confirm` already subtracted them from stock. Each confirmed unit is counted twice. The invariant is "count each reservation once": held ones as holds, confirmed ones inside `stock`.',
-  }),
-  await spotFix({
-    slug: 'spot-confirm-twice', title: 'A double click empties the shelf', skills: ['code-reading', 'debugging', 'idempotency'],
+    explanation: 'The loop in `available` skips only cancelled reservations, so **confirmed** reservations still count as held, even though `confirm` already subtracted them from stock. Each confirmed unit is counted twice. The invariant is "count each reservation once": held ones as holds, confirmed ones inside `stock`.' },
+  { slug: 'spot-confirm-twice', title: 'A double click empties the shelf', skills: ['idempotency'],
+    from: "if (!r || r.status !== 'held') return false;\n    for (const { sku, qty } of r.lines)", to: "if (!r) return false;\n    for (const { sku, qty } of r.lines)",
     prompt: 'A user double-clicks "Confirm". The second click should do nothing (`false`), but stock drops twice: reserving 3 pens and confirming twice leaves `pen stock=4`, and the second call returns `true`. Click the line that causes it.',
-    code: swap("if (!r || r.status !== 'held') return false;\n    for (const { sku, qty } of r.lines)", "if (!r) return false;\n    for (const { sku, qty } of r.lines)"),
-    fixed: BASE,
-    check: { driver: `const inv = createInventory(${SEED});\nconst a = inv.reserve('ana', [{ sku: 'pen', qty: 3 }]);\nconsole.log(inv.confirm(a.id), inv.confirm(a.id));\nconsole.log(inv.report());`, buggy: 'true true\npen stock=4 free=4 | ink stock=2 free=2', fixed: 'true false\npen stock=7 free=7 | ink stock=2 free=2' },
+    driver: `const inv = createInventory(${SEED});\nconst a = inv.reserve('ana', [{ sku: 'pen', qty: 3 }]);\nconsole.log(inv.confirm(a.id), inv.confirm(a.id));\nconsole.log(inv.report());`, buggy: 'true true\npen stock=4 free=4 | ink stock=2 free=2', fixed: 'true false\npen stock=7 free=7 | ink stock=2 free=2',
     hints: ['Compare the guard at the top of `confirm` with the one at the top of `cancel`.'],
-    explanation: '`confirm` only checks that the reservation exists, not that it is still `held`, so a second confirm decrements stock again. State-changing operations need a state guard ("only from `held`"). That guard is also what makes a retried or double-clicked request safe (idempotent).',
-  }),
-  await spotFix({
-    slug: 'spot-last-units', title: 'The last two ink pots can\'t be sold', skills: ['code-reading', 'debugging'],
+    explanation: '`confirm` only checks that the reservation exists, not that it is still `held`, so a second confirm decrements stock again. State-changing operations need a state guard ("only from `held`"). That guard is also what makes a retried or double-clicked request safe (idempotent).' },
+  { slug: 'spot-last-units', title: 'The last two ink pots can\'t be sold',
+    from: 'else if (available(sku) < qty)', to: 'else if (available(sku) <= qty)',
     prompt: 'There are exactly 2 ink pots and nothing is held. Reserving 2 fails with `ink: only 2 left`, but reserving 1 works. Click the line that causes it.',
-    code: swap('else if (available(sku) < qty)', 'else if (available(sku) <= qty)'),
-    fixed: BASE,
-    check: { driver: `const inv = createInventory(${SEED});\nconsole.log(JSON.stringify(inv.reserve('ana', [{ sku: 'ink', qty: 2 }])));`, buggy: '{"ok":false,"problems":["ink: only 2 left"]}', fixed: '{"ok":true,"id":"r1","total":900}' },
+    driver: `const inv = createInventory(${SEED});\nconsole.log(JSON.stringify(inv.reserve('ana', [{ sku: 'ink', qty: 2 }])));`, buggy: '{"ok":false,"problems":["ink: only 2 left"]}', fixed: '{"ok":true,"id":"r1","total":900}',
     hints: ['The error message itself is a clue: "only 2 left", but 2 is what was asked for.', 'Check the comparison: should exactly-enough pass or fail?'],
-    explanation: 'The check rejects when `available <= qty`, so asking for exactly what is left fails. Boundary comparisons are among the most common bugs in business logic. When an error message contradicts itself ("only 2 left" for a request of 2), look at the comparison that produced it.',
-  }),
+    explanation: 'The check rejects when `available <= qty`, so asking for exactly what is left fails. Boundary comparisons are among the most common bugs in business logic. When an error message contradicts itself ("only 2 left" for a request of 2), look at the comparison that produced it.' },
+]);
+
+const labLesson = lesson('inventory-hunt', 'Bug Hunt: An Inventory Service', labMd, [
+  ...labHunts,
   fixEx({
     slug: 'fix-duplicate-lines', title: 'Fix: one order can oversell', difficulty: 3, skills: ['code-reading', 'debugging', 'crud-validation'],
     prompt: 'An attacker discovered that a single order with the **same SKU twice** bypasses the stock check: `reserve("eve", [{ sku: "pen", qty: 6 }, { sku: "pen", qty: 6 }])` succeeds when only 10 pens exist, and free stock goes to −2.\n\nFix `reserve` so the stock check uses the **total quantity per SKU** across all lines of the order. Keep everything else the same:\n\n- a bad quantity is still reported per line as `sku: bad quantity`;\n- an over-request is reported **once per SKU** as `sku: only N left`, in order of first appearance;\n- a successful reservation keeps the lines exactly as given, and `total` is unchanged.\n\nThe module exports `createInventory`.',
@@ -196,6 +200,18 @@ const labLesson = lesson('inventory-hunt', 'Bug Hunt: An Inventory Service', lab
         inv.reserve('a', [{ sku: 'ink', qty: 1 }]);
         assert.deepStrictEqual(inv.reserve('b', [{ sku: 'ink', qty: 1 }, { sku: 'ink', qty: 1 }]).problems, ['ink: only 1 left']);
         assert.equal(inv.reserve('c', [{ sku: 'ink', qty: 1 }]).ok, true);`),
+      t('a confirmed reservation is no longer counted as held', `
+        const inv = mod.createInventory(${SEED});
+        const r = inv.reserve('ana', [{ sku: 'pen', qty: 3 }]);
+        inv.confirm(r.id);
+        assert.equal(inv.available('pen'), 7);
+        assert.equal(inv.reserve('bo', [{ sku: 'pen', qty: 7 }]).ok, true);`),
+      t('cancel releases a hold once', `
+        const inv = mod.createInventory(${SEED});
+        const r = inv.reserve('ana', [{ sku: 'ink', qty: 2 }]);
+        assert.equal(inv.cancel(r.id), true);
+        assert.equal(inv.cancel(r.id), false);
+        assert.equal(inv.available('ink'), 2);`),
       t('unknown skus still report 0 left', `
         const inv = mod.createInventory(${SEED});
         assert.deepStrictEqual(inv.reserve('z', [{ sku: 'cap', qty: 1 }]).problems, ['cap: only 0 left']);`),
@@ -209,13 +225,13 @@ const labLesson = lesson('inventory-hunt', 'Bug Hunt: An Inventory Service', lab
     prompt: 'In the **original** service (the code map at the top of this lesson), with 10 pens and 2 ink pots and nothing held, which call leaves `available("pen")` negative?',
     options: [
       '`reserve("x", [{ sku: "pen", qty: 7 }, { sku: "pen", qty: 7 }])`',
-      '`reserve("x", [{ sku: "pen", qty: 11 }])`',
-      '`reserve("x", [{ sku: "pen", qty: 10 }])`, then `cancel` it',
+      '`reserve("x", [{ sku: "pen", qty: 6 }, { sku: "ink", qty: 3 }])`',
+      '`reserve("x", [{ sku: "pen", qty: 10 }])`, then `confirm` and `cancel` it',
       '`reserve("x", [{ sku: "pen", qty: 2.5 }])`',
     ],
     answer: 0,
     hints: ['Which lines does `reserve` check against the same availability number?'],
-    explanation: 'Each line is checked separately against the same 10 available pens, so two lines of 7 both pass and the hold becomes 14: available is −4. A single line of 11 is rejected, cancelling releases the hold, and `2.5` fails `Number.isInteger`.',
+    explanation: 'Each line is checked separately against the same 10 available pens, so two lines of 7 both pass and the hold becomes 14: available is −4. The pen-and-ink order is rejected as a whole (3 ink exceed the 2 in stock), confirming then cancelling never makes free stock negative (cancel refuses a confirmed order), and `2.5` fails `Number.isInteger`.',
   }),
   stepsEx({
     slug: 'walk-cancel-after-confirm', title: 'What happens if you cancel a confirmed order?', skills: ['code-reading'],
@@ -257,5 +273,6 @@ const labLesson = lesson('inventory-hunt', 'Bug Hunt: An Inventory Service', lab
     explanation: 'A strong review comment names concrete inputs and their observable results. "`restock("pen", "5")` makes stock the string "105"" gets fixed; "should validate input" gets argued about.',
   }),
 ]);
+await finishLesson(labLesson, 'bug-hunt-lab/inventory-hunt', { hunts: labHunts });
 
 export default module_(M, 'Bug Hunt Lab', [labLesson]);

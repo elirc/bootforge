@@ -1,0 +1,414 @@
+{
+  "course": "architecture-decisions",
+  "modules": {
+    "boundaries": [
+      {
+        "id": "architecture-decisions/boundaries/modular-monolith-first",
+        "idea": "Start with a modular monolith; split out a service only for independent scaling, deploy cadence, team ownership or fault isolation.",
+        "why": "Premature microservices are the most expensive architecture mistake in CRUD shops.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/boundaries/choosing-structure"
+        ],
+        "exercises": [
+          "architecture-decisions/boundaries/choosing-structure/structure-advice",
+          "architecture-decisions/boundaries/choosing-structure/network-cost",
+          "architecture-decisions/boundaries/choosing-structure/quiz-default-shape",
+          "architecture-decisions/boundaries/choosing-structure/output-hops",
+          "architecture-decisions/boundaries/choosing-structure/deploy-independence",
+          "architecture-decisions/boundaries/choosing-structure/suggest-boundaries"
+        ],
+        "laterCourses": [
+          "production-architecture/smells",
+          "mock:*"
+        ],
+        "senior": "Names the concrete trigger (team count, deploy contention, a hot path) that would justify the split."
+      },
+      {
+        "id": "architecture-decisions/boundaries/enforced-module-boundaries",
+        "idea": "Module boundaries hold only when enforced: public interfaces, import rules, and each module owning its tables.",
+        "why": "Unenforced boundaries decay into a big ball of mud.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-decisions/boundaries/module-boundaries"
+        ],
+        "exercises": [
+          "architecture-decisions/boundaries/module-boundaries/boundary-violations",
+          "architecture-decisions/boundaries/module-boundaries/ownership-violations",
+          "architecture-decisions/boundaries/module-boundaries/quiz-deep-import",
+          "architecture-decisions/boundaries/module-boundaries/spot-deep-import",
+          "architecture-decisions/boundaries/module-boundaries/instability",
+          "architecture-decisions/boundaries/module-boundaries/module-cycles"
+        ],
+        "laterCourses": [
+          "ship-it-concepts/modules-quality",
+          "read-codebase"
+        ],
+        "senior": "Plans the boundary so it can later become a service without a data migration."
+      },
+      {
+        "id": "architecture-decisions/boundaries/boundaries-follow-teams",
+        "idea": "System boundaries follow team boundaries (Conway's law), so services are designed around the teams that will own them.",
+        "why": "Ownership problems show up as architecture problems.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/boundaries/choosing-structure"
+        ],
+        "exercises": [
+          "architecture-decisions/boundaries/choosing-structure/structure-advice",
+          "architecture-decisions/boundaries/choosing-structure/quiz-default-shape",
+          "architecture-decisions/boundaries/choosing-structure/suggest-boundaries",
+          "architecture-decisions/boundaries/choosing-structure/worked-split-or-not",
+          "architecture-decisions/boundaries/choosing-structure/written-defend-modular",
+          "architecture-decisions/boundaries/choosing-structure/written-senior-first-split"
+        ],
+        "laterCourses": [
+          "design-leveling/tech-leadership"
+        ],
+        "senior": "Proposes the team ownership alongside the service split."
+      }
+    ],
+    "communication": [
+      {
+        "id": "architecture-decisions/communication/sync-only-when-needed-now",
+        "idea": "Keep a call synchronous when the user needs its answer now; make it asynchronous when it can lag or fail independently.",
+        "why": "Sync chains multiply latency and failure probability.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/communication/sync-async"
+        ],
+        "exercises": [
+          "architecture-decisions/communication/sync-async/classify-call",
+          "architecture-decisions/communication/sync-async/path-availability",
+          "architecture-decisions/communication/sync-async/quiz-temporal-coupling",
+          "architecture-decisions/communication/sync-async/spot-async-counted",
+          "architecture-decisions/communication/sync-async/simulate-outage",
+          "architecture-decisions/communication/sync-async/plan-boundaries"
+        ],
+        "laterCourses": [
+          "background-jobs/foundations",
+          "critique-design"
+        ],
+        "senior": "Computes the availability of the sync chain and shows what async buys."
+      },
+      {
+        "id": "architecture-decisions/communication/additive-contract-evolution",
+        "idea": "Evolve contracts additively (expand then contract), with tolerant readers and consumer-driven contract tests.",
+        "why": "Breaking changes between independently deployed services cause outages.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "architecture-decisions/communication/contracts"
+        ],
+        "exercises": [
+          "architecture-decisions/communication/contracts/quiz-tolerant-reader",
+          "architecture-decisions/communication/contracts/classify-changes",
+          "architecture-decisions/communication/contracts/expand-contract-steps",
+          "architecture-decisions/communication/contracts/worked-rename-field",
+          "architecture-decisions/communication/contracts/written-rename-event-field",
+          "architecture-decisions/communication/contracts/quiz-senior-contracts"
+        ],
+        "laterCourses": [
+          "production-architecture/deploy-safety",
+          "api-integrations/mapping-environments"
+        ],
+        "senior": "Adds a deprecation window measured by real consumer traffic."
+      },
+      {
+        "id": "architecture-decisions/communication/async-costs-operations",
+        "idea": "Every asynchronous boundary adds operational work: retries, a DLQ, ordering, idempotency and lag monitoring.",
+        "why": "Async is not free; say what it costs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/communication/sync-async"
+        ],
+        "exercises": [
+          "architecture-decisions/communication/sync-async/classify-call",
+          "architecture-decisions/communication/sync-async/path-availability",
+          "architecture-decisions/communication/sync-async/quiz-temporal-coupling",
+          "architecture-decisions/communication/sync-async/plan-boundaries",
+          "architecture-decisions/communication/sync-async/worked-checkout-boundaries",
+          "architecture-decisions/communication/sync-async/written-why-not-events"
+        ],
+        "laterCourses": [
+          "background-jobs/retries-failures"
+        ],
+        "senior": "Lists the alerts the async path needs."
+      }
+    ],
+    "data-stores": [
+      {
+        "id": "architecture-decisions/data-stores/relational-default",
+        "idea": "A relational database is the default for CRUD domains with relationships and transactions; choose another store for a specific access pattern you can name.",
+        "why": "\"Use Mongo because it scales\" is a down-level answer.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-decisions/data-stores/sql-or-nosql"
+        ],
+        "exercises": [
+          "architecture-decisions/data-stores/sql-or-nosql/store-fit",
+          "architecture-decisions/data-stores/sql-or-nosql/unmet-requirements",
+          "architecture-decisions/data-stores/sql-or-nosql/quiz-relational-default",
+          "architecture-decisions/data-stores/sql-or-nosql/output-embed",
+          "architecture-decisions/data-stores/sql-or-nosql/embed-or-reference",
+          "architecture-decisions/data-stores/sql-or-nosql/minimal-store-set"
+        ],
+        "laterCourses": [
+          "mock:*"
+        ],
+        "senior": "Names the access pattern and the volume at which the default stops working."
+      },
+      {
+        "id": "architecture-decisions/data-stores/partition-key-design",
+        "idea": "A partition key spreads load and keeps each common query on one partition; the sort key serves the range queries.",
+        "why": "Hot partitions and scatter-gather queries come from key choice.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/data-stores/key-design"
+        ],
+        "exercises": [
+          "architecture-decisions/data-stores/key-design/composite-key",
+          "architecture-decisions/data-stores/key-design/serves-query",
+          "architecture-decisions/data-stores/key-design/quiz-pk-cardinality",
+          "architecture-decisions/data-stores/key-design/spot-begins-with",
+          "architecture-decisions/data-stores/key-design/query-items",
+          "architecture-decisions/data-stores/key-design/hot-key-risks"
+        ],
+        "laterCourses": [
+          "production-architecture/fault-isolation",
+          "mock:metering"
+        ],
+        "senior": "Plans for the whale tenant and for resharding later."
+      },
+      {
+        "id": "architecture-decisions/data-stores/each-store-has-a-cost",
+        "idea": "Every extra store (search, cache, analytics) adds sync and operational cost; add one only for a query the primary cannot serve.",
+        "why": "Store sprawl is a common senior-review finding.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/data-stores/sql-or-nosql"
+        ],
+        "exercises": [
+          "architecture-decisions/data-stores/sql-or-nosql/store-fit",
+          "architecture-decisions/data-stores/sql-or-nosql/unmet-requirements",
+          "architecture-decisions/data-stores/sql-or-nosql/quiz-relational-default",
+          "architecture-decisions/data-stores/sql-or-nosql/output-embed",
+          "architecture-decisions/data-stores/sql-or-nosql/embed-or-reference",
+          "architecture-decisions/data-stores/sql-or-nosql/minimal-store-set"
+        ],
+        "laterCourses": [
+          "distributed-data/cdc-derived"
+        ],
+        "senior": "Names how the store is kept in sync and rebuilt."
+      }
+    ],
+    "edges": [
+      {
+        "id": "architecture-decisions/edges/api-style-by-client",
+        "idea": "Use REST for public CRUD, GraphQL or a BFF when clients need varied aggregates, and gRPC between internal services.",
+        "why": "API style questions appear in most full-stack design rounds.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/edges/api-style"
+        ],
+        "exercises": [
+          "architecture-decisions/edges/api-style/cacheability",
+          "architecture-decisions/edges/api-style/query-depth",
+          "architecture-decisions/edges/api-style/quiz-public-api-style",
+          "architecture-decisions/edges/api-style/spot-bff-serial",
+          "architecture-decisions/edges/api-style/bff-compose",
+          "architecture-decisions/edges/api-style/query-cost"
+        ],
+        "laterCourses": [
+          "interview-concepts/http-apis"
+        ],
+        "senior": "Discusses caching and authorization costs of GraphQL specifically."
+      },
+      {
+        "id": "architecture-decisions/edges/render-strategy-per-page",
+        "idea": "Choose SSR, static or client rendering per page from freshness, SEO and interactivity needs.",
+        "why": "The frontend architecture decision in every product.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-decisions/edges/rendering-client-data"
+        ],
+        "exercises": [
+          "architecture-decisions/edges/rendering-client-data/render-strategy",
+          "architecture-decisions/edges/rendering-client-data/quiz-ssg-or-ssr",
+          "architecture-decisions/edges/rendering-client-data/page-plan",
+          "architecture-decisions/edges/rendering-client-data/worked-product-pages",
+          "architecture-decisions/edges/rendering-client-data/written-dashboard-client",
+          "architecture-decisions/edges/rendering-client-data/quiz-senior-rendering"
+        ],
+        "laterCourses": [
+          "react-patterns/react-19-server"
+        ],
+        "senior": "Ties the choice to measured Core Web Vitals and caching at the CDN."
+      },
+      {
+        "id": "architecture-decisions/edges/clients-you-cannot-upgrade",
+        "idea": "Clients you cannot force-upgrade (mobile, partners) need versioned, backward-compatible APIs and a sunset policy.",
+        "why": "Mobile apps live for years.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/edges/gateway-versioning"
+        ],
+        "exercises": [
+          "architecture-decisions/edges/gateway-versioning/route-by-version",
+          "architecture-decisions/edges/gateway-versioning/min-supported-version",
+          "architecture-decisions/edges/gateway-versioning/spot-string-version",
+          "architecture-decisions/edges/gateway-versioning/upgrade-decision",
+          "architecture-decisions/edges/gateway-versioning/sunset-impact",
+          "architecture-decisions/edges/gateway-versioning/worked-raise-min-version"
+        ],
+        "laterCourses": [
+          "production-architecture/deploy-safety"
+        ],
+        "senior": "Measures old-client traffic before removing anything."
+      }
+    ],
+    "judgment": [
+      {
+        "id": "architecture-decisions/judgment/buy-commodity-build-core",
+        "idea": "Buy commodity capabilities (auth, payments, email, search) and build what differentiates; prefer boring technology.",
+        "why": "Build-vs-buy is a senior judgment question.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-decisions/judgment/build-vs-buy"
+        ],
+        "exercises": [
+          "architecture-decisions/judgment/build-vs-buy/tco",
+          "architecture-decisions/judgment/build-vs-buy/breakeven-month",
+          "architecture-decisions/judgment/build-vs-buy/quiz-core-context",
+          "architecture-decisions/judgment/build-vs-buy/output-tco-curve",
+          "architecture-decisions/judgment/build-vs-buy/exit-cost",
+          "architecture-decisions/judgment/build-vs-buy/build-or-buy"
+        ],
+        "laterCourses": [
+          "api-integrations"
+        ],
+        "senior": "Prices the exit cost and the vendor failure mode."
+      },
+      {
+        "id": "architecture-decisions/judgment/unit-economics",
+        "idea": "Express cost as unit economics (per tenant, per request) and find the dominant term before optimizing.",
+        "why": "Cost reviews are now standard follow-ups.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/judgment/cost-models"
+        ],
+        "exercises": [
+          "architecture-decisions/judgment/cost-models/monthly-cost",
+          "architecture-decisions/judgment/cost-models/reserved-count",
+          "architecture-decisions/judgment/cost-models/quiz-egress",
+          "architecture-decisions/judgment/cost-models/spot-allocation-cents",
+          "architecture-decisions/judgment/cost-models/allocate-shared",
+          "architecture-decisions/judgment/cost-models/cost-review"
+        ],
+        "laterCourses": [
+          "production-architecture",
+          "mock:metering"
+        ],
+        "senior": "Connects cost to pricing and margin."
+      },
+      {
+        "id": "architecture-decisions/judgment/reversibility-sets-care",
+        "idea": "Spend decision time in proportion to reversibility: data models and public APIs are one-way doors, most other choices are two-way.",
+        "why": "Over-deliberating reversible choices slows teams.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "architecture-decisions/judgment/build-vs-buy"
+        ],
+        "exercises": [
+          "architecture-decisions/judgment/build-vs-buy/written-run-kafka"
+        ],
+        "laterCourses": [
+          "architecture-decisions/adrs"
+        ],
+        "senior": "Classifies each decision in their design."
+      }
+    ],
+    "adrs": [
+      {
+        "id": "architecture-decisions/adrs/adr-shape",
+        "idea": "An ADR records context, decision, alternatives and consequences; it is short and superseded rather than edited.",
+        "why": "Teams that record decisions stop re-arguing them.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "architecture-decisions/adrs/writing-adrs"
+        ],
+        "exercises": [
+          "architecture-decisions/adrs/writing-adrs/validate-adr-log",
+          "architecture-decisions/adrs/writing-adrs/current-decision",
+          "architecture-decisions/adrs/writing-adrs/quiz-when-adr",
+          "architecture-decisions/adrs/writing-adrs/spot-two-accepted",
+          "architecture-decisions/adrs/writing-adrs/render-adr",
+          "architecture-decisions/adrs/writing-adrs/decisions-in-force"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc"
+        ],
+        "senior": "Writes consequences that include the operational cost."
+      },
+      {
+        "id": "architecture-decisions/adrs/revisit-triggers",
+        "idea": "Every decision states the conditions that would make you revisit it.",
+        "why": "Turns \"we chose X\" into \"we chose X until Y\".",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "architecture-decisions/adrs/defending-decisions"
+        ],
+        "exercises": [
+          "architecture-decisions/adrs/defending-decisions/revisit-due",
+          "architecture-decisions/adrs/defending-decisions/quiz-two-way-door",
+          "architecture-decisions/adrs/defending-decisions/decision-review",
+          "architecture-decisions/adrs/defending-decisions/worked-trigger-fired",
+          "architecture-decisions/adrs/defending-decisions/written-postgres-queue",
+          "architecture-decisions/adrs/defending-decisions/written-was-it-wrong"
+        ],
+        "laterCourses": [
+          "design-leveling/driving"
+        ],
+        "senior": "Sets a metric threshold and an owner for the review."
+      },
+      {
+        "id": "architecture-decisions/adrs/adrs-live-with-code",
+        "idea": "Keep ADRs in the repository next to the code they govern, reviewed like code.",
+        "why": "Wiki ADRs rot unread.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": [
+          "architecture-decisions/adrs/writing-adrs"
+        ],
+        "exercises": [
+          "architecture-decisions/adrs/writing-adrs/quiz-when-adr",
+          "architecture-decisions/adrs/writing-adrs/spot-two-accepted",
+          "architecture-decisions/adrs/writing-adrs/render-adr",
+          "architecture-decisions/adrs/writing-adrs/decisions-in-force",
+          "architecture-decisions/adrs/writing-adrs/worked-adr-pdf-queue",
+          "architecture-decisions/adrs/writing-adrs/written-adr-pdf-queue"
+        ],
+        "laterCourses": [
+          "project:inventory-api/design-doc"
+        ],
+        "senior": "Links each ADR to the metric that would reopen it."
+      }
+    ]
+  }
+}

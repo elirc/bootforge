@@ -1,0 +1,305 @@
+{
+ "course": "sql-data",
+ "generatedAt": "2026-11-14T01:48:12.306Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 324,
+ "mutable": 159,
+ "mutants": 264,
+ "killed": 240,
+ "survived": 24,
+ "exercisesWithSurvivors": 23,
+ "byClass": {
+  "constant-return": {
+   "generated": 31,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 33,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 8,
+   "survived": 3
+  },
+  "mutate-input": {
+   "generated": 1,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 11,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 13,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 65,
+   "survived": 21
+  },
+  "sql-order-direction": {
+   "generated": 65,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 17,
+   "survived": 0
+  },
+  "sql-drop-condition": {
+   "generated": 6,
+   "survived": 0
+  },
+  "off-by-one": {
+   "generated": 13,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "sql-data/queries/grouping/avg-per-customer": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, round(AVG(total_cents), 2) AS avg_order FROM orders GROUP BY customer ORDER BY customer\n+ SELECT customer, round(AVG(total_cents), 2) AS avg_order FROM orders GROUP BY customer\n  `;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/challenge-top-spender": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY total DESC` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer ORDER BY total DESC LIMIT 1\n+ SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer LIMIT 1\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/count-ordered-by-count": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY n DESC, customer ASC` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, COUNT(*) AS n FROM orders GROUP BY customer ORDER BY n DESC, customer ASC\n+ SELECT customer, COUNT(*) AS n FROM orders GROUP BY customer\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/count-per-status": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY status` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT status, COUNT(*) AS n FROM orders GROUP BY status ORDER BY status\n+ SELECT status, COUNT(*) AS n FROM orders GROUP BY status\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/group-by-month": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY month` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT substr(placed_at, 1, 7) AS month, COUNT(*) AS n FROM orders GROUP BY month ORDER BY month\n+ SELECT substr(placed_at, 1, 7) AS month, COUNT(*) AS n FROM orders GROUP BY month\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/group-two-columns": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer, status` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, status, COUNT(*) AS n FROM orders GROUP BY customer, status ORDER BY customer, status\n+ SELECT customer, status, COUNT(*) AS n FROM orders GROUP BY customer, status\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/having-count": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, COUNT(*) AS n FROM orders GROUP BY customer HAVING COUNT(*) >= 3 ORDER BY customer\n+ SELECT customer, COUNT(*) AS n FROM orders GROUP BY customer HAVING COUNT(*) >= 3\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/having-sum": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer HAVING SUM(total_cents) > 10000 ORDER BY customer\n+ SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer HAVING SUM(total_cents) > 10000\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/min-max-per-customer": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, MIN(total_cents) AS smallest, MAX(total_cents) AS largest FROM orders GROUP BY customer ORDER BY customer\n+ SELECT customer, MIN(total_cents) AS smallest, MAX(total_cents) AS largest FROM orders GROUP BY customer\n  `;",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/month-revenue": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY month` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT substr(placed_at, 1, 7) AS month, SUM(total_cents) AS revenue FROM orders GROUP BY month ORDER BY month\n+ SELECT substr(placed_at, 1, 7) AS month, SUM(total_cents) AS revenue FROM orders GROUP BY month\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/param-having-threshold": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer HAVING SUM(total_cents) >= ? ORDER BY customer\n+ SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer HAVING SUM(total_cents) >= ?\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/param-status-counts": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, COUNT(*) AS n FROM orders WHERE status = ? GROUP BY customer ORDER BY customer\n+ SELECT customer, COUNT(*) AS n FROM orders WHERE status = ? GROUP BY customer\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/sum-per-customer": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer ORDER BY customer\n+ SELECT customer, SUM(total_cents) AS total FROM orders GROUP BY customer\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/where-group-having": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, COUNT(*) AS n FROM orders WHERE status <> 'cancelled' GROUP BY customer HAVING COUNT(*) >= 2 ORDER BY customer\n+ SELECT customer, COUNT(*) AS n FROM orders WHERE status <> 'cancelled' GROUP BY customer HAVING COUNT(*) >= 2\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/grouping/where-then-group": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY customer` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT customer, SUM(total_cents) AS shipped_total FROM orders WHERE status = 'shipped' GROUP BY customer ORDER BY customer\n+ SELECT customer, SUM(total_cents) AS shipped_total FROM orders WHERE status = 'shipped' GROUP BY customer\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/joins/challenge-most-commented": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY comment_count DESC, p.id ASC` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT p.title, COUNT(c.id) AS comment_count FROM posts p LEFT JOIN comments c ON c.post_id = p.id GROUP BY p.id ORDER BY comment_count DESC, p.id ASC LIMIT 1\n+ SELECT p.title, COUNT(c.id) AS comment_count FROM posts p LEFT JOIN comments c ON c.post_id = p.id GROUP BY p.id LIMIT 1\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/joins/comments-per-post": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY p.id` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT p.title, COUNT(c.id) AS comment_count FROM posts p LEFT JOIN comments c ON c.post_id = p.id GROUP BY p.id ORDER BY p.id\n+ SELECT p.title, COUNT(c.id) AS comment_count FROM posts p LEFT JOIN comments c ON c.post_id = p.id GROUP BY p.id\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/joins/comments-written-per-user": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY u.id` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT u.name, COUNT(c.id) AS n FROM users u LEFT JOIN comments c ON c.user_id = u.id GROUP BY u.id ORDER BY u.id\n+ SELECT u.name, COUNT(c.id) AS n FROM users u LEFT JOIN comments c ON c.user_id = u.id GROUP BY u.id\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/joins/posts-per-user": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY u.id` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT u.name, COUNT(p.id) AS post_count FROM users u LEFT JOIN posts p ON p.user_id = u.id GROUP BY u.id ORDER BY u.id\n+ SELECT u.name, COUNT(p.id) AS post_count FROM users u LEFT JOIN posts p ON p.user_id = u.id GROUP BY u.id\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/joins/prolific-authors": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY u.name` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT u.name, COUNT(p.id) AS post_count FROM users u JOIN posts p ON p.user_id = u.id GROUP BY u.id HAVING COUNT(p.id) >= 2 ORDER BY u.name\n+ SELECT u.name, COUNT(p.id) AS post_count FROM users u JOIN posts p ON p.user_id = u.id GROUP BY u.id HAVING COUNT(p.id) >= 2\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/joins/published-per-user-on-clause": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY u.id` removed",
+    "line": 2,
+    "diff": "  export const query = `\n- SELECT u.name, COUNT(p.id) AS published_count FROM users u LEFT JOIN posts p ON p.user_id = u.id AND p.published = 1 GROUP BY u.id ORDER BY u.id\n+ SELECT u.name, COUNT(p.id) AS published_count FROM users u LEFT JOIN posts p ON p.user_id = u.id AND p.published = 1 GROUP BY u.id\n  `;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "sql-data/queries/warmup-bridge/sort-by-two-keys": [
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.country < b.country`",
+    "line": 3,
+    "diff": "    return [...users].sort((a, b) => {\n-     if (a.country !== b.country) return a.country < b.country ? -1 : 1;\n+     if (a.country !== b.country) return a.country <= b.country ? -1 : 1;\n      return b.age - a.age;",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ],
+  "sql-data/queries/warmup-bridge/totals-by": [
+   {
+    "class": "compare-flip",
+    "description": "`>` → `>=` in `a.customer > b.customer`",
+    "line": 6,
+    "diff": "      .map(([customer, total]) => ({ customer, total }))\n-     .sort((a, b) => b.total - a.total || (a.customer < b.customer ? -1 : a.customer > b.customer ? 1 : 0));\n+     .sort((a, b) => b.total - a.total || (a.customer < b.customer ? -1 : a.customer >= b.customer ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   },
+   {
+    "class": "compare-flip",
+    "description": "`<` → `<=` in `a.customer < b.customer`",
+    "line": 6,
+    "diff": "      .map(([customer, total]) => ({ customer, total }))\n-     .sort((a, b) => b.total - a.total || (a.customer < b.customer ? -1 : a.customer > b.customer ? 1 : 0));\n+     .sort((a, b) => b.total - a.total || (a.customer <= b.customer ? -1 : a.customer > b.customer ? 1 : 0));\n  }",
+    "maybeEquivalent": true,
+    "equivalentHint": "Inside a sort comparator: only differs when two items tie. Equivalent if ties never occur or order among ties is unspecified."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 132
+}

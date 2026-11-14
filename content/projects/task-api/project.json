@@ -1,68 +1,87 @@
 {
   "id": "task-api",
   "title": "Task tracker API",
-  "summary": "Build a REST API for a task tracker in your own editor: Express, SQLite, validation, safe concurrent edits, pagination, sign-in and tests.",
+  "summary": "Build a REST API for a task tracker in your own editor: Express, SQLite, validation, safe concurrent edits, pagination, sign-in, tests, and projects with a manual task order.",
   "prerequisites": ["express-api", "sql-data", "http-rest"],
+  "unlockAfter": ["express-api", "sql-data"],
   "steps": [
     {
       "id": "health",
       "title": "App factory and a health route",
       "xp": 40,
-      "lessons": ["/lesson/express-api/handlers/handler-basics", "/lesson/testing-quality/testable-design/injected-dependencies"]
+      "lessons": ["/lesson/express-api/handlers/handler-basics", "/lesson/testing-quality/testable-design/injected-dependencies"],
+      "keyIdeas": ["express-api/handlers/handler-is-a-function", "testing-quality/testable-design/inject-time-and-randomness", "testing-quality/testable-design/pure-core-thin-shell"]
     },
     {
       "id": "schema",
       "title": "Schema and migrations",
       "xp": 60,
-      "lessons": ["/lesson/project-task-api/persistence/schema", "/lesson/sql-data/mutations-and-modeling/constraints-and-integrity", "/lesson/data-access/transactions-lifecycle/migrations-seeding"]
+      "lessons": ["/lesson/project-task-api/persistence/schema", "/lesson/sql-data/mutations-and-modeling/constraints-and-integrity", "/lesson/data-access/transactions-lifecycle/migrations-seeding"],
+      "keyIdeas": ["project-task-api/persistence/invariants-as-constraints", "data-access/transactions-lifecycle/migrations-append-only", "sql-data/mutations-and-modeling/constraints-guard-integrity"]
     },
     {
       "id": "create-read",
       "title": "Create and read tasks",
       "xp": 60,
-      "lessons": ["/lesson/project-task-api/domain-model/task-model", "/lesson/project-task-api/persistence/repository", "/lesson/project-task-api/handlers/create-read"]
+      "lessons": ["/lesson/project-task-api/domain-model/task-model", "/lesson/project-task-api/persistence/repository", "/lesson/project-task-api/handlers/create-read"],
+      "keyIdeas": ["data-access/repositories/repository-hides-sql", "project-task-api/persistence/repository-bound-params", "project-task-api/handlers/house-status-codes", "fullstack-crud/data-layer/repository-boundary"]
     },
     {
       "id": "validation",
       "title": "Validation and one error format",
       "xp": 70,
-      "lessons": ["/lesson/project-task-api/domain-model/validation", "/lesson/project-task-api/handlers/routing-errors", "/lesson/api-design/error-contracts/error-envelopes"]
+      "lessons": ["/lesson/project-task-api/domain-model/validation", "/lesson/project-task-api/handlers/routing-errors", "/lesson/api-design/error-contracts/error-envelopes"],
+      "keyIdeas": ["project-task-api/domain-model/validate-once-all-errors", "project-task-api/handlers/one-error-middleware", "auth-flows/untrusted-input/allowlist-at-boundary", "crud-updates/field-control/explicit-field-masks", "fullstack-crud/integration/validate-at-the-edge", "fullstack-crud/integration/service-layer"]
     },
     {
       "id": "update",
       "title": "PATCH and optimistic concurrency",
       "xp": 70,
-      "lessons": ["/lesson/project-task-api/domain-model/status-rules", "/lesson/crud-updates/patch-semantics/absent-null-value", "/lesson/project-task-api/handlers/update-delete"]
+      "lessons": ["/lesson/project-task-api/domain-model/status-rules", "/lesson/crud-updates/patch-semantics/absent-null-value", "/lesson/project-task-api/handlers/update-delete"],
+      "keyIdeas": ["crud-updates/patch-semantics/absent-null-value", "crud-updates/patch-semantics/validate-patch-keys", "project-task-api/handlers/version-guarded-update", "project-task-api/domain-model/status-as-state-machine", "fullstack-crud/data-layer/transactions-and-versions", "fullstack-crud/api-patterns/etags-and-idempotency-keys"]
     },
     {
       "id": "delete",
       "title": "Delete, soft delete and restore",
       "xp": 60,
-      "lessons": ["/lesson/data-access/transactions-lifecycle/soft-deletes-scopes", "/lesson/project-task-api/handlers/update-delete"]
+      "lessons": ["/lesson/data-access/transactions-lifecycle/soft-deletes-scopes", "/lesson/project-task-api/handlers/update-delete"],
+      "keyIdeas": ["data-access/transactions-lifecycle/soft-delete-needs-scopes", "read-node/crud-ops/soft-delete-reads", "sql-data/mutations-and-modeling/scoped-writes"]
     },
     {
       "id": "list",
       "title": "List with filters, sorting and cursor pages",
       "xp": 80,
-      "lessons": ["/lesson/project-task-api/lists-tests/list-queries", "/lesson/api-design/pagination-filtering/cursor-pagination", "/lesson/api-design/pagination-filtering/sorting-filtering"]
+      "lessons": ["/lesson/project-task-api/lists-tests/list-queries", "/lesson/api-design/pagination-filtering/cursor-pagination", "/lesson/api-design/pagination-filtering/sorting-filtering"],
+      "keyIdeas": ["project-task-api/lists-tests/list-contract", "read-js/crud-logic/filter-then-sort-then-page", "auth-flows/web-attacks/params-for-values-allowlist-identifiers", "fullstack-crud/api-patterns/cursor-over-offset", "fullstack-crud/api-patterns/allowlist-sort-filter"]
     },
     {
       "id": "auth",
       "title": "Sign-in, sessions and ownership",
       "xp": 80,
-      "lessons": ["/lesson/project-task-api/auth-ownership/authentication", "/lesson/project-task-api/auth-ownership/ownership", "/lesson/auth-flows/password-storage/scrypt-basics", "/lesson/auth-flows/sessions-cookies/session-store"]
+      "lessons": ["/lesson/project-task-api/auth-ownership/authentication", "/lesson/project-task-api/auth-ownership/ownership", "/lesson/auth-flows/password-storage/scrypt-basics", "/lesson/auth-flows/sessions-cookies/session-store"],
+      "keyIdeas": ["auth-flows/password-storage/slow-salted-kdf", "auth-flows/sessions-cookies/rotate-and-hash-session-ids", "auth-flows/authorization/scope-queries-by-owner", "auth-flows/authorization/not-yours-is-404", "project-task-api/auth-ownership/authn-once-in-middleware", "fullstack-crud/api-patterns/password-and-token-basics", "fullstack-crud/data-layer/owner-scoped-sql"]
     },
     {
       "id": "tests",
       "title": "Write the tests",
       "xp": 80,
-      "lessons": ["/lesson/project-task-api/lists-tests/api-tests", "/lesson/testing-quality/test-design/arrange-act-assert", "/lesson/testing-quality/test-design/boundaries"]
+      "lessons": ["/lesson/project-task-api/lists-tests/api-tests", "/lesson/testing-quality/test-design/arrange-act-assert", "/lesson/testing-quality/test-design/boundaries"],
+      "keyIdeas": ["project-task-api/lists-tests/test-over-http-fresh-db", "debugging-craft/debugging-loop/repro-becomes-test", "data-access/repositories/test-against-real-sqlite", "engineering-practice/practice/tests-that-catch-defects"]
     },
     {
       "id": "readme",
       "title": "Document it",
       "xp": 40,
-      "lessons": ["/lesson/api-design/error-contracts/choosing-status-codes", "/lesson/node-tooling/scripts-config/npm-scripts"]
+      "lessons": ["/lesson/api-design/error-contracts/choosing-status-codes", "/lesson/node-core/workbench/npm-and-scripts"],
+      "keyIdeas": ["project-task-api/handlers/house-status-codes", "design-leveling/project-deep-dive/architecture-story-shape", "api-design/resource-modeling/query-params-are-contracts", "express-api/handlers/crud-outcome-statuses"]
+    },
+    {
+      "id": "projects-ordering",
+      "title": "Projects and ordered tasks",
+      "xp": 80,
+      "lessons": ["/lesson/crud-relations/parent-child/scoped-children", "/lesson/crud-relations/parent-child/delete-policies", "/lesson/crud-relations/ordering/rank-keys", "/lesson/fullstack-crud/data-layer/migrations-thinking", "/lesson/project-task-api/lists-tests/projects-ordering"],
+      "skills": ["schema-design", "authorization", "data-integrity", "consistency"],
+      "keyIdeas": ["crud-relations/parent-child/scope-through-parent", "crud-relations/parent-child/delete-policy-per-relation", "crud-relations/ordering/fractional-rank-keys", "crud-relations/ordering/move-relative-to-neighbours", "crud-relations/ordering/gapped-positions", "crud-relations/hierarchies/bounded-ordered-trees", "auth-flows/authorization/not-yours-is-404", "data-access/transactions-lifecycle/migrations-append-only", "fullstack-crud/data-layer/versioned-migrations"]
     }
   ]
 }

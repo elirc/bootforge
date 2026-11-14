@@ -1,0 +1,38 @@
+{
+ "course": "regex-text",
+ "generatedAt": "2026-11-14T15:16:48.076Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 59,
+ "mutable": 23,
+ "mutants": 51,
+ "killed": 51,
+ "survived": 0,
+ "exercisesWithSurvivors": 0,
+ "byClass": {
+  "constant-return": {
+   "generated": 22,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 23,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 2,
+   "survived": 0
+  },
+  "early-return-first": {
+   "generated": 3,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 1,
+   "survived": 0
+  }
+ },
+ "survivors": {},
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 31
+}

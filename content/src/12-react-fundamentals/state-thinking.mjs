@@ -1,4 +1,5 @@
 import { lesson, quiz, fnEx, variants, code } from '../_lib.mjs';
+import { immutEx } from './_react.mjs';
 
 export default lesson(
   'state-thinking',
@@ -35,9 +36,9 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-what-is-state',
       prompt: 'A todo app stores: the todos array, the filter choice, AND a `remainingCount` number it updates on every change. What is wrong?',
       options: [
-        'remainingCount can be derived from todos, so compute it at render instead of storing it',
-        'The filter choice should also be derived',
-        'Nothing: counts kept in state are required for performance, since recounting on every render is slow',
+        'remainingCount is derivable from todos; compute it during render',
+        'The filter choice should be derived too, from whichever todos are visible',
+        'Nothing: storing counts is needed for speed, since recounting each render is slow',
         'Todos should be stored as a string for efficiency',
       ],
       answer: 0,
@@ -63,8 +64,8 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       options: [
         'The copy is taken once, so later updates to the user prop never reach it',
         'Props are too slow to read on every render',
-        'It crashes — props cannot be read inside components',
-        'It is fine: useState re-reads its initial value whenever the prop changes, so the copy stays in sync',
+        'It crashes, because a component cannot read the same value from props and state',
+        'It is fine: useState re-reads its initial value whenever the prop changes',
       ],
       answer: 0,
       explanation:
@@ -104,22 +105,6 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           why: 'The cart badge, the checkout button, the "free shipping at $50" banner — all read this one derivation. None of them stores a total; the items array is the only truth.',
         },
         {
-          slug: 'cart-count',
-          fn: 'cartCount',
-          desc: 'takes cart items `{ cents, qty }` and returns the total number of units (sum of qty).',
-          cases: [
-            { args: [[{ cents: 500, qty: 2 }, { cents: 100, qty: 3 }]], expect: 5 },
-            { args: [[]], expect: 0 },
-          ],
-          sol: code`
-            export function cartCount(items) {
-              return items.reduce((sum, item) => sum + item.qty, 0);
-            }
-          `,
-          hint: 'reduce with a 0 seed — or a loop.',
-          why: 'Same source array, different fold. When one array can answer five questions, the design is right; when five stored numbers try to stay in step with one array, it is not.',
-        },
-        {
           slug: 'remaining-todos',
           fn: 'remainingCount',
           desc: 'takes todos `{ text, done }` and returns how many are not done.',
@@ -157,7 +142,8 @@ This lesson is pure derivation practice: given state, compute view data. No elem
         {
           slug: 'filtered-todos',
           fn: 'visibleTodos',
-          desc: "takes `(todos, filter)` where filter is `'all'`, `'active'`, or `'completed'`, returning the todos that filter shows (active = not done). Return a new array; `'all'` may return a copy or the same shape.",
+          immut: true,
+          desc: "takes `(todos, filter)` where filter is `'all'`, `'active'`, or `'completed'`, returning the todos that filter shows (active = not done). Always return a new array (for `'all'` too) and leave the input untouched.",
           cases: [
             {
               args: [[{ text: 'a', done: false }, { text: 'b', done: true }], 'active'],
@@ -181,22 +167,6 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           `,
           hint: 'Branch on the filter string; two filters and a copy.',
           why: 'THE two-piece state design: the full todos array plus a tiny filter string. The visible list is derived by combining them — storing a separate visibleTodos array would desynchronize on the very first toggle.',
-        },
-        {
-          slug: 'full-name',
-          fn: 'fullName',
-          desc: "takes a user `{ first, last }` and returns `first + ' ' + last`, trimmed — so a missing (empty-string) last name doesn't leave a trailing space.",
-          cases: [
-            { args: [{ first: 'Ada', last: 'Lovelace' }], expect: 'Ada Lovelace' },
-            { args: [{ first: 'Cher', last: '' }], expect: 'Cher' },
-          ],
-          sol: code`
-            export function fullName(user) {
-              return (user.first + ' ' + user.last).trim();
-            }
-          `,
-          hint: 'Concatenate then trim.',
-          why: 'The textbook derived field. Apps that STORE fullName alongside first/last inevitably ship the bug where renaming updates two of the three. Derive it and the bug is unrepresentable.',
         },
         {
           slug: 'selected-item',
@@ -272,40 +242,6 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           why: 'State: the query string the user typed. Derived: the matches. Type a character → state changes → the same derivation reruns on new input. The search "feature" is one stored string and one pure function.',
         },
         {
-          slug: 'next-id',
-          fn: 'nextId',
-          desc: 'takes items `{ id }` and returns the next id: one more than the current maximum, or 1 for an empty array. (Derive it — don\'t store a counter that can drift from the list.)',
-          cases: [
-            { args: [[{ id: 3 }, { id: 7 }, { id: 2 }]], expect: 8 },
-            { args: [[]], expect: 1 },
-          ],
-          sol: code`
-            export function nextId(items) {
-              if (items.length === 0) return 1;
-              return Math.max(...items.map((i) => i.id)) + 1;
-            }
-          `,
-          hint: 'Math.max over the mapped ids, plus one; special-case empty.',
-          why: 'Even id generation can be a derivation in client-side state: max + 1 cannot collide with existing items and cannot drift the way a separately stored counter can. (Server data uses real database ids — this is for local-only lists.)',
-        },
-        {
-          slug: 'all-done',
-          fn: 'allDone',
-          desc: 'takes todos `{ done }` and returns whether every todo is done. Empty list → `true` (that is what `every` returns, and it reads correctly: nothing is left undone).',
-          cases: [
-            { args: [[{ done: true }, { done: true }]], expect: true },
-            { args: [[{ done: true }, { done: false }]], expect: false },
-            { args: [[]], expect: true },
-          ],
-          sol: code`
-            export function allDone(todos) {
-              return todos.every((t) => t.done);
-            }
-          `,
-          hint: 'Array.prototype.every.',
-          why: 'Drives the "toggle all" checkbox state. The empty-list-is-true convention (vacuous truth) matches both `every`\'s semantics and the UI intuition — with no todos, there is nothing outstanding.',
-        },
-        {
           slug: 'is-dirty',
           fn: 'isDirty',
           desc: 'takes `(draft, saved)` — two flat objects — and returns whether any value differs (compare with JSON.stringify for this exercise; both objects have the same keys in the same order).',
@@ -377,43 +313,9 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           why: 'A timer stores ONE number (elapsed seconds); the pretty string is derived at render. Storing the formatted string would mean re-parsing it to add a second — raw data in state, formatting at the edge, always.',
         },
         {
-          slug: 'unread-count',
-          fn: 'unreadBadge',
-          desc: "takes messages `{ read }` and returns the badge string: `''` (empty) when everything is read, the count as a string up to 99, or `'99+'` beyond: `unreadBadge([{read:false}])` → `'1'`.",
-          cases: [
-            { args: [[{ read: true }, { read: true }]], expect: '' },
-            { args: [[{ read: false }, { read: true }, { read: false }]], expect: '2' },
-          ],
-          sol: code`
-            export function unreadBadge(messages) {
-              const n = messages.filter((m) => !m.read).length;
-              if (n === 0) return '';
-              return n > 99 ? '99+' : String(n);
-            }
-          `,
-          hint: 'Count first, then map the count to its display form.',
-          why: 'Two derivation layers: a count from the data, then a display policy (hide zero, cap at 99+) from the count. Both recompute from messages — mark-all-as-read updates the badge with no badge-specific code.',
-        },
-        {
-          slug: 'progress-label',
-          fn: 'progressLabel',
-          desc: "takes todos `{ done }` and returns `'<completed> of <total> done'`, e.g. `'2 of 5 done'` (works for empty: `'0 of 0 done'`).",
-          cases: [
-            { args: [[{ done: true }, { done: false }, { done: true }]], expect: '2 of 3 done' },
-            { args: [[]], expect: '0 of 0 done' },
-          ],
-          sol: code`
-            export function progressLabel(todos) {
-              const completed = todos.filter((t) => t.done).length;
-              return completed + ' of ' + todos.length + ' done';
-            }
-          `,
-          hint: 'Count the done ones; the total is just length.',
-          why: 'Both numbers in the label derive from one array, so they can never contradict each other — unlike the apps where the header says 2/5 and the list shows 3 items because someone cached a count.',
-        },
-        {
           slug: 'visible-sorted',
           fn: 'visibleSorted',
+          immut: true,
           desc: "a two-step derivation: takes `(items, query, sortBy)` with items `{ id, name, cents }`; filters by case-insensitive name match, then sorts the result by `sortBy` — `'name'` (ascending, use < comparison) or `'cents'` (ascending). Does not mutate the input.",
           cases: [
             {
@@ -441,7 +343,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
         },
       ],
       (p) =>
-        fnEx({
+        (p.immut ? immutEx : fnEx)({
           slug: p.slug,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}`,
@@ -493,6 +395,20 @@ Export \`deriveView(state)\` returning everything the UI needs, all derived:
         {
           args: [{ todos: [], filter: 'all' }],
           expect: { visible: [], remaining: 0, allDone: true, summary: '0 left', emptyMessage: 'Add your first todo' },
+        },
+        {
+          args: [{ todos: [{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: false }], filter: 'all' }],
+          expect: {
+            visible: [{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: false }],
+            remaining: 1,
+            allDone: false,
+            summary: '1 left',
+            emptyMessage: null,
+          },
+        },
+        {
+          args: [{ todos: [{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: false }], filter: 'completed' }],
+          expect: { visible: [{ id: 1, text: 'a', done: true }], remaining: 1, allDone: false, summary: '1 left', emptyMessage: null },
         },
       ],
       difficulty: 3,

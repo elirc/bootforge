@@ -1,0 +1,48 @@
+{
+  "readme": "**Projects (wave 15, pj2).** task-api has 11 steps: step 8 now also checks session rotation (a sign-in ends the session of any Bearer token the request carries; a signed-out token stays dead), and the new step 11 \"Projects and ordered tasks\" adds `/projects` and `/projects/:id/tasks` scoped through the parent and owner, a `restrict` delete policy with an impact preview (`GET /projects/:id?dryRun=delete`, 409 `project_not_empty`), and a manual order with fractional rank keys and \"move after X\" requests (checked with concurrent moves and 60 moves into one gap). ship-it has 11 steps: the new step 11 \"Rename a column with expand, backfill, contract\" is a seeded git scenario where the learner tags two releases; the check runs the old release's tests against the new release's schema, interrupts and re-runs the backfill, and reads every row with the contract release. Every step of task-api, task-web and ship-it carries `keyIdeas` and opens with a three-line \"Before you start\" recall list linking the owner lessons.",
+  "projectIdeas": {
+    "mapped": {
+      "task-web/contract/typed-contract-parsed": "read-ts/typed-apps/client-trusts-response (already on task-web step 1, so it appears once)",
+      "task-web/forms/submit-once-retry-safely": "forms-ux/submission-wizards/submission-states (task-web step 3)"
+    },
+    "notUsedByAnyStep": [
+      "task-web/contract/cents-and-intl",
+      "task-web/ui-state/reducer-of-events",
+      "task-web/offline-sync/outbox-and-three-way-merge"
+    ],
+    "note": "task-api and ship-it have no project-only ideas in key-ideas-b.json. The three task-web ideas above come from archived course 50 (project-expenses) and no task-web check exercises them; they are left out."
+  },
+  "addedIdeas": {
+    "note": "Ideas added beyond rv-reinforce-b's reinforces lists, each exercised by the step's checks; all ids exist in content/key-ideas/_seed. They bring every recall list to three lines.",
+    "task-api": {
+      "health": ["express-api/handlers/handler-is-a-function", "testing-quality/testable-design/inject-time-and-randomness", "testing-quality/testable-design/pure-core-thin-shell"],
+      "schema": ["sql-data/mutations-and-modeling/constraints-guard-integrity"],
+      "delete": ["sql-data/mutations-and-modeling/scoped-writes"],
+      "readme": ["api-design/resource-modeling/query-params-are-contracts", "express-api/handlers/crud-outcome-statuses"],
+      "projects-ordering": ["crud-relations/parent-child/scope-through-parent", "crud-relations/parent-child/delete-policy-per-relation", "crud-relations/ordering/fractional-rank-keys", "crud-relations/ordering/move-relative-to-neighbours", "crud-relations/ordering/gapped-positions", "crud-relations/hierarchies/bounded-ordered-trees", "auth-flows/authorization/not-yours-is-404", "data-access/transactions-lifecycle/migrations-append-only", "fullstack-crud/data-layer/versioned-migrations"]
+    },
+    "task-web": {
+      "states": ["react-state/effects-and-data/fetch-status-and-races"],
+      "toggle": ["fullstack-crud/integration/optimistic-then-reconcile"],
+      "delete": ["react-state/state-mechanics/immutable-state-updates", "http-rest/http/status-by-scenario"],
+      "auth": ["dom-browser/storage/no-tokens-in-storage"],
+      "tests": ["testing-quality/testable-design/fakes-over-mocks", "testing-quality/test-design/arrange-act-assert"],
+      "readme": ["dom-browser/storage/no-tokens-in-storage", "fullstack-crud/integration/optimistic-then-reconcile", "crud-lists/row-edits/undo-over-confirm"]
+    },
+    "ship-it": {
+      "commit-hygiene": ["node-core/workbench/dev-loop"],
+      "merge-conflict": ["node-core/workbench/git-snapshots-pointers", "ship-it-concepts/git-model/snapshots-and-refs"],
+      "rebase-fixup": ["ship-it-concepts/git-model/focused-commits", "ship-it-concepts/git-model/snapshots-and-refs"],
+      "reflog-rescue": ["node-core/workbench/git-snapshots-pointers"],
+      "bisect": ["ship-it-concepts/git-model/snapshots-and-refs"],
+      "release": ["ship-it-concepts/git-model/snapshots-and-refs"],
+      "zero-downtime-migration": ["production-architecture/deploy-safety/mixed-version-window", "production-architecture/deploy-safety/expand-migrate-contract", "system-design-crud/schema-evolution/batched-resumable-backfills", "system-design-crud/schema-evolution/expand-contract", "data-access/transactions-lifecycle/migrations-append-only", "engineering-practice/practice/recoverable-migrations"]
+    }
+  },
+  "linksForC14": {
+    "note": "ship-it links into courses 43-45 (git-workflow, node-tooling, deployment-ops), left for c14 to re-point at ship-it-concepts lessons. c14 owns the `lessons` arrays of ship-it/project.json; the step-doc links (\"Before you start\" lines and \"If you are stuck\" lists in steps/01-10) are in files pj2 owns, so c14 should either edit them or send pj2's successor the new lesson ids. The recall lines can be regenerated: they follow the first three keyIdeas of each step and the idea's first live lesson.",
+    "projectJsonLessons": ["/lesson/deployment-ops/ci-pipelines/pipeline-dag", "/lesson/deployment-ops/ci-pipelines/pipeline-practices", "/lesson/deployment-ops/config-environments/artifacts-promotion", "/lesson/deployment-ops/config-environments/twelve-factor-config", "/lesson/deployment-ops/containers/dockerfile-layers", "/lesson/deployment-ops/containers/images-runtime", "/lesson/deployment-ops/flags-ops/logs-incidents", "/lesson/deployment-ops/health-deploys/health-checks", "/lesson/git-workflow/branches-refs/refs-head", "/lesson/git-workflow/branches-refs/revisions-reset", "/lesson/git-workflow/collaboration/bisect", "/lesson/git-workflow/collaboration/commit-messages", "/lesson/git-workflow/commits-snapshots/snapshots-index", "/lesson/git-workflow/merging/line-merges", "/lesson/git-workflow/merging/merge-base-ff", "/lesson/git-workflow/rewriting-history/interactive-rebase", "/lesson/git-workflow/rewriting-history/rebase-replay", "/lesson/node-tooling/dependencies/lockfiles", "/lesson/node-tooling/packages/package-json", "/lesson/node-tooling/packages/semver", "/lesson/node-tooling/scripts-config/env-config", "/lesson/node-tooling/scripts-config/npm-scripts"],
+    "stepDocs": ["ship-it/steps/01-commit-hygiene.md", "02-merge-conflict.md", "03-rebase-fixup.md", "04-reflog-rescue.md", "05-bisect.md", "06-package-config.md", "07-ops-endpoints.md", "08-dockerfile.md", "09-ci-workflow.md", "10-release.md"],
+    "stepIds": "Keep zero-downtime-migration (step 11). Step 11's lessons and recall links point at live courses only (production-architecture, system-design-crud, engineering-practice)."
+  }
+}

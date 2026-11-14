@@ -1,4 +1,5 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, writtenEx, code } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
 
 // ---------- Lesson: systems-view (Wave 5) ----------
 // Arrays and objects as the building blocks of databases and services:
@@ -60,9 +61,9 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
       skills: [SD, 'data-transformation'],
       prompt: 'A users table grows from 1,000 rows to 10,000,000. How does the work of `users.find((u) => u.id === id)` compare with `byId[id]` on a prebuilt index?',
       options: [
-        'Both get about 10,000× slower',
-        'The scan does about 10,000× more work; the index lookup costs roughly the same',
-        'The index gets slower and the scan stays the same',
+        'Both get about 10,000× slower, because both have to read the whole table',
+        'The scan does about 10,000× more work; the lookup stays cheap',
+        'The index lookup slows down as the index grows, while the scan stays the same',
         'Both stay the same because JavaScript is fast',
       ],
       answer: 1,
@@ -71,86 +72,19 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
       hints: ['How many rows might find have to check?'],
     }),
     quiz({
-      slug: 'quiz-denormalize-tradeoff',
-      skills: [SD, 'consistency'],
-      prompt: 'A blog copies `authorName` into every post document so the feed loads without a join. What is the main cost?',
-      options: [
-        'Posts can no longer be sorted',
-        'When an author renames themselves, every copied post must be updated, or the feed shows the stale old name',
-        'Reads become slower',
-        'Nothing, denormalization is free',
-      ],
-      answer: 1,
-      explanation:
-        'Denormalizing trades write work and staleness risk for faster reads. The read is one lookup, but the same fact now lives in many places. Every change must fan out to all the copies, and until it does, readers see old data. This is the flattened `orderLines` idea from the transformations lesson, viewed as a design decision.',
-      hints: ['How many places hold the author name after the copy?'],
-    }),
-    quiz({
       slug: 'quiz-offset-drift',
       skills: [SD, 'pagination'],
       prompt: 'A client fetches page 1 (rows 0–2) of a newest-first list. Before it fetches page 2 (rows 3–5), a new row is inserted at the top. What does the client see?',
       options: [
-        'Exactly the right rows',
-        'The last row of page 1 shows up again as the first row of page 2, a duplicate',
-        'Page 2 is empty',
-        'An error from the server',
+        'Exactly the right rows, because the offset is fixed',
+        'A duplicate: page 1\'s last row repeats',
+        'One row is skipped and never shown on either page',
+        'An error from the server, because the page changed',
       ],
       answer: 1,
       explanation:
         'The insert shifted everything down by one, so offset 3 now points to the row that used to be at offset 2. Merging pages therefore needs deduplication by id, as in `dedupeById`. Even better is *keyset* pagination ("rows after id X"), which does not drift when rows are inserted.',
       hints: ['After the insert, which row sits at position 3?'],
-    }),
-    quiz({
-      slug: 'quiz-secondary-index-shape',
-      skills: [SD, 'data-transformation'],
-      prompt: 'Which structure is right for an index on `status`, where many orders share the same status?',
-      options: [
-        '`{ open: order }`, one order per status, like indexById',
-        '`{ open: ["o1", "o4"], done: ["o2"] }`, an array of ids per status, like groupBy',
-        'An array sorted by status',
-        'A single string of all statuses',
-      ],
-      answer: 1,
-      explanation:
-        'A non-unique field needs a bucket per value, which is `groupBy`. The indexById shape would keep only one order per status and silently lose the rest. Holding ids instead of whole orders keeps each order stored in one place, so updates never leave an index pointing at an outdated copy.',
-      hints: ['What happens to the second "open" order in the first option?'],
-    }),
-    outputEx({
-      slug: 'output-unique-index-collision',
-      skills: [SD, 'data-transformation'],
-      prompt: 'An import file accidentally contains a duplicate id. Predict the output.',
-      code: code`
-        const rows = [
-          { id: 'a', v: 1 },
-          { id: 'b', v: 2 },
-          { id: 'a', v: 3 },
-        ];
-        const byId = {};
-        for (const r of rows) byId[r.id] = r;
-        console.log(rows.length);
-        console.log(Object.keys(byId).length);
-        console.log(byId.a.v);
-      `,
-      explanation:
-        'Three rows go in but only two keys come out. The second `a` overwrote the first, so `byId.a.v` is 3. A database with a unique constraint would *reject* the duplicate instead. A plain object loop silently keeps the last one, so an import pipeline should detect duplicates explicitly.',
-      hints: ['Writing to the same key twice keeps which value?'],
-    }),
-    outputEx({
-      slug: 'output-shallow-snapshot',
-      skills: [SD, 'immutability'],
-      prompt: 'A post stores a denormalized copy of its author. Predict the output.',
-      code: code`
-        const user = { id: 1, name: 'Ada', address: { city: 'Paris' } };
-        const post = { id: 9, author: { ...user } };
-        user.name = 'Ada L.';
-        user.address.city = 'Lyon';
-        console.log(post.author.name);
-        console.log(post.author.address.city);
-        console.log(post.author.address === user.address);
-      `,
-      explanation:
-        'The spread copies the top level, so `name` was copied as a value and stays `Ada`. `address` is an object, and only its **reference** was copied, so the city change shows through. The copy is half a snapshot and half a live link. From the destructuring-and-spread lesson: spreads are shallow. A real denormalized copy must deep-copy, or store only primitive fields.',
-      hints: ['Spread copies one level deep.', 'Which property holds an object?'],
     }),
     outputEx({
       slug: 'output-page-merge',
@@ -175,34 +109,7 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
         'The naive concat shows row 5 twice, because the insert pushed it from the end of page 1 onto the start of page 2. The seen-object filter is `dedupeById` and keeps the first occurrence, so the UI shows each row once. Infinite-scroll feeds that skip this step show duplicate cards.',
       hints: ['Which id is on both pages?'],
     }),
-    fnEx({
-      slug: 'unique-index-first-wins',
-      skills: [SD, 'data-transformation'],
-      title: 'Primary index with a unique rule',
-      prompt:
-        "In the lookup-tables lesson `indexBy(records, key)` let later duplicates overwrite earlier ones. A database's unique index keeps the row that was inserted first and rejects the rest. Export `uniqueIndex(rows, key)`, which returns an object mapping `row[key]` to the row and keeps the **first** row for each key.",
-      fn: 'uniqueIndex',
-      starter: 'export function uniqueIndex(rows, key) {\n  // your code here\n}\n',
-      solution: code`
-        export function uniqueIndex(rows, key) {
-          const index = {};
-          for (const row of rows) {
-            if (!Object.hasOwn(index, row[key])) index[row[key]] = row;
-          }
-          return index;
-        }
-      `,
-      cases: [
-        { args: [[{ id: 'a', v: 1 }, { id: 'b', v: 2 }], 'id'], expect: { a: { id: 'a', v: 1 }, b: { id: 'b', v: 2 } } },
-        { args: [[{ email: 'x@y', n: 1 }, { email: 'x@y', n: 2 }], 'email'], expect: { 'x@y': { email: 'x@y', n: 1 } } },
-        { args: [[{ k: 0, n: 1 }, { k: 0, n: 2 }], 'k'], expect: { 0: { k: 0, n: 1 } } },
-        { args: [[], 'id'], expect: {} },
-      ],
-      hints: ['Only write when the key is not in the index yet.', 'Use Object.hasOwn, not a truthiness check, because a key value can be 0.'],
-      explanation:
-        'Writing only when the key is absent turns last-wins into first-wins, matching how a unique constraint keeps the original row. `Object.hasOwn` is the right presence test. A truthiness check would also work here because stored rows are objects, but `hasOwn` states the intent and survives if the stored values ever change.',
-    }),
-    fnEx({
+    pureFnEx({
       slug: 'secondary-index-ids',
       skills: [SD, 'data-transformation'],
       title: 'Secondary index of ids',
@@ -230,54 +137,7 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
       explanation:
         'Each bucket lists keys, not copies, so each record still lives in one place. Updating a user never leaves a stale copy inside the index. The cost is a second lookup to fetch the rows, which is the tradeoff databases make, and which the next exercise implements.',
     }),
-    fnEx({
-      slug: 'batch-get',
-      skills: [SD, 'data-transformation'],
-      title: 'Batch get by ids',
-      prompt:
-        'Key-value stores offer a "multi-get": give it many keys and get many rows back in one round trip. Export `batchGet(byId, ids)`, which returns the rows for `ids` **in the order of `ids`** and skips ids that are not in the index.',
-      fn: 'batchGet',
-      starter: 'export function batchGet(byId, ids) {\n  // your code here\n}\n',
-      solution: code`
-        export function batchGet(byId, ids) {
-          const out = [];
-          for (const id of ids) {
-            if (Object.hasOwn(byId, id)) out.push(byId[id]);
-          }
-          return out;
-        }
-      `,
-      cases: [
-        { args: [{ a: { id: 'a' }, b: { id: 'b' }, c: { id: 'c' } }, ['c', 'a']], expect: [{ id: 'c' }, { id: 'a' }] },
-        { args: [{ a: { id: 'a' } }, ['a', 'zz', 'a']], expect: [{ id: 'a' }, { id: 'a' }] },
-        { args: [{}, ['x']], expect: [] },
-      ],
-      hints: ['Loop over ids, not over the index, so the order follows the request.'],
-      explanation:
-        'Iterating the requested ids, not the index, keeps the output aligned with what the caller asked for. Skipping missing keys handles rows deleted since the id list was built, which is common when a secondary index lags behind the primary. Together with `secondaryIndex` this is the two-step "index lookup, then fetch" behind most database queries.',
-    }),
-    codeEx({
-      slug: 'denormalize-author',
-      skills: [SD, 'immutability'],
-      title: 'Denormalize author names into posts',
-      prompt:
-        "To serve a feed without joins, a job copies the author's name into each post. Export `denormalize(posts, usersById)`. It returns a **new** array in which each post is a new object with every original field plus `authorName`, which is `usersById[post.authorId].name`, or `'unknown'` when the user is missing. Do not mutate the posts.",
-      starter: 'export function denormalize(posts, usersById) {\n  // your code here\n}\n',
-      solution: code`
-        export function denormalize(posts, usersById) {
-          return posts.map((p) => ({ ...p, authorName: usersById[p.authorId]?.name ?? 'unknown' }));
-        }
-      `,
-      tests: [
-        { name: 'adds author names', code: "assert.equal(typeof mod.denormalize, 'function', 'export denormalize'); const out = mod.denormalize([{ id: 1, authorId: 'u1', title: 'Hi' }], { u1: { name: 'Ada' } }); assert.deepStrictEqual(out, [{ id: 1, authorId: 'u1', title: 'Hi', authorName: 'Ada' }]);" },
-        { name: 'missing user → unknown', code: "assert.deepStrictEqual(mod.denormalize([{ id: 2, authorId: 'ghost' }], {}), [{ id: 2, authorId: 'ghost', authorName: 'unknown' }]);" },
-        { name: 'does not mutate posts', code: "const posts = [{ id: 1, authorId: 'u1' }]; const out = mod.denormalize(posts, { u1: { name: 'Ada' } }); assert.deepStrictEqual(posts, [{ id: 1, authorId: 'u1' }]); assert.notStrictEqual(out[0], posts[0]);" },
-      ],
-      hints: ['map + spread + one new field.', 'Use ?. and ?? from the nested-data lesson for the missing user.'],
-      explanation:
-        'Spread-and-add builds the denormalized copy without touching the source, so the job can be rerun safely. Safe access with `?.` and `??` handles dangling foreign keys. The result is fast to read, but it is now a snapshot: if Ada renames herself, this job must run again, and that write fan-out is the price of denormalization.',
-    }),
-    fnEx({
+    pureFnEx({
       slug: 'hash-join',
       skills: [SD, 'data-transformation'],
       title: 'Hash join orders to customers',
@@ -309,37 +169,7 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
       explanation:
         'Building the index once, then doing one lookup per order, keeps the join proportional to the row counts. A nested `find` would compare every order with every customer. This is exactly the plan a database picks for a hash join, and it is the `lookup-join` exercise from earlier, now with inner-join semantics.',
     }),
-    fnEx({
-      slug: 'merge-pages-dedupe',
-      skills: [SD, 'pagination'],
-      title: 'Merge pages without duplicates',
-      prompt:
-        'An infinite-scroll client keeps every page it has fetched. Export `mergePages(pages)`, where `pages` is an array of arrays of `{ id, ... }`. Return one flat array in page order, keeping only the **first** occurrence of each id, as in `dedupeById` from the transformations lesson.',
-      fn: 'mergePages',
-      starter: 'export function mergePages(pages) {\n  // your code here\n}\n',
-      solution: code`
-        export function mergePages(pages) {
-          const seen = {};
-          const out = [];
-          for (const row of pages.flat()) {
-            if (!seen[row.id]) {
-              seen[row.id] = true;
-              out.push(row);
-            }
-          }
-          return out;
-        }
-      `,
-      cases: [
-        { args: [[[{ id: 3 }, { id: 2 }], [{ id: 2 }, { id: 1 }]]], expect: [{ id: 3 }, { id: 2 }, { id: 1 }] },
-        { args: [[[{ id: 'a', v: 1 }], [{ id: 'a', v: 2 }], [{ id: 'b', v: 3 }]]], expect: [{ id: 'a', v: 1 }, { id: 'b', v: 3 }] },
-        { args: [[[], []]], expect: [] },
-      ],
-      hints: ['flat() turns the pages into one list.', 'A seen object gates the push.'],
-      explanation:
-        'Flattening keeps page order, and the seen-object turns overlapping pages into a clean list. Keeping the first copy means a row does not jump around in the UI when it reappears on a later page. Offset pagination makes this overlap normal whenever data changes between requests.',
-    }),
-    fnEx({
+    pureFnEx({
       slug: 'keyset-page',
       skills: [SD, 'pagination'],
       title: 'Keyset pagination',
@@ -366,7 +196,7 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
       explanation:
         'The cursor is a value from the data, not a position, so a new row inserted elsewhere cannot shift what "after id 2" means. Comparing the remaining length with `limit` avoids the classic bug of handing out a cursor that leads to an empty last page. A database answers "id > X LIMIT n" with an index seek, so every page costs about the same however deep you go.',
     }),
-    fnEx({
+    pureFnEx({
       slug: 'materialized-counts',
       skills: [SD, 'data-transformation'],
       title: 'Materialized status counts',
@@ -396,151 +226,6 @@ Line by line: the first loop is \`groupBy\`, except each bucket holds ids instea
       hints: ['Copy counts with a spread first, then you may change the copy freely.', 'Decrement `from` (unless null), increment `to`, and delete keys that hit 0.'],
       explanation:
         'Applying deltas means the summary never has to be recomputed from scratch. Each event costs constant work, however many orders exist. Copying first keeps the previous summary intact for readers that still hold it. This is `countBy` turned into an incremental, event-driven aggregate, the idea behind materialized views.',
-    }),
-    codeEx({
-      slug: 'apply-change-log',
-      skills: [SD, 'immutability'],
-      title: 'Replica applies a change log',
-      prompt:
-        "A read replica keeps a table as an object `id → row` and applies changes from the primary. Export `applyChange(table, change)`. It returns a **new** table and never mutates the input. `{ op: 'upsert', row }` sets `table[row.id] = row`. `{ op: 'delete', id }` removes that id; deleting a missing id is a no-op that still returns a table. Any other op throws `Error('unknown op')`. Rows that did not change must keep their identity: the same object references.",
-      starter: 'export function applyChange(table, change) {\n  // your code here\n}\n',
-      solution: code`
-        export function applyChange(table, change) {
-          if (change.op === 'upsert') return { ...table, [change.row.id]: change.row };
-          if (change.op === 'delete') {
-            const { [change.id]: removed, ...rest } = table;
-            return rest;
-          }
-          throw new Error('unknown op');
-        }
-      `,
-      tests: [
-        { name: 'upsert inserts and replaces', code: "assert.equal(typeof mod.applyChange, 'function', 'export applyChange'); const t1 = mod.applyChange({}, { op: 'upsert', row: { id: 'a', v: 1 } }); const t2 = mod.applyChange(t1, { op: 'upsert', row: { id: 'a', v: 2 } }); assert.deepStrictEqual(t1, { a: { id: 'a', v: 1 } }); assert.deepStrictEqual(t2, { a: { id: 'a', v: 2 } });" },
-        { name: 'delete removes the key', code: "assert.deepStrictEqual(mod.applyChange({ a: { id: 'a' }, b: { id: 'b' } }, { op: 'delete', id: 'a' }), { b: { id: 'b' } });" },
-        { name: 'input never mutated, untouched rows shared', code: "const table = { a: { id: 'a' }, b: { id: 'b' } }; const out = mod.applyChange(table, { op: 'upsert', row: { id: 'c' } }); assert.deepStrictEqual(Object.keys(table), ['a', 'b']); assert.notStrictEqual(out, table); assert.strictEqual(out.a, table.a); const out2 = mod.applyChange(table, { op: 'delete', id: 'b' }); assert.ok('b' in table); assert.strictEqual(out2.a, table.a);" },
-        { name: 'deleting a missing id is a no-op', code: "assert.deepStrictEqual(mod.applyChange({ a: { id: 'a' } }, { op: 'delete', id: 'zz' }), { a: { id: 'a' } });" },
-        { name: 'unknown op throws', code: "assert.throws(() => mod.applyChange({}, { op: 'truncate' }), /unknown op/);" },
-      ],
-      hints: ['Upsert is spread plus a computed key.', 'Delete is rest destructuring with a computed key, the dropField recipe.', 'Throw for anything else.'],
-      explanation:
-        'These are the `setField` and `dropField` recipes from the immutability lesson, applied to a whole table. Because each change returns a new table and shares untouched rows, a replica can keep serving reads from the old version while it builds the next one. Comparing old and new tables is a cheap reference check. Replaying the same log on any copy always produces the same table.',
-    }),
-    fnEx({
-      slug: 'diff-snapshots',
-      skills: [SD, 'consistency'],
-      title: 'Diff two table snapshots',
-      prompt:
-        'To resync a cache, a job compares an old snapshot with a new one. Export `diffSnapshots(oldById, newById)`. Return `{ added, removed, changed }`, each an array of ids **sorted alphabetically**. `added` is in new but not old, `removed` is in old but not new, and `changed` is in both with a different `JSON.stringify` of the row.',
-      fn: 'diffSnapshots',
-      starter: 'export function diffSnapshots(oldById, newById) {\n  // your code here\n}\n',
-      solution: code`
-        export function diffSnapshots(oldById, newById) {
-          const added = [];
-          const removed = [];
-          const changed = [];
-          for (const id of Object.keys(newById)) {
-            if (!Object.hasOwn(oldById, id)) added.push(id);
-            else if (JSON.stringify(oldById[id]) !== JSON.stringify(newById[id])) changed.push(id);
-          }
-          for (const id of Object.keys(oldById)) {
-            if (!Object.hasOwn(newById, id)) removed.push(id);
-          }
-          return { added: added.sort(), removed: removed.sort(), changed: changed.sort() };
-        }
-      `,
-      cases: [
-        {
-          args: [{ a: { v: 1 }, b: { v: 2 }, c: { v: 3 } }, { b: { v: 2 }, c: { v: 30 }, d: { v: 4 } }],
-          expect: { added: ['d'], removed: ['a'], changed: ['c'] },
-        },
-        { args: [{ x: { v: 1 } }, { x: { v: 1 } }], expect: { added: [], removed: [], changed: [] } },
-        { args: [{}, { z: {}, y: {} }], expect: { added: ['y', 'z'], removed: [], changed: [] } },
-      ],
-      hints: ['Walk the new keys for added and changed, then the old keys for removed.', 'JSON.stringify compares row contents, not references.'],
-      explanation:
-        'Two passes over the key lists classify every id. Comparing serialized contents catches rows that were rebuilt with the same data, which a reference check would wrongly flag as changed. Sorting the output makes the diff deterministic, so two machines computing it agree. Syncing only the diff instead of the whole table is how caches and search indexes stay fresh cheaply.',
-    }),
-    fnEx({
-      slug: 'merge-shards-challenge',
-      skills: [SD, 'partitioning'],
-      title: 'Challenge: merge top results from shards',
-      difficulty: 3,
-      prompt: code`
-        A search index is split across shards, and each shard returns its own best matches as \`{ id, score }\`, sorted by score from high to low. Because of replication, the same document can come back from more than one shard, possibly with different scores.
-
-        Export \`mergeShards(shards, limit)\`, where \`shards\` is an array of arrays:
-        - Keep one entry per \`id\`, the one with the **highest** score.
-        - Sort by \`score\` descending, and break ties by \`id\` ascending with \`localeCompare\`.
-        - Return at most \`limit\` entries.
-        - Do not mutate the input arrays.
-      `,
-      fn: 'mergeShards',
-      starter: 'export function mergeShards(shards, limit) {\n  // your code here\n}\n',
-      solution: code`
-        export function mergeShards(shards, limit) {
-          const best = {};
-          for (const hit of shards.flat()) {
-            if (!Object.hasOwn(best, hit.id) || hit.score > best[hit.id].score) best[hit.id] = hit;
-          }
-          return Object.values(best)
-            .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-            .slice(0, limit);
-        }
-      `,
-      cases: [
-        {
-          args: [[[{ id: 'a', score: 9 }, { id: 'b', score: 5 }], [{ id: 'c', score: 7 }, { id: 'd', score: 1 }]], 3],
-          expect: [{ id: 'a', score: 9 }, { id: 'c', score: 7 }, { id: 'b', score: 5 }],
-        },
-        {
-          args: [[[{ id: 'x', score: 4 }], [{ id: 'x', score: 8 }, { id: 'y', score: 6 }]], 5],
-          expect: [{ id: 'x', score: 8 }, { id: 'y', score: 6 }],
-        },
-        {
-          args: [[[{ id: 'm', score: 3 }], [{ id: 'k', score: 3 }], [{ id: 'z', score: 3 }]], 2],
-          expect: [{ id: 'k', score: 3 }, { id: 'm', score: 3 }],
-        },
-        { args: [[[], []], 4], expect: [] },
-        { args: [[[{ id: 'a', score: 2 }, { id: 'a', score: 1 }]], 1], expect: [{ id: 'a', score: 2 }] },
-      ],
-      hints: [
-        'First flatten and keep the best entry per id in an object, like the cheapest-by-category champion pattern.',
-        'Then turn the object into an array with Object.values and sort it with a two-key comparator.',
-        '`b.score - a.score || a.id.localeCompare(b.id)` falls back to the id when scores tie.',
-      ],
-      explanation:
-        'Three course skills combine here. Flattening gathers every shard\'s results. A champion-per-key object, like `cheapestByCategory` but keeping the maximum, removes replicated duplicates. A two-key comparator then gives one global order that every run reproduces. Each shard was only sorted on its own, so the global sort, followed by the `limit` slice, is what makes the combined page correct. Scatter-gather search engines do exactly this.',
-    }),
-    fnEx({
-      slug: 'merge-timelines',
-      reviewOf: 'arrays-objects/data-shaping/systems-view/merge-shards-challenge',
-      skills: [SD, 'data-transformation'],
-      title: 'Merge two activity timelines',
-      prompt:
-        'A profile page shows activity stored in two services: posts and comments. Each returns `{ id, ts }` entries sorted by `ts` ascending. A retry bug sometimes returns the same entry from both. Export `mergeTimelines(a, b)`, which returns one array sorted by `ts` ascending (ties by `id` ascending with `localeCompare`), with each `id` appearing once (keep the first one seen, scanning `a` before `b`). Do not mutate `a` or `b`.',
-      fn: 'mergeTimelines',
-      starter: 'export function mergeTimelines(a, b) {\n  // your code here\n}\n',
-      solution: code`
-        export function mergeTimelines(a, b) {
-          const seen = {};
-          const out = [];
-          for (const e of [...a, ...b]) {
-            if (!seen[e.id]) {
-              seen[e.id] = true;
-              out.push(e);
-            }
-          }
-          return out.sort((x, y) => x.ts - y.ts || x.id.localeCompare(y.id));
-        }
-      `,
-      cases: [
-        { args: [[{ id: 'p1', ts: 1 }, { id: 'p2', ts: 5 }], [{ id: 'c1', ts: 3 }]], expect: [{ id: 'p1', ts: 1 }, { id: 'c1', ts: 3 }, { id: 'p2', ts: 5 }] },
-        { args: [[{ id: 'p1', ts: 2, src: 'a' }], [{ id: 'p1', ts: 2, src: 'b' }, { id: 'c9', ts: 2 }]], expect: [{ id: 'c9', ts: 2 }, { id: 'p1', ts: 2, src: 'a' }] },
-        { args: [[], []], expect: [] },
-      ],
-      hints: ['Concatenate, dedupe by id with a seen object, then sort.', 'The comparator needs a tie-breaker on id.'],
-      explanation:
-        'This is the same scatter-gather shape as merging shards, in a different setting. Each source is sorted only on its own, so the combined list needs a global sort with a deterministic tie-breaker. Duplicates from retries are removed by id. The dedupe runs first, over the copied concatenation, so the inputs stay untouched while the output is new.',
     }),
     writtenEx({
       slug: 'review-order-document',

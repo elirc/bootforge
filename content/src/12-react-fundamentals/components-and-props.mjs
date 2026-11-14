@@ -40,10 +40,10 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-props-readonly',
       prompt: 'Inside a component, why must you never write `props.value = 42`?',
       options: [
-        "Props belong to the parent; mutating them changes the parent's data behind its back",
-        'It throws a TypeError in all JavaScript environments',
+        "Props are the parent's data, not the component's",
+        'It throws a TypeError in every JavaScript environment',
         'Because props can only hold strings',
-        'You can: React passes each component a fresh copy of props, so the change stays local to this render',
+        'You can: each component gets its own copy of props',
       ],
       answer: 0,
       explanation:
@@ -81,8 +81,8 @@ In this course you write components exactly as the compiler sees them: exported 
       prompt: 'What does `<Price cents={1999} currency="EUR" />` pass to the Price function?',
       options: [
         'One object: `{ cents: 1999, currency: "EUR" }`',
-        'Two positional arguments: `Price(1999, "EUR")`',
-        'A string: `"cents=1999 currency=EUR"`',
+        'Two positional arguments, in order: `Price(1999, "EUR")`',
+        'A string of attributes: `"cents=1999 currency=EUR"`',
         'Two separate calls, one per prop',
       ],
       answer: 0,
@@ -105,22 +105,6 @@ In this course you write components exactly as the compiler sees them: exported 
     outputComponentDefaults,
     ...variants(
       [
-        {
-          slug: 'badge-component',
-          fn: 'Badge',
-          desc: "a component taking `{ label, color }` and returning a span with `className: 'badge badge-' + color` and the label as child. `Badge({ label: 'New', color: 'blue' })` → `{ type: 'span', props: { className: 'badge badge-blue' }, children: ['New'] }`.",
-          cases: [
-            { args: [{ label: 'New', color: 'blue' }], expect: el('span', { className: 'badge badge-blue' }, ['New']) },
-            { args: [{ label: 'Sale', color: 'red' }], expect: el('span', { className: 'badge badge-red' }, ['Sale']) },
-          ],
-          sol: code`
-            export function Badge({ label, color }) {
-              return { type: 'span', props: { className: 'badge badge-' + color }, children: [label] };
-            }
-          `,
-          hint: 'Destructure the single props object in the parameter list.',
-          why: 'The canonical component: one props object in, one element out, with a prop participating in a computed className. The destructured signature doubles as documentation of what the component accepts.',
-        },
         {
           slug: 'badge-default-color',
           fn: 'BadgeD',
@@ -154,38 +138,6 @@ In this course you write components exactly as the compiler sees them: exported 
           why: 'Content, like classes, is just computed data. One default keeps the render expression branch-free — simpler than an if/else building two nearly identical trees.',
         },
         {
-          slug: 'avatar-size',
-          fn: 'Avatar',
-          desc: 'takes `{ src, size = 48 }` and returns an img with props `{ src, width: size, height: size }` and no children.',
-          cases: [
-            { args: [{ src: '/a.png' }], expect: el('img', { src: '/a.png', width: 48, height: 48 }, []) },
-            { args: [{ src: '/b.png', size: 96 }], expect: el('img', { src: '/b.png', width: 96, height: 96 }, []) },
-          ],
-          sol: code`
-            export function Avatar({ src, size = 48 }) {
-              return { type: 'img', props: { src, width: size, height: size }, children: [] };
-            }
-          `,
-          hint: 'One prop fans out into two attributes — width and height both take size.',
-          why: 'Components routinely reshape their props: the caller thinks in one concept (size), the element needs two attributes. That translation layer is a core job of components — the caller never learns what the markup required.',
-        },
-        {
-          slug: 'price-tag',
-          fn: 'PriceTag',
-          desc: "takes `{ cents }` and returns `<span className=\"price\">` with the formatted dollar string as its child — `(cents / 100).toFixed(2)` prefixed with `'$'`. `PriceTag({ cents: 1999 })` → children `['$19.99']`.",
-          cases: [
-            { args: [{ cents: 1999 }], expect: el('span', { className: 'price' }, ['$19.99']) },
-            { args: [{ cents: 5 }], expect: el('span', { className: 'price' }, ['$0.05']) },
-          ],
-          sol: code`
-            export function PriceTag({ cents }) {
-              return { type: 'span', props: { className: 'price' }, children: ['$' + (cents / 100).toFixed(2)] };
-            }
-          `,
-          hint: 'Store integer cents, format at the edge — the money rule applies to UIs too.',
-          why: 'The component is the "display edge" where integer cents finally become a string. Data stays exact right up until the moment it turns into pixels — the same discipline as in the SQL and JS courses, now in the view layer.',
-        },
-        {
           slug: 'user-card-nested',
           fn: 'UserCard',
           desc: "takes `{ user }` where user is `{ name, role }`, returning `<div className=\"user-card\"><strong>{user.name}</strong><em>{user.role}</em></div>`.",
@@ -213,65 +165,6 @@ In this course you write components exactly as the compiler sees them: exported 
           `,
           hint: 'The prop is a whole object — reach into it with user.name / user.role.',
           why: 'Props can carry entire records, not just scalars. Passing `user` whole (instead of name+role separately) keeps the call site stable when UserCard later needs a third field — a real API-design tradeoff teams argue about.',
-        },
-        {
-          slug: 'link-button',
-          fn: 'LinkButton',
-          desc: "takes `{ href, label, external = false }` and returns an `a` with className 'btn'. When external is true, props additionally include `target: '_blank'` and `rel: 'noreferrer'` (exactly these keys; omit both entirely when false).",
-          cases: [
-            { args: [{ href: '/in', label: 'Go' }], expect: el('a', { className: 'btn', href: '/in' }, ['Go']) },
-            {
-              args: [{ href: 'https://x.y', label: 'Out', external: true }],
-              expect: el('a', { className: 'btn', href: 'https://x.y', target: '_blank', rel: 'noreferrer' }, ['Out']),
-            },
-          ],
-          sol: code`
-            export function LinkButton({ href, label, external = false }) {
-              const props = { className: 'btn', href };
-              if (external) {
-                props.target = '_blank';
-                props.rel = 'noreferrer';
-              }
-              return { type: 'a', props, children: [label] };
-            }
-          `,
-          hint: 'Build the props object first, conditionally add keys, then return the element.',
-          why: 'Conditionally *present* props (not just conditional values) are built by assembling the props object in steps — the object spread equivalent is `{ ...base, ...(external ? extras : {}) }`. Omitting versus setting-to-undefined matters when trees are compared.',
-        },
-        {
-          slug: 'stat-component',
-          fn: 'Stat',
-          desc: "takes `{ label, value }` and returns `<div className=\"stat\"><span className=\"stat-value\">{value}</span><span className=\"stat-label\">{label}</span></div>` (value may be a number child).",
-          cases: [
-            {
-              args: [{ label: 'Users', value: 42 }],
-              expect: el('div', { className: 'stat' }, [
-                el('span', { className: 'stat-value' }, [42]),
-                el('span', { className: 'stat-label' }, ['Users']),
-              ]),
-            },
-            {
-              args: [{ label: 'Uptime', value: '99.9%' }],
-              expect: el('div', { className: 'stat' }, [
-                el('span', { className: 'stat-value' }, ['99.9%']),
-                el('span', { className: 'stat-label' }, ['Uptime']),
-              ]),
-            },
-          ],
-          sol: code`
-            export function Stat({ label, value }) {
-              return {
-                type: 'div',
-                props: { className: 'stat' },
-                children: [
-                  { type: 'span', props: { className: 'stat-value' }, children: [value] },
-                  { type: 'span', props: { className: 'stat-label' }, children: [label] },
-                ],
-              };
-            }
-          `,
-          hint: 'Visual order = children order: value first, label second.',
-          why: 'A dashboard tile as a function. Note the number 42 passes straight through as a child — components do not stringify; the renderer does. Keeping values typed until the last moment preserves formatting options downstream.',
         },
         {
           slug: 'progress-bar',
@@ -310,57 +203,6 @@ In this course you write components exactly as the compiler sees them: exported 
           `,
           hint: "The tag is a string — build it: 'h' + level.",
           why: "Because type is just a string in the element object, computing it is trivial — 'h' + level. In JSX this requires the capitalized-variable trick (`const Tag = 'h' + level; <Tag>`), which makes perfect sense once you've seen the object underneath.",
-        },
-        {
-          slug: 'pill-tone',
-          fn: 'Pill',
-          desc: "takes `{ text, tone = 'neutral' }` and returns `<span className={'pill pill-' + tone}>` with the text as child.",
-          cases: [
-            { args: [{ text: 'Draft' }], expect: el('span', { className: 'pill pill-neutral' }, ['Draft']) },
-            { args: [{ text: 'Live', tone: 'success' }], expect: el('span', { className: 'pill pill-success' }, ['Live']) },
-          ],
-          sol: code`
-            export function Pill({ text, tone = 'neutral' }) {
-              return { type: 'span', props: { className: 'pill pill-' + tone }, children: [text] };
-            }
-          `,
-          hint: 'Default the tone, compute the class.',
-          why: 'The variant-prop pattern (tone/size/kind mapping to a class suffix) with a safe default: callers who don\'t care get neutral styling, and the class vocabulary stays enumerable in CSS.',
-        },
-        {
-          slug: 'truncated-text',
-          fn: 'Truncated',
-          desc: "takes `{ text, max }` and returns `<span className=\"truncated\">`. Child: the text itself when its length is within max, else the first `max` characters followed by `'…'`.",
-          cases: [
-            { args: [{ text: 'short', max: 10 }], expect: el('span', { className: 'truncated' }, ['short']) },
-            { args: [{ text: 'a very long title', max: 6 }], expect: el('span', { className: 'truncated' }, ['a very…']) },
-          ],
-          sol: code`
-            export function Truncated({ text, max }) {
-              const display = text.length <= max ? text : text.slice(0, max) + '…';
-              return { type: 'span', props: { className: 'truncated' }, children: [display] };
-            }
-          `,
-          hint: 'Compute the display string first (slice + ellipsis), then build the element.',
-          why: 'Derived display content again: the component owns the truncation policy so every call site stays one line. The ellipsis is appended only in the overflow branch — no "short…" bugs.',
-        },
-        {
-          slug: 'initials-avatar',
-          fn: 'Initials',
-          desc: "takes `{ name }` (two space-separated words) and returns `<span className=\"initials\">` whose child is the two upper-cased initial letters: `Initials({ name: 'ada lovelace' })` → children `['AL']`.",
-          cases: [
-            { args: [{ name: 'ada lovelace' }], expect: el('span', { className: 'initials' }, ['AL']) },
-            { args: [{ name: 'Grace Hopper' }], expect: el('span', { className: 'initials' }, ['GH']) },
-          ],
-          sol: code`
-            export function Initials({ name }) {
-              const parts = name.split(' ');
-              const text = (parts[0][0] + parts[1][0]).toUpperCase();
-              return { type: 'span', props: { className: 'initials' }, children: [text] };
-            }
-          `,
-          hint: 'Split on the space, take each first character, uppercase the pair.',
-          why: 'Non-trivial computation belongs INSIDE the component, before the return — the tree at the bottom stays a clean declaration of structure. "Compute first, declare last" is the readable component shape.',
         },
       ],
       (p) =>

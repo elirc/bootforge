@@ -6,11 +6,22 @@ const resourcePathsLesson = lesson(
   'resource-paths',
   'Resources, Collections & Path Building',
   `
-## Paths are a contract, not a string
+## Retrieve first: nouns and ids
 
-The HTTP & REST course taught the naming rules (plural nouns, identity in the path, options in the query). This course treats paths as **data with a grammar**: a path is an alternating sequence of \`collection\` and \`id\` segments — \`/users\` (a collection), \`/users/42\` (an item), \`/users/42/posts\` (a sub-collection of that item), \`/users/42/posts/7\` (an item of it). Once you see that grammar, you can *compute* with paths: build them, parse them, classify them.
+HTTP & REST settled the naming: plural nouns and ids name resources (\`/projects/42/tasks\`), and the method is the verb ([Designing Resource URLs](/lesson/http-rest/rest-and-urls/rest-resource-design)). Answer the retrieval question first; this lesson only adds the contract rules that decide the cases that naming rule leaves open.
 
-The one rule that separates production code from demo code: **encode every id you splice into a path**.
+## Decide the ambiguous cases
+
+A path is an alternating sequence of \`collection\` and \`id\` segments, and once it is published, clients hard-code it. These are the house conventions this course (and the CRUD track) uses when the naming rule alone does not decide:
+
+| Case | House decision | Why |
+|---|---|---|
+| One comment of post 10 | \`/comments/5\` once comment ids are unique; \`/posts/10/comments\` stays the list | Nest **at most one level**. A deep path makes every client carry the parent id forever, and moving the comment breaks its URL. |
+| Cancel an order (it refunds and emails) | \`POST /orders/7/cancellation\` | A plain field change is \`PATCH /orders/7\`; a transition with side effects gets its own noun, so it can be audited, retried with a key and refused with its own errors. |
+| The signed-in user | \`/me\` as an alias of \`/users/{id}\` | Clients need no id lookup, and the server still checks the same rules. |
+| An id that contains \`/\` or a space | Encode the segment | Otherwise the id changes the shape of the path. |
+
+The encoding rule is the one that separates production code from demo code: **encode every id you splice into a path**.
 
 \`\`\`js
 function itemPath(collection, id) {
@@ -28,6 +39,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
 
 - Splicing raw ids into paths — ids containing \`/\`, \`?\`, \`#\` or spaces silently change the URL's structure.
 - Treating \`/users\` and \`/users/\` as different resources. Normalize before comparing.
+- Publishing \`/orgs/1/projects/2/tasks/3/comments/4\`: four ids the client must carry for one comment.
 - Decoding the whole path at once instead of per segment: \`decodeURIComponent('/files/a%2Fb')\` gives \`'/files/a/b'\` and the segment boundary is lost forever.
 `,
   [
@@ -83,59 +95,6 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
           why: 'Numbers pass through encoding unchanged, but the string ids show why the encode call is not optional: a slash becomes `%2F` and a space becomes `%20`, keeping the id exactly one path segment. Every path builder in a real client library has this call in it.',
         },
         {
-          slug: 'sub-collection-path',
-          fn: 'subCollectionPath',
-          desc: "builds a sub-collection path: `subCollectionPath('users', 42, 'posts')` → `'/users/42/posts'` (encode the id)",
-          cases: [
-            { args: ['users', 42, 'posts'], expect: '/users/42/posts' },
-            { args: ['files', 'a/b', 'versions'], expect: '/files/a%2Fb/versions' },
-          ],
-          sol: "export function subCollectionPath(collection, id, sub) {\n  return '/' + collection + '/' + encodeURIComponent(String(id)) + '/' + sub;\n}",
-          hint: 'Same as itemPath plus one more static segment.',
-          why: "The parent id is the only dynamic part, so it is the only part that needs encoding. The result reads as ownership: 'the posts OF user 42' — the sub-collection route shares its prefix with the item route, which is what makes REST APIs guessable.",
-        },
-        {
-          slug: 'nested-item-path',
-          fn: 'nestedItemPath',
-          desc: "builds a nested item path: `nestedItemPath('posts', 10, 'comments', 5)` → `'/posts/10/comments/5'` (encode both ids)",
-          cases: [
-            { args: ['posts', 10, 'comments', 5], expect: '/posts/10/comments/5' },
-            { args: ['files', 'a/b', 'notes', 7], expect: '/files/a%2Fb/notes/7' },
-          ],
-          sol: "export function nestedItemPath(collection, id, sub, subId) {\n  return '/' + collection + '/' + encodeURIComponent(String(id)) + '/' + sub + '/' + encodeURIComponent(String(subId));\n}",
-          hint: 'Two collection/id pairs; encode each id independently.',
-          why: 'Two collection/id pairs joined together — the grammar scales by repetition. Each id is encoded on its own; encoding the joined string instead would escape the structural slashes too and destroy the path.',
-        },
-        {
-          slug: 'path-segments',
-          fn: 'pathSegments',
-          desc: "parses a path into DECODED segments: `'/users/42'` → `['users', '42']`, `'/files/a%2Fb'` → `['files', 'a/b']`, `'/'` → `[]`",
-          cases: [
-            { args: ['/users/42'], expect: ['users', '42'] },
-            { args: ['/files/a%2Fb'], expect: ['files', 'a/b'] },
-            { args: ['/'], expect: [] },
-            { args: ['/users//42/'], expect: ['users', '42'] },
-          ],
-          sol: "export function pathSegments(path) {\n  return path.split('/').filter(Boolean).map(decodeURIComponent);\n}",
-          hint: "split('/'), drop empty strings with filter(Boolean), then decode each segment.",
-          why: 'Split first, decode second — per segment. The `filter(Boolean)` handles the leading slash, trailing slashes, and accidental doubles in one move. Decoding after splitting is what preserves `a%2Fb` as the single segment `a/b` instead of splitting it in two.',
-        },
-        {
-          slug: 'is-item-path',
-          fn: 'isItemPath',
-          desc: 'returns `true` when the path addresses one item (an even, nonzero number of segments in the collection/id grammar): `/users/42` → `true`, `/users` → `false`, `/users/42/posts` → `false`',
-          cases: [
-            { args: ['/users/42'], expect: true },
-            { args: ['/users'], expect: false },
-            { args: ['/users/42/posts'], expect: false },
-            { args: ['/users/42/posts/7'], expect: true },
-            { args: ['/'], expect: false },
-          ],
-          sol: "export function isItemPath(path) {\n  const n = path.split('/').filter(Boolean).length;\n  return n > 0 && n % 2 === 0;\n}",
-          hint: 'Count the segments. Items end on an id, so the count is even (and not zero).',
-          why: 'In the alternating grammar, collections sit at odd positions and ids at even ones — so a path ending on an id has an even segment count. The `n > 0` guard keeps the root path `/` from counting as an item. Classifying paths this way is how generic middleware (caching, auth) can treat item and collection routes differently.',
-        },
-        {
           slug: 'resource-of',
           fn: 'resourceOf',
           desc: "returns the collection name a path addresses: `'/users/42'` → `'users'`, `'/posts/10/comments/5'` → `'comments'`, `'/users'` → `'users'`, `'/'` → `null`",
@@ -156,20 +115,6 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
           hint: 'Even segment count → the collection is second-to-last; odd → it IS the last segment.',
           why: 'An item path ends on an id, so its collection is the segment before it; a collection path ends on the collection itself. This tiny classifier powers things like per-resource rate limits and metrics (`requests{resource="comments"}`) without a route table.',
         },
-        {
-          slug: 'normalize-path',
-          fn: 'normalizePath',
-          desc: "normalizes a path: collapse duplicate slashes, drop the trailing slash, guarantee a leading slash; the root stays `'/'`. `'/users//42/'` → `'/users/42'`",
-          cases: [
-            { args: ['/users//42/'], expect: '/users/42' },
-            { args: ['users/'], expect: '/users' },
-            { args: ['//a///b//'], expect: '/a/b' },
-            { args: ['/'], expect: '/' },
-          ],
-          sol: "export function normalizePath(path) {\n  const segs = path.split('/').filter(Boolean);\n  return segs.length === 0 ? '/' : '/' + segs.join('/');\n}",
-          hint: 'Split, filter out empties, rejoin with a single leading slash. Zero segments means root.',
-          why: "Split-filter-join resolves every slash irregularity in one pass: duplicates and trailing slashes both produce empty segments that `filter(Boolean)` discards. Normalizing before comparing or routing is why `/users/` and `/users` hit the same handler instead of a mysterious 404.",
-        },
       ],
       (p) =>
         fnEx({
@@ -186,31 +131,6 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
           explanation: p.why,
         })
     ),
-    fnEx({
-      slug: 'build-path',
-      title: 'Build a path from segments',
-      prompt:
-        "Export `buildPath(segments)` that joins an array of segments into a path, encoding each one: `buildPath(['users', 42, 'posts'])` → `'/users/42/posts'`, `buildPath(['files', 'a/b'])` → `'/files/a%2Fb'`, `buildPath([])` → `'/'`.",
-      fn: 'buildPath',
-      cases: [
-        { args: [['users', 42, 'posts']], expect: '/users/42/posts' },
-        { args: [['files', 'a/b']], expect: '/files/a%2Fb' },
-        { args: [[]], expect: '/' },
-        { args: [['search', 'coffee mug']], expect: '/search/coffee%20mug' },
-      ],
-      difficulty: 2,
-      skills: ['api-modeling'],
-      starter: 'export function buildPath(segments) {\n  // your code here\n}\n',
-      solution: code`
-        export function buildPath(segments) {
-          if (segments.length === 0) return '/';
-          return '/' + segments.map((s) => encodeURIComponent(String(s))).join('/');
-        }
-      `,
-      hints: ['map each segment through encodeURIComponent(String(...)), then join with "/" and prefix one.', 'The empty array is the root path.'],
-      explanation:
-        'This is the inverse of `pathSegments`: encode each segment individually, THEN join — the structural slashes are added by `join`, never escaped. Together the pair gives you a lossless round trip for any segment content, which is the property hand-concatenated paths lack.',
-    }),
     fnEx({
       slug: 'format-resource',
       title: 'Turn a resource chain back into a path',
@@ -308,9 +228,13 @@ const routePatternsLesson = lesson(
   'route-patterns',
   'Route Patterns & Matching',
   `
-## What \`/users/:id\` actually does
+## Retrieve first: specific routes before parameters
 
-Every server framework lets you register a route like \`'/users/:id'\` and hands your handler \`req.params.id\`. There is no magic in it — the matcher is about ten lines, and writing it once makes the behavior of every router you ever use predictable:
+The Express course showed that routes match in registration order, so \`/todos/stats\` must come before \`/todos/:id\` ([Routing](/lesson/express-api/middleware-and-routing/routing)). Here the question is what that matching means for the **contract**: which paths exist, which answer 404 and which 405, and why \`/users/me\` can never be a user id.
+
+## What \`/users/:id\` actually promises
+
+The matcher behind every router is about ten lines, and writing it once makes the published contract predictable:
 
 \`\`\`js
 function matchPattern(pattern, path) {
@@ -335,6 +259,7 @@ Two consequences worth internalizing: **captured params are always strings** (\`
 - Forgetting the length check, so \`/users/:id\` happily "matches" \`/users/42/posts\`.
 - Returning \`null\` for a static route match instead of \`{}\` — callers can't tell matched from unmatched.
 - Registering \`/users/:id\` before \`/users/me\`: first-match-wins routers will capture \`id: 'me'\`. Order static routes first (or sort by specificity).
+- Answering 404 for \`PATCH /users/42\` when only GET and DELETE exist: the path exists, so the contract answer is **405** with an \`Allow\` header listing the methods.
 `,
   [
     quiz({
@@ -350,20 +275,6 @@ Two consequences worth internalizing: **captured params are always strings** (\`
       skills: ['api-modeling'],
       explanation:
         'Because matching is done segment-by-segment after splitting on `/`, a parameter can only ever bind one segment. `/users/42` matches with `id: "42"`; `/users/42/posts` does not match at all (three segments against two). Nothing restricts the VALUE — `/users/abc` matches too, which is why handlers still validate ids.',
-    }),
-    quiz({
-      slug: 'quiz-route-order',
-      prompt: 'A first-match-wins router has routes registered as 1) `/users/:id` 2) `/users/me`. What happens for a request to `/users/me`?',
-      options: [
-        'Route 2 wins, because an exact match always beats a parameter',
-        'Route 1 wins and the handler receives `params.id === "me"`',
-        'The router throws an ambiguity error at startup, when the second route is registered',
-        'Both handlers run, in registration order, and the last response wins',
-      ],
-      answer: 1,
-      skills: ['api-modeling'],
-      explanation:
-        "A parameter matches ANY segment, so `/users/:id` matches `/users/me` with `id: 'me'` and, being first, wins. Nothing automatically prefers exact matches in a first-match-wins router — you create that behavior by ordering static routes first or ranking patterns by how many static segments they have.",
     }),
     outputEx({
       slug: 'output-matcher-core',
@@ -566,57 +477,6 @@ Two consequences worth internalizing: **captured params are always strings** (\`
         'Splitting the pattern once and closing over the result is the real reason routers "compile" routes: registration happens once, matching happens on every request, so the per-request work should touch only the path. The closure keeps the precomputed segments alive between calls — the same compile-once/run-many shape as a compiled regex.',
     }),
     fnEx({
-      slug: 'find-route',
-      title: 'First matching route wins',
-      prompt: code`
-        Export \`findRoute(routes, path)\` where \`routes\` is an array of \`{ pattern, name }\`. Return \`{ name, params }\` for the FIRST route whose pattern matches the path (use this lesson's matching rules), or \`null\` when nothing matches.
-      `,
-      fn: 'findRoute',
-      cases: [
-        {
-          args: [[{ pattern: '/users/me', name: 'me' }, { pattern: '/users/:id', name: 'user' }], '/users/me'],
-          expect: { name: 'me', params: {} },
-        },
-        {
-          args: [[{ pattern: '/users/me', name: 'me' }, { pattern: '/users/:id', name: 'user' }], '/users/42'],
-          expect: { name: 'user', params: { id: '42' } },
-        },
-        {
-          args: [[{ pattern: '/users/me', name: 'me' }, { pattern: '/users/:id', name: 'user' }], '/teams/1'],
-          expect: null,
-        },
-      ],
-      difficulty: 2,
-      skills: ['api-modeling'],
-      starter: 'export function findRoute(routes, path) {\n  // your code here\n}\n',
-      solution: code`
-        function matchPattern(pattern, path) {
-          const ps = pattern.split('/').filter(Boolean);
-          const ss = path.split('/').filter(Boolean);
-          if (ps.length !== ss.length) return null;
-          const params = {};
-          for (let i = 0; i < ps.length; i++) {
-            if (ps[i].startsWith(':')) params[ps[i].slice(1)] = decodeURIComponent(ss[i]);
-            else if (ps[i] !== ss[i]) return null;
-          }
-          return params;
-        }
-        export function findRoute(routes, path) {
-          for (const route of routes) {
-            const params = matchPattern(route.pattern, path);
-            if (params !== null) return { name: route.name, params };
-          }
-          return null;
-        }
-      `,
-      hints: [
-        'Loop the routes in order; the first non-null match returns immediately.',
-        'Careful: a static match yields {} which is truthy-ish but you must test !== null, not truthiness of params keys.',
-      ],
-      explanation:
-        'A router is just this loop over compiled patterns. The `!== null` test is load-bearing: `/users/me` matching with `{}` must count as a match. Note how registration order IS the precedence policy here — which is exactly why the previous exercise sorted routes by specificity first.',
-    }),
-    fnEx({
       slug: 'options-response',
       title: 'Answer an OPTIONS request',
       prompt: code`
@@ -798,38 +658,43 @@ const queryContractsLesson = lesson(
   'query-contracts',
   'Query Parameters as Contracts',
   `
-## The query string is part of your API
+## Retrieve first: values are strings
 
-The HTTP & REST course covered reading single values with \`URLSearchParams\`. Designing an API means going further: you must **document and enforce** which parameters exist, which may repeat, and how lists are spelled. Two list conventions dominate:
+Two earlier lessons own the mechanics: \`URLSearchParams\` builds and reads query strings, with \`getAll\` for repeated keys ([URLs & Query Strings](/lesson/http-rest/rest-and-urls/urls-and-query-strings)), and every value arrives as a string you parse and default ([Route params and query](/lesson/express-api/handlers/route-params-and-query)). This lesson treats the query string as a **published contract**: which parameters exist, which may repeat, how lists are spelled, and what happens to everything else.
 
-- **Repeated keys**: \`?tag=sale&tag=new\` — native to \`URLSearchParams\` (\`getAll\`), verbose but unambiguous.
-- **Comma lists**: \`?fields=id,name,email\` — compact, standardized by JSON:API for sparse fieldsets, but the server must split and trim.
+## Write the contract down
 
-A robust API picks one per parameter and rejects what it does not understand. Here is a parser that folds repeats into arrays:
+A list endpoint's query contract answers five questions, and the house conventions answer them the same way everywhere:
+
+| Question | House decision |
+|---|---|
+| Unknown parameter (\`?perPgae=10\`) | **400** \`INVALID_QUERY\` naming it. Ignoring it makes the typo "work" with the default page size. |
+| A list value | One spelling per parameter, documented: repeated keys (\`?tag=a&tag=b\`) or a comma list (\`?fields=id,name\`). |
+| A value outside the documented set (\`?fields=password\`) | **400** listing every invalid entry at once. |
+| \`limit\` above the maximum | Clamp to the documented maximum (100) and echo the limit used in \`meta\`, as the pagination lessons do. |
+| Same meaning, different order (\`?b=2&a=1\`) | Links the server emits use one canonical order, so caches see one URL. |
+
+Here is the allowlist check for a comma list, the piece that turns \`?fields=\` from a convenience into a contract:
 
 \`\`\`js
-function parseQuery(qs) {
-  const out = {};
-  for (const [key, value] of new URLSearchParams(qs)) {
-    if (key in out) {
-      if (Array.isArray(out[key])) out[key].push(value);
-      else out[key] = [out[key], value];   // second sighting: promote to array
-    } else out[key] = value;               // first sighting: plain string
-  }
-  return out;
+function parseEnumList(value, allowed) {
+  const values = typeof value === 'string' && value !== ''
+    ? value.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+  const invalid = values.filter((v) => !allowed.includes(v));
+  return invalid.length > 0 ? { ok: false, invalid } : { ok: true, values };
 }
-parseQuery('tag=a&tag=b&q=x')  // { tag: ['a', 'b'], q: 'x' }
+parseEnumList('name,emial', ['id', 'name', 'email'])  // { ok: false, invalid: ['emial'] }
 \`\`\`
 
-Line by line: \`URLSearchParams\` is iterable as \`[key, value]\` pairs in order; the first time a key appears it is stored as a string; the second time, the existing string is promoted into an array and later values are pushed. Decoding happened inside \`URLSearchParams\` — you never touch \`%\` escapes yourself.
-
-There is also a caching angle: \`?a=1&b=2\` and \`?b=2&a=1\` mean the same thing but are different strings, so caches treat them as different URLs. Emitting a **canonical** form (keys sorted) fixes that.
+Line by line: absent and empty values both become \`[]\`, so callers never branch on null; split, trim and drop empties, because clients send \`?fields=id, name\` and trailing commas; then partition against the allowlist and report **every** invalid entry, not the first. The caller turns \`{ ok: false }\` into a 400 with the error envelope.
 
 ### Common mistakes
 
-- Using \`get\` on a repeatable parameter — it silently returns only the first value.
+- Using \`get\` on a repeatable parameter: it silently returns only the first value.
 - Splitting comma lists without trimming or dropping empties: \`'a,,b '\` → \`['a', '', 'b ']\`.
-- Accepting unknown parameters silently — typos like \`?perPgae=10\` then "work" by being ignored.
+- Accepting unknown parameters silently: typos like \`?perPgae=10\` then "work" by being ignored.
+- Leaving the maximum undocumented: clients discover it only when a page silently comes back shorter.
 `,
   [
     quiz({
@@ -860,75 +725,6 @@ There is also a caching angle: \`?a=1&b=2\` and \`?b=2&a=1\` mean the same thing
         '`get` quietly returns only the first `tag` — the classic repeated-parameter bug, because the code half-works. `getAll` returns every value. The last line shows the other convention: a comma list is one parameter whose VALUE you split yourself.',
     }),
     fnEx({
-      slug: 'parse-query',
-      title: 'Query string → object',
-      prompt:
-        "Export `parseQuery(qs)` that parses a raw query string (no `?`) into an object: a key seen once maps to its string value; a key seen multiple times maps to an array of all its values in order. `''` → `{}`.",
-      fn: 'parseQuery',
-      cases: [
-        { args: ['a=1&b=2'], expect: { a: '1', b: '2' } },
-        { args: ['tag=a&tag=b&q=x'], expect: { tag: ['a', 'b'], q: 'x' } },
-        { args: ['tag=a&tag=b&tag=c'], expect: { tag: ['a', 'b', 'c'] } },
-        { args: [''], expect: {} },
-        { args: ['q=coffee+mug'], expect: { q: 'coffee mug' } },
-      ],
-      difficulty: 2,
-      skills: ['api-modeling'],
-      starter: 'export function parseQuery(qs) {\n  // your code here\n}\n',
-      solution: code`
-        export function parseQuery(qs) {
-          const out = {};
-          for (const [key, value] of new URLSearchParams(qs)) {
-            if (key in out) {
-              if (Array.isArray(out[key])) out[key].push(value);
-              else out[key] = [out[key], value];
-            } else {
-              out[key] = value;
-            }
-          }
-          return out;
-        }
-      `,
-      hints: [
-        'URLSearchParams is iterable as [key, value] pairs — let it do the decoding.',
-        'First sighting: store the string. Second: promote to an array. Later: push.',
-      ],
-      explanation:
-        'This is the string-or-array convention Express uses for `req.query`. `URLSearchParams` handles decoding (`coffee+mug` → `coffee mug`) and pair-splitting; your code only decides the shape. The promote-on-second-sighting dance preserves single values as plain strings, which is what most consuming code expects.',
-    }),
-    fnEx({
-      slug: 'stringify-query',
-      title: 'Object → query string',
-      prompt:
-        "Export `stringifyQuery(obj)` — the inverse of `parseQuery`: string values become one pair, array values become repeated keys in order. Use `URLSearchParams` for encoding. `{ tag: ['a', 'b'], q: 'x' }` → `'tag=a&tag=b&q=x'`; `{}` → `''`.",
-      fn: 'stringifyQuery',
-      cases: [
-        { args: [{ tag: ['a', 'b'], q: 'x' }], expect: 'tag=a&tag=b&q=x' },
-        { args: [{}], expect: '' },
-        { args: [{ q: 'coffee mug' }], expect: 'q=coffee+mug' },
-        { args: [{ 'a&b': 'x=y' }], expect: 'a%26b=x%3Dy' },
-      ],
-      difficulty: 2,
-      skills: ['api-modeling'],
-      starter: 'export function stringifyQuery(obj) {\n  // your code here\n}\n',
-      solution: code`
-        export function stringifyQuery(obj) {
-          const params = new URLSearchParams();
-          for (const [key, value] of Object.entries(obj)) {
-            if (Array.isArray(value)) {
-              for (const item of value) params.append(key, item);
-            } else {
-              params.append(key, value);
-            }
-          }
-          return params.toString();
-        }
-      `,
-      hints: ['append (not set) — arrays need multiple entries under one key.', 'toString() does all the encoding.'],
-      explanation:
-        'The `append` loop is what turns an array back into repeated keys; `set` would overwrite and keep only the last tag. The final case shows why you delegate encoding to `URLSearchParams`: an `&` or `=` inside a key or value gets percent-escaped instead of corrupting the structure. Round-tripping through `parseQuery` gives back the input object.',
-    }),
-    fnEx({
       slug: 'parse-list-param',
       title: 'Parse a comma-list parameter',
       prompt:
@@ -956,63 +752,6 @@ There is also a caching angle: \`?a=1&b=2\` and \`?b=2&a=1\` mean the same thing
       hints: ['Guard the null/empty cases first, then split → trim → filter(Boolean).'],
       explanation:
         'The trim-and-filter steps are the difference between a parser and a footgun: clients WILL send `?fields=id, name` with a space, and UI code WILL produce trailing commas. Returning `[]` for absent input (rather than null) lets callers iterate unconditionally — absence and emptiness behave the same downstream.',
-    }),
-    fnEx({
-      slug: 'pick-fields',
-      title: 'Sparse fieldsets',
-      prompt:
-        "Export `pickFields(obj, fields)` implementing `?fields=` sparse responses: return a new object containing only the listed keys that actually exist on `obj`. `pickFields({ id: 1, name: 'a', secret: 'x' }, ['id', 'name'])` → `{ id: 1, name: 'a' }`.",
-      fn: 'pickFields',
-      cases: [
-        { args: [{ id: 1, name: 'a', secret: 'x' }, ['id', 'name']], expect: { id: 1, name: 'a' } },
-        { args: [{ id: 1 }, ['id', 'missing']], expect: { id: 1 } },
-        { args: [{ id: 1, name: 'a' }, []], expect: {} },
-      ],
-      difficulty: 2,
-      skills: ['api-modeling'],
-      starter: 'export function pickFields(obj, fields) {\n  // your code here\n}\n',
-      solution: code`
-        export function pickFields(obj, fields) {
-          const out = {};
-          for (const field of fields) {
-            if (field in obj) out[field] = obj[field];
-          }
-          return out;
-        }
-      `,
-      hints: ["Loop the requested fields, copying only those present ('field in obj')."],
-      explanation:
-        'Driving the loop from the REQUESTED list (not from the object) is an allowlist: a field the client asks for that does not exist is simply skipped, and a field they never asked for is never leaked. Combined with `parseListParam`, this is the entire server side of `?fields=id,name` — less bandwidth, and a smaller accidental-exposure surface.',
-    }),
-    fnEx({
-      slug: 'parse-bool-param',
-      title: 'Boolean parameters',
-      prompt:
-        "Export `parseBoolParam(value, fallback)`: case-insensitively, `'true'`/`'1'` → `true`, `'false'`/`'0'` → `false`; anything else (including `null`/`undefined`/`''`) → `fallback`.",
-      fn: 'parseBoolParam',
-      cases: [
-        { args: ['true', false], expect: true },
-        { args: ['0', true], expect: false },
-        { args: ['TRUE', false], expect: true },
-        { args: [null, false], expect: false },
-        { args: ['yes', false], expect: false },
-        { args: ['', true], expect: true },
-      ],
-      difficulty: 2,
-      skills: ['api-modeling'],
-      starter: 'export function parseBoolParam(value, fallback) {\n  // your code here\n}\n',
-      solution: code`
-        export function parseBoolParam(value, fallback) {
-          if (typeof value !== 'string') return fallback;
-          const v = value.toLowerCase();
-          if (v === 'true' || v === '1') return true;
-          if (v === 'false' || v === '0') return false;
-          return fallback;
-        }
-      `,
-      hints: ['Lowercase once, then compare against the four accepted spellings.', 'Everything unrecognized falls back — never guess.'],
-      explanation:
-        "Query values are strings, and `Boolean('false')` is `true` — so booleans need an explicit allowlist of spellings. Unrecognized input falls back to the documented default instead of being coerced, which keeps `?archived=yes` from silently meaning whatever JavaScript truthiness says today.",
     }),
     fnEx({
       slug: 'parse-enum-list',

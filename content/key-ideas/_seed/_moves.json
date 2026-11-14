@@ -1,0 +1,25 @@
+{
+  "_doc": "Ideas the reviewers marked \"mergeInto <survivor course>/<module> (new)\": seeded under their old course; the owning content agent moves them (new id in the survivor, old id in aliases).",
+  "moves": [
+    {
+      "id": "security-auth/input-validation/normalize-then-check",
+      "to": "auth-flows/untrusted-input"
+    },
+    {
+      "id": "security-auth/hashing-crypto/hash-vs-hmac",
+      "to": "auth-flows/account-tokens"
+    },
+    {
+      "id": "security-auth/hashing-crypto/secrets-from-config",
+      "to": "auth-flows/account-tokens"
+    },
+    {
+      "id": "security-auth/tokens-sessions/verify-before-trusting",
+      "to": "auth-flows/account-tokens"
+    },
+    {
+      "id": "security-auth/tokens-sessions/sessions-vs-tokens",
+      "to": "auth-flows/sessions-cookies"
+    }
+  ]
+}

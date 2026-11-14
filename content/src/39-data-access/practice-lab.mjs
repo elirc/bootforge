@@ -179,8 +179,6 @@ const fill = lesson('fill-in', 'Fill in the Blanks', `
 
 A fill-in-the-blank exercise shows a nearly finished snippet with a few tokens missing. Each blank is one decision: a placeholder, an operator, a method name, a keyword. Because everything around the blank is given, you practice the **exact detail** that tends to go wrong in real code.
 
-Some exercises use \`mode: 'text'\`: the blanks are words in a sentence, and case does not matter.
-
 ### Worked example
 
 \`\`\`js
@@ -234,16 +232,6 @@ const row = db.prepare('SELECT * FROM users WHERE id = ___').___(id);
     explanation: 'NULL compares as unknown, so `= NULL` matches nothing. `IS NULL` is the SQL test for missing values, and it needs no parameter.',
   }),
   fillEx({
-    slug: 'fill-orm-vocab',
-    title: 'ORM vocabulary',
-    mode: 'text',
-    prompt: 'Fill in the names of the two ORM patterns.',
-    template: 'An ___ map returns the same object every time a request loads the same row. A unit of ___ collects inserts, updates, and deletes and writes them in one transaction.',
-    blanks: [['identity'], ['work']],
-    hints: ['Both names appear in Martin Fowler\'s catalog of enterprise patterns.'],
-    explanation: 'The identity map gives one object per row per session; the unit of work turns all pending changes into one atomic commit.',
-  }),
-  fillEx({
     slug: 'fill-count-left-join',
     title: 'Counts including zero',
     prompt: 'Complete the query so posts with no comments are listed with a count of 0.',
@@ -260,16 +248,6 @@ const row = db.prepare('SELECT * FROM users WHERE id = ___').___(id);
     blanks: [['sha256'], ['hex']],
     hints: ['A 256-bit SHA hash, printed as hexadecimal.'],
     explanation: 'SHA-256 over the normalized text, printed as hex, gives a stable fingerprint that changes whenever the migration SQL changes.',
-  }),
-  fillEx({
-    slug: 'fill-soft-delete-vocab',
-    title: 'Soft delete rules',
-    mode: 'text',
-    prompt: 'Fill in the soft-delete vocabulary.',
-    template: 'The repository adds deleted_at IS NULL to every query as a ___ scope. To let a deleted user\'s email be reused, replace the UNIQUE constraint with a ___ unique index that covers only live rows.',
-    blanks: [['default', 'global'], ['partial']],
-    hints: ['The second index type has a WHERE clause.'],
-    explanation: 'A default scope makes the safe filter automatic, and a partial unique index applies uniqueness only where `deleted_at IS NULL`.',
   }),
 ]);
 
@@ -560,7 +538,7 @@ Each prediction was answerable from the steps before it. When you get one wrong,
       { text: 'Normalize at the boundary: `const e = email.trim().toLowerCase();`. Then query with a placeholder: `db.prepare("SELECT * FROM users WHERE email = ?").get(e)`.',
         question: 'The row comes back as `{ display_name: "Ada Lovelace", is_admin: 1, ... }`. What does the caller receive?', options: ['A mapped object: displayName and isAdmin: true', 'The raw row', 'The row with is_admin: 1 renamed only'], answer: 0 },
       { text: 'Map through the shared `toUser(row)`: camelCase keys and a real boolean.',
-        question: 'Should this method exclude soft-deleted users?', options: ['Yes, through the default scope: AND deleted_at IS NULL', 'No, deleted users should be able to log in', 'Only for admins'], answer: 0 },
+        question: 'Should this method exclude soft-deleted users?', options: ['Yes, via the default scope', 'No, deleted users should be able to log in', 'Only when an admin runs the lookup'], answer: 0 },
       { text: 'Final: `SELECT * FROM users WHERE email = ? AND deleted_at IS NULL`, `get(normalized)`, then `row === undefined ? null : toUser(row)`. Four concerns in four lines: normalization, parameterization, scoping, mapping.' },
     ],
     hints: ['Think input, query, scope, output.'],
@@ -590,7 +568,7 @@ Each prediction was answerable from the steps before it. When you get one wrong,
       { text: 'A query counter shows 11 queries for 5 posts.',
         question: 'Where do the 11 come from?', options: ['1 list + 5 authors + 5 comment lists', '11 different tables', 'A missing index'], answer: 0 },
       { text: 'Two lazy relations per post: 1 + 5 + 5. With 50 posts it would be 101.',
-        question: 'The page only shows the number of comments. What is the cheapest fix for that part?', options: ['A LEFT JOIN + GROUP BY count in the list query', 'Preload every comment row with IN', 'Cache comments in memory'], answer: 0 },
+        question: 'The page only shows the number of comments. What is the cheapest fix for that part?', options: ['A COUNT with LEFT JOIN and GROUP BY', 'Preload every comment row with IN', 'Cache all comments in process memory'], answer: 0 },
       { text: 'Counting in SQL avoids loading comment rows at all: `COUNT(c.id)` with `LEFT JOIN ... GROUP BY p.id`. Authors are preloaded with one `IN (...)` query and stitched by `author_id`.',
         question: 'How many queries now, for 5 posts and for 50?', options: ['2 and 2', '2 and 51', '6 and 51'], answer: 0 },
       { text: 'Two queries regardless of page size. Lock it in with a test: seed 50 posts, wrap the database in a counter, render, assert `count <= 2`, and compare the data with an independent JOIN.' },
@@ -604,11 +582,11 @@ Each prediction was answerable from the steps before it. When you get one wrong,
     prompt: 'Users currently have `email TEXT UNIQUE` and hard deletes. Plan the change to soft deletes.',
     steps: [
       { text: 'Migration 1 adds the column: `ALTER TABLE users ADD COLUMN deleted_at TEXT;`, applied atomically with its ledger row.',
-        question: 'What must change about the email constraint?', options: ['Replace UNIQUE with a partial unique index WHERE deleted_at IS NULL', 'Nothing', 'Drop uniqueness entirely'], answer: 0 },
+        question: 'What must change about the email constraint?', options: ['A partial unique index on live rows', 'Nothing; UNIQUE already ignores deleted rows', 'Drop uniqueness entirely'], answer: 0 },
       { text: 'Migration 2 rebuilds the table without the column-level UNIQUE (SQLite cannot drop it in place) and adds `CREATE UNIQUE INDEX users_email_live ON users (lower(email)) WHERE deleted_at IS NULL`. Both migrations get new ids; nobody edits old ones.',
-        question: 'Where does `deleted_at IS NULL` go in the code?', options: ['In the repository\'s default scope, used by every query', 'In each route handler', 'Only in the login query'], answer: 0 },
+        question: 'Where does `deleted_at IS NULL` go in the code?', options: ['In the repository\'s default scope', 'In each route handler that lists users', 'Only in the login query'], answer: 0 },
       { text: 'The repository adds the default scope automatically and exposes `withTrashed()` for admin screens. `remove(id, now)` becomes a guarded UPDATE.',
-        question: 'Deleted accounts hold personal data. What else is needed?', options: ['A purge job that hard-deletes trashed rows after the retention period', 'Nothing, soft deletes are enough', 'Encrypting the deleted_at column'], answer: 0 },
+        question: 'Deleted accounts hold personal data. What else is needed?', options: ['A purge job after the retention period', 'Nothing: soft-deleted rows are hidden already', 'Encrypting the deleted_at column'], answer: 0 },
       { text: 'A scheduled `purge(before)` hard-deletes rows trashed longer than the retention window. Soft delete becomes a grace period with undo, not permanent storage.' },
     ],
     hints: ['Schema, code, and data lifecycle all change.'],

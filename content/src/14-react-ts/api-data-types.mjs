@@ -1,12 +1,10 @@
 import { lesson, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { tsFnEx, tsCodeEx, tsPureFnEx, TS_CONVENTION } from './_shared.mjs';
+import { tsFnEx, tsCodeEx, tsPureFnEx } from './_shared.mjs';
 
 export default lesson(
   'api-data-types',
   'API Data: DTOs, Page<T>, and Normalization',
   `
-${TS_CONVENTION}
-
 ## The wire shape is not your shape
 
 What the API sends (the **DTO** — data transfer object) is optimized for the server: snake_case, nullable everything, nested envelopes. Components deserve a **view model**: the fields the UI needs, in UI shapes, with nulls resolved. A **mapper** converts at the boundary:
@@ -407,86 +405,6 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           hint: 'Resolve the effective cents first; onSale needs BOTH conditions (a "sale" at full price is not on sale).',
           why: 'The mapper computes PRESENTATION facts (displayPrice, onSale) the server never sent — deriving them here, once, means product cards, carts, and search hits all agree on what "on sale" means. The equal-price case is the detail reviewers catch.',
         },
-        {
-          slug: 'order-dto-mapper',
-          fn: 'toOrderVM',
-          desc: code`
-            maps \`OrderDto = { order_id: string; lines: Array<{ sku: string; qty: number; unit_cents: number }>; shipped_at: string | null }\` to
-            \`OrderVM = { id: string; itemCount: number; totalCents: number; status: 'shipped' | 'processing' }\`:
-            itemCount = sum of qty; totalCents = sum of qty * unit_cents; status = 'shipped' when shipped_at is non-null.
-          `,
-          cases: [
-            {
-              args: [{ order_id: 'o1', lines: [{ sku: 'a', qty: 2, unit_cents: 500 }, { sku: 'b', qty: 1, unit_cents: 250 }], shipped_at: '2026-01-01' }],
-              expect: { id: 'o1', itemCount: 3, totalCents: 1250, status: 'shipped' },
-            },
-            {
-              args: [{ order_id: 'o2', lines: [], shipped_at: null }],
-              expect: { id: 'o2', itemCount: 0, totalCents: 0, status: 'processing' },
-            },
-          ],
-          sol: code`
-            interface OrderDto {
-              order_id: string;
-              lines: Array<{ sku: string; qty: number; unit_cents: number }>;
-              shipped_at: string | null;
-            }
-
-            interface OrderVM {
-              id: string;
-              itemCount: number;
-              totalCents: number;
-              status: 'shipped' | 'processing';
-            }
-
-            export function toOrderVM(dto: OrderDto): OrderVM {
-              let itemCount = 0;
-              let totalCents = 0;
-              for (const line of dto.lines) {
-                itemCount += line.qty;
-                totalCents += line.qty * line.unit_cents;
-              }
-              return {
-                id: dto.order_id,
-                itemCount,
-                totalCents,
-                status: dto.shipped_at !== null ? 'shipped' : 'processing',
-              };
-            }
-          `,
-          hint: 'One loop accumulates both sums; the status is a null-check turned into a literal union.',
-          why: 'Aggregating nested lines into VM scalars is the most common mapper job after null-resolution. Converting `shipped_at: string | null` into a two-member status union upgrades a "stringly" nullable into a type the UI can switch on exhaustively.',
-        },
-        {
-          slug: 'comment-dto-mapper',
-          fn: 'toCommentVM',
-          desc: code`
-            maps \`CommentDto = { id: number; body: string; author_name: string | null; edited: boolean | null }\` to
-            \`CommentVM = { id: number; body: string; byline: string }\` where byline is
-            (author_name ?? 'Anonymous') plus the suffix ' (edited)' only when edited is exactly true.
-          `,
-          cases: [
-            { args: [{ id: 1, body: 'hi', author_name: 'Ada', edited: true }], expect: { id: 1, body: 'hi', byline: 'Ada (edited)' } },
-            { args: [{ id: 2, body: 'yo', author_name: null, edited: null }], expect: { id: 2, body: 'yo', byline: 'Anonymous' } },
-            { args: [{ id: 3, body: 'ok', author_name: 'Bo', edited: false }], expect: { id: 3, body: 'ok', byline: 'Bo' } },
-          ],
-          sol: code`
-            interface CommentDto { id: number; body: string; author_name: string | null; edited: boolean | null }
-
-            interface CommentVM { id: number; body: string; byline: string }
-
-            export function toCommentVM(dto: CommentDto): CommentVM {
-              const name = dto.author_name ?? 'Anonymous';
-              return {
-                id: dto.id,
-                body: dto.body,
-                byline: dto.edited === true ? name + ' (edited)' : name,
-              };
-            }
-          `,
-          hint: "`edited === true` — a nullable boolean has THREE states, and null must not count as edited.",
-          why: '`boolean | null` is a three-state trap: `if (dto.edited)` and `if (!dto.edited)` both lie about null. The explicit `=== true` encodes the decision "unknown means not edited" visibly, which is exactly the kind of call that belongs at the mapping boundary.',
-        },
       ],
       (p) =>
         tsFnEx({
@@ -553,89 +471,6 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       ],
       explanation:
         'The normalized twin of the cart upsert: one spread updates the lookup, and order only changes for genuinely new entities (note allIds is REUSED untouched on replace — reference stability for free). This is the function a websocket "entity updated" handler calls.',
-    }),
-    tsPureFnEx({
-      slug: 'remove-entity',
-      title: 'Normalized store: remove',
-      prompt: code`
-        Export \`removeEntity(store, id)\`: return a NEW store without that entity — byId loses the key, allIds loses the id.
-        Removing an absent id returns an equal store (new object is fine). No mutation.
-      `,
-      fn: 'removeEntity',
-      cases: [
-        {
-          args: [{ byId: { a: { id: 'a' }, b: { id: 'b' } }, allIds: ['a', 'b'] }, 'a'],
-          expect: { byId: { b: { id: 'b' } }, allIds: ['b'] },
-          freshRef: 0,
-        },
-        {
-          args: [{ byId: { a: { id: 'a' } }, allIds: ['a'] }, 'ghost'],
-          expect: { byId: { a: { id: 'a' } }, allIds: ['a'] },
-        },
-      ],
-      difficulty: 2,
-      starter: code`
-        export function removeEntity<T>(
-          store: { byId: Record<string, T>; allIds: string[] },
-          id: string
-        ): { byId: Record<string, T>; allIds: string[] } {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function removeEntity<T>(
-          store: { byId: Record<string, T>; allIds: string[] },
-          id: string
-        ): { byId: Record<string, T>; allIds: string[] } {
-          const { [id]: _removed, ...rest } = store.byId;
-          return { byId: rest, allIds: store.allIds.filter((x) => x !== id) };
-        }
-      `,
-      hints: ['Computed destructuring drops the key; filter drops the id.'],
-      explanation:
-        'Both halves of the normalized shape must change together — forget allIds and denormalize resurrects a ghost (or your defensive filter hides the bug). Pairing the two removals in one named function is how you make that impossible to forget.',
-    }),
-    tsFnEx({
-      slug: 'select-by-ids',
-      title: 'Normalized store: pick many',
-      prompt: code`
-        Export \`selectByIds(store, ids)\`: return the entities for the given ids, in the IDS' order, skipping missing ones.
-        (This is how a "favorites" id list renders from the entity store.)
-      `,
-      fn: 'selectByIds',
-      cases: [
-        {
-          args: [{ byId: { a: { id: 'a', v: 1 }, b: { id: 'b', v: 2 } }, allIds: ['a', 'b'] }, ['b', 'a']],
-          expect: [{ id: 'b', v: 2 }, { id: 'a', v: 1 }],
-        },
-        {
-          args: [{ byId: { a: { id: 'a' } }, allIds: ['a'] }, ['a', 'missing']],
-          expect: [{ id: 'a' }],
-        },
-        { args: [{ byId: {}, allIds: [] }, []], expect: [] },
-      ],
-      difficulty: 2,
-      starter: code`
-        export function selectByIds<T>(
-          store: { byId: Record<string, T>; allIds: string[] },
-          ids: string[]
-        ): T[] {
-          // your code here
-        }
-      `,
-      solution: code`
-        export function selectByIds<T>(
-          store: { byId: Record<string, T>; allIds: string[] },
-          ids: string[]
-        ): T[] {
-          return ids
-            .map((id) => store.byId[id])
-            .filter((e): e is T => e !== undefined);
-        }
-      `,
-      hints: ['Same map+type-guard-filter shape as denormalize, over an arbitrary id list.'],
-      explanation:
-        'Normalization’s payoff: any FEATURE list (favorites, selection, search hits) is just an id array joined against the single entity store — no duplicated entities to keep in sync. One source of entity truth, many cheap orderings.',
     }),
     quiz({
       slug: 'quiz-when-normalize',

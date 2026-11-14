@@ -31,7 +31,7 @@ A Parsons problem gives you the right lines in the wrong order. It isolates **st
 
 ### Worked example
 
-For a PATCH handler the skeleton is always: load the record (404 if missing) → validate the body (400) → check field policy (403) → no-op check → write → respond. Given shuffled lines, find the \`repo.get\` line first, because everything else depends on the record, then the validator call, and so on. A distractor will often swap the order of two checks, for example validating before loading, which turns a 404 into a 400 for missing records.
+For a PATCH handler the skeleton is always: load the record (404 if missing) → validate the body (422) → check field policy (403) → no-op check → write → respond. Given shuffled lines, find the \`repo.get\` line first, because everything else depends on the record, then the validator call, and so on. A distractor will often swap the order of two checks, for example validating before loading, which turns a 404 into a 422 for missing records.
 
 ### Common mistakes
 
@@ -82,16 +82,16 @@ For a PATCH handler the skeleton is always: load the record (404 if missing) →
     explanation: 'Non-strings are copied, strings are trimmed, and emptied optional fields become an explicit null.', skills: ['forms'] }),
   parsonsEx({ slug: 'parsons-action-order', title: 'Action handler checks', prompt: 'Arrange the body of an action handler. House rules: an unknown action is rejected before any database read, the role check runs on a loaded record, and a retried action that already happened returns 200.',
     lines: [
-      "if (!Object.hasOwn(actions, name)) return res.status(404).json({ error: { code: 'unknown_action' } });",
-      'const action = actions[name];',
+      'const action = Object.hasOwn(actions, name) ? actions[name] : null;',
+      "if (!action) return res.status(404).json({ error: { code: 'unknown_action' } });",
       'const record = repo.get(id);',
       "if (!record) return res.status(404).json({ error: { code: 'not_found' } });",
       "if (action.roles && !action.roles.includes(req.user.role)) return res.status(403).json({ error: { code: 'forbidden' } });",
       'if (record.status === action.to) return res.status(200).json(record);',
       "if (!action.from.includes(record.status)) return res.status(409).json({ error: { code: 'invalid_transition' } });",
     ],
-    hints: ['`action` can only be read after the name is known to be valid.', 'The already-done check must come before the wrong-state check.'],
-    explanation: 'Unknown action, look up the action, load the record, missing record, role, already-done, wrong state. If the 409 check came before the already-done check, a retried cancel would fail; if the role check came after it, a member could get a 200 for an approve they may not make.', skills: ['http-semantics'] }),
+    hints: ['The action has to be looked up before anything can check it.', 'The already-done check must come before the wrong-state check.'],
+    explanation: 'Look up the action, reject an unknown one, load the record, missing record, role, already-done, wrong state. If the 409 check came before the already-done check, a retried cancel would fail; if the role check came after it, a member could get a 200 for an approve they may not make.', skills: ['http-semantics'] }),
   parsonsEx({ slug: 'parsons-revert-entry', title: 'Safe revert', prompt: 'Arrange the lines into `revertEntry`.',
     lines: [
       'function revertEntry(current, entry) {',
@@ -121,10 +121,8 @@ Template: \`if (!Object.___(body, key)) return 'keep';\`. The surrounding code i
 - Typing a whole expression when the blank is one token.
 `, [
   fillEx({ slug: 'fill-presence', title: 'Presence, not truthiness', prompt: 'Complete the intent reader.', template: "function fieldIntent(body, field) {\n  if (!Object.___(body, field)) return 'keep';\n  return body[field] === ___ ? 'clear' : 'set';\n}", blanks: [['hasOwn'], ['null']], hints: ['Which Object method asks about an own key?'], explanation: '`Object.hasOwn` tests presence; `null` means clear. Everything else, falsy values included, is a set.', skills: ['crud-validation'] }),
-  fillEx({ slug: 'fill-status-codes', title: 'Update status codes', mode: 'text', prompt: 'Fill in the status code for each outcome.', template: 'PATCH body fails validation: ___\nReviewer patches a field they may not write: ___\nApprove a draft (wrong state): ___\nRetry cancel on an already cancelled order: ___', blanks: [['400', '422'], ['403'], ['409'], ['200']], hints: ['Bad input, not allowed, conflicts with state, already done.'], explanation: 'Validation is 400 (or 422 in APIs that use it), a policy violation is 403, a wrong-state transition is 409, and a repeated action that already took effect is a 200 no-op.', skills: ['http-semantics', 'error-contracts'] }),
   fillEx({ slug: 'fill-mask-prefix', title: 'Prefix at a dot boundary', prompt: 'Complete the allowed-path check so `address` allows `address.city` but not `addressLine`.', template: "const ok = (path) => allowed.some((a) => path === a || path.startsWith(a + ___));", blanks: [["'.'", '"."']], hints: ['What character separates path segments?'], explanation: 'Appending the separator stops `address` from matching every key that merely starts with the same letters.', skills: ['authorization'] }),
   fillEx({ slug: 'fill-tx', title: 'Update + audit transaction', prompt: 'Complete the transaction control.', template: "db.exec('___');\ntry {\n  update.run(...values, id);\n  for (const e of entries) insert.run(...e);\n  db.exec('COMMIT');\n} catch {\n  db.exec('___');\n}", caseSensitive: false, blanks: [['BEGIN', 'BEGIN TRANSACTION', 'BEGIN IMMEDIATE', 'BEGIN DEFERRED'], ['ROLLBACK', 'ROLLBACK TRANSACTION']], hints: ['Open, then undo on failure.'], explanation: 'One transaction around both writes means a constraint failure or an audit failure leaves no trace in either table.', skills: ['sql-transactions'] }),
-  fillEx({ slug: 'fill-array-index', title: 'JSON Patch array bounds', mode: 'text', prompt: 'Complete the bounds rules for an array of length n.', template: '`add` at index i is valid when 0 <= i <= ___.\n`remove` at index i is valid when 0 <= i < ___.\nThe special index for appending is ___.', blanks: [['n'], ['n'], ['-', '"-"']], hints: ['You can insert after the last element, but only remove an element that exists.'], explanation: 'Add may target position n (the end); remove and replace need an existing element. `-` appends.', skills: ['http-semantics'] }),
 ]);
 
 const spot = lesson('spot-the-bug', 'Spot the Bug', `
@@ -142,15 +140,15 @@ Symptom: "clearing the due date is ignored". Input body \`{ dueDate: null }\`. T
 - Fixing a second, unrelated bug and missing the one the symptom describes.
 - Not running the symptom's actual input. Abstract reading misses falsy and shifted-index cases.
 `, [
-  spotEx({ slug: 'spot-lab-validate-order', title: 'Missing tasks return 400', prompt: 'This API\'s documented contract is "a missing task is always 404, whatever the body". `PATCH /tasks/999` with an invalid body returns 400. Click the check that runs too early.', code: code`
+  spotEx({ slug: 'spot-lab-validate-order', title: 'Missing tasks return 422', prompt: 'This API\'s documented contract is "a missing task is always 404, whatever the body". `PATCH /tasks/999` with an invalid body returns 422. Click the check that runs too early.', code: code`
     function patchTask(req, res) {
       const result = validate(req.body);
-      if (!result.ok) return res.status(400).json({ errors: result.errors });
+      if (!result.ok) return res.status(422).json({ errors: result.errors });
       const task = repo.get(Number(req.params.id));
       if (!task) return res.status(404).end();
       return res.json(repo.update(task.id, result.value));
     }
-  `, bugLines: [2], hints: ['Which check runs first?'], explanation: 'Validation on line 2 runs before the lookup, so a missing task with a bad body reports 400. Under this contract, load the record first. (Validating first is a legitimate design that saves a read, as in *Project: Task Tracker API*, but then the contract must say that a bad body wins over a missing task.)', skills: ['http-semantics'] }),
+  `, bugLines: [2], hints: ['Which check runs first?'], explanation: 'Validation on line 2 runs before the lookup, so a missing task with a bad body reports 422. Under this contract, load the record first. (Validating first is a legitimate design that saves a read, as in *Project: Task Tracker API*, but then the contract must say that a bad body wins over a missing task.)', skills: ['http-semantics'] }),
   spotEx({ slug: 'spot-lab-diff-removed', title: 'Emptied fields keep their old value', prompt: 'The form removes the `phone` key when the user deletes the number, but the saved contact still has the old phone. Click the faulty line.', code: code`
     function diffPatch(original, edited) {
       const patch = {};
@@ -203,7 +201,7 @@ Left: *"Field mask"*. Its unique property is that an explicit list of paths deci
 - Locking in early matches and forcing the last ones to fit. Revisit the earlier choices.
 - Not reading all right-hand options before choosing.
 `, [
-  matchEx({ slug: 'match-lab-status', title: 'Outcome → status', prompt: 'Match each update outcome to its status code.', pairs: [['Body has an unknown field', '400'], ['Member edits a manager-only field', '403'], ['Record does not exist', '404'], ['Transition from the wrong state', '409'], ['Patch changes nothing', '200']], hints: ['Bad input, not allowed, missing, conflict, success.'], explanation: 'Each outcome has a distinct meaning, and the codes let a client react without parsing messages. A no-op is still a successful request.', skills: ['http-semantics'] }),
+  matchEx({ slug: 'match-lab-status', title: 'Outcome → status', prompt: 'Match each update outcome to its status code.', pairs: [['Body has an unknown field', '422'], ['Member edits a manager-only field', '403'], ['Record does not exist', '404'], ['Transition from the wrong state', '409'], ['Patch changes nothing', '200']], hints: ['Bad input, not allowed, missing, conflict, success.'], explanation: 'Each outcome has a distinct meaning, and the codes let a client react without parsing messages. A no-op is still a successful request.', skills: ['http-semantics'] }),
   matchEx({ slug: 'match-lab-bugs', title: 'Symptom → cause', prompt: 'Match each symptom to its most likely cause.', pairs: [['Cannot set an estimate to 0', 'truthiness check instead of presence'], ['Every array field shows as changed', 'identity comparison of arrays'], ['Failed patch half-applied', 'mutating the stored document'], ['Locked field edited via status change', 'policy checked against patched state'], ['Old secrets in audit rows', 'redacting only the new value']], hints: ['Each cause is a lesson in this course.'], explanation: 'These are the five recurring update-path bugs; each has a one-line fix once you know the cause.', skills: ['debugging'] }),
   matchEx({ slug: 'match-lab-history', title: 'History feature → technique', prompt: 'Match each history feature to the technique it needs.', pairs: [['As-of view', 'undo newer entries, newest first'], ['Safe revert', 'check the field still holds the entry\'s to value'], ['Timeline grouping', 'group by save id or actor and time'], ['Consistent history', 'same transaction as the update']], hints: ['Think about what goes wrong without each technique.'], explanation: 'Each technique prevents a specific failure: wrong reconstructed values, clobbered newer edits, noisy timelines and history that disagrees with data.', skills: ['data-integrity'] }),
   matchEx({ slug: 'match-lab-ops', title: 'JSON Patch op → precondition', prompt: 'Match each JSON Patch op on an object member to its precondition.', pairs: [['add', 'the parent must exist'], ['replace', 'the member must already exist'], ['remove', 'the member must exist; it is deleted'], ['test', 'the value at the path must equal the given value']], hints: ['Only one op may create a member.'], explanation: 'Add creates or overwrites; replace and remove require the member; test only checks.', skills: ['http-semantics'] }),

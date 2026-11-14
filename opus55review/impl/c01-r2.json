@@ -1,0 +1,87 @@
+{
+  "agent": "c01",
+  "round": "r2",
+  "meta": {
+    "courses": {
+      "js-fundamentals": {
+        "summary": "Values, numbers, strings, conditionals, loops and functions, practiced on the small calculations every web app needs, starting with how exercises and tests work.",
+        "outcomes": [
+          "Write exported functions that return their result, so tests and callers can use it",
+          "Format prices, totals and labels with integer-cents math and Intl.NumberFormat",
+          "Validate input with guard clauses, ?? defaults and early returns",
+          "Summarize a list in one pass with loops and accumulators",
+          "Pass functions as values and predict block scope and shadowing"
+        ],
+        "prerequisites": []
+      },
+      "arrays-objects": {
+        "summary": "Array methods, objects, spread and JSON, applied to indexing, grouping, rows-to-DTO mapping and immutably updating CRUD records, including the modern copying built-ins.",
+        "outcomes": [
+          "Query record lists with map, filter, find, reduce and sort",
+          "Index records by id and group them by a key",
+          "Map database rows to API responses with an explicit allowlist of fields",
+          "Update nested records without mutating the original, and prove it with tests",
+          "Use toSorted, with, findLast, Object.groupBy, structuredClone and Set methods",
+          "Serialize and parse JSON safely at API boundaries"
+        ],
+        "prerequisites": ["js-fundamentals"]
+      },
+      "functions-deep": {
+        "summary": "Callbacks, closures, factories, pure functions, recursion, composition and this, plus writing your first node:test suites: the function techniques behind middleware and hooks.",
+        "outcomes": [
+          "Write higher-order functions that take and return callbacks",
+          "Build closures such as once, memoize and per-instance counters",
+          "Configure reusable functions with factories and partial application",
+          "Keep decision logic pure and move I/O and hidden inputs to the edges",
+          "Walk nested data such as comment trees with recursion",
+          "Write node:test tests with assert and mock.fn that catch realistic bugs"
+        ],
+        "prerequisites": ["arrays-objects"]
+      }
+    },
+    "lessons": {
+      "js-fundamentals/values/how-exercises-work": "After this lesson you can write an exported function that returns its result, and explain why a test sees a returned value but never a printed one.",
+      "js-fundamentals/values/strings": "After this lesson you can build display text with template literals and string methods, format money with Intl.NumberFormat, and review a receipt change for float and formatting bugs.",
+      "js-fundamentals/control-flow/loops": "After this lesson you can sum, count and track a maximum in one loop with the accumulator declared before it, and trace the values step by step.",
+      "js-fundamentals/functions/declaring-functions": "After this lesson you can write function declarations and expressions, pass a function without calling it, and spot handlers that were called instead of passed.",
+      "js-fundamentals/functions/scope-basics": "After this lesson you can predict block scope and shadowing with let and const, and fix code where an inner variable hides an outer one.",
+      "arrays-objects/arrays/reduce-and-sort": "After this lesson you can total and tally with reduce and a seed, trace its accumulator, and sort a copy of records with a comparator.",
+      "arrays-objects/objects/json": "After this lesson you can serialize and parse JSON safely, know which values do not survive the round trip, and review code that trusts parsed input.",
+      "arrays-objects/data-shaping/transformations": "After this lesson you can map database rows to an API response with an explicit allowlist of fields, and reshape rows into totals, options and reports.",
+      "arrays-objects/data-shaping/immutability-patterns": "After this lesson you can add, remove, toggle and update records without mutation, and write node:test tests that prove a function leaves its input alone.",
+      "arrays-objects/data-shaping/modern-methods": "After this lesson you can use toSorted, toSpliced, with, findLast, Object.groupBy, structuredClone and Set union and intersection instead of hand-rolled copies and loops.",
+      "functions-deep/higher-order/functions-as-values": "After this lesson you can store, pass, return and dispatch functions as ordinary values, and explain why a table stores fn and not fn().",
+      "functions-deep/higher-order/callbacks": "After this lesson you can write functions that take callbacks by reimplementing map, filter and reduce, and state what each passes in and does with the return value.",
+      "functions-deep/higher-order/closures": "After this lesson you can build closures with per-instance private state such as counters, once and memoize, trace which instance runs, and explain stale-closure bugs.",
+      "functions-deep/higher-order/function-factories": "After this lesson you can write factories that capture configuration and return ready-to-use functions such as validators and formatters.",
+      "functions-deep/applied-patterns/pure-functions": "After this lesson you can tell pure functions from impure ones, move hidden inputs such as globals and the clock into parameters, and explain why a pure core is easy to test.",
+      "functions-deep/applied-patterns/recursion": "After this lesson you can write recursive functions with a base case and a smaller step, and walk nested data such as comment trees.",
+      "functions-deep/applied-patterns/composition": "After this lesson you can build pipe and compose, predict their order, and chain small single-purpose functions into pipelines.",
+      "functions-deep/applied-patterns/this-and-methods": "After this lesson you can predict what this refers to in methods and callbacks, and fix a lost this with bind, an arrow wrapper or closures.",
+      "functions-deep/applied-patterns/testing-functions": "After this lesson you can write node:test tests with assert.equal, deepStrictEqual, throws and mock.fn, choosing inputs that catch realistic bugs.",
+      "functions-deep/practice-lab/generators-iterators": "After this optional lesson you can write generators with yield and yield*, take values lazily from endless sequences, and make your own objects iterable.",
+      "async-js/patterns/async-utilities": "After this lesson you can build delay, timeout and retry helpers, retry by calling the function again instead of re-awaiting a promise, and run tasks one at a time.",
+      "errors-modules/modules-and-data/esm-imports-exports": "After this lesson you can split code into ES modules with a small public API, load modules with import(), and keep imports free of side effects by doing the work on first use."
+    }
+  },
+  "metaRemove": {
+    "lessons": [
+      "js-fundamentals/values/numbers-precision",
+      "js-fundamentals/values/strings-toolkit",
+      "js-fundamentals/values/conversions",
+      "js-fundamentals/control-flow/nested-loops",
+      "js-fundamentals/control-flow/accumulator-patterns",
+      "js-fundamentals/control-flow/early-exit-and-flags"
+    ],
+    "why": "Stale wave-11 lesson keys in content/course-meta.json: these lessons are not in the js-fundamentals build. (c02.json metaRemove lists the async-js and errors-modules ones.)"
+  },
+  "metaNote": "Where c01-r2 and c02 both give a goal (async-js/patterns/async-utilities, errors-modules/modules-and-data/esm-imports-exports), take c01-r2's: those lessons changed after c02.",
+  "archive": {},
+  "paths": "",
+  "ideaRenames": {},
+  "newIdeas": [
+    "arrays-objects/data-shaping/modern-copying-methods",
+    "functions-deep/applied-patterns/test-the-contract"
+  ],
+  "guide": "### Retrieval items inside courses 1–5 (c01)\n\n- Warm-up bridges in courses 2–5 wrap every item in `retrieve('<prerequisite idea>', …)` through a small block at the end of each `warmup.mjs` (`RETRIEVES` map plus a `CORE` set that keeps the warm-up core). Copy that block for other warm-ups.\n- A lesson that builds on an earlier course's idea opens with a labelled item: `functions-deep/finish.mjs` (`finishLesson(lesson, { explain, core, prepend, append, retrieves })` marks core slugs, wraps existing re-taught drills with `retrieve()`, and adds openers and the explain-back), `async-js/retrievals.mjs` and `errors-modules/retrievals.mjs` (`withOpeners(lesson)`). The lesson text starts with a two-sentence \"Retrieve from course N\" note linking the owner lesson (`/lesson/<course>/<module>/<lesson>`).\n- When a lesson gains a new-format core item (trace, review, testEx), mark its one or two code items `tier: 'core'` as well: explicit core items replace the derived code picks, so marking only the new item drops the code from the core.\n- `variants()` mappers must pass `tier: p.tier` for a `tier` in the parameter list to reach the exercise.\n- Output snippets run as ES modules in a temporary folder, so an output item may write a module next to itself and `import()` it (see `errors-modules` `output-import-twice`), as long as it deletes the file."
+}

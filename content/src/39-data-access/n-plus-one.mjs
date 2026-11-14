@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { t, has, ref, S, DB, SPY, SEED_MD, q, J } from './_da.mjs';
+import { ormNPlusOne } from './orm-reading.mjs';
 
 const M = 'n-plus-one';
 
@@ -20,6 +21,8 @@ const POSTS_WITH_AUTHORS = q("SELECT p.id, p.title, u.id AS uid, u.display_name 
 // ---------- Lesson 1: detecting N+1 ----------
 
 const detecting = lesson('detecting-n-plus-one', 'Spotting N+1 queries', `
+**Recap.** [Performance & Caching: indexing and batching](/lesson/performance-caching/measuring-cost/indexing-batching) showed that one query per row is an N+1 problem and that a \`WHERE id IN (...)\` batch or a join fixes it. This module is about the data layer's side: **finding** N+1 in logs and tests, then fixing it without losing order or rows.
+
 ## The shape of the problem
 
 You list 20 posts and show each author's name. The code looks innocent:
@@ -150,7 +153,7 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
       { text: 'Both repeated shapes run exactly once per project. That is two N+1 patterns: the owner (`users WHERE id = ?`) and the task count. Searching the code for the template that renders each project finds `project.owner.name` (a lazy relation) and `countTasks(project.id)`.',
         question: 'How many queries would the page need if both were batched?', options: ['3', '1', '51'], answer: 0 },
       { text: 'Batch the owners with one `IN (...)` query and the counts with one `GROUP BY project_id` query: 1 + 1 + 1 = 3 queries, no matter how many projects there are.',
-        question: 'How do you stop this from coming back?', options: ['A test asserting the page runs at most 3 queries with many projects', 'A comment in the template', 'Adding an index on users.id'], answer: 0 },
+        question: 'How do you stop this from coming back?', options: ['A query-budget test seeded with many projects', 'A comment in the template warning about loops', 'An index on users.id so lookups are cheap'], answer: 0 },
       { text: 'Add a query-budget test: seed 50+ projects, wrap the database in a counter, render, and assert `count <= 3`. Seeding many rows matters, because with one project the N+1 version also looks cheap.' },
     ],
     hints: ['Compare the repeat counts with the number of rows on the page.'],
@@ -429,6 +432,8 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
 const COUNTS_SQL = 'SELECT p.id, p.title, COUNT(c.id) AS commentCount FROM posts p LEFT JOIN comments c ON c.post_id = p.id AND c.deleted_at IS NULL WHERE p.deleted_at IS NULL GROUP BY p.id ORDER BY p.id';
 
 const batching = lesson('batching-eager-loading', 'Fixing N+1: eager loading and batching', `
+**Recap.** The basic fix, one \`IN (...)\` batch or a join instead of a query per row, is from [Performance & Caching](/lesson/performance-caching/measuring-cost/indexing-batching). This lesson covers the details that make it correct: stitching by the right key, keeping order and empty relations, per-parent limits, and batching independent loads.
+
 ## Three fixes
 
 **1. JOIN.** One query returns posts and their authors side by side. Perfect for *belongs-to* relations (each post has one author). For *has-many* relations (a post has many comments), a JOIN repeats the post columns once per comment and you must regroup rows in code.
@@ -484,7 +489,7 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
       { text: 'Start: `posts` holds 50 rows with `author_id` values, many repeated. First, collect the ids: `const ids = [...new Set(posts.map((p) => p.author_id))]`.',
         question: 'Why the `Set`?', options: ['To send each author id once', 'Because IN requires sorted values', 'To keep the original order'], answer: 0 },
       { text: 'Duplicates would make the IN list longer for no reason. Next build the query: `"SELECT id, display_name FROM users WHERE id IN (" + ids.map(() => "?").join(", ") + ")"` and call `.all(...ids)`.',
-        question: 'What must happen when `posts` is empty?', options: ['Return early, because `IN ()` is a syntax error', 'Run the query with no params', 'Nothing special'], answer: 0 },
+        question: 'What must happen when `posts` is empty?', options: ['Return early: `IN ()` is invalid SQL', 'Run the query with no params', 'Nothing special; SQLite handles an empty list'], answer: 0 },
       { text: 'Guard the empty case. Now index the users: `const byId = new Map(users.map((u) => [u.id, u]))`.',
         question: 'Which key attaches the right author to a post?', options: ['`byId.get(p.author_id)`', '`byId.get(p.id)`', '`users[i]` by position'], answer: 0 },
       { text: 'Finish with `posts.map((p) => ({ ...p, author: byId.get(p.author_id) ?? null }))`. Two queries total, for 5 posts or 5,000.' },
@@ -782,4 +787,4 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
   }),
 ]);
 
-export default module_(M, 'N+1 Queries', [detecting, batching]);
+export default module_(M, 'N+1 Queries', [detecting, batching, ormNPlusOne]);

@@ -1,4 +1,8 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, variants, code } from '../_lib.mjs';
+import { filesLesson, httpServerLesson, shutdownLesson } from './files-servers.mjs';
+
+/** Test prelude for real-file stream tests: a fresh temp directory `dir` (remove it in a finally). */
+const TMP_PRELUDE = "const fs = await import('node:fs/promises'); const path = await import('node:path'); const os = await import('node:os'); const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bf-node-'));";
 
 // ---------- Lesson: crypto-and-ids ----------
 
@@ -41,10 +45,10 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       slug: 'quiz-deterministic',
       prompt: "Your laptop computes `sha256Hex('abc')` today; a server in another country computes it next year. How do the results compare?",
       options: [
-        'Different — hashes include a timestamp',
-        'Different — hashes are salted per machine',
-        'Identical — SHA-256 is a pure function of its input, fully specified by the standard',
-        'Same prefix, random suffix',
+        "Different, because each hash mixes in a timestamp",
+        "Different, because Node salts hashes per machine",
+        "Identical: SHA-256 depends only on its input",
+        "The same first half, then a random suffix",
       ],
       answer: 2,
       explanation:
@@ -54,10 +58,10 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       slug: 'quiz-one-way',
       prompt: 'You have the hash `2cf24dba...` and know it is sha256 of some string. How do you recover the string?',
       options: [
-        'Call the inverse function createUnhash',
-        'You cannot, in general — hashing is one-way; the only "attack" is guessing inputs and comparing hashes',
-        'Decode it as base64',
-        'digest() keeps a copy you can query',
+        "Call `crypto.createUnhash('sha256')`",
+        "In general you cannot; you can only guess and compare",
+        "Decode the hex as base64: a digest is just encoded input",
+        "Ask digest() for its saved copy of the input",
       ],
       answer: 1,
       explanation:
@@ -67,10 +71,10 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       slug: 'quiz-password-hash',
       prompt: 'Why is plain sha256 the WRONG tool for storing passwords, even though it is one-way?',
       options: [
-        'sha256 is reversible for short inputs',
-        'It is deliberately fast — attackers can test billions of guesses per second; password hashing needs slow, salted algorithms (bcrypt/scrypt/argon2)',
-        'sha256 output is too short for passwords',
-        'Passwords contain characters sha256 cannot process',
+        "sha256 can be reversed for short inputs",
+        "It is fast, so attackers can try billions of guesses per second",
+        "Its 256-bit output is too short to hold a long password safely",
+        "Passwords contain characters sha256 cannot process",
       ],
       answer: 1,
       explanation:
@@ -80,10 +84,10 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       slug: 'quiz-uuid-testing',
       prompt: 'How should a test verify a function that returns `crypto.randomUUID()`?',
       options: [
-        'Assert it equals a UUID recorded from a previous run',
-        'Seed the random generator and assert the exact value',
-        'Assert the FORMAT (regex: 36 chars, dashes, version nibble 4) and that two calls differ — never a specific value',
-        'Randomness cannot be tested',
+        "Assert it equals a UUID that was recorded from an earlier run",
+        "Seed Math.random first, then assert the exact value",
+        "Check the format, and that two calls return different values",
+        "Skip it: randomness cannot be tested",
       ],
       answer: 2,
       explanation:
@@ -516,10 +520,10 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
       slug: 'quiz-parse-throws',
       prompt: "What does `JSON.parse('{bad json')` do?",
       options: [
-        'Returns null',
-        'Returns undefined',
-        'Throws a SyntaxError — which is why boundary code wraps parse in try/catch',
-        'Returns the string unchanged',
+        "It returns null",
+        "It returns undefined, the same as reading a missing key",
+        "It throws a SyntaxError",
+        "It returns the input string unchanged",
       ],
       answer: 2,
       explanation:
@@ -530,8 +534,8 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
       prompt: 'What is `JSON.stringify({ a: undefined, b: () => {}, c: 1 })`?',
       options: [
         "`'{\"a\":null,\"b\":null,\"c\":1}'`",
-        "`'{\"c\":1}'` — undefined and functions are silently dropped from objects",
-        'It throws',
+        "`'{\"c\":1}'`: undefined and functions are left out",
+        "It throws a TypeError",
         "`'{\"a\":\"undefined\",\"c\":1}'`",
       ],
       answer: 1,
@@ -541,7 +545,12 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
     quiz({
       slug: 'quiz-spread-precedence',
       prompt: 'In `{ ...defaults, ...fileConfig, ...envConfig }`, a key exists in all three. Whose value wins?',
-      options: ['defaults', 'fileConfig', 'envConfig — later spreads overwrite earlier ones', 'It throws on duplicates'],
+      options: [
+        "defaults, because the first spread sets the key",
+        "fileConfig, because it sits in the middle",
+        "envConfig, the last spread",
+        "It throws on duplicate keys",
+      ],
       answer: 2,
       explanation:
         'Spread applies left to right, each later object overwriting shared keys — so rightmost is highest precedence. The conventional order (defaults, file, env, CLI flags) puts the most deployment-specific source last, and writing it as ONE expression documents the whole policy.',
@@ -550,10 +559,10 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
       slug: 'quiz-json-types',
       prompt: 'Which of these survives a JSON round-trip (`JSON.parse(JSON.stringify(x))`) unchanged?',
       options: [
-        'A Date instance',
-        'A Map with entries',
-        '`{ list: [1, "two", null], nested: { ok: true } }`',
-        'An object with a method',
+        "A Date instance",
+        "A Map with entries",
+        "`{ list: [1, \"two\", null], nested: { ok: true } }`",
+        "An object with a method",
       ],
       answer: 2,
       explanation:
@@ -563,10 +572,10 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
       slug: 'quiz-shallow-merge',
       prompt: 'With `defaults = { server: { port: 80, timeout: 30 } }` and `override = { server: { port: 8080 } }`, what is `{ ...defaults, ...override }.server`?',
       options: [
-        '`{ port: 8080, timeout: 30 }`',
-        '`{ port: 8080 }` — the override REPLACES the whole nested object, and timeout is gone',
-        '`{ port: 80, timeout: 30 }`',
-        'It throws on nested objects',
+        "`{ port: 8080, timeout: 30 }`",
+        "`{ port: 8080 }`: the override replaces the whole object",
+        "`{ port: 80, timeout: 30 }`, because defaults win",
+        "It throws on nested objects",
       ],
       answer: 1,
       explanation:
@@ -636,6 +645,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           ],
           starter: 'export function mergeConfig(defaults, overrides) {\n  // your code here\n}\n',
           sol: 'export function mergeConfig(defaults, overrides) {\n  return { ...defaults, ...overrides };\n}',
+          frozen: "const defaults = Object.freeze({ port: 80, host: 'x' }); const overrides = Object.freeze({ port: 8080 }); const got = mod.mergeConfig(defaults, overrides); assert.deepStrictEqual(got, { port: 8080, host: 'x' }); assert.notStrictEqual(got, defaults, 'return a new object'); assert.deepStrictEqual(defaults, { port: 80, host: 'x' });",
           hint: 'One spread expression — order encodes precedence.',
           why: 'The fillDefaults pattern again, now named for its config role. It stays correct exactly as long as the config is FLAT — the quiz about vanishing nested keys is the boundary of this function’s safety, and the reason deepMerge exists.',
         },
@@ -709,6 +719,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return out;
             }
           `,
+          frozen: "const a = Object.freeze({ port: 80, host: 'x' }); const b = Object.freeze({ port: 8080 }); const layers = Object.freeze([a, b]); const got = mod.layerConfigs(layers); assert.deepStrictEqual(got, { port: 8080, host: 'x' }); assert.notStrictEqual(got, a, 'return a new object, not the first layer'); assert.deepStrictEqual(a, { port: 80, host: 'x' });",
           hint: 'Accumulate into one fresh object; each assign overwrites shared keys.',
           why: 'This is the defaults→file→env→flags pipeline as a function: the ARRAY ORDER is the precedence policy, stated once. Variadic layering also makes testing precedence trivial — pass three tiny objects and assert who won.',
         },
@@ -721,6 +732,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
             { args: [{ port: 'abc' }, { port: 'number' }], expect: {} },
             { args: [{ name: 'api' }, { name: 'string' }], expect: { name: 'api' } },
             { args: [{}, { port: 'number' }], expect: {} },
+            { args: [{ debug: 'false', verbose: 'yes' }, { debug: 'boolean', verbose: 'boolean' }], expect: { debug: false } },
           ],
           starter: "export function coerceConfigTypes(raw, schema) {\n  // per schema key: validate the raw string, convert, or skip\n}\n",
           sol: code`
@@ -904,6 +916,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return assign(obj, 0);
             }
           `,
+          frozen: "const inner = Object.freeze({ b: 1, c: 3 }); const obj = Object.freeze({ a: inner, other: Object.freeze({ z: 1 }) }); const got = mod.setPath(obj, 'a.b', 2); assert.deepStrictEqual(got, { a: { b: 2, c: 3 }, other: { z: 1 } }); assert.deepStrictEqual(obj, { a: { b: 1, c: 3 }, other: { z: 1 } }, 'the original is unchanged'); assert.notStrictEqual(got.a, inner, 'copy each level on the path'); assert.strictEqual(got.other, obj.other, 'share what is off the path');",
           hint: 'Each recursion level spreads a copy and replaces exactly one key; the last level writes the value.',
           why: 'The immutable-update pattern from the reducers lesson, generalized to any depth: copy every object ALONG the path, share everything off the path. Missing intermediate levels default to {} so the path self-creates. This is lodash set minus mutation — and the core move inside immer-style state updates.',
         },
@@ -964,8 +977,8 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           why: 'The path inventory powers "unknown config key" warnings: list the paths of what the user provided, diff against the schema’s known paths, and typos like server.prot surface at startup instead of being silently ignored — one of the highest-value checks a config loader can do.',
         },
       ],
-      (p) =>
-        fnEx({
+      (p) => {
+        const ex = fnEx({
           slug: p.slug,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
@@ -976,7 +989,11 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           solution: p.sol,
           hints: [p.hint],
           explanation: p.why,
-        })
+        });
+        // "Neither input mutated": run once more on frozen inputs (a mutating solution throws in strict mode).
+        if (p.frozen) ex.tests.push({ name: `${p.fn} leaves frozen inputs untouched`, code: p.frozen });
+        return ex;
+      }
     ),
     codeEx({
       slug: 'deep-merge-challenge',
@@ -1041,41 +1058,61 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
 
 const streamsLesson = lesson(
   'streams-concepts',
-  'Streams: Chunks and Backpressure',
+  'Streams: pipeline, files and backpressure',
   `
 ## Data that does not fit in one piece
 
-\`readFileSync\` hands you a whole file; a **stream** hands you the same bytes as a sequence of **chunks**. For a 2 GB log file on a 512 MB server, that is the difference between working and crashing — memory use is bounded by the chunk size, not the data size.
+\`readFile\` hands you a whole file; a **stream** hands you the same bytes as a sequence of **chunks**. For a 2 GB log file on a 512 MB server, that is the difference between working and crashing: memory use is bounded by the chunk size, not the data size. HTTP request and response bodies are streams too.
 
-The grading sandbox has no filesystem, so this lesson teaches the *logic* of streaming — functions over arrays of chunks, and stateful closures that consume data piece by piece — which is exactly the code you plug INTO real streams.
+\`\`\`js
+import { createReadStream, createWriteStream } from 'node:fs';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+export async function keepErrors(src, dest) {
+  let partial = '';
+  const errorsOnly = new Transform({
+    transform(chunk, _encoding, done) {
+      const lines = (partial + chunk).split('\\n');
+      partial = lines.pop();                       // the last piece may be half a line
+      done(null, lines.filter((l) => l.startsWith('ERROR ')).map((l) => l + '\\n').join(''));
+    },
+    flush(done) {                                  // end of input: the last line has no \\n
+      done(null, partial.startsWith('ERROR ') ? partial + '\\n' : '');
+    },
+  });
+  await pipeline(createReadStream(src, { encoding: 'utf8' }), errorsOnly, createWriteStream(dest));
+}
+\`\`\`
+
+Walk through it:
+
+- \`createReadStream(src, { encoding: 'utf8' })\` emits strings of up to 64 KiB (\`highWaterMark\`), cut at **arbitrary** positions. The encoding option also keeps multi-byte characters whole across chunk edges.
+- A \`Transform\` is a stream that is written to and read from. \`transform(chunk, encoding, done)\` gets each chunk; \`done(null, output)\` passes output on. \`flush(done)\` runs once at the end, the only place to emit what is still buffered.
+- Because a line can be split between two chunks (\`'WARN d'\` + \`'isk\\n'\`), the transform keeps the unfinished tail in \`partial\` and prepends it to the next chunk.
+- \`pipeline(a, b, c)\` connects the streams, handles **backpressure** (when the slow writer's buffer is full, \`write()\` returns \`false\` and pipeline pauses the reader until \`'drain'\`), destroys every stream if one fails, and resolves when the last byte is written. A missing file rejects the promise with \`ENOENT\`.
+- To consume a readable yourself, \`for await (const chunk of readable)\` works on any stream, including \`req\` in an HTTP handler.
 
 ### The two hard problems
 
-**1. Chunk boundaries are arbitrary.** The network does not care about your lines:
-
-\`\`\`js
-// three chunks:   'INFO start\\nWARN d'   'isk\\nERR'   'OR out of space\\n'
-\`\`\`
-
-The line \`'WARN disk'\` is split across two chunks. Any per-line processing must **buffer the partial line** until its ending arrives — the stateful-closure exercises (and the lineSplitter challenge) build exactly that.
-
-**2. Producers can outrun consumers.** A fast disk reading into a slow network write would buffer unboundedly — the memory blow-up streams exist to prevent. The fix is **backpressure**: \`write()\` returns \`false\` when the internal buffer passes its \`highWaterMark\`; the producer pauses until the consumer emits \`'drain'\`. \`readable.pipe(writable)\` (and \`pipeline\`) manage that handshake for you — which is why "just use pipe" is real advice.
+1. **Chunk boundaries are arbitrary.** Never assume a chunk is a whole line, record or JSON document.
+2. **Producers can outrun consumers.** A fast disk read into a slow network write buffers without bound unless something honours backpressure. \`pipeline\` does; a manual \`on('data')\` loop that ignores \`write()\`'s return value does not.
 
 ### Common mistakes
 
-- Assuming a chunk is a complete line / JSON document / record.
-- Ignoring \`write()\`'s return value — works in dev, leaks memory under production load.
-- Decoding chunks to text byte-by-byte (splits multi-byte characters — remember concatBytes).
+- \`readable.pipe(writable)\` without error handling: an error in the middle stream leaves the others open. Prefer \`pipeline\`.
+- Forgetting \`flush\`, so a file without a final newline loses its last line.
+- Decoding Buffer chunks one by one with \`toString()\`, which can split a multi-byte character; pass an \`encoding\` or use \`StringDecoder\`.
 `,
   [
     quiz({
       slug: 'quiz-why-streams',
       prompt: 'Why stream a 2 GB file instead of readFileSync-ing it?',
       options: [
-        'Streams read the disk faster',
-        'readFileSync holds all 2 GB in memory at once; a stream holds one chunk at a time, so memory stays flat regardless of file size',
-        'readFileSync cannot open files over 1 GB',
-        'Streams compress the data',
+        "Streams read from the disk faster than readFileSync does",
+        "Memory stays at one chunk instead of the whole file",
+        "readFileSync cannot open files over 1 GB",
+        "Streams compress the data while reading",
       ],
       answer: 1,
       explanation:
@@ -1085,10 +1122,10 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       slug: 'quiz-backpressure',
       prompt: 'What problem does backpressure solve?',
       options: [
-        'Chunks arriving out of order',
-        'A fast producer overwhelming a slow consumer — without a pause signal, unconsumed data buffers in memory without bound',
-        'Network packet corruption',
-        'Files locked by other processes',
+        "Chunks that arrive out of order",
+        "A fast producer outrunning a slow consumer",
+        "Network packets that arrive corrupted and must be resent",
+        "Files that another process keeps locked",
       ],
       answer: 1,
       explanation:
@@ -1098,53 +1135,27 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       slug: 'quiz-write-false',
       prompt: '`writable.write(chunk)` just returned `false`. What does that mean, and what should a well-behaved producer do?',
       options: [
-        'The write failed and must be retried',
-        'The chunk was accepted but the internal buffer is now past its highWaterMark — stop writing until the "drain" event fires',
-        'The stream is closed',
-        'Nothing; the return value is decorative',
+        "The write failed, so the chunk must be written again",
+        "The chunk was buffered; wait for 'drain' before writing more",
+        "The stream has closed",
+        "Nothing: the value only matters in old Node versions",
       ],
       answer: 1,
       explanation:
         'false is not failure — the chunk IS buffered. It is the please-slow-down signal: keep writing anyway and the buffer grows without limit (the memory leak that only appears under production load). Honor it by pausing until "drain". pipe() does precisely this dance for you.',
     }),
     quiz({
-      slug: 'quiz-highwatermark',
-      prompt: 'What is `highWaterMark`?',
-      options: [
-        'The maximum file size a stream can read',
-        'The buffer-size threshold at which a stream starts signaling backpressure (write returns false / reading pauses)',
-        'The number of listeners a stream allows',
-        'The chunk count after which a stream closes',
-      ],
-      answer: 1,
-      explanation:
-        'It is a tuning knob, not a hard limit — the level at which the stream says "full, please pause" (default 64 KiB for byte streams). Higher values smooth bursty producers at the cost of memory; lower values cap memory at the cost of more pause/resume churn.',
-    }),
-    quiz({
       slug: 'quiz-chunk-type',
       prompt: 'Without configuration, what does a file read stream emit as chunks?',
       options: [
-        'Strings, split at line breaks',
-        'Buffers of raw bytes, split at ARBITRARY positions — possibly mid-line or even mid-character',
-        'One string per file',
-        'JSON objects',
+        "Strings, one per line",
+        "Buffers, cut at arbitrary positions",
+        "One string that holds the whole file",
+        "Parsed JSON objects, one for each record in the file",
       ],
       answer: 1,
       explanation:
         'Chunks are byte Buffers cut wherever the read happened to end — no respect for lines, characters, or records. Every structure you want (lines, JSON documents, CSV rows) must be reassembled by buffering across boundaries, which is exactly what the closure exercises in this lesson practice.',
-    }),
-    quiz({
-      slug: 'quiz-pipe',
-      prompt: 'What does `readable.pipe(writable)` handle that a manual read-write loop often gets wrong?',
-      options: [
-        'It compresses the data in transit',
-        'Backpressure — it pauses the readable when write() returns false and resumes on "drain", automatically',
-        'It retries failed chunks',
-        'It converts Buffers to strings',
-      ],
-      answer: 1,
-      explanation:
-        'pipe wires the flow-control handshake correctly: pause on false, resume on drain, end propagation at EOF. (Error handling it does NOT fully solve — streams in the middle of a pipe chain need their own error listeners, which is why stream.pipeline exists and is the modern recommendation.)',
     }),
     outputEx({
       slug: 'output-chunk-loop',
@@ -1169,6 +1180,180 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       explanation:
         "Chunk 1 completes 'INFO start' immediately. Chunk 2 ends mid-line, so 'WARN d' waits in the buffer. Chunk 3 brings 'isk\\n', completing 'WARN disk' as line 2. Nothing remains buffered (leftover is empty). This buffer-and-scan loop IS the core of every line-oriented stream processor.",
     }),
+    quiz({
+      slug: 'quiz-pipeline-errors',
+      prompt: 'A log job does `createReadStream(src).pipe(gunzip).pipe(createWriteStream(dest))`. The input is a corrupt archive, so `gunzip` emits an error. What happens?',
+      options: [
+        "The error travels down the chain and every stream is closed",
+        "Only gunzip errors; the other streams stay open",
+        "pipe retries the bad chunk once, then skips it",
+        "createWriteStream deletes the partial file",
+      ],
+      answer: 1,
+      skills: ['streams', 'error-handling'],
+      hints: ['pipe() forwards data and backpressure. Does it forward errors?'],
+      explanation:
+        '`pipe` handles backpressure but not errors: each stream needs its own error listener, the source keeps its file handle open, and an `error` event with no listener crashes the process. `await pipeline(src, gunzip, dest)` from `node:stream/promises` destroys every stream on failure and rejects one promise you can catch.',
+    }),
+    codeEx({
+      slug: 'count-lines',
+      title: 'Count the lines in a stream',
+      prompt: 'Export `async function countLines(readable)` that consumes a readable stream (chunks are strings or Buffers) with `for await` and resolves to its number of lines. A line ends at `\\n`; a final piece without a trailing `\\n` is one more line; an empty stream has 0 lines. Lines may be split across chunks. Do not collect the whole stream into one string.',
+      starter: code`
+        export async function countLines(readable) {
+          // for await (const chunk of readable) { ... }
+        }
+      `,
+      solution: code`
+        export async function countLines(readable) {
+          let count = 0;
+          let openLine = false;
+          for await (const chunk of readable) {
+            const text = String(chunk);
+            for (const ch of text) {
+              if (ch === '\\n') {
+                count++;
+                openLine = false;
+              } else {
+                openLine = true;
+              }
+            }
+          }
+          return openLine ? count + 1 : count;
+        }
+      `,
+      tests: [
+        { name: 'lines split across chunks', code: "assert.equal(typeof mod.countLines, 'function', 'export countLines');\nconst { Readable } = await import('node:stream');\nassert.equal(await mod.countLines(Readable.from(['a\\nb', 'c\\n', 'd'])), 3);" },
+        { name: 'a trailing newline does not add a line', code: "const { Readable } = await import('node:stream');\nassert.equal(await mod.countLines(Readable.from(['one\\ntwo\\n'])), 2);\nassert.equal(await mod.countLines(Readable.from(['one\\n', 'two'])), 2);" },
+        { name: 'empty stream and empty lines', code: "const { Readable } = await import('node:stream');\nassert.equal(await mod.countLines(Readable.from([])), 0);\nassert.equal(await mod.countLines(Readable.from(['\\n', '\\n'])), 2);\nassert.equal(await mod.countLines(Readable.from(['', 'x'])), 1);" },
+        { name: 'Buffer chunks from a real file with tiny chunks', code: TMP_PRELUDE + "\ntry {\n  const file = path.join(dir, 'app.log');\n  const lines = Array.from({ length: 50 }, (_, i) => 'INFO request ' + i);\n  await fs.writeFile(file, lines.join('\\n'));\n  const { createReadStream } = await import('node:fs');\n  assert.equal(await mod.countLines(createReadStream(file, { highWaterMark: 7 })), 50);\n} finally { await fs.rm(dir, { recursive: true, force: true }); }" },
+        { name: 'a chunk boundary right after a newline', code: "const { Readable } = await import('node:stream');\nassert.equal(await mod.countLines(Readable.from(['a\\n', 'b\\n', 'c'])), 3);\nassert.equal(await mod.countLines(Readable.from(['a', '\\n'])), 1);" },
+      ],
+      difficulty: 2,
+      tier: 'core',
+      skills: ['streams'],
+      hints: ['Count the \\n characters as they pass; you only need to remember whether the current line has started.', 'At the end, an unfinished line counts as one more.'],
+      explanation:
+        'Counting needs only two pieces of state, so memory stays flat however large the file is: each `\\n` closes a line, and a flag remembers whether text arrived after the last one. `for await` works on any Readable, including `fs.createReadStream` and an HTTP `req`. The tiny `highWaterMark` in the file test forces lines to be split across chunks, which is the case naive per-chunk code gets wrong.',
+    }),
+    codeEx({
+      slug: 'filter-log',
+      title: 'Filter a log file with pipeline',
+      prompt: code`
+        Export \`async function filterLog(src, dest, level)\` that copies only the lines of the file \`src\` that start with \`level + ' '\` (for example \`'ERROR '\`) into a new file \`dest\`, each followed by \`\\n\`. Stream it: \`fs.createReadStream\` → a \`Transform\` that splits lines (keep the partial last line between chunks, emit it in \`flush\`) → \`fs.createWriteStream\`, connected with \`pipeline\` from \`node:stream/promises\`. The promise resolves after \`dest\` is completely written and rejects if \`src\` cannot be read.
+      `,
+      starter: code`
+        import { createReadStream, createWriteStream } from 'node:fs';
+        import { Transform } from 'node:stream';
+        import { pipeline } from 'node:stream/promises';
+
+        export async function filterLog(src, dest, level) {
+          // your code here
+        }
+      `,
+      solution: code`
+        import { createReadStream, createWriteStream } from 'node:fs';
+        import { Transform } from 'node:stream';
+        import { pipeline } from 'node:stream/promises';
+
+        export async function filterLog(src, dest, level) {
+          const keep = (line) => line.startsWith(level + ' ');
+          let partial = '';
+          const filter = new Transform({
+            transform(chunk, _encoding, done) {
+              const lines = (partial + chunk).split('\\n');
+              partial = lines.pop();
+              done(null, lines.filter(keep).map((line) => line + '\\n').join(''));
+            },
+            flush(done) {
+              done(null, partial && keep(partial) ? partial + '\\n' : '');
+            },
+          });
+          await pipeline(createReadStream(src, { encoding: 'utf8' }), filter, createWriteStream(dest));
+        }
+      `,
+      tests: [
+        { name: 'keeps only matching lines of a large file', code: TMP_PRELUDE + "\ntry {\n  assert.equal(typeof mod.filterLog, 'function', 'export filterLog');\n  const lines = Array.from({ length: 4000 }, (_, i) => ['INFO', 'WARN', 'ERROR'][i % 3] + ' request ' + i + ' took ' + (i % 97) + 'ms');\n  const src = path.join(dir, 'app.log'); const dest = path.join(dir, 'errors.log');\n  await fs.writeFile(src, lines.join('\\n') + '\\n');\n  await mod.filterLog(src, dest, 'ERROR');\n  const want = lines.filter((l) => l.startsWith('ERROR ')).map((l) => l + '\\n').join('');\n  const got = await fs.readFile(dest, 'utf8');\n  assert.equal(got.split('\\n').length - 1, 1333, 'number of ERROR lines');\n  assert.ok(got === want, 'the output must be exactly the ERROR lines, in order (lines split across 64 KiB chunks must come out whole)');\n} finally { await fs.rm(dir, { recursive: true, force: true }); }" },
+        { name: 'a last line without a newline is still filtered', code: TMP_PRELUDE + "\ntry {\n  const src = path.join(dir, 'a.log'); const dest = path.join(dir, 'b.log');\n  await fs.writeFile(src, 'WARN disk\\nINFO ok\\nWARN cpu');\n  await mod.filterLog(src, dest, 'WARN');\n  assert.equal(await fs.readFile(dest, 'utf8'), 'WARN disk\\nWARN cpu\\n');\n} finally { await fs.rm(dir, { recursive: true, force: true }); }" },
+        { name: 'the level must be followed by a space', code: TMP_PRELUDE + "\ntry {\n  const src = path.join(dir, 'a.log'); const dest = path.join(dir, 'b.log');\n  await fs.writeFile(src, 'ERRORS are fine\\nERROR boom\\n ERROR indented\\n');\n  await mod.filterLog(src, dest, 'ERROR');\n  assert.equal(await fs.readFile(dest, 'utf8'), 'ERROR boom\\n');\n} finally { await fs.rm(dir, { recursive: true, force: true }); }" },
+        { name: 'no matches gives an empty file', code: TMP_PRELUDE + "\ntry {\n  const src = path.join(dir, 'a.log'); const dest = path.join(dir, 'b.log');\n  await fs.writeFile(src, 'INFO a\\nINFO b\\n');\n  await mod.filterLog(src, dest, 'ERROR');\n  assert.equal(await fs.readFile(dest, 'utf8'), '');\n} finally { await fs.rm(dir, { recursive: true, force: true }); }" },
+        { name: 'a missing source rejects with ENOENT', code: TMP_PRELUDE + "\ntry {\n  await assert.rejects(mod.filterLog(path.join(dir, 'missing.log'), path.join(dir, 'out.log'), 'ERROR'), (err) => err.code === 'ENOENT');\n} finally { await fs.rm(dir, { recursive: true, force: true }); }" },
+      ],
+      difficulty: 2,
+      tier: 'core',
+      skills: ['streams', 'error-handling'],
+      hints: [
+        'In transform: split partial + chunk on \\n, keep the last element as the new partial, pass on the matching complete lines.',
+        'flush runs once at the end: emit the partial line if it matches.',
+        'await pipeline(...) is what makes the promise wait until dest is written.',
+      ],
+      explanation:
+        'The transform is the line splitter from this lesson running inside a real stream, and `pipeline` is the plumbing: it applies backpressure between the file reader and writer, tears all three streams down if one fails (so a missing file rejects instead of leaving a dangling write stream), and resolves only after the last write is flushed. The 4000-line test is larger than one 64 KiB chunk, so some lines are always split across chunks.',
+    }),
+    codeEx({
+      slug: 'split-lines-transform',
+      title: 'A reusable line-splitting Transform',
+      prompt: 'Export `splitLines()` that returns a new `Transform` stream with `readableObjectMode: true`: it accepts text or Buffer chunks and pushes one string per line, without the `\\n` and without a trailing `\\r` (for `\\r\\n` files). A final line without `\\n` is pushed at the end if it is not empty. Each call returns an independent stream.',
+      starter: code`
+        import { Transform } from 'node:stream';
+
+        export function splitLines() {
+          // return new Transform({ readableObjectMode: true, transform(...) {...}, flush(...) {...} })
+        }
+      `,
+      solution: code`
+        import { Transform } from 'node:stream';
+
+        export function splitLines() {
+          let partial = '';
+          const clean = (line) => (line.endsWith('\\r') ? line.slice(0, -1) : line);
+          return new Transform({
+            readableObjectMode: true,
+            transform(chunk, _encoding, done) {
+              const lines = (partial + chunk).split('\\n');
+              partial = lines.pop();
+              for (const line of lines) this.push(clean(line));
+              done();
+            },
+            flush(done) {
+              if (partial) this.push(clean(partial));
+              done();
+            },
+          });
+        }
+      `,
+      tests: [
+        { name: 'splits lines across chunks', code: "assert.equal(typeof mod.splitLines, 'function', 'export splitLines');\nconst { Readable } = await import('node:stream');\nassert.deepStrictEqual(await Readable.from(['a\\nb', 'c\\n', 'd']).pipe(mod.splitLines()).toArray(), ['a', 'bc', 'd']);" },
+        { name: 'strips \\r from CRLF lines, even when \\r and \\n are in different chunks', code: "const { Readable } = await import('node:stream');\nassert.deepStrictEqual(await Readable.from(['x\\r', '\\ny\\r\\n']).pipe(mod.splitLines()).toArray(), ['x', 'y']);" },
+        { name: 'keeps empty lines in the middle, drops an empty final piece', code: "const { Readable } = await import('node:stream');\nassert.deepStrictEqual(await Readable.from(['a\\n\\nb\\n']).pipe(mod.splitLines()).toArray(), ['a', '', 'b']);" },
+        { name: 'accepts Buffer chunks', code: "const { Readable } = await import('node:stream');\nassert.deepStrictEqual(await Readable.from([Buffer.from('one\\ntw'), Buffer.from('o')]).pipe(mod.splitLines()).toArray(), ['one', 'two']);" },
+        { name: 'each call has its own buffer', code: "const { Readable } = await import('node:stream');\nconst a = mod.splitLines(); const b = mod.splitLines();\nconst pa = Readable.from(['p', 'q\\n']).pipe(a).toArray();\nconst pb = Readable.from(['r\\n']).pipe(b).toArray();\nassert.deepStrictEqual(await pa, ['pq']);\nassert.deepStrictEqual(await pb, ['r']);" },
+      ],
+      difficulty: 2,
+      skills: ['streams'],
+      hints: ['readableObjectMode lets you push one string per line instead of a byte stream.', 'Keep `partial` inside splitLines so each stream has its own.'],
+      explanation:
+        'Object mode on the readable side is what lets a stream emit records instead of bytes, so later stages (a filter, a parser, a database writer) receive whole lines. Stripping `\\r` after splitting on `\\n` handles CRLF files with no special case, even when the two characters arrive in different chunks. Node ships the same idea as `readline.createInterface({ input })`.',
+    }),
+    writtenEx({
+      slug: 'explain-pipeline',
+      title: 'Explain: what pipeline does for you',
+      prompt: 'In 2–3 sentences, explain why you would connect a file reader, a transform and a file writer with `pipeline` instead of reading the whole file and writing the result.',
+      starter: '',
+      solution:
+        'Reading the whole file keeps all of it in memory, so a 2 GB log can crash a small server; a stream holds one chunk at a time. pipeline also applies backpressure, pausing the reader when the writer falls behind, destroys every stream if one fails, and resolves once the last byte is written.',
+      rubric: [
+        { id: 'bounded-memory', label: 'Says streaming keeps memory bounded to a chunk instead of the whole file.' },
+        { id: 'backpressure', label: 'Explains backpressure: the reader pauses when the writer is slower.' },
+        { id: 'errors-cleanup', label: 'Mentions error handling: every stream is cleaned up and one promise rejects.' },
+      ],
+      difficulty: 2,
+      tier: 'core',
+      skills: ['streams'],
+      hints: ['Name what happens to memory, to a slow writer, and to an error.'],
+      explanation:
+        'Those three properties are why pipeline is the default for files, uploads and proxies. pipe() gives you the first two but not the third.',
+    }),
     ...variants(
       [
         {
@@ -1192,40 +1377,6 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           `,
           hint: 'Step by size, slice [i, i + size) — same shape as array chunking.',
           why: 'The inverse of consuming a stream is producing one, and tests need producers: this function manufactures "network-like" chunkings of known data so you can verify a consumer handles every split point. Property-style tests literally loop over sizes 1..n with it.',
-        },
-        {
-          slug: 'join-chunks',
-          fn: 'joinChunks',
-          desc: "reassembles chunks into the full string — the buffer-everything consumer: `joinChunks(['ab', 'cd', 'e'])` → `'abcde'`",
-          cases: [
-            { args: [['ab', 'cd', 'e']], expect: 'abcde' },
-            { args: [[]], expect: '' },
-          ],
-          starter: 'export function joinChunks(chunks) {\n  // your code here\n}\n',
-          sol: "export function joinChunks(chunks) {\n  return chunks.join('');\n}",
-          hint: "join('') — the empty separator.",
-          why: 'Buffering everything and joining once is the degenerate consumer — correct, simple, and exactly what streams exist to AVOID for large data. Knowing when it is fine (bounded, small payloads: an HTTP JSON body) versus a time bomb (user uploads) is the judgment call.',
-        },
-        {
-          slug: 'total-length',
-          fn: 'totalLength',
-          desc: "sums the lengths of all chunks WITHOUT joining them (no giant intermediate string): `totalLength(['ab', 'cde'])` → `5`",
-          cases: [
-            { args: [['ab', 'cde']], expect: 5 },
-            { args: [[]], expect: 0 },
-          ],
-          starter: 'export function totalLength(chunks) {\n  // accumulate — do not join\n}\n',
-          sol: code`
-            export function totalLength(chunks) {
-              let total = 0;
-              for (const chunk of chunks) {
-                total += chunk.length;
-              }
-              return total;
-            }
-          `,
-          hint: 'A running sum of chunk.length values.',
-          why: "`joinChunks(chunks).length` gives the same number while allocating a copy of ALL the data to measure it — the anti-pattern this drill exists to flag. Streaming aggregation (fold chunk-local facts into a running value) computes sizes, counts, and checksums in O(chunk) memory.",
         },
         {
           slug: 'count-newlines',
@@ -1370,43 +1521,6 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           `,
           hint: 'count, sum, and max all update from the same loop body.',
           why: 'Multiple aggregates in one pass is the monitoring pattern: chunk counts and max sizes are exactly what you log to diagnose a stream that stalls or balloons. One traversal computing N statistics beats N traversals — and for a true stream there IS only one traversal; the data is gone after it passes.',
-        },
-        {
-          slug: 'drop-empty-chunks',
-          fn: 'dropEmptyChunks',
-          desc: "filters out empty-string chunks, preserving order — a cleanup transform stages often need (empty chunks are legal but usually noise): `dropEmptyChunks(['a', '', 'b', ''])` → `['a', 'b']`",
-          cases: [
-            { args: [['a', '', 'b', '']], expect: ['a', 'b'] },
-            { args: [['', '']], expect: [] },
-            { args: [[]], expect: [] },
-          ],
-          starter: 'export function dropEmptyChunks(chunks) {\n  // your code here\n}\n',
-          sol: "export function dropEmptyChunks(chunks) {\n  return chunks.filter((chunk) => chunk.length > 0);\n}",
-          hint: 'A length filter.',
-          why: 'Trivial code, real reason: empty chunks arise from filters and splitters upstream, and some consumers misbehave on them (a writer might treat "" as EOF-ish, a parser might emit a phantom record). Normalizing the stream between stages keeps each stage’s contract simple.',
-        },
-        {
-          slug: 'average-chunk-size',
-          fn: 'averageChunkSize',
-          desc: "returns the mean chunk length (0 for no chunks): `averageChunkSize(['ab', 'cdef'])` → `3`",
-          cases: [
-            { args: [['ab', 'cdef']], expect: 3 },
-            { args: [[]], expect: 0 },
-            { args: [['abc']], expect: 3 },
-          ],
-          starter: 'export function averageChunkSize(chunks) {\n  // guard the empty case, then sum / count\n}\n',
-          sol: code`
-            export function averageChunkSize(chunks) {
-              if (chunks.length === 0) return 0;
-              let total = 0;
-              for (const chunk of chunks) {
-                total += chunk.length;
-              }
-              return total / chunks.length;
-            }
-          `,
-          hint: 'Empty guard first — 0/0 is NaN.',
-          why: 'Average chunk size is a diagnostic worth logging: tiny averages mean syscall/overhead-dominated throughput (classic with unbuffered line-by-line writes), huge ones mean latency spikes per chunk. The NaN guard is the same empty-collection discipline as every average you have written.',
         },
       ],
       (p) =>
@@ -1610,557 +1724,11 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
   ]
 );
 
-// ---------- Lesson: async-node ----------
-
-const asyncNodeLesson = lesson(
-  'async-node',
-  'Callbacks, Promises, and Scheduling',
-  `
-## The two async dialects
-
-Node grew up on **error-first callbacks**: the last parameter is a function called as \`cb(error, result)\` — error or \`null\` first, so it cannot be ignored by accident:
-
-\`\`\`js
-function fetchUser(id, cb) {
-  setTimeout(() => {
-    if (id <= 0) cb(new Error('bad id'));
-    else cb(null, { id, name: 'user' + id });
-  }, 10);
-}
-\`\`\`
-
-Modern code speaks promises, and the bridge is **promisification** — wrapping the callback so it settles a promise:
-
-\`\`\`js
-function fetchUserAsync(id) {
-  return new Promise((resolve, reject) => {
-    fetchUser(id, (err, user) => {
-      if (err) reject(err);
-      else resolve(user);
-    });
-  });
-}
-\`\`\`
-
-Line by line: the executor runs immediately and calls the callback-style function; when the callback eventually fires, the error branch rejects and the success branch resolves. This is exactly what \`util.promisify\` generates — and you will write the generic version yourself.
-
-### Scheduling
-
-\`\`\`js
-console.log('one');
-setTimeout(() => console.log('three'), 0);
-Promise.resolve().then(() => console.log('two'));
-\`\`\`
-
-Synchronous code first, then **microtasks** (promise callbacks), then **macrotasks** (timers) — hence one, two, three, deterministically. And \`await\` on a non-promise value still yields to the microtask queue: \`await\` always pauses at least a tick.
-
-### Common mistakes
-
-- \`cb(result)\` — forgetting the error slot; callers then treat the result as an error.
-- Calling the callback twice (once per branch, no \`return\`/\`else\`).
-- \`await\`-ing in a loop when the work is independent — serializing what could run in parallel.
-`,
-  [
-    quiz({
-      slug: 'quiz-error-first',
-      prompt: 'In the Node callback convention, what is the FIRST argument of every callback?',
-      options: [
-        'The result',
-        'The error (or null when the operation succeeded) — the result comes second',
-        'The operation name',
-        'A status code number',
-      ],
-      answer: 1,
-      explanation:
-        'Error-first makes failure impossible to ignore silently: to reach the result you must step past the error slot, and `if (err)` became the most-typed line in Node history. Every promisify wrapper (including the one you will write) is a mechanical translation of this convention: err → reject, result → resolve.',
-    }),
-    quiz({
-      slug: 'quiz-micro-macro',
-      prompt: 'What prints?\n```js\nconsole.log("a");\nsetTimeout(() => console.log("c"), 0);\nPromise.resolve().then(() => console.log("b"));\n```',
-      options: ['a b c', 'a c b', 'b a c', 'The order is unpredictable'],
-      answer: 0,
-      explanation:
-        'Synchronous code runs to completion first (a). Then the microtask queue drains — promise callbacks (b). Only then does the event loop take a macrotask — the timer, even at 0ms (c). This priority is specified, deterministic, and the reason a flood of promise callbacks can starve timers.',
-    }),
-    quiz({
-      slug: 'quiz-promisify',
-      prompt: 'What does promisifying `fetchUser(id, cb)` produce?',
-      options: [
-        'A faster version of fetchUser',
-        'A function `(id) => Promise` that resolves with the callback’s result and rejects with its error',
-        'A synchronous version of fetchUser',
-        'A version that retries on failure',
-      ],
-      answer: 1,
-      explanation:
-        'Promisification is adaptation, not reimplementation: the same underlying operation, re-expressed so await/try-catch replace nested callbacks. The mapping is fixed — cb(err) → rejection, cb(null, value) → resolution — which is why one generic wrapper (util.promisify, or yours) handles every conforming API.',
-    }),
-    quiz({
-      slug: 'quiz-all-rejects',
-      prompt: 'Three promises run under `Promise.all`; the second rejects after 10ms while the others would resolve at 50ms. What does the `Promise.all` do?',
-      options: [
-        'Waits for all three, then resolves with two values and one error',
-        'Rejects at ~10ms with that first rejection (the other promises keep running, their results dropped)',
-        'Resolves with undefined for the failed slot',
-        'Retries the failed promise',
-      ],
-      answer: 1,
-      explanation:
-        'all is fail-fast: the first rejection settles it immediately — and note the OTHER operations are not cancelled; they continue and their outcomes vanish. When you need every outcome regardless of failures, that is Promise.allSettled — whose lite version you will build in this lesson.',
-    }),
-    quiz({
-      slug: 'quiz-sequential-await',
-      prompt: 'Each of 3 independent fetches takes ~100ms. Compare `for (const u of urls) { await fetchOne(u); }` with `await Promise.all(urls.map(fetchOne))`.',
-      options: [
-        'Both take ~100ms',
-        'Both take ~300ms',
-        'The loop takes ~300ms (each await waits for the previous); Promise.all takes ~100ms (all in flight together)',
-        'Promise.all is slower due to overhead',
-      ],
-      answer: 2,
-      explanation:
-        'await in a loop creates a dependency the problem never had: request 2 starts only after request 1 finishes. Mapping to promises FIRST launches everything, and one await collects. The judgment call: parallel is right for independent work, sequential is right when order matters or a rate limit applies — and bounded concurrency (the challenge) is the professional middle.',
-    }),
-    outputEx({
-      slug: 'output-event-loop',
-      code: code`
-        console.log('start');
-        setTimeout(() => console.log('timer'), 0);
-        Promise.resolve().then(() => console.log('micro 1')).then(() => console.log('micro 2'));
-        console.log('end');
-      `,
-      difficulty: 2,
-      hints: ['Sync first, then ALL queued microtasks (including chained ones), then the timer.'],
-      explanation:
-        "Synchronous statements run first: start, end. Then the microtask queue drains COMPLETELY — including the chained then, which was queued by the first: micro 1, micro 2. Only with the microtask queue empty does the event loop run the timer macrotask. Chained promise callbacks never let a timer cut in line.",
-    }),
-    ...variants(
-      [
-        {
-          slug: 'async-sum',
-          fn: 'asyncSum',
-          desc: 'is an `async function` returning the sum of two numbers — the point is the wrapper: calling it returns a PROMISE of the sum, not the sum',
-          cases: [
-            { args: [2, 3], expect: 5, await: true },
-            { args: [0, 0], expect: 0, await: true },
-            { args: [-1, 1], expect: 0, await: true },
-          ],
-          difficulty: 1,
-          starter: 'export async function asyncSum(a, b) {\n  // just return the sum — async does the wrapping\n}\n',
-          sol: 'export async function asyncSum(a, b) {\n  return a + b;\n}',
-          hint: 'Returning a plain value from an async function resolves the promise with it.',
-          why: 'An async function ALWAYS returns a promise — return 5 becomes a promise resolving to 5, and a throw becomes a rejection. That uniformity is the contract callers rely on: they can await any async function without asking whether it happened to be synchronous inside.',
-        },
-        {
-          slug: 'delayed-double',
-          fn: 'delayedDouble',
-          desc: 'resolves to `n * 2` after a ~10ms setTimeout — a promise you construct yourself around a timer: `new Promise((resolve) => setTimeout(() => resolve(n * 2), 10))`',
-          cases: [
-            { args: [21], expect: 42, await: true },
-            { args: [0], expect: 0, await: true },
-          ],
-          difficulty: 2,
-          starter: 'export function delayedDouble(n) {\n  // wrap setTimeout in a Promise\n}\n',
-          sol: code`
-            export function delayedDouble(n) {
-              return new Promise((resolve) => {
-                setTimeout(() => resolve(n * 2), 10);
-              });
-            }
-          `,
-          hint: 'The executor schedules the timer; the timer callback resolves.',
-          why: 'setTimeout predates promises and speaks callbacks — this is manual promisification of the simplest possible async source. Note the structure: new Promise wraps the SCHEDULING, resolve happens inside the eventual callback. Everything in this lesson elaborates this one shape.',
-        },
-      ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: p.difficulty,
-          starter: p.starter,
-          solution: p.sol,
-          hints: [p.hint],
-          explanation: p.why,
-        })
-    ),
-    codeEx({
-      slug: 'delay',
-      title: 'delay',
-      prompt:
-        'Export `delay(ms)` returning a promise that resolves (with no value) after `ms` milliseconds — the awaitable sleep: `await delay(30)` pauses ~30ms.',
-      difficulty: 2,
-      starter: 'export function delay(ms) {\n  // your code here\n}\n',
-      solution: code`
-        export function delay(ms) {
-          return new Promise((resolve) => {
-            setTimeout(resolve, ms);
-          });
-        }
-      `,
-      tests: [
-        { name: 'waits at least roughly the requested time', code: "assert.equal(typeof mod.delay, 'function', 'export delay'); const t0 = Date.now(); await mod.delay(30); assert.ok(Date.now() - t0 >= 25, 'should wait ~30ms');" },
-        { name: 'resolves with undefined', code: 'assert.equal(await mod.delay(5), undefined);' },
-        { name: 'returns a promise', code: "assert.equal(typeof mod.delay(1).then, 'function');" },
-      ],
-      hints: ['Pass resolve ITSELF as the setTimeout callback — no wrapper arrow needed.'],
-      explanation:
-        'The most-written utility in async JavaScript (and since Node 16, built in as timers/promises setTimeout). Note the test asserts >= 25, not === 30: timers guarantee "no EARLIER than", never exactness — asserting a lower bound with slack is the honest way to test timing. Passing resolve directly as the callback works because setTimeout calls it with no meaningful arguments.',
-    }),
-    codeEx({
-      slug: 'delay-value',
-      title: 'delayValue',
-      prompt:
-        "Export `delayValue(value, ms)` — a promise resolving to `value` after `ms` milliseconds. The building block for simulating slow APIs in tests: `await delayValue('hi', 10)` → `'hi'` (after ~10ms).",
-      difficulty: 2,
-      starter: 'export function delayValue(value, ms) {\n  // your code here\n}\n',
-      solution: code`
-        export function delayValue(value, ms) {
-          return new Promise((resolve) => {
-            setTimeout(() => resolve(value), ms);
-          });
-        }
-      `,
-      tests: [
-        { name: 'resolves to the value', code: "assert.equal(typeof mod.delayValue, 'function', 'export delayValue'); assert.equal(await mod.delayValue('hi', 10), 'hi');" },
-        { name: 'preserves object identity', code: 'const obj = { a: 1 }; assert.strictEqual(await mod.delayValue(obj, 5), obj);' },
-        { name: 'actually waits', code: 'const t0 = Date.now(); await mod.delayValue(1, 30); assert.ok(Date.now() - t0 >= 25);' },
-      ],
-      hints: ['Like delay, but the timer callback resolves WITH the value.'],
-      explanation:
-        'delay carries no value; delayValue carries one — together they fake any slow operation, which is how the rest of this lesson tests timeout logic, racing, and concurrency without a network. The identity test is a nicety worth knowing: resolution passes the value through untouched, no cloning.',
-    }),
-    codeEx({
-      slug: 'fetch-user-both',
-      title: 'Callback and promise, both sides',
-      prompt: code`
-        Export BOTH dialects of the same fake operation:
-        - \`fetchUser(id, cb)\` — callback style, ASYNC (wrap the callback invocation in \`setTimeout(..., 5)\`), error-first: for \`id <= 0\` call \`cb(new Error('bad id'))\`; otherwise \`cb(null, { id, name: 'user' + id })\`. Never call the callback twice.
-        - \`fetchUserAsync(id)\` — a promise wrapper around \`fetchUser\`: resolves with the user, rejects with the error.
-      `,
-      difficulty: 2,
-      starter: code`
-        export function fetchUser(id, cb) {
-          // setTimeout, then error-first dispatch
-        }
-
-        export function fetchUserAsync(id) {
-          // new Promise wrapping a fetchUser call
-        }
-      `,
-      solution: code`
-        export function fetchUser(id, cb) {
-          setTimeout(() => {
-            if (id <= 0) {
-              cb(new Error('bad id'));
-            } else {
-              cb(null, { id, name: 'user' + id });
-            }
-          }, 5);
-        }
-
-        export function fetchUserAsync(id) {
-          return new Promise((resolve, reject) => {
-            fetchUser(id, (err, user) => {
-              if (err) reject(err);
-              else resolve(user);
-            });
-          });
-        }
-      `,
-      tests: [
-        { name: 'callback success is error-first', code: "assert.equal(typeof mod.fetchUser, 'function', 'export fetchUser'); const result = await new Promise((res) => mod.fetchUser(2, (err, user) => res({ err, user }))); assert.equal(result.err, null); assert.deepStrictEqual(result.user, { id: 2, name: 'user2' });" },
-        { name: 'callback failure puts the Error first', code: 'const result = await new Promise((res) => mod.fetchUser(-1, (err, user) => res({ err, user }))); assert.ok(result.err instanceof Error); assert.equal(result.user, undefined);' },
-        { name: 'promise wrapper resolves', code: "assert.deepStrictEqual(await mod.fetchUserAsync(3), { id: 3, name: 'user3' });" },
-        { name: 'promise wrapper rejects', code: "await assert.rejects(() => mod.fetchUserAsync(0), { message: 'bad id' });" },
-        { name: 'callback is async (not called synchronously)', code: 'let called = false; mod.fetchUser(1, () => { called = true; }); assert.equal(called, false, "callback must not run synchronously"); await new Promise((res) => setTimeout(res, 20));' },
-      ],
-      hints: [
-        'The if/else in fetchUser guarantees exactly one callback invocation.',
-        'The wrapper is mechanical: err → reject, value → resolve.',
-        'The setTimeout matters: an API that is SOMETIMES sync and sometimes async is a bug factory (zalgo) — always defer.',
-      ],
-      explanation:
-        'Writing both halves teaches each dialect’s discipline. Callback side: error-first argument order, exactly-one-invocation (the if/else), and ALWAYS asynchronous — the last test enforces that, because APIs that call back synchronously on some paths and asynchronously on others ("releasing zalgo") make caller code unreasonable. Promise side: the wrapper is four mechanical lines, which is the point — it is so mechanical that util.promisify generates it, as you do next.',
-    }),
-    codeEx({
-      slug: 'promisify',
-      title: 'promisify',
-      prompt:
-        'Export `promisify(fn)` — the generic adapter: given ANY error-first callback-style function `fn(...args, cb)`, return a new function `(...args) => Promise` that calls `fn` with the args plus a callback, rejecting on error and resolving with the result. (This is your own `util.promisify`.)',
-      difficulty: 2,
-      starter: code`
-        export function promisify(fn) {
-          return (...args) => {
-            // new Promise; call fn(...args, (err, value) => ...)
-          };
-        }
-      `,
-      solution: code`
-        export function promisify(fn) {
-          return (...args) =>
-            new Promise((resolve, reject) => {
-              fn(...args, (err, value) => {
-                if (err) reject(err);
-                else resolve(value);
-              });
-            });
-        }
-      `,
-      tests: [
-        { name: 'resolves with the callback result', code: "assert.equal(typeof mod.promisify, 'function', 'export promisify'); const add = (a, b, cb) => setTimeout(() => cb(null, a + b), 5); const addAsync = mod.promisify(add); assert.equal(await addAsync(2, 3), 5);" },
-        { name: 'rejects with the callback error', code: "const fail = (cb) => setTimeout(() => cb(new Error('nope')), 5); await assert.rejects(() => mod.promisify(fail)(), { message: 'nope' });" },
-        { name: 'works with zero extra args', code: "const now = (cb) => cb(null, 'ok'); assert.equal(await mod.promisify(now)(), 'ok');" },
-        { name: 'passes multiple args through in order', code: "const join = (a, b, c, cb) => cb(null, a + '-' + b + '-' + c); assert.equal(await mod.promisify(join)('x', 'y', 'z'), 'x-y-z');" },
-      ],
-      hints: [
-        'Rest args collect the caller’s arguments; spread them into fn with YOUR callback appended last.',
-        'The appended callback is the fetchUserAsync wrapper, generalized.',
-      ],
-      explanation:
-        'A higher-order function over the calling convention itself: rest-collect the arguments, append your own error-first callback, translate its two outcomes into the promise’s two outcomes. Every callback API in the ecosystem converts through these ten lines — which is literally what util.promisify is, minus special cases for multi-value callbacks. Writing it once makes both async dialects, and the bridge between them, transparent.',
-    }),
-    codeEx({
-      slug: 'with-timeout',
-      title: 'withTimeout',
-      prompt:
-        "Export `withTimeout(promise, ms)` — returns a promise that settles with the original's outcome if it settles within `ms` milliseconds, and otherwise rejects with `new Error('timeout')`. Use `Promise.race` against a timer promise.",
-      difficulty: 2,
-      starter: code`
-        export function withTimeout(promise, ms) {
-          // race the promise against a rejecting timer
-        }
-      `,
-      solution: code`
-        export function withTimeout(promise, ms) {
-          const timer = new Promise((_resolve, reject) => {
-            setTimeout(() => reject(new Error('timeout')), ms);
-          });
-          return Promise.race([promise, timer]);
-        }
-      `,
-      tests: [
-        { name: 'fast promise wins', code: "assert.equal(typeof mod.withTimeout, 'function', 'export withTimeout'); const fast = new Promise((res) => setTimeout(() => res('done'), 10)); assert.equal(await mod.withTimeout(fast, 50), 'done');" },
-        { name: 'slow promise times out', code: "const slow = new Promise((res) => setTimeout(() => res('late'), 60)); await assert.rejects(() => mod.withTimeout(slow, 15), { message: 'timeout' });" },
-        { name: 'original rejection passes through', code: "const failing = Promise.reject(new Error('original')); await assert.rejects(() => mod.withTimeout(failing, 50), { message: 'original' });" },
-      ],
-      hints: [
-        'Promise.race settles with whichever input settles FIRST.',
-        'The timer promise only ever rejects — its resolve parameter goes unused.',
-      ],
-      explanation:
-        'race turns a timeout into composition: two promises, first settlement wins. Two honest caveats that make this interview-grade knowledge: the LOSING operation is not cancelled (JavaScript promises cannot be cancelled from outside — the slow fetch completes and its result is dropped), and in long-lived servers you would also clearTimeout the timer on the fast path so it does not hold the event loop open. Wrapping every external call in withTimeout is basic production hygiene.',
-    }),
-    codeEx({
-      slug: 'timeout-fallback',
-      title: 'timeoutFallback',
-      prompt:
-        "Export `timeoutFallback(promise, ms, fallback)` — the graceful-degradation variant: settle with the promise's value if it resolves within `ms`, otherwise RESOLVE with `fallback` (never reject on timeout). A rejection from the original promise before the deadline still rejects.",
-      difficulty: 2,
-      starter: code`
-        export function timeoutFallback(promise, ms, fallback) {
-          // race against a timer that RESOLVES with the fallback
-        }
-      `,
-      solution: code`
-        export function timeoutFallback(promise, ms, fallback) {
-          const timer = new Promise((resolve) => {
-            setTimeout(() => resolve(fallback), ms);
-          });
-          return Promise.race([promise, timer]);
-        }
-      `,
-      tests: [
-        { name: 'fast value wins', code: "assert.equal(typeof mod.timeoutFallback, 'function', 'export timeoutFallback'); const fast = new Promise((res) => setTimeout(() => res('real'), 10)); assert.equal(await mod.timeoutFallback(fast, 50, 'cached'), 'real');" },
-        { name: 'timeout yields the fallback instead of an error', code: "const slow = new Promise((res) => setTimeout(() => res('late'), 60)); assert.equal(await mod.timeoutFallback(slow, 15, 'cached'), 'cached');" },
-        { name: 'early rejection still propagates', code: "const failing = new Promise((_res, rej) => setTimeout(() => rej(new Error('boom')), 5)); await assert.rejects(() => mod.timeoutFallback(failing, 50, 'cached'), { message: 'boom' });" },
-      ],
-      hints: ['One character of difference from withTimeout: the timer resolves instead of rejecting.'],
-      explanation:
-        'Same race, opposite policy: withTimeout says "slow is an error", timeoutFallback says "slow means serve the cached/default value" — recommendation carousels and dashboards degrade this way instead of erroring. That a one-line change flips the failure semantics is the argument for naming these wrappers well: the call site reads as policy.',
-    }),
-    codeEx({
-      slug: 'all-settled-lite',
-      title: 'allSettledLite',
-      prompt:
-        "Export `allSettledLite(promises)` — every outcome, no fail-fast: resolves (never rejects) with an array, in input order, of `{ ok: true, value }` for fulfilled promises and `{ ok: false, error }` (error = the rejection's `.message`) for rejected ones. Build it from `Promise.all` over per-promise `.then/.catch` wrappers — do not call `Promise.allSettled`.",
-      difficulty: 2,
-      starter: code`
-        export function allSettledLite(promises) {
-          // wrap EACH promise so it always resolves, then Promise.all the wrappers
-        }
-      `,
-      solution: code`
-        export function allSettledLite(promises) {
-          return Promise.all(
-            promises.map((p) =>
-              Promise.resolve(p)
-                .then((value) => ({ ok: true, value }))
-                .catch((err) => ({ ok: false, error: err.message }))
-            )
-          );
-        }
-      `,
-      tests: [
-        { name: 'mixed outcomes, input order', code: "assert.equal(typeof mod.allSettledLite, 'function', 'export allSettledLite'); const out = await mod.allSettledLite([Promise.resolve(1), Promise.reject(new Error('bad')), Promise.resolve(3)]); assert.deepStrictEqual(out, [{ ok: true, value: 1 }, { ok: false, error: 'bad' }, { ok: true, value: 3 }]);" },
-        { name: 'never rejects even when everything fails', code: "const out = await mod.allSettledLite([Promise.reject(new Error('a')), Promise.reject(new Error('b'))]); assert.deepStrictEqual(out, [{ ok: false, error: 'a' }, { ok: false, error: 'b' }]);" },
-        { name: 'empty input', code: 'assert.deepStrictEqual(await mod.allSettledLite([]), []);' },
-        { name: 'slower promises keep their slots', code: "const slow = new Promise((res) => setTimeout(() => res('slow'), 30)); const out = await mod.allSettledLite([slow, Promise.resolve('fast')]); assert.deepStrictEqual(out, [{ ok: true, value: 'slow' }, { ok: true, value: 'fast' }]);" },
-      ],
-      hints: [
-        'A promise with a .catch attached CANNOT reject — that is what defuses Promise.all’s fail-fast.',
-        'map first, Promise.all second; all preserves input order regardless of settle order.',
-      ],
-      explanation:
-        'The trick is neutralizing each promise BEFORE all sees it: `.catch` converts every rejection into a resolved result-object, so Promise.all faces only fulfillments and its fail-fast never triggers. The result type is your old friend the Result union — batch operations produce exactly the array summarizeResults consumed back in the TypeScript course. Order preservation (test 4) comes from Promise.all slotting results by INPUT position, not completion time.',
-    }),
-    codeEx({
-      slug: 'retry',
-      title: 'retry',
-      prompt:
-        "Export `retry(fn, attempts)` — call the async function `fn` up to `attempts` times, returning the first success; if every attempt fails, throw the LAST error. `fn` is called with no arguments. One attempt means no retrying at all.",
-      difficulty: 2,
-      starter: code`
-        export async function retry(fn, attempts) {
-          // loop: try/await/return — catch, remember, continue
-        }
-      `,
-      solution: code`
-        export async function retry(fn, attempts) {
-          let lastError;
-          for (let i = 0; i < attempts; i++) {
-            try {
-              return await fn();
-            } catch (err) {
-              lastError = err;
-            }
-          }
-          throw lastError;
-        }
-      `,
-      tests: [
-        { name: 'succeeds after transient failures', code: "assert.equal(typeof mod.retry, 'function', 'export retry'); let calls = 0; const flaky = async () => { calls++; if (calls < 3) throw new Error('transient'); return 'ok'; }; assert.equal(await mod.retry(flaky, 5), 'ok'); assert.equal(calls, 3);" },
-        { name: 'throws the last error when exhausted', code: "let n = 0; const alwaysFail = async () => { n++; throw new Error('fail ' + n); }; await assert.rejects(() => mod.retry(alwaysFail, 3), { message: 'fail 3' }); assert.equal(n, 3);" },
-        { name: 'immediate success calls fn once', code: "let calls = 0; const good = async () => { calls++; return 42; }; assert.equal(await mod.retry(good, 5), 42); assert.equal(calls, 1);" },
-      ],
-      hints: [
-        'return await fn() inside try exits the loop on first success.',
-        'The await inside try is REQUIRED: without it the rejection escapes the catch.',
-      ],
-      explanation:
-        'The hint hides the deep lesson: `return fn()` inside try/catch does NOT catch the rejection — the promise leaves the function before failing. `return await fn()` forces settlement inside the try, making the catch reachable. (This is the one place "redundant await" is load-bearing.) Production retry adds backoff delays and an is-retryable predicate — a 400 should never be retried, a 503 should — but this loop is the skeleton of every network client’s resilience layer.',
-    }),
-    codeEx({
-      slug: 'map-series',
-      title: 'mapSeries',
-      prompt:
-        'Export `mapSeries(items, fn)` — sequential async map: await `fn(item, index)` for each item IN ORDER (never two in flight at once), collecting results. The sequential-by-design version of `Promise.all(items.map(fn))`.',
-      difficulty: 2,
-      starter: code`
-        export async function mapSeries(items, fn) {
-          // a plain for...of with await — that is the point
-        }
-      `,
-      solution: code`
-        export async function mapSeries(items, fn) {
-          const results = [];
-          for (let i = 0; i < items.length; i++) {
-            results.push(await fn(items[i], i));
-          }
-          return results;
-        }
-      `,
-      tests: [
-        { name: 'maps with results in order', code: "assert.equal(typeof mod.mapSeries, 'function', 'export mapSeries'); const out = await mod.mapSeries([1, 2, 3], async (n) => n * 10); assert.deepStrictEqual(out, [10, 20, 30]);" },
-        { name: 'strictly one at a time', code: "const log = []; await mod.mapSeries([1, 2], async (n) => { log.push('start' + n); await new Promise((res) => setTimeout(res, 10)); log.push('end' + n); }); assert.deepStrictEqual(log, ['start1', 'end1', 'start2', 'end2']);" },
-        { name: 'receives the index', code: 'const out = await mod.mapSeries([5, 5], async (n, i) => n + i); assert.deepStrictEqual(out, [5, 6]);' },
-        { name: 'empty input', code: 'assert.deepStrictEqual(await mod.mapSeries([], async () => 1), []);' },
-      ],
-      hints: ['An ordinary loop with await IS the implementation — item 2 starts only after item 1 settles.'],
-      explanation:
-        'The quiz called await-in-a-loop a mistake for independent work; this exercise is the other side: when calls MUST be ordered (migrations, rate-limited APIs, operations where each step feeds the next), the "mistake" is the correct tool, chosen on purpose and named. The interleaving test (start1, end1, start2, end2) is the proof of sequentiality — a parallel version would show both starts first.',
-    }),
-    codeEx({
-      slug: 'race-first',
-      title: 'raceFirst',
-      prompt:
-        "Export `raceFirst(promises)` returning the value of whichever promise RESOLVES first (`Promise.race` wrapped). With fakes from delayValue: racing a 40ms 'slow' against a 10ms 'fast' yields 'fast'.",
-      difficulty: 2,
-      starter: 'export function raceFirst(promises) {\n  // your code here\n}\n',
-      solution: 'export function raceFirst(promises) {\n  return Promise.race(promises);\n}',
-      tests: [
-        { name: 'fastest value wins', code: "assert.equal(typeof mod.raceFirst, 'function', 'export raceFirst'); const slow = new Promise((res) => setTimeout(() => res('slow'), 40)); const fast = new Promise((res) => setTimeout(() => res('fast'), 10)); assert.equal(await mod.raceFirst([slow, fast]), 'fast');" },
-        { name: 'works with an already-resolved promise', code: "const pending = new Promise(() => {}); assert.equal(await mod.raceFirst([pending, Promise.resolve('instant')]), 'instant');" },
-      ],
-      hints: ['Promise.race, directly.'],
-      explanation:
-        'race generalizes beyond timeouts: query two replicas and take the faster answer, try cache and database together, offer a cancel signal as one of the contestants. The second test sneaks in a useful fact — a never-settling promise (new Promise(() => {})) is harmless in a race, which is exactly how "optional" contestants are modeled.',
-    }),
-    codeEx({
-      slug: 'map-concurrency-challenge',
-      title: 'Challenge: mapWithConcurrency',
-      prompt: code`
-        Export \`mapWithConcurrency(items, fn, limit)\` — async map with AT MOST \`limit\` calls of \`fn(item, index)\` in flight at once. Results in input order; all items processed. This is the professional middle ground between mapSeries (limit 1) and Promise.all (unbounded).
-
-        The classic implementation: a shared index counter plus \`limit\` worker loops, each grabbing the next unclaimed index until none remain, all awaited with Promise.all.
-      `,
-      difficulty: 3,
-      starter: code`
-        export async function mapWithConcurrency(items, fn, limit) {
-          // shared next-index counter + limit workers + Promise.all
-        }
-      `,
-      solution: code`
-        export async function mapWithConcurrency(items, fn, limit) {
-          const results = new Array(items.length);
-          let next = 0;
-          const workerCount = Math.min(limit, items.length);
-          const workers = [];
-          for (let w = 0; w < workerCount; w++) {
-            workers.push(
-              (async () => {
-                while (next < items.length) {
-                  const i = next;
-                  next++;
-                  results[i] = await fn(items[i], i);
-                }
-              })()
-            );
-          }
-          await Promise.all(workers);
-          return results;
-        }
-      `,
-      tests: [
-        { name: 'maps everything, results in input order', code: "assert.equal(typeof mod.mapWithConcurrency, 'function', 'export mapWithConcurrency'); const out = await mod.mapWithConcurrency([1, 2, 3, 4, 5], async (n) => { await new Promise((res) => setTimeout(res, 5)); return n * 2; }, 2); assert.deepStrictEqual(out, [2, 4, 6, 8, 10]);" },
-        {
-          name: 'never exceeds the limit',
-          code: "let active = 0; let maxActive = 0; await mod.mapWithConcurrency([1, 2, 3, 4, 5, 6], async () => { active++; maxActive = Math.max(maxActive, active); await new Promise((res) => setTimeout(res, 15)); active--; }, 2); assert.ok(maxActive <= 2, 'max in flight was ' + maxActive);",
-        },
-        {
-          name: 'actually runs in parallel up to the limit',
-          code: "let active = 0; let maxActive = 0; await mod.mapWithConcurrency([1, 2, 3, 4], async () => { active++; maxActive = Math.max(maxActive, active); await new Promise((res) => setTimeout(res, 20)); active--; }, 2); assert.equal(maxActive, 2, 'should reach 2 concurrent');",
-        },
-        { name: 'limit larger than input', code: 'const out = await mod.mapWithConcurrency([1, 2], async (n) => n + 1, 10); assert.deepStrictEqual(out, [2, 3]);' },
-        { name: 'limit 1 behaves like mapSeries', code: "const log = []; await mod.mapWithConcurrency([1, 2], async (n) => { log.push('s' + n); await new Promise((res) => setTimeout(res, 5)); log.push('e' + n); }, 1); assert.deepStrictEqual(log, ['s1', 'e1', 's2', 'e2']);" },
-        { name: 'index is passed through', code: 'const out = await mod.mapWithConcurrency([10, 10], async (n, i) => n + i, 2); assert.deepStrictEqual(out, [10, 11]);' },
-      ],
-      hints: [
-        'Each worker is an async IIFE looping: claim an index, await the work, write results[i].',
-        'Claiming (read + increment of next) has NO await between the read and increment, so single-threaded JS makes it race-free.',
-        'Writing into a pre-sized results array by index keeps input order regardless of completion order.',
-      ],
-      explanation:
-        'The worker-pool is THE concurrency-limiting pattern (this course’s own validator runs one to grade exercises). Three ideas make it work: workers self-schedule by claiming indexes from a shared counter — safe without locks because the claim happens synchronously between awaits; writing results[i] by claimed index makes completion order irrelevant to output order; and Math.min(limit, items.length) avoids idle workers. The two active-count tests pin BOTH directions — never above the limit, but actually reaching it — because a sequential implementation would pass the first and fail the second. Unbounded Promise.all against a real API is a self-inflicted denial of service; this function is how batch jobs behave like good citizens.',
-    }),
-  ]
-);
-
-export default module_('node-patterns', 'Node Patterns', [
+export default module_('node-patterns', 'Files, Streams & Servers', [
   cryptoLesson,
   jsonConfigLesson,
+  filesLesson,
   streamsLesson,
-  asyncNodeLesson,
+  httpServerLesson,
+  shutdownLesson,
 ]);

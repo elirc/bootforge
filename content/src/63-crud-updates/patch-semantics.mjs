@@ -1,6 +1,7 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { crudHelpers, RES, RES_NOTE } from '../_crud.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, retrieve, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, RES, RES_NOTE } from '../_crud.mjs';
 import { ticketAddPriority } from './_tickets.mjs';
+import houseConventions, { HOUSE_LINK } from './conventions.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-updates');
 const M = 'patch-semantics';
@@ -23,6 +24,10 @@ const schema = {
 // ---------- Lesson 1: absent, null, and a value ----------
 
 const absentNull = lesson('absent-null-value', 'Absent, null, and a Value', `
+## Retrieve first: a missing key is not undefined
+
+*JavaScript Arrays & Objects* separated "the key is missing" from "the key holds \`undefined\`" and tested it with \`Object.hasOwn\` ([Object Basics](/lesson/arrays-objects/objects/object-basics)). A PATCH body turns that distinction into a contract.
+
 ## Three states, not two
 
 Every field in an update body is in one of three states, and a correct update path treats them differently:
@@ -57,7 +62,9 @@ A patch validator checks only the keys that are present:
 - \`null\` on a required field → reject (\`cannot be cleared\`);
 - a value of the wrong type → reject (\`must be a string\`).
 
-An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
+An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`. Each check is a small named rule, composed per field the way *Forms, Validation & UX* composes its validators; the PATCH twist is that only present keys run their rules.
+
+The handler answers a failed validation with **422** \`validation_failed\` and every field error at once, and a missing task with 404 before it looks at the body. Both follow the ${HOUSE_LINK}.
 
 ### Common mistakes
 
@@ -66,6 +73,20 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
 - Letting a PUT keep old values for fields the client left out. That is PATCH behaviour with a PUT label.
 - Accepting \`id\` or \`createdAt\` from the body because "the client sent the same value anyway".
 `, [
+  retrieve('arrays-objects/objects/missing-vs-undefined', outputEx({
+    slug: 'output-missing-vs-undefined',
+    title: 'Missing or undefined?',
+    prompt: 'What does this print?',
+    code: code`
+      const parsed = JSON.parse('{"notes": null}');
+      const built = { notes: undefined };
+      console.log(Object.hasOwn(parsed, 'notes'), Object.hasOwn(built, 'notes'), Object.hasOwn(parsed, 'title'));
+      console.log(JSON.stringify(built), parsed.title === built.notes);
+    `,
+    hints: ['`hasOwn` asks about the key; `JSON.stringify` drops keys whose value is `undefined`.'],
+    explanation: 'Both objects have the key `notes`, and `title` is missing. `JSON.stringify` drops `undefined` values, so a client that builds `{ notes: undefined }` actually sends `{}`: on the wire, "undefined" and "missing" are the same thing, and `null` is the only way to say "clear".',
+    skills: ['data-transformation'],
+  })),
   quiz({
     slug: 'quiz-null-means-clear',
     prompt: 'A task has `dueDate: "2026-12-01"`. The client sends `PATCH /tasks/7` with body `{"dueDate": null}`. What should the stored task look like afterwards?',
@@ -91,7 +112,7 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
     ],
     answer: 0,
     hints: ['PUT replaces the resource.'],
-    explanation: 'PUT means "here is the whole resource". Anything the client left out goes back to its default, or, for a required field, the server rejects the incomplete representation with a 400. What PUT never does is keep the old value. If clients want to change one field without restating the others, that is what PATCH is for.',
+    explanation: 'PUT means "here is the whole resource". Anything the client left out goes back to its default, or, for a required field, the server rejects the incomplete representation with a 422 field error. What PUT never does is keep the old value. If clients want to change one field without restating the others, that is what PATCH is for.',
     skills: ['http-semantics'],
   }),
   outputEx({
@@ -180,6 +201,33 @@ ${SCHEMA_DOC}`,
     skills: ['crud-validation'],
     reviewOf: ref(M, 'absent-null-value', 'patch-handler'),
   }),
+  retrieve('forms-ux/validation/compose-rules', outputEx({
+    slug: 'output-composed-patch-rules',
+    title: 'Composed rules, present keys only',
+    prompt: 'The patch validator below is built from small named rules, as in *Forms, Validation & UX*. What does it print?',
+    code: code`
+      const required = (v) => (v === null ? 'cannot be cleared' : null);
+      const isString = (v) => (typeof v === 'string' ? null : 'must be a string');
+      const maxLength = (n) => (v) => (v.length > n ? 'must be at most ' + n + ' characters' : null);
+      const nullable = (rule) => (v) => (v === null ? null : rule(v));
+      const compose = (...rules) => (v) => { for (const rule of rules) { const e = rule(v); if (e) return e; } return null; };
+      const RULES = { title: compose(required, isString, maxLength(5)), notes: nullable(isString) };
+      function validatePatch(body) {
+        const errors = {};
+        for (const [key, value] of Object.entries(body)) {
+          const error = Object.hasOwn(RULES, key) ? RULES[key](value) : 'unknown field';
+          if (error) errors[key] = error;
+        }
+        return errors;
+      }
+      console.log(JSON.stringify(validatePatch({ title: 'Ship it' })));
+      console.log(JSON.stringify(validatePatch({ notes: null, titel: 'x' })));
+      console.log(JSON.stringify(validatePatch({ title: null, notes: 4 })));
+    `,
+    hints: ['`compose` stops at the first rule that returns a message.', '`nullable` lets `null` through before the type rule runs.'],
+    explanation: 'Each field is a list of small rules run in order, stopping at the first message, so `title: null` reports "cannot be cleared" rather than a type error. The loop walks the body, not the rules, which is what makes it a PATCH validator: absent fields never run their rules, and a misspelled key is reported as unknown.',
+    skills: ['crud-validation'],
+  })),
   codeEx({
     slug: 'apply-field-patch',
     title: 'Apply a flat patch without mutating',
@@ -188,14 +236,14 @@ ${SCHEMA_DOC}`,
     solution: 'export function applyFieldPatch(record, patch) {\n  return { ...record, ...patch };\n}',
     tests: [
       t('set, clear, keep', `${has('applyFieldPatch')} const r = { id: 1, title: 'A', notes: 'n', estimate: 3 }; assert.deepStrictEqual(mod.applyFieldPatch(r, { notes: null, estimate: 0 }), { id: 1, title: 'A', notes: null, estimate: 0 });`),
-      t('does not mutate', `${has('applyFieldPatch')} const r = { id: 1, title: 'A' }; const p = { title: 'B' }; const out = mod.applyFieldPatch(r, p); assert.notEqual(out, r); assert.deepStrictEqual(r, { id: 1, title: 'A' }); assert.deepStrictEqual(p, { title: 'B' });`),
+      t('does not mutate (inputs frozen)', `${has('applyFieldPatch')} const r = Object.freeze({ id: 1, title: 'A' }); const p = Object.freeze({ title: 'B' }); const out = mod.applyFieldPatch(r, p); assert.notEqual(out, r); assert.deepStrictEqual(r, { id: 1, title: 'A' }); assert.deepStrictEqual(p, { title: 'B' });`),
       t('null keeps the key', `${has('applyFieldPatch')} const out = mod.applyFieldPatch({ dueDate: '2026-01-01' }, { dueDate: null }); assert.ok(Object.hasOwn(out, 'dueDate')); assert.equal(out.dueDate, null);`),
     ],
     hints: ['Object spread copies keys left to right; later keys win.', 'Build one new object literal with two spreads. Do not `delete` anything: a `null` in the patch is a value to store.', 'Shape: `return { ...first, ...second };` where the object whose keys should win comes second.'],
     explanation: 'Spread order does exactly what a validated flat patch needs: the patch overwrites, everything else is copied. Keeping `null` as a stored value (instead of deleting the key) matches how a SQL column is cleared with `SET col = NULL`.',
     skills: ['immutability'],
   }),
-  fnEx({
+  pureFnEx({
     slug: 'put-to-record',
     title: 'PUT replaces, server fields survive',
     prompt: `Export \`putToRecord(existing, body, defaults)\`. Build the stored record for a PUT:
@@ -205,7 +253,7 @@ ${SCHEMA_DOC}`,
 - ignore body keys that are not in \`defaults\`,
 - finally copy the server-owned fields \`id\`, \`createdAt\` and \`version\` from \`existing\` (they always win).
 
-Return a new object whose keys are the defaults keys followed by \`id\`, \`createdAt\`, \`version\`.`,
+Return a new object whose keys are the defaults keys followed by \`id\`, \`createdAt\`, \`version\`. Do not modify the inputs (the tests freeze them).`,
     fn: 'putToRecord',
     starter: S('putToRecord(existing, body, defaults)'),
     solution: `export function putToRecord(existing, body, defaults) {
@@ -269,7 +317,7 @@ Return a new object whose keys are the defaults keys followed by \`id\`, \`creat
     prompt: `Export \`makeTaskPatch({ repo, schema, validate })\`. It returns a handler for \`PATCH /tasks/:id\`:
 
 1. \`repo.get(Number(req.params.id))\` returns the task or \`null\` → missing: \`404\` \`{ error: { code: 'not_found' } }\`.
-2. \`validate(req.body, schema)\` returns \`{ ok, value }\` or \`{ ok: false, errors }\` → invalid: \`400\` \`{ error: { code: 'validation_failed', fields: errors } }\`.
+2. \`validate(req.body, schema)\` returns \`{ ok, value }\` or \`{ ok: false, errors }\` → invalid: \`422\` \`{ error: { code: 'validation_failed', fields: errors } }\` (the house status for field errors).
 3. If every key in the patch already has exactly that value on the task (\`===\`), it is a **no-op**: respond \`200\` with the stored task and do NOT call \`repo.update\`.
 4. Otherwise \`const saved = repo.update(id, value)\` and respond \`200\` with \`saved\`.
 
@@ -285,7 +333,7 @@ ${RES_NOTE}
     const task = repo.get(id);
     if (!task) return res.status(404).json({ error: { code: 'not_found' } });
     const result = validate(req.body, schema);
-    if (!result.ok) return res.status(400).json({ error: { code: 'validation_failed', fields: result.errors } });
+    if (!result.ok) return res.status(422).json({ error: { code: 'validation_failed', fields: result.errors } });
     const noop = Object.entries(result.value).every(([key, value]) => task[key] === value);
     if (noop) return res.status(200).json(task);
     const saved = repo.update(id, result.value);
@@ -297,7 +345,7 @@ ${RES_NOTE}
       return [
         t('updates and returns the saved task', `${has('makeTaskPatch')} ${PRE} const res = await run(7, { notes: null, estimate: 0 }); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { id: 7, title: 'Ship', notes: null, estimate: 0, done: false }); assert.deepStrictEqual(repo.calls.at(-1), ['update', 7, { notes: null, estimate: 0 }]);`),
         t('404 before validation', `${has('makeTaskPatch')} ${PRE} const res = await run(99, { titel: 'x' }); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'not_found' } }); assert.ok(!repo.calls.some((c) => c[0] === 'update'));`),
-        t('400 with field errors, no write', `${has('makeTaskPatch')} ${PRE} const res = await run(7, { title: null, id: 1 }); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', fields: { title: 'cannot be cleared', id: 'read-only' } } }); assert.ok(!repo.calls.some((c) => c[0] === 'update'));`),
+        t('422 with field errors, no write', `${has('makeTaskPatch')} ${PRE} const res = await run(7, { title: null, id: 1 }); assert.equal(res.statusCode, 422); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', fields: { title: 'cannot be cleared', id: 'read-only' } } }); assert.ok(!repo.calls.some((c) => c[0] === 'update'));`),
         t('no-op patch skips the write', `${has('makeTaskPatch')} ${PRE} const res = await run(7, { title: 'Ship', done: false }); assert.equal(res.statusCode, 200); assert.equal(res.body.notes, 'call Ana'); assert.ok(!repo.calls.some((c) => c[0] === 'update'), 'a no-op must not call repo.update');`),
         t('a falsy change is not a no-op', `${has('makeTaskPatch')} ${PRE} const res = await run(7, { done: false, estimate: 0 }); assert.equal(res.body.estimate, 0); assert.ok(repo.calls.some((c) => c[0] === 'update'));`),
       ];
@@ -324,11 +372,30 @@ ${RES_NOTE}
     skills: ['http-semantics', 'consistency'],
   }),
   ticketAddPriority,
+  writtenEx({
+    slug: 'explain-three-states',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: absent, null and a value',
+    prompt: 'In 2–3 sentences, explain what a PATCH handler does with an absent key, a key set to `null`, and a key set to a value such as `0`, and why it tests presence instead of truthiness.',
+    solution: 'An absent key keeps the stored value, null clears the field (or is rejected when the field is required), and any other value, 0 and false included, is validated and set. The handler tests presence with Object.hasOwn, because a truthiness check silently drops 0, false and empty strings and ignores clears.',
+    rubric: [
+      { id: 'three-states', label: 'Absent keeps, null clears (or is rejected for a required field), a value is validated and set.' },
+      { id: 'presence-why', label: 'Why presence: a truthiness test drops real values (0, false, "") and ignores null clears.' },
+    ],
+    hints: ['One sentence for the three states, one for the test.'],
+    explanation: 'The three states are the whole PATCH contract; mixing any two of them is the root of every bug in this lesson.',
+    skills: ['http-semantics'],
+  }),
 ]);
 
 // ---------- Lesson 2: minimal patches ----------
 
 const minimalPatches = lesson('minimal-patches', 'Sending Minimal Patches', `
+## Retrieve first: the form validates before it builds anything
+
+*Forms, Validation & UX* put the browser's constraint validation (\`required\`, \`maxlength\`, \`type\`) first and the server's field errors second ([Native Validation](/lesson/forms-ux/validation/native-validation)). This lesson starts after a form passes those checks: what goes into the request body.
+
 ## The client builds the patch
 
 The server side of PATCH is only half the story. The **edit form** decides what goes into the body, and the best body contains exactly the fields the user changed:
@@ -374,6 +441,21 @@ For nested objects (an \`address\` inside a customer) the standard body format i
 - Forgetting removed keys, so a field the user emptied keeps its old value.
 - Diffing raw input strings instead of normalised values.
 `, [
+  retrieve('forms-ux/validation/native-validation-first', quiz({
+    slug: 'retrieve-native-first',
+    title: 'Which layer catches it first?',
+    prompt: 'The edit form\'s title input has `required` and `maxlength="120"`. The user empties it and presses Save. What should happen first?',
+    options: [
+      'The browser blocks the submit and shows the required message',
+      'The form sends `{ "title": "" }` and waits for the server\'s 422',
+      'The form drops `title` from the patch so nothing is changed',
+      'The form sends `{ "title": null }` to clear the stored title',
+    ],
+    answer: 0,
+    hints: ['Constraint validation runs before any submit handler builds a request.'],
+    explanation: 'Native constraint validation is the cheap first layer: the submit never fires, so no request is built. The server still validates every patch and answers 422 for anything that gets through, because any client can skip the browser. Dropping or nulling the field would hide the user\'s mistake.',
+    skills: ['forms'],
+  })),
   quiz({
     slug: 'quiz-why-minimal',
     prompt: 'Why should an edit form send only the fields the user changed, instead of every field in the form?',
@@ -411,10 +493,10 @@ For nested objects (an \`address\` inside a customer) the standard body format i
     explanation: '`zip` is deleted and `street` added inside the merged address, while `city` survives. `tags` is replaced by the one-element array, because merge patch never merges arrays. The original customer is untouched because each level is copied before it is modified.',
     skills: ['immutability'],
   }),
-  fnEx({
+  pureFnEx({
     slug: 'normalize-form',
     title: 'Normalise form values',
-    prompt: 'Export `normalizeFormValues(values, optional)`. Return a new object: every string is trimmed; a string that is empty after trimming becomes `null` when its key is listed in the `optional` array, and stays `""` otherwise. Non-string values are copied unchanged.',
+    prompt: 'Export `normalizeFormValues(values, optional)`. Return a new object: every string is trimmed; a string that is empty after trimming becomes `null` when its key is listed in the `optional` array, and stays `""` otherwise. Non-string values are copied unchanged. Do not modify the inputs (the tests freeze them).',
     fn: 'normalizeFormValues',
     starter: S('normalizeFormValues(values, optional)'),
     solution: `export function normalizeFormValues(values, optional) {
@@ -591,6 +673,21 @@ export function nestedPatch(original, edited) {
     explanation: 'Normalise-then-diff turns noisy input into the smallest honest patch. An empty patch never touches the network.',
     skills: ['forms'],
   }),
+  writtenEx({
+    slug: 'explain-minimal-patch',
+    tier: 'core',
+    difficulty: 2,
+    title: 'Explain: send only what changed',
+    prompt: 'In 2–3 sentences, explain how an edit form builds its PATCH body, and why it should not send every field it has.',
+    solution: 'The form normalises its values the way the server stores them (trim, empty optional field to null), diffs them against the values it loaded, and sends only the changes, with null for removed keys. Untouched fields stay out of the body, so a save cannot overwrite a colleague\'s concurrent edit, and a no-op save sends nothing.',
+    rubric: [
+      { id: 'normalise-diff', label: 'Normalise first, then diff against the loaded values; removed keys become null.' },
+      { id: 'why-minimal', label: 'Why: every field sent is a field overwritten, so untouched fields would revert concurrent edits.' },
+    ],
+    hints: ['Name the two steps, then what goes wrong with a full body.'],
+    explanation: 'A minimal patch claims only what this user changed. It is the client half of PATCH semantics and the cheapest protection against lost updates on fields nobody was editing.',
+    skills: ['forms', 'consistency'],
+  }),
 ]);
 
-export default module_(M, 'PATCH Semantics', [absentNull, minimalPatches]);
+export default module_(M, 'PATCH Semantics', [houseConventions, absentNull, minimalPatches]);

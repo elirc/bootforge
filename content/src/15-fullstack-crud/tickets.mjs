@@ -497,6 +497,11 @@ const repoTicket = codeEx({
       assert.deepStrictEqual(repo.findById(2).tags, ['api', 'backend']);
       assert.deepStrictEqual(repo.findById(1).tags, ['x']);
     ` },
+    { name: 'title rules are unchanged: type check first, then the 80-character limit', code: REPO_FIXTURE + '\n' + code`
+      assert.throws(() => repo.insert({ title: 42 }), isValidation('title', 'title is required'));
+      assert.throws(() => repo.insert({ title: 'x'.repeat(81) }), isValidation('title', 'title is too long'));
+      assert.equal(repo.insert({ title: 'x'.repeat(80) }).title.length, 80, 'exactly 80 characters is allowed');
+    ` },
     { name: 'existing behaviour is unchanged', code: REPO_FIXTURE + '\n' + code`
       assert.throws(() => repo.insert({ title: '   ' }), isValidation('title', 'title is required'));
       assert.throws(() => repo.update(1, { done: 'yes' }), isValidation('done', 'done must be a boolean'));
@@ -559,7 +564,7 @@ const VALIDATE_BUGGY = code`
     return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
   }
 
-  // Express middleware: replaces req.body with the validated value, or answers 400.
+  // Express middleware: replaces req.body with the validated value, or answers 422.
   // Usage:
   //   app.post('/todos', validateBody(todoSchema), (req, res) => { ... req.body is clean here ... });
   // Fields that are not in the schema never reach the handler.
@@ -567,7 +572,7 @@ const VALIDATE_BUGGY = code`
     return (req, res, next) => {
       const result = validate(schema, req.body);
       if (!result.ok) {
-        return res.status(400).json({ error: { code: 'VALIDATION', message: 'invalid request body', fields: result.errors } });
+        return res.status(422).json({ error: { code: 'VALIDATION', message: 'invalid request body', fields: result.errors } });
       }
       req.body = result.value;
       next();
@@ -615,7 +620,7 @@ const validationTicket = codeEx({
     POST /todos {"title":"Note","notes":""}          -> 201 {"data":{"id":43,"title":"Note"}}
     \`\`\`
 
-    Priority must be 1 to 5, so the first request should have been a 400. The second one was saved with the column default (\`done = true\` in that table) because \`done\` never reached the handler. The starter is \`http/validate.mjs\`, the validation module every route uses.
+    Priority must be 1 to 5, so the first request should have been a 422. The second one was saved with the column default (\`done = true\` in that table) because \`done\` never reached the handler. The starter is \`http/validate.mjs\`, the validation module every route uses.
 
     **Acceptance criteria**
 
@@ -650,6 +655,7 @@ const validationTicket = codeEx({
       assert.deepStrictEqual(v(null), { ok: false, errors: { title: 'is required' } });
       assert.deepStrictEqual(v({ title: 'x'.repeat(81), priority: 2.5, done: 'yes' }), { ok: false, errors: { title: 'must be at most 80 characters', priority: 'must be an integer', done: 'must be true or false' } });
       assert.deepStrictEqual(v({ title: 'x', priority: 6 }), { ok: false, errors: { priority: 'must be between 1 and 5' } });
+      assert.deepStrictEqual(v({ title: 'x'.repeat(80), priority: 5 }), { ok: true, value: { title: 'x'.repeat(80), priority: 5 } }, 'both upper bounds are inclusive');
       assert.deepStrictEqual(v({ title: 'x', dueDate: ' 2026-05-01 ' }), { ok: true, value: { title: 'x', dueDate: '2026-05-01' } });
       assert.deepStrictEqual(v({ title: 'x', dueDate: 'May 1' }), { ok: false, errors: { dueDate: 'must be a date like 2026-03-01' } });
     ` },
@@ -665,7 +671,7 @@ const validationTicket = codeEx({
       assert.deepStrictEqual([good.nextCalls, good.req.body], [1, { title: 'A', done: false }]);
       const bad = run({ title: 'A', priority: 0 });
       assert.equal(bad.nextCalls, 0);
-      assert.deepStrictEqual([bad.res.statusCode, bad.res.body], [400, { error: { code: 'VALIDATION', message: 'invalid request body', fields: { priority: 'must be between 1 and 5' } } }]);
+      assert.deepStrictEqual([bad.res.statusCode, bad.res.body], [422, { error: { code: 'VALIDATION', message: 'invalid request body', fields: { priority: 'must be between 1 and 5' } } }]);
     ` },
   ],
   hints: [
@@ -685,7 +691,7 @@ const SERVICE_MODULE = code`
   export const ok = (value) => ({ ok: true, value });
   export const fail = (kind, message) => ({ ok: false, error: { kind, message } });
 
-  const STATUS = { validation: 400, not_found: 404, conflict: 409 };
+  const STATUS = { validation: 422, not_found: 404, conflict: 409 };
 
   export function toResponse(result, successStatus = 200) {
     if (result.ok) return { status: successStatus, body: { data: result.value } };
@@ -747,7 +753,7 @@ const serviceSolution = (() => {
     if (!s.includes(from)) throw new Error('ticket-assign-todos: solution edit did not apply: ' + from.slice(0, 40));
     s = s.replace(from, to);
   };
-  swap("const STATUS = { validation: 400, not_found: 404, conflict: 409 };", "const STATUS = { validation: 400, forbidden: 403, not_found: 404, conflict: 409 };");
+  swap("const STATUS = { validation: 422, not_found: 404, conflict: 409 };", "const STATUS = { validation: 422, forbidden: 403, not_found: 404, conflict: 409 };");
   swap("  const notFound = (id) => fail('not_found', 'todo ' + id + ' not found');",
     "  const notFound = (id) => fail('not_found', 'todo ' + id + ' not found');\n  const isAdmin = (actor) => actor.role === 'admin';");
   swap("done: false, createdAt: now(), completedAt: null,", "assignedAt: null, done: false, createdAt: now(), completedAt: null,");
@@ -829,6 +835,7 @@ const serviceTicket = codeEx({
       assert.equal(errOf(svc.assign(root, 1, 2)), 'ok', 'an admin may assign');
       svc.complete(ada, 1);
       assert.equal(errOf(svc.assign(ada, 1, 3)), 'conflict: todo 1 is done');
+      assert.equal(errOf(svc.assign(ada, 1, 99)), 'validation: assignee 99 does not exist', 'validation comes before the conflict check');
       assert.equal(todos.get(1).assigneeId, 2, 'a failed assign changes nothing');
     ` },
     { name: 'complete is limited to owner, assignee or admin', code: SERVICE_FIXTURE + '\n' + code`
@@ -847,7 +854,7 @@ const serviceTicket = codeEx({
     { name: 'toResponse maps forbidden to 403 and keeps the other codes', code: SERVICE_FIXTURE + '\n' + code`
       svc.create(ada, { title: 'A' });
       assert.deepStrictEqual(mod.toResponse(svc.assign(grace, 1, 2)), { status: 403, body: { error: { kind: 'forbidden', message: 'only the owner or an admin can assign' } } });
-      assert.equal(mod.toResponse(mod.fail('validation', 'x')).status, 400);
+      assert.equal(mod.toResponse(mod.fail('validation', 'x')).status, 422);
       assert.equal(mod.toResponse(mod.fail('not_found', 'x')).status, 404);
       assert.equal(mod.toResponse(mod.fail('conflict', 'x')).status, 409);
       assert.equal(mod.toResponse(mod.fail('weird', 'x')).status, 500);
@@ -858,6 +865,7 @@ const serviceTicket = codeEx({
       const svc2 = mod.makeTodoService({ todos, users, now });
       assert.equal(errOf(svc2.create(ada, { title: '  ' })), 'validation: title is required');
       assert.equal(errOf(svc2.create(ada, { title: 'x'.repeat(81) })), 'validation: title is too long');
+      assert.equal(errOf(mod.makeTodoService({ todos: new Map(), users, now }).create(ada, { title: 'x'.repeat(80) })), 'ok', 'exactly 80 characters is allowed');
       const made = svc2.create(ada, { title: ' Next ' });
       assert.deepStrictEqual([made.value.id, made.value.title], [6, 'Next'], 'ids continue after the highest key');
       made.value.title = 'changed by caller';

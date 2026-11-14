@@ -3,7 +3,7 @@
  "order": 46,
  "track": "tooling",
  "title": "Debugging Craft",
- "description": "Debug on purpose instead of by guesswork: run the scientific debugging loop, shrink failures into minimal reproductions, read and parse stack traces, log with structure and bisect to the first bad change, track down async races, lost rejections, and hangs, spot memory and performance clues, and write bug reports others can act on. Most code drills hand you buggy code with a failing test to fix, or ask you to build a debugging tool such as a trace parser, a bisector, a log filter, or a repro reducer. Traces, logs, heap summaries, and profiles are plain deterministic data, so nothing depends on a real debugger or clock.",
+ "description": "Debug on purpose instead of by guesswork: run the scientific debugging loop, shrink failures into minimal reproductions that become regression tests, read errors and stack traces back to their cause, log with structure and bisect to the first bad change, replay a real incident from JSON logs to rollback, track down async races, lost rejections and hangs, profile slow endpoints and leaks, and write bug reports others can act on. The core is ticket fixes and step-by-step debugging sessions where each wrong move shows its cost; traces, logs, heap summaries and profiles are plain deterministic data, so nothing depends on a real debugger or clock.",
  "modules": [
   {
    "id": "debugging-loop",
@@ -15,6 +15,31 @@
      "explanation": "\n## Debugging is an experiment, not a guess\n\nWhen code misbehaves, the tempting move is to change something that *looks* suspicious and rerun. Sometimes that works. Often it hides the real cause, or it adds a second bug next to the first. Good debuggers follow a loop that works like a small science experiment:\n\n1. **Observe.** Write down exactly what happened: the input, the output you got, and the output you expected.\n2. **Reproduce.** Make the failure happen again on demand. A bug you cannot trigger is a bug you cannot confirm fixed.\n3. **Hypothesize.** Propose one specific cause, such as \"the divisor counts reviews that have no rating\".\n4. **Predict.** Say what an experiment will show if the hypothesis is right: \"with `[5, null]` the result will be 2.5, not 5\".\n5. **Experiment.** Change or measure one thing only, then compare the result with your prediction.\n6. **Conclude.** If the prediction failed, discard the hypothesis and pick another. If it held, fix the cause and rerun the original reproduction to verify.\n\nThe key distinction is **symptom versus cause**. The symptom is what you see (\"the page shows NaN%\"). The cause is the line that makes it happen (\"we divide by an empty array's length\"). Fixing the symptom, for example by hiding NaN in the template, leaves the cause in place to break something else.\n\n### Worked example: NaN on the dashboard\n\n```js\nfunction average(nums) {\n  let total = 0;\n  for (const n of nums) total += n;\n  return total / nums.length;\n}\n```\n\n- **Observe:** the dashboard shows \"NaN%\" for a brand-new team.\n- **Reproduce:** `average([])` returns `NaN`. That is a one-line reproduction.\n- **Hypothesize:** \"a new team has no scores, so we compute `0 / 0`\".\n- **Predict:** `average([])` is NaN, while `average([50])` is 50.\n- **Experiment:** run both calls. The prediction holds.\n- **Conclude:** the cause is dividing by zero items. The fix is a guard: return `null` for an empty list and let the page say \"no data yet\". Rerun both calls to verify.\n\n### Common mistakes\n\n- **Shotgun debugging**: changing several things at once. Even if the bug goes away you do not know which change fixed it.\n- Stopping at the first explanation that *sounds* right without testing a prediction.\n- Fixing where the error surfaces instead of where it is caused.\n- Declaring victory without rerunning the original reproduction.\n",
      "exercises": [
       {
+       "id": "debugging-craft/debugging-loop/scientific-method/quiz-evidence-first",
+       "type": "quiz",
+       "title": "Retrieve: Evidence or hypothesis?",
+       "prompt": "Checkout errors started 20 minutes ago. Which of these is **evidence** rather than a hypothesis?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The new coupon code is probably breaking the totals",
+        "The database is likely overloaded by lunchtime traffic",
+        "Errors began at 14:02, minutes after release 4.12",
+        "Someone must have changed the payment provider config"
+       ],
+       "answerIndex": 2,
+       "hints": [
+        "Which statement could you show someone in a log or a chart?"
+       ],
+       "explanation": "A timestamp lined up with a deploy is an observation anyone can check. The other three are guesses; each becomes useful only when it predicts something you can test. Write the evidence down first, then rank the hypotheses against it. ([Engineering Practice: incidents](/lesson/engineering-practice/practice/incidents))",
+       "skills": [
+        "debugging-craft/debugging-loop",
+        "debugging"
+       ],
+       "retrieves": "engineering-practice/practice/evidence-before-hypothesis",
+       "tier": "extra"
+      },
+      {
        "id": "debugging-craft/debugging-loop/scientific-method/quiz-after-hypothesis",
        "type": "quiz",
        "title": "Quick check",
@@ -22,12 +47,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Predict what a specific input will produce if that is true, then run it",
-        "Rewrite the discount function so the problem cannot happen",
-        "Add try/catch around the checkout code",
-        "Ask a teammate to look at the code instead"
+        "Rewrite the discount function so the double application cannot happen again",
+        "Predict the total for one input, then run it",
+        "Wrap the checkout code in try/catch and log any error it throws",
+        "Ask a teammate to review the discount code before you change anything"
        ],
-       "answerIndex": 0,
+       "answerIndex": 1,
        "hints": [
         "A hypothesis is only useful once it makes a testable prediction."
        ],
@@ -66,31 +91,31 @@
          "text": "**Observe.** Reviews are `[{ rating: 5 }, { rating: 4 }, { rating: null }]`. The page shows 3.0. You expected 4.5.",
          "question": "What is the best reproduction?",
          "options": [
-          "Call `averageRating` with exactly those three reviews",
-          "Reload the product page a few times",
-          "Read the whole reviews module top to bottom"
+          "Reload the product page a few times and watch the number change",
+          "Call `averageRating` with those three reviews",
+          "Read the whole reviews module from top to bottom first"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "**Reproduce.** `averageRating([{ rating: 5 }, { rating: 4 }, { rating: null }])` returns 3. The bug is now one function call, independent of the page.",
          "question": "Which hypothesis explains 3 exactly?",
          "options": [
-          "The total is 9 but the divisor is 3, counting the null review",
-          "The ratings are being rounded down",
-          "The null rating is counted as 5"
+          "The ratings are rounded down before they are averaged",
+          "The null rating is counted as a 5 in the total",
+          "The total is 9 but the divisor counts the null"
          ],
-         "answerIndex": 0
+         "answerIndex": 2
         },
         {
          "text": "**Hypothesize and predict.** If the divisor counts null reviews, then `[{ rating: 5 }, { rating: null }]` will give 2.5, and `[{ rating: 5 }]` will give 5.",
          "question": "The experiment returns 2.5 and 5. What do you conclude?",
          "options": [
-          "The hypothesis is supported: fix the divisor",
-          "Nothing yet: run ten more random inputs",
-          "The rounding is also broken"
+          "Nothing yet: run ten more random inputs to be sure",
+          "The hypothesis holds: fix the divisor",
+          "The rounding is also broken and needs a second fix"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "**Conclude.** Count only reviews whose rating is a number, and return `null` when there are none. Then rerun the original three-review input: it now returns 4.5. Keep that input as a regression test."
@@ -149,7 +174,8 @@
        "skills": [
         "debugging-craft/debugging-loop",
         "debugging"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/debugging-loop/scientific-method/average-rating-fix",
@@ -747,6 +773,124 @@
         "debugging-craft/debugging-loop",
         "debugging"
        ]
+      },
+      {
+       "id": "debugging-craft/debugging-loop/scientific-method/branch-wrong-totals",
+       "title": "Debugging session: invoices one cent short",
+       "prompt": "Support forwards three invoices whose total is **one cent less** than the sum of their lines. Most invoices are fine. The code: `Math.floor(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100`, with prices in dollars.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **Reproduce it with one invoice's exact lines** `invoiceTotal([{ price: 19.99, qty: 3 }, { price: 0.1, qty: 1 }])` returns 60.06; the hand sum is 60.07. A one-call reproduction.\n2. **Float error then floor: print the raw sum** The raw sum prints 60.06999999999999. 19.99 has no exact binary form, and `Math.floor` turns the tiny error into a lost cent. Prediction confirmed.\n3. **Integer cents, plus a test with these lines** Prices become 1999 and 10 cents and the total is exactly 6007. The test with the ticket's lines failed before the fix and passes after.\n\nMoney moved to integer cents end to end, dollars appear only when formatting, and the ticket's exact lines became a regression test.\n\nThe loop in one bug: reproduce with the exact input, state a hypothesis that predicts something (the raw sum), run the cheapest experiment, then fix the cause and keep the reproduction as a test. Every wrong move either skipped the evidence or patched the symptom.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "You have the three invoices and their lines.",
+         "question": "What do you do first?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Rewrite the totals module with a money library",
+           "result": "Two days later the rewrite is half done, the customers are still overcharged, and you still do not know the cause."
+          },
+          {
+           "id": "b",
+           "text": "Reproduce it with one invoice's exact lines",
+           "result": "`invoiceTotal([{ price: 19.99, qty: 3 }, { price: 0.1, qty: 1 }])` returns 60.06; the hand sum is 60.07. A one-call reproduction.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Add logging to the invoice job and wait for the next report",
+           "result": "A week passes without a new report, and the logs show totals, not why they are wrong."
+          }
+         ]
+        },
+        {
+         "text": "The reproduction returns 60.06 instead of 60.07.",
+         "question": "Which hypothesis and experiment come next?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Quantities are strings: check `typeof qty`",
+           "result": "`typeof qty` is \"number\" on every line. Wrong hypothesis, but it cost one minute, which is what a cheap experiment is for."
+          },
+          {
+           "id": "b",
+           "text": "The PDF renderer rounds wrongly: compare it with the API",
+           "result": "The API also returns 60.06. The renderer is innocent."
+          },
+          {
+           "id": "c",
+           "text": "Float error then floor: print the raw sum",
+           "result": "The raw sum prints 60.06999999999999. 19.99 has no exact binary form, and `Math.floor` turns the tiny error into a lost cent. Prediction confirmed.",
+           "correct": true
+          }
+         ]
+        },
+        {
+         "text": "The raw float sum is 60.06999999999999.",
+         "question": "What is the fix?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Add 0.001 before flooring",
+           "result": "This invoice now passes, and another whose float sum lands just above a cent is overcharged. A fudge factor moves the bug."
+          },
+          {
+           "id": "b",
+           "text": "Integer cents, plus a test with these lines",
+           "result": "Prices become 1999 and 10 cents and the total is exactly 6007. The test with the ticket's lines failed before the fix and passes after.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Swap Math.floor for Math.round and close it",
+           "result": "This invoice shows 60.07, but sums of floats still drift on long invoices, and nothing guards against the bug coming back."
+          }
+         ]
+        }
+       ],
+       "resolution": "Money moved to integer cents end to end, dollars appear only when formatting, and the ticket's exact lines became a regression test.",
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/debugging-loop",
+        "debugging"
+       ]
+      },
+      {
+       "id": "debugging-craft/debugging-loop/scientific-method/explain-hypothesis-loop",
+       "type": "written",
+       "title": "Explain: the debugging loop",
+       "prompt": "In 2–3 sentences, explain the steps of the scientific debugging loop and why each experiment should change only one thing.",
+       "solution": "Reproduce the failure, state one hypothesis, predict what an experiment will show if it is true, run it, and keep or drop the hypothesis by the result; then fix the cause and rerun the repro. Changing one thing at a time means the result points at that change, while shotgun edits hide which one mattered.",
+       "rubric": [
+        {
+         "id": "steps",
+         "label": "Names reproduce, hypothesis, prediction, experiment, conclude (fix and rerun)."
+        },
+        {
+         "id": "one-change",
+         "label": "Says each experiment changes or measures one thing."
+        },
+        {
+         "id": "why",
+         "label": "Says why: otherwise you cannot tell which change explains the result."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did printing the raw sum prove that rewriting the module would not?"
+       ],
+       "explanation": "The loop is slower than guessing only on the first try. It is much faster on the bugs that matter, because every step adds evidence instead of noise.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/debugging-loop",
+        "debugging"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -756,6 +900,32 @@
      "explanation": "\n## Shrink the problem until the cause is obvious\n\nA **minimal reproduction** (a \"repro\") is the smallest program and input that still shows the bug. It is the most valuable thing you can make while debugging. A 5-line repro runs in milliseconds, fits in a bug report, becomes a regression test, and usually points straight at the cause, because everything irrelevant has been removed.\n\nYou shrink in two directions:\n\n- **Shrink the input.** Remove rows, characters, or object keys, keeping each removal only if the bug still happens.\n- **Shrink the code.** Delete unrelated calls, replace the database with a literal array, inline configuration. Each deletion either keeps the bug (keep it deleted) or makes it vanish (you just learned the deleted part matters).\n\nA repro must also be **deterministic**. Replace `Date.now()` with an injected clock, `Math.random()` with a seeded generator, and network calls with fakes that return recorded data. A repro that fails \"sometimes\" is not finished yet.\n\n### Worked example: greedy shrinking\n\n```js\nfunction reduceList(items, stillFails) {\n  let current = [...items];\n  let i = 0;\n  while (i < current.length) {\n    const candidate = current.filter((_, j) => j !== i);\n    if (stillFails(candidate)) current = candidate;\n    else i++;\n  }\n  return current;\n}\n```\n\nTry removing item `i`. If the smaller list still fails, keep it and **do not** advance `i`, because a new item has slid into position `i`. If removing it made the bug vanish, that item is needed, so move on. With `[1, 3, 5, 7, 9]` and a bug that needs both 3 and 7, this ends at `[3, 7]`.\n\nRemoving one item at a time costs one test per item. **Delta debugging** (`ddmin`) is faster on big inputs: it first tries removing large chunks, then halves the chunk size only when it has to.\n\n### Common mistakes\n\n- Shrinking two things at once and not knowing which change made the bug disappear.\n- Accepting a \"repro\" that needs the whole app, a live database, or a lucky timing.\n- Keeping a removal that changed the *kind* of failure (a new error is a different bug). Check that the same symptom remains.\n- Throwing the repro away after the fix instead of turning it into a test.\n",
      "exercises": [
       {
+       "id": "debugging-craft/debugging-loop/minimal-repro/quiz-repro-before-fix",
+       "type": "quiz",
+       "title": "Retrieve: Before the fix",
+       "prompt": "A teammate has found the cause of a bug and wants to push the fix now. What should exist before the fix is merged?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "A comment above the fixed line explaining what went wrong and who reported it",
+        "A test that fails on the old code",
+        "A new major version number, because a fixed bug changes the behaviour",
+        "A second reviewer who reproduced the bug by hand in the browser"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "What proves the fix works, and keeps proving it next year?"
+       ],
+       "explanation": "A failing test first proves you understand the bug (it fails for the right reason), then proves the fix (it passes), then stops the bug from returning. Comments and manual checks prove nothing next month. ([Engineering Practice: debugging](/lesson/engineering-practice/practice/debugging))",
+       "skills": [
+        "debugging-craft/debugging-loop",
+        "debugging",
+        "testing"
+       ],
+       "retrieves": "engineering-practice/practice/reproduce-then-fix",
+       "tier": "extra"
+      },
+      {
        "id": "debugging-craft/debugging-loop/minimal-repro/quiz-why-minimal",
        "type": "quiz",
        "title": "Quick check",
@@ -763,12 +933,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Fewer moving parts make the cause easier to see, and the script becomes a fast regression test",
         "Short scripts run in a different JavaScript engine that has fewer bugs",
-        "Bug trackers reject reports longer than one screen",
-        "The bug will usually disappear, so you can close the ticket"
+        "Bug trackers reject reports that are longer than one screen of text",
+        "The cause is easier to see, and the script becomes the test",
+        "The bug usually disappears when reduced, so the ticket can be closed"
        ],
-       "answerIndex": 0,
+       "answerIndex": 2,
        "hints": [
         "Think about what each removed line tells you."
        ],
@@ -821,19 +991,19 @@
          "text": "Rows 1 to 2,500 import fine; rows 2,501 to 5,000 crash. Keep halving the failing half. After about 12 rounds you are down to one row: `\"Smith, Jr.\",42,gold`.",
          "question": "The row has three columns. What do you try next?",
          "options": [
-          "Remove columns one at a time while it still crashes",
-          "Guess that the number 42 is the problem",
-          "Rewrite the whole CSV parser"
+          "Guess that the number 42 is the problem and patch it",
+          "Remove columns while it still crashes",
+          "Rewrite the whole CSV parser with a library"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Removing `gold` and `42` still crashes. The minimal input is the single field `\"Smith, Jr.\"`. Now shrink the code: call the line parser directly with that string, without the import job, database, or file reading.",
          "question": "What does the tiny repro suggest?",
          "options": [
-          "The parser splits on every comma, even inside quotes, so it sees too many fields",
-          "The file encoding is wrong",
-          "The database rejects names with periods"
+          "The parser splits on commas inside quotes too",
+          "The file is saved in an encoding the parser cannot read",
+          "The database rejects customer names that contain periods"
          ],
          "answerIndex": 0
         },
@@ -871,6 +1041,10 @@
         {
          "name": "result is 1-minimal",
          "code": "assert.equal(typeof mod.reduceList, 'function', 'export a function named reduceList');\n\n        const fails = (l) => l.filter((n) => n % 3 === 0).length >= 2;\n        const out = mod.reduceList([1, 3, 4, 6, 7, 9, 10], fails);\n        assert.ok(fails(out), 'the result must still fail');\n        for (let i = 0; i < out.length; i++) assert.ok(!fails(out.filter((_, j) => j !== i)), 'removing any single item must make it pass');\n        assert.deepStrictEqual(out, [6, 9]);"
+        },
+        {
+         "name": "works on a frozen input",
+         "code": "const input = Object.freeze([5, 1, 4, 2]);\nassert.deepStrictEqual(mod.reduceList(input, (l) => l.includes(4)), [4]);\nassert.deepStrictEqual(input, [5, 1, 4, 2]);"
         }
        ],
        "hints": [
@@ -988,7 +1162,8 @@
         "debugging-craft/debugging-loop",
         "debugging",
         "timestamps"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/debugging-loop/minimal-repro/record-calls",
@@ -1087,6 +1262,12 @@
        "distractors": [
         "    if (!stillFails(candidate)) current = candidate;"
        ],
+       "groups": [
+        [
+         2,
+         3
+        ]
+       ],
        "skills": [
         "debugging-craft/debugging-loop",
         "debugging"
@@ -1111,42 +1292,6 @@
        "skills": [
         "debugging-craft/debugging-loop",
         "debugging"
-       ]
-      },
-      {
-       "id": "debugging-craft/debugging-loop/minimal-repro/fill-repro-words",
-       "title": "What makes a good repro",
-       "prompt": "Fill in the blanks.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Which two sources of randomness did the lesson name, and what replaces each?"
-       ],
-       "explanation": "Small means the cause has nowhere to hide. Deterministic means the repro fails every time, so you can tell when it is fixed. Kept as a test, it makes sure the same bug cannot return quietly.",
-       "type": "fill",
-       "template": "A minimal reproduction is the ___ input and code that still shows the bug. To make it deterministic, replace Date.now() with an injected ___ and Math.random() with a ___ generator. After the fix, keep the repro as a regression ___.",
-       "blanks": [
-        [
-         "smallest",
-         "shortest",
-         "simplest"
-        ],
-        [
-         "clock",
-         "now",
-         "time"
-        ],
-        [
-         "seeded",
-         "deterministic"
-        ],
-        [
-         "test"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "debugging-craft/debugging-loop"
        ]
       },
       {
@@ -1213,6 +1358,10 @@
         {
          "name": "items that are arrays are not flattened",
          "code": "assert.equal(typeof mod.ddmin, 'function', 'export a function named ddmin');\n\n        const rows = [['a', 1], ['b', 2], ['bad', -1], ['c', 3]];\n        assert.deepStrictEqual(mod.ddmin(rows, (l) => l.some((r) => r[1] < 0)), [['bad', -1]]);"
+        },
+        {
+         "name": "works on a frozen input",
+         "code": "const items = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);\nassert.deepStrictEqual(mod.ddmin(items, (l) => l.includes(6)), [6]);\nassert.equal(items.length, 8);"
         }
        ],
        "hints": [
@@ -1225,6 +1374,99 @@
         "debugging-craft/debugging-loop",
         "debugging"
        ]
+      },
+      {
+       "id": "debugging-craft/debugging-loop/minimal-repro/test-regression-from-repro",
+       "type": "code",
+       "title": "Turn the minimal repro into regression tests",
+       "prompt": "Ticket #509: importing `customers.csv` (4,000 rows) crashed. You shrank it to one line, `\"Smith, Jane\",42`, which gave three fields instead of two. The fixed `parseCsvLine` is below. Write the regression tests: the minimal repro itself (it must fail against the shipped parser), plus the neighbours a fix could break: an empty last field (`a,b,` is three fields) and a doubled quote inside quotes (`\"\"` means one `\"`).\n\n`csv.js` (the correct version):\n\n```js\nexport function parseCsvLine(line) {\n  const fields = [];\n  let field = '';\n  let quoted = false;\n  for (let i = 0; i < line.length; i++) {\n    const ch = line[i];\n    if (quoted) {\n      if (ch === '\"' && line[i + 1] === '\"') { field += '\"'; i++; }\n      else if (ch === '\"') quoted = false;\n      else field += ch;\n    } else if (ch === '\"') quoted = true;\n    else if (ch === ',') { fields.push(field); field = ''; }\n    else field += ch;\n  }\n  fields.push(field);\n  return fields;\n}\n```\n\nWrite tests with `node:test` and `node:assert/strict` that import from `./csv.js`. The grader runs your file against the correct module (every test must pass) and against 3 buggy versions (at least one test must fail for each).",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "import { test, describe } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { parseCsvLine } from './csv.js';\n\ntest('describe the behaviour you check', () => {\n  // arrange inputs, call the function, assert the exact result\n});\n",
+       "solution": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { parseCsvLine } from './csv.js';\n\ntest('keeps a comma inside quotes (ticket #509)', () => {\n  assert.deepStrictEqual(parseCsvLine('\"Smith, Jane\",42'), ['Smith, Jane', '42']);\n});\ntest('keeps an empty last field', () => {\n  assert.deepStrictEqual(parseCsvLine('a,b,'), ['a', 'b', '']);\n});\ntest('turns a doubled quote into one quote', () => {\n  assert.deepStrictEqual(parseCsvLine('\"say \"\"hi\"\"\",x'), ['say \"hi\"', 'x']);\n});",
+       "tests": [
+        {
+         "name": "passes against the correct implementation",
+         "input": {
+          "implementation": "csv.js",
+          "expected": "every test passes"
+         },
+         "code": "suite.expectPass(await suite.run(\"export function parseCsvLine(line) {\\n  const fields = [];\\n  let field = '';\\n  let quoted = false;\\n  for (let i = 0; i < line.length; i++) {\\n    const ch = line[i];\\n    if (quoted) {\\n      if (ch === '\\\"' && line[i + 1] === '\\\"') { field += '\\\"'; i++; }\\n      else if (ch === '\\\"') quoted = false;\\n      else field += ch;\\n    } else if (ch === '\\\"') quoted = true;\\n    else if (ch === ',') { fields.push(field); field = ''; }\\n    else field += ch;\\n  }\\n  fields.push(field);\\n  return fields;\\n}\"), \"the correct implementation\");"
+        },
+        {
+         "name": "catches: the shipped bug: splits on commas inside quotes",
+         "input": {
+          "implementation": "csv.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function parseCsvLine(line) {\\n  return line.split(',').map((f) => f.replace(/^\\\"|\\\"$/g, ''));\\n}\\n\"), \"the shipped bug: splits on commas inside quotes\");"
+        },
+        {
+         "name": "catches: drops an empty last field",
+         "input": {
+          "implementation": "csv.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function parseCsvLine(line) {\\n  const fields = [];\\n  let field = '';\\n  let quoted = false;\\n  for (let i = 0; i < line.length; i++) {\\n    const ch = line[i];\\n    if (quoted) {\\n      if (ch === '\\\"' && line[i + 1] === '\\\"') { field += '\\\"'; i++; }\\n      else if (ch === '\\\"') quoted = false;\\n      else field += ch;\\n    } else if (ch === '\\\"') quoted = true;\\n    else if (ch === ',') { fields.push(field); field = ''; }\\n    else field += ch;\\n  }\\n  if (field !== '') fields.push(field);\\n  return fields;\\n}\"), \"drops an empty last field\");"
+        },
+        {
+         "name": "catches: keeps a doubled quote doubled",
+         "input": {
+          "implementation": "csv.js with a bug",
+          "expected": "at least one test fails"
+         },
+         "code": "suite.expectFail(await suite.run(\"export function parseCsvLine(line) {\\n  const fields = [];\\n  let field = '';\\n  let quoted = false;\\n  for (let i = 0; i < line.length; i++) {\\n    const ch = line[i];\\n    if (quoted) {\\n      if (ch === '\\\"' && line[i + 1] === '\\\"') { field += '\\\"\\\"'; i++; }\\n      else if (ch === '\\\"') quoted = false;\\n      else field += ch;\\n    } else if (ch === '\\\"') quoted = true;\\n    else if (ch === ',') { fields.push(field); field = ''; }\\n    else field += ch;\\n  }\\n  fields.push(field);\\n  return fields;\\n}\"), \"keeps a doubled quote doubled\");"
+        }
+       ],
+       "hints": [
+        "The first test is the one-line repro from the ticket, asserted exactly.",
+        "Fixes to parsers often break the edges next to the bug: empty fields and escaped quotes."
+       ],
+       "explanation": "The minimal repro is already the best test: one line that failed for exactly the reported reason. Kept in the suite, it stops the bug from returning, and two more tests on its neighbours stop the fix from breaking what was right before.",
+       "format": "test-writing",
+       "skills": [
+        "debugging-craft/debugging-loop",
+        "debugging",
+        "testing"
+       ],
+       "tier": "core",
+       "suite": {
+        "subject": "csv.js"
+       }
+      },
+      {
+       "id": "debugging-craft/debugging-loop/minimal-repro/explain-repro-becomes-test",
+       "type": "written",
+       "title": "Explain: why shrink the repro",
+       "prompt": "In 2–3 sentences, explain why you shrink a failure to a minimal reproduction before fixing it, and what happens to the repro afterwards.",
+       "solution": "A minimal repro is the smallest input and code that still fail, so the cause has nowhere to hide and each experiment runs in a second. It must fail every time, so remove time and randomness. After the fix it becomes the regression test, which proves the fix and stops the bug from coming back.",
+       "rubric": [
+        {
+         "id": "smallest",
+         "label": "Says a minimal repro is the smallest failing input and code, which makes the cause visible and experiments fast."
+        },
+        {
+         "id": "deterministic",
+         "label": "Says it must fail every time (no real time or randomness)."
+        },
+        {
+         "id": "why-test",
+         "label": "Says it becomes the regression test, so the bug cannot quietly return."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did the 4,000-row file become?"
+       ],
+       "explanation": "Shrinking feels like a detour and is usually the fastest route: most causes become obvious once the input is one line.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/debugging-loop",
+        "debugging"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -1240,6 +1482,32 @@
      "explanation": "\n## The error is telling you something precise\n\nEvery JavaScript error has three parts worth reading slowly:\n\n- **`name`**: the category. `TypeError` means a value was the wrong kind for the operation (calling a non-function, reading a property of `undefined`). `ReferenceError` means a name does not exist in scope. `RangeError` means a value is outside an allowed range. `SyntaxError` from `JSON.parse` means the text is not valid JSON.\n- **`message`**: the specifics. Modern V8 messages are very exact. `Cannot read properties of undefined (reading 'name')` does **not** say \"name is broken\". It says *the thing you tried to read `.name` from* was `undefined`.\n- **`stack`**: where it happened (the next lesson).\n\nErrors can also carry a **`cause`**. When you catch a low-level error and throw a clearer one, pass the original along: `new Error('could not load config', { cause: err })`. Then the top-level message explains *what you were doing*, and the cause still says *what went wrong underneath*.\n\n### Worked example: decoding a message\n\n```js\nconst label = order.customer.name.toUpperCase();\n// TypeError: Cannot read properties of undefined (reading 'name')\n```\n\n1. The name is `TypeError`: a value had the wrong type.\n2. The message says it was reading `'name'`. In this line, `.name` is read from `order.customer`.\n3. So `order.customer` was `undefined`. `order` itself was fine, or the message would have said `(reading 'customer')`.\n4. The next question is not \"why is name broken\" but \"why does this order have no customer?\" Maybe guest checkouts never set it.\n\n### Common mistakes\n\n- Reading only the first word (\"TypeError\") and guessing from there.\n- Catching an error and throwing a new one **without** `cause`, which deletes the most useful evidence.\n- Catching an error, logging it, and carrying on with `undefined`, so the program crashes later with a confusing message far from the real problem.\n- Throwing plain strings (`throw 'bad'`), which have no name, no stack, and no cause.\n",
      "exercises": [
       {
+       "id": "debugging-craft/errors-traces/error-anatomy/quiz-follow-the-cause",
+       "type": "quiz",
+       "title": "Retrieve: Where is the original error?",
+       "prompt": "`loadConfig` catches a JSON `SyntaxError` and rethrows `new Error(\"config unreadable\", { cause: err })`. The log shows only \"Error: config unreadable\". Where is the position of the bad JSON?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Lost: rethrowing replaces it",
+        "In `error.cause`, the original SyntaxError",
+        "At the end of `error.stack`",
+        "In `process.lastError`"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "What does the `{ cause }` option keep?"
+       ],
+       "explanation": "`{ cause: err }` keeps the original error (with its message, such as the JSON position, and its own stack) on the new one. A logger that prints only `message` throws that away; log the cause chain. ([Errors & Modules: error causes](/lesson/errors-modules/errors/error-causes))",
+       "skills": [
+        "debugging-craft/errors-traces",
+        "debugging",
+        "error-handling"
+       ],
+       "retrieves": "errors-modules/errors/wrap-with-cause",
+       "tier": "extra"
+      },
+      {
        "id": "debugging-craft/errors-traces/error-anatomy/quiz-which-undefined",
        "type": "quiz",
        "title": "Quick check",
@@ -1247,12 +1515,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`user.profile.address`",
         "`user.profile`",
-        "`user`",
-        "`city`"
+        "`user.profile.address`",
+        "`user.profile.address.city`",
+        "`user`"
        ],
-       "answerIndex": 0,
+       "answerIndex": 1,
        "hints": [
         "The message names the property being read, not the missing value."
        ],
@@ -1310,11 +1578,11 @@
          "text": "```\nTypeError: Cannot read properties of undefined (reading 'toUpperCase')\n    at formatName (/app/src/users.js:4:39)\n```\nLine 4 of `users.js` is:\n```js\nreturn user.profile.nickname.toUpperCase();\n```",
          "question": "Which value was undefined?",
          "options": [
-          "`user.profile.nickname`",
           "`user.profile`",
-          "`toUpperCase`"
+          "`user.profile.nickname`",
+          "`user.profile.nickname.toUpperCase()`"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "The error was reading `.toUpperCase`, so the value before it, `user.profile.nickname`, was undefined. `user.profile` existed, otherwise the message would say `(reading 'nickname')`.",
@@ -1330,11 +1598,11 @@
          "text": "Checking the data: users who signed up before nicknames existed have `profile` but no `nickname`. That is the cause. The message pointed straight at it once it was read precisely.",
          "question": "Which fix addresses the cause?",
          "options": [
-          "Fall back to another field: `(user.profile.nickname ?? user.profile.fullName).toUpperCase()`",
-          "Catch the error and return an empty string",
-          "Delete old users"
+          "Catch the TypeError and return an empty string instead",
+          "Fall back to `fullName` when `nickname` is missing",
+          "Delete the old users that have no nickname set"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Falling back to `fullName` handles the real data shape. Catching and returning `\"\"` would hide the problem and show blank names. Add a test with a nickname-less user so the case stays covered."
@@ -1449,7 +1717,8 @@
        "skills": [
         "debugging-craft/errors-traces",
         "error-handling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/errors-traces/error-anatomy/load-config-fix",
@@ -1517,7 +1786,8 @@
         "debugging-craft/errors-traces",
         "debugging",
         "error-handling"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/errors-traces/error-anatomy/serialize-error",
@@ -1772,6 +2042,39 @@
         "debugging-craft/errors-traces",
         "debugging"
        ]
+      },
+      {
+       "id": "debugging-craft/errors-traces/error-anatomy/explain-read-whole-error",
+       "type": "written",
+       "title": "Explain: read the whole error",
+       "prompt": "In 2–3 sentences, explain what to read in an error before changing any code, and why \"Cannot read properties of undefined\" usually points one step upstream.",
+       "solution": "Read the type, the full message, the first stack frame in your own code and every cause in the chain. In \"reading 'city'\", the value before .city was undefined, so the bug is wherever that value should have been set, usually one step earlier. Most mystery bugs are explained by the half of the message nobody reads.",
+       "rubric": [
+        {
+         "id": "parts",
+         "label": "Names the type, message, first app frame and the cause chain."
+        },
+        {
+         "id": "upstream",
+         "label": "Says the undefined value was produced earlier, so look where it should have been set."
+        },
+        {
+         "id": "why",
+         "label": "Says reading it fully saves the time spent guessing at the crash line."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which value was undefined in `user.profile.address.city`?"
+       ],
+       "explanation": "Errors are the cheapest evidence you get. Reading them completely, causes included, is the first experiment of every debugging session.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/errors-traces",
+        "debugging"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -1788,12 +2091,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The function and position that was running when the error was created",
         "The function that contains the root cause of the bug",
-        "The first function your program called at startup",
-        "The function that caught the error"
+        "Where the error was created",
+        "The first function your program called when it started up",
+        "The function that caught the error and printed the stack"
        ],
-       "answerIndex": 0,
+       "answerIndex": 1,
        "hints": [
         "A trace is captured at one moment. Which moment?"
        ],
@@ -1832,21 +2135,21 @@
          "text": "```\nTypeError: Cannot read properties of undefined (reading 'price')\n    at lineTotal (/app/src/cart.js:8:21)\n    at Array.reduce (<anonymous>)\n    at cartTotal (/app/src/cart.js:12:16)\n    at checkout (/app/src/routes/checkout.js:30:19)\n    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)\n```",
          "question": "Where was the error thrown?",
          "options": [
-          "`lineTotal`, cart.js line 8",
-          "`Layer.handle` in express",
-          "`Array.reduce`"
+          "`Layer.handle` in the express router",
+          "`Array.reduce`, called from cart.js",
+          "`lineTotal`, cart.js line 8"
          ],
-         "answerIndex": 0
+         "answerIndex": 2
         },
         {
          "text": "The top frame is `lineTotal` at `cart.js:8`, which is `return item.price * item.qty;`. So `item` was undefined. But `lineTotal` just uses what it is given.",
          "question": "Which frame decided what `item` would be?",
          "options": [
-          "A caller further down: `cartTotal` or `checkout`",
-          "The express frame",
-          "Nothing; `lineTotal` is the cause"
+          "The express frame at the bottom of the trace",
+          "A caller: `cartTotal` or `checkout`",
+          "Nothing: `lineTotal` itself is the cause"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "`cartTotal` (line 12) runs `items.reduce((sum, item) => sum + lineTotal(item), 0)`. It passes each element through unchanged, so the array itself must contain `undefined`. Keep going down: `checkout.js:30` builds that array.",
@@ -2068,7 +2371,8 @@
        "skills": [
         "debugging-craft/errors-traces",
         "debugging"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/errors-traces/stack-traces/format-frame",
@@ -2174,6 +2478,10 @@
           []
          ],
          "code": "\n      assert.equal(typeof mod.groupByTopFrame, 'function', 'export a function named groupByTopFrame');\n      const got = mod.groupByTopFrame(...[[]]);\n      assert.deepStrictEqual(got, []);\n    "
+        },
+        {
+         "name": "skips frames without a file position",
+         "code": "assert.deepStrictEqual(mod.groupByTopFrame(['Error: x\\n    at new Promise (<anonymous>)\\n    at run (/app/a.js:3:9)']), [{ signature: 'Error at run (/app/a.js:3)', count: 1 }]);"
         }
        ],
        "hints": [
@@ -2368,6 +2676,10 @@
         {
          "name": "leaves unmapped frames alone",
          "code": "assert.equal(typeof mod.symbolicate, 'function', 'export a function named symbolicate');\n\n        const maps = { '/dist/bundle.js': [{ genLine: 1, genCol: 100, source: 's.js', line: 1, column: 1 }] };\n        const frames = [\n          { fn: 'early', file: '/dist/bundle.js', line: 1, column: 50 },\n          { fn: 'otherLine', file: '/dist/bundle.js', line: 3, column: 500 },\n          { fn: 'Layer.handle', file: '/app/node_modules/express/layer.js', line: 95, column: 5 },\n        ];\n        const before = structuredClone(frames);\n        const out = mod.symbolicate(frames, maps);\n        assert.deepStrictEqual(out, before);\n        assert.notEqual(out[0], frames[0], 'return copies, not the same objects');\n        assert.deepStrictEqual(frames, before, 'do not mutate frames');"
+        },
+        {
+         "name": "a frame without a map comes back as a copy",
+         "code": "const frame = Object.freeze({ fn: 'x', file: '/a.js', line: 1, column: 2 });\nconst [out] = mod.symbolicate([frame], {});\nassert.notStrictEqual(out, frame);\nassert.deepStrictEqual(out, { fn: 'x', file: '/a.js', line: 1, column: 2 });"
         }
        ],
        "hints": [
@@ -2379,6 +2691,124 @@
         "debugging-craft/errors-traces",
         "debugging"
        ]
+      },
+      {
+       "id": "debugging-craft/errors-traces/stack-traces/branch-read-the-trace",
+       "title": "Debugging session: a TypeError in production",
+       "prompt": "Since this morning, about 1% of `POST /orders` requests fail with **500**. The error tracker shows this trace for all of them:\n\n```\nTypeError: Cannot read properties of undefined (reading 'email')\n    at sendReceipt (/app/src/mail.js:14:27)\n    at placeOrder (/app/src/orders.js:41:9)\n    at async /app/node_modules/express/lib/router/layer.js:95:5\n```",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **`sendReceipt` at mail.js:14, where the read failed** Line 14 is `to: order.customer.email`. So `order.customer` was undefined when the receipt was sent.\n2. **Upstream: where `placeOrder` builds the order** orders.js:38: `const customer = customers.get(body.customerId)`. A `Map` keyed by numbers, and `body.customerId` arrives as the string \"42\" for orders from the new mobile app.\n3. **Validate and convert customerId at the API edge, 400 if unknown** The handler parses the id to an integer, answers 400 for an unknown customer instead of creating a broken order, and a test sends \"42\" as a string.\n\ncustomerId is parsed and checked at the edge (400 for an unknown customer), the lookup uses the parsed number, and a test posts the id as a string.\n\nRead the first frame in your own code to find where the missing value was used, then walk upstream to where it should have been set. The crash line is rarely the cause; the boundary that let a bad value in usually is.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "The trace has two frames in your code and one in express.",
+         "question": "Which frame do you open first, and what does it tell you?",
+         "options": [
+          {
+           "id": "a",
+           "text": "The express frame: the router must be passing a bad request",
+           "result": "Express calls every handler the same way. Its frame says where the request came in, not why `email` is missing."
+          },
+          {
+           "id": "b",
+           "text": "`sendReceipt` at mail.js:14, where the read failed",
+           "result": "Line 14 is `to: order.customer.email`. So `order.customer` was undefined when the receipt was sent.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "None: add try/catch around sendReceipt so the order still succeeds",
+           "result": "The 500s stop, and 1% of customers silently get no receipt. The bug is still there, now invisible."
+          }
+         ]
+        },
+        {
+         "text": "`order.customer` was undefined in `sendReceipt`.",
+         "question": "Where do you look next?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Rewrite `sendReceipt` to accept a missing customer",
+           "result": "You make the crash site tolerant without learning why an order exists without a customer."
+          },
+          {
+           "id": "b",
+           "text": "Upstream: where `placeOrder` builds the order",
+           "result": "orders.js:38: `const customer = customers.get(body.customerId)`. A `Map` keyed by numbers, and `body.customerId` arrives as the string \"42\" for orders from the new mobile app.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "The Node version, in case property access changed",
+           "result": "Node did not change, and property access did not either. The trace already points at your code."
+          }
+         ]
+        },
+        {
+         "text": "The mobile app sends `\"customerId\": \"42\"`; the map key is the number 42, so `get` returns undefined.",
+         "question": "What is the fix?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Validate and convert customerId at the API edge, 400 if unknown",
+           "result": "The handler parses the id to an integer, answers 400 for an unknown customer instead of creating a broken order, and a test sends \"42\" as a string.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Look the customer up by both the number and the string",
+           "result": "It works until the next caller sends \" 42\" or 42.0. The boundary still accepts anything."
+          },
+          {
+           "id": "c",
+           "text": "Ask the mobile team to send numbers and close the ticket",
+           "result": "Worth asking, but the API still crashes for any client that sends a string, and old app versions keep doing it."
+          }
+         ]
+        }
+       ],
+       "resolution": "customerId is parsed and checked at the edge (400 for an unknown customer), the lookup uses the parsed number, and a test posts the id as a string.",
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/errors-traces",
+        "debugging"
+       ]
+      },
+      {
+       "id": "debugging-craft/errors-traces/stack-traces/explain-first-app-frame",
+       "type": "written",
+       "title": "Explain: reading a stack trace",
+       "prompt": "In 2–3 sentences, explain which frame of a stack trace to open first, why the cause is often in a caller, and how async traces and causes fit in.",
+       "solution": "Open the first frame in your own code, skipping node: and node_modules frames: it shows where the bad value was used. The cause is usually in a caller that produced that value, so walk down the trace. Async traces are cut at awaits, so the error's cause chain and the request id reconnect what the trace lost.",
+       "rubric": [
+        {
+         "id": "first-frame",
+         "label": "Says to open the first frame in your own code (not library or node: frames)."
+        },
+        {
+         "id": "upstream",
+         "label": "Says the cause is often in a caller that produced the value."
+        },
+        {
+         "id": "why-async",
+         "label": "Says async traces are cut at awaits, and causes or request ids reconnect them."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which frame told you `order.customer` was undefined, and which one explained why?"
+       ],
+       "explanation": "A stack trace is a list of suspects in order. Starting at your first frame and walking upstream is almost always faster than starting at the top or the bottom.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/errors-traces",
+        "debugging"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -2401,16 +2831,16 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`{\"level\":\"error\",\"msg\":\"payment declined\",\"orderId\":881,\"code\":\"card_expired\",\"reqId\":\"r-17\"}`",
-        "`ERROR: something failed!!!`",
-        "`payment.js: here`",
-        "`{\"level\":\"info\",\"msg\":\"processing\"}`"
+        "`ERROR: payment failed for a customer, see the stack trace!!!`",
+        "`{\"level\":\"info\",\"msg\":\"processing payment\",\"service\":\"checkout\",\"ts\":\"14:02:03.112\"}`",
+        "`{\"level\":\"error\",\"msg\":\"payment declined\",\"code\":\"card_expired\",\"reqId\":\"r-17\"}`",
+        "`payment.js line 88: here, entering the decline branch`"
        ],
-       "answerIndex": 0,
+       "answerIndex": 2,
        "hints": [
         "Which line can you search for, and which explains what happened?"
        ],
-       "explanation": "The structured line has a level, a specific message, the order to look up, the provider's reason, and a request id that links it to every other line of that request. The others confirm that *something* happened but give you nothing to search by.",
+       "explanation": "The structured line has a level, a specific message, the provider's reason, and a request id that links it to every other line of that request (including the one with the order id). The others confirm that *something* happened but give you nothing to search by.",
        "skills": [
         "debugging-craft/logging-bisection"
        ]
@@ -2469,11 +2899,11 @@
          "text": "90 plus 10% is 99, so `addTax` is wrong. 117 is 90 times 1.3. Inside `addTax`, the rate comes from `RATES[region]`, and the log shows `region: \"CA\"` while the order says `\"ca\"`.",
          "question": "What is the likely cause?",
          "options": [
-          "A case mismatch makes the lookup miss and fall back to a default 30% rate",
-          "Floating point rounding",
-          "The discount ran twice"
+          "Floating point rounding in the tax step",
+          "A case mismatch picks the 30% default",
+          "The discount ran twice before tax was added"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "The lookup misses on `\"CA\"` and the code falls back to a 30% default. Normalize the region before the lookup and add a test for an uppercase region. Two log lines, placed between steps, found the function; one more field found the line."
@@ -2766,6 +3196,10 @@
         {
          "name": "non-secret values pass through",
          "code": "assert.equal(typeof mod.redact, 'function', 'export a function named redact');\n\n        assert.deepStrictEqual(mod.redact({ a: null, b: [1, 'x'], c: { d: true }, author: 'Ada' }), { a: null, b: [1, 'x'], c: { d: true }, author: 'Ada' });"
+        },
+        {
+         "name": "leaves frozen arrays and objects untouched",
+         "code": "const entry = Object.freeze({ items: Object.freeze([Object.freeze({ token: 'x', id: 1 })]) });\nassert.deepStrictEqual(mod.redact(entry), { items: [{ token: '[REDACTED]', id: 1 }] });\nassert.equal(entry.items[0].token, 'x');"
         }
        ],
        "hints": [
@@ -2779,7 +3213,8 @@
         "debugging-craft/logging-bisection",
         "debugging",
         "observability"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/logging-bisection/logging-strategies/trace-request",
@@ -2869,7 +3304,8 @@
         "observability",
         "data-transformation"
        ],
-       "reviewOf": "debugging-craft/logging-bisection/logging-strategies/explain-failures"
+       "reviewOf": "debugging-craft/logging-bisection/logging-strategies/explain-failures",
+       "tier": "core"
       },
       {
        "id": "debugging-craft/logging-bisection/logging-strategies/first-divergence",
@@ -3012,6 +3448,12 @@
        ],
        "distractors": [
         "  console.log('here');"
+       ],
+       "groups": [
+        [
+         2,
+         3
+        ]
        ],
        "skills": [
         "debugging-craft/logging-bisection",
@@ -3192,6 +3634,63 @@
         "observability",
         "data-transformation"
        ]
+      },
+      {
+       "id": "debugging-craft/logging-bisection/logging-strategies/quiz-redact-where",
+       "type": "quiz",
+       "title": "Where redaction belongs",
+       "prompt": "A security review found an access token in the logs. Forty call sites log request objects. Where should the token be removed?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "At each of the forty call sites, by deleting the header before logging",
+        "In the logger itself, so every line is redacted",
+        "In the log storage, with a nightly job that scrubs tokens from old files",
+        "Nowhere: the logs are internal, so only engineers can read the token"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Which option still works when someone adds call site number forty-one?"
+       ],
+       "explanation": "Redaction in the logger (a list of secret keys checked at any depth) protects every current and future call site. Forty manual deletions miss the forty-first, a nightly scrub leaves the secret readable all day, and \"internal\" logs are copied to dashboards, vendors and laptops.",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "security"
+       ]
+      },
+      {
+       "id": "debugging-craft/logging-bisection/logging-strategies/explain-log-decisions",
+       "type": "written",
+       "title": "Explain: what a useful log line contains",
+       "prompt": "In 2–3 sentences, explain where to put log lines, what each line should carry, and what must never be logged.",
+       "solution": "Log at decision points (the branch taken, the input that decided it) as structured JSON with a level, a specific message, the ids involved and the request id, not \"here 1\". Redact passwords, tokens and personal data in the logger itself, because a leak at one call site is enough to breach the logs.",
+       "rubric": [
+        {
+         "id": "where",
+         "label": "Says to log at decision points with the input or branch taken."
+        },
+        {
+         "id": "fields",
+         "label": "Says lines are structured with level, message, ids and the request id."
+        },
+        {
+         "id": "why-redact",
+         "label": "Says secrets and personal data are redacted centrally, in the logger, because logs leak."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which line from the quiz could you search for?"
+       ],
+       "explanation": "Good logs are how you debug production without a debugger. Two rules carry most of the value: context on every line and nothing secret in any line.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -3275,11 +3774,11 @@
          "text": "The first bad version is now 2.5.0, 2.6.0, 2.7.0, or 2.8.0. Testing 2.6.0 fails, so the first bad version is 2.5.0 or 2.6.0.",
          "question": "What is the last test?",
          "options": [
-          "Test 2.5.0: if it fails it is the first bad, otherwise 2.6.0 is",
-          "Test 2.7.0 to be sure",
-          "Test 2.4.0 again"
+          "Test 2.7.0 once more to be sure the range is right",
+          "Test 2.5.0: fail means first bad, pass means 2.6.0",
+          "Test 2.4.0 again, in case that run was flaky"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "2.5.0 passes, so 2.6.0 is the first bad version. Three tests instead of seven. Now read only the 2.6.0 changelog, which mentions \"parse() now returns UTC by default\". That is a precise lead for the failing test."
@@ -3422,7 +3921,8 @@
         "debugging-craft/logging-bisection",
         "debugging"
        ],
-       "reviewOf": "debugging-craft/logging-bisection/bisection/bisect-with-skips"
+       "reviewOf": "debugging-craft/logging-bisection/bisection/bisect-with-skips",
+       "tier": "core"
       },
       {
        "id": "debugging-craft/logging-bisection/bisection/blame-build-fix",
@@ -3544,6 +4044,12 @@
        ],
        "distractors": [
         "    if (isBad(mid)) hi = mid - 1;"
+       ],
+       "groups": [
+        [
+         2,
+         3
+        ]
        ],
        "skills": [
         "debugging-craft/logging-bisection",
@@ -3676,6 +4182,365 @@
         "debugging-craft/logging-bisection",
         "debugging"
        ]
+      },
+      {
+       "id": "debugging-craft/logging-bisection/bisection/explain-bisect",
+       "type": "written",
+       "title": "Explain: bisecting to the first bad change",
+       "prompt": "In 2–3 sentences, explain how bisection finds the first bad change, what it needs to work, and what else besides commits can be bisected.",
+       "solution": "Bisection tests the middle of a range whose start is known good and whose end is known bad, and keeps the half that still contains the change, so about log2(n) tests find it: 10 for 1,000 commits. It needs a reliable test and small changes. Inputs, config flags and data rows can be bisected the same way.",
+       "rubric": [
+        {
+         "id": "halving",
+         "label": "Says each test halves the range between known good and known bad (about log2(n) tests)."
+        },
+        {
+         "id": "needs",
+         "label": "Says it needs a reliable pass/fail test (and small changes)."
+        },
+        {
+         "id": "why-anything",
+         "label": "Says it works on inputs, flags or data as well as commits."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "How many tests for 1,000 commits?"
+       ],
+       "explanation": "Bisection turns \"it broke sometime\" into one change with a handful of tests, as long as each test gives an honest answer.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging"
+       ],
+       "tier": "core"
+      }
+     ]
+    },
+    {
+     "id": "incident-replay",
+     "title": "Incident replay: slow after a deploy",
+     "explanation": "\n## Retrieve first: one JSON line per request\n\n[Express API: structured logs and request ids](/lesson/express-api/middleware-and-routing/structured-logs) set up the raw material: one JSON line per finished request with a request id, route, status and duration, and the same id on every line that request writes. In an incident, those lines are the evidence.\n\n## The replay: symptom, change, trail, cause, mitigation\n\nAn alert says the service is slow. The order of moves matters more than any single tool:\n\n1. **Symptom, with a time.** When did it start, which route, which metric (p95 latency, error rate)?\n2. **What changed at that time?** A deploy writes a marker line, so the logs answer it: `{\"msg\":\"deploy\",\"version\":\"4.13.0\"}` seconds before the jump is the first suspect. Feature-flag changes and config pushes should log a marker too.\n3. **Follow one slow request** by its id through every line it wrote: which step took the time?\n4. **Compare slow and fast.** Group requests since the deploy by what differs (route, tenant, a flag value). A difference that lines up with the latency is the cause.\n5. **Stop the impact first.** Turn the flag off or roll back, watch the metric recover, and only then fix the code properly. (You will practise rollouts and flags again in [Ship It: logs and incidents](/lesson/ship-it-concepts/deploys-ops/logs-incidents).)\n\n~~~text\n{\"ts\":\"14:03:10\",\"msg\":\"request\",\"reqId\":\"r-8790\",\"route\":\"/search\",\"status\":200,\"durationMs\":118,\"flags\":{\"newSearch\":false}}\n{\"ts\":\"14:04:51\",\"msg\":\"deploy\",\"version\":\"4.13.0\",\"by\":\"ci\"}\n{\"ts\":\"14:05:02\",\"msg\":\"request\",\"reqId\":\"r-8812\",\"route\":\"/search\",\"status\":200,\"durationMs\":2390,\"flags\":{\"newSearch\":true}}\n{\"ts\":\"14:05:02\",\"msg\":\"db.query\",\"reqId\":\"r-8812\",\"sql\":\"SELECT id, title FROM items WHERE title LIKE ?\",\"durationMs\":2310}\n{\"ts\":\"14:05:03\",\"msg\":\"request\",\"reqId\":\"r-8813\",\"route\":\"/search\",\"status\":200,\"durationMs\":18,\"flags\":{\"newSearch\":false}}\n~~~\n\nRequest `r-8812` spent 2,310 of its 2,390 ms in one query, and it ran with `newSearch: true`; `r-8813`, with the flag off, took 18 ms.\n\n### SLOs and burn rate\n\nSystem design owns SLOs and error budgets ([SLOs and availability](/lesson/system-design-fundamentals/reliability/slos-availability)) and paging on burn rate ([traces and alerts](/lesson/system-design-fundamentals/observability/traces-alerts)); here you only turn an incident's numbers into urgency. An SLO such as \"99.9% of searches answer in under 500 ms over 30 days\" leaves an **error budget** of 0.1% of requests. The **burn rate** is how fast you are spending it: the bad fraction you observe divided by the budget fraction. A burn rate of 1 spends the budget exactly over 30 days; 14.4 spends 2% of it in one hour, a common threshold for paging someone now.\n\n### Common mistakes\n\n- Scaling up or restarting before looking at what changed.\n- Reading the whole release diff instead of following one request.\n- Shipping a hotfix under pressure when a flag or a rollback stops the damage in a minute.\n",
+     "exercises": [
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/quiz-log-line-fields",
+       "type": "quiz",
+       "title": "Retrieve: What every request line needs",
+       "prompt": "p95 latency jumped. Which fields must every request log line carry so you can find and follow one slow request?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "The full request body and headers, so the request can be replayed exactly",
+        "A request id, route, status and duration",
+        "The server hostname and the process memory, so you can spot a bad machine",
+        "Only a message and a level, because the timestamp gives the order anyway"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Which field joins all the lines one request wrote?"
+       ],
+       "explanation": "The request id joins every line one request wrote; route, status and duration let you filter for the slow ones. Full bodies and headers leak tokens and personal data, and a message with a level cannot be grouped or followed. ([Express API: structured logs](/lesson/express-api/middleware-and-routing/structured-logs))",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "observability"
+       ],
+       "tier": "core",
+       "retrieves": "express-api/middleware-and-routing/structured-request-logs"
+      },
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/quiz-flag-off-first",
+       "type": "quiz",
+       "title": "Retrieve: The first action",
+       "prompt": "You have found it: since 4.13.0, requests with the `newSearch` flag on take 2 s, the rest take 90 ms. The flag is on for 10% of users. What do you do first?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "Write the proper fix for the new query and ship it as 4.13.1 within the hour",
+        "Turn the flag off and watch p95 recover",
+        "Raise the alert threshold to 3 s so the pager stops while you investigate further",
+        "Turn the flag on for everyone, so all users see the same behaviour while you debug"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "Which option stops the impact in a minute without new code?"
+       ],
+       "explanation": "A flag is the cheapest rollback: one switch, no build, no deploy. Mitigate first, then fix without time pressure. A hotfix under pressure risks a second incident, raising thresholds hides the impact, and widening the flag spreads it. ([Engineering Practice: incidents](/lesson/engineering-practice/practice/incidents))",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "operations"
+       ],
+       "retrieves": "engineering-practice/practice/evidence-before-hypothesis",
+       "tier": "extra"
+      },
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/est-burn-rate",
+       "title": "Retrieve: Estimate: how fast is the error budget burning?",
+       "prompt": "The SLO: **99.9%** of `/search` requests answer in under 500 ms, over 30 days. In the last hour, **1.5%** of requests took longer than 500 ms. **What is the burn rate**, the number of times faster than allowed the error budget is being spent?",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**Reference estimate:** about 15 ×.\n\n**How to get there**\n\n- Error budget: 1 − 0.999 = **0.1%** of requests may be slow\n- Observed slow fraction this hour: **1.5%**\n- Burn rate = 1.5% / 0.1% = **15×**\n- At 15×, a 30-day budget lasts 30 / 15 = **2 days**\n\n**What does this number decide?** It is above the common 14.4× fast-burn threshold (2% of a 30-day budget gone in one hour), so this pages someone now instead of opening a ticket.\n\nBurn rate turns \"1.5% slow\" into urgency: the same 1.5% would be tolerable against a 99% SLO (1.5×) and an emergency against 99.99% (150×).",
+       "tier": "core",
+       "type": "estimate",
+       "unit": "×",
+       "answer": 15,
+       "tolerance": {
+        "factor": 1.5
+       },
+       "chain": "- Error budget: 1 − 0.999 = **0.1%** of requests may be slow\n- Observed slow fraction this hour: **1.5%**\n- Burn rate = 1.5% / 0.1% = **15×**\n- At 15×, a 30-day budget lasts 30 / 15 = **2 days**",
+       "decides": "It is above the common 14.4× fast-burn threshold (2% of a 30-day budget gone in one hour), so this pages someone now instead of opening a ticket.",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "observability",
+        "operations"
+       ],
+       "retrieves": "system-design-fundamentals/observability/alert-on-symptoms"
+      },
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/quiz-deploy-marker",
+       "type": "quiz",
+       "title": "Why log the deploy?",
+       "prompt": "The deploy pipeline writes `{\"msg\":\"deploy\",\"version\":\"4.13.0\"}` to the service log when a release starts serving. What is that line for?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "It tells the load balancer which version gets traffic",
+        "It lets you line up a change in metrics with the release that caused it",
+        "node --test needs it to pick the right snapshot files",
+        "It makes the logger rotate files for each version"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "What is the first question of the incident replay?"
+       ],
+       "explanation": "\"What changed at that time?\" is the fastest question in an incident, and a marker in the same log stream answers it without opening another tool. Flag flips and config pushes deserve markers for the same reason.",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "operations"
+       ]
+      },
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/latency-by-flag",
+       "type": "code",
+       "title": "Compare latency by flag since the deploy",
+       "prompt": "Export `latencyByFlag(lines, flag)`. `lines` are JSON log lines (strings) in time order. Use only the lines **after the last** deploy marker (`msg === \"deploy\"`), or all lines when there is none, and only request lines (`msg === \"request\"`). Split their `durationMs` by `flags[flag] === true`, and return `{ on, off, onCount, offCount }`, where `on` and `off` are the median durations (nearest rank: sort ascending, take the value at index `Math.ceil(n / 2) - 1`) or `null` when a group is empty. A request without `flags` counts as off.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function latencyByFlag(lines, flag) {\n  // parse, keep the lines after the last deploy, split by flag, take medians\n}\n",
+       "solution": "const median = (values) => {\n  if (values.length === 0) return null;\n  const sorted = [...values].sort((a, b) => a - b);\n  return sorted[Math.ceil(sorted.length / 2) - 1];\n};\n\nexport function latencyByFlag(lines, flag) {\n  const events = lines.map((line) => JSON.parse(line));\n  let start = 0;\n  events.forEach((e, i) => { if (e.msg === 'deploy') start = i + 1; });\n  const on = [];\n  const off = [];\n  for (const e of events.slice(start)) {\n    if (e.msg !== 'request') continue;\n    (e.flags?.[flag] === true ? on : off).push(e.durationMs);\n  }\n  return { on: median(on), off: median(off), onCount: on.length, offCount: off.length };\n}",
+       "tests": [
+        {
+         "name": "latencyByFlag([\"{\\\"ts\\\":\\\"14:03:10\\\",\\\"msg\\\":\\\"request\\\",\\\"reqId\\\":\\\"r-8790\\\",\\\"route\\\":\\\"/search\\\",\\\"status\\\":200,\\\"durationMs\\\":118,\\\"flags\\\":{\\\"newSearch\\\":false}}\",\"{\\\"ts\\\":\\\"14:04:51\\\",\\\"msg\\\":\\\"deploy\\\",\\\"version\\\":\\\"4.13.0\\\",\\\"by\\\":\\\"ci\\\"}\",\"{\\\"ts\\\":\\\"14:05:02\\\",\\\"msg\\\":\\\"request\\\",\\\"reqId\\\":\\\"r-8812\\\",\\\"route\\\":\\\"/search\\\",\\\"status\\\":200,\\\"durationMs\\\":2390,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"ts\\\":\\\"14:05:02\\\",\\\"msg\\\":\\\"db.query\\\",\\\"reqId\\\":\\\"r-8812\\\",\\\"sql\\\":\\\"SELECT id, title FROM items WHERE title LIKE ?\\\",\\\"durationMs\\\":2310}\",\"{\\\"ts\\\":\\\"14:05:03\\\",\\\"msg\\\":\\\"request\\\",\\\"reqId\\\":\\\"r-8813\\\",\\\"route\\\":\\\"/search\\\",\\\"status\\\":200,\\\"durationMs\\\":18,\\\"flags\\\":{\\\"newSearch\\\":false}}\"], \"newSearch\") → {\"on\":2390,\"off\":18,\"onCount\":1,\"offCount\":1}",
+         "input": [
+          [
+           "{\"ts\":\"14:03:10\",\"msg\":\"request\",\"reqId\":\"r-8790\",\"route\":\"/search\",\"status\":200,\"durationMs\":118,\"flags\":{\"newSearch\":false}}",
+           "{\"ts\":\"14:04:51\",\"msg\":\"deploy\",\"version\":\"4.13.0\",\"by\":\"ci\"}",
+           "{\"ts\":\"14:05:02\",\"msg\":\"request\",\"reqId\":\"r-8812\",\"route\":\"/search\",\"status\":200,\"durationMs\":2390,\"flags\":{\"newSearch\":true}}",
+           "{\"ts\":\"14:05:02\",\"msg\":\"db.query\",\"reqId\":\"r-8812\",\"sql\":\"SELECT id, title FROM items WHERE title LIKE ?\",\"durationMs\":2310}",
+           "{\"ts\":\"14:05:03\",\"msg\":\"request\",\"reqId\":\"r-8813\",\"route\":\"/search\",\"status\":200,\"durationMs\":18,\"flags\":{\"newSearch\":false}}"
+          ],
+          "newSearch"
+         ],
+         "code": "\n      assert.equal(typeof mod.latencyByFlag, 'function', 'export a function named latencyByFlag');\n      const got = mod.latencyByFlag(...[[\"{\\\"ts\\\":\\\"14:03:10\\\",\\\"msg\\\":\\\"request\\\",\\\"reqId\\\":\\\"r-8790\\\",\\\"route\\\":\\\"/search\\\",\\\"status\\\":200,\\\"durationMs\\\":118,\\\"flags\\\":{\\\"newSearch\\\":false}}\",\"{\\\"ts\\\":\\\"14:04:51\\\",\\\"msg\\\":\\\"deploy\\\",\\\"version\\\":\\\"4.13.0\\\",\\\"by\\\":\\\"ci\\\"}\",\"{\\\"ts\\\":\\\"14:05:02\\\",\\\"msg\\\":\\\"request\\\",\\\"reqId\\\":\\\"r-8812\\\",\\\"route\\\":\\\"/search\\\",\\\"status\\\":200,\\\"durationMs\\\":2390,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"ts\\\":\\\"14:05:02\\\",\\\"msg\\\":\\\"db.query\\\",\\\"reqId\\\":\\\"r-8812\\\",\\\"sql\\\":\\\"SELECT id, title FROM items WHERE title LIKE ?\\\",\\\"durationMs\\\":2310}\",\"{\\\"ts\\\":\\\"14:05:03\\\",\\\"msg\\\":\\\"request\\\",\\\"reqId\\\":\\\"r-8813\\\",\\\"route\\\":\\\"/search\\\",\\\"status\\\":200,\\\"durationMs\\\":18,\\\"flags\\\":{\\\"newSearch\\\":false}}\"],\"newSearch\"]);\n      assert.deepStrictEqual(got, {\"on\":2390,\"off\":18,\"onCount\":1,\"offCount\":1});\n    "
+        },
+        {
+         "name": "latencyByFlag([\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":90,\\\"flags\\\":{\\\"newSearch\\\":false}}\",\"{\\\"msg\\\":\\\"deploy\\\",\\\"version\\\":\\\"4.12.0\\\"}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2000,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"deploy\\\",\\\"version\\\":\\\"4.13.0\\\"}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2400,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2100,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2200,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":80}\",\"{\\\"msg\\\":\\\"db.query\\\",\\\"durationMs\\\":5000}\"], \"newSearch\") → {\"on\":2200,\"off\":80,\"onCount\":3,\"offCount\":1}",
+         "input": [
+          [
+           "{\"msg\":\"request\",\"durationMs\":90,\"flags\":{\"newSearch\":false}}",
+           "{\"msg\":\"deploy\",\"version\":\"4.12.0\"}",
+           "{\"msg\":\"request\",\"durationMs\":2000,\"flags\":{\"newSearch\":true}}",
+           "{\"msg\":\"deploy\",\"version\":\"4.13.0\"}",
+           "{\"msg\":\"request\",\"durationMs\":2400,\"flags\":{\"newSearch\":true}}",
+           "{\"msg\":\"request\",\"durationMs\":2100,\"flags\":{\"newSearch\":true}}",
+           "{\"msg\":\"request\",\"durationMs\":2200,\"flags\":{\"newSearch\":true}}",
+           "{\"msg\":\"request\",\"durationMs\":80}",
+           "{\"msg\":\"db.query\",\"durationMs\":5000}"
+          ],
+          "newSearch"
+         ],
+         "code": "\n      assert.equal(typeof mod.latencyByFlag, 'function', 'export a function named latencyByFlag');\n      const got = mod.latencyByFlag(...[[\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":90,\\\"flags\\\":{\\\"newSearch\\\":false}}\",\"{\\\"msg\\\":\\\"deploy\\\",\\\"version\\\":\\\"4.12.0\\\"}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2000,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"deploy\\\",\\\"version\\\":\\\"4.13.0\\\"}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2400,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2100,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":2200,\\\"flags\\\":{\\\"newSearch\\\":true}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":80}\",\"{\\\"msg\\\":\\\"db.query\\\",\\\"durationMs\\\":5000}\"],\"newSearch\"]);\n      assert.deepStrictEqual(got, {\"on\":2200,\"off\":80,\"onCount\":3,\"offCount\":1});\n    "
+        },
+        {
+         "name": "latencyByFlag([\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":30,\\\"flags\\\":{}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":10,\\\"flags\\\":{}}\"], \"newSearch\") → {\"on\":null,\"off\":10,\"onCount\":0,\"offCount\":2}",
+         "input": [
+          [
+           "{\"msg\":\"request\",\"durationMs\":30,\"flags\":{}}",
+           "{\"msg\":\"request\",\"durationMs\":10,\"flags\":{}}"
+          ],
+          "newSearch"
+         ],
+         "code": "\n      assert.equal(typeof mod.latencyByFlag, 'function', 'export a function named latencyByFlag');\n      const got = mod.latencyByFlag(...[[\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":30,\\\"flags\\\":{}}\",\"{\\\"msg\\\":\\\"request\\\",\\\"durationMs\\\":10,\\\"flags\\\":{}}\"],\"newSearch\"]);\n      assert.deepStrictEqual(got, {\"on\":null,\"off\":10,\"onCount\":0,\"offCount\":2});\n    "
+        },
+        {
+         "name": "latencyByFlag([], \"newSearch\") → {\"on\":null,\"off\":null,\"onCount\":0,\"offCount\":0}",
+         "input": [
+          [],
+          "newSearch"
+         ],
+         "code": "\n      assert.equal(typeof mod.latencyByFlag, 'function', 'export a function named latencyByFlag');\n      const got = mod.latencyByFlag(...[[],\"newSearch\"]);\n      assert.deepStrictEqual(got, {\"on\":null,\"off\":null,\"onCount\":0,\"offCount\":0});\n    "
+        }
+       ],
+       "hints": [
+        "Find the index of the last deploy line first, then work on the lines after it.",
+        "`e.flags?.[flag] === true` treats a missing flags object as off.",
+        "Sort a copy with a numeric comparator before taking the median."
+       ],
+       "explanation": "This is step 4 of the replay as code: since the last deploy, split the requests by the one thing that differs and compare a robust statistic. A median ignores the odd slow outlier, so a 25× gap between flag on and off is a cause, not noise. Only request lines count; a slow `db.query` line belongs to a request that is already counted.",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "observability"
+       ],
+       "tier": "core"
+      },
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/branch-slow-after-deploy",
+       "title": "Incident replay: search is slow after a deploy",
+       "prompt": "**14:20.** The p95 latency alert for the ship-it service fires: `GET /search` went from 120 ms to 2.4 s. Nobody touched the database. You are on call.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **The logs around 14:05 for a deploy marker** `{\"ts\":\"14:04:51\",\"msg\":\"deploy\",\"version\":\"4.13.0\",\"by\":\"ci\"}`. A release started serving 11 seconds before the jump.\n2. **Follow one slow request id through the logs** `r-8812` (2,390 ms) spent 2,310 ms in one `db.query`: `SELECT id, title FROM items WHERE title LIKE ?`. Its request line shows `\"flags\":{\"newSearch\":true}`.\n3. **Compare latency with the flag on and off since the deploy** Since 14:05: `newSearch` on, p50 2,280 ms (10% of users); off, p50 95 ms. The new query path, rolled out to 10% with 4.13.0, is the change.\n4. **Turn the flag off (or roll back 4.13.0), then watch p95** Within a minute p95 is back to 125 ms. The impact has stopped, and the fix can now be done properly.\n\nFlag off at 14:31; p95 back to normal. The follow-up: the new path used `LIKE '%term%'`, which no ordinary index serves. The fix moved it to full-text search, tested against production-sized data, shipped behind the same flag at 1%, and the canary check now compares p95 with the flag on and off.\n\nSymptom with a time, the change at that time (the deploy marker), one request followed by its id, slow versus fast compared on the one thing that differs (the flag), and mitigation before the fix. Each wrong move here is common in real incidents: scaling, restarting, reading diffs and hotfixing all feel productive and leave users waiting.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "The dashboard: p95 jumped at **14:05**. The error rate is normal. CPU on the four app servers is at 40%.",
+         "question": "Where do you look first?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Scale the app servers from 4 to 8",
+           "result": "Cost doubles and p95 stays at 2.4 s. CPU was at 40%: the servers were never the limit."
+          },
+          {
+           "id": "b",
+           "text": "The logs around 14:05 for a deploy marker",
+           "result": "`{\"ts\":\"14:04:51\",\"msg\":\"deploy\",\"version\":\"4.13.0\",\"by\":\"ci\"}`. A release started serving 11 seconds before the jump.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Restart the database to clear any stuck queries",
+           "result": "Every request fails for 40 seconds during the restart, and then p95 is back at 2.4 s. You made it worse and learned nothing."
+          }
+         ]
+        },
+        {
+         "text": "Release 4.13.0 has 30 commits. The logs have one JSON line per request (`reqId`, `route`, `status`, `durationMs`, `flags`), and each request's other lines carry its `reqId`.",
+         "question": "How do you narrow it down?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Read all 30 commits in the release diff",
+           "result": "An hour later you have three suspects and no evidence for any of them, while search stays slow."
+          },
+          {
+           "id": "b",
+           "text": "Bisect the 30 commits on staging",
+           "result": "Staging answers in 100 ms for every commit: it has 200 rows, production has 2 million. Bisect needs a reproduction first."
+          },
+          {
+           "id": "c",
+           "text": "Follow one slow request id through the logs",
+           "result": "`r-8812` (2,390 ms) spent 2,310 ms in one `db.query`: `SELECT id, title FROM items WHERE title LIKE ?`. Its request line shows `\"flags\":{\"newSearch\":true}`.",
+           "correct": true
+          }
+         ]
+        },
+        {
+         "text": "A fast request from the same minute, `r-8813` (18 ms), has `\"newSearch\": false`. The search team says 4.13.0 added a new query path \"behind a flag\".",
+         "question": "What do you check next?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Compare latency with the flag on and off since the deploy",
+           "result": "Since 14:05: `newSearch` on, p50 2,280 ms (10% of users); off, p50 95 ms. The new query path, rolled out to 10% with 4.13.0, is the change.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Add an index on items.title in production right now",
+           "result": "Building an index on 2 million rows blocks writes for minutes, and a `LIKE '%term%'` search cannot use it anyway. The slow searches continue."
+          },
+          {
+           "id": "c",
+           "text": "Ask the team to explain every change in 4.13.0",
+           "result": "A long thread starts. Useful later, but the logs can answer whether the flag explains the latency right now."
+          }
+         ]
+        },
+        {
+         "text": "The slow path is `newSearch: true`, on for 10% of users.",
+         "question": "What is the first action?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Hotfix the query and deploy 4.13.1",
+           "result": "The build and deploy take 25 minutes while 10% of searches keep taking 2 s, and an untested query ships under pressure."
+          },
+          {
+           "id": "b",
+           "text": "Turn the flag off (or roll back 4.13.0), then watch p95",
+           "result": "Within a minute p95 is back to 125 ms. The impact has stopped, and the fix can now be done properly.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Add a cache in front of search to hide the slow query",
+           "result": "Cache misses still take 2 s, and you have stacked a second change on the first in the middle of an incident."
+          }
+         ]
+        }
+       ],
+       "resolution": "Flag off at 14:31; p95 back to normal. The follow-up: the new path used `LIKE '%term%'`, which no ordinary index serves. The fix moved it to full-text search, tested against production-sized data, shipped behind the same flag at 1%, and the canary check now compares p95 with the flag on and off.",
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "operations",
+        "observability"
+       ]
+      },
+      {
+       "id": "debugging-craft/logging-bisection/incident-replay/explain-incident-replay",
+       "type": "written",
+       "title": "Explain: the incident replay",
+       "prompt": "In 2–3 sentences, explain the order of moves when a service gets slow right after a deploy, and why mitigation comes before the fix.",
+       "solution": "Pin the symptom to a time, find what changed then (a deploy or flag marker in the logs), follow one slow request id, and compare slow with fast requests on what differs, such as a flag. Turn the flag off or roll back first, because that stops the impact in a minute; the proper fix can then be built and tested without users waiting.",
+       "rubric": [
+        {
+         "id": "order",
+         "label": "Names the order: symptom and time, what changed, one request trail, slow versus fast comparison."
+        },
+        {
+         "id": "mitigate",
+         "label": "Says to mitigate first with a flag off or a rollback."
+        },
+        {
+         "id": "why",
+         "label": "Says why: mitigation stops user impact fast, and fixing under pressure risks a second incident."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did the hotfix option cost in the replay?"
+       ],
+       "explanation": "Incidents reward a fixed routine. Evidence from the logs beats intuition, and the cheapest reversible action beats the cleverest fix.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/logging-bisection",
+        "debugging",
+        "operations"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -3691,6 +4556,31 @@
      "explanation": "\n## When the order of events is the bug\n\nAsync bugs are hard because the code looks correct line by line. The problem is *when* each line runs. A few patterns cause most of them:\n\n- **Not waiting.** `items.forEach(async (item) => await save(item))` starts every save and returns immediately. `forEach` ignores the promises its callback returns. Use `for...of` with `await`, or `await Promise.all(items.map(save))`.\n- **Stale responses.** Two requests are in flight; the older one finishes last and overwrites the newer result. Searching \"ca\" then \"cat\" shows results for \"ca\".\n- **Check-then-act across an `await`.** `if (!seat.owner) { await db.set(...) }` reads, waits, then writes. Another request can slip in during the wait, and both see the seat as free.\n- **Completion order instead of input order.** Pushing results into an array as promises resolve scrambles their order.\n\nThe fix is almost always to make the ordering **explicit**: await in sequence, tag requests and ignore stale ones, serialize access to shared state with a lock or queue, or use `Promise.all`, which keeps input order.\n\n### Worked example: a stale search result\n\n```js\nlet latest = 0;\nasync function onInput(query, search, render) {\n  const id = ++latest;               // tag this request\n  const results = await search(query);\n  if (id !== latest) return;         // a newer request started: drop this one\n  render(query, results);\n}\n```\n\nThe user types \"ca\" (id 1) and then \"cat\" (id 2). \"cat\" responds first and renders. Then \"ca\" responds: its `id` is 1 but `latest` is 2, so it is dropped. The check must come **after** the `await`, because that is when the request might have become stale.\n\nTo debug races deterministically, control when each promise resolves. In tests, use deferred promises and resolve them in the order that triggers the bug, instead of hoping real timing reproduces it.\n\n### Common mistakes\n\n- Adding `setTimeout(..., 100)` \"to give it time\". That hides the race on your machine and keeps it in production.\n- Checking for staleness before the `await`, when nothing can have changed yet.\n- Assuming two `await`s in different functions cannot interleave. Every `await` is a point where other code runs.\n- Using `forEach` with an async callback and expecting the function to wait.\n",
      "exercises": [
       {
+       "id": "debugging-craft/async-bugs/races-ordering/quiz-foreach-async",
+       "type": "quiz",
+       "title": "Retrieve: Quick check",
+       "prompt": "`async function saveAll(items) { items.forEach(async (item) => { await save(item); }); console.log(\"done\"); }` prints \"done\" before any save finishes. Why?",
+       "difficulty": 1,
+       "xp": 5,
+       "options": [
+        "`await` does not work inside arrow functions passed to forEach",
+        "`forEach` ignores the promises its callback returns",
+        "`console.log` always runs before any promise resolves",
+        "The saves run in a separate worker thread, out of order"
+       ],
+       "answerIndex": 1,
+       "hints": [
+        "What does `forEach` do with the return value of its callback?"
+       ],
+       "explanation": "`forEach` calls the async callback, which returns a promise, and throws that promise away. `saveAll` never awaits anything, so it reaches \"done\" immediately. Use `for (const item of items) await save(item);` or `await Promise.all(items.map(save))`.",
+       "skills": [
+        "debugging-craft/async-bugs",
+        "async-control-flow"
+       ],
+       "retrieves": "async-js/patterns/floating-promises",
+       "tier": "core"
+      },
+      {
        "id": "debugging-craft/async-bugs/races-ordering/output-event-loop-order",
        "type": "output",
        "title": "Sync, microtasks, then timers",
@@ -3704,29 +4594,6 @@
         "Microtasks run in the order they were queued, before any timer."
        ],
        "explanation": "Synchronous code runs to completion first: \"sync start\", \"async body\", \"sync end\". Then the microtask queue drains in order: the `.then` callback, the `queueMicrotask` callback, and the continuation after `await null`. Timers run last, even with a delay of 0.",
-       "skills": [
-        "debugging-craft/async-bugs",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "debugging-craft/async-bugs/races-ordering/quiz-foreach-async",
-       "type": "quiz",
-       "title": "Quick check",
-       "prompt": "`async function saveAll(items) { items.forEach(async (item) => { await save(item); }); console.log(\"done\"); }` prints \"done\" before any save finishes. Why?",
-       "difficulty": 1,
-       "xp": 5,
-       "options": [
-        "`forEach` ignores the promises returned by its callback, so nothing waits for them",
-        "`await` does not work inside arrow functions",
-        "`console.log` always runs before promises resolve",
-        "The saves are running in a separate thread"
-       ],
-       "answerIndex": 0,
-       "hints": [
-        "What does `forEach` do with the return value of its callback?"
-       ],
-       "explanation": "`forEach` calls the async callback, which returns a promise, and throws that promise away. `saveAll` never awaits anything, so it reaches \"done\" immediately. Use `for (const item of items) await save(item);` or `await Promise.all(items.map(save))`.",
        "skills": [
         "debugging-craft/async-bugs",
         "async-control-flow"
@@ -3748,31 +4615,31 @@
          "text": "The handler is `async function onInput(q) { const results = await search(q); render(q, results); }`. Real network timing makes the bug rare, so in a test replace `search` with a fake that returns a deferred promise per query.",
          "question": "Which order of events triggers the bug?",
          "options": [
-          "Start \"ca\", start \"cat\", resolve \"cat\", then resolve \"ca\"",
-          "Start \"ca\", resolve \"ca\", then start \"cat\"",
-          "Start \"cat\" only"
+          "Start \"ca\", resolve \"ca\", start \"cat\", resolve \"cat\"",
+          "Start \"ca\", start \"cat\", resolve \"cat\", resolve \"ca\"",
+          "Start \"cat\", resolve \"cat\", and no other request"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Start both, resolve \"cat\" first: the screen shows \"cat\" results. Then resolve \"ca\": its `render` runs last and overwrites the screen with \"ca\" results. The test now fails every time.",
          "question": "What is the cause?",
          "options": [
-          "Responses can arrive out of order, and the handler renders whatever finishes last",
-          "The search API is returning wrong results",
-          "`render` is too slow"
+          "The search API returns wrong results for short queries",
+          "Responses arrive out of order; the last one wins",
+          "`render` is too slow to keep up with typing"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Nothing ties a response to whether it is still wanted. Tag each call with an increasing id and keep `latest` in an outer variable.",
          "question": "Where must the `id !== latest` check go?",
          "options": [
+          "Before calling `search`, when the input changes",
           "After the `await`, right before `render`",
-          "Before calling `search`",
-          "Inside `search`"
+          "Inside `search`, before the fetch starts"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "After the `await` is the only place the request can have become stale. With the check there, the late \"ca\" response sees `id 1 !== latest 2` and is dropped. The deferred-promise test passes and stays as a regression test."
@@ -3817,7 +4684,8 @@
         "debugging-craft/async-bugs",
         "debugging",
         "async-control-flow"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/async-bugs/races-ordering/latest-only",
@@ -3876,6 +4744,10 @@
         {
          "name": "a failure does not block the queue",
          "code": "assert.equal(typeof mod.createSeatService, 'function', 'export a function named createSeatService');\n\n        const rows = new Map([['2A', { owner: 'zed' }], ['2B', {}]]);\n        const db = { async get(id) { return { ...rows.get(id) }; }, async set(id, v) { rows.set(id, v); } };\n        const svc = mod.createSeatService(db);\n        await assert.rejects(svc.reserve('2A', 'ada'), /seat 2A is taken/);\n        rows.set('2A', {});\n        assert.deepStrictEqual(await svc.reserve('2A', 'ada'), { seatId: '2A', owner: 'ada' });"
+        },
+        {
+         "name": "a reservation resolves only after its write is stored",
+         "code": "const rows = new Map([['1A', {}]]);\nconst wait = (ms) => new Promise((r) => setTimeout(r, ms));\nconst db = { async get(id) { await wait(1); return { ...rows.get(id) }; }, async set(id, v) { await wait(10); rows.set(id, v); } };\nconst svc = mod.createSeatService(db);\nawait svc.reserve('1A', 'ann');\nassert.equal(rows.get('1A').owner, 'ann', 'reserve must not resolve before db.set finishes');\nawait assert.rejects(() => svc.reserve('1A', 'bob'), { message: 'seat 1A is taken' });"
         }
        ],
        "hints": [
@@ -4261,6 +5133,127 @@
         "debugging",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "debugging-craft/async-bugs/races-ordering/branch-flaky-race",
+       "title": "Debugging session: a test that fails one run in twenty",
+       "prompt": "CI fails about one run in twenty on `\"likes counts two concurrent likes\"`: expected 2, got 1. Locally it always passes. The code: `async function like(postId) { const n = await db.getLikes(postId); await db.setLikes(postId, n + 1); }`, and the test runs two `like()` calls with `Promise.all`.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **Make it fail every time by controlling the timing** A fake db whose `getLikes` returns deferred promises you resolve by hand lets the test run both reads before either write. It now fails on every run: 1 instead of 2.\n2. **Read, await, then write: an interleaving loses one** Each call reads the count, yields at the await, then writes its own n + 1. The second write overwrites the first: a lost update.\n3. **Make the increment one atomic step in the database** `UPDATE posts SET likes = likes + 1 WHERE id = ?` cannot be interleaved. The deterministic test passes on every run, and so does CI.\n\nThe like count is incremented atomically in the database, and the test that resolves both reads before either write stays in the suite.\n\nA flaky test is often a real race. Reproduce it deterministically by controlling the order (deferred promises or fake timers), name the interleaving, and fix the order itself (an atomic update, a queue, a version check), never with a delay or a retry.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "The failure is rare and only shows up in CI.",
+         "question": "What is the first move?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Add retries: 3 to the test runner for this file",
+           "result": "CI turns green. Production, where two users like a post at the same moment, keeps losing likes, and now nothing reports it."
+          },
+          {
+           "id": "b",
+           "text": "Make it fail every time by controlling the timing",
+           "result": "A fake db whose `getLikes` returns deferred promises you resolve by hand lets the test run both reads before either write. It now fails on every run: 1 instead of 2.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Add `await sleep(50)` between the two like() calls",
+           "result": "The test passes, because the calls no longer overlap. You hid the race instead of testing it."
+          }
+         ]
+        },
+        {
+         "text": "With both reads resolved first, both calls read 0 and both write 1.",
+         "question": "What is the cause?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Promise.all runs the calls in parallel threads",
+           "result": "JavaScript runs one thing at a time. The calls interleave at their awaits, which is the actual problem."
+          },
+          {
+           "id": "b",
+           "text": "Read, await, then write: an interleaving loses one",
+           "result": "Each call reads the count, yields at the await, then writes its own n + 1. The second write overwrites the first: a lost update.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "The fake db is too fast compared with the real one",
+           "result": "Speed only changes how often the interleaving happens. The deterministic test shows it happens whenever two calls overlap."
+          }
+         ]
+        },
+        {
+         "text": "You need two concurrent likes to always count as 2.",
+         "question": "What is the fix?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Make the increment one atomic step in the database",
+           "result": "`UPDATE posts SET likes = likes + 1 WHERE id = ?` cannot be interleaved. The deterministic test passes on every run, and so does CI.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Wait 100 ms before the write so the other call can finish",
+           "result": "Under load the calls still overlap, just less often. Delays move races; they do not remove them."
+          },
+          {
+           "id": "c",
+           "text": "Catch the wrong count and run like() again",
+           "result": "Nothing can tell that the count is wrong at that point. The lost update looks like success."
+          }
+         ]
+        }
+       ],
+       "resolution": "The like count is incremented atomically in the database, and the test that resolves both reads before either write stays in the suite.",
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/async-bugs",
+        "debugging",
+        "async-control-flow",
+        "testing"
+       ]
+      },
+      {
+       "id": "debugging-craft/async-bugs/races-ordering/explain-races",
+       "type": "written",
+       "title": "Explain: races across awaits",
+       "prompt": "In 2–3 sentences, explain how a race happens in single-threaded JavaScript, how to reproduce it reliably, and how to fix it.",
+       "solution": "Each await lets other code run, so two calls that read, await and then write can interleave, and one update is lost. Reproduce it by controlling the order with deferred promises or fake timers instead of hoping for bad timing. Fix the order itself with an atomic update, a queue or a version check, never with a sleep.",
+       "rubric": [
+        {
+         "id": "interleave",
+         "label": "Says awaits let calls interleave, losing updates or applying stale responses."
+        },
+        {
+         "id": "reproduce",
+         "label": "Says to reproduce by controlling timing (deferred promises, fake timers)."
+        },
+        {
+         "id": "why-not-sleep",
+         "label": "Says sleeps and retries hide races instead of fixing them."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did the deterministic test do that the flaky one did not?"
+       ],
+       "explanation": "Races are the classic \"works on my machine\" bug. Making them deterministic is what turns them from luck into an ordinary failing test.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/async-bugs",
+        "debugging",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -4270,6 +5263,67 @@
      "explanation": "\n## Errors that vanish and promises that never finish\n\nSynchronous errors are loud: they throw at the line that failed. Async errors can disappear in several ways:\n\n- **Fire-and-forget.** Calling an async function without `await` or `.catch` means a rejection has no handler. Since Node 15, an **unhandled rejection crashes the process** by default, even if the call sits inside a `try`.\n- **Missing `return` in a `.then`.** `.then((cart) => { api.getPrices(cart.ids); })` returns `undefined`, so the next step gets `undefined` and the prices promise floats away unobserved.\n- **Swallowing `catch`.** `catch (err) { console.log(err) }` turns a failure into `undefined`, and the caller crashes later somewhere unrelated.\n- **`return promise` instead of `return await promise`** inside `try`: the function leaves the `try` before the rejection arrives.\n\nThe opposite problem is a **hang**: a promise that never settles. The usual cause is a code path that never calls `resolve` or `reject`, such as an error branch in a callback that just returns. Nothing crashes, nothing logs; the request simply never finishes.\n\n### Worked example: a hang\n\n```js\nfunction readConfig(readFile) {\n  return new Promise((resolve) => {\n    readFile('config.json', (err, text) => {\n      if (err) return;              // the promise never settles\n      resolve(JSON.parse(text));\n    });\n  });\n}\n```\n\nWhen the file is missing, the callback returns without settling, so `await readConfig(...)` waits forever. The fix is to reject on that path: `if (err) return reject(err);`. To *find* hangs, race suspicious promises against a timeout with a clear label, and track which labeled promises are still pending.\n\n### Common mistakes\n\n- Wrapping an un-awaited call in `try`/`catch` and thinking it is protected.\n- Adding a global `unhandledRejection` handler that just logs, which hides crashes instead of fixing them.\n- A timeout that never clears its timer, keeping the process alive after the work finished.\n- Using `Promise.all` for a batch of independent checks and losing every result after the first failure; `Promise.allSettled` reports all of them.\n",
      "exercises": [
       {
+       "id": "debugging-craft/async-bugs/rejections-hangs/with-timeout",
+       "type": "code",
+       "title": "Retrieve: A labeled timeout",
+       "prompt": "Export `withTimeout(promise, ms, label, timers = { setTimeout, clearTimeout })`.\n\n- Resolve or reject the same way `promise` does if it settles within `ms`.\n- Otherwise reject with an `Error` whose `name` is `\"TimeoutError\"` and whose message is `\"<label> timed out after <ms>ms\"`.\n- Always clear the timer once `promise` settles, using `timers.clearTimeout` with the id returned by `timers.setTimeout`, so a finished operation does not keep the process alive.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function withTimeout(promise, ms, label, timers = { setTimeout, clearTimeout }) {\n  // your code here\n}\n",
+       "solution": "export function withTimeout(promise, ms, label, timers = { setTimeout, clearTimeout }) {\n  let id;\n  const timeout = new Promise((_, reject) => {\n    id = timers.setTimeout(() => {\n      const err = new Error(label + ' timed out after ' + ms + 'ms');\n      err.name = 'TimeoutError';\n      reject(err);\n    }, ms);\n  });\n  return Promise.race([promise, timeout]).finally(() => timers.clearTimeout(id));\n}",
+       "tests": [
+        {
+         "name": "times out with a labeled error",
+         "code": "assert.equal(typeof mod.withTimeout, 'function', 'export a function named withTimeout');\n\n        const never = new Promise(() => {});\n        await assert.rejects(mod.withTimeout(never, 20, 'renderPdf'), (e) => e.name === 'TimeoutError' && e.message === 'renderPdf timed out after 20ms');"
+        },
+        {
+         "name": "passes through results and errors",
+         "code": "assert.equal(typeof mod.withTimeout, 'function', 'export a function named withTimeout');\n\n        assert.equal(await mod.withTimeout(Promise.resolve(42), 50, 'x'), 42);\n        await assert.rejects(mod.withTimeout(Promise.reject(new Error('boom')), 50, 'x'), /boom/);"
+        },
+        {
+         "name": "clears its timer",
+         "code": "assert.equal(typeof mod.withTimeout, 'function', 'export a function named withTimeout');\n\n        const cleared = [];\n        const timers = { setTimeout: (fn, ms) => ({ fn, ms, id: 'timer-1' }), clearTimeout: (h) => cleared.push(h && h.id) };\n        assert.equal(await mod.withTimeout(Promise.resolve('ok'), 1000, 'x', timers), 'ok');\n        assert.deepStrictEqual(cleared, ['timer-1']);\n        await assert.rejects(mod.withTimeout(Promise.reject(new Error('no')), 1000, 'x', timers));\n        assert.deepStrictEqual(cleared, ['timer-1', 'timer-1']);"
+        }
+       ],
+       "hints": [
+        "Race the promise against one that rejects from a timer.",
+        "Use `.finally` to clear the timer whichever way the race ends."
+       ],
+       "explanation": "A timeout converts a silent hang into an error with a name, which is the first step to finding it. Clearing the timer matters: an uncleared timer keeps Node's event loop alive and delays shutdown, a small leak that is easy to miss.",
+       "skills": [
+        "debugging-craft/async-bugs",
+        "async-control-flow",
+        "reliability"
+       ],
+       "retrieves": "async-js/patterns/timeout-retry-backoff",
+       "tier": "extra"
+      },
+      {
+       "id": "debugging-craft/async-bugs/rejections-hangs/spot-floating-promise",
+       "title": "Retrieve: A crash despite try/catch",
+       "prompt": "When the audit service is down, `audit.record` rejects and the whole server crashes with an unhandled rejection, even though the handler has a try/catch. Click the line that causes it.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [
+        "Which async call is not awaited?"
+       ],
+       "explanation": "Line 4 starts `audit.record` and moves on without awaiting it, so its rejection happens after the `try` block has already returned. Nothing handles it, and Node exits. Either `await` it (and decide whether a failed audit should fail the request) or attach an explicit `.catch` that logs the failure.",
+       "type": "spot",
+       "code": "async function handler(req, { audit, save }) {\n  try {\n    await save(req.body);\n    audit.record(req.user, 'saved');\n    return { status: 200 };\n  } catch (err) {\n    return { status: 500 };\n  }\n}",
+       "bugLines": [
+        4
+       ],
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/async-bugs",
+        "debugging",
+        "async-control-flow"
+       ],
+       "retrieves": "async-js/patterns/floating-promises",
+       "tier": "extra"
+      },
+      {
        "id": "debugging-craft/async-bugs/rejections-hangs/quiz-unhandled",
        "type": "quiz",
        "title": "Quick check",
@@ -4277,12 +5331,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The rejection is unhandled, and Node prints it and exits the process with a non-zero code",
-        "The rejection is silently ignored",
-        "The surrounding try/catch in the handler catches it",
-        "Node retries the call automatically"
+        "The rejection is silently ignored, and the request finishes normally",
+        "Node reports the unhandled rejection and exits the process",
+        "The try/catch around the call in the handler catches it",
+        "Node retries the call automatically until the service returns"
        ],
-       "answerIndex": 0,
+       "answerIndex": 1,
        "hints": [
         "Since Node 15, what is the default behavior for an unhandled rejection?"
        ],
@@ -4344,31 +5398,31 @@
          "text": "A hang means some promise never settles. The handler awaits three things: `loadUser`, `loadOrders`, and `renderPdf`. Wrap each in a labeled timeout of 5 seconds.",
          "question": "The logs now show `renderPdf timed out after 5000ms`. What do you know?",
          "options": [
-          "`renderPdf` returns a promise that sometimes never settles",
-          "`renderPdf` is slow but always finishes",
-          "The database is down"
+          "`renderPdf` is slow but always finishes eventually",
+          "`renderPdf` sometimes never settles",
+          "The database is down, so every call waits on it"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "A timeout cannot tell \"slow\" from \"never\", but the same requests stayed stuck for hours before, so it is a hang. Inside, `renderPdf` wraps a callback API in `new Promise((resolve) => ...)`.",
          "question": "What should you look for in that wrapper?",
          "options": [
-          "A code path in the callback that neither resolves nor rejects",
-          "A missing semicolon",
-          "A slow loop"
+          "A missing semicolon that merges two statements",
+          "A slow loop inside the PDF library",
+          "A callback path that never resolves or rejects"
          ],
-         "answerIndex": 0
+         "answerIndex": 2
         },
         {
          "text": "The callback does `if (err) { log.warn(\"pdf failed\"); return; }`. On error the promise is left pending forever. Also, the executor only takes `resolve`, so there is no way to reject.",
          "question": "What is the fix?",
          "options": [
-          "Take `reject` in the executor and call `reject(err)` on the error path",
-          "Increase the timeout to 60 seconds",
-          "Retry `renderPdf` in a loop"
+          "Increase the timeout to 60 seconds so slow PDFs finish",
+          "Call `reject(err)` on the error path",
+          "Retry `renderPdf` in a loop until it returns a file"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Rejecting on the error path turns a silent hang into a normal error, which the route returns as a 500 and logs with its cause. Keep the labeled timeout too: it is cheap insurance that turns any future hang into an error message with a name."
@@ -4413,42 +5467,8 @@
         "debugging-craft/async-bugs",
         "debugging",
         "error-handling"
-       ]
-      },
-      {
-       "id": "debugging-craft/async-bugs/rejections-hangs/with-timeout",
-       "type": "code",
-       "title": "A labeled timeout",
-       "prompt": "Export `withTimeout(promise, ms, label, timers = { setTimeout, clearTimeout })`.\n\n- Resolve or reject the same way `promise` does if it settles within `ms`.\n- Otherwise reject with an `Error` whose `name` is `\"TimeoutError\"` and whose message is `\"<label> timed out after <ms>ms\"`.\n- Always clear the timer once `promise` settles, using `timers.clearTimeout` with the id returned by `timers.setTimeout`, so a finished operation does not keep the process alive.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function withTimeout(promise, ms, label, timers = { setTimeout, clearTimeout }) {\n  // your code here\n}\n",
-       "solution": "export function withTimeout(promise, ms, label, timers = { setTimeout, clearTimeout }) {\n  let id;\n  const timeout = new Promise((_, reject) => {\n    id = timers.setTimeout(() => {\n      const err = new Error(label + ' timed out after ' + ms + 'ms');\n      err.name = 'TimeoutError';\n      reject(err);\n    }, ms);\n  });\n  return Promise.race([promise, timeout]).finally(() => timers.clearTimeout(id));\n}",
-       "tests": [
-        {
-         "name": "times out with a labeled error",
-         "code": "assert.equal(typeof mod.withTimeout, 'function', 'export a function named withTimeout');\n\n        const never = new Promise(() => {});\n        await assert.rejects(mod.withTimeout(never, 20, 'renderPdf'), (e) => e.name === 'TimeoutError' && e.message === 'renderPdf timed out after 20ms');"
-        },
-        {
-         "name": "passes through results and errors",
-         "code": "assert.equal(typeof mod.withTimeout, 'function', 'export a function named withTimeout');\n\n        assert.equal(await mod.withTimeout(Promise.resolve(42), 50, 'x'), 42);\n        await assert.rejects(mod.withTimeout(Promise.reject(new Error('boom')), 50, 'x'), /boom/);"
-        },
-        {
-         "name": "clears its timer",
-         "code": "assert.equal(typeof mod.withTimeout, 'function', 'export a function named withTimeout');\n\n        const cleared = [];\n        const timers = { setTimeout: (fn, ms) => ({ fn, ms, id: 'timer-1' }), clearTimeout: (h) => cleared.push(h && h.id) };\n        assert.equal(await mod.withTimeout(Promise.resolve('ok'), 1000, 'x', timers), 'ok');\n        assert.deepStrictEqual(cleared, ['timer-1']);\n        await assert.rejects(mod.withTimeout(Promise.reject(new Error('no')), 1000, 'x', timers));\n        assert.deepStrictEqual(cleared, ['timer-1', 'timer-1']);"
-        }
        ],
-       "hints": [
-        "Race the promise against one that rejects from a timer.",
-        "Use `.finally` to clear the timer whichever way the race ends."
-       ],
-       "explanation": "A timeout converts a silent hang into an error with a name, which is the first step to finding it. Clearing the timer matters: an uncleared timer keeps Node's event loop alive and delays shutdown, a small leak that is easy to miss.",
-       "skills": [
-        "debugging-craft/async-bugs",
-        "async-control-flow",
-        "reliability"
-       ]
+       "tier": "core"
       },
       {
        "id": "debugging-craft/async-bugs/rejections-hangs/cart-total-fix",
@@ -4515,7 +5535,8 @@
         "async-control-flow",
         "observability"
        ],
-       "reviewOf": "debugging-craft/async-bugs/rejections-hangs/find-stuck-tasks"
+       "reviewOf": "debugging-craft/async-bugs/rejections-hangs/find-stuck-tasks",
+       "tier": "core"
       },
       {
        "id": "debugging-craft/async-bugs/rejections-hangs/get-profile-fix",
@@ -4616,28 +5637,6 @@
        ],
        "skills": [
         "debugging-craft/async-bugs",
-        "async-control-flow"
-       ]
-      },
-      {
-       "id": "debugging-craft/async-bugs/rejections-hangs/spot-floating-promise",
-       "title": "A crash despite try/catch",
-       "prompt": "When the audit service is down, `audit.record` rejects and the whole server crashes with an unhandled rejection, even though the handler has a try/catch. Click the line that causes it.",
-       "difficulty": 2,
-       "xp": 20,
-       "hints": [
-        "Which async call is not awaited?"
-       ],
-       "explanation": "Line 4 starts `audit.record` and moves on without awaiting it, so its rejection happens after the `try` block has already returned. Nothing handles it, and Node exits. Either `await` it (and decide whether a failed audit should fail the request) or attach an explicit `.catch` that logs the failure.",
-       "type": "spot",
-       "code": "async function handler(req, { audit, save }) {\n  try {\n    await save(req.body);\n    audit.record(req.user, 'saved');\n    return { status: 200 };\n  } catch (err) {\n    return { status: 500 };\n  }\n}",
-       "bugLines": [
-        4
-       ],
-       "format": "debugging",
-       "skills": [
-        "debugging-craft/async-bugs",
-        "debugging",
         "async-control-flow"
        ]
       },
@@ -4764,6 +5763,40 @@
         "debugging",
         "async-control-flow"
        ]
+      },
+      {
+       "id": "debugging-craft/async-bugs/rejections-hangs/explain-hangs",
+       "type": "written",
+       "title": "Explain: hangs and lost rejections",
+       "prompt": "In 2–3 sentences, explain the usual causes of a request that never answers and of an error that disappears, and how you find them.",
+       "solution": "A hang is usually a promise that never settles, such as a wrapper that never calls reject or a missing return or await, so nothing ever finishes. A floating promise loses its rejection, which Node reports as unhandled. Find them with a timeout that names the stuck step, then fix the path that never settles.",
+       "rubric": [
+        {
+         "id": "hang",
+         "label": "Says a hang is a promise that never settles (a missing reject, return or await)."
+        },
+        {
+         "id": "lost",
+         "label": "Says an unawaited promise loses its rejection (unhandled rejection)."
+        },
+        {
+         "id": "why-timeout",
+         "label": "Says a timeout or pending tracker shows which step is stuck."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did the renderPdf wrapper forget to call?"
+       ],
+       "explanation": "Silent failures are the hardest to debug because nothing points at them. A timeout with a name turns \"it hangs\" into a stack trace.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/async-bugs",
+        "debugging",
+        "async-control-flow"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -4779,6 +5812,44 @@
      "explanation": "\n## Slow and leaky are bugs too\n\nPerformance and memory bugs rarely throw. They show up as clues: a request that got slower as data grew, a server whose memory climbs until it restarts, an event loop that stalls. The debugging loop still applies, but your evidence comes from **measurements** instead of error messages.\n\n**Measure before you guess.** A CPU profile samples the call stack many times per second. For each function it reports **self time** (samples where it was the top frame, doing the work itself) and **total time** (samples where it was anywhere on the stack, including time spent in what it called). High total with low self means \"the slow part is something I call\". High self means \"I am the slow part\".\n\n**Classic CPU clue: accidental quadratic work.** `list.filter((x, i) => list.indexOf(x) === i)` scans the list once per element. It is instant for 100 items and takes minutes for 100,000. Replacing the inner scan with a `Set` or `Map` lookup makes it linear.\n\n**Memory leaks** are references you forgot to drop. The usual suspects:\n\n- caches and maps that only grow (no size limit, or keys that never repeat);\n- event listeners added on every mount and never removed;\n- timers and intervals that are never cleared;\n- closures that keep a large object alive after it is no longer needed.\n\nThe signal is **steady growth across identical work**: the heap after request 1,000 is higher than after request 100, even after garbage collection. Comparing two heap snapshots and counting objects by type shows *what* is accumulating.\n\n### Worked example: a cache that never hits\n\n```js\nconst cache = new Map();\nfunction getProfile(req, load) {\n  if (cache.has(req)) return cache.get(req);   // keyed by the request object\n  const profile = load(req.userId);\n  cache.set(req, profile);\n  return profile;\n}\n```\n\nEvery request is a new object, so `cache.has(req)` is never true: the cache never hits, and it gains one entry per request forever. Two clues point at it at once: `load` is called on every request (no speedup), and memory grows linearly with traffic. Keying by `req.userId` and adding a size limit fixes both.\n\n### Common mistakes\n\n- Optimizing the function you suspect instead of the one the profile shows.\n- Reading total time as self time and \"optimizing\" a function that only waits on its callees.\n- Treating one large heap reading as a leak; look for growth across repeated identical work.\n- Removing a listener with a new arrow function: `off(\"tick\", () => render())` removes nothing.\n",
      "exercises": [
       {
+       "id": "debugging-craft/perf-reports/perf-memory/memo-cache-fix",
+       "type": "code",
+       "title": "Retrieve: Ticket: memory grows until the nightly restart",
+       "prompt": "Ticket #802: a heap snapshot comparison shows a `Map` inside `memoize` with 2.1 million entries. It caches price lookups by product id and never forgets anything.\n\nFix `memoize(fn, maxEntries)` so the cache holds at most `maxEntries` keys, evicting the **least recently used** key (a hit counts as a use). Hits must not call `fn`. Keep `wrapped.size()` working.",
+       "difficulty": 2,
+       "xp": 20,
+       "language": "js",
+       "starter": "export function memoize(fn, maxEntries) {\n  const cache = new Map();\n  const wrapped = (key) => {\n    if (cache.has(key)) return cache.get(key);\n    const value = fn(key);\n    cache.set(key, value);\n    return value;\n  };\n  wrapped.size = () => cache.size;\n  return wrapped;\n}",
+       "solution": "export function memoize(fn, maxEntries) {\n  const cache = new Map();\n  const wrapped = (key) => {\n    if (cache.has(key)) {\n      const value = cache.get(key);\n      cache.delete(key);\n      cache.set(key, value);\n      return value;\n    }\n    const value = fn(key);\n    cache.set(key, value);\n    if (cache.size > maxEntries) cache.delete(cache.keys().next().value);\n    return value;\n  };\n  wrapped.size = () => cache.size;\n  return wrapped;\n}",
+       "tests": [
+        {
+         "name": "size stays bounded",
+         "code": "assert.equal(typeof mod.memoize, 'function', 'export a function named memoize');\n\n        const m = mod.memoize((id) => id * 2, 100);\n        for (let i = 0; i < 10000; i++) m(i);\n        assert.equal(m.size(), 100);\n        assert.equal(m(9999), 19998);"
+        },
+        {
+         "name": "evicts the least recently used key",
+         "code": "assert.equal(typeof mod.memoize, 'function', 'export a function named memoize');\n\n        const calls = [];\n        const m = mod.memoize((k) => { calls.push(k); return k.toUpperCase(); }, 2);\n        m('a'); m('b');\n        m('a');          // hit: 'a' is now most recent\n        m('c');          // evicts 'b'\n        calls.length = 0;\n        assert.equal(m('a'), 'A');\n        assert.equal(m('c'), 'C');\n        assert.deepStrictEqual(calls, [], 'a and c should still be cached');\n        m('b');\n        assert.deepStrictEqual(calls, ['b'], 'b should have been evicted');"
+        },
+        {
+         "name": "hits do not call fn",
+         "code": "assert.equal(typeof mod.memoize, 'function', 'export a function named memoize');\n\n        let n = 0;\n        const m = mod.memoize((k) => { n++; return k; }, 10);\n        m(1); m(1); m(1);\n        assert.equal(n, 1);"
+        }
+       ],
+       "hints": [
+        "A `Map` remembers insertion order, so its first key is the oldest.",
+        "On a hit, delete and re-insert the key to mark it as recently used."
+       ],
+       "explanation": "An unbounded memo cache is a leak with good intentions: every distinct key stays forever. A size limit with least-recently-used eviction keeps the hot keys and drops the rest. Deleting and re-setting on a hit moves the key to the end of the `Map`'s order, so the first key is always the least recently used one.",
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/perf-reports",
+        "debugging",
+        "caching"
+       ],
+       "retrieves": "functions-deep/higher-order/closure-per-instance-state",
+       "tier": "extra"
+      },
+      {
        "id": "debugging-craft/perf-reports/perf-memory/quiz-heap-growth",
        "type": "quiz",
        "title": "Quick check",
@@ -4786,12 +5857,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Something keeps a reference per request, such as a cache or listener that never shrinks",
-        "The server needs a bigger machine",
-        "The garbage collector is broken",
-        "The requests are too large"
+        "The server needs a bigger machine with more memory for the traffic",
+        "Something keeps a reference per request and never lets go",
+        "The garbage collector is broken in this Node version",
+        "Each request body is too large to fit in memory"
        ],
-       "answerIndex": 0,
+       "answerIndex": 1,
        "hints": [
         "The work is identical each time, yet memory grows by the same amount each time."
        ],
@@ -4843,21 +5914,21 @@
          "text": "`handleExport` has 99% total but only 1% self: it is just at the bottom of the stack. `findCategory` has 89% **self** time, so the CPU is busy inside it.",
          "question": "`findCategory(row)` does `categories.find((c) => c.id === row.categoryId)`. With 20,000 rows and 5,000 categories, what is wrong?",
          "options": [
-          "It scans the category list once per row, about 100 million comparisons",
-          "Arrow functions are slow",
-          "The CSV is too large to write"
+          "Arrow functions are slow inside hot loops",
+          "It scans all categories for every row",
+          "The CSV file is too large to write in one go"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "A linear `find` inside a per-row loop is accidental quadratic work. Build `const byId = new Map(categories.map((c) => [c.id, c]))` once, and make `findCategory` a `byId.get(...)` call.",
          "question": "How do you confirm the fix worked?",
          "options": [
-          "Profile again with the same request and compare",
-          "Trust the reasoning and ship",
-          "Check that the code is shorter"
+          "Trust the reasoning, because the math is clear, and ship",
+          "Profile again with the same request",
+          "Check that the new code is shorter than the old"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "The new profile shows `findCategory` at 1% self and the request at 0.3 seconds. Measuring again closes the loop: the prediction \"the find is the cost\" was tested, not assumed."
@@ -5027,6 +6098,10 @@
           1
          ],
          "code": "\n      assert.equal(typeof mod.detectLeak, 'function', 'export a function named detectLeak');\n      const got = mod.detectLeak(...[[100,200],4,1]);\n      assert.deepStrictEqual(got, {\"leaking\":false,\"perStep\":0});\n    "
+        },
+        {
+         "name": "growth exactly at minGrowth counts as a leak",
+         "code": "assert.deepStrictEqual(mod.detectLeak([100, 105, 110, 115], 4, 5), { leaking: true, perStep: 5 });"
         }
        ],
        "hints": [
@@ -5037,42 +6112,6 @@
        "skills": [
         "debugging-craft/perf-reports",
         "observability"
-       ]
-      },
-      {
-       "id": "debugging-craft/perf-reports/perf-memory/memo-cache-fix",
-       "type": "code",
-       "title": "Ticket: memory grows until the nightly restart",
-       "prompt": "Ticket #802: a heap snapshot comparison shows a `Map` inside `memoize` with 2.1 million entries. It caches price lookups by product id and never forgets anything.\n\nFix `memoize(fn, maxEntries)` so the cache holds at most `maxEntries` keys, evicting the **least recently used** key (a hit counts as a use). Hits must not call `fn`. Keep `wrapped.size()` working.",
-       "difficulty": 2,
-       "xp": 20,
-       "language": "js",
-       "starter": "export function memoize(fn, maxEntries) {\n  const cache = new Map();\n  const wrapped = (key) => {\n    if (cache.has(key)) return cache.get(key);\n    const value = fn(key);\n    cache.set(key, value);\n    return value;\n  };\n  wrapped.size = () => cache.size;\n  return wrapped;\n}",
-       "solution": "export function memoize(fn, maxEntries) {\n  const cache = new Map();\n  const wrapped = (key) => {\n    if (cache.has(key)) {\n      const value = cache.get(key);\n      cache.delete(key);\n      cache.set(key, value);\n      return value;\n    }\n    const value = fn(key);\n    cache.set(key, value);\n    if (cache.size > maxEntries) cache.delete(cache.keys().next().value);\n    return value;\n  };\n  wrapped.size = () => cache.size;\n  return wrapped;\n}",
-       "tests": [
-        {
-         "name": "size stays bounded",
-         "code": "assert.equal(typeof mod.memoize, 'function', 'export a function named memoize');\n\n        const m = mod.memoize((id) => id * 2, 100);\n        for (let i = 0; i < 10000; i++) m(i);\n        assert.equal(m.size(), 100);\n        assert.equal(m(9999), 19998);"
-        },
-        {
-         "name": "evicts the least recently used key",
-         "code": "assert.equal(typeof mod.memoize, 'function', 'export a function named memoize');\n\n        const calls = [];\n        const m = mod.memoize((k) => { calls.push(k); return k.toUpperCase(); }, 2);\n        m('a'); m('b');\n        m('a');          // hit: 'a' is now most recent\n        m('c');          // evicts 'b'\n        calls.length = 0;\n        assert.equal(m('a'), 'A');\n        assert.equal(m('c'), 'C');\n        assert.deepStrictEqual(calls, [], 'a and c should still be cached');\n        m('b');\n        assert.deepStrictEqual(calls, ['b'], 'b should have been evicted');"
-        },
-        {
-         "name": "hits do not call fn",
-         "code": "assert.equal(typeof mod.memoize, 'function', 'export a function named memoize');\n\n        let n = 0;\n        const m = mod.memoize((k) => { n++; return k; }, 10);\n        m(1); m(1); m(1);\n        assert.equal(n, 1);"
-        }
-       ],
-       "hints": [
-        "A `Map` remembers insertion order, so its first key is the oldest.",
-        "On a hit, delete and re-insert the key to mark it as recently used."
-       ],
-       "explanation": "An unbounded memo cache is a leak with good intentions: every distinct key stays forever. A size limit with least-recently-used eviction keeps the hot keys and drops the rest. Deleting and re-setting on a hit moves the key to the end of the `Map`'s order, so the first key is always the least recently used one.",
-       "format": "debugging",
-       "skills": [
-        "debugging-craft/perf-reports",
-        "debugging",
-        "caching"
        ]
       },
       {
@@ -5105,7 +6144,8 @@
         "debugging-craft/perf-reports",
         "debugging",
         "event-driven"
-       ]
+       ],
+       "tier": "core"
       },
       {
        "id": "debugging-craft/perf-reports/perf-memory/unique-ids-fix",
@@ -5397,6 +6437,12 @@
        "distractors": [
         "    if (out.indexOf(id) !== -1) continue;"
        ],
+       "groups": [
+        [
+         2,
+         3
+        ]
+       ],
        "skills": [
         "debugging-craft/perf-reports"
        ]
@@ -5555,6 +6601,126 @@
         "observability",
         "sql-joins"
        ]
+      },
+      {
+       "id": "debugging-craft/perf-reports/perf-memory/branch-slow-endpoint",
+       "title": "Debugging session: GET /orders takes 4 seconds",
+       "prompt": "`GET /orders?limit=200` takes **4 s** for large customers and 80 ms for small ones. A teammate is sure \"JSON serialization is slow\" and wants to switch libraries.",
+       "difficulty": 2,
+       "xp": 20,
+       "hints": [],
+       "explanation": "**The efficient path**\n\n1. **Profile or trace that one request before changing code** The trace: 201 `db.query` spans, 19 ms each, 3.8 s in total; serialization takes 30 ms.\n2. **An N+1 query: one per row, inside a loop** The handler maps over orders and awaits `getCustomer(order.customerId)` for each one.\n3. **Load the customers in one query by their distinct ids** `SELECT * FROM customers WHERE id IN (?, ?, ?)`, then a Map by id. 2 queries instead of 201; the request takes 70 ms, and a test counts the queries.\n\nCustomers are loaded in one IN query and joined in memory; a test asserts the handler runs 2 queries for 200 orders, so the N+1 cannot return.\n\nProfile before optimizing: the trace pointed at query count, not at the code anyone suspected. In CRUD backends, check the number of queries, missing indexes and synchronous I/O before micro-optimizing JavaScript.",
+       "tier": "core",
+       "type": "branch",
+       "steps": [
+        {
+         "text": "You have a request that reproduces it on staging with a large customer.",
+         "question": "What do you do first?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Switch the JSON library as suggested",
+           "result": "Serialization gets 10% faster and the request still takes 3.9 s. It was never the bottleneck."
+          },
+          {
+           "id": "b",
+           "text": "Profile or trace that one request before changing code",
+           "result": "The trace: 201 `db.query` spans, 19 ms each, 3.8 s in total; serialization takes 30 ms.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "Add an in-memory cache for the whole response",
+           "result": "The first request is still 4 s, the cache serves stale orders after every update, and you still do not know what is slow."
+          }
+         ]
+        },
+        {
+         "text": "One query loads the 200 orders, then one query per order loads its customer.",
+         "question": "What is the pattern?",
+         "options": [
+          {
+           "id": "a",
+           "text": "The database server is undersized for this customer",
+           "result": "Each query takes 19 ms, which is normal. The problem is that there are 201 of them."
+          },
+          {
+           "id": "b",
+           "text": "An N+1 query: one per row, inside a loop",
+           "result": "The handler maps over orders and awaits `getCustomer(order.customerId)` for each one.",
+           "correct": true
+          },
+          {
+           "id": "c",
+           "text": "A missing index on orders.created_at",
+           "result": "The first query (the list) takes 22 ms. An index would not remove the 200 follow-up queries."
+          }
+         ]
+        },
+        {
+         "text": "The 200 orders belong to 3 customers.",
+         "question": "What is the fix?",
+         "options": [
+          {
+           "id": "a",
+           "text": "Load the customers in one query by their distinct ids",
+           "result": "`SELECT * FROM customers WHERE id IN (?, ?, ?)`, then a Map by id. 2 queries instead of 201; the request takes 70 ms, and a test counts the queries.",
+           "correct": true
+          },
+          {
+           "id": "b",
+           "text": "Run the 200 customer queries in parallel with Promise.all",
+           "result": "It drops to 600 ms and puts 200 concurrent queries on the database for every request. Still N+1, now with a load spike."
+          },
+          {
+           "id": "c",
+           "text": "Cache each customer in memory forever",
+           "result": "Faster after warm-up, but the cache grows without bound and serves stale names. A slow endpoint became a memory leak."
+          }
+         ]
+        }
+       ],
+       "resolution": "Customers are loaded in one IN query and joined in memory; a test asserts the handler runs 2 queries for 200 orders, so the N+1 cannot return.",
+       "format": "debugging",
+       "skills": [
+        "debugging-craft/perf-reports",
+        "debugging",
+        "performance"
+       ]
+      },
+      {
+       "id": "debugging-craft/perf-reports/perf-memory/explain-profile-first",
+       "type": "written",
+       "title": "Explain: profile before optimizing",
+       "prompt": "In 2–3 sentences, explain why you profile before optimizing, what you check first in a slow CRUD endpoint, and how a memory leak shows up.",
+       "solution": "Profile or trace one slow request first, because the real cost is rarely where anyone guesses. In CRUD backends check the query count (N+1), missing indexes and synchronous I/O before tuning JavaScript. A leak shows as heap that keeps growing across identical batches, from caches, listeners or timers that are never released.",
+       "rubric": [
+        {
+         "id": "profile",
+         "label": "Says to profile or trace before changing code."
+        },
+        {
+         "id": "database-first",
+         "label": "Names query count (N+1), indexes or sync I/O as the first suspects."
+        },
+        {
+         "id": "why-leak",
+         "label": "Says a leak is steady heap growth from retained caches, listeners or timers."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "What did the trace show that the JSON theory missed?"
+       ],
+       "explanation": "Measurement beats intuition in performance work more than anywhere else. Most slow endpoints are database-bound, and most leaks are something that was added and never removed.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/perf-reports",
+        "debugging",
+        "performance"
+       ],
+       "tier": "core"
       }
      ]
     },
@@ -5571,12 +6737,12 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "CSV export drops rows whose name contains a comma (orders page, v4.2)",
-        "Export is broken",
-        "URGENT: please fix ASAP",
-        "Bug in the CSV code"
+        "Export is broken for some customers since the last release",
+        "CSV export drops rows with a comma in the name (v4.2)",
+        "URGENT: the CSV export has to be fixed today, please",
+        "Bug in the CSV code that the orders page uses"
        ],
-       "answerIndex": 0,
+       "answerIndex": 1,
        "hints": [
         "Which title could someone search for, and reproduce from, without reading the body?"
        ],
@@ -5625,21 +6791,21 @@
          "text": "\"...10. And the first item is at index 0.\" Saying the number out loud exposes the mismatch: pages are numbered from 1 in the UI, but the formula assumes they start at 0.",
          "question": "What should line 2 be?",
          "options": [
-          "`const start = (page - 1) * size;`",
           "`const start = page * size - 1;`",
-          "`const start = page + size;`"
+          "`const start = (page - 1) * size;`",
+          "`const start = Math.max(0, page * size - size - 1);`"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "`(page - 1) * size` maps page 1 to index 0 and page 2 to index 10. \"Line 3 slices `size` items from `start`.\" Correct, since `slice` excludes its end index.",
          "question": "What else should the narration check?",
          "options": [
-          "Edge cases: page 0, a page past the end, an empty list",
-          "Whether `slice` is fast enough",
-          "Nothing; it is fixed"
+          "Whether `slice` is fast enough for long lists",
+          "Edge cases: page 0, past the end, empty",
+          "Nothing: the fix is done once page 1 works"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Narrating edge cases: page 0 would give a negative start, and `slice(-10, 0)` returns `[]`, so clamp the page to at least 1. A page past the end returns `[]`, which is fine. Add tests for page 1, page 2, and page 0, then fix."
@@ -5710,6 +6876,10 @@
           {}
          ],
          "code": "\n      assert.equal(typeof mod.lintBugReport, 'function', 'export a function named lintBugReport');\n      const got = mod.lintBugReport(...[{}]);\n      assert.deepStrictEqual(got, [\"missing-title\",\"missing-steps\",\"missing-expected\",\"missing-actual\",\"missing-environment\"]);\n    "
+        },
+        {
+         "name": "a title of exactly 15 characters is not vague",
+         "code": "assert.deepStrictEqual(mod.lintBugReport({ title: 'Login fails now', steps: ['Open /login'], expected: 'Signed in', actual: 'Error 500', environment: 'v2' }), []);"
         }
        ],
        "hints": [
@@ -5717,6 +6887,7 @@
         "Check the rules in the listed order and push codes as you go."
        ],
        "explanation": "Each rule catches a report that would bounce back with a question: \"what were you doing?\", \"what did you expect?\", \"which version?\". An \"expected equals actual\" report usually means the reporter described the same thing twice and the real symptom is missing.",
+       "tier": "core",
        "skills": [
         "debugging-craft/perf-reports"
        ]
@@ -5767,6 +6938,10 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.formatBugReport, 'function', 'export a function named formatBugReport');\n      const got = mod.formatBugReport(...[{\"title\":\"Checkout times out\",\"environment\":\"v4.0, Node 22\",\"frequency\":\"about 1 in 20 requests\",\"steps\":[\"Add 3 items\",\"Pay with a saved card\"],\"expected\":\"Order confirmed\",\"actual\":\"504 after 30s\",\"logs\":[\"level=error msg=\\\"payment timeout\\\" reqId=r-17\"]}]);\n      assert.deepStrictEqual(got, \"## Checkout times out\\n\\n**Environment:** v4.0, Node 22\\n**Frequency:** about 1 in 20 requests\\n\\n### Steps to reproduce\\n1. Add 3 items\\n2. Pay with a saved card\\n\\n### Expected\\nOrder confirmed\\n\\n### Actual\\n504 after 30s\\n\\n### Logs\\n```\\nlevel=error msg=\\\"payment timeout\\\" reqId=r-17\\n```\");\n    "
+        },
+        {
+         "name": "an empty logs array adds no Logs section",
+         "code": "const base = { title: 'T', environment: 'v1', steps: ['a'], expected: 'x', actual: 'y' };\nassert.equal(mod.formatBugReport({ ...base, logs: [] }), mod.formatBugReport(base));\nassert.ok(!mod.formatBugReport({ ...base, logs: [] }).includes('### Logs'));"
         }
        ],
        "hints": [
@@ -5926,6 +7101,18 @@
           }
          ],
          "code": "\n      assert.equal(typeof mod.triage, 'function', 'export a function named triage');\n      const got = mod.triage(...[{\"dataLoss\":false,\"security\":false,\"crash\":false,\"frequency\":\"always\",\"usersAffected\":40,\"workaround\":false}]);\n      assert.deepStrictEqual(got, \"P3\");\n    "
+        },
+        {
+         "name": "exactly 1000 users without a workaround is P1",
+         "code": "assert.equal(mod.triage({ dataLoss: false, security: false, crash: false, frequency: 'rare', usersAffected: 1000, workaround: false }), 'P1');"
+        },
+        {
+         "name": "exactly 100 users is P2",
+         "code": "assert.equal(mod.triage({ dataLoss: false, security: false, crash: false, frequency: 'rare', usersAffected: 100, workaround: true }), 'P2');"
+        },
+        {
+         "name": "data loss wins over an always-crashing bug",
+         "code": "assert.equal(mod.triage({ dataLoss: true, security: false, crash: true, frequency: 'always', usersAffected: 5, workaround: false }), 'P0');"
         }
        ],
        "hints": [
@@ -6285,6 +7472,35 @@
         "debugging",
         "observability"
        ]
+      },
+      {
+       "id": "debugging-craft/perf-reports/bug-reports/explain-bug-report",
+       "type": "written",
+       "title": "Explain: a bug report someone can act on",
+       "prompt": "In 2–3 sentences, explain what an actionable bug report contains and why each part matters to the person who picks it up.",
+       "solution": "A specific title, numbered steps that reproduce it, expected and actual results stated separately, the environment (version, browser, data), and the smallest repro or log line. Each part lets someone else reproduce the bug without asking you, which is what decides whether it gets fixed this week or bounced back.",
+       "rubric": [
+        {
+         "id": "parts",
+         "label": "Names title, steps, expected vs actual, environment and a minimal repro or evidence."
+        },
+        {
+         "id": "why",
+         "label": "Says the parts let someone else reproduce it without a round trip."
+        }
+       ],
+       "starter": "",
+       "difficulty": 2,
+       "hints": [
+        "Which title from the quiz could a stranger act on?"
+       ],
+       "explanation": "A bug report is a reproduction handed to someone else. Every missing part costs a round trip; every precise one saves an hour.",
+       "xp": 20,
+       "skills": [
+        "debugging-craft/perf-reports",
+        "debugging"
+       ],
+       "tier": "core"
       }
      ]
     }
@@ -6500,6 +7716,12 @@
        "distractors": [
         "  const current = err;"
        ],
+       "groups": [
+        [
+         2,
+         3
+        ]
+       ],
        "skills": [
         "debugging-craft/practice-lab"
        ]
@@ -6628,30 +7850,6 @@
      "explanation": "\n## Complete the code\n\nCompletion problems show a nearly finished program or sentence with a few blanks. Each blank is one decision: an operator, a keyword, an index, a term. They sit between reading code and writing it, so you can focus on the exact detail that makes code correct.\n\nIn debugging, the bug is very often one token: `<=` instead of `<`, a missing `await`, `floor` instead of `round`, `hi = mid - 1` instead of `hi = mid`. Practicing those single decisions trains your eye for them.\n\n### Worked example\n\n```js\nasync function load(fetchIt) {\n  try {\n    return ___ fetchIt();\n  } catch {\n    return null;\n  }\n}\n```\n\nAsk what the blank must achieve: the `catch` should handle a rejected promise. That only happens if the function waits for the promise **inside** the `try`. The answer is `await`.\n\n### Common mistakes\n\n- Filling the blank with something that \"looks right\" without tracing a concrete input through the line.\n- Forgetting the failure path: many blanks here exist to make errors, empty inputs, or late responses behave.\n- Typing a whole line where one token is asked for.\n",
      "exercises": [
       {
-       "id": "debugging-craft/practice-lab/fill-in/fill-lab-null-access",
-       "title": "Read the message precisely",
-       "prompt": "Fill in the blank.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "Which value was the property read from?"
-       ],
-       "explanation": "The message names the property being read. The missing value is whatever that property was read from, so you trace the expression to its left.",
-       "type": "fill",
-       "template": "In the message Cannot read properties of undefined (reading 'total'), the value that was undefined is the expression just ___ .total in the source line.",
-       "blanks": [
-        [
-         "before",
-         "left of",
-         "preceding"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "debugging-craft/practice-lab"
-       ]
-      },
-      {
        "id": "debugging-craft/practice-lab/fill-in/fill-lab-cause",
        "title": "Keep the original error",
        "prompt": "Complete the rethrow so the original error is kept for debugging.",
@@ -6723,35 +7921,6 @@
        ]
       },
       {
-       "id": "debugging-craft/practice-lab/fill-in/fill-lab-bisect-count",
-       "title": "How fast is bisection?",
-       "prompt": "Fill in the blanks.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "2 to the 10th power is 1,024."
-       ],
-       "explanation": "Every test throws away half the candidates, so the count of tests grows with the logarithm of the range: 10 tests for 1,000 commits, 20 for a million.",
-       "type": "fill",
-       "template": "Bisecting 1,000 commits needs about ___ tests, because each test ___ the number of remaining candidates.",
-       "blanks": [
-        [
-         "10",
-         "ten"
-        ],
-        [
-         "halves",
-         "splits",
-         "cuts",
-         "divides"
-        ]
-       ],
-       "mode": "text",
-       "skills": [
-        "debugging-craft/practice-lab"
-       ]
-      },
-      {
        "id": "debugging-craft/practice-lab/fill-in/fill-lab-return-await",
        "title": "Let the catch see it",
        "prompt": "Fill the blank so a rejected `fetchIt()` returns `null`.",
@@ -6793,33 +7962,6 @@
         ]
        ],
        "mode": "code",
-       "skills": [
-        "debugging-craft/practice-lab"
-       ]
-      },
-      {
-       "id": "debugging-craft/practice-lab/fill-in/fill-lab-report-sections",
-       "title": "The heart of a bug report",
-       "prompt": "Fill in the blanks.",
-       "difficulty": 1,
-       "xp": 10,
-       "hints": [
-        "What should someone be able to do with your steps?"
-       ],
-       "explanation": "Steps let someone else see the bug for themselves, and the expected-versus-actual pair defines exactly what \"wrong\" means, which is also what the regression test will assert.",
-       "type": "fill",
-       "template": "A useful bug report gives numbered steps to ___ the problem, then states the ___ result and the actual result separately.",
-       "blanks": [
-        [
-         "reproduce",
-         "recreate",
-         "trigger"
-        ],
-        [
-         "expected"
-        ]
-       ],
-       "mode": "text",
        "skills": [
         "debugging-craft/practice-lab"
        ]
@@ -7180,31 +8322,31 @@
          "text": "First measure. Running the test 200 times locally gives 0 failures. CI failures cluster between 23:00 and 01:00 UTC.",
          "question": "What does the timing suggest?",
          "options": [
-          "The code depends on the current time or date",
-          "The CI machines are slower",
-          "The test data is random"
+          "The CI machines are slower at night than during the day",
+          "The code depends on the current time",
+          "The test data is generated randomly per run"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "The function is `trialEnd(user)` and it calls `new Date()` inside to compute \"7 days from today\" in local time, while the test computes the expected date in UTC. Near midnight the two disagree by one day.",
          "question": "How do you turn this into a reliable repro?",
          "options": [
-          "Pass the current time in, and test with a fixed time near midnight",
-          "Rerun CI until it passes",
-          "Add a one-second sleep"
+          "Rerun CI until it passes and note the failure rate",
+          "Inject the time and fix it near midnight",
+          "Add a one-second sleep before the assertion"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Change the signature to `trialEnd(user, now)`. A test with `now` fixed at 23:30 UTC fails every time on the old logic: the repro is now deterministic.",
          "question": "What should the fix do?",
          "options": [
-          "Compute the end date from `now` in UTC consistently",
-          "Skip the test at night",
-          "Round to the nearest day"
+          "Skip the test when it runs after 11 pm",
+          "Compute the end date from `now`, in UTC",
+          "Round the timestamp to the nearest whole day"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Computing in UTC from the injected `now` makes the function agree with the test at every hour. Keep the 23:30 test as a regression test. The flaky test was a real bug: customers near midnight saw the wrong trial end date."
@@ -7242,21 +8384,21 @@
          "text": "The top frame is in a well-tested library that just received bad input. Line 27 of `users.js` is `const email = normalizeEmail(req.body.emial);`.",
          "question": "What is the cause?",
          "options": [
-          "A typo: `emial` is undefined, so the library gets undefined",
-          "The validator library has a bug",
-          "Express parsed the body wrong"
+          "The validator library has a bug in normalize",
+          "Express parsed the JSON body the wrong way",
+          "A typo: `emial` is undefined"
          ],
-         "answerIndex": 0
+         "answerIndex": 2
         },
         {
          "text": "`req.body.emial` does not exist, so `undefined` was passed in and the library crashed calling `.toLowerCase()` on it. The trace surfaced the error in the library; the cause is the typo one frame down.",
          "question": "Besides fixing the typo, what prevents a repeat?",
          "options": [
-          "Validate the request body before using it, and add a test for signup",
-          "Wrap the call in try/catch and ignore errors",
-          "Pin the library version"
+          "Wrap the call in try/catch and ignore the error",
+          "Pin the validator library to an older version",
+          "Validate the body first and add a signup test"
          ],
-         "answerIndex": 0
+         "answerIndex": 2
         },
         {
          "text": "Fix the typo, validate that `email` is a non-empty string (returning 400 otherwise), and add a signup test. A request with a missing email now gets a clear 400 instead of a 500 with a library stack trace."
@@ -7325,31 +8467,31 @@
          "text": "Readings after each hour of steady traffic: 300, 380, 455, 540, 620 MB. Every step is up by about 80 MB, even though the number of connected clients stays around 5,000.",
          "question": "What kind of problem is this?",
          "options": [
-          "A leak: something is retained per connection or event",
-          "Normal garbage collection behavior",
-          "A CPU problem"
+          "Normal garbage collection that will level off",
+          "A leak: something is kept per connection",
+          "A CPU problem that slows down the collector"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Steady growth under constant load is the leak signature. Take a heap snapshot now and another an hour later, and compare object counts by type.",
          "question": "The diff shows +290,000 `Timeout` objects and +290,000 closures. What do you suspect?",
          "options": [
-          "A timer created per connection that is never cleared",
-          "Large messages being buffered",
-          "Too many clients"
+          "Large messages being buffered for slow clients",
+          "A timer per connection that is never cleared",
+          "Too many clients connecting at the same time"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "Searching for `setInterval` finds the heartbeat: every new connection starts `setInterval(() => ping(socket), 30000)`, and nothing clears it when the socket closes. Each interval keeps its closure, and the closure keeps the socket.",
          "question": "What is the fix?",
          "options": [
-          "Store the interval id and call `clearInterval` in the socket's close handler",
-          "Restart the server more often",
-          "Increase the heartbeat interval"
+          "Restart the server every few hours to free memory",
+          "Call `clearInterval` in the close handler",
+          "Increase the heartbeat interval to a minute"
          ],
-         "answerIndex": 0
+         "answerIndex": 1
         },
         {
          "text": "With `clearInterval` on close, the hourly readings level off around 310 MB. The before-and-after readings go into the incident notes, and a test now checks that closing a connection leaves no active heartbeat timer."

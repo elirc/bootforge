@@ -125,6 +125,10 @@
   .lesson-page[data-focus='on'] .lesson-left, .lesson-page[data-focus='on'] .lesson-split { display: none; }
   .lesson-page[data-focus='on'] .lesson-layout { grid-template-columns: minmax(0, 1fr); }
   .lesson-page[data-focus='on'] .lesson-right > * { max-width: 980px; margin-left: auto; margin-right: auto; }
+  /* Closed book (the capstone and the pretest): the exercise column alone, like focus mode but with the top bar. */
+  .lesson-page[data-closed='on'] .lesson-left, .lesson-page[data-closed='on'] .lesson-split { display: none; }
+  .lesson-page[data-closed='on'] .lesson-layout { grid-template-columns: minmax(0, 1fr); }
+  .lesson-page[data-closed='on'] .lesson-right > * { max-width: 980px; margin-left: auto; margin-right: auto; }
 }
 
 @media (max-width: 1000px) {
@@ -181,3 +185,29 @@
 .lesson-page .lesson-notes summary { cursor: pointer; padding: 4px 0; }
 .lesson-page .lesson-notes-input { width: 100%; min-height: 110px; margin-top: 8px; resize: vertical; font: inherit; line-height: 1.5; }
 .lesson-page .lesson-notes-status { margin: 6px 0 0; }
+
+/* Pretest, closed-book note, and the lesson-complete extras (recap, moments, reflection) */
+.lesson-page .lesson-pretest { padding: 14px 16px; margin: 0 0 12px; }
+.lesson-page .lesson-pretest-head { margin: 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.lesson-page .lesson-pretest-actions { margin: 8px 0 0; }
+.lesson-page .lesson-closed-note { margin: 0 0 8px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
+.lesson-page .lesson-closed-note strong { color: var(--text); }
+.lesson-page .lesson-complete-redo { font-weight: 400; font-size: 0.9rem; color: var(--muted); }
+.lesson-page .lesson-complete-recap { margin: 4px 0 8px; display: flex; gap: 6px; align-items: baseline; }
+.lesson-page .lesson-complete-recap .icon { color: var(--green); flex-shrink: 0; }
+.lesson-page .lesson-complete-moments { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.lesson-page .lesson-complete-moments li { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.lesson-page .lesson-complete-moments .icon { color: var(--gold); }
+.lesson-page .lesson-reflection { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; }
+.lesson-page .lesson-reflection-row { display: flex; gap: 8px; min-width: 0; }
+.lesson-page .lesson-reflection-row .text-input { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 700px) {
+  .lesson-page .lesson-reflection-row { flex-direction: column; }
+  .lesson-page .lesson-reflection-row .btn { min-height: 44px; }
+}
+
+/* "Go deeper": optional in-depth notes under the lesson text. */
+.lesson-page .lesson-deep { margin: 16px 0; padding-top: 12px; border-top: 1px dashed var(--border); }
+.lesson-page .lesson-deep-toggle { width: auto; }
+.lesson-page .lesson-deep-body { margin-top: 12px; padding: 4px 14px; border-left: 3px solid var(--border); }
+@media (max-width: 700px) { .lesson-page .lesson-deep-toggle { width: 100%; } }

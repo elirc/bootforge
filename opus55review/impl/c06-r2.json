@@ -1,0 +1,119 @@
+{
+  "meta": {
+    "courses": {
+      "react-fundamentals": {
+        "summary": "Element trees, props, children, conditional rendering, keyed lists, minimal state, immutable updates that React can see, and controlled-form logic, on real React components.",
+        "outcomes": [
+          "Write components as pure functions of props and compose them with children",
+          "Render lists of records with stable keys",
+          "Render loading, empty and status variants without the && zero trap",
+          "Derive totals and filtered views from minimal state",
+          "Explain why the same reference means no re-render, and update state immutably",
+          "Model a controlled form and its validation as pure logic"
+        ],
+        "prerequisites": ["ts-basics"]
+      },
+      "react-state": {
+        "summary": "useState semantics, immutable updates, reducers, selectors, effects with cleanup, fetch lifecycles, lifting state, refs and focus, then routing, server state with TanStack Query and React 19 form actions.",
+        "outcomes": [
+          "Use updater functions to avoid stale or lost state updates",
+          "Write reducers for carts, wizards and other multi-step UI state",
+          "Compute derived values with selectors instead of storing them",
+          "Write effects with honest dependencies and cleanup",
+          "Model a request as a status, check res.ok, and ignore stale responses",
+          "Use refs for DOM nodes and move focus on purpose after a submit or a delete",
+          "Keep navigable state in the URL and treat server data as a cache"
+        ],
+        "prerequisites": ["react-fundamentals"]
+      },
+      "react-ts": {
+        "summary": "Typed props, children and events, generic components, typed hook logic, exhaustive union reducers, DTO mappers, a typed API client and query hook sharing DTO types with the server, and typed forms.",
+        "outcomes": [
+          "Type component props, slots and event handlers, and enforce the rules with the compiler",
+          "Build generic List, Select and Table components",
+          "Write exhaustive reducers with discriminated-union actions",
+          "Map API DTOs into view models and normalized stores",
+          "Share one contract type with the server and check every response at the client boundary",
+          "Build a typed form state with validators and a submit gate"
+        ],
+        "prerequisites": ["react-state", "ts-apps"]
+      },
+      "react-patterns": {
+        "summary": "How real React apps are structured: hooks and custom hooks, context providers, compound and controlled components, render performance and the React Compiler, where client state lives (URL, store, normalized tables, selectors), error boundaries and Suspense, server state, and React 19 actions and Server Components.",
+        "outcomes": [
+          "Explain the rules of hooks and extract custom hooks that clean up after themselves",
+          "Design providers and compound or controlled components with clear APIs",
+          "Measure before memoizing, and explain what the React Compiler automates and when it bails out",
+          "Place each piece of state with its owner, normalize entities and read a store through selectors",
+          "Handle errors and loading with boundaries and Suspense",
+          "Share server data through a query cache, with optimistic updates, rollback and cursor pages",
+          "Decide what must be a client component and treat server functions as public endpoints"
+        ],
+        "prerequisites": ["react-state", "react-ts"]
+      }
+    },
+    "lessons": {
+      "react-fundamentals/components/warmup-bridge": "After this lesson you can make the copies, filters and lookups that React code relies on without changing the original data.",
+      "react-fundamentals/components/elements-and-jsx": "After this lesson you can explain what JSX compiles to and build element trees as plain objects.",
+      "react-fundamentals/components/components-and-props": "After this lesson you can write components as pure functions of props, with defaults for optional props.",
+      "react-fundamentals/components/composition-and-children": "After this lesson you can build cards, layouts, lists and modals from children and named slots instead of flags.",
+      "react-fundamentals/components/conditional-rendering": "After this lesson you can render loading, empty, error and list states from props and avoid the && zero trap.",
+      "react-fundamentals/lists-and-state-concepts/rendering-lists": "After this lesson you can render arrays of records with stable keys, filtering and sorting a copy for display.",
+      "react-fundamentals/lists-and-state-concepts/state-thinking": "After this lesson you can keep minimal state and derive totals, counts, filtered lists and selections from it.",
+      "react-fundamentals/lists-and-state-concepts/events-and-updates": "After this lesson you can write next-state handlers that add, toggle, rename and remove items, and explain why the same reference means no re-render.",
+      "react-fundamentals/lists-and-state-concepts/controlled-forms-logic": "After this lesson you can model a form as an object, update its fields, and turn validation rules into error messages.",
+      "react-state/state-mechanics/warmup-bridge": "After this lesson you can check the copy, tally, key and filter-map skills this course builds on.",
+      "react-state/state-mechanics/usestate-semantics": "After this lesson you can predict batched setState results and use updater functions so each update builds on the latest value.",
+      "react-state/state-mechanics/immutable-updates": "After this lesson you can apply the standard immutable updates for adding, patching, moving and removing list items.",
+      "react-state/state-mechanics/reducers": "After this lesson you can write reducers that turn cart and wizard events into the next state and return the same object when nothing changes.",
+      "react-state/state-mechanics/derived-state": "After this lesson you can compute totals, filtered lists and flags with selectors instead of storing redundant state.",
+      "react-state/effects-and-data/effects-thinking": "After this lesson you can decide what belongs in an effect and choose honest dependency arrays.",
+      "react-state/effects-and-data/cleanup-and-lifecycle": "After this lesson you can pair every effect setup with a cleanup so subscriptions and timers do not leak.",
+      "react-state/effects-and-data/fetch-lifecycle": "After this lesson you can model a request as idle, loading, success or error, check res.ok, and drop responses that arrive too late.",
+      "react-state/effects-and-data/lifting-state": "After this lesson you can lift shared state to one owner and pass values down and callbacks up.",
+      "react-state/effects-and-data/refs-and-focus": "After this lesson you can keep DOM nodes and unseen values in refs and move focus on purpose after a submit or a delete.",
+      "react-state/app-patterns/routing-basics": "After this lesson you can map URLs to screens with React Router, read route params as strings, and keep filters in the search params.",
+      "react-state/app-patterns/server-state-queries": "After this lesson you can treat server data as a cache keyed by query and render pending, error and background-refresh states correctly.",
+      "react-state/app-patterns/react-19-actions": "After this lesson you can explain what React 19 form actions, useActionState and useOptimistic change, and write an action-style submit on React 18.",
+      "react-ts/typed-components/warmup-bridge": "After this lesson you can check the narrowing, generics and action-handling skills from courses 6, 7 and 13 that typed components rely on.",
+      "react-ts/typed-components/typing-props": "After this lesson you can type props with interfaces, optional fields with defaults, and literal-union variants mapped with Record.",
+      "react-ts/typed-components/children-and-composition": "After this lesson you can type children as ReactNode, named slots and render props for reusable layout components.",
+      "react-ts/typed-components/events-and-handlers": "After this lesson you can type event handler props and extract values from input, checkbox and select events.",
+      "react-ts/typed-components/generic-components": "After this lesson you can build generic List, Select and Table components whose renderItem and getLabel functions keep the row type.",
+      "react-ts/typed-logic/typed-hooks-logic": "After this lesson you can keep custom-hook logic for pagination, toggles and selection in typed functions that the hook only wraps.",
+      "react-ts/typed-logic/typed-reducers": "After this lesson you can type reducer actions as a discriminated union and make a missed case a compile error.",
+      "react-ts/typed-logic/api-data-types": "After this lesson you can map API DTOs to view models, type Page<T> responses, and normalize records by id.",
+      "react-ts/typed-logic/typed-api-client": "After this lesson you can share one contract type between server and client, and write a client and a query hook that check each response at runtime.",
+      "react-ts/typed-logic/forms-typed": "After this lesson you can build a generic FormState<T> with validators, touched fields and errors keyed by the form's own fields.",
+      "react-patterns/hook-runtime/hook-slots": "After this lesson you can explain the rules of hooks from how React stores hook state in call order, and fix a conditional hook.",
+      "react-patterns/hook-runtime/custom-hooks": "After this lesson you can extract custom hooks that share logic, not state, and clean up what they start.",
+      "react-patterns/context-providers/context-lookup": "After this lesson you can predict which provider a component reads, and make a required context throw outside its provider.",
+      "react-patterns/context-providers/provider-design": "After this lesson you can design providers that keep consumers from re-rendering by splitting state from actions and keeping the value stable.",
+      "react-patterns/component-apis/compound-components": "After this lesson you can build compound components whose parts share state through context.",
+      "react-patterns/component-apis/controlled-uncontrolled": "After this lesson you can build components that work controlled and uncontrolled and report every change through onChange.",
+      "react-patterns/render-performance/referential-equality": "After this lesson you can explain why objects and functions created during render defeat memo, and keep the identities that matter stable.",
+      "react-patterns/render-performance/memo-rules": "After this lesson you can decide by measuring whether memo pays off, use keys to keep state with its row, and explain what the React Compiler automates.",
+      "react-patterns/state-kinds/state-taxonomy": "After this lesson you can decide whether each piece of state is local, shared, URL or server state, and place it with its owner.",
+      "react-patterns/state-kinds/normalized-state": "After this lesson you can store entities in tables by id and change one entity in one place.",
+      "react-patterns/state-kinds/mini-store": "After this lesson you can build a store that changes only through dispatched events and keeps network and storage calls at the edges.",
+      "react-patterns/state-kinds/selectors": "After this lesson you can read a store through selectors with useSyncExternalStore without re-rendering for unrelated changes.",
+      "react-patterns/boundaries-suspense/error-boundaries": "After this lesson you can place error boundaries per region with a reset, and know which errors they cannot catch.",
+      "react-patterns/boundaries-suspense/suspense-loading": "After this lesson you can choose which parts of a screen wait together with Suspense and lazy loading.",
+      "react-patterns/server-state/query-cache": "After this lesson you can share server data through a query cache keyed by every parameter.",
+      "react-patterns/server-state/optimistic-updates": "After this lesson you can apply optimistic updates, keep what to restore, and roll back exactly what failed.",
+      "react-patterns/server-state/paginated-lists": "After this lesson you can load more pages with a cursor and merge them by id without duplicates.",
+      "react-patterns/react-19-server/actions-forms": "After this lesson you can explain React 19 form actions, useActionState and useFormStatus, and build their pending and error states on React 18.",
+      "react-patterns/react-19-server/server-components": "After this lesson you can decide what must be a client component, pass only serializable props across the boundary, and treat server functions as public endpoints."
+    }
+  },
+  "archive": {
+    "client-state": {
+      "reason": "Merged into React App Architecture (react-patterns). Its state-taxonomy, normalized-state, mini-store and selectors lessons were ported into react-patterns as the Client State module (with a real useSyncExternalStore item), and its query cache, invalidation, optimistic updates and pagination are taught there on real components in the Server State module. Not carried over: the middleware/thunks lesson and the memoized-selectors lesson (createSelector-style memoizers; react-patterns keeps selector equality and memo-rules instead) and the hand-built server cache internals (hash keys, stale-while-revalidate timing; react-state systems-view keeps swr-read).",
+      "replacedBy": ["react-patterns"]
+    }
+  },
+  "paths": "react-patterns now lists react-ts as a prerequisite (its typed twins retrieve react-ts ideas). No PATHS or CORE_PHASES change requested.",
+  "ideaRenames": {},
+  "lessonMoves": {},
+  "notes": "New lessons: react-state/effects-and-data/refs-and-focus, react-ts/typed-logic/typed-api-client, react-patterns/state-kinds/{state-taxonomy,normalized-state,mini-store,selectors} (new module state-kinds, placed after render-performance). react-state fetch-lifecycle title changed to 'Fetching: Status, Stale Responses and Races'. Drop the old goal text for react-state/effects-and-data/fetch-lifecycle and react-ts/typed-logic/typed-hooks-logic (replaced above): the current ones trigger re-teach warnings."
+}

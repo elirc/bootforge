@@ -1,0 +1,411 @@
+{
+  "course": "api-design",
+  "modules": {
+    "resource-modeling": [
+      {
+        "id": "api-design/resource-modeling/encode-ids-nest-once",
+        "idea": "Encode every id segment with encodeURIComponent and nest paths at most one level: a uniquely identified item gets its own top-level path.",
+        "why": "Clients hard-code published paths; an unencoded id changes the path's shape and a deep chain makes clients carry parent ids forever.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/resource-modeling/resource-paths"
+        ],
+        "exercises": [
+          "api-design/resource-modeling/resource-paths/item-path",
+          "api-design/resource-modeling/resource-paths/decide-nest-depth",
+          "api-design/resource-modeling/resource-paths/format-resource",
+          "api-design/resource-modeling/resource-paths/explain-resource-paths",
+          "api-design/resource-modeling/resource-paths/quiz-encode-id",
+          "api-design/resource-modeling/resource-paths/output-encoding",
+          "api-design/resource-modeling/resource-paths/decide-action-endpoint",
+          "api-design/resource-modeling/resource-paths/resource-of",
+          "api-design/resource-modeling/resource-paths/parse-resource",
+          "api-design/practice-lab/spot-the-bug/spot-raw-ids"
+        ],
+        "laterCourses": [],
+        "aliases": [
+          "api-design/resource-modeling/retrieve-resource-urls"
+        ],
+        "sig": "resource (url|path)|nested (route|resource)|nest (at most )?one level"
+      },
+      {
+        "id": "api-design/resource-modeling/route-matching-contract",
+        "idea": "Route matching is a contract: a parameter matches exactly one segment as a string, static routes rank before parameters, and a known path with the wrong method answers 405 with Allow.",
+        "why": "Ambiguous routes shadow each other, and a 404 for a wrong method hides what the client can do instead.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/resource-modeling/route-patterns"
+        ],
+        "exercises": [
+          "api-design/resource-modeling/route-patterns/param-names",
+          "api-design/resource-modeling/route-patterns/options-response",
+          "api-design/resource-modeling/route-patterns/output-matcher-core",
+          "api-design/resource-modeling/route-patterns/explain-route-contract",
+          "api-design/resource-modeling/route-patterns/quiz-param-segment",
+          "api-design/resource-modeling/route-patterns/match-pattern",
+          "api-design/resource-modeling/route-patterns/specificity",
+          "api-design/resource-modeling/route-patterns/sort-routes",
+          "api-design/resource-modeling/route-patterns/compile-route",
+          "api-design/resource-modeling/route-patterns/dispatch",
+          "api-design/practice-lab/worked-examples/worked-dispatch"
+        ],
+        "laterCourses": [],
+        "sig": "route (pattern|matching)|trailing slash|\\b405\\b"
+      },
+      {
+        "id": "api-design/resource-modeling/query-params-are-contracts",
+        "idea": "Query parameters are a public contract: documented names, types, defaults and maximums (limit <= 100), one spelling per list, and a 400 naming any unknown or invalid parameter.",
+        "why": "Unbounded limits are a denial-of-service door; silently ignored unknowns hide client typos.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/resource-modeling/query-contracts"
+        ],
+        "exercises": [
+          "api-design/resource-modeling/query-contracts/parse-enum-list",
+          "api-design/resource-modeling/query-contracts/decide-unknown-param",
+          "api-design/resource-modeling/query-contracts/review-list-query",
+          "api-design/resource-modeling/query-contracts/explain-query-contract",
+          "api-design/resource-modeling/query-contracts/quiz-list-conventions",
+          "api-design/resource-modeling/query-contracts/parse-list-param",
+          "api-design/resource-modeling/query-contracts/canonical-query",
+          "api-design/resource-modeling/query-contracts/check-query-contract"
+        ],
+        "laterCourses": [
+          "crud-lists/list-states/saved-views"
+        ],
+        "sig": "max(imum)? (limit|page size)|limit.{0,20}(cap|clamp|100)|unknown (query )?param"
+      }
+    ],
+    "pagination-filtering": [
+      {
+        "id": "api-design/pagination-filtering/list-response-contract",
+        "idea": "A list response carries data plus meta (the page size actually used, hasNext); a page past the end is a 200 with an empty page, and an expensive total is opt-in.",
+        "why": "Clients drive their pager from meta; a 404 or a silently clamped size makes them guess where the list ends.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/pagination-filtering/offset-pagination"
+        ],
+        "exercises": [
+          "api-design/pagination-filtering/offset-pagination/page-meta",
+          "api-design/pagination-filtering/offset-pagination/decide-empty-page",
+          "api-design/pagination-filtering/offset-pagination/offset-endpoint",
+          "api-design/pagination-filtering/offset-pagination/explain-list-contract",
+          "api-design/pagination-filtering/offset-pagination/decide-total-count",
+          "api-design/pagination-filtering/offset-pagination/list-endpoint",
+          "api-design/practice-lab/worked-examples/worked-list-endpoint"
+        ],
+        "laterCourses": [],
+        "aliases": [
+          "api-design/pagination-filtering/retrieve-offset-cost"
+        ],
+        "sig": "page past the end|hasNext|list (response|envelope)"
+      },
+      {
+        "id": "api-design/pagination-filtering/opaque-cursors",
+        "idea": "A cursor is an opaque, versioned token bound to the query it was made for; clients pass it back unchanged, and an unusable cursor is a 400 INVALID_CURSOR.",
+        "why": "Exposed cursor internals become a contract you cannot change, and a silent restart makes infinite-scroll clients loop.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/pagination-filtering/cursor-pagination"
+        ],
+        "exercises": [
+          "api-design/pagination-filtering/cursor-pagination/cursor-codec",
+          "api-design/pagination-filtering/cursor-pagination/quiz-opaque",
+          "api-design/pagination-filtering/cursor-pagination/cursor-for-query",
+          "api-design/pagination-filtering/cursor-pagination/explain-opaque-cursor",
+          "api-design/pagination-filtering/cursor-pagination/output-cursor-roundtrip",
+          "api-design/pagination-filtering/cursor-pagination/next-link",
+          "api-design/practice-lab/spot-the-bug/spot-cursor-crash"
+        ],
+        "laterCourses": [
+          "crud-lists/selection/all-matching"
+        ],
+        "sig": "opaque cursor|encode\\w* (the )?cursor|cursor token|INVALID_CURSOR"
+      },
+      {
+        "id": "api-design/pagination-filtering/stable-sort-tiebreaker",
+        "idea": "Every sort ends with the unique id as a tie-breaker, and an unknown sort field is a 400 naming it, so pages never repeat or skip rows.",
+        "why": "Duplicated rows across pages are reported as data loss.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/pagination-filtering/sorting-filtering"
+        ],
+        "exercises": [
+          "api-design/pagination-filtering/sorting-filtering/normalize-sort",
+          "api-design/pagination-filtering/sorting-filtering/quiz-sort-grammar",
+          "api-design/pagination-filtering/sorting-filtering/review-list-endpoint",
+          "api-design/pagination-filtering/sorting-filtering/explain-sort-tiebreaker",
+          "api-design/pagination-filtering/sorting-filtering/parse-sort-param",
+          "api-design/pagination-filtering/cursor-pagination/quiz-total-order",
+          "api-design/practice-lab/spot-the-bug/spot-keyset-tie"
+        ],
+        "laterCourses": [],
+        "sig": "tie.?break|stable (sort|order)"
+      }
+    ],
+    "validation-contracts": [
+      {
+        "id": "api-design/validation-contracts/one-schema-per-payload",
+        "idea": "Describe each payload with one declarative schema and derive the PATCH schema from the create schema: same properties, nothing required, no defaults.",
+        "why": "A hand-written PATCH schema drifts, and a default applied on PATCH overwrites data the client never sent.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/validation-contracts/schema-validation"
+        ],
+        "exercises": [
+          "api-design/validation-contracts/schema-validation/derive-patch-schema",
+          "api-design/validation-contracts/schema-validation/decide-400-or-422",
+          "api-design/validation-contracts/schema-validation/explain-one-schema",
+          "api-design/validation-contracts/openapi-types/retrieve-what-to-send",
+          "api-design/validation-contracts/coercion-dto/patch-resource"
+        ],
+        "laterCourses": [
+          "forms-ux/validation/schemas"
+        ],
+        "sig": "PATCH schema|one schema per|derive\\w* (the )?(patch|update) schema"
+      },
+      {
+        "id": "api-design/validation-contracts/all-errors-with-paths",
+        "idea": "Validation returns every field error at once, each with a path to the exact value (items[2].qty) and a code, so clients can place messages.",
+        "why": "One-error-at-a-time APIs make forms a guessing game, and a bare field name cannot point at one line item of five.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/validation-contracts/schema-validation"
+        ],
+        "exercises": [
+          "api-design/validation-contracts/schema-validation/format-error-path",
+          "api-design/validation-contracts/schema-validation/quiz-error-arrays",
+          "api-design/validation-contracts/coercion-dto/coerce-query",
+          "api-design/validation-contracts/coercion-dto/from-dto",
+          "api-design/error-contracts/error-envelopes/validation-error-body"
+        ],
+        "laterCourses": [
+          "forms-ux/async-validation/server-errors"
+        ],
+        "sig": "error path|items\\[\\d\\]\\.|field errors? (with|and) (a )?path"
+      },
+      {
+        "id": "api-design/validation-contracts/types-from-the-contract",
+        "idea": "Derive TypeScript types from the OpenAPI schema (required vs ?, nullable as T | null, enum as a literal union, readOnly only in the response type) and type requests through one operations map.",
+        "why": "Types that follow the document turn a 422 in production into a compile error in every call that no longer fits.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/validation-contracts/openapi-types"
+        ],
+        "exercises": [
+          "api-design/validation-contracts/openapi-types/task-types",
+          "api-design/validation-contracts/openapi-types/compile-missing-title",
+          "api-design/validation-contracts/openapi-types/typed-request",
+          "api-design/validation-contracts/openapi-types/explain-contract-types",
+          "api-design/validation-contracts/openapi-types/compile-unknown-priority",
+          "api-design/validation-contracts/openapi-types/compile-readonly-id",
+          "api-design/validation-contracts/openapi-types/quiz-generate-or-handwrite"
+        ],
+        "laterCourses": [],
+        "sig": "openapi-typescript|contract-first|types? (from|generated from) (the )?(OpenAPI|contract)"
+      },
+      {
+        "id": "api-design/validation-contracts/coerce-deliberately",
+        "idea": "Coerce query strings by their declared type (\"10\" to 10, only true/1/false/0 to booleans) and map inbound bodies through an allowlist that rejects unknown fields.",
+        "why": "Mass assignment and type confusion come from passing parsed bodies straight through.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/validation-contracts/coercion-dto"
+        ],
+        "exercises": [
+          "api-design/validation-contracts/coercion-dto/coerce-query",
+          "api-design/validation-contracts/coercion-dto/from-dto",
+          "api-design/validation-contracts/coercion-dto/output-coercion-traps",
+          "api-design/validation-contracts/coercion-dto/explain-coerce-dto",
+          "api-design/validation-contracts/coercion-dto/decide-unknown-inbound",
+          "api-design/validation-contracts/coercion-dto/coerce-number",
+          "api-design/validation-contracts/coercion-dto/coerce-boolean",
+          "api-design/validation-contracts/coercion-dto/coerce-value",
+          "api-design/validation-contracts/coercion-dto/patch-resource",
+          "api-design/practice-lab/spot-the-bug/spot-mass-assignment"
+        ],
+        "laterCourses": [
+          "crud-updates/field-control/field-masks"
+        ],
+        "sig": "coerc|mass.assignment|strip unknown"
+      }
+    ],
+    "error-contracts": [
+      {
+        "id": "api-design/error-contracts/house-status-conventions",
+        "idea": "Decide the ambiguous statuses once, as house conventions: 400 unreadable vs 422 invalid, 409 state conflict vs 412 stale If-Match (428 when missing), 404 for missing-or-not-yours.",
+        "why": "The CRUD material contradicted itself on these (D-12); one written table lets clients branch on the status the same way everywhere.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "api-design/error-contracts/choosing-status-codes"
+        ],
+        "exercises": [
+          "api-design/error-contracts/choosing-status-codes/status-for-outcome",
+          "api-design/error-contracts/choosing-status-codes/match-house-statuses",
+          "api-design/error-contracts/choosing-status-codes/review-house-statuses",
+          "api-design/error-contracts/choosing-status-codes/explain-house-statuses",
+          "api-design/error-contracts/choosing-status-codes/decide-409-or-412",
+          "api-design/error-contracts/choosing-status-codes/decide-not-yours",
+          "api-design/error-contracts/choosing-status-codes/quiz-conflict",
+          "api-design/validation-contracts/schema-validation/decide-400-or-422"
+        ],
+        "laterCourses": [
+          "crud-updates"
+        ],
+        "aliases": [
+          "api-design/error-contracts/retrieve-status-choice"
+        ],
+        "sig": "\\b400\\b.{0,30}\\b422\\b|\\b422\\b.{0,30}\\b400\\b|\\b409\\b.{0,30}\\b412\\b|\\b412\\b.{0,30}\\b409\\b|house conventions?"
+      },
+      {
+        "id": "api-design/error-contracts/domain-to-envelope",
+        "idea": "Map domain errors to the envelope in one place, with stable machine codes that evolve additively: a new failure gets a new code, and an old code never changes meaning.",
+        "why": "Clients code against error codes, not messages; renaming or reusing a code breaks every client's switch.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/error-contracts/error-envelopes"
+        ],
+        "exercises": [
+          "api-design/error-contracts/error-envelopes/map-domain-error",
+          "api-design/error-contracts/error-envelopes/quiz-stable-codes",
+          "api-design/error-contracts/error-envelopes/decide-new-error-code",
+          "api-design/error-contracts/error-envelopes/explain-error-codes",
+          "api-design/error-contracts/error-envelopes/validation-error-body",
+          "api-design/practice-lab/parsons/parsons-map-domain-error"
+        ],
+        "laterCourses": [],
+        "sig": "error code|machine.readable code|code catalog"
+      },
+      {
+        "id": "api-design/error-contracts/never-leak-internals",
+        "idea": "Error responses never carry stack traces, SQL or internal hostnames; an unexpected error is a generic 500 with the request id, and the detail goes to the logs.",
+        "why": "Leaked stack traces and SQL errors are a security finding and confuse users.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/error-contracts/error-envelopes"
+        ],
+        "exercises": [
+          "api-design/error-contracts/error-envelopes/map-domain-error",
+          "api-design/error-contracts/error-envelopes/quiz-500-leak",
+          "api-design/error-contracts/error-envelopes/explain-error-codes",
+          "api-design/practice-lab/spot-the-bug/spot-500-leak"
+        ],
+        "laterCourses": [
+          "express-api/handlers/error-responses"
+        ],
+        "sig": "stack trace|leak\\w* (the )?(stack|sql|internal)|request id"
+      }
+    ],
+    "evolution-robustness": [
+      {
+        "id": "api-design/evolution-robustness/evolve-additively",
+        "idea": "Evolve an API additively (new optional fields, new endpoints, new enum values only); renames, removals and type changes need a deprecation window serving both shapes, or a new version.",
+        "why": "Breaking changes break mobile clients you cannot update.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/evolution-robustness/versioning-migration"
+        ],
+        "exercises": [
+          "api-design/evolution-robustness/versioning-migration/alias-field",
+          "api-design/evolution-robustness/versioning-migration/review-breaking-change",
+          "api-design/evolution-robustness/versioning-migration/quiz-nonbreaking",
+          "api-design/evolution-robustness/versioning-migration/explain-evolve-additively",
+          "api-design/evolution-robustness/versioning-migration/quiz-breaking",
+          "api-design/evolution-robustness/versioning-migration/quiz-version-placement",
+          "api-design/evolution-robustness/versioning-migration/migrate-v2-v1",
+          "api-design/evolution-robustness/systems-view/translate-v1-at-gateway"
+        ],
+        "laterCourses": [
+          "architecture-decisions/edges/gateway-versioning"
+        ],
+        "sig": "breaking change|deprecat|versioning|additive"
+      },
+      {
+        "id": "api-design/evolution-robustness/versioned-payloads",
+        "idea": "Stored payloads carry a schemaVersion and upgrade through a chain of pure steps that keep unknown fields and refuse versions newer than the code knows.",
+        "why": "Guessing at an unknown version corrupts data, and a step that rebuilds the object drops every field it did not list.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/evolution-robustness/versioning-migration"
+        ],
+        "exercises": [
+          "api-design/evolution-robustness/versioning-migration/migrate-settings",
+          "api-design/evolution-robustness/versioning-migration/output-migration-spread",
+          "api-design/evolution-robustness/versioning-migration/migrate-v1-v2",
+          "api-design/evolution-robustness/versioning-migration/add-defaults",
+          "api-design/evolution-robustness/versioning-migration/detect-version",
+          "api-design/evolution-robustness/versioning-migration/migrate-to-latest",
+          "api-design/practice-lab/worked-examples/worked-migration-chain",
+          "api-design/practice-lab/spot-the-bug/spot-migration-drops"
+        ],
+        "laterCourses": [],
+        "sig": "schemaVersion|migration chain|payload migration"
+      },
+      {
+        "id": "api-design/evolution-robustness/precondition-contract",
+        "idea": "Write the edge cases into the contract: the same key and body replays, the same key with a different body is 422, an in-flight key is 409, a stale If-Match is 412 and a missing one 428.",
+        "why": "The happy path of keys and ETags is easy; clients can only retry safely when the edge cases are stated.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/evolution-robustness/idempotency-etags"
+        ],
+        "exercises": [
+          "api-design/evolution-robustness/idempotency-etags/check-idempotency",
+          "api-design/evolution-robustness/idempotency-etags/match-precondition-cases",
+          "api-design/evolution-robustness/idempotency-etags/conditional-update",
+          "api-design/evolution-robustness/idempotency-etags/explain-precondition-contract",
+          "api-design/evolution-robustness/idempotency-etags/quiz-if-match",
+          "api-design/evolution-robustness/idempotency-etags/output-idempotent-replay",
+          "api-design/practice-lab/worked-examples/worked-idempotency-check",
+          "api-design/practice-lab/spot-the-bug/spot-if-match-missing"
+        ],
+        "laterCourses": [],
+        "aliases": [
+          "api-design/evolution-robustness/retrieve-preconditions"
+        ],
+        "sig": "IDEMPOTENCY_KEY_REUSED|\\b428\\b|key reused"
+      },
+      {
+        "id": "api-design/evolution-robustness/rate-limit-contract",
+        "idea": "Limit per API key and answer 429 with Retry-After rounded up, sending limit and remaining headers on every response; a token bucket with time injected decides when.",
+        "why": "Clients need Retry-After to back off correctly; an early retry is refused again.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "api-design/evolution-robustness/rate-limiting"
+        ],
+        "exercises": [
+          "api-design/evolution-robustness/rate-limiting/retry-after-ms",
+          "api-design/evolution-robustness/rate-limiting/decide-429-or-503",
+          "api-design/evolution-robustness/rate-limiting/rate-headers",
+          "api-design/evolution-robustness/rate-limiting/explain-rate-contract",
+          "api-design/evolution-robustness/rate-limiting/quiz-bucket-vs-window",
+          "api-design/evolution-robustness/rate-limiting/output-refill-math",
+          "api-design/evolution-robustness/rate-limiting/bucket-step",
+          "api-design/evolution-robustness/rate-limiting/run-bucket",
+          "api-design/practice-lab/worked-examples/worked-bucket-timeline"
+        ],
+        "laterCourses": [
+          "api-integrations/limits-pagination/rate-limits"
+        ],
+        "sig": "Retry-After|token bucket|\\b429\\b"
+      }
+    ]
+  }
+}

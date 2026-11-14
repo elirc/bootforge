@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { api, errMsg, type ActivityStats, type Achievement } from '../api';
+import { api, errMsg, type ActivityStats, type Achievement, type Calibration, type CourseGrowth } from '../api';
 import { METHODS } from '../../../shared/tracks';
 import { Icon, MethodIcon } from '../icons';
 import './stats.css';
@@ -122,9 +122,44 @@ function useLoad<T>(load: () => Promise<T>): { data: T | null; error: string; re
   return { data, error, retry: () => setAttempt((n) => n + 1) };
 }
 
+/** "You can now: …": course outcomes reached (every core lesson mastered), and the courses on their way there. */
+function Growth({ growth }: { growth: CourseGrowth[] }) {
+  const reached = growth.filter((course) => course.reached && course.outcomes.length);
+  const going = growth.filter((course) => !course.reached && course.lessons > 0).sort((a, b) => b.mastered / b.lessons - a.mastered / a.lessons || a.order - b.order);
+  if (!reached.length && !going.length) return null;
+  return <section className="learning-section" aria-labelledby="growth-title">
+    <h2 id="growth-title">What you can do now</h2>
+    {reached.length ? <ul className="growth-list">
+      {reached.map((course) => <li key={course.courseId} className="surface-card growth-card reached">
+        <span className="eyebrow">{course.title}</span>
+        <ul className="growth-outcomes">{course.outcomes.map((outcome) => <li key={outcome}><span aria-hidden="true">✓ </span>{outcome}</li>)}</ul>
+      </li>)}
+    </ul> : <p className="muted">A course's outcomes count as reached once every core lesson in it is mastered: each core exercise passed without hints or a revealed answer at least once.</p>}
+    {going.length > 0 && <ul className="growth-list">
+      {going.map((course) => <li key={course.courseId} className="surface-card growth-card">
+        <Link to={`/course/${course.courseId}`} className="eyebrow">{course.title}</Link>
+        <span className="xpbar wide" role="img" aria-label={`${course.mastered} of ${course.lessons} lessons mastered`}><span className="xpfill" style={{ width: `${pct(course.mastered, course.lessons)}%` }} /></span>
+        <span className="small">{course.mastered} of {course.lessons} lessons mastered{course.complete > course.mastered ? <span className="muted"> · {course.complete} complete{course.toRedo ? ` (${course.toRedo} to redo)` : ''}</span> : null}</span>
+        {course.outcomes.length > 0 && <details className="growth-next"><summary className="small">On the way to</summary>
+          <ul className="growth-outcomes muted small">{course.outcomes.map((outcome) => <li key={outcome}>{outcome}</li>)}</ul></details>}
+      </li>)}
+    </ul>}
+  </section>;
+}
+
+/** How often "Sure" was right, and how often "Not sure" was right anyway. */
+function CalibrationTile({ calibration }: { calibration: Calibration }) {
+  const { sure, unsure, surprises } = calibration;
+  if (sure.total + unsure.total === 0) return <div className="surface-card calibration-card"><strong>Calibration</strong>
+    <span className="muted small">Tap Sure or Not sure before you submit, and this shows how well your confidence matches your results.</span></div>;
+  return <div className="surface-card calibration-card">
+    <strong>{sure.total ? `${pct(sure.passed, sure.total)}%` : '–'}</strong><span>right when you were sure</span>
+    <span className="muted small">{unsure.total ? `${pct(unsure.passed, unsure.total)}% right when not sure · ` : ''}{surprises} confident {surprises === 1 ? 'miss' : 'misses'} in 30 days</span>
+  </div>;
+}
+
 export function OverviewSection() {
   const { data, error, retry } = useLoad(api.activity);
-  const [showAllCourses, setShowAllCourses] = useState(false);
 
   if (error) return <p className="error" role="alert">Unable to load your stats: {error} <button className="btn secondary" onClick={retry}>Try again</button></p>;
   if (!data) return <p className="muted" role="status">Loading your stats…</p>;
@@ -136,7 +171,7 @@ export function OverviewSection() {
         <span className="first-solve-icon" aria-hidden="true"><Icon name="practice" size={28} /></span>
         <div>
           <h2>Solve your first exercise</h2>
-          <p className="muted">Your level, streak, activity and course progress show up here once you pass an exercise. A lesson's core set takes about ten minutes.</p>
+          <p className="muted">Your level, streak, activity and course progress show up here once you pass an exercise. A lesson's core set takes about 15 to 25 minutes.</p>
           <div className="review-actions">
             <Link className="btn primary inline-button" to="/">Go to Today</Link>
             <Link className="btn secondary inline-button" to="/courses">Browse the path</Link>
@@ -146,8 +181,8 @@ export function OverviewSection() {
     </div>;
   }
 
-  const started = data.courses.filter((course) => course.solved > 0);
-  const shownCourses = showAllCourses ? data.courses : started;
+  // Only courses with lesson progress: a review or a drill in a course the learner never opened does not list it.
+  const shownCourses = data.courses.filter((course) => (course.lessonsStudied ?? (course.solved > 0 ? 1 : 0)) > 0);
   const levelPct = Math.min(100, pct(t.totalXp, t.nextLevelXp));
 
   return <div className="stats-page">
@@ -157,8 +192,11 @@ export function OverviewSection() {
         <span className="muted small">Next level at {t.nextLevelXp.toLocaleString()} XP</span></div>
       <div className="surface-card"><strong>{t.streak}d</strong><span>Current streak</span><span className="muted small">Best: {t.bestStreak} {t.bestStreak === 1 ? 'day' : 'days'}</span></div>
       <div className="surface-card"><strong>{t.solved.toLocaleString()}</strong><span>Exercises completed</span><span className="muted small">{t.independent.toLocaleString()} without help</span></div>
-      <div className="surface-card"><strong>{t.activeDays}</strong><span>Active days</span><span className="muted small">{t.submissions.toLocaleString()} submissions</span></div>
+      {data.calibration ? <CalibrationTile calibration={data.calibration} />
+        : <div className="surface-card"><strong>{t.activeDays}</strong><span>Active days</span><span className="muted small">{t.submissions.toLocaleString()} submissions</span></div>}
     </div>
+
+    {data.growth && <Growth growth={data.growth} />}
 
     <section className="learning-section" aria-labelledby="activity-title">
       <h2 id="activity-title">Activity</h2>
@@ -183,10 +221,7 @@ export function OverviewSection() {
             </li>;
           })}
         </ul>
-        {started.length < data.courses.length && <button type="button" className="link-button course-progress-toggle" aria-controls="stats-course-list"
-          aria-expanded={showAllCourses} onClick={() => setShowAllCourses((v) => !v)}>
-          {showAllCourses ? `Show only the ${started.length} started ${started.length === 1 ? 'course' : 'courses'}` : `Show all ${data.courses.length} courses`}
-        </button>}
+        {!shownCourses.length && <p className="muted small">Courses appear here once you work in one of their lessons.</p>}
       </div>
       <div className="surface-card">
         <h2>How you solved</h2>
@@ -209,11 +244,18 @@ export function OverviewSection() {
 }
 
 export function AchievementGrid({ achievements }: { achievements: Achievement[] }) {
-  return <>{CATEGORIES.map((category) => {
-    const items = achievements.filter((badge) => badge.category === category.id);
+  // Skill milestones (one per course you work in) and legacy volume badges get their own groups.
+  const groups = [
+    { id: 'skills', title: 'Skill milestones', note: 'Course outcomes you have shown: every core lesson mastered, and one exercise re-coded from memory 30 days after you learned it.', items: achievements.filter((badge) => badge.courseId && !badge.legacy) },
+    ...CATEGORIES.map((category) => ({ id: category.id, title: category.title, note: '', items: achievements.filter((badge) => badge.category === category.id && !badge.courseId && !badge.legacy) })),
+    { id: 'legacy', title: 'Legacy', note: 'Badges for exercise and XP counts from before skill milestones. You keep the ones you earned; they are no longer awarded.', items: achievements.filter((badge) => badge.legacy) },
+  ];
+  return <>{groups.map((category) => {
+    const items = category.items;
     if (!items.length) return null;
-    return <div key={category.id} className="badge-category">
+    return <div key={category.id} className={`badge-category${category.id === 'legacy' ? ' legacy' : ''}`}>
       <h3>{category.title}</h3>
+      {category.note && <p className="muted small">{category.note}</p>}
       <ul className="badge-grid">
         {items.map((badge) => <li key={badge.id} className={`badge-card${badge.earned ? ' earned' : ''}`}
           aria-label={`${badge.title}: ${badge.earned ? 'earned' : `locked, ${badge.progress} of ${badge.goal}`}. ${badge.description}`}>
@@ -241,9 +283,10 @@ export function AchievementsSection() {
   const { data, error, retry } = useLoad(api.achievements);
   if (error) return <p className="error" role="alert">Unable to load achievements: {error} <button className="btn secondary" onClick={retry}>Try again</button></p>;
   if (!data) return <p className="muted" role="status">Loading achievements…</p>;
-  const earned = data.filter((badge) => badge.earned).length;
+  const current = data.filter((badge) => !badge.legacy);
+  const earned = current.filter((badge) => badge.earned).length;
   return <div className="stats-page">
-    <p className="muted"><strong className="badge-count">{earned} of {data.length}</strong> earned. Assisted completions count toward totals; badges marked “independent solves only” need work done without hints or revealed answers. Tested-out lessons do not count.</p>
+    <p className="muted"><strong className="badge-count">{earned} of {current.length}</strong> earned. Badges stand for skills: mastered lessons, code re-written from memory, reviews kept up. Tested-out lessons count as mastered.</p>
     <AchievementGrid achievements={data} />
   </div>;
 }

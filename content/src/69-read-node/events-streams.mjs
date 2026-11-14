@@ -1,5 +1,6 @@
-import { lesson, module_, quiz, matchEx, stepsEx, outputEx, code } from '../_lib.mjs';
-import { spotFix, fixEx, tracedOut, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { lesson, module_, quiz, matchEx, stepsEx, outputEx, retrieve, code } from '../_lib.mjs';
+import { huntTest, spotFix, fixEx, tracedOut, traceViz, annotateViz, fence, has, t } from '../_reading.mjs';
+import { EXPLAIN_BACKS } from './explain-backs.mjs';
 
 const C = 'read-node';
 const M = 'events-streams';
@@ -42,6 +43,8 @@ const RUNNER = code`
 
 const emittersMd = `
 ## Event emitters are synchronous function calls in disguise
+
+> **Recap** from [Events](/lesson/node-core/runtime/events): \`emit()\` runs every listener synchronously, in order, before it returns. This lesson reads emitter code with that rule and hunts for the events it loses or leaks.
 
 A lot of Node code (HTTP servers, streams, sockets, job runners) is built on \`EventEmitter\`. The single most useful fact for reading it: **\`emit()\` calls every listener immediately, synchronously, in the order they were added, and only then returns.** There is no queue and no "later". Reading \`this.emit('done', x)\` as "call each \`done\` listener with \`x\` right now" makes emitter code as easy to trace as plain function calls.
 
@@ -89,7 +92,7 @@ Because \`emit\` is synchronous, \`run() returned\` prints **last**, after every
 `;
 
 const emitters = lesson('emitters', 'Reading EventEmitter Code', emittersMd, [
-  await tracedOut({
+  retrieve('node-core/runtime/emitter-sync-order', await tracedOut({
     slug: 'trace-emit-order', title: 'Listener order and once', difficulty: 2, skills: ['code-reading', 'event-driven'],
     prompt: 'An order service notifies listeners. Predict the full output, including the line printed after the emits.',
     code: code`
@@ -116,7 +119,7 @@ const emitters = lesson('emitters', 'Reading EventEmitter Code', emittersMd, [
     trace: { title: 'emits in order', probes: { 15: ['log'], 16: ['log'], 17: ['log'] } },
     hints: ['`prependListener` puts its listener first. `once` runs a single time.', 'The nested `emit("restock")` runs its listeners right away, inside the `stock` listener.'],
     explanation: 'Listeners run in registration order, except that `prependListener` goes first: audit, email, welcome-discount (once), stock. The nested `emit("restock")` runs **inside** the stock listener, so `restock pen` comes right after `stock o1`. The second emit skips the removed `once` listener. Everything is synchronous, so `after emits` is last. Three `placed` listeners remain.',
-  }),
+  })),
   await spotFix({
     slug: 'spot-emit-in-constructor', title: 'The "ready" event never arrives', skills: ['code-reading', 'debugging', 'event-driven'],
     prompt: 'The cache client should announce `ready` after it loads its seed data, but the app\'s ready handler never runs and the server never starts listening. Nothing throws. Click the line that causes it.',
@@ -164,6 +167,59 @@ const emitters = lesson('emitters', 'Reading EventEmitter Code', emittersMd, [
     hints: ['When does the `ready` listener get attached, relative to the `emit`?', '`emit` calls the listeners that exist **right now**.'],
     explanation: 'The constructor emits `ready` synchronously, before `new CacheClient(...)` has even returned, so `startServer` has no chance to attach its listener: the event goes to zero listeners and is lost silently. Deferring the emit (`queueMicrotask` or `process.nextTick`) lets the caller subscribe first. Many Node APIs (for example `server.listen`) defer their events for exactly this reason.',
   }),
+  fixEx({
+    slug: 'fix-ready-event', title: 'Fix: announce ready after callers can subscribe', difficulty: 2, tier: 'core', skills: ['code-reading', 'debugging', 'event-driven'],
+    prompt: 'This is the cache client from "The \\"ready\\" event never arrives", exported as `CacheClient`. Fix it so a listener attached right after `new CacheClient(seed)` receives `ready` with the number of keys, exactly once. `get(key)` must keep working straight away (it returns `null` for a missing key).',
+    buggy: code`
+      import { EventEmitter } from 'node:events';
+
+      export class CacheClient extends EventEmitter {
+        constructor(seed) {
+          super();
+          this.store = new Map(Object.entries(seed));
+          this.emit('ready', this.store.size);
+        }
+        get(key) {
+          return this.store.get(key) ?? null;
+        }
+      }
+    `,
+    fixed: code`
+      import { EventEmitter } from 'node:events';
+
+      export class CacheClient extends EventEmitter {
+        constructor(seed) {
+          super();
+          this.store = new Map(Object.entries(seed));
+          queueMicrotask(() => this.emit('ready', this.store.size));
+        }
+        get(key) {
+          return this.store.get(key) ?? null;
+        }
+      }
+    `,
+    tests: [
+      t('a listener attached after construction hears ready', has('CacheClient') + `
+        const calls = [];
+        const cache = new mod.CacheClient({ a: 1, b: 2 });
+        cache.on('ready', (n) => calls.push(n));
+        await new Promise((r) => setTimeout(r, 5));
+        assert.deepStrictEqual(calls, [2]);`),
+      t('get works before ready', `
+        const cache = new mod.CacheClient({ greeting: 'hello' });
+        assert.equal(cache.get('greeting'), 'hello');
+        assert.equal(cache.get('nope'), null);`),
+      t('ready fires once, even with two listeners', `
+        let n = 0;
+        const cache = new mod.CacheClient({});
+        cache.on('ready', () => n++);
+        cache.on('ready', () => n++);
+        await new Promise((r) => setTimeout(r, 5));
+        assert.equal(n, 2);`),
+    ],
+    hints: ['`emit` calls the listeners that exist right now. When does the caller attach one?', 'Defer the emit until the current synchronous code (the caller\'s `.on(...)`) has run.'],
+    explanation: 'Deferring the emit with `queueMicrotask` (or `process.nextTick`) gives the caller\'s synchronous code, including its `.on("ready")`, time to run before the event fires. The tests wait a few milliseconds and then count calls, so both "never fires" and "fires twice" fail.',
+  }),
   await spotFix({
     slug: 'spot-listener-per-request', title: 'MaxListenersExceededWarning', skills: ['code-reading', 'debugging', 'event-driven'],
     prompt: 'After a few hundred requests the process logs `MaxListenersExceededWarning: Possible EventEmitter memory leak detected`, and memory keeps growing. After 3 requests, `config.listenerCount("change")` should be 1, but it is 4. Click the line that causes it.',
@@ -210,7 +266,7 @@ const emitters = lesson('emitters', 'Reading EventEmitter Code', emittersMd, [
       uploads.emit('error', new Error('disk full'));
       console.log('still running');
     `),
-    options: ['It prints `50%`, then throws `disk full` at line 5; `still running` is never printed', 'It prints `50%` and `still running`; the error is ignored', 'It prints `50%`, logs a warning, then `still running`', 'It throws immediately, before printing anything'],
+    options: ['It prints `50%`, then crashes with `disk full`', 'It prints `50%` and `still running`; the error is ignored', 'It prints `50%`, logs a warning, then `still running`', 'It throws at once, before it prints anything at all'],
     answer: 0,
     hints: ['`error` is special in EventEmitter.'],
     explanation: 'Emitting `\'error\'` with no `\'error\'` listener makes `emit` **throw** the error. With nothing catching it, the process crashes, so `still running` never prints. Whenever you read code that creates an emitter (or a stream, which is one), look for the `error` handler.',
@@ -227,6 +283,7 @@ const emitters = lesson('emitters', 'Reading EventEmitter Code', emittersMd, [
     ],
     explanation: 'With these five facts you can trace almost any emitter-based Node code by hand.',
   }),
+  EXPLAIN_BACKS['events-streams/emitters'],
 ]);
 
 // ---------------------------------------------------------------- lesson: streams
@@ -251,6 +308,8 @@ const SPLIT = code`
 
 const streamsMd = `
 ## Streams: data arrives in chunks you don't control
+
+> **Recap** from [Streams concepts](/lesson/node-core/node-patterns/streams-concepts): streams move data in chunks with backpressure, and \`pipeline()\` connects stages so an error in one closes them all. This lesson reads stream code for the two places it usually breaks: chunk boundaries and error propagation.
 
 A stream delivers data in **chunks**, and chunk boundaries fall wherever the OS, the network or the file system put them: mid-line, mid-word, even mid-character for multi-byte text. Code that treats each chunk as a complete record works in tests with small inputs, and fails in production. When you read stream-processing code, ask:
 
@@ -338,7 +397,7 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
     hints: ['What happens to a line that is split across two chunks?', 'The splitter needs to carry the unfinished part of each chunk into the next one, and flush what is left at the end.'],
     explanation: 'Each chunk is split on its own, so a record that straddles a chunk boundary becomes two broken records (`"2,Gr"` and `"ace"`; `Number("ace")` is NaN, which JSON prints as `null`). The faulty line is the per-chunk `split` (line 5). The fix replaces it with the remainder pattern, which carries the last, possibly incomplete, piece into the next chunk, and adds a flush after the loop.',
   }),
-  await tracedOut({
+  retrieve('node-core/node-patterns/stream-pipeline', await tracedOut({
     slug: 'trace-transform-pipeline', title: 'An object-mode pipeline', difficulty: 2, skills: ['code-reading', 'streams'],
     prompt: 'This pipeline parses, filters and totals orders. Predict the output.',
     code: code`
@@ -377,9 +436,9 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
     trace: { title: 'three stages', probes: { 8: ['line'], 15: ['order.id', 'order.status'], 24: ['order.id', 'total'], 31: ['total'] } },
     hints: ['A transform can emit zero or one output per input: `done(null, x)` emits `x`, `push` emits, and `done()` alone emits nothing.', '`await pipeline(...)` resolves after the writable has finished.'],
     explanation: '`parse` turns each line into an object, `paidOnly` pushes only paid orders, and `sum` adds them up: `add a 500`, `add c 1200`, then `total 1700` after the pipeline resolves. Reading a stream pipeline is reading a list of stages: for each one, how many outputs per input?',
-  }),
+  })),
   fixEx({
-    slug: 'fix-line-splitter', title: 'Fix: a chunk-safe CSV reader', difficulty: 3, skills: ['code-reading', 'debugging', 'streams'],
+    slug: 'fix-line-splitter', title: 'Fix: a chunk-safe CSV reader', difficulty: 3, tier: 'core', skills: ['code-reading', 'debugging', 'streams'],
     prompt: 'Write the import\'s splitter properly. `splitLines(chunks)` is an **async generator** that receives an async (or sync) iterable of string chunks and yields complete lines:\n\n- lines may be split across any number of chunks (even one character per chunk);\n- both `\\n` and `\\r\\n` line endings are supported (the `\\r` is removed, even when `\\r` and `\\n` arrive in different chunks);\n- the last line is yielded even without a trailing newline, but an empty final line is not;\n- empty lines in the middle are yielded as `""`.\n\nThe current version splits each chunk on its own.',
     buggy: code`
       export async function* splitLines(chunks) {
@@ -403,17 +462,64 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
       t('lines across chunk boundaries', has('splitLines') + `const out = []; for await (const l of mod.splitLines(['id,na', 'me\\n1,A', 'da\\n2,Grace'])) out.push(l); assert.deepStrictEqual(out, ['id,name', '1,Ada', '2,Grace']);`),
       t('one character per chunk', `const text = 'ab\\ncd\\n\\nef'; const out = []; for await (const l of mod.splitLines([...text])) out.push(l); assert.deepStrictEqual(out, ['ab', 'cd', '', 'ef']);`),
       t('CRLF, including \\\\r and \\\\n in different chunks', `const out = []; for await (const l of mod.splitLines(['a\\r', '\\nb\\r\\n', 'c\\r\\n'])) out.push(l); assert.deepStrictEqual(out, ['a', 'b', 'c']);`),
-      t('no empty final line', `const out = []; for await (const l of mod.splitLines(['x\\ny\\n'])) out.push(l); assert.deepStrictEqual(out, ['x', 'y']);`),
+      t('a final line that ends in \\\\r without \\\\n is trimmed too', `const out = []; for await (const l of mod.splitLines(['x\\r\\ny\\r'])) out.push(l); assert.deepStrictEqual(out, ['x', 'y']);`),
+      t('no empty final line',`const out = []; for await (const l of mod.splitLines(['x\\ny\\n'])) out.push(l); assert.deepStrictEqual(out, ['x', 'y']);`),
       t('works with an async source', `async function* src() { yield 'p'; yield 'q\\nr'; } const out = []; for await (const l of mod.splitLines(src())) out.push(l); assert.deepStrictEqual(out, ['pq', 'r']);`),
     ],
     hints: ['Keep the unfinished tail of each chunk in a variable, and prepend it to the next chunk.', 'Only lines that end in a `\\n` are complete. `split` gives you those, plus the tail as the last element.', 'Strip a trailing `\\r` only when a line is complete (it might be followed by a `\\n` in the next chunk). After the loop, yield the tail if it is non-empty.'],
     explanation: 'The remainder pattern (prepend `rest`, split, pop the tail, yield the rest) is the core of every line-oriented stream reader: CSV imports, log tailers, NDJSON parsers. Stripping `\\r` only on complete lines handles a CRLF split across chunks. The final flush handles files without a trailing newline.',
   }),
+  await huntTest(null, {
+    base: code`
+      async function* splitLines(chunks) {
+        let rest = '';
+        for await (const chunk of chunks) {
+          const parts = (rest + chunk).split('\\n');
+          rest = parts.pop();
+          for (const line of parts) yield line.endsWith('\\r') ? line.slice(0, -1) : line;
+        }
+        if (rest) yield rest.endsWith('\\r') ? rest.slice(0, -1) : rest;
+      }
+    `,
+    lang: 'js', slug: 'test-line-splitter', title: 'Write the tests: a chunk-safe splitter', difficulty: 2, tier: 'core', subject: 'split.js', exports: ['splitLines'],
+    retrieves: 'testing-quality/test-design/test-boundaries',
+    bugs: [
+      { name: 'splits each chunk on its own', replace: ['const parts = (rest + chunk).split', 'const parts = chunk.split'] },
+      { name: 'drops a last line with no newline', replace: ["if (rest) yield rest.endsWith('\\r') ? rest.slice(0, -1) : rest;", ''] },
+      { name: 'keeps the \\r of CRLF lines', replace: ["for (const line of parts) yield line.endsWith('\\r') ? line.slice(0, -1) : line;", 'for (const line of parts) yield line;'], hidden: true },
+    ],
+    prompt: 'This is the fixed `splitLines` from the lesson. Its bugs live at chunk and line boundaries. Write tests that feed it chunks (any array of strings works as the source) and collect the lines with `for await`: a line split across chunks, a last line without a newline, and Windows `\\r\\n` endings.',
+    solution: code`
+      import { test } from 'node:test';
+      import assert from 'node:assert/strict';
+      import { splitLines } from './split.js';
+
+      async function lines(chunks) {
+        const out = [];
+        for await (const line of splitLines(chunks)) out.push(line);
+        return out;
+      }
+
+      test('a line split across chunks comes out whole', async () => {
+        assert.deepEqual(await lines(['id,na', 'me\\n1,Ada\\n']), ['id,name', '1,Ada']);
+      });
+
+      test('the last line needs no newline', async () => {
+        assert.deepEqual(await lines(['a\\nb']), ['a', 'b']);
+      });
+
+      test('CRLF endings lose their \\\\r', async () => {
+        assert.deepEqual(await lines(['x\\r\\ny\\r\\n']), ['x', 'y']);
+      });
+    `,
+    hints: ['Where can a chunk end? Put a boundary in the middle of a line.', 'What if the input does not end with a newline?', 'Try `\\r\\n` endings.'],
+    explanation: 'A splitter has three boundaries: between chunks, at the end of the input, and inside a line ending. One small input per boundary is enough, and each catches a different bug. The input that ends exactly with a newline is the one most tests use, and it is the one that hides the missing final flush.',
+  }),
   quiz({
     slug: 'quiz-pipe-vs-pipeline', title: '`.pipe()` vs `pipeline()`', difficulty: 2, skills: ['code-reading', 'streams', 'error-handling'],
     reviewOf: ref('streams', 'fix-line-splitter'),
     prompt: 'A reviewer flags this line in an upload handler:\n\n' + fence(`readable.pipe(gunzip).pipe(parser).pipe(dbWriter);`) + '\n\nWhat is the most important problem with it?',
-    options: ['An error in one stage is not forwarded, and the other streams are not cleaned up', 'It ignores backpressure entirely', 'It reads the whole file into memory first', 'It only works in object mode'],
+    options: ['Errors are not forwarded, and failed streams are not closed', 'It ignores backpressure, so a fast source can overflow memory', 'It reads the whole file into memory before writing anything', 'It only works for object-mode streams, not for byte streams'],
     answer: 0,
     hints: ['`.pipe()` does handle backpressure. What does it **not** do?'],
     explanation: '`.pipe()` handles backpressure, but it does not forward errors or destroy the other streams when one fails. A gunzip error leaves the file handle and DB writer open, and the error is unhandled. `await pipeline(a, b, c)` from `node:stream/promises` forwards errors, cleans up every stage, and gives you one promise to `try/catch`.',
@@ -447,13 +553,14 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
     `),
     steps: [
       { text: '`db.streamUsers()` yields rows lazily, so memory use should stay flat, and the loop pulls the next row only after handling the previous one.',
-        question: 'What does `res.write()` return when the client is slower than the database?', options: ['`false`: the buffer is full, and you should wait for `drain`', 'It throws', 'It blocks until the data is sent', 'Always `true`'], answer: 0 },
+        question: 'What does `res.write()` return when the client is slower than the database?', options: ['`false`, meaning: wait for `drain`', 'It throws once the buffer is full', 'It blocks until the client has read the data', 'Always `true`: the chunk is buffered anyway'], answer: 0 },
       { text: '`write` returns `false` when the internal buffer is over its high-water mark. That is the signal to stop and wait for `\'drain\'`. This loop ignores it.',
         question: 'With a slow client and a million rows, what happens?', options: ['Rows pile up in memory inside `res`', 'Rows are dropped', 'The database slows down automatically', 'Nothing: `for await` handles it'], answer: 0 },
       { text: '`for await` gives backpressure on the **reading** side, but nothing slows the loop for the **writing** side, so the response buffer grows without limit. Fixes: `if (!res.write(line)) await once(res, "drain")`, or build a `Readable` and use `pipeline(source, res)`.' },
     ],
     explanation: 'Backpressure bugs are visible only by reading: the code is correct for small exports and fast clients. Look for `write()` calls whose return value is ignored inside loops.',
   }),
+  EXPLAIN_BACKS['events-streams/streams'],
 ]);
 
 export default module_(M, 'Events, Streams & the Event Loop', [emitters, streams]);

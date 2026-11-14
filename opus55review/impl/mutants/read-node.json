@@ -1,0 +1,101 @@
+{
+ "course": "read-node",
+ "generatedAt": "2026-11-14T15:14:00.732Z",
+ "cap": 8,
+ "typecheck": true,
+ "exercises": 78,
+ "mutable": 10,
+ "mutants": 57,
+ "killed": 53,
+ "survived": 4,
+ "exercisesWithSurvivors": 3,
+ "byClass": {
+  "off-by-one": {
+   "generated": 10,
+   "survived": 0
+  },
+  "early-return-empty": {
+   "generated": 4,
+   "survived": 0
+  },
+  "sql-no-order": {
+   "generated": 4,
+   "survived": 4
+  },
+  "sql-drop-condition": {
+   "generated": 3,
+   "survived": 0
+  },
+  "sql-order-direction": {
+   "generated": 4,
+   "survived": 0
+  },
+  "compare-flip": {
+   "generated": 6,
+   "survived": 0
+  },
+  "equality-flip": {
+   "generated": 15,
+   "survived": 0
+  },
+  "guard-order": {
+   "generated": 2,
+   "survived": 0
+  },
+  "sql-compare-flip": {
+   "generated": 1,
+   "survived": 0
+  },
+  "no-transaction": {
+   "generated": 2,
+   "survived": 0
+  },
+  "no-await": {
+   "generated": 6,
+   "survived": 0
+  }
+ },
+ "survivors": {
+  "read-node/crud-api/repositories/fix-search-like": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 3,
+    "diff": "    const escaped = String(q).replace(/[\\\\%_]/g, (c) => '\\\\' + c);\n-   const sql = \"SELECT id, title FROM tasks WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\' ORDER BY id\";\n+   const sql = \"SELECT id, title FROM tasks WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\";\n    return db.prepare(sql).all(ownerId, '%' + escaped + '%').map((r) => ({ ...r }));",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "read-node/crud-api/repositories/fix-update-unscoped": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 25,
+    "diff": "        if (status) { where.push('status = ?'); params.push(status); }\n-       const sql = `SELECT id, title, status FROM tasks WHERE ${where.join(' AND ')} ORDER BY id LIMIT ?`;\n+       const sql = `SELECT id, title, status FROM tasks WHERE ${where.join(' AND ')} LIMIT ?`;\n        const rows = db.prepare(sql).all(...params, limit + 1);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ],
+  "read-node/crud-api/transactions/fix-wrong-order-id": [
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 38,
+    "diff": "  \n- const stock = () => all('SELECT stock FROM products ORDER BY id').map((r) => r.stock).join(',');\n+ const stock = () => all('SELECT stock FROM products').map((r) => r.stock).join(',');\n  ",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   },
+   {
+    "class": "sql-no-order",
+    "description": "`ORDER BY id` removed",
+    "line": 32,
+    "diff": "  function ordersWithItems(userId) {\n-   const orders = all('SELECT id FROM orders WHERE user_id = ? ORDER BY id', userId);\n+   const orders = all('SELECT id FROM orders WHERE user_id = ?', userId);\n    const ids = orders.map(({ id }) => id);",
+    "maybeEquivalent": false,
+    "equivalentHint": "Survives when the seed rows already come back in this order (insert them out of order) or the query returns one row."
+   }
+  ]
+ },
+ "referenceFails": {},
+ "errors": {},
+ "seconds": 20
+}

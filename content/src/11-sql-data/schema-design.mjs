@@ -38,10 +38,10 @@ Every one of these moves a validation from "hopefully every code path remembers"
       prompt:
         'In SQLite, what is special about a column declared `id INTEGER PRIMARY KEY`?',
       options: [
-        'It becomes an alias for the rowid — omit it on INSERT and the database auto-assigns the next integer',
-        'Nothing — PRIMARY KEY is documentation only',
-        'It makes all queries on the table case-insensitive',
-        'It stores the id as text for portability',
+        'It aliases the rowid, so an omitted id is auto-assigned',
+        'Nothing: PRIMARY KEY is documentation only in SQLite',
+        'It makes every text comparison on the table case-insensitive',
+        'It stores the id as text so it survives a move to another database',
       ],
       answer: 0,
       explanation:
@@ -66,10 +66,10 @@ Every one of these moves a validation from "hopefully every code path remembers"
       prompt:
         "SQLite lets you insert the string 'hello' into a column declared INTEGER. What actually protects your data's shape?",
       options: [
-        'Constraints — NOT NULL, UNIQUE, CHECK, FOREIGN KEY — not the declared types',
-        'The declared types; the insert would throw',
-        'Nothing can — SQLite has no enforcement at all',
-        'Only the application layer can enforce anything',
+        'The constraints (NOT NULL, UNIQUE, CHECK, FOREIGN KEY)',
+        "The declared types: inserting 'hello' throws a type error",
+        'Nothing can: SQLite has no enforcement of any kind',
+        'Only the application layer can enforce the shape of data',
       ],
       answer: 0,
       explanation:

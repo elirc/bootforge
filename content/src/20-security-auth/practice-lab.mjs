@@ -112,10 +112,10 @@ Reasoning: the signature must be checked **before** the payload is parsed and re
   }),
   parsonsEx({
     slug: 'parsons-safe-redirect', title: 'Safe post-login redirect',
-    prompt: 'Arrange the lines into `safeRedirect(target)`: return `target` only when it is a string starting with a single `/` and containing no backslash. Otherwise return `"/"`.',
-    lines: ['function safeRedirect(target) {', '  if (typeof target !== "string" || !target.startsWith("/")) return "/";', '  if (target.startsWith("//") || target.includes("\\\\")) return "/";', '  return target;', '}'],
+    prompt: 'Arrange the lines into `safeRedirect(target)`: return `target` only when it is a string starting with a single `/` and containing no backslash and no control character. Otherwise return `"/"`.',
+    lines: ['function safeRedirect(target) {', '  if (typeof target !== "string" || !target.startsWith("/")) return "/";', '  if (target.startsWith("//") || target.includes("\\\\") || /[\\x00-\\x1f\\x7f]/.test(target)) return "/";', '  return target;', '}'],
     hints: ['The second check calls string methods, so something must guarantee a string first.'],
-    explanation: 'The first guard rejects non-strings and absolute URLs, which also protects the second line from calling methods on a non-string. The second rejects protocol-relative `//evil.example` and backslash tricks. Only safe relative paths reach the return.',
+    explanation: 'The first guard rejects non-strings and absolute URLs, which also protects the second line from calling methods on a non-string. The second rejects protocol-relative `//evil.example`, backslash tricks, and control characters: browsers strip tab and newline, so `/\\t/evil.example` would turn into `//evil.example`. Only safe relative paths reach the return.',
   }),
   parsonsEx({
     slug: 'parsons-sha256', title: 'A SHA-256 hex digest', difficulty: 1,
@@ -126,11 +126,11 @@ Reasoning: the signature must be checked **before** the payload is parsed and re
   }),
   parsonsEx({
     slug: 'parsons-verify-password', title: 'Verify a salted password',
-    prompt: 'Arrange the lines into `verifyPassword(password, stored)`: `stored` is `"salt:hash"`. Recompute `sha256hex(salt + ":" + password)` and compare it with the stored hash in constant time.',
-    lines: ['function verifyPassword(password, stored) {', '  const [salt, hash] = stored.split(":");', '  const attempt = createHash("sha256").update(salt + ":" + password).digest("hex");', '  return constantTimeEqual(attempt, hash);', '}'],
-    distractors: ['  const attempt = createHash("sha256").update(password).digest("hex");'],
+    prompt: 'Arrange the lines into `verifyPassword(password, stored)`: `stored` is `"salt:hex"`, made with `scryptSync(password, salt, 32)`. Recompute the hash and compare it with the stored one in constant time.',
+    lines: ['function verifyPassword(password, stored) {', '  const [salt, hex] = stored.split(":");', '  const expected = Buffer.from(hex, "hex");', '  const attempt = scryptSync(password, salt, expected.length);', '  return timingSafeEqual(attempt, expected);', '}'],
+    distractors: ['  const attempt = createHash("sha256").update(salt + ":" + password).digest();'],
     hints: ['The attempt must be hashed exactly the way the stored hash was made.'],
-    explanation: 'The stored record carries its own salt, so verification splits it out and rebuilds the same input. The distractor forgets the salt and never matches. Comparing in constant time avoids leaking how many characters matched.',
+    explanation: 'The stored record carries its own salt, so verification splits it out and rebuilds the same scrypt hash at the stored length. The distractor uses a fast hash, which never matches a scrypt record (and is the wrong tool for passwords). `timingSafeEqual` avoids leaking how many bytes matched.',
     skills: ['authentication'],
   }),
   parsonsEx({
@@ -507,7 +507,7 @@ Symptom: \`isValidSlug("post<script>")\` returns \`true\`. Trace it: the type ch
       }`,
     bugLines: [3],
     hints: ['Can an attacker put your domain name anywhere in their URL?'],
-    explanation: 'Line 3 trusts any URL that mentions the domain, and an attacker controls the whole string. Dropping that line leaves only the strict relative-path rule, which is the safe default for post-login redirects.',
+    explanation: 'Line 3 trusts any URL that mentions the domain, and an attacker controls the whole string. Dropping that line leaves only the strict relative-path rule, the safe default for post-login redirects. (A complete guard also rejects backslashes and control characters such as tab, which browsers strip, so `/\\t/evil.example` is not as local as it looks.)',
     skills: ['debugging'],
   }),
   spotEx({

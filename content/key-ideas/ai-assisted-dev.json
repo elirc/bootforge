@@ -1,0 +1,254 @@
+{
+  "course": "ai-assisted-dev",
+  "modules": {
+    "review-generated-diffs": [
+      {
+        "id": "ai-assisted-dev/review-generated-diffs/plausible-is-not-correct",
+        "idea": "Generated code is plausible by construction, so review it for the missing parts (ownership checks, pagination bounds, awaits, bound values) as well as for what is there.",
+        "why": "Omissions produce no error and pass the happy-path test written with the code.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/review-generated-diffs/plausible-diffs"],
+        "exercises": [
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/review-generated-delete",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/spot-complete-unscoped",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/quiz-why-omissions",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/spot-archive-foreach",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/explain-plausible-not-correct"
+        ],
+        "laterCourses": [],
+        "sig": "generated (diff|code)"
+      },
+      {
+        "id": "ai-assisted-dev/review-generated-diffs/seeded-bug-checklist",
+        "idea": "Check every generated CRUD diff against a short checklist: scope, bound values, awaits, bounds, real APIs, and the test that would fail if a line were wrong.",
+        "why": "A checklist finds the one missing check that tidy code makes easy to skim past.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/review-generated-diffs/plausible-diffs"],
+        "exercises": [
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/fix-complete-unscoped",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/match-symptom-to-check",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/quiz-which-line-catches",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/steps-review-list-handler",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/spot-tags-option",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/spot-search-concat",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/spot-page-repeat"
+        ],
+        "laterCourses": []
+      },
+      {
+        "id": "ai-assisted-dev/review-generated-diffs/reviewable-size",
+        "idea": "Keep generated changes small enough to review in full: split a large generated diff by concern, each piece with its own tests, before reviewing it.",
+        "why": "Nobody reviews a 2,000-line diff properly, so a diff that size is effectively unreviewed.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/review-generated-diffs/plausible-diffs"],
+        "exercises": [
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/quiz-split-the-diff",
+          "ai-assisted-dev/review-generated-diffs/plausible-diffs/quiz-how-to-split"
+        ],
+        "laterCourses": []
+      }
+    ],
+    "task-briefs": [
+      {
+        "id": "ai-assisted-dev/task-briefs/brief-with-constraints-and-tests",
+        "idea": "A good task brief states the goal, the constraints (house conventions, no new dependencies), the acceptance checks with their edge cases, and what not to touch.",
+        "why": "Brief quality decides output quality: whatever the brief leaves out, the assistant guesses.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/task-briefs/precise-briefs"],
+        "exercises": [
+          "ai-assisted-dev/task-briefs/precise-briefs/test-due-patch-acceptance",
+          "ai-assisted-dev/task-briefs/precise-briefs/output-vague-date-check",
+          "ai-assisted-dev/task-briefs/precise-briefs/quiz-out-of-scope",
+          "ai-assisted-dev/task-briefs/precise-briefs/match-brief-parts",
+          "ai-assisted-dev/task-briefs/precise-briefs/steps-tighten-brief",
+          "ai-assisted-dev/task-briefs/precise-briefs/write-brief-archive",
+          "ai-assisted-dev/task-briefs/precise-briefs/explain-brief-parts"
+        ],
+        "laterCourses": [],
+        "sig": "task brief"
+      },
+      {
+        "id": "ai-assisted-dev/task-briefs/give-context-and-examples",
+        "idea": "A brief includes the relevant files, one example of the house pattern and the house rules; the assistant cannot see what you do not give it.",
+        "why": "Missing context produces plausible code in the wrong pattern or with the wrong status codes.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/task-briefs/precise-briefs"],
+        "exercises": [
+          "ai-assisted-dev/task-briefs/precise-briefs/quiz-brief-not-yours",
+          "ai-assisted-dev/task-briefs/precise-briefs/quiz-missing-context",
+          "ai-assisted-dev/task-briefs/precise-briefs/match-brief-parts"
+        ],
+        "laterCourses": []
+      },
+      {
+        "id": "ai-assisted-dev/task-briefs/feed-back-failures",
+        "idea": "Iterate by feeding back the failing test's name, assertion diff and stack line, not \"it does not work\".",
+        "why": "Precise failures get local fixes; vague complaints get rewrites that break what worked.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/task-briefs/precise-briefs"],
+        "exercises": [
+          "ai-assisted-dev/task-briefs/precise-briefs/quiz-feed-back-failure",
+          "ai-assisted-dev/task-briefs/precise-briefs/quiz-useful-failure-line"
+        ],
+        "laterCourses": []
+      }
+    ],
+    "verify-with-tests": [
+      {
+        "id": "ai-assisted-dev/verify-with-tests/tests-first-then-generate",
+        "idea": "Write the failing test before generating code, check it fails on its assertion, and accept generated code only if it passes without the test being edited.",
+        "why": "Generated code that \"passes\" by editing the test is a real failure mode.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/verify-with-tests/tests-first"],
+        "exercises": [
+          "ai-assisted-dev/verify-with-tests/tests-first/test-list-query-first",
+          "ai-assisted-dev/verify-with-tests/tests-first/output-failing-for-what",
+          "ai-assisted-dev/verify-with-tests/tests-first/quiz-red-for-right-reason",
+          "ai-assisted-dev/verify-with-tests/tests-first/quiz-test-edited-to-pass",
+          "ai-assisted-dev/verify-with-tests/tests-first/explain-tests-first"
+        ],
+        "laterCourses": ["project:task-api/tests"],
+        "sig": "tests? first"
+      },
+      {
+        "id": "ai-assisted-dev/verify-with-tests/mutation-check-generated-tests",
+        "idea": "Tests an assistant wrote must fail against a broken implementation: plant the bug shapes it produces and check that each one turns the suite red.",
+        "why": "Generated tests often assert nothing useful (truthiness, vacuous catches, skips).",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/verify-with-tests/tests-first"],
+        "exercises": [
+          "ai-assisted-dev/verify-with-tests/tests-first/review-generated-tests",
+          "ai-assisted-dev/verify-with-tests/tests-first/quiz-generated-suite-worth",
+          "ai-assisted-dev/verify-with-tests/tests-first/test-service-before-accepting",
+          "ai-assisted-dev/verify-with-tests/tests-first/explain-tests-first"
+        ],
+        "laterCourses": ["project:inventory-api/tests"]
+      },
+      {
+        "id": "ai-assisted-dev/verify-with-tests/run-before-trusting",
+        "idea": "Run generated code and its tests yourself before trusting a \"this works\" claim, and read the test diff of a claimed refactor first: in a pure refactor it is empty.",
+        "why": "Assistants report success they did not verify, and \"modernizations\" change behaviour on edge inputs.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/verify-with-tests/refactor-under-green"],
+        "exercises": [
+          "ai-assisted-dev/verify-with-tests/refactor-under-green/output-modernized-default",
+          "ai-assisted-dev/verify-with-tests/refactor-under-green/quiz-all-tests-pass-claim",
+          "ai-assisted-dev/verify-with-tests/refactor-under-green/review-generated-refactor",
+          "ai-assisted-dev/verify-with-tests/refactor-under-green/refactor-generated-summary",
+          "ai-assisted-dev/verify-with-tests/refactor-under-green/refactor-generated-validator",
+          "ai-assisted-dev/verify-with-tests/refactor-under-green/explain-run-before-trusting"
+        ],
+        "laterCourses": []
+      }
+    ],
+    "hallucinated-apis": [
+      {
+        "id": "ai-assisted-dev/hallucinated-apis/verify-apis-exist",
+        "idea": "Check that every method, option and flag in generated code exists in the version you use, with the type checker, the docs or a quick run; invented options fail silently.",
+        "why": "A missing method throws, but an invented option is ignored and the code quietly does something else.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/hallucinated-apis/api-reality-check"],
+        "exercises": [
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/fix-hallucinated-helpers",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/compile-fs-exists",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/output-ignored-options",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/compile-sqlite-get-all",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/compile-uuid-prefix",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/match-hallucination-failure",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/explain-verify-apis"
+        ],
+        "laterCourses": [],
+        "sig": "hallucinat"
+      },
+      {
+        "id": "ai-assisted-dev/hallucinated-apis/check-installed-version",
+        "idea": "Confirm the installed version (lockfile) before applying an API from a suggestion; APIs change across majors (React 18 vs 19, Express 4 vs 5).",
+        "why": "Version-mismatched advice looks correct and often even compiles.",
+        "priority": 2,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/hallucinated-apis/api-reality-check"],
+        "exercises": [
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/quiz-advice-for-express-5",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/compile-react-19-hook",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/compile-express4-async",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/quiz-which-version-first"
+        ],
+        "laterCourses": []
+      },
+      {
+        "id": "ai-assisted-dev/hallucinated-apis/verify-packages-exist",
+        "idea": "Verify that a suggested package exists and is the real one (registry entry, repository, maintainers, history) before installing it.",
+        "why": "Attackers register commonly invented and look-alike names, and install scripts run on install.",
+        "priority": 2,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/hallucinated-apis/api-reality-check"],
+        "exercises": [
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/review-generated-app-setup",
+          "ai-assisted-dev/hallucinated-apis/api-reality-check/quiz-unknown-package"
+        ],
+        "laterCourses": []
+      }
+    ],
+    "security-and-delegation": [
+      {
+        "id": "ai-assisted-dev/security-and-delegation/security-review-generated-auth",
+        "idea": "Generated auth, session and reset code gets a security review against the same rules as hand-written code: slow salted hashes, secure single-use tokens, rotated sessions, one error, safe redirects.",
+        "why": "Assistants reproduce outdated security patterns, and none of them fails a happy-path test.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": ["ai-assisted-dev/security-and-delegation/generated-auth-review"],
+        "exercises": [
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/review-generated-reset",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/spot-session-fixation",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/fix-session-fixation",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/spot-role-from-body",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/quiz-why-outdated-patterns",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/quiz-token-compare",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/test-safe-next",
+          "ai-assisted-dev/security-and-delegation/generated-auth-review/explain-generated-auth"
+        ],
+        "laterCourses": []
+      },
+      {
+        "id": "ai-assisted-dev/security-and-delegation/what-not-to-delegate",
+        "idea": "Delegate by risk, not difficulty: keep the judgement calls (data model, auth boundaries, migrations on live data, irreversible operations) and delegate mechanical, checkable work.",
+        "why": "An irreversible or wide mistake costs far more than the time delegation saves.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": ["ai-assisted-dev/security-and-delegation/what-not-to-delegate"],
+        "exercises": [
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/branch-generated-migration",
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/quiz-safe-to-delegate",
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/quiz-keep-the-call",
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/match-task-to-reason",
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/explain-what-not-to-delegate"
+        ],
+        "laterCourses": ["project:ship-it/zero-downtime-migration"]
+      },
+      {
+        "id": "ai-assisted-dev/security-and-delegation/no-secrets-in-prompts",
+        "idea": "Never paste secrets, customer data or production credentials into an assistant: redact first, or reproduce the problem with fixtures.",
+        "why": "What you paste is data handed to another system, and data-handling rules apply to AI tools too.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": ["ai-assisted-dev/security-and-delegation/what-not-to-delegate"],
+        "exercises": [
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/redact-for-prompt",
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/quiz-what-to-paste",
+          "ai-assisted-dev/security-and-delegation/what-not-to-delegate/match-task-to-reason"
+        ],
+        "laterCourses": []
+      }
+    ]
+  }
+}

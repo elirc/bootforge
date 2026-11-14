@@ -1,0 +1,275 @@
+{
+  "course": "react-state",
+  "modules": {
+    "state-mechanics": [
+      {
+        "id": "react-state/state-mechanics/state-is-a-snapshot",
+        "idea": "State is a snapshot per render: setState schedules a replacement, updates are batched, and the updater form (prev => next) is needed when the next value depends on the previous.",
+        "why": "Lost increments and stale reads after setState come from this.",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "react-state/state-mechanics/usestate-semantics"
+        ],
+        "exercises": [
+          "react-state/state-mechanics/usestate-semantics/output-stale-closure-sim",
+          "react-state/state-mechanics/usestate-semantics/explain-updater-function",
+          "react-state/state-mechanics/usestate-semantics/updater-increment",
+          "react-state/state-mechanics/usestate-semantics/updater-accept-draft",
+          "react-state/state-mechanics/usestate-semantics/updater-append-factory",
+          "react-state/state-mechanics/usestate-semantics/updater-cap-factory",
+          "react-state/state-mechanics/usestate-semantics/set-field",
+          "react-state/state-mechanics/usestate-semantics/updater-push-recent"
+        ],
+        "laterCourses": [
+          "read-react/render-model/renders-and-state",
+          "react-patterns/hook-runtime/hook-slots"
+        ],
+        "sig": "snapshot|updater (function|form)|prev =>|batch(ed|ing)"
+      },
+      {
+        "id": "react-state/state-mechanics/immutable-state-updates",
+        "idea": "Update arrays and objects in state immutably (map, filter, spread, toSorted); the same reference means no re-render.",
+        "why": "Mutation is the top cause of \"UI does not update\".",
+        "priority": 1,
+        "kind": "concept",
+        "lessons": [
+          "react-state/state-mechanics/immutable-updates"
+        ],
+        "exercises": [
+          "react-state/state-mechanics/immutable-updates/immutable-challenge"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/typed-reducers",
+          "crud-lists"
+        ],
+        "sig": "immutabl|without mutating"
+      },
+      {
+        "id": "react-state/state-mechanics/reducers-describe-events",
+        "idea": "Move complex transitions into a pure reducer keyed by action type; components dispatch what happened, not how state changes.",
+        "why": "Reducers centralize rules and make them testable without rendering.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-state/state-mechanics/reducers"
+        ],
+        "exercises": [
+          "react-state/state-mechanics/reducers/cart-usereducer-add",
+          "react-state/state-mechanics/reducers/cart-usereducer-remove",
+          "react-state/state-mechanics/reducers/quiz-reducer-signature",
+          "react-state/state-mechanics/reducers/output-reducer-identity",
+          "react-state/state-mechanics/reducers/explain-reducer-contract",
+          "react-state/state-mechanics/reducers/cart-add",
+          "react-state/state-mechanics/reducers/cart-full",
+          "react-state/state-mechanics/reducers/wizard-reducer"
+        ],
+        "laterCourses": [
+          "react-ts/typed-logic/typed-reducers",
+          "forms-ux/form-state/form-reducer"
+        ],
+        "sig": "reducer|dispatch"
+      },
+      {
+        "id": "react-state/state-mechanics/compute-dont-store",
+        "idea": "Compute filtered lists, totals and validity during render (useMemo only if it is slow) instead of storing them in state.",
+        "why": "Stored derived values go stale and need effects to sync, which adds bugs.",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-state/state-mechanics/derived-state"
+        ],
+        "exercises": [
+          "react-state/state-mechanics/derived-state/product-list-derived",
+          "react-state/state-mechanics/derived-state/quiz-redundant-state",
+          "react-state/state-mechanics/derived-state/explain-dont-mirror-props",
+          "react-state/state-mechanics/derived-state/select-stale-redundant",
+          "react-state/state-mechanics/derived-state/memoize-last",
+          "react-state/state-mechanics/derived-state/derived-challenge",
+          "react-state/state-mechanics/derived-state/quiz-usememo-is-cache",
+          "react-state/state-mechanics/derived-state/quiz-memo-defeated"
+        ],
+        "laterCourses": [
+          "react-patterns/render-performance/memo-rules",
+          "client-state/derived/selectors"
+        ],
+        "sig": "derived (state|value)|compute (it )?during render|useMemo"
+      }
+    ],
+    "effects-and-data": [
+      {
+        "id": "react-state/effects-and-data/effects-sync-external",
+        "idea": "Effects synchronize with external systems; work caused by an event belongs in the handler and derived values in render.",
+        "why": "Unnecessary effects cause extra renders, loops and race bugs.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-state/effects-and-data/effects-thinking"
+        ],
+        "exercises": [
+          "react-state/effects-and-data/effects-thinking/document-title-effect",
+          "react-state/effects-and-data/effects-thinking/document-title-hook-restore",
+          "react-state/effects-and-data/effects-thinking/quiz-home-post-submit",
+          "react-state/effects-and-data/effects-thinking/explain-effect-or-handler",
+          "react-state/effects-and-data/effects-thinking/should-run-effect",
+          "react-state/effects-and-data/effects-thinking/changed-deps",
+          "react-state/effects-and-data/effects-thinking/classify-code-home",
+          "react-state/effects-and-data/effects-thinking/deps-for-effect"
+        ],
+        "laterCourses": [
+          "read-react/render-model/effects",
+          "react-patterns/hook-runtime/custom-hooks"
+        ],
+        "sig": "useEffect|an effect"
+      },
+      {
+        "id": "react-state/effects-and-data/cleanup-everything",
+        "idea": "Every subscription, timer or request an effect starts needs a cleanup; StrictMode runs effects twice to expose missing ones.",
+        "why": "Leaked intervals and listeners cause memory leaks and duplicate events.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-state/effects-and-data/cleanup-and-lifecycle"
+        ],
+        "exercises": [
+          "react-state/effects-and-data/cleanup-and-lifecycle/stopwatch-interval-cleanup",
+          "react-state/effects-and-data/cleanup-and-lifecycle/stopwatch-pause-resume",
+          "react-state/effects-and-data/cleanup-and-lifecycle/quiz-when-cleanup-runs",
+          "react-state/effects-and-data/cleanup-and-lifecycle/output-lifecycle-trace",
+          "react-state/effects-and-data/cleanup-and-lifecycle/explain-cleanup-timing",
+          "react-state/effects-and-data/cleanup-and-lifecycle/make-bus",
+          "react-state/effects-and-data/cleanup-and-lifecycle/effect-subscribe-pair",
+          "react-state/effects-and-data/cleanup-and-lifecycle/interval-effect"
+        ],
+        "laterCourses": [
+          "read-react/render-model/effects",
+          "dom-browser/events/delegation"
+        ],
+        "sig": "cleanup|clean up|StrictMode"
+      },
+      {
+        "id": "react-state/effects-and-data/fetch-status-and-races",
+        "idea": "Model fetch state as a status (idle, loading, success, error) and ignore or abort responses from superseded requests.",
+        "why": "Out-of-order responses show the wrong user's data or search results.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-state/effects-and-data/fetch-lifecycle"
+        ],
+        "exercises": [
+          "react-state/effects-and-data/fetch-lifecycle/user-profile-fetch",
+          "react-state/effects-and-data/fetch-lifecycle/user-profile-stale-response",
+          "react-state/effects-and-data/fetch-lifecycle/quiz-union-vs-booleans",
+          "react-state/effects-and-data/fetch-lifecycle/output-fetch-trace",
+          "react-state/effects-and-data/fetch-lifecycle/explain-stale-response",
+          "react-state/effects-and-data/fetch-lifecycle/fetch-request",
+          "react-state/effects-and-data/fetch-lifecycle/render-status",
+          "react-state/effects-and-data/fetch-lifecycle/race-challenge"
+        ],
+        "laterCourses": [
+          "dom-browser/network-routing/fetch-abort",
+          "forms-ux/async-validation/async-checks",
+          "read-react/crud-ui/data-hooks"
+        ],
+        "sig": "stale response|out.of.order|race condition|ignore (the )?(stale|old)|loading.{0,20}error"
+      },
+      {
+        "id": "react-state/effects-and-data/lift-shared-state",
+        "idea": "Lift state shared by siblings to their closest common parent; pass data down and callbacks up.",
+        "why": "Prevents duplicated state and sync effects between components.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-state/effects-and-data/lifting-state"
+        ],
+        "exercises": [
+          "react-state/effects-and-data/lifting-state/temperature-lifted-state",
+          "react-state/effects-and-data/lifting-state/temperature-verdict-reset",
+          "react-state/effects-and-data/lifting-state/quiz-where-state-lives",
+          "react-state/effects-and-data/lifting-state/explain-lift-state",
+          "react-state/effects-and-data/lifting-state/temperature-pair",
+          "react-state/effects-and-data/lifting-state/quiz-controlled",
+          "react-state/effects-and-data/lifting-state/quiz-props-readonly",
+          "react-state/effects-and-data/lifting-state/quiz-lift-how-far"
+        ],
+        "laterCourses": [
+          "react-patterns/context-providers/provider-design"
+        ],
+        "sig": "lift(ing)? state|common parent"
+      }
+    ],
+    "app-patterns": [
+      {
+        "id": "react-state/app-patterns/url-holds-navigable-state",
+        "idea": "Put navigable state (ids, filters, page) in the URL with route and search params so links and back/forward work.",
+        "why": "Users share and reload list screens; state only in memory breaks that.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-state/app-patterns/routing-basics"
+        ],
+        "exercises": [
+          "react-state/app-patterns/routing-basics/app-routes",
+          "react-state/app-patterns/routing-basics/task-detail-route",
+          "react-state/app-patterns/routing-basics/quiz-link-vs-anchor",
+          "react-state/app-patterns/routing-basics/quiz-params-are-strings",
+          "react-state/app-patterns/routing-basics/explain-params-not-found",
+          "react-state/app-patterns/routing-basics/filter-in-url",
+          "react-state/app-patterns/routing-basics/quiz-url-as-state",
+          "react-state/app-patterns/routing-basics/quiz-navlink-current"
+        ],
+        "laterCourses": [
+          "read-react/crud-search/search-url",
+          "crud-lists/list-states/saved-views",
+          "dom-browser/network-routing/urls-routing"
+        ],
+        "sig": "useParams|useSearchParams|search params|in the URL"
+      },
+      {
+        "id": "react-state/app-patterns/server-state-is-a-cache",
+        "idea": "Treat server data as a cache keyed by query (TanStack Query): invalidate after mutations instead of copying it into local state.",
+        "why": "Copied server data goes stale and causes \"I saved but the list did not change\".",
+        "priority": 1,
+        "kind": "judgement",
+        "lessons": [
+          "react-state/app-patterns/server-state-queries"
+        ],
+        "exercises": [
+          "react-state/app-patterns/server-state-queries/key-prefix-match",
+          "react-state/app-patterns/server-state-queries/quiz-query-key-params",
+          "react-state/app-patterns/server-state-queries/explain-server-state-cache",
+          "react-state/app-patterns/server-state-queries/quiz-stale-time",
+          "react-state/app-patterns/server-state-queries/quiz-pending-vs-fetching",
+          "react-state/app-patterns/server-state-queries/quiz-invalidate-after-write"
+        ],
+        "laterCourses": [
+          "react-patterns/server-state/query-cache",
+          "client-state/server-cache/invalidation"
+        ],
+        "sig": "useQuery|invalidat\\w+ (the )?quer|query key|server state"
+      },
+      {
+        "id": "react-state/app-patterns/actions-and-optimistic",
+        "idea": "React 19 form actions, useActionState and useOptimistic handle pending state, errors and optimistic rows for mutations.",
+        "why": "Modern React forms and mutations are written this way in 2026 codebases.",
+        "priority": 1,
+        "kind": "pattern",
+        "lessons": [
+          "react-state/app-patterns/react-19-actions"
+        ],
+        "exercises": [
+          "react-state/app-patterns/react-19-actions/create-task-action",
+          "react-state/app-patterns/react-19-actions/quiz-action-state-args",
+          "react-state/app-patterns/react-19-actions/quiz-optimistic-failure",
+          "react-state/app-patterns/react-19-actions/explain-optimistic-vs-state",
+          "react-state/app-patterns/react-19-actions/quiz-form-action-uncontrolled"
+        ],
+        "laterCourses": [
+          "react-patterns/react-19-server/actions-forms",
+          "fullstack-crud/integration/optimistic-ui-sync"
+        ],
+        "sig": "useActionState|useOptimistic|form action"
+      }
+    ]
+  }
+}

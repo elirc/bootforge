@@ -1,5 +1,150 @@
 # BootForge — Session Handoff
 
+## STATUS UPDATE 2026-11-14 (wave 15 round 2): ALL PLANNED WORK BUILT AND GATED, NOT COMMITTED
+
+- **Start with `opus55review/FINAL-REPORT.md`.** It has the overview of every change, before/after numbers, the gate results and the open items.
+- The plan was `opus55review/r2/PLAN.md` + `WAVES.md` + `briefs/`. Per-agent notes are in `opus55review/impl/*.md`.
+- The merge of agents' shared data is re-runnable: `node tools/merge-impl.mjs --write`. It rebuilds course-meta.json and archive.json from `impl/int1-baseline/`, plus every finished agent's JSON, plus `impl/int1.json` for lead decisions. It also regenerates the marker blocks in CONTENT_GUIDE and README.
+- **Gate at the end** (one process at a time):
+  - typecheck;
+  - vitest 300/300;
+  - build;
+  - SMOKE PASS;
+  - all 73 course builds validate;
+  - 54 key-ideas files valid;
+  - tells: 0 active courses over;
+  - four `validate-project` runs: results in FINAL-REPORT.
+- **Next steps, in order:**
+  1. Run the final adversarial review from `opus55review/r2/briefs/rv3.md` (three read-only reviewers: engine, content, projects). It was skipped because Opus agents hit the weekly limit (resets 2026-11-20).
+  2. Fix its P1/P2 findings.
+  3. Re-run the gate.
+  4. Commit only when the user says "land". Stage by path, and exclude `opus55review/impl/int1-baseline` if it is large.
+- The real `data/progress.db` has 0 rows, so cut or moved exercise ids orphan nothing.
+- **Lessons learned:**
+  - Keep about 6–10 concurrent agents. 12 or more caused stream stalls and memory kills.
+  - A stalled agent resumes fine through SendMessage.
+  - Run full validate, vitest and validate-project one at a time.
+
+## STATUS UPDATE 2026-11-13 (wave 15, "finish all improvements"): STOPPED BY USER MID-WAVE, NOTHING COMMITTED
+
+**Read this block, then `opus55review/README.md` (the plan), `opus55review/impl/BRIEF.md` (working rules used by
+the agents) and `opus55review/impl/BATCH2.md` (the per-course-group content spec). Every finished agent wrote
+`opus55review/impl/<agent>.md` (what changed, contracts, verification) and `<agent>.json` (shared data for the lead).**
+
+### Safety nets
+- Snapshot of the tree after phase 0 (before any wave-15 agent ran): `git show refs/backups/wave15-phase0`
+  (a local commit object, not a branch, not pushed). Diff the current tree against it to see all agent work.
+- Wave-11 WIP: `git stash list` → "wave-11 WIP (dropped by user …)". The user chose to drop it; do not re-apply.
+- `npm run typecheck` was clean at the moment work stopped (2026-11-13). Nothing else was re-gated after the stop.
+- Another interactive Claude session ("bootforge-master-4b") was busy at the same time; check `git status` for
+  edits that are not described here before trusting this list.
+
+### User decisions in force (2026-11-12)
+No Claude/LLM API features in the app (content *about* LLM APIs is fine). Cut/merged courses go to the Archive
+(`content/archive.json`, `/archive` page), never deleted. Keep the server's default bind address. No new npm deps;
+React 18 / Express 4 stay (React 19 / Express 5 taught as concepts). Commit only when the user says "land".
+
+### Batch 1 (engine, tooling, projects): ALL DONE, each gated by its agent
+| agent | delivered (details in `opus55review/impl/<agent>.md`) |
+|---|---|
+| v-grader | `tools/mutate.mjs` (mutation smoke test; full run done: 3,095 survivors of 23,715 mutants in 1,808 exercises, per course in `impl/mutants/<course>.json` + `SUMMARY.md`); `forbid` (any/as/non-null/ts-ignore via AST); `domEx` (`content/src/_dom.mjs`, `env: 'dom'`); `testEx` (`_testing.mjs`, learner writes tests graded against buggy variants); `structure` refactor rules; `compileQuiz` (`_ts.mjs`); validator warnings; `server/analytics.ts` + `/api/item-stats` + `tools/item-report.mjs`; learner-code isolation hardening |
+| f-formats | interactive types `trace` (`traceStateEx`, async), `estimate`, `review` (diff review with tagged flags), `branch` (debugging path); Parsons `groups`; fill quote/whitespace tolerance; Viz keyboard; simulator throws on `useLayoutEffect`/setState-in-render; `_lib.mjs` passes `forbid/structure/env/html/suite/refactor` through; `impl/parsons-swappable.txt` (50 flagged) |
+| m-mock | `diagram` type (`server/diagram-core.mjs`, `content/src/_diagram.mjs` `diagramEx`, `DiagramEditor.tsx`, critique mode); mock interview mode `/mock` (`MockPage.tsx`, `server/mock.ts`, `server/mock-core.mjs`, `content/mocks/*.json` six cases, `mock_sessions` table) |
+| e1-engine | per-item FSRS scheduler (`server/scheduler.ts`), recode reviews, per-card flashcards, confidence (Sure/Not sure), first-try + mastery gate + redo queue, effort XP + verified streak, skill-milestone badges (old = legacy), remediation, Progress growth/forecast, auto project evidence, hint ladder + `allowHelp`, export of new tables; `server/learning-routes.ts` |
+| e2-daily | daily session CTA + recap + done state, weekly ritual, core-set rules in `tiers-core.mjs` (≤5 core, ≤2 code, dedupe; core 3,206 → 2,716, ~173 h), reading time in estimates, adaptive placement check (~15 min), Practice modes Daily/Drill/Check/Timed, lesson page (closed-book capstone, pretest, recap card), course page "Extra practice", theme follows OS |
+| p2-projects | real projects `content/projects/inventory-api` (10 steps, 53 checks) and `ship-it` (10 steps, 65 checks: real git scenarios, Dockerfile/CI structural parsers); both pass `validate-project` |
+| p-projects | `bf check` cumulative + cache, hidden mutants in task-api step 9, `bf log` build log, `nextProjectStep()`, auto evidence, new `content/projects/task-web`. Its notes say done, but the agent **stalled while its final test run was going**: re-run `node tools/validate-project.mjs --project task-web` and `--project task-api`, and `npx vitest run tests/projects.test.mjs` |
+
+### Batch 2 (content, per course group, spec in `impl/BATCH2.md`): INTERRUPTED
+| group | courses | state when stopped |
+|---|---|---|
+| c02 | 4 async-js, 5 errors-modules | **done** (notes `impl/c02.md`: tells within limits, survivors only equivalents) |
+| c07 | 15 fullstack-crud, 16 engineering-practice, archive 26 | **done** (`impl/c07.md`) |
+| c01 | 1–3 | stopped mid-edit (was on arrays-objects quizzes/explain-backs); no notes |
+| c03 | 6 ts-basics, 7 ts-apps | stopped mid-edit (ts-basics edited; ts-apps likely untouched); no notes |
+| c04 | 8 node-core, 9 http-rest | stalled mid-edit (http-rest variants block being replaced); no notes |
+| c05 | 10 express-api, 11 sql-data | stopped before regenerating express-api; no notes |
+| c06 | 12–14 react | stopped mid-edit; its helper finished the **react-ts tell sweep** (within limits); no notes |
+| c08 | 20 security-auth + 38 auth-flows merge | stopped mid-merge (practice-lab fixes pending); no notes |
+| c09 | 28/34/35 browser & forms | stalled mid-edit (forms-ux real-DOM items); no notes |
+| c10 | 36/37 react architecture | stopped mid-edit (render-performance edits); no notes |
+| c11 | 27/40/41/42 | stopped early (api-integrations fetch-claim fix); no notes |
+| c12 | 21/24/25/39 | stalled before writing anything |
+| c13 | 17/19/22/33/46 | stalled before writing anything |
+| c14–c20 | Ship It course, system design 29/31, case library, design method + senior electives, interview + 47/48/50/53, CRUD craft + reading track 63–69, AI-assisted development course | **not started** |
+
+### What the next session should do, in order
+1. **Re-gate the interrupted courses** one at a time: `node tools/generate.mjs --course <id>` then
+   `node tools/validate.mjs --course <id> --concurrency 2` (look for "All content valid. ✓"). Interrupted groups may
+   have half-written module files or a course spec that imports a file that does not exist yet: read the group's
+   sources (`git diff refs/backups/wave15-phase0 -- content/src/NN-*`), finish or revert the half-done lesson, then
+   regenerate. Courses with changed sources: 01–06, 08–16, 20, 29, 34, 35, 37, 38, 42, 52, 57, 61, 68, 69.
+2. **Finish batch 2** groups c01, c03–c06, c08–c20 per `impl/BATCH2.md` (each group: course findings from the
+   reviewer reports, tell sweep with `tools/tells.mjs`, mutation survivors from `impl/mutants/`, core shape with an
+   explain-back per core lesson, lab cleanup, new formats where they fit, lesson goals, merges + archive entries).
+   Run at most ~6 content agents at once: 12+ concurrent agents caused stream stalls ("no progress for 600s") and
+   memory pressure. Give each agent the BRIEF + its BATCH2 group; tell it never to run git outside the repo (one
+   agent ran `git add -A` in `C:\Users\Owner`; verified harmless: that repo has no commits and an empty index).
+3. **Lead integration** (nobody has done these yet):
+   - Merge every `opus55review/impl/*.json` into the shared files: `meta` → `content/course-meta.json`, `archive` →
+     `content/archive.json` (c07 archives design-patterns; p2-projects lists project-inventory and three PENDING
+     entries for 43/44/45 that become real once the Ship It course exists), `paths` → `shared/tracks.ts`
+     (C R9 interview path; f-formats METHODS entries for the new types), `guide` → `content/CONTENT_GUIDE.md`,
+     `readme` → `README.md`.
+   - `client/index.html` pre-paint theme script: first run should follow `prefers-color-scheme` (e2-daily's
+     `paths` field has the exact fix).
+   - `tools/smoke.mjs` check "alternate review is scheduled with a different exercise" may now fail by design
+     (an item without a twin is reviewed as itself, recode mode); adjust it.
+   - Then the full gate: `npm run typecheck`, `npx vitest run` (all), `npm run build`, `npm run smoke`,
+     `node tools/tells.mjs` (target: no OVER), scratch-server screenshots of Today, a lesson with each new format,
+     /mock, /archive, Projects, Progress at 1280×800 and 390×844, both themes, no horizontal overflow.
+   - An adversarial review of the result (the user's pattern: a few Opus reviewers), then fixes.
+   - Update README (features, curriculum table, totals), this handoff, and memory. Commit only on "land".
+
+## STATUS UPDATE 2026-11-12 (wave 15, phase 0): COUNCIL REVIEW + HOTFIXES + ARCHIVE, NOT COMMITTED
+
+- **Review:** five Opus reviewers audited every course and feature; reports and the merged plan are in `opus55review/`
+  (`README.md` = synthesis, conflict calls, phased plan). Start there for any further work.
+- **User decisions (2026-11-12):** drop the wave-11 WIP; cut/merged courses go to an in-app **Archive** (not deleted);
+  **no Claude API feedback**; the server default bind address stays as is (no localhost-only change); "begin".
+- **Wave-11 WIP dropped:** stashed, not deleted: `git stash list` → "wave-11 WIP (dropped by user 2026-11-12…)".
+  This restored the HEAD `async-js.json` (its 3 empty expected outputs are gone) and the CONTENT_GUIDE wave-11 table.
+- **Engine fixes (server/learning.ts, path.ts, db unchanged):**
+  - `studiedLessons()`: reviews only draw from lessons the learner worked in (a submission on an exercise not served
+    as a review, or tested out), plus the source's own lesson. Answering a review only moves that review's units
+    (`scheduleReview(..., onlyUnits)`). `cleanupReviews()` runs at server start after the backup and removes or
+    re-targets old reviews that point into unstudied lessons.
+  - Weak skills: self-rated passes (flashcard, written) are attempts, not misses; nothing ranks as weak during the
+    learner's first 24 h (`weakSkills(limit, now)`). A self-rated pass also schedules/clears reviews like a recall.
+  - Today: `reviewsQueued` (true due count; UI shows "10 of 104 due"). Resume only steers Continue once the learner
+    attempted something in that lesson; Next lesson and the stretch follow the goal path / most recent lesson.
+  - Written grading (`shared/written.ts`): pass at the Mid bar ("Senior bar:" items optional, one summary row);
+    minimum own text = 30% of the model answer (80–600 chars), served as `minChars`; answer label is "Your answer".
+- **Archive feature:** `content/archive.json` (reason, replacedBy, date) → `course.archived` at load. Archived
+  courses stay loaded and usable; Today/Path/Next/stretch/practice skip them (explicit `courseId` drills still work,
+  touched archived courses still count in stats). `/archive` page (CoursesPage.tsx `ArchivePage`), Path page footer
+  link, course-page banner, search label "(archived)". Archived now: functional-patterns, project-blog, algorithms.
+  To archive more as merges land (phase 3), add entries; delete an entry to restore.
+- **Content P1 fixes (generated + validated, "All content valid ✓" each):** scrypt + timingSafeEqual passwords and
+  HMAC verify in fullstack-crud and security-auth; redirect guards reject control characters (tab/newline bypass) in
+  security-auth (3 items) and interview-concepts (project-blog's `safeUrl` already did); read-node DELETE answers 404
+  for missing and not-yours (quiz, hunt, trace, table rewritten); course 61 exactly-once quiz; C-14 wording in 29/57;
+  read-react stale React-18 warning claim and the option-less `<select>`; simulator keys a lone child
+  (`_viz.mjs`, new test in tests/viz.test.mjs). Courses regenerated: fullstack-crud, security-auth,
+  interview-concepts, design-follow-ups, distributed-data, system-design-fundamentals, read-js/ts/react/node.
+- **Phase 1 started:** `tools/tells.mjs` measures answer-length tells (correct option strictly longest, and among
+  the two longest) for quizzes and worked-example checkpoints; `validate` now warns per course (errors with
+  `--strict-tells`). Baseline: 65 of 69 courses over the limits; only sql-advanced and crud-updates/lists/relations
+  pass. `node tools/tells.mjs --list` prints the offending items for the sweep.
+- **Gate:** typecheck clean; `npx vitest run` 144/144 (new tests: review scoping and cleanup, self-rated weak
+  skills, Mid-bar written grading, resume rule, archive, simulator key); build clean; SMOKE PASS (smoke now expects
+  untouched archived courses to be absent from activity); scratch-server screenshots of /archive (1280 and 390),
+  the Path footer link and an archived course banner, no horizontal overflow.
+- **Not done (next phases, see opus55review/README.md §8):** validator gates (empty AUTO, length rank, mutation
+  smoke, `forbid`), the tell sweep, weak-test sweep incl. D's 9 graded offenders, conventions page, FSRS, re-coding
+  reviews, daily session, placement check, consolidation/merges, new projects and formats. Safety items in E-18 were
+  left alone per the user's "server default is fine".
+
 ## STATUS UPDATE 2026-11-09 (wave 14): REVIEW-DRIVEN REBUILD (fable52docs), LANDED
 
 - **User request:** "review fable52docs and implement changes, do all improvements. use a few fable and opus

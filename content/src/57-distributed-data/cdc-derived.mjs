@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, sol, solWith, withSchema } from './_dd.mjs';
+import { t, has, ref, S, sol, solWith, withSchema, withFrozenInputs } from './_dd.mjs';
 
 const M = 'cdc-derived';
 
@@ -251,7 +251,7 @@ No \`before\` image means an insert; no \`after\` image means a delete. For an u
       { text: 'Row 3 shares timestamp 100 with the last row of page 1, so `> 100` skips it forever. Using `>= 100` instead re-reads rows 1 and 2 and can loop when a page is all ties.',
         question: 'What cursor fixes it?', options: ['A tuple cursor: (updated_at, id) > (100, 2)', 'Larger pages', 'Sorting by id only'], answer: 0 },
       { text: 'With `WHERE updated_at > ? OR (updated_at = ? AND id > ?) ORDER BY updated_at, id`, page 2 starts after (100, 2): rows 3 and 4. An index on `(updated_at, id)` makes it a seek.',
-        question: 'What can polling still never see?', options: ['Hard deletes: the row is gone, so no query returns it', 'Inserts', 'Updates to the name column'], answer: 0 },
+        question: 'What can polling still never see?', options: ['Hard deletes: the row is gone, so no query returns it', 'Inserts', 'Updates that change only the name column of an existing row'], answer: 0 },
       { text: 'Deleted rows vanish from the table, so polling needs soft deletes (a `deleted_at` column that bumps `updated_at`) or a separate tombstone table. Log-based CDC sees deletes natively, which is one reason to prefer it when you can get log access.' },
     ],
     hints: ['Ties at the page boundary are the trap.'],
@@ -356,6 +356,7 @@ No \`before\` image means an insert; no \`after\` image means a delete. For an u
     cases: [
       [[{ name: 'search_indexer', retainedBytes: 4e9, active: true }, { name: 'old_debezium', retainedBytes: 2e9, active: false }, { name: 'warehouse', retainedBytes: 1e8, active: true }], 10e9, 0.3],
       [[{ name: 'a', retainedBytes: 0, active: false }, { name: 'b', retainedBytes: 5, active: false }, { name: 'c', retainedBytes: 5, active: false }], 100, 0.5],
+      [[{ name: 'edge', retainedBytes: 50, active: true }, { name: 'tiny', retainedBytes: 1, active: false }], 100, 0.5],
     ].map((args) => ({ args, expect: slotAlerts(...args) })),
     starter: S('slotAlerts(slots, freeBytes, ratio)'),
     solution: sol(slotAlerts),
@@ -542,7 +543,7 @@ The snapshot already contains every change up to and including \`snapLsn\`, so o
     prompt: 'Support reports that some products show old prices in search. Postgres has 2 million products; the index should mirror them.',
     steps: [
       { text: 'Declare the truth: Postgres. Split ids into 64 buckets (`id % 64`) and compute a count and a hash of the sorted, canonical rows per bucket on both sides.',
-        question: 'Three buckets have different hashes. What next?', options: ['Compare only those buckets row by row (id and version)', 'Rebuild the whole index immediately', 'Delete the three buckets from Postgres'], answer: 0 },
+        question: 'Three buckets have different hashes. What next?', options: ['Compare only those buckets row by row (id and version)', 'Rebuild the whole index immediately from a fresh snapshot', 'Delete the three buckets from Postgres'], answer: 0 },
       { text: 'Row-level comparison inside the three buckets yields a drift report: 0 missing, 1 extra (a deleted product), 41 stale (older versions).',
         question: '42 ids out of 2 million are wrong. Which repair?', options: ['Re-index those 42 ids from Postgres', 'Full rebuild with an alias swap', 'Replay the whole change log since launch'], answer: 0 },
       { text: 'A targeted reindex fixes 42 documents in seconds. Then find the cause: the stale ones all changed during a consumer deploy, so a batch was acknowledged before being applied.',
@@ -611,6 +612,7 @@ The snapshot already contains every change up to and including \`snapLsn\`, so o
       [[{ id: 1, name: 'mug' }, { id: 2, name: 'tee' }], 100, [{ lsn: 99, op: 'upsert', id: 1, row: { id: 1, name: 'MUG?' } }, { lsn: 103, op: 'delete', id: 2 }, { lsn: 101, op: 'upsert', id: 3, row: { id: 3, name: 'cap' } }, { lsn: 102, op: 'upsert', id: 2, row: { id: 2, name: 'tee v2' } }]],
       [[{ id: 5, n: 1 }], 10, [{ lsn: 12, op: 'upsert', id: 5, row: { id: 5, n: 3 } }, { lsn: 11, op: 'upsert', id: 5, row: { id: 5, n: 2 } }]],
       [[], 0, []],
+      [[{ id: 1, name: 'a' }], 10, [{ lsn: 10, op: 'delete', id: 1 }]],
     ].map((args) => ({ args, expect: snapshotThenCatchUp(...args) })),
     starter: S('snapshotThenCatchUp(snapshot, snapLsn, changes)'),
     solution: sol(snapshotThenCatchUp),
@@ -629,6 +631,7 @@ The snapshot already contains every change up to and including \`snapLsn\`, so o
       [{ missing: [9], extra: [4], stale: [9, 2] }, { targetedMax: 100, replayable: false }],
       [{ missing: [1, 2, 3], extra: [], stale: [4] }, { targetedMax: 3, replayable: true }],
       [{ missing: [1, 2, 3], extra: [], stale: [4] }, { targetedMax: 3, replayable: false }],
+      [{ missing: [1, 2], extra: [], stale: [3] }, { targetedMax: 3, replayable: true }],
     ].map((args) => ({ args, expect: chooseRepair(...args) })),
     starter: S('chooseRepair(drift, { targetedMax, replayable })'),
     solution: sol(chooseRepair),
@@ -697,7 +700,7 @@ The snapshot already contains every change up to and including \`snapLsn\`, so o
     hints: ['Who wins a disagreement? How do readers move to the new index?'],
     explanation: 'The source of truth decides every repair direction, bucket checksums make detection cheap, and the alias swap makes a rebuild invisible to readers.',
   }),
-  codeEx({
+  withFrozenInputs(codeEx({
     slug: 'alias-swap-rebuild',
     title: 'Challenge: an alias-swap rebuild reducer',
     difficulty: 3,
@@ -751,7 +754,7 @@ The snapshot already contains every change up to and including \`snapLsn\`, so o
     hints: ['Write two tiny helpers: `ok(patch)` and `fail(message)`.', 'A `switch` on `event.type` keeps each rule separate.', 'The swap guard combines phase and LSN.'],
     explanation: 'Encoding the rebuild as a reducer makes the safety property checkable: the only transition that moves `alias` is a swap from a fully caught-up build, so readers can never land on an incomplete index. Rollback is one event because the previous index is kept. Real systems (Elasticsearch aliases, a view that points at a table, a feature flag naming the index) implement the same state machine.',
     skills: ['change-data-capture', 'reducers'],
-  }),
+  }), 'aliasSwapRebuild', [ALIAS0, { type: 'start', name: 'products_v2', snapshotLsn: 100 }]),
 ]);
 
 export default module_(M, 'Change Data Capture & Derived Data', [capture, derived]);

@@ -29,9 +29,11 @@ const keysetCounts = lesson(
   `
 ## What you already know
 
+**Recap.** Keyset (cursor) pagination, an opaque cursor and \`nextCursor\` are taught in **Full-Stack CRUD Patterns** ([Pagination](/lesson/fullstack-crud/api-patterns/pagination)); the first item retrieves it. This lesson adds the scale view: the index that serves the page, ties, and what counts cost.
+
 - **Full-Stack CRUD Patterns** and **API Design & Data Contracts**: limit/offset and cursor pagination, opaque cursors, and returning \`nextCursor\`.
 - **Advanced SQL & Data Modeling**: composite indexes, \`EXPLAIN QUERY PLAN\`, and denormalization tradeoffs.
-- **System Design Case Studies** (news feed): cursor pagination over merged timelines.
+- **System Design Fundamentals** (fan-out): cursor pagination over merged timelines.
 - **This course, module 3**: relative updates (\`n = n + 1\`) inside a transaction.
 
 ## Lists get slow in three places
@@ -516,7 +518,7 @@ const searchReporting = lesson(
 - **Regex & Text Processing**: splitting and normalizing text.
 - **Arrays & Objects** (Systems view): building an index (a \`Map\` from key to ids) like a database does.
 - **Advanced SQL & Data Modeling**: \`GROUP BY\`, upserts with \`ON CONFLICT\`, and materialized aggregates.
-- **System Design Case Studies** (autocomplete): prefix matching and top-k ranking.
+- **The case library** (autocomplete): prefix matching and top-k ranking.
 
 ## Why LIKE does not scale
 
@@ -601,7 +603,7 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
       hints: ['What happens when sale 42 is refunded after it was summarized?'],
       skills: ['consistency'],
       explanation:
-        'Append-only facts (like ledger entries in System Design Case Studies) make incremental aggregation exact: a refund is a new negative row. When source rows are mutable, combine incremental refreshes with periodic full recomputes or change capture.',
+        'Append-only facts (like ledger entries) make incremental aggregation exact: a refund is a new negative row. When source rows are mutable, combine incremental refreshes with periodic full recomputes or change capture.',
     }),
     outputEx({
       slug: 'output-tokenize',
@@ -964,7 +966,7 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
       ],
       skills: ['data-transformation', 'system-design'],
       explanation:
-        'This combines the inverted-index idea with the autocomplete ranking from System Design Case Studies: exact matches filter, the prefix keeps results useful while the user is still typing, and term frequency is the simplest relevance signal. A production index would keep a sorted term dictionary (or a trie) so the prefix lookup does not scan every document.',
+        'This combines the inverted-index idea with autocomplete-style ranking: exact matches filter, the prefix keeps results useful while the user is still typing, and term frequency is the simplest relevance signal. A production index would keep a sorted term dictionary (or a trie) so the prefix lookup does not scan every document.',
     }),
     writtenEx({
       slug: 'review-reporting-plan',

@@ -1,4 +1,13 @@
-import { lesson, fnEx, quiz, outputEx, code } from '../_lib.mjs';
+import { lesson, fnEx, quiz, outputEx, code, retrieve } from '../_lib.mjs';
+import { pureFnEx } from '../_crud.mjs';
+
+// Every item retrieves an idea Arrays & Objects owns (the owner rule); this course teaches the SQL side.
+const PIPELINES = 'arrays-objects/arrays/small-pipelines';
+const QUERY_METHOD = 'arrays-objects/arrays/pick-the-query-method';
+const REDUCE = 'arrays-objects/arrays/reduce-with-initial';
+const COMPARATOR = 'arrays-objects/arrays/comparator-sort';
+const COPYING = 'arrays-objects/arrays/mutating-vs-copying';
+const INDEX_BY_ID = 'arrays-objects/data-shaping/index-by-id';
 
 export default lesson(
   'warmup-bridge',
@@ -42,7 +51,7 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
 - Starting a group's sum with \`||\` instead of \`??\`. That works for sums, but the habit breaks when a legitimate value is \`0\` or \`''\`.
 `,
   [
-    outputEx({
+    retrieve(PIPELINES, outputEx({
       slug: 'output-filter-map-reduce',
       title: 'WHERE, SELECT and SUM in JavaScript',
       code: code`
@@ -60,9 +69,10 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       hints: ['Chair has no stock, so it is filtered out first.'],
       explanation:
         '`filter` keeps Keyboard, Mouse and Pen (the SQL `WHERE stock > 0`). `map` keeps only the names (`SELECT name`), and `reduce` adds their prices: 50 + 20 + 1 = 71 (`SUM(price)`). This lesson\'s SQL versions do the same steps inside the database.',
-    }),
-    quiz({
+    })),
+    retrieve(QUERY_METHOD, quiz({
       slug: 'quiz-where-is-filter',
+      tier: 'core',
       title: 'Which JS step is WHERE?',
       prompt:
         '`SELECT name FROM users WHERE country = \'UK\'` is most like which JavaScript expression?',
@@ -77,9 +87,10 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       hints: ['After the map, do the items still have a country?'],
       explanation:
         'WHERE keeps whole rows that match, then SELECT picks columns, so it is filter followed by map. Mapping first throws away `country`, which makes the filter always false. `find` returns only one row, but WHERE returns every match.',
-    }),
-    fnEx({
+    })),
+    retrieve(REDUCE, fnEx({
       slug: 'count-by',
+      tier: 'core',
       title: 'countBy: GROUP BY + COUNT(*)',
       prompt: code`
         Export \`countBy(rows, key)\` returning an object mapping each distinct value of \`row[key]\` to how many rows have it. \`countBy([{ s: 'a' }, { s: 'b' }, { s: 'a' }], 's')\` → \`{ a: 2, b: 1 }\`. An empty array → \`{}\`.
@@ -102,8 +113,8 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       hints: ['Start with {} and add 1 to the bucket for row[key].'],
       explanation:
         'One pass with a bucket per distinct value is exactly what `SELECT status, COUNT(*) FROM orders GROUP BY status` computes. The `?? 0` starts a bucket the first time a value appears.',
-    }),
-    fnEx({
+    })),
+    retrieve(COMPARATOR, fnEx({
       slug: 'totals-by',
       title: 'totalsBy: GROUP BY + SUM, sorted',
       prompt: code`
@@ -135,8 +146,8 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       hints: ['Group into a Map first, then turn the entries into objects.', 'Compare totals first and fall back to the name only when they are equal.'],
       explanation:
         'Grouping and sorting are separate steps, in SQL and in JS. The Map holds one running sum per customer. Turning its entries into objects is the projection, and the comparator is a two-key ORDER BY: `b.total - a.total` is zero on a tie, so `||` falls through to the name comparison.',
-    }),
-    fnEx({
+    })),
+    retrieve(COPYING, pureFnEx({
       slug: 'sort-by-two-keys',
       title: 'ORDER BY two keys, without mutating',
       prompt: code`
@@ -163,10 +174,11 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       skills: ['data-transformation', 'immutability'],
       hints: ['Copy with [...users] before sorting.', 'Compare the first key; only when it ties, compare the second.'],
       explanation:
-        '`ORDER BY country, age DESC` is a comparator that decides on the first key and uses the second only to break ties. Copying first matters because `sort` rearranges the array it is called on. A query result never reorders the stored table, and your JS should not reorder the caller\'s data either.',
-    }),
-    fnEx({
+        '`ORDER BY country, age DESC` is a comparator that decides on the first key and uses the second only to break ties. Copying first matters because `sort` rearranges the array it is called on. A query result never reorders the stored table, and your JS should not reorder the caller\'s data either. The tests freeze the input, so an in-place `sort` fails.',
+    })),
+    retrieve(INDEX_BY_ID, fnEx({
       slug: 'attach-authors',
+      tier: 'core',
       title: 'A JOIN by hand',
       prompt: code`
         Export \`withAuthors(posts, users)\` where posts are \`{ id, userId, title }\` and users are \`{ id, name }\`. Return \`[{ title, author }]\` in post order, where \`author\` is the matching user's name, or \`null\` when no user has that id (like a LEFT JOIN). Build an index of users by id first, rather than searching the users array for every post.
@@ -190,8 +202,8 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       hints: ['new Map(users.map(u => [u.id, u])) builds the index.', 'Optional chaining plus ?? null handles a missing author.'],
       explanation:
         'Indexing users by id once and then looking each post up is a hash join: one pass over each list instead of a nested loop. Keeping orphan posts with `author: null` is LEFT JOIN behavior. An inner join would drop them instead. Databases choose between these strategies for you, and that choice is what indexes make fast.',
-    }),
-    outputEx({
+    })),
+    retrieve(REDUCE, outputEx({
       slug: 'output-group-then-filter',
       title: 'Filter before or after grouping?',
       difficulty: 2,
@@ -214,6 +226,6 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
       hints: ['Grace has 230 in total, but only 30 of it shipped.'],
       explanation:
         'Filtering rows first (SQL `WHERE status = \'shipped\'`) leaves ada with 110 and grace with 30, so only ada reaches 100. Grouping all rows (no WHERE) gives grace 230 because her cancelled order counts, so both names print. The `>= 100` test on the sums is SQL\'s `HAVING`. Where you filter changes the answer.',
-    }),
+    })),
   ]
 );

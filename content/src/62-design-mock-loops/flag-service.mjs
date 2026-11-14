@@ -1,21 +1,10 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases } from './_mock.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, estimateEx, retrieve, code } from '../_lib.mjs';
+import { diagramEx } from '../_diagram.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, workTheCase, arrange, clarifySteps, withFrozen } from './_mock.mjs';
 
 const M = 'flag-service';
 
 // ---------- solutions (also build-time references) ----------
-
-const SOL_FANOUT = code`
-  export function snapshotFanout(flags, bytesPerFlag, instances, changesPerDay, pollSec) {
-    const snapshotBytes = flags * bytesPerFlag;
-    return {
-      snapshotMb: Math.round((snapshotBytes / 1e6) * 10) / 10,
-      fullPollGbPerDay: Math.round(((instances * (86400 / pollSec) * snapshotBytes) / 1e9) * 10) / 10,
-      deltaMbPerDay: Math.round(((changesPerDay * bytesPerFlag * instances) / 1e6) * 10) / 10,
-    };
-  }
-`;
-const fanoutRef = load(SOL_FANOUT, 'snapshotFanout');
 
 const SOL_APPLY = code`
   export function applyDelta(snapshot, delta) {
@@ -172,41 +161,22 @@ const NODES = [
 
 // ---------- Lesson A ----------
 
-const flagsAnswer = lesson('flags-answer', 'Flag service: the 45-minute answer', `
-## The prompt
+const REVEAL_ANSWER = `
 
-**Interviewer:** "Design an internal feature-flag service used by 40 services and our web and mobile apps: targeting rules, percentage rollouts, a kill switch that takes effect in seconds, and an audit trail of who changed what."
+**After your attempt: what this answer had to cover**
 
-**What you already know:** course 45 built flag evaluation, percentage bucketing, and stale-flag detection; this case **imports those ideas and does not re-drill them**. Course 58's \`lkgConfig\` covered keeping last-known-good configuration through a control-plane outage. The new part here is the *service*: distributing versioned config to hundreds of SDKs, validating changes before publish, and making a kill switch propagate fast.
-
-### Hidden requirements
+#### Hidden requirements
 
 - Evaluation must **not add a network hop** per request: SDKs evaluate locally.
 - Flags must keep working if the service is down.
 - The same user gets the same variant on frontend and backend.
 - Flags can have prerequisites ("\`new_checkout\` only if \`payments_v2\` is on"), and cycles must be impossible.
 
-### Numbers
-
-2k flags; 300 SDK instances; 1M evaluations per second in total, all local; about 50 changes a day; kill-switch propagation under 5 s.
-
-### The answer in outline
+#### The answer in outline
 
 A flag store (Postgres) holds versioned config and an audit table. Every publish bumps a global version. SDKs bootstrap from a full snapshot (CDN or object storage, plus a persisted last-known-good on disk), then hold a **streaming connection** (SSE) that delivers small deltas \`fromVersion -> toVersion\`. A delta that does not start at the SDK's version means it missed one, so it **fetches a full snapshot**. Polling remains as a fallback.
 
-### Worked example: a version gap
-
-\`\`\`js
-const snap = { version: 7, flags: { checkout_v2: { on: true } } };
-applyDelta(snap, { fromVersion: 7, toVersion: 8, upserts: { dark_mode: { on: true } }, deletes: [] });
-// -> version 8 with both flags
-applyDelta(snap, { fromVersion: 8, toVersion: 9, upserts: {}, deletes: ['checkout_v2'] });
-// -> { needFull: true, have: 7, got: 8 }
-\`\`\`
-
-The first delta starts exactly at version 7, so it applies and produces version 8. The second starts at 8 while the SDK is still at 7: version 8's change was missed (a dropped message, a reconnect), so applying it would silently diverge. The SDK reports \`needFull\` and fetches a complete snapshot. Versions turn "eventually consistent" into "consistent or knows it is not".
-
-### Mid vs senior
+#### Mid vs senior
 
 | a mid answer says | a senior answer adds |
 |---|---|
@@ -215,19 +185,56 @@ The first delta starts exactly at version 7, so it applies and produces version 
 | "store flags in a table" | validate every publish: prerequisites exist, no cycles, audit who and why |
 | "it updates quickly" | a propagation budget per hop and a measured p99 with straggler alerts |
 
-### Common mistakes
+#### Common mistakes
 
 - Evaluating flags with a remote call per request (1M per second through one service).
 - Applying deltas without checking the version they start from.
 - No persisted snapshot: every deploy during an outage boots with defaults.
 - Accepting a flag change that creates a prerequisite cycle, then discovering it at evaluation time.
+`;
+
+const REVEAL_DEEP = `
+
+**After your attempt: what this answer had to cover**
+
+#### Mid vs senior
+
+| a mid answer says | a senior answer adds |
+|---|---|
+| "add approvals for flag changes" | approvals only for flags tagged critical, plus staged rollout of the change and auto-revert on guardrail metrics |
+| "mobile apps fetch flags" | mobile caches a signed snapshot with an expiry and a safe default for stale kill switches |
+| "log every evaluation" | dedupe exposures per window, log on variant change, and size it |
+| "propagation is fast" | worst-case budget per hop, with the polling hop dominating |
+
+#### Common mistakes
+
+- An SDK that throws or returns defaults on a failed refresh instead of keeping its last-known-good.
+- Forgetting to clear the in-flight promise after an error.
+- Approving every change, so the kill switch itself waits for a reviewer.
+- Re-implementing stale-flag detection: course 45 owns it; cite it.
+`;
+
+const flagsAnswer = arrange(lesson('flags-answer', 'Flag service: the 45-minute answer', `
+## The prompt
+
+**Interviewer:** "Design an internal feature-flag service used by 40 services and our web and mobile apps: targeting rules, percentage rollouts, a kill switch that takes effect in seconds, and an audit trail of who changed what."
+
+**What you already know:** flag evaluation, percentage bucketing and stale-flag cleanup are application-level habits this case **imports and does not re-drill**. Course 58's \`lkgConfig\` covered keeping last-known-good configuration through a control-plane outage.
+
+**Recap.** A feature flag separates deploying code from releasing it, so a bad release is turned off in seconds instead of rolled back in minutes ([backfills and flags](/lesson/system-design-crud/schema-evolution/backfills-flags)). The first item asks you to apply that before you design the service that serves the flags. The new part here is the *service*: distributing versioned config to hundreds of SDKs, validating changes before publish, and making a kill switch propagate fast.
+
+### Numbers (the interviewer's answer when you ask about scale)
+
+2k flags of about 1.5 KB each; 300 SDK instances; 1M evaluations per second in total; about 50 changes a day; a kill switch must take effect within 5 s.
+
+${workTheCase('flag-service')}
 `, [
   quiz({
     slug: 'quiz-flags-clarify',
     title: 'The clarifying question that changes the design',
     prompt: 'Interviewer: "Any questions?" Which question changes the flag-service design the most?',
     options: [
-      'May evaluation make a network call per request, or must SDKs evaluate locally?',
+      'May evaluation call the network per request?',
       'Should flag names use snake_case or camelCase?',
       'Which team will own the admin UI styling?',
       'Do you want the audit log exported as CSV or JSON?',
@@ -245,21 +252,21 @@ The first delta starts exactly at version 7, so it applies and produces version 
   }),
   stepsEx({
     slug: 'worked-flags-answer',
-    title: 'A complete flag-service answer',
-    prompt: 'Walk through a full 45-minute flag-service answer. Predict each move.',
+    title: 'Reveal: the model answer, step by step',
+    prompt: 'After your own mock answer: walk through the model 45-minute flag-service answer and compare it with yours. Predict each move.',
     steps: [
       { text: '**Requirements.** Targeting rules, percentage rollouts, a fast kill switch, an audit trail; hidden: local evaluation, works when the service is down, consistent variants across frontend and backend, prerequisites without cycles.',
         question: 'Given 1M evaluations per second, where does evaluation happen?',
         options: ['In each SDK, against an in-memory snapshot', 'In the flag service, one call per evaluation', 'In the database, with a query per evaluation'], answer: 0 },
       { text: '**Numbers.** 2k flags at about 1.5 KB is a 3 MB snapshot. 300 instances polling the full snapshot every 30 s would move about 2.6 TB a day; 50 changes a day as deltas move about 22 MB in total.',
         question: 'What does that comparison argue for?',
-        options: ['Versioned deltas over a stream, with full snapshots only at boot or after a gap', 'Polling faster', 'Compressing the snapshot and keeping full polls'], answer: 0 },
+        options: ['Versioned deltas over a stream', 'Polling faster, every 5 seconds instead of every 30', 'Compressing the snapshot and keeping full polls on the same schedule'], answer: 0 },
       { text: '**Data.** `flags` (key, rules, variations, prerequisites, owner, tags), `flag_versions` (global version, diff, actor, reason), `audit`. A publish runs in one transaction: validate, bump the version, write the diff, write the audit row.',
         question: 'A change would make `a` require `b` while `b` already requires `a`. When is it caught?',
-        options: ['At publish time, by validating the prerequisite graph for cycles', 'At evaluation time, in every SDK', 'Never; evaluation just recurses'], answer: 0 },
+        options: ['At publish time, by validating the graph', 'At evaluation time, in every SDK, with a recursion depth limit', 'Never; evaluation just recurses'], answer: 0 },
       { text: '**Distribution.** SDKs bootstrap from a CDN snapshot (falling back to the persisted last-known-good), then open an SSE stream of deltas `{ fromVersion, toVersion, upserts, deletes }`. A gap triggers a full fetch; polling every 30 s is the fallback when streams fail.',
         question: 'How do the frontend and backend give a user the same variant?',
-        options: ['Both use the same snapshot version and the same deterministic bucketing on a stable user id', 'The frontend asks the backend for every flag', 'Each side picks randomly and logs it'], answer: 0 },
+        options: ['Same snapshot version, same deterministic bucketing on a stable user id', 'The frontend asks the backend for every flag on every page load and caches nothing', 'Each side picks randomly and logs it'], answer: 0 },
       { text: '**Deep dive: kill switch.** A kill switch is a normal publish with priority delivery: the stream pushes it within about 1 s; pollers see it within their interval; stragglers (disconnected streams, slow pollers) are measured. Budget: commit 50 ms, fan-out 500 ms, SDK apply 10 ms, well under 5 s for streamers.',
         question: 'Which instances are most likely to miss the 5 s target?',
         options: ['Ones whose stream is disconnected, or that poll on a long interval', 'Ones with the most flags', 'Ones evaluating the most requests'], answer: 0 },
@@ -269,23 +276,86 @@ The first delta starts exactly at version 7, so it applies and produces version 
     explanation: 'The answer reframes a "flag service" as a config-distribution system with three properties: local evaluation, versioned propagation that detects gaps, and survival without the service. The kill switch is then just the latency budget of that pipeline, measured.',
     skills: ['system-design', 'caching'],
   }),
-  fnEx({
-    slug: 'snapshot-fanout',
-    title: 'Full polls vs deltas',
-    prompt: 'Export `snapshotFanout(flags, bytesPerFlag, instances, changesPerDay, pollSec)` returning `{ snapshotMb, fullPollGbPerDay, deltaMbPerDay }`: the snapshot size in MB (1e6); the daily bytes if every instance downloads the full snapshot every `pollSec` seconds, in GB (1e9); and the daily bytes if each change is sent once to every instance as a delta of `bytesPerFlag`, in MB. Round each to one decimal.',
-    fn: 'snapshotFanout',
-    cases: cases(fanoutRef, [[2000, 1500, 300, 50, 30], [500, 800, 40, 20, 10], [20000, 2000, 1000, 400, 60]]),
-    starter: S('snapshotFanout(flags, bytesPerFlag, instances, changesPerDay, pollSec)'),
-    solution: SOL_FANOUT,
-    hints: ['A day has 86,400 / pollSec polls per instance.'],
-    explanation: 'A 3 MB snapshot polled every 30 s by 300 instances is about 2.6 TB a day, versus about 22 MB of deltas for 50 changes. Polling a version number (cheap) and streaming deltas (tiny) is why the design keeps full snapshots for boot and recovery only.',
+  stepsEx({
+    slug: 'clarify-flags',
+    title: 'Clarifying questions',
+    prompt: 'You have five minutes for questions. At each step, pick the question you would ask next; the interviewer\'s answer appears only after you choose.',
+    steps: clarifySteps('**Interviewer:** "Design an internal feature-flag service for 40 services and our web and mobile apps: targeting rules, percentage rollouts, a kill switch that takes effect in seconds, and an audit trail. Questions?"', [
+      { options: ['Should flag names use snake_case or camelCase?', 'May an evaluation make a network call per request?', 'Which team owns the admin UI styling and its design tokens?'], answer: 1,
+        ask: 'May an evaluation make a network call per request?',
+        reply: 'No. Our services are latency-sensitive, so SDKs must evaluate in process, with no network hop per evaluation.' },
+      { options: ['What should happen to running services if the flag service itself is down?', 'Should the audit export be CSV or JSON?', 'How many flags does each team own today?'], answer: 0,
+        ask: 'What should happen to running services if the flag service itself is down?',
+        reply: 'Flags must keep working. A flag-service outage must never take checkout down, including for instances that start during the outage.' },
+      { options: ['Do we need a dark mode for the flag admin console?', 'Do the web app and the backend need to agree on a user\'s variant?', 'Can product managers edit flags without an engineer present?'], answer: 1,
+        ask: 'Do the web app and the backend need to agree on a user\'s variant?',
+        reply: 'Yes. If the frontend shows the new checkout and the backend runs the old one, things break. The same user must get the same variant everywhere.' },
+      { options: ['Can one flag depend on another?', 'Should old flags be archived or deleted after a quarter of being fully on?', 'What colour is a disabled flag in the UI?'], answer: 0,
+        ask: 'Can one flag depend on another?',
+        reply: 'Yes: "new_checkout only if payments_v2 is on". Teams already ask for it, and nobody has thought about what stops a loop.' },
+    ], '**What you surfaced:** SDKs evaluate locally, flags keep working when the service is down, both sides of a request agree on the variant, and prerequisites need cycle checks. None was in the prompt; each one becomes a snapshot, a persisted copy, a stable hash, or a publish-time validation.'),
+    hints: ['Ask about the hot path, outages, consistency between evaluators, and dependencies.'],
+    explanation: 'Each useful question changes where evaluation happens or what the service must validate; naming and styling questions change nothing. The timed [mock interview](/mock) scores which hidden requirements you find on your own.',
+    skills: ['system-design', 'requirements'],
+  }),
+  retrieve('system-design-crud/schema-evolution/flags-decouple-release', quiz({
+    slug: 'retrieve-flags-release',
+    title: 'Why a flag at all?',
+    tier: 'core',
+    prompt: 'A team ships the new checkout behind a flag that is off, then turns it on for 5% of users on Tuesday. What does the flag give them that a deploy does not?',
+    options: [
+      'It makes the new code run faster because the branch is evaluated in process',
+      'Release is separate from deploy, so turning it off takes seconds and needs no rollback',
+      'It replaces the need for tests on the new checkout path, since only a few users see it',
+      'It guarantees that the old and new checkout share one database schema',
+    ],
+    answer: 1,
+    hints: ['What can you undo without shipping code?'],
+    explanation: 'The flag decouples release from deploy: the code is already in production, and exposure is a data change you can reverse in seconds. That is exactly why the kill switch must propagate fast and why the flag service must never be the thing that breaks checkout.',
+    skills: ['system-design'],
+  })),
+  estimateEx({
+    slug: 'est-flags-polling',
+    title: 'Estimate the cost of full polling',
+    tier: 'core',
+    prompt: 'From the numbers in the lesson: 2k flags of about 1.5 KB each, 300 SDK instances. Suppose every instance downloads the **full** snapshot every 30 seconds. **Estimate the data served per day, in TB.**',
+    unit: 'TB/day',
+    answer: 2.6,
+    chain: '- Snapshot: 2,000 × 1.5 KB = 3 MB\n- Polls per instance per day: 86,400 / 30 = 2,880\n- 300 × 2,880 × 3 MB ≈ 2.6 TB a day',
+    decides: 'Full polling is wasteful for about 50 changes a day: stream small versioned deltas (about 1.5 KB × 300 per change) and fetch a full snapshot only at boot or after a version gap.',
     skills: ['capacity-estimation'],
   }),
-  fnEx({
+  diagramEx({
+    slug: 'diagram-flags',
+    title: 'Draw the flag service',
+    tier: 'core',
+    prompt: 'Draw the flag service with the parts below (not every part belongs). A change is stored, versioned and audited before any SDK hears of it. SDKs receive small deltas over a stream and can boot from a full snapshot without the flag service. Evaluations never call the flag service, and each SDK keeps a persisted last-known-good copy for outages.',
+    parts: [['admin', 'client', 'Admin UI'], ['flagsvc', 'service', 'Flag service'], ['flagdb', 'db', 'Flag store + audit'], ['stream', 'service', 'Delta stream (SSE)'],
+      ['cdn', 'cdn', 'Snapshot CDN'], ['sdk', 'service', 'Service with SDK'], ['lkg', 'cache', 'Persisted last-known-good'], ['evalapi', 'service', 'Remote evaluation API']],
+    constraints: [
+      { rule: 'edge', from: 'admin', to: 'flagsvc', label: 'Changes go through the flag service' },
+      { rule: 'before', from: 'admin', first: 'flagdb', then: 'stream', label: 'A change is stored, versioned and audited before any SDK hears of it' },
+      { rule: 'edge', from: 'stream', to: 'sdk', mode: 'async', label: 'SDKs receive deltas over a stream' },
+      { rule: 'edge', from: 'sdk', to: 'cdn', label: 'SDKs boot from a full snapshot on the CDN' },
+      { rule: 'noPath', from: 'sdk', to: 'flagsvc', label: 'Evaluations never call the flag service' },
+      { rule: 'edge', from: 'sdk', to: 'lkg', label: 'Each SDK persists a last-known-good snapshot' },
+      { rule: 'absent', node: 'evalapi', label: 'No remote evaluation call per request' },
+      { rule: 'acyclicSync' },
+    ],
+    reference: { elements: ['admin', 'flagsvc', 'flagdb', 'stream', 'cdn', 'sdk', 'lkg'], flows: [
+      ['admin', 'flagsvc', 'sync', 'publish change'], ['flagsvc', 'flagdb', 'sync', 'validate, bump version, audit'],
+      ['flagdb', 'stream', 'async', 'change feed'], ['flagdb', 'cdn', 'async', 'write snapshot'],
+      ['stream', 'sdk', 'async', 'delta to the next version'], ['sdk', 'cdn', 'sync', 'boot or resync snapshot'], ['sdk', 'lkg', 'sync', 'persist last-known-good']] },
+    hints: ['Follow a change from the admin UI to an SDK, then follow an SDK that boots during an outage.'],
+    explanation: 'The flag store is the single place a change becomes real (validated, versioned, audited), and both distribution paths start from it: the change feed for deltas and the snapshot on the CDN for boots and resyncs. The SDK evaluates in process and never calls the service, and its persisted last-known-good means even a cold start works while the control plane is down. A remote evaluation API would put the flag service on every request at 1M evaluations per second.',
+    skills: ['system-design', 'reliability'],
+  }),
+  withFrozen(fnEx({
     slug: 'apply-delta',
     title: 'Apply a versioned delta',
     prompt: "Export `applyDelta(snapshot, delta)`. `snapshot` is `{ version, flags }`; `delta` is `{ fromVersion, toVersion, upserts, deletes }`.\n\n- If `delta.toVersion <= snapshot.version`, it is stale or a duplicate: return `snapshot` unchanged.\n- If `delta.fromVersion !== snapshot.version`, a delta was missed: return `{ needFull: true, have: snapshot.version, got: delta.fromVersion }`.\n- Otherwise return a **new** `{ version: toVersion, flags }` with the upserts merged in and the deleted keys removed. Do not mutate the input.",
     fn: 'applyDelta',
+    tier: 'core',
     cases: cases(applyRef, [
       [SNAP, { fromVersion: 7, toVersion: 8, upserts: { dark_mode: { on: true } }, deletes: [] }],
       [SNAP, { fromVersion: 7, toVersion: 8, upserts: { beta_banner: { on: true } }, deletes: ['search_ai'] }],
@@ -299,7 +369,7 @@ The first delta starts exactly at version 7, so it applies and produces version 
     explanation: 'Three outcomes cover every delivery problem: duplicates and stale deltas are ignored (idempotent), gaps are detected and escalate to a full snapshot, and only a contiguous delta is applied. This is the only delta function the service needs; course 58\'s last-known-good handling sits around it.',
     skills: ['immutability', 'consistency'],
     reviewOf: ref(M, 'flags-answer', 'simulate-rollout'),
-  }),
+  }), 'applyDelta', applyRef, [[SNAP, { fromVersion: 7, toVersion: 8, upserts: { beta_banner: { on: true } }, deletes: ['search_ai'] }]]),
   fnEx({
     slug: 'prereq-order',
     title: 'Validate prerequisites before publish',
@@ -411,7 +481,7 @@ The first delta starts exactly at version 7, so it applies and produces version 
       ['senior-propagation-measured', 'Senior bar: Measures propagation (SDK-reported versions) and alerts on stragglers against the 5 s target.'],
     ]),
     hints: ['Treat it as config distribution, not as an API.'],
-    explanation: 'The answer works when it makes the service *off* the request path and then makes distribution correct (versions), fast (stream), and survivable (persisted snapshots). Senior answers move validation to publish time and prove the kill-switch target with measurement.' + BAR,
+    explanation: 'The answer works when it makes the service *off* the request path and then makes distribution correct (versions), fast (stream), and survivable (persisted snapshots). Senior answers move validation to publish time and prove the kill-switch target with measurement.' + BAR + REVEAL_ANSWER,
     skills: ['system-design', 'consistency'],
   }),
   fnEx({
@@ -428,6 +498,7 @@ The first delta starts exactly at version 7, so it applies and produces version 
       [NODES, 10000, { pollEveryMs: 5000, fullFetchMs: 800, deadlineMs: 5000 }],
       [NODES.slice(0, 3), 20000, { pollEveryMs: 30000, fullFetchMs: 2000, deadlineMs: 1000 }],
       [[{ id: 'p', mode: 'poll', latencyMs: 50, pollOffsetMs: 0 }, { id: 'q', mode: 'poll', latencyMs: 50, pollOffsetMs: 0 }], 60000, { pollEveryMs: 15000, fullFetchMs: 500, deadlineMs: 100 }],
+      [[{ id: 's', mode: 'stream', latencyMs: 300, disconnectedUntil: 10000 }, { id: 't', mode: 'stream', latencyMs: 5000 }], 10000, { pollEveryMs: 30000, fullFetchMs: 800, deadlineMs: 5000 }],
     ]),
     starter: S('simulateRollout(nodes, publishAt, { pollEveryMs, fullFetchMs, deadlineMs })'),
     solution: SOL_ROLLOUT,
@@ -435,14 +506,46 @@ The first delta starts exactly at version 7, so it applies and produces version 
     explanation: 'The simulation shows where the 5-second promise actually breaks: not on healthy streamers (300 ms) but on disconnected streams, nodes that detect a gap and resync, and pollers on long intervals. Shortening the poll interval from 30 s to 5 s rescues the pollers; the disconnected edge node remains a straggler until it reconnects, which is why the design alerts on SDK-reported versions instead of assuming delivery.',
     skills: ['reliability', 'consistency'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-flags-local',
+    title: 'Explain it back: evaluate locally, fail static',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why do SDKs evaluate flags from a local snapshot, and what happens to evaluation while the flag service is down?',
+    solution: 'At 1M evaluations per second a network hop per evaluation adds latency and makes the flag service a dependency of every request. SDKs evaluate a local snapshot updated by deltas, and when the service is down they keep the last-known-good copy, persisted so even a restart evaluates the same way.',
+    rubric: rubric([
+      ['why', 'Gives the why: no network hop per request, so the flag service is never on the request path.'],
+      ['snapshot-deltas', 'Evaluates from a local snapshot kept current by versioned deltas.'],
+      ['fail-static', 'Keeps the persisted last-known-good snapshot during an outage, including on restart.'],
+    ]),
+    hints: ['Hot path first, then what an outage changes (nothing but the arrival of new changes).'],
+    explanation: 'Static stability is the senior phrase: an outage of the control plane stops *changes*, not evaluation. The persisted copy is what covers instances that start during the outage.',
+    skills: ['reliability'],
+  }),
+]), ['retrieve-flags-release', 'clarify-flags', 'est-flags-polling', 'diagram-flags', 'apply-delta', 'prereq-order', 'output-delta-gap', 'quiz-flags-clarify', 'match-flags-parts', 'quiz-flags-senior', 'spot-delta-gap', 'written-flags-mock', 'worked-flags-answer', 'explain-flags-local', 'card-flags-lkg', 'simulate-rollout']);
 
 // ---------- Lesson B ----------
 
-const flagsDeepDive = lesson('flags-deep-dive', 'Flag service: deep dive and follow-up gauntlet', `
+const flagsDeepDive = arrange(lesson('flags-deep-dive', 'Flag service: deep dive and follow-up gauntlet', `
 ## After the 45 minutes
 
+If you have not yet run this case timed, do it first in the [mock interview](/mock): this lesson drills the seams that round probes.
+
 The service is designed (Lesson A). The interviewer now probes the SDK itself, the latency budget, and three gauntlet questions: a bad flag change that took down checkout, mobile clients offline for days, and exposure logging at 1M evaluations per second.
+
+**Recap.** Caches belong close to the reader, with the key and the invalidation decided up front: a CDN serves the same bytes to many readers, and an in-process copy serves one ([replicas and caches](/lesson/system-design-fundamentals/scaling-reads/replicas-caches)). The first item retrieves it for flag snapshots before the SDK deep dive.
+
+### From the answer, worked: a version gap
+
+\`\`\`js
+const snap = { version: 7, flags: { checkout_v2: { on: true } } };
+applyDelta(snap, { fromVersion: 7, toVersion: 8, upserts: { dark_mode: { on: true } }, deletes: [] });
+// -> version 8 with both flags
+applyDelta(snap, { fromVersion: 8, toVersion: 9, upserts: {}, deletes: ['checkout_v2'] });
+// -> { needFull: true, have: 7, got: 8 }
+\`\`\`
+
+The first delta starts exactly at version 7, so it applies and produces version 8. The second starts at 8 while the SDK is still at 7: version 8's change was missed (a dropped message, a reconnect), so applying it would silently diverge. The SDK reports \`needFull\` and fetches a complete snapshot. Versions turn "eventually consistent" into "consistent or knows it is not".
 
 ### Deep dive 1: the SDK's refresh loop
 
@@ -468,22 +571,6 @@ function refresh() {
 \`\`\`
 
 Three callers in the same tick get the same promise from line 1 or line 3, so the server sees one request. Line 2 clears \`inFlight\` in \`finally\`, so a failed fetch does not block the next refresh forever: forgetting that is the classic bug.
-
-### Mid vs senior
-
-| a mid answer says | a senior answer adds |
-|---|---|
-| "add approvals for flag changes" | approvals only for flags tagged critical, plus staged rollout of the change and auto-revert on guardrail metrics |
-| "mobile apps fetch flags" | mobile caches a signed snapshot with an expiry and a safe default for stale kill switches |
-| "log every evaluation" | dedupe exposures per window, log on variant change, and size it |
-| "propagation is fast" | worst-case budget per hop, with the polling hop dominating |
-
-### Common mistakes
-
-- An SDK that throws or returns defaults on a failed refresh instead of keeping its last-known-good.
-- Forgetting to clear the in-flight promise after an error.
-- Approving every change, so the kill switch itself waits for a reviewer.
-- Re-implementing stale-flag detection: course 45 owns it; cite it.
 `, [
   quiz({
     slug: 'quiz-flags-down-senior',
@@ -491,7 +578,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     difficulty: 2,
     prompt: 'Interviewer: "The flag service is down for 30 minutes. What breaks?" Which answer is the senior one?',
     options: [
-      'Nothing evaluates differently: SDKs keep their snapshots, restarts load the persisted copy, only changes wait.',
+      'Nothing evaluates differently: SDKs keep snapshots, restarts load the persisted copy; changes wait.',
       'SDKs fall back to the defaults compiled into the code until the service returns, so some features flip off for 30 minutes.',
       'Nothing, because we run the flag service active-active in three regions with consensus replication.',
       'Requests that need a flag fail fast until the service returns, which protects us from stale config.',
@@ -517,7 +604,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
         options: ['Use the cached snapshot, refresh in the background, and treat kill switches older than a max age as on', 'Block the whole app until it fetches the latest snapshot', 'Ignore the age and use version 812 as is'], answer: 0 },
       { text: 'Mobile snapshots carry a `fetchedAt`. Ordinary flags evaluate from cache (the app must work offline). Flags tagged `kill-switch` have a **max age**: older than, say, 24 hours, they fall back to their safe value (feature off) until a refresh succeeds.',
         question: 'Why not apply the 88 missed deltas one by one?',
-        options: ['A full snapshot of the mobile-visible flags is smaller and simpler after a long gap', 'Deltas expire after a day', 'Mobile apps cannot parse deltas'], answer: 0 },
+        options: ['A full snapshot is smaller and simpler after a long gap', 'Deltas expire after a day, so the server has nothing older to send', 'Mobile apps cannot parse deltas'], answer: 0 },
       { text: 'After a long gap, the server returns a full snapshot filtered to client-visible flags (server-only rules and segments never ship to devices). It is signed, so a tampered cache cannot enable paid features.',
         question: 'What must never be shipped to the mobile snapshot?',
         options: ['Server-only targeting rules and internal segments', 'Flag keys', 'The snapshot version'], answer: 0 },
@@ -574,6 +661,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     hints: ['Keep `inFlight` in the closure; return it if set.', 'Use `.finally` to clear it so errors do not wedge the client.', 'Catch inside the refresh so the promise resolves with `{ ok: false }`.'],
     explanation: 'Three small rules make the SDK safe: conditional fetches make polling cheap, keeping the last-known-good on error means an outage never changes evaluation, and coalescing turns a reconnect storm into one request per instance. The older-snapshot guard matters when a CDN edge serves a stale copy after a newer stream delta.',
     skills: ['async-control-flow', 'caching'],
+    tier: 'core',
   }),
   fnEx({
     slug: 'propagation-time',
@@ -584,6 +672,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
       [[{ name: 'commit', kind: 'fixed', ms: 50 }, { name: 'change-feed', kind: 'batch', windowMs: 200 }, { name: 'sse-push', kind: 'fixed', ms: 400 }, { name: 'sdk-apply', kind: 'fixed', ms: 10 }], 5000],
       [[{ name: 'commit', kind: 'fixed', ms: 50 }, { name: 'cdn-purge', kind: 'fixed', ms: 1500 }, { name: 'sdk-poll', kind: 'poll', everyMs: 30000 }], 5000],
       [[{ name: 'a', kind: 'fixed', ms: 100 }, { name: 'b', kind: 'poll', everyMs: 100 }], 150],
+      [[{ name: 'a', kind: 'fixed', ms: 100 }, { name: 'b', kind: 'poll', everyMs: 50 }], 150],
     ]),
     starter: S('propagationTime(path, targetMs)'),
     solution: SOL_PROP,
@@ -647,16 +736,42 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     explanation: 'Return the running promise if there is one, otherwise start a fetch and clear the slot when it settles. The distractor uses `.then`, which never clears `inFlight` after a rejection, so the client returns the same failed promise forever.',
     skills: ['async-control-flow'],
   }),
-  fillEx({
-    slug: 'fill-flags-terms',
-    title: 'Flag-service vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with the term.',
-    template: 'The snapshot an SDK saved to disk and loads when the service is unreachable is the last-known-___ config. Answering "I already have version 41" with 304 Not Modified is a ___ fetch. Flags fully rolled out months ago that nobody removed are flag ___.',
-    blanks: [['good'], ['conditional'], ['debt']],
-    hints: ['Availability, bandwidth, hygiene.'],
-    explanation: 'Last-known-good keeps evaluation stable through outages, conditional fetches make polling cheap, and flag debt is cleaned up with course 45\'s stale-flag detection.',
-  }),
+  retrieve('system-design-fundamentals/scaling-reads/cache-tiers-and-cdn', quiz({
+    slug: 'retrieve-flags-cdn',
+    title: 'Where should 300 SDKs fetch snapshots?',
+    tier: 'core',
+    prompt: 'After a deploy, 300 SDK instances boot within a minute and each needs the 3 MB flag snapshot. Where should they fetch it from?',
+    options: [
+      'Directly from the flag service\'s database with a read query per instance, so every SDK gets the freshest rows',
+      'A versioned snapshot file on a CDN or object storage, keyed by version, then deltas from the stream',
+      'From a neighbouring SDK instance over a peer-to-peer gossip protocol that the team would build',
+      'The flag service renders it per request, and an in-process cache per instance absorbs repeats',
+    ],
+    answer: 1,
+    hints: ['The same bytes go to every reader: which tier is built for that?'],
+    explanation: 'Every SDK needs the same bytes, which is what a CDN or object store is for: a snapshot keyed by version is cacheable forever, and the stream carries the small deltas after it. Querying the database per instance puts a boot storm on the control plane; per-request rendering does the same work 300 times; peer gossip is a lot of machinery for a problem a CDN solves.',
+    skills: ['caching'],
+  })),
+  retrieve('design-follow-ups/operability/slis-from-journeys', stepsEx({
+    slug: 'followups-flags',
+    title: 'Three follow-ups: operability, scale, correctness',
+    prompt: 'Three follow-ups in the course 61 structures. Predict the strong first move for each.',
+    steps: [
+      { text: '**Follow-up 1, operability.** "You flipped the kill switch. How do you *know* it reached every service within 5 seconds?"',
+        question: 'What is the evidence?',
+        options: ['SDKs report the snapshot version they hold; alert when any lags', 'The publish API returned 200, so the change was saved and is on its way to every SDK', 'Watch CPU on the flag service'], answer: 0 },
+      { text: 'Only the SDKs know what they evaluate. Each one reports its current version in a heartbeat; the SLI is "share of instances on the latest version within 5 s of publish", and a straggler list names the hosts. **Follow-up 2, scale.** "We grow from 300 to 30,000 SDK instances (every pod of every service). What changes?"',
+        question: 'What saturates first?',
+        options: ['Stream connections and boot-time snapshot fetches on the control plane', 'The flags table, which needs sharding', 'Evaluation latency inside each SDK'], answer: 0 },
+      { text: 'Evaluation stays local, so request latency does not move. What grows is fan-out: 30,000 streaming connections and boot storms. Put relays (or a per-node sidecar) between the service and the pods, serve snapshots from the CDN, and add jitter to reconnects. **Follow-up 3, correctness.** "An experiment shows users who saw *both* variants. What went wrong?"',
+        question: 'Where do you look first?',
+        options: ['Whether web and backend bucket on the same stable id and version', 'Whether the experiment ran long enough to reach statistical significance for the primary metric', 'Whether the CDN is caching'], answer: 0 },
+      { text: 'Mixed exposures mean two evaluators disagreed: one bucketed on a session id and the other on the user id, or one held an older snapshot. Bucketing must be a stable hash of the same id on every side, and exposure logs should carry the snapshot version so you can prove which one was used.' },
+    ],
+    hints: ['Measure at the edge that matters, name the fan-out, and check what both sides hash.'],
+    explanation: 'Operability answers come from the user journey (did the kill switch take effect?), scale answers name the first thing to saturate, and correctness answers start from the invariant (one user, one variant). The [mock interview](/mock) injects follow-ups like these mid-answer.',
+    skills: ['system-design', 'senior-signals'],
+  })),
   matchEx({
     slug: 'match-flags-gauntlet',
     title: 'Gauntlet: first move',
@@ -676,7 +791,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     title: 'Same variant everywhere',
     prompt: 'A user sees variant B of the new checkout in the web app but the backend treats them as variant A. What is the design fix?',
     options: [
-      'Both sides evaluate the same snapshot version with the same deterministic bucketing on a stable user id',
+      'Both sides evaluate one snapshot version with the same hash of a stable user id',
       'The backend calls the web app to ask which variant it showed',
       'Pick the variant randomly on each request and log it',
       'Store each user\'s variant in a cookie set by the backend on every response',
@@ -701,7 +816,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
       ['senior-caveats', 'Senior bar: Names the caveats (per-instance dedupe, speculative evaluation) and how analytics handles them.'],
     ]),
     hints: ['What does an experiment analysis actually need?'],
-    explanation: 'The question checks whether you translate a data requirement into the minimum event that satisfies it, then size and ship it safely. Recording the config version is the detail that makes the analysis trustworthy.' + BAR,
+    explanation: 'The question checks whether you translate a data requirement into the minimum event that satisfies it, then size and ship it safely. Recording the config version is the detail that makes the analysis trustworthy.' + BAR + REVEAL_DEEP,
     skills: ['observability', 'data-transformation'],
     reviewOf: ref(M, 'flags-deep-dive', 'written-flags-bad-change'),
   }),
@@ -728,6 +843,22 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     explanation: 'This question tests judgment about process cost: blanket approvals would slow everything, including the kill switch. Senior answers target risk (tags), shrink blast radius (ramps), automate detection (version-attributed guardrails), and say how they would know the change helped. Canary mechanics themselves are course 45; this is the policy around them.' + BAR,
     skills: ['senior-signals', 'deployment'],
   }),
-]);
+  writtenEx({
+    slug: 'explain-flags-guardrails',
+    title: 'Explain it back: guarded flag changes',
+    difficulty: 2,
+    tier: 'core',
+    prompt: 'In 2 to 3 sentences: why are flag changes versioned and audited with guardrails, and which guardrail would you put on a flag tagged critical?',
+    solution: 'A bad flag flip is a production incident, so every change gets a version, an audit row with who and why, and a one-click revert. For a flag tagged critical I would cap the first step at a small percentage and auto-revert when the guardrail error rate rises, without slowing the kill switch.',
+    rubric: rubric([
+      ['why', 'Gives the why: a bad flag change is a production incident.'],
+      ['versioned-audited', 'Versions and audits every change (who, what, why) with a fast revert.'],
+      ['guardrail', 'Names a guardrail for risky flags (percentage cap, approval or auto-revert on metrics) that does not block the kill switch.'],
+    ]),
+    hints: ['What makes a change reversible and explainable, and what limits its blast radius?'],
+    explanation: 'Approving every change slows the kill switch itself, which is the opposite of safety. Guardrails belong on risky targeting changes, and the audit trail is what lets the incident review say who changed what.',
+    skills: ['reliability'],
+  }),
+]), ['retrieve-flags-cdn', 'quiz-flags-down-senior', 'worked-flags-deep-dive', 'config-client', 'propagation-time', 'exposure-log', 'output-budget', 'parsons-coalesce', 'match-flags-gauntlet', 'followups-flags', 'quiz-same-variant', 'written-flags-exposure', 'written-flags-bad-change', 'explain-flags-guardrails', 'card-coalescing']);
 
 export default module_(M, 'Case 3: Feature-Flag Service', [flagsAnswer, flagsDeepDive]);

@@ -2,8 +2,9 @@
 //   trace    — step through a real execution (line, variables, call stack, timers, panels, console)
 //   annotate — a numbered map of a code listing
 //   diff     — a fix shown line by line
-import { Fragment, memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { marked } from 'marked';
+import { HuntSpoilers, spoilsHunt } from '../md';
 import './viz.css';
 
 interface TraceStep {
@@ -177,8 +178,16 @@ function Annotate({ spec }: { spec: AnnotateSpec }) {
             const ri = active !== null && ln >= spec.regions[active].from && ln <= spec.regions[active].to ? active : regionOf(ln);
             const r = ri >= 0 ? spec.regions[ri] : null;
             const cls = ['viz-line', r ? `rk-${r.kind}` : '', active !== null && ri === active ? 'active' : '', active !== null && ri !== active ? 'dim' : ''].filter(Boolean).join(' ');
+            const toggle = () => setActive(ri >= 0 && ri !== active ? ri : null);
+            // The first line of each region is a keyboard stop (Enter or Space toggles it); any line still works with a pointer.
+            const stop = r !== null && r.from === ln;
             return (
-              <div key={n} className={cls} onClick={() => setActive(ri >= 0 && ri !== active ? ri : null)}>
+              <div key={n} className={cls} onClick={toggle}
+                {...(stop ? {
+                  role: 'button', tabIndex: 0, 'aria-pressed': active === ri,
+                  'aria-label': `Region ${ri + 1}: ${r.label}, lines ${r.from === r.to ? r.from : `${r.from} to ${r.to}`}`,
+                  onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
+                } : {})}>
                 <span className="viz-ln">{ln}</span>
                 <span className="viz-badge" aria-hidden="true">{r && r.from === ln ? ri + 1 : ''}</span>
                 <code>{tokens.length ? tokens : ' '}</code>
@@ -233,7 +242,19 @@ function Diff({ spec }: { spec: DiffSpec }) {
 
 export const Viz = memo(function Viz({ json }: { json: string }) {
   const spec = useMemo<VizSpec | null>(() => { try { return JSON.parse(json); } catch { return null; } }, [json]);
+  const spoilers = useContext(HuntSpoilers);
+  const [showAnyway, setShowAnyway] = useState(false);
   if (!spec) return <p className="viz-broken">This visualization could not be loaded.</p>;
+  // A map or trace of the correct file a bug hunt is built from stays folded until those hunts are solved.
+  if (!showAnyway && (spec.kind === 'annotate' || spec.kind === 'trace') && spoilsHunt(spec.code, spoilers?.unsolvedHuntLines)) {
+    return (
+      <div className="viz viz-spoiler" role="note">
+        <p><strong>{kindLabel[spec.kind]} hidden: {spec.title}</strong></p>
+        <p className="small muted">It shows the correct version of the file this lesson's bug hunts are built from, so comparing line by line would give the bugs away. It unlocks when you have solved the hunts.</p>
+        <button type="button" className="btn secondary" onClick={() => setShowAnyway(true)}>Show it anyway</button>
+      </div>
+    );
+  }
   if (spec.kind === 'trace') return <Trace spec={spec} />;
   if (spec.kind === 'annotate') return <Annotate spec={spec} />;
   if (spec.kind === 'diff') return <Diff spec={spec} />;

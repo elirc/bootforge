@@ -5,7 +5,7 @@ import path from 'node:path';
 import { assignTiers, estimateMinutes } from '../server/tiers-core.mjs';
 
 const BUILD = path.resolve('content/build');
-const TYPES = ['code', 'quiz', 'output', 'written', 'parsons', 'fill', 'spot', 'match', 'flashcard', 'steps'];
+const TYPES = ['code', 'quiz', 'output', 'written', 'parsons', 'fill', 'spot', 'match', 'flashcard', 'steps', 'trace', 'estimate', 'review', 'branch', 'diagram'];
 const TIERS = ['core', 'extra', 'challenge'];
 const files = fs.readdirSync(BUILD).filter((f) => f.endsWith('.json'));
 const rows = [];
@@ -30,7 +30,7 @@ for (const f of files) {
 }
 rows.sort((a, b) => a.order - b.order);
 
-const short = { code: 'code', quiz: 'quiz', output: 'out', written: 'writ', parsons: 'pars', fill: 'fill', spot: 'spot', match: 'match', flashcard: 'flash', steps: 'steps', core: 'core', extra: 'extra', challenge: 'chal' };
+const short = { code: 'code', quiz: 'quiz', output: 'out', written: 'writ', parsons: 'pars', fill: 'fill', spot: 'spot', match: 'match', flashcard: 'flash', steps: 'steps', trace: 'trace', estimate: 'est', review: 'rev', branch: 'brch', diagram: 'diag', core: 'core', extra: 'extra', challenge: 'chal' };
 const cols = [['lessons', 'lessons', 8], ...[...TYPES, ...TIERS].map((k) => [k, short[k], 7]), ['total', 'total', 7], ['coreHours', 'core h', 7]];
 const pad = (s, n) => String(s).padEnd(n);
 const line = (name, r) => pad(name, 28) + cols.map(([k, , w]) => pad(k === 'coreHours' ? (r.coreMinutes / 60).toFixed(1) : r[k], w)).join('');

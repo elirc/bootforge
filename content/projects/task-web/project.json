@@ -1,0 +1,79 @@
+{
+  "id": "task-web",
+  "title": "Task tracker web app",
+  "summary": "Build the React front end for your own task-api: a fetch client, loading and error states, accessible forms, optimistic updates, 409 conflicts, undo, URL filters, sign-in and component tests.",
+  "prerequisites": ["react-state", "fullstack-crud", "react-fundamentals"],
+  "unlockAfter": ["react-state", "fullstack-crud"],
+  "steps": [
+    {
+      "id": "list",
+      "title": "A fetch client and the task list",
+      "xp": 50,
+      "lessons": ["/lesson/react-state/effects-and-data/fetch-lifecycle", "/lesson/react-state/effects-and-data/cleanup-and-lifecycle", "/lesson/async-js/patterns/error-handling-async"],
+      "keyIdeas": ["react-patterns/hook-runtime/hook-effects-clean-up", "read-react/render-model/effects-run-after-and-clean-up", "read-ts/typed-apps/client-trusts-response", "api-integrations/client-design/own-client-injectable-transport"]
+    },
+    {
+      "id": "states",
+      "title": "Loading, empty and error states",
+      "xp": 50,
+      "lessons": ["/lesson/react-fundamentals/components/conditional-rendering", "/lesson/crud-lists/list-states/view-states"],
+      "keyIdeas": ["crud-lists/list-states/five-list-states", "react-patterns/boundaries-suspense/boundary-catches-render-only", "react-state/effects-and-data/fetch-status-and-races"]
+    },
+    {
+      "id": "create",
+      "title": "A create form with accessible errors",
+      "xp": 70,
+      "lessons": ["/lesson/react-fundamentals/lists-and-state-concepts/controlled-forms-logic", "/lesson/forms-ux/error-ux/accessible-errors", "/lesson/forms-ux/async-validation/server-errors"],
+      "keyIdeas": ["project-task-api/domain-model/validate-once-all-errors", "read-react/identity/form-bug-hunt", "react-patterns/server-state/invalidate-what-you-changed", "forms-ux/submission-wizards/submission-states"]
+    },
+    {
+      "id": "toggle",
+      "title": "Optimistic toggle with rollback",
+      "xp": 70,
+      "lessons": ["/lesson/fullstack-crud/integration/optimistic-ui-sync", "/lesson/react-patterns/server-state/optimistic-updates", "/lesson/react-state/state-mechanics/immutable-updates"],
+      "keyIdeas": ["react-patterns/server-state/optimistic-with-rollback", "read-react/crud-ui/optimistic-list-code", "fullstack-crud/integration/optimistic-then-reconcile"]
+    },
+    {
+      "id": "edit",
+      "title": "Edit, and handle a 409 conflict",
+      "xp": 80,
+      "lessons": ["/lesson/crud-lists/row-edits/inline-edit", "/lesson/project-task-api/handlers/update-delete", "/lesson/api-design/evolution-robustness/idempotency-etags"],
+      "keyIdeas": ["project-task-api/handlers/version-guarded-update", "crud-updates/patch-semantics/send-minimal-patches", "read-react/crud-ui/draft-from-server-state", "crud-lists/row-edits/per-row-save-queue"]
+    },
+    {
+      "id": "delete",
+      "title": "Delete with undo",
+      "xp": 60,
+      "lessons": ["/lesson/crud-lists/row-edits/undo-delete"],
+      "keyIdeas": ["crud-lists/row-edits/undo-over-confirm", "react-state/state-mechanics/immutable-state-updates", "http-rest/http/status-by-scenario"]
+    },
+    {
+      "id": "filters",
+      "title": "Filters in the URL and cursor pages",
+      "xp": 80,
+      "lessons": ["/lesson/fullstack-crud/api-patterns/filtering-sorting", "/lesson/fullstack-crud/api-patterns/pagination", "/lesson/react-patterns/server-state/paginated-lists", "/lesson/crud-lists/list-states/saved-views"],
+      "keyIdeas": ["read-react/crud-search/url-is-the-source", "react-patterns/server-state/merge-pages-by-id", "react-patterns/server-state/ignore-superseded-responses", "read-react/crud-ui/fetch-hooks-race", "react-patterns/state-kinds/state-placement"]
+    },
+    {
+      "id": "auth",
+      "title": "Sign-in against task-api",
+      "xp": 80,
+      "lessons": ["/lesson/fullstack-crud/api-patterns/auth-tokens", "/lesson/auth-flows/sessions-cookies/login-logout", "/lesson/auth-flows/sessions-cookies/cookie-headers"],
+      "keyIdeas": ["auth-flows/sessions-cookies/cookie-attributes", "auth-flows/web-attacks/cors-is-not-csrf", "auth-flows/sessions-cookies/logout-kills-server-session", "dom-browser/storage/no-tokens-in-storage", "fullstack-crud/api-patterns/cookie-session-flow"]
+    },
+    {
+      "id": "tests",
+      "title": "Write the component tests",
+      "xp": 90,
+      "lessons": ["/lesson/testing-quality/test-design/arrange-act-assert", "/lesson/testing-quality/testable-design/injected-dependencies", "/lesson/testing-quality/quality-judgment/reviewing-suites"],
+      "keyIdeas": ["debugging-craft/debugging-loop/repro-becomes-test", "testing-quality/testable-design/fakes-over-mocks", "testing-quality/test-design/equivalence-classes"]
+    },
+    {
+      "id": "readme",
+      "title": "Document it",
+      "xp": 40,
+      "lessons": ["/lesson/engineering-practice/practice/projects"],
+      "keyIdeas": ["design-leveling/project-deep-dive/architecture-story-shape", "dom-browser/storage/no-tokens-in-storage", "fullstack-crud/integration/optimistic-then-reconcile", "crud-lists/row-edits/undo-over-confirm"]
+    }
+  ]
+}

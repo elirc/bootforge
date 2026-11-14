@@ -49,7 +49,7 @@ function hostify(src) {
 
 // ---------- a tiny React-like runtime for render timelines (simulation, not React) ----------
 
-function createReact(log) {
+function createReact(log, title) {
   const instances = new Map();
   let root = null;
   let tree = null;
@@ -84,6 +84,9 @@ function createReact(log) {
     const slot = hook((inst) => {
       const s = { value: typeof initial === 'function' ? initial() : initial };
       s.set = (next) => {
+        // React re-renders straight away when state is set during render ("adjust state when a prop changes"),
+        // which this simulator does not model; fail loudly instead of silently showing stale state.
+        if (current) throw new Error(`traceViz "${title}": setState was called while ${current.name} renders; the simulator does not model render-phase updates. Move the update into an event handler or an effect, or derive the value during render.`);
         const value = typeof next === 'function' ? next(s.value) : next;
         if (Object.is(value, s.value)) return; // same value (or the same mutated object): React bails out
         s.value = value;
@@ -118,13 +121,17 @@ function createReact(log) {
     }
   }
 
+  // Real React runs every layout effect before any passive effect; aliasing it to useEffect would interleave them.
+  const useLayoutEffect = () => { throw new Error(`traceViz "${title}": useLayoutEffect is not simulated (React runs layout effects before passive effects); use useEffect in traced snippets.`); };
+
   function renderNode(node, path) {
     if (node === null || node === undefined || typeof node === 'boolean') return null;
     if (typeof node === 'string' || typeof node === 'number') return String(node);
     if (Array.isArray(node)) return node.map((child, i) => renderNode(child, `${path}[${child?.$el && child.key !== null ? 'k:' + child.key : i}]`)).filter((x) => x !== null).flat();
     if (!node.$el) throw new Error(`cannot render ${show(node)} (objects are not valid as a React child)`);
     const { type, props } = node;
-    const here = `${path}/${nameOf(type)}`;
+    // A key resets identity even on a lone child (`<Editor key={doc.id} />`), as in React, not only inside arrays.
+    const here = `${path}/${nameOf(type)}${node.key !== null && node.key !== undefined ? `#${node.key}` : ''}`;
     if (type === Fragment) return renderNode(props.children, here);
     if (typeof type === 'function') {
       visited.add(here);
@@ -241,7 +248,7 @@ function createReact(log) {
   return {
     h,
     Fragment,
-    hooks: { Fragment, memo, useState, useReducer, useRef, useMemo, useCallback, useEffect, useLayoutEffect: useEffect },
+    hooks: { Fragment, memo, useState, useReducer, useRef, useMemo, useCallback, useEffect, useLayoutEffect },
     sim: { render, act, click, type, submit, text: () => textOf(Array.isArray(tree) ? { children: tree } : tree), commits: () => renders },
     panels: () => ({ Rendered: tree === null ? ['(nothing rendered)'] : html(tree) }),
   };
@@ -295,7 +302,7 @@ export async function trace({ title, code, lang = 'js', probes = {}, notes = {},
   let seq = 0;
   let lastLine = null;
   const reactLog = [];
-  const R = react ? createReact(reactLog) : null;
+  const R = react ? createReact(reactLog, title) : null;
 
   const frames = () => {
     const stack = new Error().stack.split('\n').slice(2).filter((f) => f.includes('<anonymous>:') && f.includes('eval at'));

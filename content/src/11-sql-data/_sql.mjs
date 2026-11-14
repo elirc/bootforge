@@ -20,13 +20,32 @@ export function rowsOf(seed, sql, params = []) {
     .map((r) => ({ ...r }));
 }
 
-const SETUP = (seed) => `
+// `reverse_unordered_selects` makes SQLite return the rows of a SELECT without ORDER BY in reverse scan order.
+// The tests run the learner's SELECT with it on, so a query that forgot its ORDER BY fails instead of passing on
+// the table's insertion order (review D: "SQL without ORDER BY passes"). At build time the reference must give
+// the same rows with the pragma on and off, so every expected result has a fully determined order.
+const UNORDERED = 'PRAGMA reverse_unordered_selects = ON;';
+function orderedRowsOf(slug, seed, sql, params = []) {
+  const plain = rowsOf(seed, sql, params);
+  const db = freshDb(seed);
+  db.exec(UNORDERED);
+  const reversed = db.prepare(sql).all(...params).map((r) => ({ ...r }));
+  if (JSON.stringify(plain) !== JSON.stringify(reversed))
+    throw new Error(`queryEx ${slug}: the reference result order depends on scan order; add ORDER BY with a unique tie-breaker`);
+  return plain;
+}
+
+const SETUP = (seed, { unordered = false } = {}) => `
 assert.equal(typeof mod.query, 'string', 'export a SQL string named query');
 const { DatabaseSync } = await import('node:sqlite');
 const db = new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec(${JSON.stringify(seed)});
+${unordered ? `db.exec(${JSON.stringify(UNORDERED)});` : ''}
 `;
+
+/** Prompt note for exercises that also run on a second dataset the learner does not see. */
+const EXTRA_NOTE = '\n\n*The tests also run your SQL on a copy of this data with a few more rows added, including values exactly on the boundaries, so write the rule the prompt states rather than one that only fits these rows.*';
 
 /**
  * SELECT exercise: learner exports \`query\` (a SQL string, optionally with ?
@@ -40,31 +59,41 @@ export function queryEx({
   seed,
   sql,
   paramSets = [[]],
+  extraRows,
   difficulty = 2,
   hints = [],
   explanation,
   xp,
+  ...meta
 }) {
-  const tests = paramSets.map((params) => {
-    const expected = rowsOf(seed, sql, params);
+  const run = (data, params, name) => {
+    const expected = orderedRowsOf(slug, data, sql, params);
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
     return {
-      name: params.length
-        ? `query with params [${argList}] returns the expected rows`
-        : 'query returns the expected rows',
+      name,
       code:
-        SETUP(seed) +
+        SETUP(data, { unordered: true }) +
         `
 const rows = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
     };
+  };
+  const tests = paramSets.map((params) => {
+    const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    return run(seed, params, params.length ? `query with params [${argList}] returns the expected rows` : 'query returns the expected rows');
   });
+  // A second dataset (seed + extra rows): boundary values and out-of-order rows the shown table lacks.
+  if (extraRows) for (const params of paramSets) {
+    const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    tests.push(run(seed + '\n' + extraRows, params, `also correct with extra rows (boundary values)${params.length ? ` for params [${argList}]` : ''}`));
+  }
   return codeEx({
     slug,
     title,
-    prompt,
+    prompt: extraRows ? prompt + EXTRA_NOTE : prompt,
     difficulty,
+    ...meta,
     starter: 'export const query = `\n  -- your SQL here\n`;\n',
     solution: 'export const query = `\n' + sql.trimEnd() + '\n`;\n',
     tests,
@@ -88,13 +117,16 @@ export function mutationEx({
   paramSets = [[]],
   verify,
   expectChanges = null,
+  extraRows,
   difficulty = 2,
   hints = [],
   explanation,
   xp,
+  ...meta
 }) {
-  const tests = paramSets.map((params) => {
-    const db = freshDb(seed);
+  const datasets = extraRows ? [seed, seed + '\n' + extraRows] : [seed];
+  const tests = datasets.flatMap((data, d) => paramSets.map((params) => {
+    const db = freshDb(data);
     const info = db.prepare(sql).run(...params);
     const expected = db
       .prepare(verify)
@@ -106,11 +138,11 @@ export function mutationEx({
         ? `assert.equal(info.changes, ${info.changes}, 'expected ${info.changes} row(s) to change');`
         : `assert.equal(info.changes, ${expectChanges}, 'expected ${expectChanges} row(s) to change');`;
     return {
-      name: params.length
+      name: (params.length
         ? `run with params [${argList}], then verify table state`
-        : 'run the statement, then verify table state',
+        : 'run the statement, then verify table state') + (d ? ' (with extra boundary rows)' : ''),
       code:
-        SETUP(seed) +
+        SETUP(data) +
         `
 const info = db.prepare(mod.query).run(${argList});
 ${changeCheck}
@@ -118,12 +150,13 @@ const rows = db.prepare(${JSON.stringify(verify)}).all().map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
     };
-  });
+  }));
   return codeEx({
     slug,
     title,
-    prompt,
+    prompt: extraRows ? prompt + EXTRA_NOTE : prompt,
     difficulty,
+    ...meta,
     starter: 'export const query = `\n  -- your SQL here\n`;\n',
     solution: 'export const query = `\n' + sql.trimEnd() + '\n`;\n',
     tests,
@@ -150,6 +183,7 @@ export function returningEx({
   hints = [],
   explanation,
   xp,
+  ...meta // tier, skills, format (kept like the other helpers; additive)
 }) {
   const tests = paramSets.map((params) => {
     const db = freshDb(seed);
@@ -179,6 +213,7 @@ assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
     title,
     prompt,
     difficulty,
+    ...meta,
     starter: 'export const query = `\n  -- your SQL here\n`;\n',
     solution: 'export const query = `\n' + sql.trimEnd() + '\n`;\n',
     tests,
@@ -203,6 +238,7 @@ export function ddlEx({
   hints = [],
   explanation,
   xp,
+  ...meta // tier, skills, format (kept like the other helpers; additive)
 }) {
   const tests = probes.map((p) => ({
     name: p.name,
@@ -220,6 +256,7 @@ ${p.code}
     title,
     prompt,
     difficulty,
+    ...meta,
     starter: 'export const ddl = `\n  -- your CREATE TABLE statement(s) here\n`;\n',
     solution: 'export const ddl = `\n' + solutionDdl.trimEnd() + '\n`;\n',
     tests,

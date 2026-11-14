@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, sha256hex, hmacB64url, base32Encode, base32Decode, hotpRef, totpRef } from './_auth.mjs';
+import { t, has, ref, S, sha256hex, hmacB64url, base32Encode, base32Decode, hotpRef, totpRef, explainBack } from './_auth.mjs';
+import passkeys from './passkeys.mjs';
 
 const M = 'mfa-totp';
 
@@ -68,10 +69,10 @@ All exercises use \`node:crypto\` for real and are checked against the official 
     slug: 'quiz-otp-offline',
     prompt: 'Your authenticator app shows valid codes even in airplane mode. Why?',
     options: [
-      'Both sides compute the code from a shared secret and the current time; nothing is sent',
-      'The app downloaded a year of codes in advance',
-      'The phone receives codes over SMS in the background',
-      'The code is the same every time; only the server changes',
+      'Both sides derive it from a shared secret and the current time; nothing is sent',
+      'The app downloaded a year of codes in advance while it was still online',
+      'The phone receives the codes by SMS in the background, even in airplane mode',
+      'The code never changes; only the server\'s copy is rotated each day',
     ],
     answer: 0,
     hints: ['What inputs does the TOTP function need?'],
@@ -93,11 +94,12 @@ All exercises use \`node:crypto\` for real and are checked against the official 
     slug: 'worked-truncation',
     title: 'From counter to six digits',
     prompt: 'Compute HOTP for secret `"12345678901234567890"` (ASCII) and counter 1.',
+    tier: 'core',
     steps: [
       { text: 'Counter 1 as 8 big-endian bytes is `00 00 00 00 00 00 00 01`. HMAC-SHA1 over those bytes with the secret gives 20 bytes ending in `...e2 2f`.',
-        question: 'The last byte is 0x2f. What is the offset?', options: ['15 (0x2f & 0x0f)', '47 (0x2f)', '2 (0x2f >> 4)'], answer: 0 },
+        question: 'The last byte is 0x2f. What is the offset?', options: ['15 (the low nibble, 0x2f & 0x0f)', '47 (the whole byte, 0x2f)', '2 (the high nibble, 0x2f >> 4)'], answer: 0 },
       { text: 'Offset = `0x2f & 0x0f` = 15. Bytes 15 to 18 hold the 31-bit chunk. Byte 19 is never the start, because 15 + 3 = 18 always leaves room for 4 bytes.',
-        question: 'Why mask the first of those four bytes with 0x7f?', options: ['To drop the sign bit so the number is never negative', 'To make the code shorter', 'Because HMAC output is 7-bit'], answer: 0 },
+        question: 'Why mask the first of those four bytes with 0x7f?', options: ['To drop the sign bit so the number is never negative', 'To make the final code one decimal digit shorter', 'Because each byte of HMAC-SHA1 output only carries 7 bits of data'], answer: 0 },
       { text: 'Masking keeps a 31-bit positive integer. Here it is 1094287082. Now reduce it to six digits.',
         question: 'What is 1094287082 % 1000000, padded to 6 digits?', options: ['287082', '109428', '94287082'], answer: 0 },
       { text: 'The result is **287082**, exactly the RFC 4226 test vector for counter 1. In code:\n\n```js\nconst o = mac[mac.length - 1] & 0x0f;\nconst bin = ((mac[o] & 0x7f) << 24) | (mac[o + 1] << 16) | (mac[o + 2] << 8) | mac[o + 3];\nreturn String(bin % 10 ** digits).padStart(digits, "0");\n```' },
@@ -186,6 +188,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
       { args: ['MZXW6==='], expect: Buffer.from('foo').toString('hex') },
       { args: ['JBSWY3DP1'], expect: null },
       { args: [''], expect: '' },
+      { args: ['AAAAAAAA'], expect: '0000000000' },
     ],
     starter: S('base32Decode(text)'),
     solution: code`
@@ -226,6 +229,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
       '}',
     ],
     distractors: ['  const counter = Math.floor(Date.now() / 30);'],
+    groups: [[2, 3]],
     hints: ['TOTP works in seconds, not milliseconds.'],
     explanation: 'Time becomes a counter, the counter becomes 8 bytes, and the rest is HOTP. The distractor uses milliseconds, which produces a counter 1000 times too large and codes that never match an authenticator.',
     skills: ['authentication'],
@@ -387,6 +391,17 @@ All exercises use \`node:crypto\` for real and are checked against the official 
     explanation: 'One six-digit code matches a random counter with probability 1 in a million per try, so searching a window with a single code risks false matches. Two consecutive codes drop that to 1 in 10^12. The bounded lookahead keeps the search cheap and limits how far an attacker can push the counter.',
     skills: ['authentication'],
   }),
+  explainBack({
+    slug: 'explain-totp',
+    title: 'Explain it: where a TOTP code comes from',
+    prompt: 'explain how an authenticator app and the server produce the same six digits without talking to each other, and why the server accepts a small window of steps.',
+    points: [
+      ['shared-inputs', 'Both compute HMAC-SHA1(secret, floor(unixTime / 30)) and truncate it to six digits; only the secret and the clock are needed.'],
+      ['window', 'Clocks drift, so the server also accepts one step on each side, and refuses any step at or before the last one used.'],
+    ],
+    answer: 'At enrollment both sides store the same secret. Each 30-second step number, floor(time / 30), is HMAC-SHA1-ed with that secret and truncated to six digits, so the phone and server agree offline. Phone clocks drift, so the server accepts the steps either side of now, but never one at or before the last step used.',
+    explanation: 'TOTP is HOTP with time as the counter. The window absorbs drift; lastUsedStep stops a code being replayed inside it.',
+  }),
 ]);
 
 // ---------- Lesson 2: MFA flows ----------
@@ -439,10 +454,10 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
     slug: 'quiz-confirm-enrollment',
     prompt: 'Why should enrollment require the user to type a valid code before MFA is turned on?',
     options: [
-      'It proves the authenticator really holds the secret, so a failed scan cannot lock the user out',
-      'It makes the secret longer',
-      'Authenticator apps need a first code to start their clocks',
-      'It is required to generate recovery codes',
+      'It proves the app saved the right secret before MFA is able to lock anyone out',
+      'It makes the shared secret longer, because each confirmation adds entropy',
+      'Authenticator apps need a first confirmed code before their internal clocks start',
+      'It is required to generate recovery codes, which derive from it',
     ],
     answer: 0,
     hints: ['What happens if MFA is enabled but the app never saved the secret?'],
@@ -460,13 +475,14 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
     slug: 'worked-window-replay',
     title: 'Window and replay in action',
     prompt: 'Window ±1 step. Ana\'s `lastUsedStep` is 1000. Predict each verification.',
+    tier: 'core',
     steps: [
       { text: 'The server\'s current step is **1002**. Ana types the code for step 1001 because her phone clock is a little slow.',
-        question: 'Accepted?', options: ['Yes: 1001 is inside the window and greater than 1000', 'No: it is not the current step'], answer: 0 },
+        question: 'Accepted?', options: ['Yes: 1001 is in the window and newer than lastUsedStep', 'No: only the current step, 1002, is accepted', 'No: the window only allows steps ahead of the clock'], answer: 0 },
       { text: 'Step 1001 is within ±1 of 1002 and later than the last used step 1000, so it is accepted and `lastUsedStep` becomes 1001.',
-        question: 'Five seconds later an attacker replays the same code (step 1001). Accepted?', options: ['No: 1001 is not greater than lastUsedStep 1001', 'Yes: still inside the window'], answer: 0 },
+        question: 'Five seconds later an attacker replays the same code (step 1001). Accepted?', options: ['No: 1001 is not greater than lastUsedStep 1001', 'Yes: it is still inside the ±1 window', 'Yes, because five seconds is shorter than one 30-second step'], answer: 0 },
       { text: 'The replay fails because the check is `step > lastUsedStep`. With `>=` (or `<` in the skip test) the attacker would get in.',
-        question: 'Ana logs in again at step 1002 with that step\'s code. Accepted?', options: ['Yes: 1002 > 1001', 'No: she already logged in this minute'], answer: 0 },
+        question: 'Ana logs in again at step 1002 with that step\'s code. Accepted?', options: ['Yes: 1002 > 1001', 'No: she already logged in this minute', 'No: a user may only use one code per 90-second window'], answer: 0 },
       { text: 'Fresh steps keep working. The only cost of replay protection is that one user cannot log in **twice with the same code**, which is the point.' },
     ],
     hints: ['Two conditions: inside the window, and strictly after the last used step.'],
@@ -743,17 +759,6 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
     explanation: 'Every factor beats a password alone, but they fail differently. TOTP stops credential stuffing but not a real-time phishing proxy; WebAuthn signs a challenge tied to the site\'s origin, so a lookalike domain gets nothing usable.',
     skills: ['authentication'],
   }),
-  fillEx({
-    slug: 'fill-mfa-terms',
-    title: 'MFA vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'Accepting the current step and one step on each side tolerates clock ___. Refusing a code whose step is not later than the last accepted one prevents ___ attacks. One-time codes shown at enrollment for when the phone is lost are called ___ codes.',
-    blanks: [['drift', 'skew'], ['replay'], ['recovery', 'backup']],
-    hints: ['The last blank has two common names.'],
-    explanation: 'The window handles drift between phone and server clocks, `lastUsedStep` handles replay, and recovery (backup) codes are the escape hatch when the authenticator is gone.',
-    skills: ['authentication'],
-  }),
   codeEx({
     slug: 'mfa-verifier',
     title: 'Challenge: the MFA step of login',
@@ -829,13 +834,14 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
       t('recovery codes as a fallback', `${has('createMfaVerifier')}
         const v = mod.createMfaVerifier({ clock: { now: () => ${NOW * 1000} } });
         const user = { id: 'u1', mfa: { secret: ${JSON.stringify(DEMO)}, lastUsedStep: -1 }, recoveryHashes: ${JSON.stringify(REC_CODES.map(recHash))}, failed: 1 };
+        Object.freeze(user); Object.freeze(user.mfa); Object.freeze(user.recoveryHashes);
         const r = v.verify(user, 'stuv-wxyz');
         assert.deepStrictEqual(r, { ok: true, method: 'recovery', user: { ...user, recoveryHashes: ${JSON.stringify(REC_CODES.slice(0, 2).map(recHash))}, failed: 0 } });
         assert.deepStrictEqual(v.verify(r.user, 'STUV-WXYZ'), { ok: false, error: 'bad-code', user: { ...r.user, failed: 1 } });`),
       t('lockout after maxAttempts', `${has('createMfaVerifier')}
         const v = mod.createMfaVerifier({ clock: { now: () => ${NOW * 1000} }, maxAttempts: 3 });
         let user = { id: 'u1', mfa: { secret: ${JSON.stringify(DEMO)}, lastUsedStep: -1 }, recoveryHashes: ${JSON.stringify(REC_CODES.map(recHash))}, failed: 0 };
-        for (const guess of ['000000', 'nope', '']) { const r = v.verify(user, guess); assert.equal(r.error, 'bad-code'); user = r.user; }
+        for (const guess of ['000000', 'nope', '']) { Object.freeze(user); const r = v.verify(user, guess); assert.equal(r.error, 'bad-code'); assert.notEqual(r.user, user, 'return a new user, never the input'); user = r.user; }
         assert.equal(user.failed, 3);
         assert.deepStrictEqual(v.verify(user, ${JSON.stringify(codeAt(STEP))}), { ok: false, error: 'locked', user });
         assert.deepStrictEqual(v.verify(user, 'ABCD-EFGH'), { ok: false, error: 'locked', user }, 'recovery codes are locked too');`),
@@ -893,6 +899,17 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
     explanation: 'A trusted-device cookie is a signed claim that this browser passed MFA for this user until a given time. Binding it to the user stops a shared computer from skipping MFA for everyone, and a revocation list lets users and support cut off a lost laptop.',
     skills: ['authentication', 'tokens'],
   }),
+  explainBack({
+    slug: 'explain-mfa-flows',
+    title: 'Explain it: enrolling and recovering MFA',
+    prompt: 'explain why MFA enrollment must be confirmed with a first code, and how recovery codes should be stored and used.',
+    points: [
+      ['confirm-first', 'MFA is only switched on after a valid code proves the app saved the right secret, so a failed scan cannot lock the user out.'],
+      ['recovery-codes', 'Recovery codes are shown once, stored hashed, single-use, and share the attempt limit with TOTP.'],
+    ],
+    answer: 'Until a code verifies, the server cannot know the app holds the right secret, so it turns MFA on only after one valid code; a bad scan is then a harmless retry. Recovery codes are shown once, stored as hashes, removed when used, and count against the same attempt limit as TOTP codes.',
+    explanation: 'Enrollment and recovery are where MFA deployments lock out real users or let attackers around the second factor.',
+  }),
 ]);
 
-export default module_(M, 'Multi-Factor Authentication with TOTP', [hotpTotp, mfaFlows]);
+export default module_(M, 'MFA: TOTP and Passkeys', [hotpTotp, mfaFlows, passkeys]);

@@ -1,3 +1,11 @@
+## Before you start
+
+Recall these first. Each line is an idea this step relies on, with the lesson that teaches it.
+
+1. Validate and normalize input once at the boundary, and return every field error in one 422 response with a stable shape. [Validating Input](/lesson/project-task-api/domain-model/validation)
+2. One error format and one error-mapping middleware make every failure look the same to clients. [Routing & Error Mapping](/lesson/project-task-api/handlers/routing-errors)
+3. Validate input against an allowlist schema at the boundary and copy only known fields; never spread req.body into a record (mass assignment). [Allowlists, Mass Assignment and Prototype Pollution](/lesson/auth-flows/untrusted-input/allowlist-validation)
+
 ## Goal
 
 Right now a request without a title crashes into a database constraint and the client gets an HTML
@@ -19,7 +27,8 @@ Every response with a 4xx or 5xx status has this body:
 
 | Situation | Status | `code` |
 |---|---|---|
-| A field is wrong | 400 | `validation_failed` |
+| A field is wrong (the body was read, and a field breaks a rule) | 422 | `validation_failed` |
+| The body is not a JSON object (an array, a string) | 400 | `validation_failed` |
 | The body is not valid JSON | 400 | `invalid_json` |
 | No such route, or no such task | 404 | `not_found` |
 | Anything unexpected (a bug, the database is gone) | 500 | `internal` |
@@ -28,7 +37,7 @@ Every response with a 4xx or 5xx status has this body:
 
 | Field | Rule |
 |---|---|
-| body | Must be a JSON object. An array is a `validation_failed`. |
+| body | Must be a JSON object. An array cannot be read as a task: 400 `validation_failed`. |
 | `title` | Required text. After trimming: 1 to 200 characters. |
 | `description` | Optional text, at most 2000 characters. |
 | `priority` | Optional: `low`, `medium` or `high`. |
@@ -57,7 +66,7 @@ handler can simply `throw` and stop.
 
 ## Acceptance criteria
 
-- [ ] A missing, blank or non-text title is a 400 `validation_failed` whose details name `title`
+- [ ] A missing, blank or non-text title is a 422 `validation_failed` whose details name `title`
 - [ ] Title over 200 or description over 2000 characters is rejected; exactly 200 and 2000 are accepted
 - [ ] `priority` outside low, medium, high is rejected
 - [ ] `dueDate` accepts a real `YYYY-MM-DD` date or `null`, and rejects `2026-02-30`, `01/11/2026` and numbers

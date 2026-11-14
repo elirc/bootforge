@@ -60,6 +60,24 @@ assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
     };
   });
+  // A query that promises an order must not depend on the order the database happens to scan rows in.
+  // PRAGMA reverse_unordered_selects makes SQLite return unordered results backwards, so a missing or
+  // incomplete ORDER BY shows up as a reversed result (wave 15 mutation sweep: sql-no-order survivors).
+  const ordered = /\bORDER\s+BY\b/i.test(sql);
+  const multi = paramSets.find((params) => rowsOf(seed, sql, params).length > 1);
+  if (ordered && multi) {
+    const argList = multi.map((p) => JSON.stringify(p)).join(', ');
+    tests.push({
+      name: 'the stated order holds even when SQLite scans the table backwards',
+      code:
+        SETUP(seed) +
+        `
+db.exec('PRAGMA reverse_unordered_selects = ON;');
+const rows = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
+assert.deepStrictEqual(rows, ${JSON.stringify(rowsOf(seed, sql, multi))}, 'rows in a different order: the query needs an ORDER BY that fixes the order completely');
+`,
+    });
+  }
   return codeEx({
     slug,
     title,

@@ -90,11 +90,19 @@ Each chunk is normalized to a Buffer, so a mix of strings and Buffers works. \`B
     prompt: 'Build `collectText(readable)`, which reads a whole byte stream and returns it as a UTF-8 string.',
     steps: [
       { text: 'Start with a loop that gathers chunks: `const parts = []; for await (const chunk of readable) parts.push(chunk);`',
-        question: 'Why not `text += chunk.toString()` inside the loop?', options: ['A multi-byte character may be split across two chunks', 'Strings cannot be concatenated in a loop', 'toString is async'], answer: 0 },
+        question: 'Why not `text += chunk.toString()` inside the loop?', options: [
+          "A multi-byte character may be split across chunks",
+          "Strings cannot be concatenated inside a loop body",
+          "toString is async and must be awaited for each chunk",
+        ], answer: 0 },
       { text: 'A character like `é` is 2 bytes in UTF-8. If one chunk ends after the first byte, decoding each chunk separately produces two replacement characters. So keep the bytes and decode once at the end.',
         question: 'What joins the Buffers?', options: ['`Buffer.concat(parts)`', '`parts.join("")`', '`parts.flat()`'], answer: 0 },
       { text: '`Buffer.concat(parts)` makes one Buffer with all the bytes in order. `parts.join("")` would call `toString` on each Buffer separately, which has the same split-character problem.',
-        question: 'What is the last line?', options: ['`return Buffer.concat(parts).toString("utf8");`', '`return parts;`', '`return readable.read();`'], answer: 0 },
+        question: 'What is the last line?', options: [
+          "`return Buffer.concat(parts).toString(\"utf8\");`",
+          "`return parts;` and let the caller join the Buffers",
+          "`return readable.read();` once the loop has ended",
+        ], answer: 0 },
       { text: 'Finished:\n\n```js\nasync function collectText(readable) {\n  const parts = [];\n  for await (const chunk of readable) parts.push(chunk);\n  return Buffer.concat(parts).toString("utf8");\n}\n```' },
     ],
     hints: ['Decode once, after all bytes are in.'],
@@ -424,6 +432,8 @@ Each chunk is normalized to a Buffer, so a mix of strings and Buffers works. \`B
 const backpressure = lesson('backpressure', 'Backpressure and pipeline()', `
 ## When the producer is faster
 
+**Retrieve from course 8:** connect streams with \`stream.pipeline\`, which forwards errors from every stage and respects backpressure ([Streams](/lesson/node-core/node-patterns/streams-concepts)). One item checks that; this lesson opens up what pipeline does for you, so you can write the stages it connects.
+
 A Writable has an internal buffer. \`highWaterMark\` (16 KiB by default for byte streams, 16 objects in object mode) is the level at which it asks you to slow down. **\`write()\` returns \`false\` once the buffered amount reaches the highWaterMark.** That is a request, not an error: the chunk was accepted, but you should stop writing until the stream emits \`'drain'\`.
 
 If you ignore the signal, nothing breaks right away. Memory just grows. Pipe a fast in-memory source into a slow network socket and the whole response ends up buffered in RAM. Backpressure is the handshake that prevents it.
@@ -465,7 +475,12 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
   quiz({
     slug: 'quiz-write-false',
     prompt: 'A call to `writable.write(chunk)` returns `false`. What should the producer do?',
-    options: ['Stop writing and wait for the `drain` event before writing more', 'Write the same chunk again', 'Call `end()` because the stream failed', 'Nothing; the return value is informational only'],
+    options: [
+      "Stop and wait for the `drain` event before writing more",
+      "Write the same chunk again, because this one was rejected",
+      "Call `end()`, because the stream has failed and cannot continue",
+      "Nothing; the return value is informational only",
+    ],
     answer: 0,
     hints: ['Was the chunk accepted?'],
     explanation: '`false` means the internal buffer reached its highWaterMark. The chunk was still accepted, so writing it again would duplicate data. Wait for `drain`, then continue.',
@@ -504,7 +519,11 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
       { text: 'Check it: `if (!writable.write(c)) ...`. When it is `false`, the buffer reached the highWaterMark.',
         question: 'What do you wait for?', options: ["`await once(writable, 'drain')`", "`await once(writable, 'finish')`", "`await once(writable, 'end')`"], answer: 0 },
       { text: "`once` from `node:events` returns a promise for the next `'drain'`. Inside an async function the loop pauses there, so at most about one highWaterMark of data is buffered.",
-        question: 'After the loop, how do you know all data was handled?', options: ["Call `end()`, then `await once(writable, 'finish')`", 'Return immediately', "Wait for `'drain'` once more"], answer: 0 },
+        question: 'After the loop, how do you know all data was handled?', options: [
+          "Call `end()`, then `await once(writable, 'finish')`",
+          "Return right away, since every write call was accepted",
+          "Wait for `'drain'` once more, then return",
+        ], answer: 0 },
       { text: "Finished:\n\n```js\nasync function writeAll(writable, chunks) {\n  for (const c of chunks) {\n    if (!writable.write(c)) await once(writable, 'drain');\n  }\n  writable.end();\n  await once(writable, 'finish');\n}\n```" },
     ],
     hints: ['Pause on false, resume on drain, finish on finish.'],

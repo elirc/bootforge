@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, code } from '../_lib.mjs';
 import { ASYNC, drills, starter } from './_perf.mjs';
+import { finish } from './reinforce.mjs';
 
 const C = 'performance-caching/caches';
 
@@ -40,6 +41,8 @@ function createLru(max) {
 
 Line by line: \`get\` re-inserts a hit so it becomes the newest entry. \`set\` deletes an existing key first, so an overwrite also counts as a use. After inserting, if we are over capacity, \`map.keys().next().value\` is the oldest key, and deleting it is O(1). Every operation is constant time.
 
+In a real service you rarely write this by hand: \`lru-cache\` on npm, or Redis with \`maxmemory-policy allkeys-lru\`, does it for you. The engineering work is choosing the **numbers**: how many entries fit in memory (size the hot set, not the whole table) and how stale an entry may get. The core items here are about that; building the LRU and TTL structures yourself is extra practice.
+
 For TTL we never call \`Date.now()\` directly. The cache takes a **clock function** \`now\`, so tests can move time forward instantly and deterministically: \`let t = 0; const cache = createTtlCache(1000, () => t); t = 1000;\`. In this course an entry stored at time s with ttl T expires when \`now() - s >= T\`. Expired entries are usually removed **lazily**, when someone touches them, plus an optional \`prune()\` sweep.
 
 ### Common mistakes
@@ -49,7 +52,7 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
 - Reading the real clock inside the cache, which makes tests sleep or flake.
 - Extending the TTL on every read when the contract says it is fixed from the write. Decide which one you want: "sliding" and "absolute" expiry are different policies.
 `,
-  [
+  finish('caches/lru-ttl', [
     quiz({
       slug: 'quiz-lru-evicts',
       prompt: 'An LRU cache has capacity 3. Operations: `set a`, `set b`, `set c`, `get a`, `set d`. Which key is evicted?',
@@ -63,10 +66,10 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
       slug: 'quiz-ttl-clock',
       prompt: 'Why do the caches in this course take a `now` function instead of calling `Date.now()`?',
       options: [
-        'Tests can set the time to any value instantly, so expiry is deterministic and needs no sleeping',
-        'Date.now() is not available in Node',
-        'Calling a function is faster than Date.now()',
-        'It lets the cache run its expiry timers in the background',
+        'Tests can set the time instantly, so expiry checks are exact and need no sleeping',
+        'Date.now() is unavailable inside Node worker threads, where caches usually run',
+        'Calling an injected function is measurably faster than reading the system clock',
+        'It lets the cache schedule its own expiry timers in the background between every two reads',
       ],
       answer: 0,
       hints: ["Think about how a test would check that an entry expires after exactly one hour."],
@@ -181,6 +184,7 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
           tests: [
             { name: 'default and custom ttl', code: "assert.equal(typeof mod.createExpiringCache, 'function', 'export createExpiringCache'); let t = 0; const c = mod.createExpiringCache(100, () => t); c.set('short', 's', 10); c.set('normal', 'n'); t = 10; assert.equal(c.get('short'), undefined); assert.equal(c.get('normal'), 'n'); t = 100; assert.equal(c.get('normal'), undefined);" },
             { name: 'non-positive ttl means do not cache', code: "let t = 0; const c = mod.createExpiringCache(100, () => t); c.set('k', 'old'); c.set('k', 'new', 0); assert.equal(c.get('k'), undefined, 'ttl 0 must remove the old entry too'); c.set('j', 'x', -5); assert.equal(c.get('j'), undefined);" },
+            { name: 'a 1 ms ttl still caches', code: "let t = 0; const c = mod.createExpiringCache(100, () => t); c.set('k', 'v', 1); assert.equal(c.get('k'), 'v'); t = 1; assert.equal(c.get('k'), undefined);" },
           ],
           hints: ['Store an absolute `expiresAt = now() + ttl`.', 'Use a default parameter for ttlMs.'],
           why: 'Storing the absolute expiry time instead of the start time lets each entry carry its own TTL. A short-lived auth token and a day-long product list can share one cache. Treating ttl ≤ 0 as "delete" mirrors HTTP\'s max-age=0 and prevents a stale older value from surviving a "do not cache" write.',
@@ -199,6 +203,7 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
           tests: [
             { name: 'prune removes only expired', code: "assert.equal(typeof mod.createPrunableTtl, 'function', 'export createPrunableTtl'); let t = 0; const c = mod.createPrunableTtl(100, () => t); c.set('a', 1); t = 50; c.set('b', 2); t = 120; assert.equal(c.size(), 2); assert.equal(c.prune(), 1); assert.equal(c.size(), 1); assert.equal(c.get('b'), 2);" },
             { name: 'prune with nothing expired', code: 'let t = 0; const c = mod.createPrunableTtl(100, () => t); c.set("a", 1); assert.equal(c.prune(), 0); t = 1000; assert.equal(c.prune(), 1); assert.equal(c.size(), 0);' },
+            { name: 'an entry exactly ttl old is pruned', code: 'let t = 0; const c = mod.createPrunableTtl(100, () => t); c.set("a", 1); t = 99; assert.equal(c.prune(), 0); t = 100; assert.equal(c.prune(), 1);' },
           ],
           hints: ['Deleting the current key while iterating a Map with for...of is safe.'],
           why: 'Lazy expiry is cheap but leaks memory for write-once keys such as one-off request ids. A periodic prune bounds memory without a timer per entry. Real caches run it on an interval or every N writes, and with an injected clock the sweep is testable in isolation.',
@@ -219,6 +224,7 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
             { name: 'one big value can evict several', code: "const c = mod.createSizedCache(10, (s) => s.length); c.set('a', 'aaa'); c.set('b', 'bbb'); c.set('c', 'ccc'); c.set('d', 'dddddddd'); assert.equal(c.totalSize(), 8); assert.equal(c.get('a'), undefined); assert.equal(c.get('c'), undefined);" },
             { name: 'oversized values are rejected', code: "const c = mod.createSizedCache(5, (s) => s.length); c.set('a', 'aa'); assert.equal(c.set('big', 'xxxxxx'), false); assert.equal(c.get('a'), 'aa'); assert.equal(c.get('big'), undefined); assert.equal(c.totalSize(), 2);" },
             { name: 'overwrite adjusts the total', code: "const c = mod.createSizedCache(10, (s) => s.length); c.set('a', 'aaaaaa'); c.set('a', 'a'); assert.equal(c.totalSize(), 1);" },
+            { name: 'exactly the budget fits', code: "const c = mod.createSizedCache(6, (s) => s.length); assert.equal(c.set('a', 'aaa'), true); assert.equal(c.set('b', 'bbb'), true); assert.equal(c.totalSize(), 6); assert.equal(c.get('a'), 'aaa'); assert.equal(c.set('big', 'xxxxxx'), true, 'a value of exactly maxBytes is allowed'); assert.equal(c.totalSize(), 6);" },
           ],
           hints: ['Store each entry\'s size alongside its value, and keep a running total.', 'On overwrite, subtract the old size before adding the new one.', 'Loop: while over budget, delete the first Map entry.'],
           why: 'Counting entries is a poor proxy for memory when values range from 10 bytes to 10 MB. A byte budget with a running total keeps eviction O(1) per removed entry. Rejecting oversized values up front stops one huge item from flushing the whole cache and then being evicted itself.',
@@ -250,6 +256,7 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
             { name: 'reloads after expiry', code: "assert.equal(typeof mod.simulateTtl, 'function', 'export simulateTtl'); const r = mod.simulateTtl(100, [{ t: 0, key: 'a' }, { t: 50, key: 'a' }, { t: 99, key: 'a' }, { t: 100, key: 'a' }, { t: 120, key: 'b' }, { t: 150, key: 'a' }]); assert.deepStrictEqual(r, { hits: 3, misses: 3, loads: { a: 2, b: 1 } });" },
             { name: 'hits do not extend life', code: "const r = mod.simulateTtl(10, [{ t: 0, key: 'k' }, { t: 9, key: 'k' }, { t: 18, key: 'k' }]); assert.deepStrictEqual(r, { hits: 1, misses: 2, loads: { k: 2 } });" },
             { name: 'empty log', code: 'assert.deepStrictEqual(mod.simulateTtl(10, []), { hits: 0, misses: 0, loads: {} });' },
+            { name: 'an entry exactly ttl old is a miss', code: "assert.deepStrictEqual(mod.simulateTtl(10, [{ t: 0, key: 'k' }, { t: 10, key: 'k' }]), { hits: 0, misses: 2, loads: { k: 2 } });" },
           ],
           hints: ['Track each key\'s load time in a Map.', 'Only a miss updates the load time.'],
           why: 'Replaying an access log against a TTL policy answers "how many origin loads will this TTL cost?" before you change production config. Only misses update the load time, which is the absolute-expiry rule the TTL-LRU challenge also uses. The challenge combines it with capacity eviction.',
@@ -319,7 +326,7 @@ For TTL we never call \`Date.now()\` directly. The cache takes a **clock functio
         'Real caches combine both policies: TTL bounds staleness and LRU bounds memory. The order of eviction matters. An expired entry is worthless, so it should always go before a live but least recently used one, which is what the purge-first rule guarantees (the second test). Purging only when over capacity keeps sets O(1) in the common case while still reclaiming dead entries when space is needed. Deleting before re-inserting in get handles both the recency bump and lazy expiry in one place.',
       skills: ['lru-cache', 'caching'],
     }),
-  ]
+  ])
 );
 
 // ---------- Lesson: cache-patterns ----------
@@ -366,7 +373,7 @@ Line by line: the read path tries the cache, falls back to the database, and onl
 - Caching "not found" forever, so a row created later never appears. Negative caching needs a short TTL.
 - Starting a new background refresh on every stale read instead of one per key.
 `,
-  [
+  finish('caches/cache-patterns', [
     quiz({
       slug: 'quiz-invalidate-order',
       prompt: 'With cache-aside, what is the safer order for handling an update?',
@@ -385,10 +392,10 @@ Line by line: the read path tries the cache, falls back to the database, and onl
       slug: 'quiz-swr-state',
       prompt: 'A cache uses maxAge = 60 s and stale-while-revalidate = 30 s. A request arrives for an entry stored 75 seconds ago. What should happen?',
       options: [
-        'Return the cached value immediately and refresh it in the background',
-        'Return the cached value, with no refresh needed',
-        'Wait for a fresh load before responding',
-        'Delete the entry and return a 404',
+        'Serve the cached value now and refresh it in the background',
+        'Serve the cached value with no refresh, because 75 s is under maxAge + swr',
+        'Wait for a fresh load before responding, because the entry is past maxAge',
+        'Delete the entry and answer 404, since a stale entry may no longer exist',
       ],
       answer: 0,
       hints: ["Compare 75 with maxAge (60) and with maxAge + swr (90)."],
@@ -478,6 +485,7 @@ Line by line: the read path tries the cache, falls back to the database, and onl
           tests: [
             { name: 'put writes both', code: "assert.equal(typeof mod.createWriteThroughStore, 'function', 'export createWriteThroughStore'); const db = new Map(); const cache = new Map(); const s = mod.createWriteThroughStore(db, cache); s.put('k', 1); assert.equal(db.get('k'), 1); assert.equal(cache.get('k'), 1); assert.equal(s.get('k'), 1);" },
             { name: 'failed db write leaves the cache alone', code: "const db = new Map(); db.set = () => { throw new Error('disk full'); }; const cache = new Map(); const s = mod.createWriteThroughStore(db, cache); assert.throws(() => s.put('k', 1), /disk full/); assert.equal(cache.has('k'), false);" },
+            { name: 'a cached value is served without asking the db', code: "let dbCalls = 0; const db = { has() { dbCalls++; return false; }, get() { dbCalls++; }, set() { dbCalls++; } }; const cache = new Map([['k', 'warm']]); const s = mod.createWriteThroughStore(db, cache); assert.equal(s.get('k'), 'warm'); assert.equal(dbCalls, 0);" },
             { name: 'get falls back to the db', code: "const db = new Map([['old', 'x']]); const cache = new Map(); const s = mod.createWriteThroughStore(db, cache); assert.equal(s.get('old'), 'x'); assert.equal(cache.get('old'), 'x'); assert.equal(s.get('none'), undefined);" },
           ],
           hints: ['Order matters in put: db.set, then cache.set.'],
@@ -628,6 +636,7 @@ Line by line: the read path tries the cache, falls back to the database, and onl
         { name: 'miss loads, fresh hits', code: "assert.equal(typeof mod.createSwrCache, 'function', 'export createSwrCache'); let t = 0; let n = 0; const c = mod.createSwrCache({ load: async (k) => k + (++n), now: () => t, maxAgeMs: 100, swrMs: 50 }); assert.equal(await c.get('a'), 'a1'); t = 99; assert.equal(await c.get('a'), 'a1'); assert.equal(n, 1);" },
         { name: 'stale serves old value and refreshes once', code: ASYNC + "let t = 0; let n = 0; const ds = []; const c = mod.createSwrCache({ load: () => { n++; const d = deferred(); ds.push(d); return d.promise; }, now: () => t, maxAgeMs: 100, swrMs: 50 }); const first = c.get('k'); await flush(); ds[0].resolve('v1'); assert.equal(await first, 'v1'); t = 120; assert.equal(await c.get('k'), 'v1', 'stale value served immediately'); assert.equal(await c.get('k'), 'v1'); await flush(); assert.equal(n, 2, 'exactly one background refresh'); t = 130; ds[1].resolve('v2'); await flush(); assert.equal(await c.get('k'), 'v2'); t = 229; assert.equal(await c.get('k'), 'v2', 'storedAt is the completion time (130), so 229 is still fresh'); await flush(); assert.equal(n, 2);" },
         { name: 'failed refresh keeps stale value', code: ASYNC + "let t = 0; let n = 0; const c = mod.createSwrCache({ load: async () => { n++; if (n === 2) throw new Error('origin down'); return 'v' + n; }, now: () => t, maxAgeMs: 10, swrMs: 100 }); assert.equal(await c.get('k'), 'v1'); t = 20; assert.equal(await c.get('k'), 'v1'); await flush(); assert.equal(await c.get('k'), 'v1', 'still stale after a failed refresh'); await flush(); assert.equal(n, 3, 'the next stale read retries'); assert.equal(await c.get('k'), 'v3');" },
+        { name: 'exactly maxAge old is stale, not fresh', code: ASYNC + "let t = 0; let n = 0; const c = mod.createSwrCache({ load: async () => 'v' + (++n), now: () => t, maxAgeMs: 100, swrMs: 50 }); assert.equal(await c.get('k'), 'v1'); t = 100; assert.equal(await c.get('k'), 'v1', 'stale value served'); await flush(); assert.equal(n, 2, 'age 100 with maxAge 100 starts a refresh');" },
         { name: 'expired waits for the load', code: "let t = 0; let n = 0; const c = mod.createSwrCache({ load: async () => ++n, now: () => t, maxAgeMs: 10, swrMs: 10 }); await c.get('k'); t = 20; assert.equal(await c.get('k'), 2);" },
         { name: 'concurrent misses share one load and errors propagate', code: "let n = 0; const c = mod.createSwrCache({ load: async () => { n++; throw new Error('boom'); }, now: () => 0, maxAgeMs: 10, swrMs: 10 }); const r = await Promise.allSettled([c.get('x'), c.get('x')]); assert.equal(n, 1); assert.deepStrictEqual(r.map((x) => x.status), ['rejected', 'rejected']);" },
       ],
@@ -640,7 +649,7 @@ Line by line: the read path tries the cache, falls back to the database, and onl
         'SWR trades a bounded amount of staleness for latency: users in the stale window never wait, and the background refresh pays the origin cost on their behalf. One deduped refresh helper serves both paths, so a burst of stale reads triggers one origin call, not one per reader. Swallowing background failures keeps the stale value as a fallback, which is the "serve stale on error" behaviour CDNs offer. Recording storedAt at completion keeps the next freshness window honest. This is the browser and CDN `Cache-Control: stale-while-revalidate` semantics, implemented in application code.',
       skills: ['caching', 'async-control-flow'],
     }),
-  ]
+  ])
 );
 
 export default module_('caches', 'Caches', [lruTtl, cachePatterns]);

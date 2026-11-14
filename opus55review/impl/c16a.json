@@ -1,0 +1,64 @@
+{
+  "meta": {
+    "courses": {
+      "design-mock-loops": {
+        "summary": "The case library: 15 CRUD and SaaS design cases on one 45-minute template, with clarifying questions, an estimate, a diagram, a coded deep dive, three follow-ups and a mock answer graded after the reveal.",
+        "outcomes": [
+          "Run one design-interview loop: clarify, estimate, draw, API and data model, deep dive, follow-ups, then self-grade against a model",
+          "Find the hidden requirements of a prompt by asking questions instead of reading them",
+          "Turn a prompt's numbers into the one figure that decides the design",
+          "Draw a design whose requirements are checked by name (write paths, async edges, caches with invalidation)",
+          "Design billing, metering, flags, imports, audit, approvals, orders, bookings, ledgers, multi-tenant apps, webhooks, a shortener, a ticket drop, fan-out and presence",
+          "Answer scale, failure, correctness, change and operability follow-ups with the course 61 structures"
+        ],
+        "prerequisites": ["system-design-fundamentals", "system-design-crud"]
+      }
+    },
+    "lessons": {
+      "design-mock-loops/billing/billing-answer": "After this lesson you can design subscription billing whose invoice run survives a crash, with a unique (subscription, period) key and provider idempotency keys.",
+      "design-mock-loops/billing/billing-deep-dive": "After this lesson you can model dunning as an idempotent state machine and serve entitlements from a cache with a stated staleness bound.",
+      "design-mock-loops/metering/metering-answer": "After this lesson you can design usage metering with a fast approximate enforcement path and an exact billing path from deduplicated events.",
+      "design-mock-loops/metering/metering-deep-dive": "After this lesson you can bill late usage as adjustments, size a dedupe window, and send each quota warning once per period.",
+      "design-mock-loops/flag-service/flags-answer": "After this lesson you can design a flag service whose SDKs evaluate locally from versioned snapshots and keep working when the service is down.",
+      "design-mock-loops/flag-service/flags-deep-dive": "After this lesson you can build a coalescing SDK refresh loop and put guardrails on risky flag changes without slowing the kill switch.",
+      "design-mock-loops/bulk-io/import-answer": "After this lesson you can design a 2-million-row import that resumes after a crash, committing each chunk with its checkpoint.",
+      "design-mock-loops/bulk-io/import-deep-dive": "After this lesson you can decide create, update or skip per row, schedule chunks fairly across tenants, and export a consistent snapshot.",
+      "design-mock-loops/audit-platform/audit-answer": "After this lesson you can design an audit log that is complete by construction, with the event in the mutation's transaction and time partitions.",
+      "design-mock-loops/audit-platform/audit-deep-dive": "After this lesson you can make an audit store tamper-evident with per-batch Merkle roots and verify one event with an inclusion proof.",
+      "design-mock-loops/approvals/approvals-answer": "After this lesson you can design an approval engine that pins each request to its rule version and records one decision per step.",
+      "design-mock-loops/approvals/approvals-deep-dive": "After this lesson you can drive approval lifecycles with durable timers and a reducer that ignores stale firings.",
+      "design-mock-loops/commerce-cases/orders": "After this lesson you can design store checkout that never oversells, with guarded decrements, expiring holds and idempotent payment confirmation.",
+      "design-mock-loops/commerce-cases/bookings": "After this lesson you can design bookings that never double-book, with half-open intervals and a rule the database enforces.",
+      "design-mock-loops/commerce-cases/ledger": "After this lesson you can design a wallet ledger of balanced immutable entries with idempotent posting and daily reconciliation.",
+      "design-mock-loops/platform-cases/tracker": "After this lesson you can design a multi-tenant app with structural tenant isolation, per-workspace roles and plan limits enforced in the create transaction.",
+      "design-mock-loops/platform-cases/webhooks": "After this lesson you can design outgoing webhooks as a signed, retried delivery log with a dead state and customer redrive.",
+      "design-mock-loops/platform-cases/shortener": "After this lesson you can design a URL shortener with leased id blocks, a cached redirect path and click counting off the path.",
+      "design-mock-loops/fresh-prompts/flash-sale": "After this lesson you can design a ticket drop as a contention problem: admission control, an atomic take and expiring holds.",
+      "design-mock-loops/fresh-prompts/notifications": "After this lesson you can choose fan-out on write or on read from the follower distribution and keep notifications from spamming users.",
+      "design-mock-loops/fresh-prompts/presence": "After this lesson you can design presence as soft state with heartbeats and TTLs, and plan for reconnect storms."
+    }
+  },
+  "archive": {
+    "system-design-case-studies": {
+      "reason": "Its seven classic cases used their own case format. The ones that matter most for CRUD and SaaS interviews (URL shortener, payments ledger, feed fan-out, chat presence) were rebuilt in the Case Library on one template with clarifying questions, estimates, diagrams and follow-ups, reusing its tested drills. The rate limiter, uploads and autocomplete cases stay readable here.",
+      "replacedBy": ["design-mock-loops", "system-design-fundamentals"]
+    },
+    "system-design-crud-cases": {
+      "reason": "Its CRUD cases (orders, bookings, a multi-tenant tracker, a public API with webhooks) were rebuilt in the Case Library on one template with clarifying questions, estimates, diagrams and follow-ups, reusing its tested SQLite drills. The admin-reporting and collaborative-editing cases stay readable here.",
+      "replacedBy": ["design-mock-loops", "system-design-crud"]
+    }
+  },
+  "paths": "PATHS.interview: keep design-mock-loops (now the Case Library) after the design-interview method course and design-follow-ups; per C R9 put system-design-fundamentals (core) before system-design-crud. Neither archived course (system-design-case-studies, system-design-crud-cases) is in any path today. course-meta: system-design-interview (archived by c17) lists both archived courses as prerequisites; drop that if its entry stays. The design-mock-loops prerequisites become system-design-fundamentals and system-design-crud (system-design-interview is archived).",
+  "ideaRenames": {},
+  "ideaAliases": {
+    "_note": "New live ideas that take over seed ideas of the two archived courses (listed as `aliases` in content/key-ideas/design-mock-loops.json, so a reference to the seed id resolves to the live idea).",
+    "system-design-crud-cases/ecommerce-orders/reservations-expire": "design-mock-loops/commerce-cases/reserve-then-confirm",
+    "system-design-crud-cases/booking-reservations/overlap-in-sql": "design-mock-loops/commerce-cases/no-overlap-by-constraint",
+    "system-design-case-studies/payments-ledger/double-entry": "design-mock-loops/commerce-cases/ledger-sums-to-zero",
+    "system-design-crud-cases/saas-project-tracker/server-side-plan-limits": "design-mock-loops/platform-cases/limits-in-the-create-transaction",
+    "system-design-crud-cases/api-platform/webhook-delivery-log": "design-mock-loops/platform-cases/delivery-log-and-redrive",
+    "system-design-case-studies/url-shortener/id-generation": "design-mock-loops/platform-cases/leased-id-blocks",
+    "system-design-case-studies/news-feed/fanout-write-vs-read": "design-mock-loops/fresh-prompts/fan-out-choice"
+  },
+  "guide": "### Case library lessons (course 62, c16a)\n\nA case lesson follows one template, in this exercise order: `clarify-<case>` (a `stepsEx` built with `clarifySteps(intro, asks, wrap)` from `62-design-mock-loops/_mock.mjs`: each checkpoint asks which question to ask next, and the interviewer's scripted answer appears only in the next step), 1-2 `retrieve()` items of course 29/31 ideas, `est-<case>` (`estimateEx`), `diagram-<case>` (`diagramEx`), an API/data-model quiz, the deep-dive drills, `followups-<case>` (a `stepsEx` of three follow-ups in the course 61 structures, wrapped in `retrieve()` of a 61 idea), the mock written (`written-<case>-mock`, Mid/Senior bars) and a short core explain-back. The lesson text holds only the prompt, a two-sentence recap of retrieved ideas, the interviewer's answer about scale (`### Numbers`, raw inputs only) and `${workTheCase(id)}`. Hidden requirements, outlines, mid/senior tables and common mistakes live only in the mock written's explanation (C-05). `take(module, slug, { schema, note, ...overrides })` reuses a tested drill from an archived case course by slug (`schema: true` prints the tests' CREATE TABLE statements in the prompt)."
+}

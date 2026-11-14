@@ -46,9 +46,9 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
       prompt: 'What makes an input "controlled"?',
       options: [
         'Its value prop comes from state, and its onChange handler updates that state',
-        'It is disabled until the form is valid',
+        'It is disabled until the form is valid, so React controls when it accepts typing',
         'Its value is set once through defaultValue, and React reads it back from the DOM on submit',
-        'It uses the special <ControlledInput> element',
+        'It is rendered with the special <ControlledInput> element instead of a plain input',
       ],
       answer: 0,
       explanation:
@@ -59,8 +59,8 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
       prompt: 'How does ONE onChange handler serve ten different form fields?',
       options: [
         'Each input has a name; the handler sets that key: { ...form, [name]: value }',
-        'It cannot — React requires one handler per field',
-        "By position: React passes the input's index in the form as a second argument to the handler",
+        'It cannot; React requires one handler per field',
+        "By position: React passes the input's index as a second argument",
         'By parsing the input placeholder text',
       ],
       answer: 0,
@@ -73,8 +73,8 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
       options: [
         'Nowhere: derive them from the form state on every render',
         'In their own useState, set from each onChange handler next to the field it checks',
-        'In the DOM, next to each input',
-        'On the server only',
+        'In the DOM, as a data attribute on each input, read back when needed',
+        'On the server only, since checks in the browser can be bypassed',
       ],
       answer: 0,
       explanation:
@@ -85,7 +85,7 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
       prompt: 'A fresh signup form shows "Required" under every empty field before the user types anything. The standard fix?',
       options: [
         'Track touched per field (set on blur) and only SHOW an error once its field is touched',
-        'Validate only on submit, so no error exists until the user first presses the submit button',
+        'Validate only on submit, so no error exists before the first submit',
         'Start every field with placeholder text so nothing is empty',
         'Delay validation with a timer',
       ],
@@ -112,56 +112,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
           `,
           hint: 'Spread plus computed property — one line.',
           why: 'The heart of every controlled form: one immutable setter for all fields, driven by the input\'s name. Every keystroke in every field of every form you will build flows through this exact line.',
-        },
-        {
-          slug: 'toggle-checkbox',
-          fn: 'toggleCheckbox',
-          kind: 'immut',
-          desc: 'takes `(form, name)` and returns a new form with that boolean field flipped (checkboxes report clicks, not values).',
-          cases: [
-            { args: [{ tos: false, news: true }, 'tos'], expect: { tos: true, news: true } },
-            { args: [{ tos: false, news: true }, 'news'], expect: { tos: false, news: false } },
-          ],
-          sol: code`
-            export function toggleCheckbox(form, name) {
-              return { ...form, [name]: !form[name] };
-            }
-          `,
-          hint: 'Like updateField, but the new value is !form[name].',
-          why: 'Checkboxes are the one control where the next value comes from current state rather than the event (e.target.checked works too — this version needs only the name). Same spread, different value source.',
-        },
-        {
-          slug: 'touch-field',
-          fn: 'touchField',
-          kind: 'immut',
-          desc: "takes `(touched, name)` — the touched-tracking object — and returns a new object with that field marked true: `touchField({}, 'email')` → `{ email: true }`. Called from onBlur.",
-          cases: [
-            { args: [{}, 'email'], expect: { email: true } },
-            { args: [{ email: true }, 'pw'], expect: { email: true, pw: true } },
-          ],
-          sol: code`
-            export function touchField(touched, name) {
-              return { ...touched, [name]: true };
-            }
-          `,
-          hint: 'Spread, set [name]: true.',
-          why: 'touched is real state — it records something underivable (where the user has been). It only ever grows toward true: once you have visited a field, it stays touched for the life of the form.',
-        },
-        {
-          slug: 'reset-form',
-          fn: 'resetForm',
-          kind: 'immut',
-          desc: 'takes `(form, initial)` and returns a fresh **copy** of initial (not the initial object itself — state objects should not be shared).',
-          cases: [
-            { args: [{ email: 'typed', pw: 'stuff' }, { email: '', pw: '' }], expect: { email: '', pw: '' } },
-          ],
-          sol: code`
-            export function resetForm(form, initial) {
-              return { ...initial };
-            }
-          `,
-          hint: 'Return { ...initial } — a copy, not the reference.',
-          why: 'The Cancel button. Copying initial matters: if the same initial object became live state, a later (buggy) mutation of state would corrupt the template every future reset uses. Defensive copies at ownership boundaries.',
         },
         {
           slug: 'update-nested-field',
@@ -203,23 +153,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
     ...variants(
       [
         {
-          slug: 'required-error',
-          fn: 'requiredError',
-          desc: "takes a string value and returns `'Required'` when it is empty **after trimming**, else `''`.",
-          cases: [
-            { args: [''], expect: 'Required' },
-            { args: ['   '], expect: 'Required' },
-            { args: ['x'], expect: '' },
-          ],
-          sol: code`
-            export function requiredError(value) {
-              return value.trim() === '' ? 'Required' : '';
-            }
-          `,
-          hint: 'trim first — whitespace-only is still empty.',
-          why: 'The most basic validator, with the detail that separates good forms from annoying ones: "   " is not a name. Validators here return message-or-empty-string so they compose into errors objects cleanly.',
-        },
-        {
           slug: 'email-error',
           fn: 'emailError',
           desc: "takes an email string and returns `''` when it looks plausible (contains exactly one `@` with at least one character before it and a `.` somewhere after it), else `'Invalid email'`.",
@@ -229,6 +162,7 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
             { args: ['@x.com'], expect: 'Invalid email' },
             { args: ['a@b'], expect: 'Invalid email' },
             { args: ['a@@b.com'], expect: 'Invalid email' },
+            { args: ['a@b.co'], expect: '' },
           ],
           sol: code`
             export function emailError(email) {
@@ -242,22 +176,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
           `,
           hint: 'indexOf/lastIndexOf for the single-@ rule; check the domain part for a dot.',
           why: 'A pragmatic plausibility check — real email validation is "send a confirmation link"; the client just catches obvious typos. indexOf twice detects duplicates without a regex, and slicing after the @ scopes the dot requirement to the domain.',
-        },
-        {
-          slug: 'min-length-error',
-          fn: 'minLengthError',
-          desc: "takes `(value, min)` and returns `''` when the value has at least min characters, else `'Must be at least <min> characters'`.",
-          cases: [
-            { args: ['secret12', 8], expect: '' },
-            { args: ['short', 8], expect: 'Must be at least 8 characters' },
-          ],
-          sol: code`
-            export function minLengthError(value, min) {
-              return value.length >= min ? '' : 'Must be at least ' + min + ' characters';
-            }
-          `,
-          hint: 'Compare length, build the message with the min baked in.',
-          why: 'Parameterized validators cover whole families of rules; the message interpolates its own threshold so the UI never hardcodes "8" separately from the check (another two-truths drift avoided).',
         },
         {
           slug: 'match-error',
@@ -298,24 +216,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
           why: 'The live checklist UI (as you type, requirements tick green) is this derivation re-run per keystroke — controlled inputs make it trivial because state always holds the current text. Each ✓/✗ row renders one boolean.',
         },
         {
-          slug: 'password-error',
-          fn: 'passwordError',
-          desc: "takes a password and returns `''` when ALL of the three checks pass (≥8 chars, a digit, an uppercase letter), else `'Password too weak'`.",
-          cases: [
-            { args: ['Abcdefg1'], expect: '' },
-            { args: ['abcdefg1'], expect: 'Password too weak' },
-            { args: ['Ab1'], expect: 'Password too weak' },
-          ],
-          sol: code`
-            export function passwordError(pw) {
-              const ok = pw.length >= 8 && /[0-9]/.test(pw) && /[A-Z]/.test(pw);
-              return ok ? '' : 'Password too weak';
-            }
-          `,
-          hint: 'AND the three conditions; one message.',
-          why: 'The same three rules as passwordChecks, collapsed into a gate — checklist for live feedback, single verdict for the errors object. Two views over one rule set; keep the rules in sync (or build one from the other).',
-        },
-        {
           slug: 'validate-login',
           fn: 'validateLogin',
           desc: "takes a login form `{ email, password }` and returns an errors object containing ONLY the failing fields: email required ('Required' for empty-after-trim) else must contain '@' ('Invalid email'); password required ('Required'). Valid form → `{}`.",
@@ -335,22 +235,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
           `,
           hint: 'Build an empty object, add keys only for failures; required beats format.',
           why: 'The errors-object convention: keys mirror form fields, absence means valid, and {} means submittable. The else-if encodes rule priority — "Required" and "Invalid email" should never stack on one field.',
-        },
-        {
-          slug: 'has-errors',
-          fn: 'hasErrors',
-          desc: 'takes an errors object and returns whether it contains any keys.',
-          cases: [
-            { args: [{}], expect: false },
-            { args: [{ email: 'Required' }], expect: true },
-          ],
-          sol: code`
-            export function hasErrors(errors) {
-              return Object.keys(errors).length > 0;
-            }
-          `,
-          hint: 'Object.keys(...).length.',
-          why: 'The bridge from the errors object to a boolean the UI can branch on. Because errors are derived fresh each render, this verdict is always exactly current.',
         },
         {
           slug: 'can-submit',
@@ -412,24 +296,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
           why: 'The submit-click companion to per-field blur: pressing Submit means the user has implicitly "visited" everything, so visibility gates open everywhere and every problem shows at once instead of one blur at a time.',
         },
         {
-          slug: 'serialize-form',
-          fn: 'serializeForm',
-          desc: 'takes a form object of string values and returns a new object with every value trimmed — what you actually send to the API: `serializeForm({ name: "  Ada ", city: "x" })` → `{ name: "Ada", city: "x" }`.',
-          cases: [
-            { args: [{ name: '  Ada ', city: 'x' }], expect: { name: 'Ada', city: 'x' } },
-            { args: [{}], expect: {} },
-          ],
-          sol: code`
-            export function serializeForm(form) {
-              const out = {};
-              for (const key of Object.keys(form)) out[key] = form[key].trim();
-              return out;
-            }
-          `,
-          hint: 'Loop the keys, trim each value into a new object.',
-          why: 'Form state holds what the user typed (spaces and all — editing feels wrong otherwise); the payload holds what the system means. Serialization is the one sanctioned place where those diverge.',
-        },
-        {
           slug: 'parse-number-field',
           fn: 'parseQuantityField',
           desc: "takes the raw string from a quantity input and returns the integer when the TRIMMED string is all digits and at least 1 (`'3'` → 3), else `null` — for `''`, `'abc'`, `'1.5'`, `'0'`, and `'-2'` alike.",
@@ -440,6 +306,7 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
             { args: ['1.5'], expect: null },
             { args: ['0'], expect: null },
             { args: [''], expect: null },
+            { args: ['1'], expect: 1 },
           ],
           sol: code`
             export function parseQuantityField(raw) {
@@ -451,40 +318,6 @@ This lesson builds the whole kit: field updaters, validators, visibility rules, 
           `,
           hint: 'Validate the string shape with a regex first, then convert and range-check.',
           why: "Form state kept the raw string while typing; this is the parse-at-the-boundary step. The all-digits regex rejects what Number() would sloppily accept ('1.5' → 1.5, '' → 0), and null — not NaN, not 0 — is the unambiguous \"not valid\" signal.",
-        },
-        {
-          slug: 'chars-left',
-          fn: 'charsLeft',
-          desc: "takes `(text, max)` and returns the counter object `{ left, over }`: characters remaining (may go negative) and whether the limit is exceeded. `charsLeft('hello', 10)` → `{ left: 5, over: false }`.",
-          cases: [
-            { args: ['hello', 10], expect: { left: 5, over: false } },
-            { args: ['hello world!', 10], expect: { left: -2, over: true } },
-            { args: ['', 10], expect: { left: 10, over: false } },
-          ],
-          sol: code`
-            export function charsLeft(text, max) {
-              const left = max - text.length;
-              return { left, over: left < 0 };
-            }
-          `,
-          hint: 'Subtract; over is just left < 0.',
-          why: 'The tweet-box counter: pure derivation from the controlled text, including the deliberate negative numbers that let the UI show "-2" in red rather than silently truncating what the user typed.',
-        },
-        {
-          slug: 'field-props',
-          fn: 'fieldProps',
-          desc: "the wiring helper: takes `(form, name)` and returns the props object a controlled input needs: `{ name, value: form[name] }`. `fieldProps({ email: 'x' }, 'email')` → `{ name: 'email', value: 'x' }`.",
-          cases: [
-            { args: [{ email: 'x' }, 'email'], expect: { name: 'email', value: 'x' } },
-            { args: [{ email: '', pw: 'secret' }, 'pw'], expect: { name: 'pw', value: 'secret' } },
-          ],
-          sol: code`
-            export function fieldProps(form, name) {
-              return { name, value: form[name] };
-            }
-          `,
-          hint: 'Pull the value out by key; echo the name.',
-          why: "In JSX this becomes `<input {...fieldProps(form, 'email')} onChange={handle} />` — spread-able prop bundles that keep ten inputs consistent. Tiny helpers like this are how form libraries (Formik's getFieldProps, react-hook-form's register) actually work.",
         },
       ],
       (p) =>

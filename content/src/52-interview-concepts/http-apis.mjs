@@ -60,7 +60,7 @@ If-None-Match: "v7"                  ->  304 Not Modified   (no body)
   quiz({
     slug: 'quiz-no-cache', title: 'no-cache vs no-store',
     prompt: 'A response has `Cache-Control: no-cache`. What may the browser do with it?',
-    options: ['Store it, but revalidate with the server before each reuse', 'Never store it anywhere', 'Reuse it freely for up to 24 hours', 'Store it only in a shared proxy cache'],
+    options: ['Store it, but revalidate before each reuse', 'Never store it anywhere, not even in memory', 'Reuse it freely for up to 24 hours', 'Store it only in a shared proxy cache, not the browser'],
     answer: 0,
     hints: ['The name is famously misleading. Which directive actually forbids storing?'],
     explanation: '`no-cache` allows storing but requires revalidation (for example a conditional request that may return 304) before each use. `no-store` forbids storing at all and is the right choice for sensitive responses such as bank statements.',
@@ -86,13 +86,13 @@ If-None-Match: "v7"                  ->  304 Not Modified   (no body)
     steps: [
       { text: 'The server answers `GET /api/profile` with `200`, `ETag: "v7"`, and `Cache-Control: max-age=60`. The browser stores the response.',
         question: '30 seconds later the page requests the profile again. What happens?',
-        options: ['The browser reuses its copy without contacting the server', 'The browser sends If-None-Match: "v7"', 'The browser re-downloads the full profile'], answer: 0 },
+        options: ['It reuses its copy without contacting the server', 'It sends If-None-Match: "v7" to check first', 'It re-downloads the full profile, since time has passed'], answer: 0 },
       { text: 'The copy is younger than `max-age`, so it is **fresh** and is used directly. No request is sent at all.',
         question: '90 seconds after the first response, the profile is requested again. What does the browser send?',
-        options: ['Nothing; it keeps using the copy forever', 'GET /api/profile with If-None-Match: "v7"', 'DELETE /api/profile'], answer: 1 },
+        options: ['Nothing; it keeps using the copy forever', 'GET /api/profile with If-None-Match: "v7"', 'DELETE /api/profile so the next GET is fresh'], answer: 1 },
       { text: 'The copy is now **stale**, but it has a validator, so the browser makes a conditional request with `If-None-Match: "v7"`.',
         question: 'The profile has not changed on the server. What does it reply?',
-        options: ['200 with the full body', '304 Not Modified with no body', '404 Not Found'], answer: 1 },
+        options: ['200 with the full body again', '304 Not Modified with no body', '412 Precondition Failed, no body'], answer: 1 },
       { text: 'The server replies `304 Not Modified` with no body. The browser marks its copy fresh again and uses it. If the profile had changed, the server would send `200` with the new body and a new ETag, such as `"v8"`.' },
     ],
     hints: ['Freshness decides whether to ask; the validator decides what to ask.'],
@@ -344,7 +344,7 @@ GET /orders?limit=2&after=Mg
   quiz({
     slug: 'quiz-retry-post', title: 'Retrying a payment',
     prompt: 'A mobile app sends `POST /payments`. The request times out, so the app retries. The first request had actually succeeded. What design prevents a double charge?',
-    options: ['The client sends an Idempotency-Key header; the server stores the first result for that key and returns it for retries', 'Switch the endpoint to GET so it becomes idempotent', 'Shorten the timeout so retries happen sooner', 'Return 500 for the second request'],
+    options: ['Send an Idempotency-Key; the server replays the first result', 'Switch the endpoint to GET so that retries become idempotent', 'Shorten the timeout so the retry happens before the charge', 'Return 500 for the second request so the client stops'],
     answer: 0,
     hints: ['The server needs a way to recognize "this is the same request again".'],
     explanation: 'An idempotency key lets the server tell a retry from a new payment. It stores the outcome under the key and replays it, so the client can retry as often as it likes. Changing the method to GET would make the problem worse, because GET must not have side effects.',
@@ -369,7 +369,7 @@ GET /orders?limit=2&after=Mg
     steps: [
       { text: 'Walk the patch keys. `email` is a plain value, so it replaces the old email: `"ada@new.io"`. `name` is not in the patch, so it stays untouched.',
         question: '`prefs` in the patch is an object. What happens to `prefs` in the target?',
-        options: ['It is replaced wholesale by the patch object', 'The patch is applied to it recursively', 'It is deleted'], answer: 1 },
+        options: ['It is replaced wholesale by the patch object', 'The patch is applied to it recursively, key by key', 'It is deleted'], answer: 1 },
       { text: 'When both sides are objects, the merge recurses into them. Inside `prefs`, the patch has `theme: null` and `lang: "fr"`.',
         question: 'What does `theme: null` do?',
         options: ['Sets theme to null', 'Removes the theme key', 'Leaves theme as "dark"'], answer: 1 },

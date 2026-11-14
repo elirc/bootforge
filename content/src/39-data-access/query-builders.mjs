@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { t, has, ref, S, DB, SEED_MD, q, J } from './_da.mjs';
+import { readingOrmOutput } from './orm-reading.mjs';
 
 const M = 'query-builders';
 
@@ -31,7 +32,7 @@ Two rules make a builder safe:
 
 ## Immutability
 
-Each method returns a **new** builder and leaves the old one alone. That lets you build a base query once and branch from it:
+**Recap.** [Arrays & Objects: immutability patterns](/lesson/arrays-objects/data-shaping/immutability-patterns) taught the copy-on-update recipes: spread the object, spread the array, change only the copy. A builder applies exactly that recipe to its own state, so each method returns a **new** builder and leaves the old one alone. That lets you build a base query once and branch from it:
 
 ### Worked example: branching safely
 
@@ -65,7 +66,7 @@ const live = mine.where('status', '=', 'published');
     slug: 'quiz-why-immutable',
     prompt: 'A builder\'s `where()` pushes onto its own array and returns `this`. You write `const base = select("posts").where("author_id", "=", 1); const a = base.where("status", "=", "draft"); const b = base.where("status", "=", "published");`. What SQL does `b.toSQL()` produce?',
     options: [
-      'All three conditions, so it can never match a row',
+      'All three conditions, which match no row',
       'author_id and the published condition only',
       'Only the published condition',
       'It throws because `base` was already used',
@@ -246,6 +247,7 @@ const live = mine.where('status', '=', 'published');
       '}',
     ],
     distractors: ["  if (this.order) sql += ' ORDER BY ?';"],
+    groups: [[2, 3]],
     hints: ['SQL order: SELECT, FROM, WHERE, ORDER BY, LIMIT.', 'Can a placeholder stand for a column name?'],
     explanation: 'SQL requires WHERE before ORDER BY before LIMIT, and the params array must follow the same left-to-right order. `ORDER BY ?` binds a constant string, so every row ties and the sort silently does nothing.',
     skills: ['injection-defense'],
@@ -578,7 +580,7 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
       'All drafts, plus posts by author 1 with more than 100 views',
       'Drafts or posts by author 1, but only those with more than 100 views',
       'Only drafts by author 1 with more than 100 views',
-      'It is a syntax error without parentheses',
+      'It is a syntax error: SQL requires parentheses when mixing AND and OR',
     ],
     answer: 0,
     hints: ['AND is evaluated first, like multiplication.'],
@@ -973,4 +975,4 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
   }),
 ]);
 
-export default module_(M, 'A Safe Query Builder', [builderCore, builderAdvanced]);
+export default module_(M, 'A Safe Query Builder', [builderCore, builderAdvanced, readingOrmOutput]);

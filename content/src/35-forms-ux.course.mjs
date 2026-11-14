@@ -4,13 +4,15 @@ import errorUx from './35-forms-ux/error-ux.mjs';
 import asyncValidation from './35-forms-ux/async-validation.mjs';
 import submissionWizards from './35-forms-ux/submission-wizards.mjs';
 import practiceLab from './35-forms-ux/practice-lab.mjs';
+import { formMarkup } from './35-forms-ux/new-lessons.mjs';
+import { applyReinforcement } from './35-forms-ux/reinforce.mjs';
 
-export default {
+export default applyReinforcement({
   id: 'forms-ux',
   order: 35,
   track: 'frontend',
-  title: 'Forms, Validation & UX',
+  title: 'Accessible Forms & UX',
   description:
-    'Build forms that are correct and pleasant to use: form state models (values, touched, dirty), composable validation rules and schemas, error messages people can act on, accessible error wiring, async and server-side validation, submission states with double-submit prevention, and multi-step wizards. Node has no browser, so inputs, forms, focus, and servers are honest plain-JS simulations; the logic is the same logic you would run in a real UI.',
-  modules: [formState, validation, errorUx, asyncValidation, submissionWizards, practiceLab],
-};
+    'Forms that work for everyone, graded on a real DOM with getByRole and getByLabelText: labels, groups and input types, ARIA state and live regions, built-in constraint validation, form state with FormData, composable rules and schemas, error messages people can act on, accessible error wiring and summaries, async and server-side validation, double-submit prevention, unsaved-changes warnings and versioned autosave, and multi-step wizards that keep focus. Deep-dive drills that rebuild the logic as plain functions stay as extras.',
+  modules: [formMarkup, formState, validation, errorUx, asyncValidation, submissionWizards, practiceLab],
+});

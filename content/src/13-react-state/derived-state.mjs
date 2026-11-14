@@ -1,4 +1,5 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { pureFnEx } from './_shared.mjs';
 
 export default lesson(
   'derived-state',
@@ -43,12 +44,12 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       options: [
         'Move `itemCount` into a useEffect that calls `setItemCount(items.length)`',
         'Delete the `itemCount` state; compute `items.length` during render',
-        'Combine both into one useReducer',
+        'Combine both into one useReducer so each action updates `items` and `itemCount` together',
         'Memoize `itemCount` with useMemo',
       ],
       answer: 1,
       explanation:
-        '`items.length` is a derivation — just compute it in render; it can never be out of sync. The useEffect version "works" but renders twice (once stale, once synced) and adds a whole effect for what one expression does. This effect-to-sync-state pattern is the #1 useEffect anti-pattern.',
+        '`items.length` is a derivation — just compute it in render; it can never be out of sync. The useEffect version "works" but renders twice (once stale, once synced) and adds a whole effect for what one expression does. This effect-to-sync-state pattern is the #1 useEffect anti-pattern. A reducer that updates both together still stores a redundant copy; it only moves the duplication into one place.',
     }),
     quiz({
       slug: 'quiz-prop-mirror',
@@ -57,8 +58,8 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       options: [
         'The new user: state initialized from a prop follows that prop',
         'The OLD user from the first render',
-        'Nothing — it crashes',
-        'The new user, but one render late',
+        'Nothing, because it crashes when the prop changes',
+        'The new user, but only after one extra render while state catches up',
       ],
       answer: 1,
       explanation:
@@ -113,20 +114,6 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           hint: 'reduce: sum += priceCents * qty.',
           why: 'Storing the total in state alongside the lines is the classic drift bug (change a qty, forget the total). As a selector the total is always right, and the same function serves the cart badge, the checkout page, and the tests.',
           d: 2,
-        },
-        {
-          slug: 'select-full-name',
-          fn: 'selectFullName',
-          desc: "takes a user `{ firstName, lastName }` and returns `'firstName lastName'`, trimmed so a missing/empty part leaves no stray space. `{firstName:'Ada',lastName:''}` → `'Ada'`.",
-          cases: [
-            { args: [{ firstName: 'Ada', lastName: 'Lovelace' }], expect: 'Ada Lovelace' },
-            { args: [{ firstName: 'Ada', lastName: '' }], expect: 'Ada' },
-            { args: [{ firstName: '', lastName: 'Hopper' }], expect: 'Hopper' },
-          ],
-          sol: "export function selectFullName(user) {\n  return (user.firstName + ' ' + user.lastName).trim();\n}",
-          hint: 'Concatenate with a space, then trim.',
-          why: 'Formatting belongs in derivations, not in state. `trim()` quietly handles the empty-part edge cases that an interpolation would render as " Hopper" — a tiny selector earning its unit test.',
-          d: 1,
         },
         {
           slug: 'select-overdue',
@@ -186,32 +173,6 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
     ...variants(
       [
         {
-          slug: 'select-max-price',
-          fn: 'selectMaxPrice',
-          desc: 'takes products `{ name, price }` and returns the highest price, or 0 for an empty array.',
-          cases: [
-            { args: [[{ name: 'a', price: 3 }, { name: 'b', price: 9 }, { name: 'c', price: 5 }]], expect: 9 },
-            { args: [[]], expect: 0 },
-          ],
-          sol: 'export function selectMaxPrice(products) {\n  return products.reduce((max, p) => Math.max(max, p.price), 0);\n}',
-          hint: 'reduce with Math.max, seeded with 0 — or Math.max(0, ...products.map(p => p.price)).',
-          why: 'Price-slider bounds are a derivation of the catalog, not state. Seeding reduce with 0 makes the empty case safe; `Math.max(...[])` alone would give -Infinity.',
-          d: 1,
-        },
-        {
-          slug: 'select-ids',
-          fn: 'selectIds',
-          desc: 'takes an array of objects with `id` fields and returns just the array of ids, in order.',
-          cases: [
-            { args: [[{ id: 3, x: 'a' }, { id: 1, x: 'b' }]], expect: [3, 1] },
-            { args: [[]], expect: [] },
-          ],
-          sol: 'export function selectIds(items) {\n  return items.map((i) => i.id);\n}',
-          hint: 'One map.',
-          why: 'Projections this small still earn a name: `selectIds(items)` reads better than an inline map at six call sites, and when the id field is renamed there is one place to change.',
-          d: 1,
-        },
-        {
           slug: 'select-completion',
           fn: 'selectCompletionPct',
           desc: 'takes todos `{ done }` and returns the completed percentage as a whole number (Math.round), with 0 for an empty list. `[{done:true},{done:false}]` → `50`.',
@@ -230,19 +191,6 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           hint: 'Guard empty first (0/0 is NaN), then round done/total * 100.',
           why: 'Progress bars are pure derivations. The empty-list guard matters because `0 / 0` is NaN — and a NaN silently poisons every calculation downstream instead of throwing.',
           d: 2,
-        },
-        {
-          slug: 'select-unread',
-          fn: 'selectUnreadCount',
-          desc: 'takes messages `{ id, readAt }` (readAt is a timestamp number or null) and returns how many have `readAt === null`.',
-          cases: [
-            { args: [[{ id: 1, readAt: null }, { id: 2, readAt: 123 }, { id: 3, readAt: null }]], expect: 2 },
-            { args: [[]], expect: 0 },
-          ],
-          sol: 'export function selectUnreadCount(messages) {\n  return messages.filter((m) => m.readAt === null).length;\n}',
-          hint: 'filter on readAt === null, take length.',
-          why: 'The badge number in every inbox UI. Storing `unreadCount` next to `messages` is double bookkeeping; deriving it means marking a message read is ONE state change, not two that can be forgotten separately.',
-          d: 1,
         },
         {
           slug: 'select-totals-by-cat',
@@ -266,20 +214,6 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           `,
           hint: 'Accumulate into an object: totals[cat] = (totals[cat] ?? 0) + amount.',
           why: 'Group-and-aggregate is the chart-feeding selector: the pie chart, the per-category list, and the "top category" headline all derive from this one function over the raw expense rows.',
-          d: 2,
-        },
-        {
-          slug: 'select-has-errors',
-          fn: 'selectCanSubmit',
-          desc: 'takes a form-errors object (field → error string or null) and returns true only when EVERY value is null. `{email: null, pw: null}` → `true`; `{email: "bad", pw: null}` → `false`. An empty object → `true`.',
-          cases: [
-            { args: [{ email: null, pw: null }], expect: true },
-            { args: [{ email: 'bad', pw: null }], expect: false },
-            { args: [{}], expect: true },
-          ],
-          sol: 'export function selectCanSubmit(errors) {\n  return Object.values(errors).every((e) => e === null);\n}',
-          hint: 'Object.values + every.',
-          why: 'The submit button’s disabled state is derived from the errors object — never a separate `canSubmit` boolean kept in sync by hand. `every` on an empty array is true, which gives the right answer for a form with no validated fields yet.',
           d: 2,
         },
         {
@@ -321,30 +255,6 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           `,
           hint: 'One pass: track the best candidate; strict < keeps the first on ties.',
           why: 'Filter-then-min in one loop. The strict `<` is what makes ties stable (first stays best), and returning null — not undefined, not throwing — gives the UI an explicit "sold out" case to render.',
-          d: 2,
-        },
-        {
-          slug: 'select-week-max',
-          fn: 'selectBusiestDay',
-          desc: "takes an object mapping day names to visit counts and returns the day with the most visits (first key wins ties; assume at least one entry). `{mon: 5, tue: 9}` → `'tue'`.",
-          cases: [
-            { args: [{ mon: 5, tue: 9, wed: 2 }], expect: 'tue' },
-            { args: [{ mon: 4, tue: 4 }], expect: 'mon' },
-            { args: [{ fri: 0 }], expect: 'fri' },
-          ],
-          sol: code`
-            export function selectBusiestDay(visits) {
-              let bestDay = null;
-              for (const [day, count] of Object.entries(visits)) {
-                if (bestDay === null || count > visits[bestDay]) {
-                  bestDay = day;
-                }
-              }
-              return bestDay;
-            }
-          `,
-          hint: 'Object.entries + a running best; strict > keeps the first on ties.',
-          why: 'Headline stats ("busiest day: Tuesday") are object-shaped derivations. Object.entries turns the map into iterable pairs; the tie rule falls out of using strict > rather than >=.',
           d: 2,
         },
         {
@@ -416,7 +326,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       explanation:
         "State stores `todos` + the tiny string `filter`; the visible list is derived fresh each render. Storing the filtered copy instead would mean re-filtering on every toggle AND every todo edit — in two places. Note 'all' returns the same reference: a valid derivation does not need to copy.",
     }),
-    fnEx({
+    pureFnEx({
       slug: 'sorted-filtered-view',
       title: 'Filtered + sorted view',
       prompt:
@@ -453,14 +363,14 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       slug: 'quiz-usememo-is-cache',
       prompt: 'What does `useMemo(() => heavyCalc(data), [data])` actually do?',
       options: [
-        'Runs heavyCalc in a background thread',
+        'Runs heavyCalc in a background thread so the render does not wait for it',
         'Caches the result and recomputes only when `data` changes',
         'Prevents the component from re-rendering when `data` changes',
-        'Runs heavyCalc after the render is committed',
+        'Runs heavyCalc after the render is committed, the way an effect does',
       ],
       answer: 1,
       explanation:
-        'useMemo is a per-component cache of ONE previous result keyed by the dependency array. Same deps (compared with Object.is) → return the cached value; changed deps → call the function again. It affects neither threading nor whether the component re-renders.',
+        'useMemo is a per-component cache of ONE previous result keyed by the dependency array. Same deps (compared with Object.is) → return the cached value; changed deps → call the function again. It affects neither threading nor whether the component re-renders, and it runs during render, not after commit like an effect.',
     }),
     codeEx({
       slug: 'memoize-last',

@@ -207,6 +207,10 @@ const quorums = lesson('quorums-repair', 'Replication topologies, quorums and re
 - **Multi-leader**: several nodes accept writes (one per region, or every offline device). Conflicts are not a risk, they are guaranteed, so you need a merge rule.
 - **Leaderless** (Dynamo-style): a client writes to **W** of **N** replicas and reads from **R**. If \`R + W > N\`, every read set overlaps every successful write set on at least one replica, so the newest version is among the replies.
 
+### Replica lag: "I saved it and it disappeared"
+
+With asynchronous single-leader replication, a replica applies each write some milliseconds (or, under load, seconds) after the primary commits it. A user who saves and immediately reloads may be routed to a replica that has not applied the save yet, so the old value comes back. This course owns that bug and its fix: **read-your-writes routing, per endpoint**. Measure the replica lag (p99), then for endpoints that show the user's own data, send that user's reads to the primary for a window longer than the lag (or to a replica that has applied their write's log position, the session-token version in the next module). Endpoints that show other people's data keep reading replicas. Price it: at 100 writes/s, with each writer reading three more times inside the window, pinning adds about 300 reads/s to the primary.
+
 Courses 04 (\`write-quorum\`) and 05 (\`quorum-read\`) already drilled acking a write after W replies and picking the highest version from R replies. This lesson adds the properties around them: overlap, fault tolerance, read repair, anti-entropy, and the **sloppy quorum** caveat. If the home replicas are down and a write lands on stand-in nodes (with "hints" to hand it back later), \`R + W > N\` no longer guarantees overlap, because the stand-ins are not in the read set.
 
 > **How this comes up in the interview**
@@ -242,8 +246,8 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
     slug: 'quiz-quorum-overlap',
     prompt: 'A leaderless store runs with N = 5, W = 3, R = 3. Which statement is true?',
     options: [
-      'Every read set shares at least one replica with every successful write set',
-      'Reads keep working with up to 3 replicas down',
+      'Every read set overlaps every successful write set',
+      'Reads keep working with up to 3 of the 5 replicas down at once',
       'Writes need all 5 replicas to acknowledge',
       'Stale reads are impossible, even when sloppy quorums use stand-in nodes during an outage',
     ],
@@ -263,7 +267,7 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
     prompt: 'N = 3 replicas. Replica 0 is down while `x = v1` is written, then comes back. A client reads `x`.',
     steps: [
       { text: 'With W = 1 the write succeeds as soon as any replica stores it. Replicas 1 and 2 store version 1; replica 0 missed it.',
-        question: 'With R = 1, a read that contacts only replica 0 returns what?', options: ['Nothing: replica 0 has no version of x', 'v1', 'An error'], answer: 0 },
+        question: 'With R = 1, a read that contacts only replica 0 returns what?', options: ['Nothing: replica 0 has no version of x', 'v1', 'An error, because replica 0 missed the write'], answer: 0 },
       { text: 'Replica 0 answers with no value: a stale read. R + W = 2 is not greater than N = 3, so the read and write sets can miss each other entirely.',
         question: 'Which setting guarantees the read sees v1?', options: ['W = 2 and R = 2', 'W = 1 and R = 2', 'W = 2 and R = 1'], answer: 0 },
       { text: 'With W = 2 and R = 2, any two readers include at least one of the writers (2 + 2 > 3). The read sees versions 0 and 1 and returns v1.',
@@ -329,6 +333,7 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
       { offlineWrites: false, multiRegionWrites: true, highWriteAvailability: true, needsTransactions: false },
       { offlineWrites: false, multiRegionWrites: false, highWriteAvailability: true, needsTransactions: false },
       { offlineWrites: false, multiRegionWrites: false, highWriteAvailability: false, needsTransactions: false },
+      { offlineWrites: true, multiRegionWrites: true, highWriteAvailability: true, needsTransactions: false },
     ].map((req) => ({ args: [req], expect: topologyFor(req) })),
     starter: S('topologyFor(req)'),
     solution: sol(topologyFor),
@@ -363,6 +368,8 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
       [['a', 'b', 'c', 'd', 'e'], ['b', 'c'], 3, 2],
       [['a', 'b', 'c', 'd'], [], 3, 2],
       [['a', 'b', 'c', 'd', 'e'], ['a', 'b', 'c', 'd'], 3, 2],
+      [['a', 'b', 'c', 'd'], ['c'], 3, 2],
+      [['a', 'b', 'c', 'd'], ['b', 'c'], 3, 2],
     ].map((args) => ({ args, expect: sloppyWrite(...args) })),
     starter: S('sloppyWrite(preference, down, n, w)'),
     solution: sol(sloppyWrite),
@@ -465,6 +472,10 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
         assert.deepStrictEqual(res.reads, [{ tick: 1, key: 'k', value: 'new', version: 1, stale: false }, { tick: 2, key: 'k', value: 'new', version: 1, stale: false }]);
         const one = mod.simulateLeaderless([...ops, { op: 'read', key: 'k' }], 3, { w: 1, r: 1 }, down);
         assert.equal(one.reads[0].stale, true);`),
+      t('a version-1 reply is repaired onto the replica that missed it', has('simulateLeaderless') + `
+        const ops = [{ op: 'write', key: 'k', value: 'new' }, { op: 'read', key: 'k' }, { op: 'read', key: 'k' }];
+        const down = [{ replica: 0, from: 0, to: 1 }, { replica: 1, from: 0, to: 2 }, { replica: 2, from: 2, to: 3 }, { replica: 3, from: 2, to: 3 }];
+        assert.deepStrictEqual(mod.simulateLeaderless(ops, 4, { w: 1, r: 2 }, down), ${JSON.stringify(simulateLeaderless([{ op: 'write', key: 'k', value: 'new' }, { op: 'read', key: 'k' }, { op: 'read', key: 'k' }], 4, { w: 1, r: 2 }, [{ replica: 0, from: 0, to: 1 }, { replica: 1, from: 0, to: 2 }, { replica: 2, from: 2, to: 3 }, { replica: 3, from: 2, to: 3 }]))});`),
     ],
     hints: ['Compute the up list for each tick first.', 'Track the last successful version per key separately from the replicas.', 'Read repair copies the best reply onto the contacted replicas only.'],
     explanation: 'The simulator proves the counting argument: when R + W > N, the first R up replicas always include one that stored the latest successful write, because writes reach every up replica and a successful write reached at least W. With W = 1, R = 1, a replica that was down during the write answers alone and returns stale data. Read repair then heals the replicas it touched, which is why a second read can be fresh.',
@@ -518,10 +529,10 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
     slug: 'quiz-fencing',
     prompt: 'Leader A pauses for 30 s in garbage collection. Its 10 s lease expires and B becomes leader. A wakes up and sends a write. What reliably stops A\'s write from corrupting data?',
     options: [
-      'Storage rejects A\'s write because its fencing token is lower than B\'s',
+      'Storage rejects A\'s write: its token is lower than B\'s',
       'A checks that its own lease is still valid immediately before sending each write',
       'A longer lease TTL',
-      'Tighter NTP clock synchronization',
+      'Tighter NTP clock synchronization so both workers agree on expiry',
     ],
     answer: 0,
     hints: ['Which party sees every write, including the late one?'],
@@ -539,11 +550,11 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
     prompt: 'A Postgres primary with one async replica dies at LSN 1,000. The replica has applied LSN 970. Walk the failover an interviewer expects you to describe.',
     steps: [
       { text: 'Detection: heartbeats stop. After the timeout (say 10 s), the orchestrator declares the primary dead. A shorter timeout fails over faster but also on GC pauses or network blips.',
-        question: 'If the replica is promoted, how many committed transactions\' worth of WAL is lost?', options: ['30 LSN units: everything after 970', 'None: replication covers it', 'All 1,000'], answer: 0 },
+        question: 'If the replica is promoted, how many committed transactions\' worth of WAL is lost?', options: ['30 LSN units: everything after 970', 'None: the replica streamed every write before the crash', 'All 1,000'], answer: 0 },
       { text: 'Promotion loses the tail: LSN 971 to 1,000 were acknowledged to clients but never replicated. That gap is the RPO of asynchronous replication. A synchronous or semi-sync replica would make it zero, at a write-latency cost.',
-        question: 'The old primary comes back after a network partition and still believes it is primary. What prevents split brain?', options: ['Fencing: storage or proxies reject its stale token, or it is powered off (STONITH)', 'It will notice the new primary on its own', 'Clients will stop sending it writes automatically'], answer: 0 },
+        question: 'The old primary comes back after a network partition and still believes it is primary. What prevents split brain?', options: ['Fencing: reject its stale token, or power it off (STONITH)', 'It will notice the new primary on its own', 'Clients stop sending it writes once DNS points at the new primary'], answer: 0 },
       { text: 'Fence the old primary: revoke its access, power it off, or have every write path check a fencing token. Never rely on it noticing.',
-        question: 'What is the last piece clients need?', options: ['A way to find the new primary (proxy, DNS with a short TTL, or service discovery)', 'A full database restore', 'A schema migration'], answer: 0 },
+        question: 'What is the last piece clients need?', options: ['A way to find the new primary (a proxy or a short DNS TTL)', 'A full restore of the new primary from last night\'s backup', 'A schema migration'], answer: 0 },
       { text: 'Redirect clients through a proxy or discovery service, then rebuild a new replica from the new primary. Summary for the interview: detection timeout, promote the most advanced replica, quantify the lost tail, fence the old leader, redirect clients, and rehearse it regularly.' },
     ],
     hints: ['Separate detection, promotion, fencing and redirection.'],
@@ -784,6 +795,14 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
           rejected: [{ at: 13, node: 'Q', key: 'k', reason: 'no token' }],
           data: { k: 2 },
         });`),
+      t('a lease ends exactly at its expiry; one token may write many times', has('simulateFailover') + `
+        const events = [
+          { at: 0, type: 'acquire', node: 'A' },
+          { at: 10, type: 'acquire', node: 'B' },
+          { at: 11, type: 'write', node: 'B', key: 'x', value: 1 },
+          { at: 12, type: 'write', node: 'B', key: 'x', value: 2 },
+        ];
+        assert.deepStrictEqual(mod.simulateFailover(events, 10), ${JSON.stringify(simulateFailover([{ at: 0, type: 'acquire', node: 'A' }, { at: 10, type: 'acquire', node: 'B' }, { at: 11, type: 'write', node: 'B', key: 'x', value: 1 }, { at: 12, type: 'write', node: 'B', key: 'x', value: 2 }], 10))});`),
     ],
     hints: ['Reuse your `createLeases` as a helper.', 'Keep a map node -> last token and a map key -> highest accepted token.', 'A re-acquire by the current holder returns the same token: no new timeline entry.'],
     explanation: 'The simulation shows the whole argument in one trace: leases decide who *should* be leader, but only the token check at the storage stops the leader who is wrong about it. Turning fencing off lets A\'s late write overwrite B\'s, which is exactly the corruption a split-brain postmortem finds.',

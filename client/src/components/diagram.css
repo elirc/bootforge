@@ -1,0 +1,69 @@
+/* m-mock (wave 15): box-and-arrow diagram editor and viewer. Theme tokens only, so both themes work. */
+.dg-editor, .dg-critique { display: grid; gap: 14px; min-width: 0; }
+.dg-palette { display: grid; gap: 6px; min-width: 0; }
+.dg-palette .field-label { margin-bottom: 0; }
+.dg-parts-label { margin-top: 6px; }
+.dg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dg-chip { font: inherit; font-size: 0.85rem; padding: 6px 10px; min-height: 36px; border-radius: 6px; border: 1px solid var(--border); border-left-width: 4px; background: var(--bg); color: var(--text); cursor: pointer; }
+.dg-chip:disabled { opacity: 0.55; cursor: default; }
+.dg-chip.part[aria-pressed='true'] { opacity: 0.7; }
+@media (hover: hover) { .dg-chip:not(:disabled):hover { background: var(--bg3); } }
+
+/* Kind colours: services blue, stores green, async infrastructure gold, outside parties muted. */
+.k-service, .k-worker, .k-cdn { --kc: var(--accent); }
+.k-db, .k-cache { --kc: var(--green); }
+.k-queue { --kc: var(--gold); }
+.k-client, .k-third-party { --kc: var(--muted); }
+.dg-chip { border-left-color: var(--kc, var(--border)); }
+
+.dg-canvas { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; min-width: 0; overflow: hidden; }
+.dg-canvas-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.dg-mode { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.dg-mode label { display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+.dg-mode label.on { border-color: var(--accent); color: var(--accent); }
+.dg-empty { padding: 28px 12px; text-align: center; border: 1px dashed var(--border); border-radius: 6px; }
+.dg-status { min-height: 1.4em; margin: 6px 0 0; color: var(--muted); }
+
+.dg-svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: inherit; }
+.dg-svg [role='button'] { cursor: pointer; outline: none; }
+.dg-shape { fill: var(--bg); stroke: var(--kc, var(--border)); stroke-width: 1.6; }
+.dg-shape-line { fill: none; stroke: var(--kc, var(--border)); stroke-width: 1.2; opacity: 0.8; }
+.dg-dashed { stroke-dasharray: 5 4; }
+.dg-kind { font-size: 9.5px; letter-spacing: 0.06em; fill: var(--muted); font-weight: 600; }
+.dg-label { font-size: 13px; fill: var(--text); }
+.dg-node.on .dg-shape { stroke-width: 3; stroke: var(--accent); }
+.dg-node.flag .dg-shape { stroke: var(--red); stroke-width: 3; }
+.dg-node:focus-visible .dg-shape { stroke: var(--accent); stroke-width: 3.5; }
+
+.dg-line { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.dg-flow.async .dg-line { stroke-dasharray: 6 5; }
+.dg-hit { fill: none; stroke: transparent; stroke-width: 16; }
+.dg-flow.on .dg-line, .dg-flow:focus-visible .dg-line { stroke: var(--accent); stroke-width: 2.6; }
+.dg-flow.flag .dg-line { stroke: var(--red); stroke-width: 2.6; }
+.dg-head { fill: var(--muted); }
+.dg-head-on { fill: var(--accent); }
+.dg-head-flag { fill: var(--red); }
+.dg-flow-label { font-size: 11px; fill: var(--text); paint-order: stroke; stroke: var(--bg2); stroke-width: 4px; stroke-linejoin: round; }
+
+.dg-lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; min-width: 0; }
+.dg-list-title { margin: 0 0 6px; font-size: 0.95rem; }
+.dg-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dg-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; min-width: 0; flex-wrap: wrap; }
+.dg-row.on { border-color: var(--accent); }
+.dg-row.flagged { border-color: var(--red); }
+.dg-badge { font-size: 0.72rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--kc, var(--border)); color: var(--text); white-space: nowrap; }
+.dg-input { flex: 1 1 120px; min-width: 0; padding: 6px 8px; }
+.dg-select { width: auto; flex: 0 1 auto; min-width: 0; padding: 6px 8px; max-width: 100%; }
+.dg-tag { flex: 1 1 200px; }
+.dg-icon { padding: 4px 8px; min-width: 36px; min-height: 36px; }
+.dg-flow-ends { flex: 1 1 100%; font-size: 0.85rem; overflow-wrap: anywhere; }
+.dg-flow-row .dg-flow-ends { flex-basis: 100%; }
+.dg-critique-rows .dg-flow-ends { flex: 1 1 220px; }
+.dg-add { margin-top: 12px; }
+.dg-add .field-label { margin-bottom: 4px; }
+.dg-add-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.dg-add-row .dg-select { flex: 1 1 110px; }
+
+@media (max-width: 720px) {
+  .dg-lists { grid-template-columns: minmax(0, 1fr); }
+}

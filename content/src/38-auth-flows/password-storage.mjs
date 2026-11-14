@@ -1,5 +1,5 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, sha256hex, scryptHex, encodeScrypt, SALT1, SALT2, SALT3 } from './_auth.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, estimateEx, code } from '../_lib.mjs';
+import { t, has, ref, S, sha256hex, scryptHex, encodeScrypt, explainBack, SALT1, SALT2, SALT3 } from './_auth.mjs';
 import { scryptSync } from 'node:crypto';
 
 const M = 'password-storage';
@@ -9,6 +9,8 @@ const IMP = "import { scryptSync, timingSafeEqual } from 'node:crypto';";
 const REC_A = encodeScrypt('correct horse', SALT1, 1024);
 const REC_B = encodeScrypt('hunter2-hunter2', SALT2, 2048);
 const REC_C = encodeScrypt('pässwörd', SALT3, 1024, 8, 2);
+// N = 2 is the smallest legal cost (a power of two above 1): it must still verify.
+const REC_N2 = encodeScrypt('tiny-cost', SALT2, 2);
 
 const b64np = (buf) => buf.toString('base64').replace(/=+$/, '');
 function phcRef(password, saltHex, ln, r, p) {
@@ -24,7 +26,7 @@ const PHC_B = phcRef('tr0ub4dor&3', SALT2, 11, 8, 1);
 const scryptBasics = lesson('scrypt-basics', 'Hashing passwords with scrypt', `
 ## Where this course starts
 
-In **Security & Auth Basics** you salted a fast SHA-256 hash and learned why fast hashes are wrong for passwords. This course builds the real thing. Every flow that follows (sessions, remember-me, reset links, OAuth, TOTP) assumes passwords are stored with a **slow, memory-hard key derivation function**. Node ships one: \`scrypt\`.
+A fast hash such as SHA-256 is the wrong tool for passwords: a GPU can try billions of SHA-256 guesses per second against a leaked table, salt or no salt. This module builds the real thing. Every flow that follows (sessions, remember-me, reset links, OAuth, TOTP) assumes passwords are stored with a **slow, memory-hard key derivation function**. Node ships one: \`scrypt\`.
 
 ## How scrypt works
 
@@ -71,12 +73,12 @@ Line by line: split the record into its six fields. Turn the stored hash back in
 `, [
   quiz({
     slug: 'quiz-cost-parameter',
-    prompt: 'You double scrypt\'s `N` from 2^16 to 2^17. What happens to an attacker who has stolen your hash table?',
+    prompt: 'New password records are now made with scrypt `N = 2^17` instead of `2^16`. An attacker steals a table of these **new** records. What changed for them?',
     options: [
-      'Each guess costs about twice the time and twice the memory, so cracking costs roughly double',
-      'Nothing changes for records already stored, and new records are no harder to crack',
-      'The salt becomes twice as long',
-      'Hashes become reversible with the old N',
+      'Every guess needs about twice the time and memory, so cracking costs double',
+      'Nothing: N only slows down your own login server, never an attacker offline',
+      'The salt is now twice as long, so their precomputed rainbow tables stop matching',
+      'The records can now be reversed with the old N, so they can decrypt the passwords',
     ],
     answer: 0,
     hints: ['N is the work factor for every single guess.'],
@@ -94,13 +96,14 @@ Line by line: split the record into its six fields. Turn the stored hash back in
     slug: 'worked-record-design',
     title: 'Designing a password record',
     prompt: 'Goal: decide what a stored password record must contain so you can verify it years from now.',
+    tier: 'core',
     steps: [
       { text: 'Start with the naive version: store only `scryptSync(pw, salt, 32).toString("hex")`.',
-        question: 'What is missing that verification will need?', options: ['The salt and the parameters used', 'The plaintext password', 'Nothing'], answer: 0 },
+        question: 'What is missing that verification will need?', options: ['The salt and the parameters used', 'A copy of the password, encrypted with a server key', "Only the user's email address"], answer: 0 },
       { text: 'Verification re-derives the key, so it needs the exact salt and the exact N, r, p. Store them next to the hash: `scrypt$1024$8$1$<salt>$<hash>`. The salt is not a secret; its job is uniqueness.',
-        question: 'Next year you raise N to 2048 for new users. How should verification pick N for an old record?', options: ['Use the N stored in that record', 'Use the new default 2048', 'Try both'], answer: 0 },
+        question: 'Next year you raise N to 2048 for new users. How should verification pick N for an old record?', options: ['Use the N stored in that record, whatever the default is now', 'Use the new default, 2048, for every record', 'Try 2048 first, then fall back to 1024'], answer: 0 },
       { text: 'Each record says how it was made, so old and new records verify side by side. Adding the algorithm name as the first field also lets you migrate to another algorithm later without guessing.',
-        question: 'How many bytes should the derived key be when verifying?', options: ['The length of the stored hash', 'Always 64', 'The length of the password'], answer: 0 },
+        question: 'How many bytes should the derived key be when verifying?', options: ['The length of the stored hash', 'Always 64 bytes, the largest key scrypt allows', 'As many bytes as the password has in UTF-8'], answer: 0 },
       { text: 'Final rule: **the record is self-describing**. Parse algorithm, N, r, p, salt, and hash; derive `hash.length` bytes with those values; compare in constant time.' },
     ],
     hints: ['Verification has to repeat the exact computation that produced the hash.'],
@@ -222,6 +225,8 @@ Line by line: split the record into its six fields. Turn the stored hash back in
       { args: ['passwörd', REC_C], expect: false },
       { args: ['correct horse', 'scrypt$1024$8$1$zz$00'], expect: false },
       { args: ['correct horse', 'plaintext'], expect: false },
+      { args: ['tiny-cost', REC_N2], expect: true },
+      { args: ['correct horse', REC_A.replace('scrypt$1024$', 'scrypt$1000$')], expect: false },
     ],
     starter: S('verifyPassword(password, record)', IMP),
     solution: code`
@@ -335,8 +340,9 @@ Line by line: split the record into its six fields. Turn the stored hash back in
         assert.throws(() => h.hash(''), TypeError);
         assert.throws(() => h.hash(42), TypeError);
         assert.equal(h.verify(undefined, ${JSON.stringify(REC_A)}), false);
-        for (const bad of ['', 'scrypt$1000$8$1$00$00', 'scrypt$1024$8$1$xyz$00', 'md5$1$1$1$00$00', 'scrypt$1024$8$1$0102$'])
-          assert.equal(h.verify('correct horse', bad), false, 'malformed: ' + bad);`),
+        for (const bad of ['', 'scrypt$1000$8$1$00$00', 'scrypt$1024$8$1$xyz$00', 'md5$1$1$1$00$00', 'scrypt$1024$8$1$0102$', ${JSON.stringify(REC_A.replace('$8$1$', '$8$0$'))}])
+          assert.equal(h.verify('correct horse', bad), false, 'malformed: ' + bad);
+        assert.equal(h.verify('tiny-cost', ${JSON.stringify(REC_N2)}), true, 'N = 2 is the smallest legal cost');`),
     ],
     hints: ['Write a private `parse(record)` that returns null on anything suspicious.', 'In `verify`, derive `rec.hash.length` bytes with the record\'s N, r, p, never the configured ones.'],
     explanation: 'The hasher writes with the current configuration but reads with whatever each record says. That split is what lets you raise N or keylen at any time while every existing user keeps logging in.',
@@ -377,12 +383,35 @@ Line by line: split the record into its six fields. Turn the stored hash back in
         assert.equal(mod.verifyPhc('open sesame', reordered), true);`),
       t('malformed strings return false', `${has('verifyPhc')}
         const good = ${JSON.stringify(PHC_A)};
-        for (const bad of [good.slice(1), good.replace('$scrypt$', '$argon2id$'), good.replace('ln=10,', ''), good.replace(/\\$[^$]*$/, '$'), 'nonsense'])
+        for (const bad of [good.slice(1), good.replace('$scrypt$', '$argon2id$'), good.replace('ln=10,', ''), good.replace(/\\$[^$]*$/, '$'), 'nonsense', good.replace('p=1', 'p=0')])
           assert.equal(mod.verifyPhc('open sesame', bad), false, 'malformed: ' + bad);`),
     ],
     hints: ['Splitting on `$` gives an empty first field because the string starts with `$`.', '`Buffer.from(text, "base64")` accepts unpadded input; N is `2 ** ln`.'],
     explanation: 'Only the record syntax changed; the verification recipe did not: decode parameters and salt from the record, derive the stored length, compare in constant time. PHC strings are what libraries such as argon2 and passlib emit, so parsing one is a realistic migration task.',
     skills: ['authentication'],
+  }),
+  estimateEx({
+    slug: 'est-scrypt-memory',
+    title: 'Memory per guess',
+    prompt: 'scrypt needs about `128 × N × r` bytes of RAM per derivation. At the production setting `N = 2^17, r = 8`, **estimate the memory one password guess needs, in megabytes.**',
+    unit: 'MB',
+    answer: 134,
+    tolerance: { rel: 0.1 },
+    chain: '- 2^17 = 131,072\n- 128 × 131,072 × 8 = 134,217,728 bytes\n- ÷ 1,000,000 ≈ 134 MB (exactly 128 MiB)',
+    decides: 'Why Node needs `maxmem` raised above its 32 MB default, and why a GPU with 24 GB can run only about 180 guesses at once instead of millions.',
+    hints: ['2^17 is 131,072. Multiply by 128, then by r.'],
+    skills: ['authentication'],
+  }),
+  explainBack({
+    slug: 'explain-self-describing-record',
+    title: 'Explain it: the self-describing record',
+    prompt: 'explain why a stored scrypt record carries its salt and its N, r, p next to the hash, and why verification compares with `timingSafeEqual` instead of `===`.',
+    points: [
+      ['recompute', 'Verification re-runs scrypt, so it needs the exact salt and parameters that made this record (old records keep their own N).'],
+      ['constant-time', '`===` stops at the first differing character, which leaks timing; `timingSafeEqual` takes the same time for any mismatch.'],
+    ],
+    answer: 'Verifying means re-deriving the key with the same salt, N, r and p, so the record must carry them; that also lets old records keep verifying after you raise N. The comparison uses timingSafeEqual because === returns at the first mismatch and leaks how much matched.',
+    explanation: 'Self-describing records decouple stored data from today\'s settings, which is what makes cost upgrades possible. Constant-time comparison closes the timing side channel on the final byte check.',
   }),
 ]);
 
@@ -442,10 +471,10 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
     slug: 'quiz-when-rehash',
     prompt: 'You raised N from 1024 to 2048. When can your app rehash an existing user\'s password with the new N?',
     options: [
-      'Right after a successful login, because that is the only time the server sees the plaintext',
-      'In a nightly batch job that rehashes every stored hash with the new N',
-      'Whenever the user loads any page',
-      'Never; old records must be deleted',
+      'Right after a successful login, the one time the server holds the plaintext',
+      'In a nightly batch job that re-derives every stored hash with the new N value',
+      'On any authenticated request, using the session to re-derive the hash',
+      'Never: old records must be deleted, and their users asked to sign up again',
     ],
     answer: 0,
     hints: ['scrypt is one-way. What input does rehashing need?'],
@@ -517,6 +546,7 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
       { args: ['x'.repeat(70), { minLength: 12, maxLength: 64, breached: [], context: ['al'] }], expect: ['too-long'] },
       { args: ['al-is-my-name-1', { minLength: 12, maxLength: 64, breached: [], context: ['al'] }], expect: [] },
       { args: ['ana', { minLength: 12, maxLength: 64, breached: ['ana'], context: ['ana'] }], expect: ['too-short', 'breached', 'contains-context'] },
+      { args: ['twelve-chars', { minLength: 12, maxLength: 12, breached: [], context: [] }], expect: [] },
     ],
     starter: S('checkPassword(password, { minLength, maxLength, breached, context })'),
     solution: code`
@@ -540,13 +570,14 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
     slug: 'worked-login-upgrade',
     title: 'Upgrading a hash at login',
     prompt: 'Goal: a login function that transparently upgrades weak records. The store maps email to record; policy is N = 2048.',
+    tier: 'core',
     steps: [
       { text: 'Ana logs in. Her record is `scrypt$1024$...`. First step: look up the record and verify the password **with the record\'s own N = 1024**.',
-        question: 'Verification succeeds. What should happen before returning success?', options: ['Check needsRehash(record, policy)', 'Delete the record', 'Rehash with N = 1024 again'], answer: 0 },
+        question: 'Verification succeeds. What should happen before returning success?', options: ['Check needsRehash(record, policy)', 'Delete the old record and ask Ana to reset her password', 'Rehash with N = 1024 again so the salt is fresh'], answer: 0 },
       { text: '`needsRehash` says yes (1024 < 2048). We still hold the plaintext from this request, so we derive a new record with N = 2048 and a fresh salt, and save it.',
-        question: 'Ben logs in with the WRONG password and also has an N = 1024 record. What happens to his record?', options: ['Nothing; failed logins never write', 'It is upgraded with the wrong password', 'It is deleted'], answer: 0 },
+        question: 'Ben logs in with the WRONG password and also has an N = 1024 record. What happens to his record?', options: ['Nothing: a failed login never writes to the password store', 'It is upgraded to N = 2048 using the password he typed', 'It is deleted, so the next attempt has to reset'], answer: 0 },
       { text: 'Order matters: **verify first, then upgrade**. Upgrading on a failed attempt would replace Ben\'s real password with whatever an attacker typed.',
-        question: 'Should the upgrade failing (say the DB write throws) make the login fail?', options: ['No; the user proved their password, so log them in and retry the upgrade next time', 'Yes; refuse the login'], answer: 0 },
+        question: 'Should the upgrade failing (say the DB write throws) make the login fail?', options: ['No: log them in; the upgrade retries next login', 'Yes: refuse the login until the database write succeeds', 'Yes, and also lock the account for an hour'], answer: 0 },
       { text: 'Final shape:\n\n```js\nif (!verify(pw, rec)) return { ok: false };\nif (needsRehash(rec, policy)) {\n  try { store.set(email, hash(pw)); } catch { /* retry next login */ }\n}\nreturn { ok: true };\n```' },
     ],
     hints: ['A write should only happen after the password is proven.'],
@@ -590,6 +621,10 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
         assert.deepStrictEqual(mod.loginAndUpgrade(store, 'nobody@x.com', 'secret', deps), { ok: false });
         assert.equal(writes, 0);
         assert.equal(store.get('ana@x.com'), 'weak:secret');`),
+      t('a wrong password on an up-to-date record still fails', `${has('loginAndUpgrade')}
+        const store = new Map([['ben@x.com', 'strong:pw']]);
+        const deps = { verify: (pw, rec) => rec.endsWith(':' + pw), needsRehash: (rec) => rec.startsWith('weak'), hash: (pw) => 'strong:' + pw };
+        assert.deepStrictEqual(mod.loginAndUpgrade(store, 'ben@x.com', 'guess', deps), { ok: false }, 'verify before asking whether to rehash');`),
       t('a failed upgrade does not fail the login', `${has('loginAndUpgrade')}
         const store = new Map([['ana@x.com', 'weak:secret']]);
         store.set = () => { throw new Error('db down'); };
@@ -708,7 +743,7 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
         assert.deepStrictEqual(mod.verifyAndMigrate(${JSON.stringify(REC_B)}, 'hunter2', opts), { ok: false, record: null });`),
       t('invalid records never verify', `${has('verifyAndMigrate')}
         const opts = { current: { N: 1024, r: 8, p: 1 }, newSaltHex: ${JSON.stringify(SALT2)} };
-        for (const bad of ['', 'md5$aa$bb', 'sha256$salt$nothex', 'scrypt$1000$8$1$00$00', 'letmein-please'])
+        for (const bad of ['', 'md5$aa$bb', 'sha256$salt$nothex', 'scrypt$1000$8$1$00$00', 'letmein-please', ${JSON.stringify(encodeScrypt('letmein-please', SALT1, 1024).replace('$8$1$', '$8$0$'))}])
           assert.deepStrictEqual(mod.verifyAndMigrate(bad, 'letmein-please', opts), { ok: false, record: null }, bad);`),
     ],
     hints: ['Write one `check(record, password)` helper that returns whether it verified and whether the record is weak.', 'Guard `timingSafeEqual` with a length check: a legacy hex digest of the wrong length must return false, not throw.'],
@@ -759,16 +794,16 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
     explanation: 'Wrapping turns every weak record into a slow one in a single batch job, without knowing any plaintext. Verification simply replays both layers, and a later login can still rehash the user into a plain scrypt record.',
     skills: ['authentication'],
   }),
-  fillEx({
-    slug: 'fill-pepper-terms',
-    title: 'Policy vocabulary',
-    mode: 'text',
-    prompt: 'Fill each blank with one word.',
-    template: 'A server-side secret mixed into every password hash and stored outside the database is called a ___. Converting visually identical Unicode strings to one canonical form is called ___. Upgrading a record at login requires the ___ password, which the server only sees during that request.',
-    blanks: [['pepper'], ['normalization', 'normalisation', 'normalizing'], ['plaintext', 'plain-text', 'cleartext', 'original', 'actual']],
-    hints: ['One blank is the opposite of "hashed".'],
-    explanation: 'A pepper adds a secret that a database dump does not contain. Normalization (NFKC) makes the same visible password produce the same bytes. Login-time rehash needs the plaintext, which only exists during the request.',
-    skills: ['authentication'],
+  explainBack({
+    slug: 'explain-upgrade-paths',
+    title: 'Explain it: two ways to upgrade old hashes',
+    prompt: 'explain the difference between rehashing at login and wrapping legacy hashes, and why a login-time rehash must happen only after verification succeeds.',
+    points: [
+      ['plaintext-moment', 'Rehashing needs the plaintext, which the server only holds during a successful login; wrapping scrypts the old digest now, without it.'],
+      ['verify-first', 'Rehashing before (or without) verifying lets a wrong password overwrite the real record.'],
+    ],
+    answer: 'A login-time rehash re-derives the record from the plaintext, which only exists during a successful login, so inactive users stay weak. Wrapping runs scrypt over the old digest in a batch job today. The rehash must come after verify, or a typo or an attacker\'s guess replaces the real password.',
+    explanation: 'The two strategies complement each other: wrap everyone now, then let logins migrate active users to plain current-cost records.',
   }),
 ]);
 

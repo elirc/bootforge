@@ -87,3 +87,17 @@
 
 /* Column names in the first table column stay whole; the table scrolls sideways instead. */
 .projects-page .pj-md td:first-child code { overflow-wrap: normal; white-space: nowrap; }
+
+/* Build log export and the evidence line (wave 15). */
+.projects-page .pj-log { margin-top: 28px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); max-width: 80ch; }
+.projects-page .pj-log h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.projects-page .pj-log code { overflow-wrap: anywhere; }
+.projects-page .pj-export { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.projects-page .pj-skills { margin-top: 18px; }
+
+/* Locked projects (unlockAfter courses not finished): still openable, visibly later on the path (wave 15, pj1). */
+.projects-page .pj-card.locked { border-style: dashed; }
+.projects-page .pj-card.locked .pj-card-head h2 a { color: var(--muted); }
+.projects-page .pj-badge.locked { color: var(--muted); border-style: dashed; }
+.projects-page .pj-unlock { color: var(--muted); }
+.projects-page .pj-header .pj-unlock { margin-top: 12px; color: var(--text); }
