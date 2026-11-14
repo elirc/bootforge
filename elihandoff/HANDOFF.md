@@ -1,6 +1,13 @@
 # BootForge — Session Handoff
 
-## STATUS UPDATE 2026-11-14 (wave 15 round 2): ALL PLANNED WORK BUILT AND GATED, NOT COMMITTED
+## LANDED 2026-11-14: commit e043e8a on master, pushed to github.com/elirc/bootforge (user: "push to github all changes")
+- This also includes:
+  - the bug-hunt spoiler fix: code maps fold until the hunts are solved;
+  - "Go deeper" notes for all 664 core lessons (`content/deep/`, `tools/deep.mjs`).
+- The final gate re-run was killed by low system memory during typecheck, and the user chose to push anyway. The previous full gate was green; targeted checks after the last changes passed.
+- **First thing next session:** run `npm run typecheck`, `npx vitest run`, `npm run build` and `npm run smoke`, one at a time, on a machine with free memory. Then run the rv3 adversarial review (Opus agents are limited until 2026-11-20).
+
+## STATUS UPDATE 2026-11-14 (wave 15 round 2): ALL PLANNED WORK BUILT AND GATED
 
 - **Start with `opus55review/FINAL-REPORT.md`.** It has the overview of every change, before/after numbers, the gate results and the open items.
 - The plan was `opus55review/r2/PLAN.md` + `WAVES.md` + `briefs/`. Per-agent notes are in `opus55review/impl/*.md`.
